@@ -36,6 +36,7 @@ import { EventOpsPanel } from "@/components/admin/event-ops-panel";
 import { StartCard } from "@/components/admin/start-card";
 import { SplitStrip } from "@/components/admin/split-strip";
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function TimingConsole() {
   const qc = useQueryClient();
   // The console watches the same event channel every spectator screen does

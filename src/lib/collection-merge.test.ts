@@ -57,7 +57,7 @@ describe("mergeCollection, for a claimed member", () => {
   it("adopts a card pulled on another phone, which is the point of the server round trip", () => {
     const ids = roster(2);
     const { collection, stale } = mergeCollection({}, [served(ids[1], 2)], new Set(ids));
-    expect(collection[ids[1]].count).toBe(2);
+    expect(collection[ids[1]]?.count).toBe(2);
     expect(stale).toEqual([]);
   });
 
@@ -68,7 +68,7 @@ describe("mergeCollection, for a claimed member", () => {
       [served(ids[0], 2)],
       new Set(ids),
     );
-    expect(collection[ids[0]].count).toBe(2);
+    expect(collection[ids[0]]?.count).toBe(2);
   });
 
   it("borrows tier from the local row, and falls back to base when there is none", () => {
@@ -79,8 +79,8 @@ describe("mergeCollection, for a claimed member", () => {
       [served(ids[0]), served(ids[1])],
       new Set(ids),
     );
-    expect(collection[ids[0]].tier).toBe("champion");
-    expect(collection[ids[1]].tier).toBe("base");
+    expect(collection[ids[0]]?.tier).toBe("champion");
+    expect(collection[ids[1]]?.tier).toBe("base");
   });
 
   it("dates a card from the server's first pull", () => {
@@ -90,7 +90,7 @@ describe("mergeCollection, for a claimed member", () => {
       [served(ids[0], 1, "2026-07-31T18:16:03.777Z")],
       new Set(ids),
     );
-    expect(collection[ids[0]].pulledAt).toBe(Date.parse("2026-07-31T18:16:03.777Z"));
+    expect(collection[ids[0]]?.pulledAt).toBe(Date.parse("2026-07-31T18:16:03.777Z"));
   });
 
   it("leaves another event's cards alone, and never deletes them", () => {
@@ -162,7 +162,7 @@ describe("mergeCollection, reconciling a finish", () => {
       [served("ep-0", 1, "2026-07-31T18:16:03.777Z", "gold")],
       new Set(["ep-0"]),
     );
-    expect(collection["ep-0"].edition).toBe("gold");
+    expect(collection["ep-0"]?.edition).toBe("gold");
   });
 
   it("takes the server's finish even when the local one is better", () => {
@@ -182,7 +182,7 @@ describe("mergeCollection, reconciling a finish", () => {
       [served("ep-0", 1, "2026-07-31T18:16:03.777Z", "standard")],
       new Set(["ep-0"]),
     );
-    expect(collection["ep-0"].edition).toBe("standard");
+    expect(collection["ep-0"]?.edition).toBe("standard");
   });
 
   it("takes the server's finish when it is the better of the two", () => {
@@ -193,7 +193,7 @@ describe("mergeCollection, reconciling a finish", () => {
       [served("ep-0", 1, "2026-07-31T18:16:03.777Z", "gold")],
       new Set(["ep-0"]),
     );
-    expect(collection["ep-0"].edition).toBe("gold");
+    expect(collection["ep-0"]?.edition).toBe("gold");
   });
 
   it("falls back to standard when neither side has one", () => {
@@ -202,14 +202,14 @@ describe("mergeCollection, reconciling a finish", () => {
       [served("ep-0")],
       new Set(["ep-0"]),
     );
-    expect(collection["ep-0"].edition).toBe("standard");
+    expect(collection["ep-0"]?.edition).toBe("standard");
   });
 
   it("leaves a guest's finishes alone, having nothing to reconcile against", () => {
     // server === null is "not a claimed member", not "you own nothing".
     const local = { "ep-0": withEdition("ep-0", "platinum") };
     const { collection } = mergeCollection(local, null, new Set(["ep-0"]));
-    expect(collection["ep-0"].edition).toBe("platinum");
+    expect(collection["ep-0"]?.edition).toBe("platinum");
   });
 });
 
@@ -265,8 +265,8 @@ describe("mergeCollection, holding a pull the server has not been told about", (
       new Set([ids[0]]),
     );
 
-    expect(collection[ids[0]].count).toBe(2);
-    expect(collection[ids[0]].tier).toBe("champion");
+    expect(collection[ids[0]]?.count).toBe(2);
+    expect(collection[ids[0]]?.tier).toBe("champion");
     expect(stale).toEqual([]);
   });
 

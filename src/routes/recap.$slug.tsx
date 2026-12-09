@@ -71,7 +71,9 @@ type Snapshot = {
 
 function RecapPage() {
   // The loader throws notFound() when there is no row, so this is always present.
-  // Typed off the server function because useLoaderData doesn't infer it here.
+  // Typed off the server function because useLoaderData widens it to include
+  // undefined here; the rule's suggested generic form does not compile.
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
   const recap = Route.useLoaderData() as NonNullable<Awaited<ReturnType<typeof getArchivedRecap>>>;
   const snap = recap.snapshot as Snapshot;
   // The board's own rules, so an archived leaderboard says what the live one said:

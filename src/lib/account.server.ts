@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { signGuestToken, signMemberToken } from "./session.server";
 
-export type AccountIdentity = {
+type AccountIdentity = {
   kind: "member" | "guest";
   /** participant id for a member, guest id for a guest. */
   id: string;

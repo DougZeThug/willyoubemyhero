@@ -32,6 +32,7 @@ export const Route = createFileRoute("/awards")({
   component: AwardsPage,
 });
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function AwardsPage() {
   const { event, bundle, loading, error, realtimeDegraded, refetch } = useEventBundle();
   const photos = useEventPhotoUrls(event?.id ?? null);

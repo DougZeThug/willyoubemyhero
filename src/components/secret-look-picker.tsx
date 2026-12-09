@@ -14,7 +14,6 @@
 import { useId } from "react";
 import { Check } from "lucide-react";
 import { BORDER_FX_CLASS } from "@/lib/card-rarity";
-import type { BorderFx } from "@/lib/card-rarity";
 import { SECRET_BORDER_FX_OPTIONS, SECRET_FOIL_OPTIONS, secretFoil } from "@/lib/secret-cards";
 import { cn } from "@/lib/utils";
 
@@ -237,10 +236,7 @@ export function BorderFxPicker({
               } as React.CSSProperties
             }
           >
-            <div
-              className={cn("holo-prism-edge", animate && BORDER_FX_CLASS[o.id as BorderFx])}
-              aria-hidden
-            />
+            <div className={cn("holo-prism-edge", animate && BORDER_FX_CLASS[o.id])} aria-hidden />
           </ChipRadio>
         ))}
       </div>

@@ -1,7 +1,8 @@
 import { useMemberQuery } from "./use-member-query";
 import { recentAcquisitionsKey } from "@/lib/query-keys";
+import { skipToken } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { getRecentAcquisitions, type RecentAcquisitions } from "@/lib/acquisitions.functions";
+import { getRecentAcquisitions } from "@/lib/acquisitions.functions";
 import { useMemberSession } from "@/lib/member-token";
 
 /**
@@ -22,8 +23,7 @@ export function useRecentAcquisitions(eventId: string | null, since: string | nu
   const fn = useServerFn(getRecentAcquisitions);
   return useMemberQuery({
     queryKey: recentAcquisitionsKey(eventId, participantId, since),
-    queryFn: () =>
-      fn({ data: { eventId: eventId!, since: since! } }) as Promise<RecentAcquisitions>,
+    queryFn: eventId && since ? () => fn({ data: { eventId, since } }) : skipToken,
     // `since` is null on a device that has never stored a last-visit instant, and
     // that is the silent first visit rather than a window of zero length.
     enabled: !!eventId && !!since && !!participantId,

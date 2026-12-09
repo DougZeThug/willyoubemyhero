@@ -78,5 +78,62 @@ export default tseslint.config(
     files: ["src/routes/**/*.{ts,tsx}"],
     rules: { "react-refresh/only-export-components": "off" },
   },
+  {
+    // Guardrails for code an agent writes. Most of this repo is written by one,
+    // and an agent's characteristic drift is defensive: an `as` to quiet the
+    // compiler, a switch that quietly misses a union member, one more branch
+    // in a function that already has too many. These rules use the type
+    // checker to catch what a reviewer skimming a diff cannot.
+    //
+    // Not yet on: no-unnecessary-condition, which finds dead branches. It
+    // trusts the types, and until tsconfig has noUncheckedIndexedAccess the
+    // types claim every `arr[i]` and `map[k]` exists, so its fixes delete real
+    // guards. Turn that on first.
+    //
+    // Type-aware, so it is scoped to app code: generated files and unmodified
+    // shadcn are ignored above or below. Tests get looser rules below.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/components/ui/**", "src/routeTree.gen.ts"],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    rules: {
+      // Discriminated unions are how this app models outcomes (every RPC result
+      // is `{ ok: true, … } | { ok: false, reason }`). A switch over one must
+      // name every member, so adding a member is a compile-time list of the
+      // places that have to decide what it means. A `default:` that already
+      // covers the rest counts, which keeps "unknown reason from an older
+      // server" handlers legal.
+      "@typescript-eslint/switch-exhaustiveness-check": [
+        "error",
+        { considerDefaultExhaustiveForUnions: true, requireDefaultForNonUnion: false },
+      ],
+      "@typescript-eslint/no-unnecessary-type-assertion": "error",
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/consistent-type-imports": [
+        "error",
+        // `vi.mock(path, async (orig) => ({ ...(await orig<typeof import(path)>()) }))`
+        // is the idiomatic partial mock, and it needs the type-position import.
+        { fixStyle: "inline-type-imports", disallowTypeAnnotations: false },
+      ],
+      // A function past twenty paths is a component doing a screen's worth of
+      // jobs, and the next agent edit adds the twenty-first because the shape
+      // invites it. The functions already past it carry a disable comment
+      // each, so the rest of their file is still held to the cap. Split one,
+      // delete its comment; never add one.
+      complexity: ["error", 20],
+      "max-depth": ["error", 4],
+    },
+  },
+  {
+    files: ["src/**/*.test.{ts,tsx}", "src/test/**"],
+    rules: {
+      // A fixture's `as Foo` is often the point of the test (a deliberately
+      // partial row), and the fixer's rewrite of `x as T` into `fn<T>()` breaks
+      // type inference in mocks.
+      "@typescript-eslint/no-unnecessary-type-assertion": "off",
+      complexity: "off",
+    },
+  },
   eslintPluginPrettier,
 );

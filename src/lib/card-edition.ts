@@ -40,9 +40,6 @@ export type Edition = "standard" | "bronze" | "silver" | "gold" | "platinum";
  */
 export const EDITION_ORDER = ["platinum", "gold", "silver", "bronze", "standard"] as const;
 
-/** For `z.enum` on the wire, where a readonly tuple of the union is what zod wants. */
-export const EDITION_IDS = EDITION_ORDER;
-
 /**
  * Pull rates, in ten-thousandths.
  *

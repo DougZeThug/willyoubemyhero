@@ -6,7 +6,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireAdmin } from "./require-auth.server";
 import { errorMessage } from "./errors";
-import { type CardSide, type CardUrls, type ImageUrlSet, type SizedPhotoUrls } from "./media";
+import { type CardSide, type CardUrls, type SizedPhotoUrls } from "./media";
 import { forgetSignedPath, signPath, signSet } from "./media-sign.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -24,7 +24,7 @@ export const getEventPhotoUrls = createServerFn({ method: "GET" })
       .eq("event_id", data.eventId);
     if (error) throw error;
     const rows = (eps ?? []).filter((r) => !!r.photo_path);
-    if (rows.length === 0) return {} as SizedPhotoUrls;
+    if (rows.length === 0) return {};
     const out: SizedPhotoUrls = {};
     await Promise.all(
       rows.map(async (r) => {
@@ -210,7 +210,7 @@ export const getEventCardUrls = createServerFn({ method: "GET" })
     const universalSet = await signSet(universalPaths);
 
     const rows = (eps ?? []).filter((r) => r.card_path || r.card_back_path || universalPaths.large);
-    if (rows.length === 0) return {} as Record<string, CardUrls>;
+    if (rows.length === 0) return {};
 
     const out: Record<string, CardUrls> = {};
     await Promise.all(
@@ -250,8 +250,7 @@ export const getEventCardBack = createServerFn({ method: "GET" })
       .eq("id", data.eventId)
       .maybeSingle();
     if (error) throw error;
-    if (!event?.card_back_path)
-      return { urls: { thumb: null, medium: null, large: null } as ImageUrlSet };
+    if (!event?.card_back_path) return { urls: { thumb: null, medium: null, large: null } };
     return {
       urls: await signSet({
         thumb: event.card_back_path_thumb,
@@ -606,6 +605,7 @@ export const writeImageVariants = createServerFn({ method: "POST" })
       })
       .parse(d),
   )
+  // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
   .handler(async ({ data }) => {
     await requireAdmin(data.eventId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

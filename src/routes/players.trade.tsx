@@ -94,6 +94,7 @@ type Tab = "offers" | "feed";
  */
 const HIGHLIGHT_MS = 4000;
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function TradePage() {
   const { event, bundle, error, realtimeDegraded } = useEventBundle();
   const me = useMemberSession();

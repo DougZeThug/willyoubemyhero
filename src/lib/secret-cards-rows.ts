@@ -47,7 +47,7 @@ export type SecretPullRow = {
 };
 
 /** A roster slot as public.open_pack stores it. The finish fields are a member's only. */
-export type OpenPackRosterSlot = {
+type OpenPackRosterSlot = {
   kind: "roster";
   id: string;
   /** Null when the mint was rationed or the id unknown, and always for a guest. */
@@ -57,7 +57,7 @@ export type OpenPackRosterSlot = {
 };
 
 /** A secret slot as public.open_pack stores it. */
-export type OpenPackSecretSlot = {
+type OpenPackSecretSlot = {
   kind: "secret";
   id: string;
   pullId: string;

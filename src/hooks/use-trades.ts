@@ -11,9 +11,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { browserSupabase } from "@/lib/browser-supabase";
 import { getMyTradeOffers, getTradeFeed, getTradeSpares } from "@/lib/trades.functions";
-import type { TradeFeedEntry, TradeOfferView, TradeSpares } from "@/lib/trades";
+import type { TradeOfferView } from "@/lib/trades";
 
-export type MyTradeOffers = {
+type MyTradeOffers = {
   inbox: TradeOfferView[];
   outbox: TradeOfferView[];
   recent: TradeOfferView[];
@@ -68,7 +68,7 @@ export function useTradeSpares(
   const fn = useServerFn(getTradeSpares);
   return useMemberQuery({
     queryKey: tradeSparesKey(viewerId, participantId),
-    queryFn: () => fn({ data: { participantId: participantId! } }) as Promise<TradeSpares>,
+    queryFn: () => fn({ data: { participantId: participantId! } }),
     enabled: !!participantId,
     staleTime: 30_000,
   });
@@ -88,7 +88,7 @@ export function useTradeFeed(eventId: string | null | undefined, participantId?:
 
   const query = useQuery({
     queryKey: tradeFeedKey(eventId),
-    queryFn: () => fn({ data: { eventId: eventId! } }) as Promise<TradeFeedEntry[]>,
+    queryFn: () => fn({ data: { eventId: eventId! } }),
     enabled: !!eventId,
     staleTime: 30_000,
   });

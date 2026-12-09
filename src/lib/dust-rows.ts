@@ -51,7 +51,7 @@ export type SellSecretResult =
   | { ok: false; reason: DustFailure; balance?: number; price?: number };
 
 /** The pull half is the same shape pull_bonus_secret_card hands back. */
-export type BoughtPull = {
+type BoughtPull = {
   pullId: string;
   cardId: string;
   day: string;

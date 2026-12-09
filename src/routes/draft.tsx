@@ -34,6 +34,7 @@ export const Route = createFileRoute("/draft")({
   component: DraftPage,
 });
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function DraftPage() {
   const { event, bundle, loading, error, failedTables, realtimeDegraded, refetch } =
     useEventBundle();

@@ -176,19 +176,15 @@ export async function encodeUploadImageVariants(input: File): Promise<EncodedIma
     // 2 MB — and storing it untouched shipped those bytes to every phone that
     // drew the large slot. A canvas that cannot encode is refused at the bottom
     // rather than answered with the original.
-    const large = encodeCanvas(
-      resizeCanvas(source as CanvasImageSource, w * scaleLarge, h * scaleLarge),
-    );
+    const large = encodeCanvas(resizeCanvas(source, w * scaleLarge, h * scaleLarge));
 
     const medium =
       scaleMedium < 1
-        ? encodeCanvas(resizeCanvas(source as CanvasImageSource, w * scaleMedium, h * scaleMedium))
+        ? encodeCanvas(resizeCanvas(source, w * scaleMedium, h * scaleMedium))
         : large;
 
     const thumb =
-      scaleThumb < 1
-        ? encodeCanvas(resizeCanvas(source as CanvasImageSource, w * scaleThumb, h * scaleThumb))
-        : medium;
+      scaleThumb < 1 ? encodeCanvas(resizeCanvas(source, w * scaleThumb, h * scaleThumb)) : medium;
 
     if ("close" in source) source.close();
 

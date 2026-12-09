@@ -61,7 +61,7 @@ const hapticsStore = createDeviceStore<boolean>({
 });
 
 export const setCardSfxMuted = muteStore.set;
-export const isCardSfxMuted = muteStore.get;
+const isCardSfxMuted = muteStore.get;
 export const setHapticsOff = hapticsStore.set;
 export const isHapticsOff = hapticsStore.get;
 

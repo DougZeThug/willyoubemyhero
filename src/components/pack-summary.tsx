@@ -226,6 +226,7 @@ export function PackSummary({
         // The row is the scroller, so it owns the scrollbar rather than the page.
         style={{ scrollbarWidth: "none" }}
       >
+        {/* eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it */}
         {slots.map(({ slot, rarity, edition, outcome, copies, sellValue, ep }, i) => {
           const isSecret = slot.kind === "secret";
           const name = isSecret ? slot.card.name : (ep?.participant?.name ?? "—");

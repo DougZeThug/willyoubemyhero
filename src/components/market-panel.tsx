@@ -150,6 +150,7 @@ function itemMeta(
   return { label: underATile ? null : style.label, accent: style.accent };
 }
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function MarketPanel({
   balance,
   participantId,

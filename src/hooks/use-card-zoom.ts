@@ -194,6 +194,7 @@ export function useCardZoom({
   );
 
   const endPointer = useCallback(
+    // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
     (e: React.PointerEvent, cancelled: boolean) => {
       const p = pointers.current.get(e.pointerId) ?? local(e);
       pointers.current.delete(e.pointerId);
@@ -209,7 +210,7 @@ export function useCardZoom({
       // panning; drag state was cleared when the pinch began, so rebuild it here
       // rather than making the user lift and touch again.
       if (pointers.current.size === 1 && view.current.zoom > MIN_ZOOM) {
-        const [id, point] = [...pointers.current.entries()][0]!;
+        const [id, point] = [...pointers.current.entries()][0];
         drag.current = {
           id,
           from: point,

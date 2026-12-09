@@ -26,7 +26,7 @@ import { useMemberSession } from "@/lib/member-token";
 import { useWasMember } from "@/hooks/use-was-member";
 import { collectionSettled, dustHolder, idOf, summaryLine } from "@/lib/collection-view";
 import { groupBySecretCollection, type OwnedSecret } from "@/lib/secret-cards";
-import { getStreakHistory, type StreakHistoryEntry } from "@/lib/streaks.functions";
+import { getStreakHistory } from "@/lib/streaks.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/you")({
@@ -112,6 +112,7 @@ function collectionCounters(packs: string | null, spares: number, statsKnown: bo
  * session, opens a pack, or claims a rung — those all have a screen already, and
  * a second button for a once-a-day action is a second way for it to half-happen.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function YouPage() {
   const member = useMemberSession();
   const actor = useSecretActor();
@@ -312,7 +313,7 @@ function useStreakHistory(actorId: string | null) {
   const fn = useServerFn(getStreakHistory);
   return useQuery({
     queryKey: streakHistoryKey(actorId),
-    queryFn: () => fn() as Promise<StreakHistoryEntry[]>,
+    queryFn: () => fn(),
     enabled: !!actorId,
     staleTime: 5 * 60_000,
     retry: false,

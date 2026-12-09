@@ -18,6 +18,7 @@ import { formatTime } from "@/lib/format";
 import { awaitingRun, currentAthlete } from "@/lib/current-athlete";
 import type { RunConsole } from "@/hooks/use-run-console";
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
   const {
     event,

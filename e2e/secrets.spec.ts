@@ -462,7 +462,6 @@ test.describe("a secret in the pack", () => {
     await page.waitForTimeout(100);
     await tearPack(page);
 
-    const card = page.locator('[role="button"][aria-pressed]').first();
     const step = page.getByTestId("stand-step");
     await expect(step).toHaveText("1 / 3");
 

@@ -30,10 +30,6 @@ import {
 } from "@/lib/stand-view";
 import { cn } from "@/lib/utils";
 
-// Exported from here as they always have been; the numbers themselves live in
-// stand-view.ts, beside the helpers that share them.
-export { FLIP_MS, SECRET_FLIP_MS } from "@/lib/stand-view";
-
 /**
  * Whether what is on the stand has earned a second beat.
  *
@@ -95,6 +91,7 @@ function StepDots({ total, at, accent }: { total: number; at: number; accent: st
  * turn, the slam, the dark room) and drops everything that belonged to its
  * position.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function PackStand({
   slots,
   bundle,

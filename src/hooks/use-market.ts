@@ -2,7 +2,6 @@ import { useMemberQuery } from "./use-member-query";
 import { marketListingsKey, myStallKey } from "@/lib/query-keys";
 import { useServerFn } from "@tanstack/react-start";
 import { getMarketListings, getMyStall } from "@/lib/market.functions";
-import type { MarketBrowse, MyStall } from "@/lib/market";
 
 /**
  * Everybody else's active listings.
@@ -21,7 +20,7 @@ export function useMarketListings(participantId: string | null | undefined) {
   const fn = useServerFn(getMarketListings);
   return useMemberQuery({
     queryKey: marketListingsKey(participantId),
-    queryFn: () => fn() as Promise<MarketBrowse>,
+    queryFn: () => fn(),
     enabled: !!participantId,
     staleTime: 15_000,
   });
@@ -38,7 +37,7 @@ export function useMyStall(participantId: string | null | undefined) {
   const fn = useServerFn(getMyStall);
   return useMemberQuery({
     queryKey: myStallKey(participantId),
-    queryFn: () => fn() as Promise<MyStall>,
+    queryFn: () => fn(),
     enabled: !!participantId,
     staleTime: 15_000,
   });

@@ -10,7 +10,6 @@ import {
 } from "@/lib/query-keys";
 import { memberIdentityOrNull } from "@/lib/identity";
 import { getTradeSpares } from "@/lib/trades.functions";
-import type { TradeSpares } from "@/lib/trades";
 
 /** Whose phone this is: the participant and the event. */
 export type DustIds = {
@@ -54,7 +53,7 @@ export function useDustSpares(participantId: string | null | undefined, enabled 
   const fn = useServerFn(getTradeSpares);
   return useQuery({
     queryKey: dustSparesKey(participantId),
-    queryFn: () => fn({ data: { participantId: participantId! } }) as Promise<TradeSpares>,
+    queryFn: () => fn({ data: { participantId: participantId! } }),
     enabled: enabled && !!participantId,
     staleTime: 15_000,
     retry: false,

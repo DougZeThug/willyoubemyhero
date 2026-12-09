@@ -170,6 +170,7 @@ function emptyRosterMessage(
   return "Every card is pinned to Favourites.";
 }
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function PlayersPage() {
   const {
     event,
@@ -785,6 +786,7 @@ function PlayersPage() {
    * a count on that response is one careless addition away from being a count of
    * the set. §12 asks for exactly these two predicates.
    */
+  // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
   const newCards = useMemo<NewSinceItem[]>(() => {
     const data = acquisitions.data;
     // `ready` as well as the data: every roster label is a COPY COUNT off the
@@ -1004,6 +1006,7 @@ function PlayersPage() {
     );
   };
 
+  // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
   const rosterTile = (p: (typeof rows)[number]) => {
     const urls = cards.data?.[p.id];
     const rarity = rarities.get(p.id) ?? rarityStyle("base");

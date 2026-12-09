@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { EDITION_IDS } from "./card-edition";
+import { EDITION_ORDER } from "./card-edition";
 import { sqlNull } from "./rpc-null";
 import { requireAdmin, requireMember } from "./require-auth.server";
 import type { CardPullRow, PackOpenRow } from "./secret-cards-rows";
@@ -112,7 +112,7 @@ export const adoptCollection = createServerFn({ method: "POST" })
       _editions: sqlNull(null),
     });
     if (error) throw new Error(error.message);
-    return { ok: true as const, adopted: (n as number | null) ?? 0 };
+    return { ok: true as const, adopted: n ?? 0 };
   });
 
 /**
@@ -134,7 +134,7 @@ export const grantCard = createServerFn({ method: "POST" })
         eventId: zuuid(),
         participantId: zuuid(),
         eventParticipantId: zuuid(),
-        edition: z.enum(EDITION_IDS).optional(),
+        edition: z.enum(EDITION_ORDER).optional(),
         /**
          * One key per grant the commissioner meant to make, held by the screen
          * across a retry. Without it a request that timed out after committing

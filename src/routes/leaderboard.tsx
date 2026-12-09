@@ -152,6 +152,7 @@ function LeaderboardPage() {
               // An ordered list, because it is one. The place is rendered
               // separately for the look, so the marker is suppressed.
               <ol className="list-none divide-y divide-white/5">
+                {/* eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it */}
                 {rows.map((row) => (
                   <motion.li
                     key={row.run.id}

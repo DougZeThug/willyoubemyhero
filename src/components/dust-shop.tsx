@@ -75,6 +75,7 @@ const SETTLE_CAP = 3;
  * number fetched — nothing says how big the secret set is or what anybody else
  * has got.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function DustShopPanel({
   balance,
   participantId,
@@ -141,7 +142,7 @@ export function DustShopPanel({
       const cardId = res.pull?.cardId ?? null;
       void (async () => {
         try {
-          const fresh = (await mySecretsFn()) as { cards: OwnedSecret[]; pulled: number };
+          const fresh = await mySecretsFn();
           qc.setQueryData(mySecretsKey(actor), fresh);
           const card = fresh.cards.find((c) => c.id === cardId) ?? null;
           if (card) {

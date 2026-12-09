@@ -48,6 +48,7 @@ export const Route = createFileRoute("/players/shop")({
  * pay for your spare is the more interesting question, and the mill is the floor
  * underneath it rather than the headline.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function ShopPage() {
   const { event, bundle, loading, error, realtimeDegraded, refetch } = useEventBundle();
   const member = useMemberSession();

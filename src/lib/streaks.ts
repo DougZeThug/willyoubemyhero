@@ -32,7 +32,7 @@ import { secretTierFloorLabel, type SecretTier } from "./secret-rarity";
  * roster card cannot be granted to a guest — and guests build real streaks — so
  * paying secrets is what keeps one ladder for everybody rather than two.
  */
-export type StreakRewardKind = "secret";
+type StreakRewardKind = "secret";
 
 export type StreakMilestone = {
   /** Consecutive days required. Stored in streak_milestone_claims.milestone. */

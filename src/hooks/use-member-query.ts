@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type SkipToken } from "@tanstack/react-query";
 
 /**
  * A read behind the member guard.
@@ -10,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
  */
 export function useMemberQuery<T>(options: {
   queryKey: readonly unknown[];
-  queryFn: () => Promise<T>;
+  queryFn: (() => Promise<T>) | SkipToken;
   enabled: boolean;
   staleTime: number;
 }) {

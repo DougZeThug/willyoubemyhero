@@ -34,7 +34,7 @@ function standStyle(args: {
   } else if (onSecret && isRevealed) {
     style.boxShadow = `0 0 60px -10px ${rarity.border}`;
   }
-  return style as React.CSSProperties;
+  return style;
 }
 
 function faceClassName(args: {

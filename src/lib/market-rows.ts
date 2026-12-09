@@ -36,7 +36,7 @@ export type MarketListingRow = {
  * rather than re-coined — `resolved` and `voided` already mean exactly this in
  * `AcceptTradeOfferResult`, and one vocabulary is better than two.
  */
-export type MarketFailure =
+type MarketFailure =
   | DustFailure
   // Somebody bought it, or the seller took it down, while the shelf sat on screen.
   | "resolved"
