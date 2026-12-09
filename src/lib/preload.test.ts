@@ -42,7 +42,7 @@ describe("preloadCard", () => {
     const instances = stubImage(() => Promise.resolve());
     await preloadCard(SET);
     expect(instances).toHaveLength(1);
-    expect(instances[0]!.src).toBe(SET.large);
+    expect(instances[0].src).toBe(SET.large);
   });
 
   // The card renders every width and lets the browser choose. Warming only the
@@ -50,16 +50,16 @@ describe("preloadCard", () => {
   it("offers every width, so the browser warms the one it will render", async () => {
     const instances = stubImage(() => Promise.resolve());
     await preloadCard(SET);
-    expect(instances[0]!.srcset).toContain(SET.thumb);
-    expect(instances[0]!.srcset).toContain(SET.medium);
-    expect(instances[0]!.srcset).toContain(SET.large);
+    expect(instances[0].srcset).toContain(SET.thumb);
+    expect(instances[0].srcset).toContain(SET.medium);
+    expect(instances[0].srcset).toContain(SET.large);
   });
 
   // Same candidate only if both run the selection algorithm on the same inputs.
   it("uses the card's own sizes attribute", async () => {
     const instances = stubImage(() => Promise.resolve());
     await preloadCard(SET);
-    expect(instances[0]!.sizes).toBe(CARD_SIZES);
+    expect(instances[0].sizes).toBe(CARD_SIZES);
   });
 
   // A CORS-mode fetch and a no-CORS fetch of the same signed URL are two
@@ -71,13 +71,13 @@ describe("preloadCard", () => {
   it("requests it the same way the card will", async () => {
     const instances = stubImage(() => Promise.resolve());
     await preloadCard(SET);
-    expect(instances[0]!.crossOrigin).toBeNull();
+    expect(instances[0].crossOrigin).toBeNull();
   });
 
   it("takes a bare url too, for art that has no size set", async () => {
     const instances = stubImage(() => Promise.resolve());
     await preloadCard("https://example.test/secret.webp");
-    expect(instances[0]!.src).toBe("https://example.test/secret.webp");
+    expect(instances[0].src).toBe("https://example.test/secret.webp");
   });
 
   it("resolves rather than throwing when the image cannot be decoded", async () => {

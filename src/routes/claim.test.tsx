@@ -199,7 +199,7 @@ describe("claiming a player", () => {
     expect(carryTrophySeen).toHaveBeenCalledWith("d:dev-1", "p-doug");
     expect(setMemberToken).toHaveBeenCalled();
     expect(carryTrophySeen.mock.invocationCallOrder[0]).toBeLessThan(
-      setMemberToken.mock.invocationCallOrder[0]!,
+      setMemberToken.mock.invocationCallOrder[0],
     );
   });
 
@@ -210,7 +210,7 @@ describe("claiming a player", () => {
 
     expect(carryPackToIdentity).toHaveBeenCalledWith("d:dev-1", "m:p-doug", expect.anything());
     expect(adoptLocalCollection.mock.invocationCallOrder[0]).toBeLessThan(
-      carryPackToIdentity.mock.invocationCallOrder[0]!,
+      carryPackToIdentity.mock.invocationCallOrder[0],
     );
   });
 
@@ -223,11 +223,11 @@ describe("claiming a player", () => {
 
     expect(holdForAdoption).toHaveBeenCalledWith("p-doug", {});
     expect(holdForAdoption.mock.invocationCallOrder[0]).toBeLessThan(
-      setMemberToken.mock.invocationCallOrder[0]!,
+      setMemberToken.mock.invocationCallOrder[0],
     );
     expect(releaseAdoptionHold).toHaveBeenCalledWith("p-doug", {}, queryClient);
     expect(releaseAdoptionHold.mock.invocationCallOrder[0]).toBeGreaterThan(
-      adoptLocalCollection.mock.invocationCallOrder[0]!,
+      adoptLocalCollection.mock.invocationCallOrder[0],
     );
   });
 

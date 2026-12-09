@@ -173,7 +173,7 @@ describe("keyboard navigation is the browser's, not ours", () => {
     );
     const nameOf = (groupLabel: string) =>
       within(screen.getByRole("radiogroup", { name: groupLabel }))
-        .getAllByRole("radio")[0]!
+        .getAllByRole("radio")[0]
         .getAttribute("name");
 
     expect(nameOf("Color effect for Zucchini")).not.toBe(nameOf("Color effect for Dragon"));

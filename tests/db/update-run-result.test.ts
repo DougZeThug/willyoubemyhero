@@ -130,9 +130,9 @@ describe("update_run_result", () => {
     }>("SELECT action, previous_value, new_value FROM public.audit_logs WHERE entity_id = $1", [
       RUN,
     ]);
-    expect(log!.action).toBe("update_run_result");
-    expect(log!.previous_value).toEqual({ raw_time_ms: 60000, penalty_ms: 5000 });
-    expect(log!.new_value).toEqual({ raw_time_ms: 55000, penalty_ms: 2000 });
+    expect(log.action).toBe("update_run_result");
+    expect(log.previous_value).toEqual({ raw_time_ms: 60000, penalty_ms: 5000 });
+    expect(log.new_value).toEqual({ raw_time_ms: 55000, penalty_ms: 2000 });
   });
 
   it("keeps the old result when the new one cannot be written", async () => {

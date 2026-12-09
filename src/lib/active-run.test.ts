@@ -138,7 +138,7 @@ describe("migrateActiveRun", () => {
       pauses: [{ pausedAt: 31_000, resumedAt: null }],
     });
     const migrated = migrateActiveRun(legacy)!;
-    expect(migrated.pauses[0]!.resumedAt).toBeNull();
+    expect(migrated.pauses[0].resumedAt).toBeNull();
     expect(computeElapsedMs(migrated, START + 60_000)).toBe(30_000);
     expect(computeElapsedMs(migrated, START + 70_000)).toBe(30_000);
   });

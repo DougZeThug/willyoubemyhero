@@ -90,7 +90,7 @@ export default tseslint.config(
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/components/ui/**", "src/routeTree.gen.ts"],
     languageOptions: {
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+      parserOptions: { project: "./tsconfig.app.json", tsconfigRootDir: import.meta.dirname },
     },
     rules: {
       // Discriminated unions are how this app models outcomes (every RPC result
@@ -105,7 +105,7 @@ export default tseslint.config(
       ],
       // A branch the types prove can never run. The fix is to delete it — or, if
       // the value really can be missing at runtime, to fix the type that lies.
-      // Trustworthy only because tsconfig has noUncheckedIndexedAccess: without
+      // Trustworthy only because tsconfig.app.json has noUncheckedIndexedAccess: without
       // it the checker believes every `arr[i]` and `map[k]` exists, and this
       // rule's fixes delete real guards.
       "@typescript-eslint/no-unnecessary-condition": [
@@ -131,6 +131,8 @@ export default tseslint.config(
   },
   {
     files: ["src/**/*.test.{ts,tsx}", "src/test/**"],
+    // tsconfig.app.json leaves tests out; they get the looser tsconfig.json.
+    languageOptions: { parserOptions: { project: "./tsconfig.json" } },
     rules: {
       // A test asserting on `x?.y` is being deliberately defensive about the
       // value it is checking.

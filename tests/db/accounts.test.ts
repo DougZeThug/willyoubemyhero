@@ -20,7 +20,7 @@ async function addCard(name: string) {
      VALUES ($1, $2, true) RETURNING id`,
     [name, `secrets/${name}/art-1.webp`],
   );
-  return row!.id;
+  return row.id;
 }
 
 async function givePull(
@@ -41,7 +41,7 @@ async function givePull(
       over.tier ?? "common",
     ],
   );
-  return row!.id;
+  return row.id;
 }
 
 async function merge(into = GUEST_A, from = GUEST_B) {
@@ -49,7 +49,7 @@ async function merge(into = GUEST_A, from = GUEST_B) {
     "SELECT public.merge_guest_pulls($1, $2)",
     [into, from],
   );
-  return row!.merge_guest_pulls;
+  return row.merge_guest_pulls;
 }
 
 async function mergePacks(into = GUEST_A, from = GUEST_B) {
@@ -57,7 +57,7 @@ async function mergePacks(into = GUEST_A, from = GUEST_B) {
     "SELECT public.merge_guest_packs($1, $2)",
     [into, from],
   );
-  return row!.merge_guest_packs;
+  return row.merge_guest_packs;
 }
 
 async function pullsFor(guestId: string) {
@@ -116,7 +116,7 @@ describe("merge_guest_pulls", () => {
       "SELECT id FROM public.secret_card_pulls WHERE guest_id = $1 AND NOT is_duplicate",
       [GUEST_A],
     );
-    expect(owner!.id).toBe(mine);
+    expect(owner.id).toBe(mine);
   });
 
   it("drops an incoming pull that would collide with today's unspent one", async () => {

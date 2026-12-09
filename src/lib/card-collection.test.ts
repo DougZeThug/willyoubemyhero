@@ -47,7 +47,7 @@ describe("collection", () => {
       count: 1,
       tier: "champion",
     });
-    expect(collection[CARD_A]!.pulledAt).toBeGreaterThan(0);
+    expect(collection[CARD_A].pulledAt).toBeGreaterThan(0);
   });
 
   it("reads its keys and its values as one snapshot", async () => {
@@ -97,7 +97,7 @@ describe("collection", () => {
     opened.mockRestore();
 
     expect(calls).toBe(1);
-    expect((await mod.loadCollection())[CARD_A]!.count).toBe(1);
+    expect((await mod.loadCollection())[CARD_A].count).toBe(1);
   });
 
   it("increments the count on a duplicate pull", async () => {
@@ -105,7 +105,7 @@ describe("collection", () => {
     await mod.collectCard(CARD_A, "base");
     await mod.collectCard(CARD_A, "base");
     await mod.collectCard(CARD_A, "base");
-    expect((await mod.loadCollection())[CARD_A]!.count).toBe(3);
+    expect((await mod.loadCollection())[CARD_A].count).toBe(3);
   });
 
   it("keeps the tier and timestamp from the first pull", async () => {
@@ -116,27 +116,27 @@ describe("collection", () => {
     const first = (await mod.loadCollection())[CARD_A];
     await mod.collectCard(CARD_A, "champion");
     const second = (await mod.loadCollection())[CARD_A];
-    expect(second!.tier).toBe("base");
-    expect(second!.pulledAt).toBe(first!.pulledAt);
+    expect(second.tier).toBe("base");
+    expect(second.pulledAt).toBe(first.pulledAt);
   });
 
   it("defaults a pull with no finish named to standard", async () => {
     const mod = await freshModule();
     await mod.collectCard(CARD_A, "base");
-    expect((await mod.loadCollection())[CARD_A]!.edition).toBe("standard");
+    expect((await mod.loadCollection())[CARD_A].edition).toBe("standard");
   });
 
   it("records the finish the pull came out as", async () => {
     const mod = await freshModule();
     await mod.collectCard(CARD_A, "base", "gold");
-    expect((await mod.loadCollection())[CARD_A]!.edition).toBe("gold");
+    expect((await mod.loadCollection())[CARD_A].edition).toBe("gold");
   });
 
   it("upgrades the finish on a better duplicate", async () => {
     const mod = await freshModule();
     await mod.collectCard(CARD_A, "base", "bronze");
     await mod.collectCard(CARD_A, "base", "platinum");
-    expect((await mod.loadCollection())[CARD_A]!.edition).toBe("platinum");
+    expect((await mod.loadCollection())[CARD_A].edition).toBe("platinum");
   });
 
   it("does not downgrade the finish on a worse duplicate", async () => {
@@ -147,7 +147,7 @@ describe("collection", () => {
     const mod = await freshModule();
     await mod.collectCard(CARD_A, "base", "platinum");
     await mod.collectCard(CARD_A, "base", "standard");
-    expect((await mod.loadCollection())[CARD_A]!.edition).toBe("platinum");
+    expect((await mod.loadCollection())[CARD_A].edition).toBe("platinum");
   });
 
   it("upgrades a row stored before finishes existed", async () => {
@@ -165,9 +165,9 @@ describe("collection", () => {
     await db.put("collected", legacy, CARD_A);
     db.close();
 
-    expect((await mod.loadCollection())[CARD_A]!.edition).toBeUndefined();
+    expect((await mod.loadCollection())[CARD_A].edition).toBeUndefined();
     await mod.collectCard(CARD_A, "base", "silver");
-    expect((await mod.loadCollection())[CARD_A]!.edition).toBe("silver");
+    expect((await mod.loadCollection())[CARD_A].edition).toBe("silver");
   });
 
   it("tracks cards independently", async () => {
@@ -176,8 +176,8 @@ describe("collection", () => {
     await mod.collectCard(CARD_B, "podium");
     await mod.collectCard(CARD_B, "podium");
     const collection = await mod.loadCollection();
-    expect(collection[CARD_A]!.count).toBe(1);
-    expect(collection[CARD_B]!.count).toBe(2);
+    expect(collection[CARD_A].count).toBe(1);
+    expect(collection[CARD_B].count).toBe(2);
   });
 
   it("forgets only the cards it is given", async () => {

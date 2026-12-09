@@ -181,7 +181,7 @@ describe("openPack", () => {
     const res = await callServerFn<OpenPackResponse>(openPack, { headers: asMe() });
     const [lookup] = mock.callsFor("secret_cards");
     // The lookup is constrained to exactly the dealt ids — never the catalogue.
-    expect(lookup!.filters).toContainEqual({ method: "in", args: ["id", [CARD_ID, OTHER_CARD]] });
+    expect(lookup.filters).toContainEqual({ method: "in", args: ["id", [CARD_ID, OTHER_CARD]] });
     expect(res).toMatchObject({
       ok: true,
       cards: [
@@ -236,8 +236,8 @@ describe("openPack", () => {
     });
     const { openPack } = await import("./pack.functions");
     const res = await callServerFn<OpenPackResponse>(openPack, { headers: asMe() });
-    if (!res.ok || res.cards[0]!.kind !== "secret") throw new Error("expected a secret slot");
-    expect(res.cards[0]!.completedCollection).toBeNull();
+    if (!res.ok || res.cards[0].kind !== "secret") throw new Error("expected a secret slot");
+    expect(res.cards[0].completedCollection).toBeNull();
   });
 
   it("drops a secret whose catalogue row has gone rather than failing the pack", async () => {

@@ -31,7 +31,7 @@ function lightness(colour: string): number {
   const oklch = /^oklch\(\s*([\d.]+)(%?)/.exec(colour);
   if (oklch) return oklch[2] ? Number(oklch[1]) / 100 : Number(oklch[1]);
   const [r, g, b] = (colour.match(/[\d.]+/g) ?? []).map(Number);
-  return (0.2126 * r! + 0.7152 * g! + 0.0722 * b!) / 255;
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
 async function signIn(page: Page) {
@@ -40,7 +40,7 @@ async function signIn(page: Page) {
       localStorage.setItem(key, token);
       localStorage.setItem("wwbh:member-name", who);
     },
-    [MEMBER_KEY, `m.${ME!.pid}.${Date.now() + 60 * 60_000}.signature`, ME!.name] as const,
+    [MEMBER_KEY, `m.${ME.pid}.${Date.now() + 60 * 60_000}.signature`, ME.name] as const,
   );
 }
 
@@ -48,15 +48,15 @@ async function signIn(page: Page) {
 const INBOX_OFFER = {
   id: OFFER_ID,
   status: "pending",
-  proposerId: THEM!.pid,
-  recipientId: ME!.pid,
+  proposerId: THEM.pid,
+  recipientId: ME.pid,
   createdAt: "2026-08-17T10:00:00Z",
   resolvedAt: null,
   proposerGives: [
-    { kind: "roster", copyId: THEIR_COPY, eventParticipantId: THEM!.ep, edition: "gold" },
+    { kind: "roster", copyId: THEIR_COPY, eventParticipantId: THEM.ep, edition: "gold" },
   ],
   recipientGives: [
-    { kind: "roster", copyId: MY_COPY, eventParticipantId: ME!.ep, edition: "standard" },
+    { kind: "roster", copyId: MY_COPY, eventParticipantId: ME.ep, edition: "standard" },
   ],
 };
 
@@ -140,7 +140,7 @@ test.describe("toasts", () => {
     await signIn(page);
     server.set("getMyTradeOffers", { inbox: [INBOX_OFFER], outbox: [], recent: [] });
     server.set("declineTradeOffer", { ok: true });
-    server.set("reopenTradeOffer", { ok: true, counterpartyId: THEM!.pid });
+    server.set("reopenTradeOffer", { ok: true, counterpartyId: THEM.pid });
     await page.goto("/players/trade");
 
     await page.getByRole("button", { name: "Decline" }).click();

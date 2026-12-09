@@ -30,7 +30,7 @@ async function recordFull(
     "SELECT public.record_card_pulls($1, $2, $3)",
     [participantId, ids, editions],
   );
-  return row!.record_card_pulls;
+  return row.record_card_pulls;
 }
 
 /** The card count, for the tests that only care how many landed. */
@@ -52,7 +52,7 @@ async function recordLegacy(participantId: string, ids: string[]): Promise<numbe
     "SELECT public.record_card_pulls($1, $2)",
     [participantId, ids],
   );
-  return row!.record_card_pulls.recorded;
+  return row.record_card_pulls.recorded;
 }
 
 /**
@@ -81,7 +81,7 @@ async function editionOf(eventParticipantId: string): Promise<string> {
     "SELECT edition FROM public.card_pulls WHERE event_participant_id = $1",
     [eventParticipantId],
   );
-  return row!.edition;
+  return row.edition;
 }
 
 /** How many distinct people have packed each card — a plain row count, by design. */
@@ -94,7 +94,7 @@ async function counts(): Promise<Record<string, number>> {
 }
 
 const rowCount = async () =>
-  (await sql<{ n: number }>("SELECT count(*)::int AS n FROM public.card_pulls"))[0]!.n;
+  (await sql<{ n: number }>("SELECT count(*)::int AS n FROM public.card_pulls"))[0].n;
 
 describe("record_card_pulls", () => {
   it("is unreachable with the publishable key", async () => {
@@ -122,37 +122,37 @@ describe("record_card_pulls", () => {
 
   it("still resolves the two-argument call, for a client that predates editions", async () => {
     const ids = await cardIds();
-    expect(await recordLegacy(IDS.alice, [ids[0]!])).toBe(1);
+    expect(await recordLegacy(IDS.alice, [ids[0]])).toBe(1);
     // And it still gets a real finish: the two-arg call omits the editions
     // parameter, which the RPC ignores anyway now that it derives its own.
-    expect(await editionOf(ids[0]!)).toBe(await derive(IDS.alice, ids[0]!));
+    expect(await editionOf(ids[0])).toBe(await derive(IDS.alice, ids[0]));
   });
 
   it("records one row per card in the pack", async () => {
     const ids = await cardIds();
     expect(await record(IDS.alice, ids)).toBe(3);
-    expect(await counts()).toEqual({ [ids[0]!]: 1, [ids[1]!]: 1, [ids[2]!]: 1 });
+    expect(await counts()).toEqual({ [ids[0]]: 1, [ids[1]]: 1, [ids[2]]: 1 });
   });
 
   it("counts a person once per card no matter how many times they call", async () => {
     // The property the entire UI rests on. Fifty calls, one row.
     const ids = await cardIds();
-    for (let i = 0; i < 50; i++) await record(IDS.alice, [ids[0]!]);
+    for (let i = 0; i < 50; i++) await record(IDS.alice, [ids[0]]);
     expect(await rowCount()).toBe(1);
-    expect((await counts())[ids[0]!]).toBe(1);
+    expect((await counts())[ids[0]]).toBe(1);
   });
 
   it("bumps the invisible pull_count on a later day, leaving the visible number alone", async () => {
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]!]);
+    await record(IDS.alice, [ids[0]]);
     await rewindDay(1);
-    await record(IDS.alice, [ids[0]!]);
+    await record(IDS.alice, [ids[0]]);
     const [row] = await sql<{ pull_count: number }>(
       "SELECT pull_count FROM public.card_pulls WHERE event_participant_id = $1",
       [ids[0]],
     );
-    expect(row!.pull_count).toBe(2);
-    expect((await counts())[ids[0]!]).toBe(1);
+    expect(row.pull_count).toBe(2);
+    expect((await counts())[ids[0]]).toBe(1);
   });
 
   it("does not count the same card twice in one league day", async () => {
@@ -160,19 +160,19 @@ describe("record_card_pulls", () => {
     // fires this once per mount for whatever pack is stored, so reopening an
     // already-torn pack used to add a duplicate to the stats every time.
     const ids = await cardIds();
-    for (let i = 0; i < 5; i++) await record(IDS.alice, [ids[0]!]);
+    for (let i = 0; i < 5; i++) await record(IDS.alice, [ids[0]]);
     const [row] = await sql<{ pull_count: number }>(
       "SELECT pull_count FROM public.card_pulls WHERE event_participant_id = $1",
       [ids[0]],
     );
-    expect(row!.pull_count).toBe(1);
+    expect(row.pull_count).toBe(1);
   });
 
   it("still moves last_pulled_at on a replay, which is what makes the day check work", async () => {
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]!]);
+    await record(IDS.alice, [ids[0]]);
     await rewindDay(2);
-    await record(IDS.alice, [ids[0]!]);
+    await record(IDS.alice, [ids[0]]);
     // Both sides of the comparison in the league's timezone. The RPCs run with
     // SET timezone = 'America/New_York', so *their* current_date is the league
     // day — but this session is on the cluster default (UTC in CI), where a
@@ -185,14 +185,14 @@ describe("record_card_pulls", () => {
          FROM public.card_pulls WHERE event_participant_id = $1`,
       [ids[0]],
     );
-    expect(row!.today).toBe(true);
+    expect(row.today).toBe(true);
   });
 
   it("counts two people on the same card as two", async () => {
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]!]);
-    await record(IDS.bob, [ids[0]!]);
-    expect((await counts())[ids[0]!]).toBe(2);
+    await record(IDS.alice, [ids[0]]);
+    await record(IDS.bob, [ids[0]]);
+    expect((await counts())[ids[0]]).toBe(2);
   });
 
   it("drops an unknown card rather than failing the whole pack", async () => {
@@ -200,7 +200,7 @@ describe("record_card_pulls", () => {
     // cards that are still real.
     const ids = await cardIds();
     const bogus = "00000000-0000-4000-8000-0000000000ee";
-    expect(await record(IDS.alice, [ids[0]!, bogus, ids[1]!])).toBe(2);
+    expect(await record(IDS.alice, [ids[0], bogus, ids[1]])).toBe(2);
     expect(await rowCount()).toBe(2);
   });
 
@@ -208,7 +208,7 @@ describe("record_card_pulls", () => {
     // ON CONFLICT cannot affect the same row twice in one INSERT — the DISTINCT
     // in the RPC is what stops that raising.
     const ids = await cardIds();
-    expect(await record(IDS.alice, [ids[0]!, ids[0]!, ids[0]!])).toBe(1);
+    expect(await record(IDS.alice, [ids[0], ids[0], ids[0]])).toBe(1);
     expect(await rowCount()).toBe(1);
   });
 
@@ -243,7 +243,7 @@ describe("record_card_pulls", () => {
   it("refuses a second row for the same person and card, inserted directly", async () => {
     // The rule is the schema's, not the RPC's.
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]!]);
+    await record(IDS.alice, [ids[0]]);
     await expect(
       sql("INSERT INTO public.card_pulls (participant_id, event_participant_id) VALUES ($1, $2)", [
         IDS.alice,
@@ -264,13 +264,13 @@ describe("card_edition_rank", () => {
               public.card_edition_rank('legendary') AS unknown,
               public.card_edition_rank(NULL)        AS missing`,
     );
-    expect(row!.platinum).toBeLessThan(row!.gold!);
-    expect(row!.gold).toBeLessThan(row!.silver!);
-    expect(row!.silver).toBeLessThan(row!.bronze!);
-    expect(row!.bronze).toBeLessThan(row!.standard!);
+    expect(row.platinum).toBeLessThan(row.gold);
+    expect(row.gold).toBeLessThan(row.silver);
+    expect(row.silver).toBeLessThan(row.bronze);
+    expect(row.bronze).toBeLessThan(row.standard);
     // Last, so a real finish can still displace a corrupt stored value.
-    expect(row!.unknown).toBeGreaterThan(row!.standard!);
-    expect(row!.missing).toBeGreaterThan(row!.standard!);
+    expect(row.unknown).toBeGreaterThan(row.standard);
+    expect(row.missing).toBeGreaterThan(row.standard);
   });
 });
 
@@ -286,7 +286,7 @@ async function leagueDay(): Promise<string> {
   const [row] = await sql<{ d: string }>(
     "SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS d",
   );
-  return row!.d;
+  return row.d;
 }
 
 const derive = async (participantId: string, eventParticipantId: string) =>
@@ -296,7 +296,7 @@ const derive = async (participantId: string, eventParticipantId: string) =>
       eventParticipantId,
       await leagueDay(),
     ])
-  )[0]!.e;
+  )[0].e;
 
 describe("roll_card_edition", () => {
   it("gives the same triple the same finish every time", async () => {
@@ -310,7 +310,7 @@ describe("roll_card_edition", () => {
       "SELECT public.roll_card_edition($1, $2, $3::date) AS e",
       [IDS.alice, ids[0], day],
     );
-    expect(again[0]!.e).toBe(once[0]!.e);
+    expect(again[0].e).toBe(once[0].e);
   });
 
   it("walks the same ladder card-edition.ts does", async () => {
@@ -357,10 +357,10 @@ describe("record_card_pulls editions", () => {
     // The premise of the whole migration: a phone can claim what it likes and the
     // stored finish is still the one Postgres derived.
     const ids = await cardIds();
-    const res = await recordFull(IDS.alice, [ids[0]!], ["platinum"]);
-    const derived = await derive(IDS.alice, ids[0]!);
-    expect(res.editions[ids[0]!]).toBe(derived);
-    expect(await editionOf(ids[0]!)).toBe(derived);
+    const res = await recordFull(IDS.alice, [ids[0]], ["platinum"]);
+    const derived = await derive(IDS.alice, ids[0]);
+    expect(res.editions[ids[0]]).toBe(derived);
+    expect(await editionOf(ids[0])).toBe(derived);
   });
 
   it("answers with a map keyed by card, not a positional list", async () => {
@@ -392,17 +392,17 @@ describe("record_card_pulls editions", () => {
     // moves or destroys a copy can edit. That is what closes the trade-and-remint
     // loop; tests/db/dust.test.ts drives it end to end.
     const ids = await cardIds();
-    await recordFull(IDS.alice, [ids[0]!]);
+    await recordFull(IDS.alice, [ids[0]]);
     await sql("DELETE FROM public.card_copies WHERE participant_id = $1", [IDS.alice]);
 
-    const after = await recordFull(IDS.alice, [ids[0]!]);
+    const after = await recordFull(IDS.alice, [ids[0]]);
     expect(after.recorded).toBe(0);
-    expect(after.editions[ids[0]!]).toBeUndefined();
+    expect(after.editions[ids[0]]).toBeUndefined();
     const [mints] = await sql<{ n: number }>(
       "SELECT count(*)::int AS n FROM public.card_mints WHERE participant_id = $1",
       [IDS.alice],
     );
-    expect(mints!.n).toBe(1);
+    expect(mints.n).toBe(1);
   });
 
   it("marks what it derived as server-asserted", async () => {
@@ -429,7 +429,7 @@ describe("record_card_pulls editions", () => {
       "SELECT edition_asserted_by FROM public.card_copies WHERE participant_id = $1",
       [IDS.alice],
     );
-    expect(row!.edition_asserted_by).toBe("client");
+    expect(row.edition_asserted_by).toBe("client");
   });
 
   it("refuses a provenance the payout rules do not know", async () => {
@@ -447,7 +447,7 @@ describe("record_card_pulls editions", () => {
 
   it("survives a duplicated id inside one call", async () => {
     const ids = await cardIds();
-    const res = await recordFull(IDS.alice, [ids[0]!, ids[0]!]);
+    const res = await recordFull(IDS.alice, [ids[0], ids[0]]);
     expect(res.recorded).toBe(1);
     expect(await rowCount()).toBe(1);
   });
@@ -486,42 +486,42 @@ describe("record_card_pulls editions", () => {
 
   it("keeps two people's finishes of one card apart", async () => {
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]!]);
-    await record(IDS.bob, [ids[0]!]);
+    await record(IDS.alice, [ids[0]]);
+    await record(IDS.bob, [ids[0]]);
     const rows = await sql<{ participant_id: string; edition: string }>(
       "SELECT participant_id, edition FROM public.card_pulls WHERE event_participant_id = $1",
       [ids[0]],
     );
     expect(rows).toHaveLength(2);
     expect(rows.find((r) => r.participant_id === IDS.alice)?.edition).toBe(
-      await derive(IDS.alice, ids[0]!),
+      await derive(IDS.alice, ids[0]),
     );
     expect(rows.find((r) => r.participant_id === IDS.bob)?.edition).toBe(
-      await derive(IDS.bob, ids[0]!),
+      await derive(IDS.bob, ids[0]),
     );
     // Two owners, and the public count still says two.
-    expect((await counts())[ids[0]!]).toBe(2);
+    expect((await counts())[ids[0]]).toBe(2);
   });
 
   it("keeps card_pulls.edition the best across the copies", async () => {
     // resync_card_pull still owns that column, and a second day's copy of the
     // same card is where a better finish can arrive.
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]!]);
+    await record(IDS.alice, [ids[0]]);
     await rewindDay(1);
-    await record(IDS.alice, [ids[0]!]);
+    await record(IDS.alice, [ids[0]]);
     const [row] = await sql<{ pull_count: number; edition: string }>(
       "SELECT pull_count, edition FROM public.card_pulls WHERE event_participant_id = $1",
       [ids[0]],
     );
-    expect(row!.pull_count).toBe(2);
+    expect(row.pull_count).toBe(2);
     const held = await sql<{ edition: string }>(
       `SELECT edition FROM public.card_copies
         WHERE participant_id = $1 AND event_participant_id = $2
         ORDER BY public.card_edition_rank(edition) ASC LIMIT 1`,
       [IDS.alice, ids[0]],
     );
-    expect(row!.edition).toBe(held[0]!.edition);
+    expect(row.edition).toBe(held[0].edition);
   });
 });
 
@@ -538,7 +538,7 @@ describe("adopt_card_copies", () => {
       "SELECT public.adopt_card_copies($1, $2, $3)",
       [participantId, ids, editions],
     );
-    return row!.adopt_card_copies;
+    return row.adopt_card_copies;
   }
 
   async function copies(participantId: string) {
@@ -556,7 +556,7 @@ describe("adopt_card_copies", () => {
 
   it("files one standard copy of each card not already held", async () => {
     const ids = await cardIds();
-    expect(await adopt(IDS.alice, [ids[0]!, ids[1]!])).toBe(2);
+    expect(await adopt(IDS.alice, [ids[0], ids[1]])).toBe(2);
     const rows = await copies(IDS.alice);
     expect(rows.map((r) => [r.edition, r.source, r.edition_asserted_by])).toEqual([
       ["standard", "adopt", "client"],
@@ -577,9 +577,9 @@ describe("adopt_card_copies", () => {
     // derives its edition from the copies — so a trusted 'platinum' here dressed
     // the card as platinum on every screen and priced it that way on the shelf.
     const ids = await cardIds();
-    expect(await adopt(IDS.alice, [ids[0]!, ids[1]!], ["platinum", "gold"])).toBe(2);
+    expect(await adopt(IDS.alice, [ids[0], ids[1]], ["platinum", "gold"])).toBe(2);
     expect((await copies(IDS.alice)).map((r) => r.edition)).toEqual(["standard", "standard"]);
-    expect(await editionOf(ids[0]!)).toBe("standard");
+    expect(await editionOf(ids[0])).toBe("standard");
   });
 
   it("skips a card from another event", async () => {
@@ -596,7 +596,7 @@ describe("adopt_card_copies", () => {
       [OLD_EVENT, IDS.bob],
     );
     const ids = await cardIds();
-    expect(await adopt(IDS.alice, [old!.id, ids[0]!])).toBe(1);
+    expect(await adopt(IDS.alice, [old.id, ids[0]])).toBe(1);
     expect((await copies(IDS.alice)).map((r) => r.event_participant_id)).toEqual([ids[0]]);
   });
 
@@ -605,9 +605,9 @@ describe("adopt_card_copies", () => {
     // moment the copy is milled or traded away — so every sign-in after that
     // filed a fresh one, and the mill paid 5 dust for it each time round.
     const ids = await cardIds();
-    expect(await adopt(IDS.alice, [ids[0]!])).toBe(1);
+    expect(await adopt(IDS.alice, [ids[0]])).toBe(1);
     await sql("DELETE FROM public.card_copies WHERE participant_id = $1", [IDS.alice]);
-    expect(await adopt(IDS.alice, [ids[0]!])).toBe(0);
+    expect(await adopt(IDS.alice, [ids[0]])).toBe(0);
     expect(await copies(IDS.alice)).toEqual([]);
     expect(
       await sql("SELECT count(*)::int AS n FROM public.card_adoptions WHERE participant_id = $1", [
@@ -618,12 +618,12 @@ describe("adopt_card_copies", () => {
 
   it("never files a second copy of a card already pulled, and never will", async () => {
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]!]);
-    expect(await adopt(IDS.alice, [ids[0]!])).toBe(0);
+    await record(IDS.alice, [ids[0]]);
+    expect(await adopt(IDS.alice, [ids[0]])).toBe(0);
     expect(await copies(IDS.alice)).toHaveLength(1);
     // Noted anyway: the pair has been through adoption, whatever was held.
     await sql("DELETE FROM public.card_copies WHERE participant_id = $1", [IDS.alice]);
-    expect(await adopt(IDS.alice, [ids[0]!])).toBe(0);
+    expect(await adopt(IDS.alice, [ids[0]])).toBe(0);
   });
 
   it("mints a SECOND copy when a pack is recorded after the same cards were adopted", async () => {
@@ -638,10 +638,10 @@ describe("adopt_card_copies", () => {
     // RPC is right: adoption and pulling are different events and the once-a-day
     // index is deliberately scoped to pulls. The client is what must not ask.
     const ids = await cardIds();
-    expect(await adopt(IDS.alice, [ids[0]!, ids[1]!])).toBe(2);
+    expect(await adopt(IDS.alice, [ids[0], ids[1]])).toBe(2);
     expect(await copies(IDS.alice)).toHaveLength(2);
 
-    expect(await record(IDS.alice, [ids[0]!, ids[1]!])).toBe(2);
+    expect(await record(IDS.alice, [ids[0], ids[1]])).toBe(2);
     const after = await copies(IDS.alice);
     expect(after).toHaveLength(4);
     expect(after.filter((c) => c.source === "adopt")).toHaveLength(2);
@@ -655,9 +655,9 @@ describe("adopt_card_copies", () => {
     // card_pulls.edition is best-of-copies — so recording a carried pack does not
     // merely duplicate it, it re-decides what the card is wearing.
     const ids = await cardIds();
-    await adopt(IDS.alice, [ids[0]!]);
+    await adopt(IDS.alice, [ids[0]]);
     expect((await copies(IDS.alice)).map((c) => c.edition_asserted_by)).toEqual(["client"]);
-    await record(IDS.alice, [ids[0]!]);
+    await record(IDS.alice, [ids[0]]);
     expect((await copies(IDS.alice)).map((c) => c.edition_asserted_by).sort()).toEqual([
       "client",
       "server",
@@ -669,8 +669,8 @@ describe("adopt_card_copies", () => {
     // on the adoption: adoption already refuses a card the person holds a copy of,
     // so the two calls are only dangerous in one direction.
     const ids = await cardIds();
-    expect(await record(IDS.alice, [ids[0]!, ids[1]!])).toBe(2);
-    expect(await adopt(IDS.alice, [ids[0]!, ids[1]!])).toBe(0);
+    expect(await record(IDS.alice, [ids[0], ids[1]])).toBe(2);
+    expect(await adopt(IDS.alice, [ids[0], ids[1]])).toBe(0);
     expect(await copies(IDS.alice)).toHaveLength(2);
   });
 

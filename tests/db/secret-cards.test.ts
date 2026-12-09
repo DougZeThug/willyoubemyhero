@@ -43,7 +43,7 @@ async function addCard(name: string, over: { active?: boolean; artPath?: string 
      VALUES ($1, $2, $3) RETURNING id`,
     [name, over.artPath === undefined ? `secrets/${name}/art-1.webp` : over.artPath, over.active ?? true], // prettier-ignore
   );
-  return row!.id;
+  return row.id;
 }
 
 async function pull(participantId = IDS.alice): Promise<Pull> {
@@ -52,7 +52,7 @@ async function pull(participantId = IDS.alice): Promise<Pull> {
     null,
     null,
   ]);
-  return firstSecret(row!.open_pack);
+  return firstSecret(row.open_pack);
 }
 
 /** The same pull, as a guest. Guests carry a server-minted id, not a participant. */
@@ -62,7 +62,7 @@ async function pullAsGuest(guestId = GUEST_A): Promise<Pull> {
     guestId,
     null,
   ]);
-  return firstSecret(row!.open_pack);
+  return firstSecret(row.open_pack);
 }
 
 const GUEST_A = "00000000-0000-4000-8000-0000000000e1";
@@ -72,7 +72,7 @@ async function status(participantId: string | null = IDS.alice, guestId: string 
   const [row] = await sql<{
     pack_status: { day: string; openedToday: boolean; secretsOwned: number; resetsAt: string };
   }>("SELECT public.pack_status($1, $2)", [participantId, guestId]);
-  return row!.pack_status;
+  return row.pack_status;
 }
 
 const ledger = () =>
@@ -175,7 +175,7 @@ describe("claim_guest_secrets", () => {
          VALUES ($1, $2, $3, '2026-01-01', $4, true, $5) RETURNING id`,
         [over.participant ?? null, over.guest ?? null, over.card, over.duplicate, over.tier],
       );
-      return r!.id;
+      return r.id;
     }
     const owner = async (card: string) =>
       (
@@ -275,7 +275,7 @@ describe("claim_guest_secrets", () => {
       "SELECT id FROM public.secret_card_pulls WHERE participant_id = $1 AND NOT is_duplicate",
       [IDS.alice],
     );
-    expect(owner!.id).toBe(mine!.pullId);
+    expect(owner.id).toBe(mine!.pullId);
   });
 
   it("does nothing, and does not raise, for a participant who no longer exists", async () => {

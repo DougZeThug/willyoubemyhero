@@ -58,7 +58,7 @@ async function addCard(
       over.weight ?? 100,
     ],
   );
-  return row!.id;
+  return row.id;
 }
 
 /**
@@ -78,7 +78,7 @@ async function own(
      VALUES ($1, $2, $3::date, $4, $5, true, 'common') RETURNING id`,
     [participantId, cardId, over.day ?? PAST_DAY, IDS.event, over.duplicate ?? false],
   );
-  return row!.id;
+  return row.id;
 }
 
 async function award(
@@ -90,7 +90,7 @@ async function award(
     "SELECT public.award_collection_trophy($1, $2, $3, $4)",
     [participantId, collection, via, IDS.event],
   );
-  return row!.award_collection_trophy;
+  return row.award_collection_trophy;
 }
 
 async function trophies() {
@@ -117,7 +117,7 @@ async function pull(participantId: string | null, guestId: string | null = null)
       cards: { kind: string; completedCollection: Pull["completedCollection"] }[];
     } | null;
   }>("SELECT public.open_pack($1, $2, null)", [participantId, guestId]);
-  const pack = row!.open_pack;
+  const pack = row.open_pack;
   if (!pack) return { fresh: false, completedCollection: null } as unknown as Pull;
   const slots = pack.cards.filter((c) => c.kind === "secret");
   const closer = slots.find((c) => c.completedCollection) ?? slots[0];
@@ -129,7 +129,7 @@ async function grant(participantId: string, cardId: string): Promise<Grant> {
     "SELECT public.grant_secret_card($1, $2, $3)",
     [participantId, cardId, IDS.event],
   );
-  return row!.grant_secret_card;
+  return row.grant_secret_card;
 }
 
 describe("award_collection_trophy", () => {
@@ -166,7 +166,7 @@ describe("award_collection_trophy", () => {
     expect(await award(IDS.alice, SET)).toBeNull();
 
     const [row] = await trophies();
-    expect(row!.completed_on).toEqual(new Date(`${PAST_DAY}T00:00:00`));
+    expect(row.completed_on).toEqual(new Date(`${PAST_DAY}T00:00:00`));
   });
 
   it("does not count a duplicate as owning the card", async () => {
@@ -358,7 +358,7 @@ describe("accept_trade_offer", () => {
         JSON.stringify(want.map((id) => ({ kind: "secret", secretPullId: id }))),
       ],
     );
-    return row!.create_trade_offer.offerId;
+    return row.create_trade_offer.offerId;
   }
 
   async function accept(offerId: string): Promise<Accept> {
@@ -366,7 +366,7 @@ describe("accept_trade_offer", () => {
       "SELECT public.accept_trade_offer($1, $2)",
       [offerId, IDS.bob],
     );
-    return row!.accept_trade_offer;
+    return row.accept_trade_offer;
   }
 
   beforeEach(async () => {
@@ -437,7 +437,7 @@ describe("backfill_collection_trophies", () => {
     const [row] = await sql<{ backfill_collection_trophies: number }>(
       "SELECT public.backfill_collection_trophies()",
     );
-    return row!.backfill_collection_trophies;
+    return row.backfill_collection_trophies;
   }
 
   it("catches a set somebody finished before this table existed", async () => {

@@ -99,7 +99,7 @@ describe("subscribeToNudges", () => {
     subscribeToNudges(TOPIC, vi.fn());
     await settle();
     expect(bindings).toHaveLength(1);
-    expect(bindings[0]!.cfg).toEqual({ event: TRADE_NUDGE_EVENT });
+    expect(bindings[0].cfg).toEqual({ event: TRADE_NUDGE_EVENT });
   });
 
   it("opens one channel however many subscribers join", async () => {

@@ -5,7 +5,7 @@
 // devtools; everything denied here is denied by a grant or a policy, and this
 // suite is what keeps that from quietly changing.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asRole, closeDb, isDenied, IDS, seedEvent, sql, visibleRows, one } from "./helpers";
+import { asRole, closeDb, isDenied, IDS, seedEvent, sql, visibleRows } from "./helpers";
 
 beforeAll(seedEvent);
 afterAll(closeDb);
@@ -322,7 +322,7 @@ describe("server-only tables", () => {
        SELECT $1, id, 'platinum', 'backfill' FROM public.event_participants LIMIT 1`,
       [IDS.bob],
     );
-    const { n } = await one<{ n: number }>("SELECT count(*)::int AS n FROM public.card_copies");
+    const [{ n }] = await sql<{ n: number }>("SELECT count(*)::int AS n FROM public.card_copies");
     expect(n).toBeGreaterThan(0);
     const visible = await visibleRows("anon", "public.card_copies");
     expect(visible === null || visible === 0).toBe(true);
@@ -537,7 +537,7 @@ describe("anon has no write grant anywhere", () => {
   });
 
   it("leaves the data untouched after every refused write", async () => {
-    const { n } = await one<{ n: number }>(
+    const [{ n }] = await sql<{ n: number }>(
       "SELECT count(*)::int AS n FROM public.participants WHERE name = 'pwned'",
     );
     expect(n).toBe(0);
@@ -601,7 +601,7 @@ describe("service_role", () => {
       "service_role",
       "SELECT count(*)::text AS n FROM public.event_secrets",
     );
-    expect(Number(rows[0]!.n)).toBeGreaterThan(0);
+    expect(Number(rows[0].n)).toBeGreaterThan(0);
   });
 
   it("can write where anon cannot", async () => {

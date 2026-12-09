@@ -64,8 +64,8 @@ describe("setNavHidden", () => {
     });
     expect(res).toEqual({ ok: true, hidden: ["board", "league"] });
     const [call] = mock.callsFor("events", "update");
-    expect(call!.payload).toEqual({ nav_hidden: ["board", "league"] });
-    expect(mock.eqValue(call!, "id")).toBe(EVENT);
+    expect(call.payload).toEqual({ nav_hidden: ["board", "league"] });
+    expect(mock.eqValue(call, "id")).toBe(EVENT);
   });
 
   it("de-duplicates a list that names a row twice", async () => {
@@ -77,7 +77,7 @@ describe("setNavHidden", () => {
       headers: asAdmin(),
     });
     const [call] = mock.callsFor("events", "update");
-    expect(call!.payload).toEqual({ nav_hidden: ["pack"] });
+    expect(call.payload).toEqual({ nav_hidden: ["pack"] });
   });
 
   it("puts every row back", async () => {
@@ -87,7 +87,7 @@ describe("setNavHidden", () => {
       headers: asAdmin(),
     });
     const [call] = mock.callsFor("events", "update");
-    expect(call!.payload).toEqual({ nav_hidden: [] });
+    expect(call.payload).toEqual({ nav_hidden: [] });
   });
 
   it("refuses to hide the vault", async () => {

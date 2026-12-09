@@ -29,7 +29,7 @@ async function firstEp(): Promise<string> {
   const [row] = await sql<{ id: string }>(
     "SELECT id FROM public.event_participants ORDER BY running_order LIMIT 1",
   );
-  return row!.id;
+  return row.id;
 }
 
 /** One copy, minted well in the past, so a stamp is unmistakable. */
@@ -40,7 +40,7 @@ async function oldCopy(participantId: string, ep: string): Promise<string> {
      RETURNING id`,
     [participantId, ep],
   );
-  return row!.id;
+  return row.id;
 }
 
 /** A member who has actually claimed their player, which trading requires. */
@@ -68,7 +68,7 @@ async function giveCopies(participantId: string, ep: string, count: number): Pro
        VALUES ($1, $2, 'backfill') RETURNING id`,
       [participantId, ep],
     );
-    ids.push(row!.id);
+    ids.push(row.id);
   }
   await sql("SELECT public.resync_card_pull($1, $2)", [participantId, ep]);
   return ids;
@@ -85,7 +85,7 @@ async function copyRow(id: string) {
 /** How long ago, in seconds. Beats comparing timestamps across two clocks. */
 const agoSeconds = async (at: string) => {
   const [row] = await sql<{ s: string }>("SELECT extract(epoch from (now() - $1::timestamptz)) AS s", [at]); // prettier-ignore
-  return Number(row!.s);
+  return Number(row.s);
 };
 
 describe("card_copies.acquired_at", () => {
@@ -96,10 +96,10 @@ describe("card_copies.acquired_at", () => {
        VALUES ($1, $2, 'backfill') RETURNING created_at, acquired_at`,
       [IDS.alice, ep],
     );
-    expect(await agoSeconds(row!.acquired_at)).toBeLessThan(5);
+    expect(await agoSeconds(row.acquired_at)).toBeLessThan(5);
     // The pg driver hands back Date objects, so this is an equality of instants
     // rather than of references.
-    expect(row!.acquired_at).toEqual(row!.created_at);
+    expect(row.acquired_at).toEqual(row.created_at);
   });
 
   it("restarts the moment the copy changes hands", async () => {
@@ -107,7 +107,7 @@ describe("card_copies.acquired_at", () => {
     // `created_at` — untouched by the re-parent — would still say a month ago.
     const ep = await firstEp();
     const id = await oldCopy(IDS.alice, ep);
-    expect(await agoSeconds((await copyRow(id))!.acquired_at)).toBeGreaterThan(60);
+    expect(await agoSeconds((await copyRow(id)).acquired_at)).toBeGreaterThan(60);
 
     await sql("UPDATE public.card_copies SET participant_id = $1, source = 'trade' WHERE id = $2", [
       IDS.bob,
@@ -115,11 +115,11 @@ describe("card_copies.acquired_at", () => {
     ]);
 
     const after = await copyRow(id);
-    expect(after!.participant_id).toBe(IDS.bob);
-    expect(await agoSeconds(after!.acquired_at)).toBeLessThan(5);
+    expect(after.participant_id).toBe(IDS.bob);
+    expect(await agoSeconds(after.acquired_at)).toBeLessThan(5);
     // The mint is history and stays history: the finish travelled with the copy,
     // and so does the date it was rolled.
-    expect(await agoSeconds(after!.created_at)).toBeGreaterThan(60);
+    expect(await agoSeconds(after.created_at)).toBeGreaterThan(60);
   });
 
   it("is stamped by a REAL accept, not only by a hand-written UPDATE", async () => {
@@ -155,18 +155,18 @@ describe("card_copies.acquired_at", () => {
     );
     const [accepted] = await sql<{ accept_trade_offer: { ok: boolean; reason?: string } }>(
       "SELECT public.accept_trade_offer($1, $2)",
-      [offer!.create_trade_offer.offerId, IDS.bob],
+      [offer.create_trade_offer.offerId, IDS.bob],
     );
-    expect(accepted!.accept_trade_offer.ok).toBe(true);
+    expect(accepted.accept_trade_offer.ok).toBe(true);
 
     // Both copies changed hands, so both clocks restarted — and neither mint did.
     for (const id of [aliceSpare!, bobSpare!]) {
       const row = await copyRow(id);
-      expect(await agoSeconds(row!.acquired_at)).toBeLessThan(5);
-      expect(await agoSeconds(row!.created_at)).toBeGreaterThan(60);
+      expect(await agoSeconds(row.acquired_at)).toBeLessThan(5);
+      expect(await agoSeconds(row.created_at)).toBeGreaterThan(60);
     }
-    expect((await copyRow(aliceSpare!))!.participant_id).toBe(IDS.bob);
-    expect((await copyRow(bobSpare!))!.participant_id).toBe(IDS.alice);
+    expect((await copyRow(aliceSpare!)).participant_id).toBe(IDS.bob);
+    expect((await copyRow(bobSpare!)).participant_id).toBe(IDS.alice);
   });
 
   it("leaves the clock alone when something else about the copy changes", async () => {
@@ -175,7 +175,7 @@ describe("card_copies.acquired_at", () => {
     const ep = await firstEp();
     const id = await oldCopy(IDS.alice, ep);
     await sql("UPDATE public.card_copies SET edition = 'gold' WHERE id = $1", [id]);
-    expect(await agoSeconds((await copyRow(id))!.acquired_at)).toBeGreaterThan(60);
+    expect(await agoSeconds((await copyRow(id)).acquired_at)).toBeGreaterThan(60);
   });
 });
 
@@ -185,7 +185,7 @@ describe("secret_card_pulls.acquired_at", () => {
       "INSERT INTO public.secret_cards (name, art_path) VALUES ($1, $2) RETURNING id",
       [name, `secrets/${name}/art-1.webp`],
     );
-    return row!.id;
+    return row.id;
   }
 
   async function oldPull(owner: { participant?: string; guest?: string }, cardId: string) {
@@ -196,7 +196,7 @@ describe("secret_card_pulls.acquired_at", () => {
        RETURNING id`,
       [owner.participant ?? null, owner.guest ?? null, cardId, PAST_DAY],
     );
-    return row!.id;
+    return row.id;
   }
 
   const pullAcquiredAt = async (id: string) => {
@@ -204,7 +204,7 @@ describe("secret_card_pulls.acquired_at", () => {
       "SELECT acquired_at FROM public.secret_card_pulls WHERE id = $1",
       [id],
     );
-    return row!.acquired_at;
+    return row.acquired_at;
   };
 
   it("restarts when a pull is traded to somebody else", async () => {
@@ -232,7 +232,7 @@ describe("secret_card_pulls.acquired_at", () => {
       "SELECT participant_id, acquired_at FROM public.secret_card_pulls WHERE id = $1",
       [id],
     );
-    expect(row!.participant_id).toBe(IDS.carol);
-    expect(await agoSeconds(row!.acquired_at)).toBeGreaterThan(60);
+    expect(row.participant_id).toBe(IDS.carol);
+    expect(await agoSeconds(row.acquired_at)).toBeGreaterThan(60);
   });
 });

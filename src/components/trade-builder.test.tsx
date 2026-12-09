@@ -350,7 +350,7 @@ describe("what cannot be traded", () => {
     // Dave is the blocked card and appears nowhere as a control.
     expect(within(picker).queryByRole("button", { name: /Dave Dnf/ })).not.toBeInTheDocument();
 
-    await userEvent.click(within(picker).getAllByText("Dave Dnf")[0]!);
+    await userEvent.click(within(picker).getAllByText("Dave Dnf")[0]);
     expect(picker).toHaveTextContent("0 / 4 chosen");
   });
 
@@ -416,7 +416,7 @@ describe("review", () => {
     await userEvent.click(screen.getByRole("button", { name: /send offer/i }));
 
     expect(props.onSend).toHaveBeenCalledOnce();
-    const sent = vi.mocked(props.onSend).mock.calls[0]![0];
+    const sent = vi.mocked(props.onSend).mock.calls[0][0];
     expect(sent.recipientId).toBe(THEM);
     expect(sent.give.map((s) => s.payload)).toEqual([
       { kind: "secret", secretPullId: "mine-secret" },
@@ -499,7 +499,7 @@ async function stage(side: "give" | "want", card: RegExp) {
   const picker = openPicker();
   // The first match, not the only one: two copies of one card are two tiles
   // named the same thing, which is the whole point of per-copy trading.
-  await userEvent.click(within(picker).getAllByRole("button", { name: card })[0]!);
+  await userEvent.click(within(picker).getAllByRole("button", { name: card })[0]);
   await userEvent.click(within(picker).getByRole("button", { name: /^done$/i }));
   await sheetGone();
 }

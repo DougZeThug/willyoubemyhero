@@ -28,7 +28,8 @@
     "noUnusedLocals": true,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
-    "noUncheckedIndexedAccess": true,
+    /* On for app code in tsconfig.app.json, off here for tests. */
+    "noUncheckedIndexedAccess": false,
     "noUncheckedSideEffectImports": true,
     "paths": {
       "@/*": ["./src/*"],

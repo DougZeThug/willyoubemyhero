@@ -161,7 +161,7 @@ describe("a set hidden while it is the upload target", () => {
     await userEvent.click(await screen.findByRole("button", { name: /add 1 to the set/i }));
 
     await waitFor(() => expect(createSecretCards).toHaveBeenCalledTimes(1));
-    expect(createSecretCards.mock.calls[0]![0].data.cards[0].collection).toBeUndefined();
+    expect(createSecretCards.mock.calls[0][0].data.cards[0].collection).toBeUndefined();
   });
 
   it("does not file an already-staged draft into it either", async () => {
@@ -183,7 +183,7 @@ describe("a set hidden while it is the upload target", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /add 1 to the set/i }));
     await waitFor(() => expect(createSecretCards).toHaveBeenCalledTimes(1));
-    expect(createSecretCards.mock.calls[0]![0].data.cards[0].collection).toBeUndefined();
+    expect(createSecretCards.mock.calls[0][0].data.cards[0].collection).toBeUndefined();
   });
 
   it("restores the choice when the set is shown again", async () => {

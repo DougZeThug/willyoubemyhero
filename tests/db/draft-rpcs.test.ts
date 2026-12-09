@@ -45,7 +45,7 @@ describe("record_draft_selection", () => {
   it("numbers picks consecutively and stamps the roster in the same breath", async () => {
     const [first] = await pick(IDS.alice, 3);
     const [second] = await pick(IDS.bob, 1);
-    expect([first!.record_draft_selection, second!.record_draft_selection]).toEqual([1, 2]);
+    expect([first.record_draft_selection, second.record_draft_selection]).toEqual([1, 2]);
     expect(await board()).toEqual([
       { participant_id: IDS.alice, selection_order: 1, draft_position: 3 },
       { participant_id: IDS.bob, selection_order: 2, draft_position: 1 },
@@ -93,7 +93,7 @@ describe("undo_last_draft_selection", () => {
     await pick(IDS.alice, 3);
     await pick(IDS.bob, 1);
     const [res] = await undo();
-    expect(res!.undo_last_draft_selection).toBe(IDS.bob);
+    expect(res.undo_last_draft_selection).toBe(IDS.bob);
     expect(await board()).toEqual([
       { participant_id: IDS.alice, selection_order: 1, draft_position: 3 },
     ]);
@@ -104,7 +104,7 @@ describe("undo_last_draft_selection", () => {
     // The handler used to answer ok here, so the screen said "Undid last pick"
     // over a draft nobody had started.
     const [res] = await undo();
-    expect(res!.undo_last_draft_selection).toBeNull();
+    expect(res.undo_last_draft_selection).toBeNull();
   });
 
   it("frees the square so it can be picked again", async () => {

@@ -33,7 +33,7 @@ describe("the mill ladder", () => {
     // catching as a property rather than as five separate assertions.
     const byRarity = [...EDITION_ORDER].sort((a, b) => editionRank(a) - editionRank(b));
     for (let i = 1; i < byRarity.length; i++) {
-      expect(MILL_BY_EDITION[byRarity[i - 1]!]).toBeGreaterThan(MILL_BY_EDITION[byRarity[i]!]);
+      expect(MILL_BY_EDITION[byRarity[i - 1]]).toBeGreaterThan(MILL_BY_EDITION[byRarity[i]]);
     }
   });
 
@@ -48,8 +48,8 @@ describe("the mill ladder", () => {
   });
 
   it("reads rarest first", () => {
-    expect(MILL_LADDER[0]!.edition).toBe("platinum");
-    expect(MILL_LADDER[MILL_LADDER.length - 1]!.edition).toBe("standard");
+    expect(MILL_LADDER[0].edition).toBe("platinum");
+    expect(MILL_LADDER[MILL_LADDER.length - 1].edition).toBe("standard");
   });
 });
 
@@ -78,8 +78,8 @@ describe("the secret sell ladder", () => {
     // where an epic sold for less than a rare would make the tier meaningless.
     const byRarity = [...SECRET_TIER_ORDER].sort((a, b) => secretTierRank(a) - secretTierRank(b));
     for (let i = 1; i < byRarity.length; i++) {
-      expect(SELL_BY_SECRET_TIER[byRarity[i - 1]!]).toBeGreaterThan(
-        SELL_BY_SECRET_TIER[byRarity[i]!],
+      expect(SELL_BY_SECRET_TIER[byRarity[i - 1]]).toBeGreaterThan(
+        SELL_BY_SECRET_TIER[byRarity[i]],
       );
     }
   });
@@ -96,8 +96,8 @@ describe("the secret sell ladder", () => {
   });
 
   it("reads rarest first", () => {
-    expect(SECRET_SELL_LADDER[0]!.tier).toBe("mythic");
-    expect(SECRET_SELL_LADDER[SECRET_SELL_LADDER.length - 1]!.tier).toBe("common");
+    expect(SECRET_SELL_LADDER[0].tier).toBe("mythic");
+    expect(SECRET_SELL_LADDER[SECRET_SELL_LADDER.length - 1].tier).toBe("common");
   });
 });
 

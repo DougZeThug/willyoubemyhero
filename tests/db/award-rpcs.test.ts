@@ -5,7 +5,7 @@
 // or refused, never silently dropped. That is why the logic lives in Postgres
 // behind a row lock rather than in the server function.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { closeDb, IDS, one, seedEvent, sql } from "./helpers";
+import { closeDb, IDS, seedEvent, sql } from "./helpers";
 import { AWARD_CATEGORIES } from "../../src/lib/awards";
 
 const CATEGORIES = AWARD_CATEGORIES.map((c) => ({ id: c.id, label: c.label }));
@@ -18,7 +18,7 @@ function castVote(voter: string, target: string, category = "mvp") {
 }
 
 function closeVoting() {
-  return one<{ close_award_voting: number }>("SELECT public.close_award_voting($1, $2::jsonb)", [
+  return sql<{ close_award_voting: number }>("SELECT public.close_award_voting($1, $2::jsonb)", [
     IDS.event,
     JSON.stringify(CATEGORIES),
   ]);
@@ -41,7 +41,7 @@ async function isLocked() {
     "SELECT awards_locked FROM public.events WHERE id = $1",
     [IDS.event],
   );
-  return row!.awards_locked;
+  return row.awards_locked;
 }
 
 describe("cast_award_vote", () => {
@@ -57,7 +57,7 @@ describe("cast_award_vote", () => {
     await castVote(IDS.alice, IDS.carol);
     const rows = await votes();
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.target_participant_id).toBe(IDS.carol);
+    expect(rows[0].target_participant_id).toBe(IDS.carol);
   });
 
   it("keeps one vote per member per category, and lets you vote in each", async () => {
@@ -105,7 +105,7 @@ describe("close_award_voting", () => {
     await castVote(IDS.bob, IDS.carol, "mvp");
     await castVote(IDS.carol, IDS.alice, "mvp");
 
-    const { close_award_voting: published } = await closeVoting();
+    const [{ close_award_voting: published }] = await closeVoting();
     expect(published).toBeGreaterThan(0);
 
     const rows = await awards();
@@ -131,7 +131,7 @@ describe("close_award_voting", () => {
   });
 
   it("publishes nothing at all when no votes were cast", async () => {
-    const { close_award_voting: published } = await closeVoting();
+    const [{ close_award_voting: published }] = await closeVoting();
     expect(published).toBe(0);
     expect(await awards()).toEqual([]);
   });
@@ -147,7 +147,7 @@ describe("close_award_voting", () => {
     await castVote(IDS.alice, IDS.bob, "clutch");
     await closeVoting();
     const [row] = (await awards()).filter((a) => a.award_type === "clutch");
-    expect(row!.award_name).toBe(AWARD_CATEGORIES.find((c) => c.id === "clutch")!.label);
+    expect(row.award_name).toBe(AWARD_CATEGORIES.find((c) => c.id === "clutch")!.label);
   });
 
   it("is idempotent enough not to double-publish if run twice", async () => {

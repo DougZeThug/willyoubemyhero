@@ -23,7 +23,7 @@ afterAll(closeDb);
 function cumulative(order: readonly string[], weights: Readonly<Record<string, number>>) {
   let running = 0;
   return order.slice(0, -1).map((name) => {
-    running += weights[name]!;
+    running += weights[name];
     return { name, below: running };
   });
 }
@@ -37,7 +37,7 @@ async function functionSource(name: string): Promise<string> {
     [name],
   );
   expect(rows).toHaveLength(1);
-  return rows[0]!.prosrc;
+  return rows[0].prosrc;
 }
 
 function readCase(source: string) {
@@ -56,7 +56,7 @@ function expectShares(
   n: number,
 ) {
   for (const name of order) {
-    const p = weights[name]! / total;
+    const p = weights[name] / total;
     const sigma = Math.sqrt(n * p * (1 - p));
     expect(Math.abs((counts.get(name) ?? 0) - n * p), name).toBeLessThanOrEqual(5 * sigma);
   }

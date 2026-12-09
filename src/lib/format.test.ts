@@ -235,7 +235,7 @@ describe("shuffle", () => {
     // A Fisher-Yates that starts the loop in the wrong place leaves index 0
     // pinned. Sampling many seeds catches that.
     const seen = new Set<number>();
-    for (let i = 0; i < 200; i++) seen.add(shuffle(input, seededRng(`s${i}`))[0]!);
+    for (let i = 0; i < 200; i++) seen.add(shuffle(input, seededRng(`s${i}`))[0]);
     expect(seen.size).toBeGreaterThan(1);
   });
 

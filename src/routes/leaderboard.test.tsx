@@ -102,7 +102,7 @@ describe("LeaderboardPage sharing", () => {
     const buttons = screen.getAllByRole("button", { name: /share .* result card/i });
     expect(buttons).toHaveLength(2);
 
-    await userEvent.click(buttons[0]!);
+    await userEvent.click(buttons[0]);
 
     await waitFor(() => {
       for (const b of screen.getAllByRole("button", { name: /share .* result card/i })) {
@@ -130,7 +130,7 @@ describe("LeaderboardPage sharing", () => {
     });
 
     const { rerender } = render(<LeaderboardPage />);
-    await userEvent.click(screen.getAllByRole("button", { name: /share .* result card/i })[0]!);
+    await userEvent.click(screen.getAllByRole("button", { name: /share .* result card/i })[0]);
     await waitFor(() => expect(exportCardPng).toHaveBeenCalledTimes(1));
     expect(exported().isConnected).toBe(true);
     expect(exported().textContent).toContain("Official Time50.00");
@@ -156,7 +156,7 @@ describe("LeaderboardPage sharing", () => {
 
     render(<LeaderboardPage />);
     const buttons = screen.getAllByRole("button", { name: /share .* result card/i });
-    await userEvent.click(buttons[0]!);
+    await userEvent.click(buttons[0]);
 
     await waitFor(() => {
       for (const b of screen.getAllByRole("button", { name: /share .* result card/i })) {

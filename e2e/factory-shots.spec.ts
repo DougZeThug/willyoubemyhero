@@ -480,15 +480,15 @@ const SCENES: Scene[] = [
           {
             id: "00000000-0000-4000-8000-000000000021",
             status: "pending",
-            proposerId: PLAYERS[1]!.pid,
-            recipientId: PLAYERS[0]!.pid,
+            proposerId: PLAYERS[1].pid,
+            recipientId: PLAYERS[0].pid,
             createdAt: "2026-08-17T10:00:00Z",
             resolvedAt: null,
             proposerGives: [
-              { kind: "roster", copyId: "00000000-0000-4000-8000-000000000052", eventParticipantId: PLAYERS[1]!.ep, edition: "gold" }, // prettier-ignore
+              { kind: "roster", copyId: "00000000-0000-4000-8000-000000000052", eventParticipantId: PLAYERS[1].ep, edition: "gold" }, // prettier-ignore
             ],
             recipientGives: [
-              { kind: "roster", copyId: "00000000-0000-4000-8000-000000000051", eventParticipantId: PLAYERS[0]!.ep, edition: "standard" }, // prettier-ignore
+              { kind: "roster", copyId: "00000000-0000-4000-8000-000000000051", eventParticipantId: PLAYERS[0].ep, edition: "standard" }, // prettier-ignore
             ],
           },
         ],

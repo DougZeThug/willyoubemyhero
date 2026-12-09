@@ -29,13 +29,13 @@ describe("buildStandSlots", () => {
 
   it("counts a duplicate against the collection as it stood at the deal", () => {
     const [row] = buildStandSlots({ ...base, slots: [slot({ heldBefore: 2 })] });
-    expect(row!.copies).toBe(3);
+    expect(row.copies).toBe(3);
   });
 
   it("prices a duplicate only while dust pricing is on", () => {
     const slots = [slot({ heldBefore: 1 })];
-    expect(buildStandSlots({ ...base, slots })[0]!.sellValue).toBe(MILL_BY_EDITION.standard);
-    expect(buildStandSlots({ ...base, slots, pricing: false })[0]!.sellValue).toBeNull();
+    expect(buildStandSlots({ ...base, slots })[0].sellValue).toBe(MILL_BY_EDITION.standard);
+    expect(buildStandSlots({ ...base, slots, pricing: false })[0].sellValue).toBeNull();
   });
 
   it("reports what a sale left behind and stops quoting a price for it", () => {
@@ -44,8 +44,8 @@ describe("buildStandSlots", () => {
       slots: [slot({ heldBefore: 1 })],
       sold: { 0: { awarded: 5, copies: 1 } },
     });
-    expect(row!.copies).toBe(1);
-    expect(row!.held).toBeNull();
-    expect(row!.sellValue).toBeNull();
+    expect(row.copies).toBe(1);
+    expect(row.held).toBeNull();
+    expect(row.sellValue).toBeNull();
   });
 });

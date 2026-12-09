@@ -309,7 +309,7 @@ describe("useRunConsole", () => {
 
     act(() => result.current.togglePause());
     expect(result.current.run?.status).toBe("running");
-    expect(result.current.run?.pauses[0]!.resumedAt).toBeTypeOf("number");
+    expect(result.current.run?.pauses[0].resumedAt).toBeTypeOf("number");
   });
 
   it("records a split only while the run is running", async () => {
@@ -345,7 +345,7 @@ describe("useRunConsole", () => {
     act(() => result.current.togglePause());
     act(() => result.current.recordSplit(station.id));
     expect(result.current.run?.splits).toHaveLength(1);
-    expect(result.current.run?.splits[0]!.stationId).toBe(station.id);
+    expect(result.current.run?.splits[0].stationId).toBe(station.id);
   });
 
   it("undoes the last split", async () => {

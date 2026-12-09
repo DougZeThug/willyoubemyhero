@@ -262,7 +262,7 @@ describe("buying", () => {
     expect(screen.queryByRole("button", { name: /buy ·/i })).toBeNull();
     expect(screen.getAllByRole("button", { name: "…" })).toHaveLength(2);
 
-    settles[0]!({ ok: false, reason: "resolved" });
+    settles[0]({ ok: false, reason: "resolved" });
     await waitFor(() => expect(screen.getAllByRole("button", { name: "…" })).toHaveLength(1));
     // The first tile is free again; the second is still waiting on its own buy.
     expect(screen.getByRole("button", { name: /buy · 120/i })).toBeEnabled();
@@ -634,7 +634,7 @@ describe("staging a card", () => {
     await userEvent.click(await screen.findByRole("button", { name: /alice ace/i }));
     const input = await screen.findByLabelText(/your price/i);
     await waitFor(() => expect(scroll).toHaveBeenCalled());
-    expect(scroll.mock.calls[0]![0]).toMatchObject({ block: "nearest" });
+    expect(scroll.mock.calls[0][0]).toMatchObject({ block: "nearest" });
     expect(scroll.mock.instances[0]).toBe(input.parentElement);
     expect(document.activeElement).not.toBe(input);
   });

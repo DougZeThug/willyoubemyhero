@@ -180,7 +180,7 @@ describe("getTradeSpares", () => {
       },
     });
     const res = await spares(ME, asMe());
-    expect(res.roster[0]!.edition).toBe("standard");
+    expect(res.roster[0].edition).toBe("standard");
   });
 
   it("marks the copy today's pack minted, on your own list only", async () => {
@@ -215,9 +215,9 @@ describe("getTradeSpares", () => {
     withDb({ "event_participants.select": { data: [{ id: CARD_A }] } });
     await spares(THEM, asMe());
     const [copies] = mock.callsFor("card_copies", "select");
-    expect(mock.eqValue(copies!, "participant_id")).toBe(THEM);
+    expect(mock.eqValue(copies, "participant_id")).toBe(THEM);
     const [secrets] = mock.callsFor("secret_card_pulls", "select");
-    expect(mock.eqValue(secrets!, "participant_id")).toBe(THEM);
+    expect(mock.eqValue(secrets, "participant_id")).toBe(THEM);
   });
 
   it("offers every copy, not just duplicates, and flags the last one", async () => {
@@ -238,7 +238,7 @@ describe("getTradeSpares", () => {
     });
     const res = await spares(ME, asMe());
     const [call] = mock.callsFor("secret_card_pulls", "select");
-    expect(mock.eqValue(call!, "is_duplicate")).toBeUndefined();
+    expect(mock.eqValue(call, "is_duplicate")).toBeUndefined();
     expect(res.secrets.map((s) => [s.pullId, s.lastCopy])).toEqual([
       [PULL_ID, true],
       ["p2", false],
@@ -490,7 +490,7 @@ describe("acceptTradeOffer", () => {
     const [call] = mock.callsFor("trade_offers", "select");
     // Scoped to the caller for the same reason every other read here is: an
     // unscoped lookup by offer id alone would answer for somebody else's offer.
-    expect(mock.eqValue(call!, "recipient_id")).toBe(ME);
+    expect(mock.eqValue(call, "recipient_id")).toBe(ME);
   });
 
   it("nudges nobody on a soft refusal, because nothing moved", async () => {
@@ -536,19 +536,19 @@ describe("declineTradeOffer and cancelTradeOffer", () => {
     withDb({ "trade_offers.update": { data: { id: OFFER_ID } } });
     expect(await decline({ offerId: OFFER_ID }, asMe())).toEqual({ ok: true });
     const [call] = mock.callsFor("trade_offers", "update");
-    expect(mock.eqValue(call!, "id")).toBe(OFFER_ID);
-    expect(mock.eqValue(call!, "recipient_id")).toBe(ME);
-    expect(mock.eqValue(call!, "status")).toBe("pending");
-    expect((call!.payload as { status: string }).status).toBe("declined");
+    expect(mock.eqValue(call, "id")).toBe(OFFER_ID);
+    expect(mock.eqValue(call, "recipient_id")).toBe(ME);
+    expect(mock.eqValue(call, "status")).toBe("pending");
+    expect((call.payload as { status: string }).status).toBe("declined");
   });
 
   it("cancels only your own offer, and only while it is pending", async () => {
     withDb({ "trade_offers.update": { data: { id: OFFER_ID } } });
     expect(await cancel({ offerId: OFFER_ID }, asMe())).toEqual({ ok: true });
     const [call] = mock.callsFor("trade_offers", "update");
-    expect(mock.eqValue(call!, "proposer_id")).toBe(ME);
-    expect(mock.eqValue(call!, "status")).toBe("pending");
-    expect((call!.payload as { status: string }).status).toBe("cancelled");
+    expect(mock.eqValue(call, "proposer_id")).toBe(ME);
+    expect(mock.eqValue(call, "status")).toBe("pending");
+    expect((call.payload as { status: string }).status).toBe("cancelled");
   });
 
   it("each nudges the other side, off the same UPDATE that decided it happened", async () => {
@@ -732,10 +732,10 @@ describe("getMyTradeOffers", () => {
     expect(res.inbox.map((o) => o.id)).toEqual([OFFER_ID]);
     expect(res.outbox.map((o) => o.id)).toEqual(["o2"]);
     expect(res.recent.map((o) => o.id)).toEqual(["o3"]);
-    expect(res.inbox[0]!.proposerGives).toEqual([
+    expect(res.inbox[0].proposerGives).toEqual([
       { kind: "roster", copyId: COPY_1, eventParticipantId: CARD_A, edition: "gold", viewerOwns: false }, // prettier-ignore
     ]);
-    expect(res.inbox[0]!.recipientGives).toEqual([
+    expect(res.inbox[0].recipientGives).toEqual([
       { kind: "roster", copyId: COPY_2, eventParticipantId: CARD_B, edition: "standard", viewerOwns: false }, // prettier-ignore
     ]);
   });
@@ -856,7 +856,7 @@ describe("getMyTradeOffers", () => {
       "storage.createSignedUrl": { data: { signedUrl: "https://signed/offer-face" } },
     });
     const res = await offers(asMe());
-    expect(res.inbox[0]!.proposerGives).toEqual([
+    expect(res.inbox[0].proposerGives).toEqual([
       {
         kind: "secret",
         pullId: PULL_ID,
@@ -885,7 +885,7 @@ describe("getMyTradeOffers", () => {
       "secret_card_pulls.select": { data: [] },
     });
     const res = await offers(asMe());
-    expect(res.inbox[0]!.proposerGives).toEqual([]);
+    expect(res.inbox[0].proposerGives).toEqual([]);
   });
 
   it("keeps the face of a card an accepted swap put in your hands, once it has moved on", async () => {
@@ -924,9 +924,9 @@ describe("getMyTradeOffers", () => {
     });
     const res = await offers(asMe());
     // What came to them draws its face…
-    expect(res.recent[0]!.proposerGives[0]!.viewerOwns).toBe(true);
+    expect(res.recent[0].proposerGives[0].viewerOwns).toBe(true);
     // …and what they handed over does not pretend they still have it.
-    expect(res.recent[0]!.recipientGives[0]!.viewerOwns).toBe(false);
+    expect(res.recent[0].recipientGives[0].viewerOwns).toBe(false);
   });
 
   it("keeps a declined offer's cards face-down, because nothing moved", async () => {
@@ -946,7 +946,7 @@ describe("getMyTradeOffers", () => {
       ],
     });
     const res = await offers(asMe());
-    expect(res.recent[0]!.proposerGives[0]!.viewerOwns).toBe(false);
+    expect(res.recent[0].proposerGives[0].viewerOwns).toBe(false);
   });
 
   it("does not go looking for items when there are no offers", async () => {
@@ -1002,19 +1002,19 @@ describe("getTradeFeed", () => {
     withDb({ "trades.select": { data: [] } });
     await feed();
     const [call] = mock.callsFor("trades", "select");
-    expect(mock.eqValue(call!, "event_id")).toBe(EVENT_ID);
-    expect(call!.filters.find((f) => f.method === "order")?.args).toEqual([
+    expect(mock.eqValue(call, "event_id")).toBe(EVENT_ID);
+    expect(call.filters.find((f) => f.method === "order")?.args).toEqual([
       "executed_at",
       { ascending: false },
     ]);
-    expect(call!.filters.find((f) => f.method === "limit")?.args).toEqual([25]);
+    expect(call.filters.find((f) => f.method === "limit")?.args).toEqual([25]);
   });
 
   it("never selects a column that could name a secret card", async () => {
     withDb({ "trades.select": { data: [] } });
     await feed();
     const [call] = mock.callsFor("trades", "select");
-    expect(call!.columns).not.toContain("secret");
+    expect(call.columns).not.toContain("secret");
   });
 });
 

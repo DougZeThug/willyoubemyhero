@@ -582,7 +582,7 @@ test.describe("opening a pack", () => {
       const sample = () => {
         const step = document.querySelector('[data-testid="stand-step"]')?.textContent ?? "";
         const at = step.match(/(\d)\s*\/\s*3/);
-        if (at && document.querySelector('[data-face-down="true"]')) seen.add(at[1]!);
+        if (at && document.querySelector('[data-face-down="true"]')) seen.add(at[1]);
       };
       sample();
       new MutationObserver(sample).observe(document.body, {
@@ -716,8 +716,8 @@ test.describe("opening a pack", () => {
     // full-screen viewer — and this test is about the details page underneath it:
     // the Compare chip and the filmstrip both live there.
     const path = (href: string) => new URL(href, "http://x").pathname;
-    const packed = path(tiles.find(([, text]) => !text.includes(shutName!))![0]);
-    const shutHref = path(tiles.find(([, text]) => text.includes(shutName!))![0]);
+    const packed = path(tiles.find(([, text]) => !text.includes(shutName))![0]);
+    const shutHref = path(tiles.find(([, text]) => text.includes(shutName))![0]);
 
     await page.goto(packed);
     const compare = page.getByRole("button", { name: /^compare$/i });
@@ -1038,8 +1038,8 @@ test.describe("opening a pack", () => {
       .click();
     await expect(page).toHaveURL(/\/players/);
     // The claim adopted the one card that was turned, and nothing else.
-    await expect.poll(() => filedWith(guestIds[0]!)).toBe(1);
-    expect(filedWith(guestIds[1]!)).toBe(0);
+    await expect.poll(() => filedWith(guestIds[0])).toBe(1);
+    expect(filedWith(guestIds[1])).toBe(0);
 
     // The pack came with them, cards and progress and all, and it remembers who
     // it was dealt to.
@@ -1065,9 +1065,9 @@ test.describe("opening a pack", () => {
     // and a tap into the tail of that is swallowed by revealAt's latch, leaving
     // nothing to file and the poll below to time out on a reveal that never ran.
     await turnCard(page);
-    await expect.poll(() => filedWith(guestIds[1]!), { timeout: 15_000 }).toBe(1);
+    await expect.poll(() => filedWith(guestIds[1]), { timeout: 15_000 }).toBe(1);
     // But never again the one they had turned: adoption filed that at the claim.
-    expect(filedWith(guestIds[0]!)).toBe(1);
+    expect(filedWith(guestIds[0])).toBe(1);
     expect((await readPackState(page))?.ids).toEqual(guestIds);
   });
 

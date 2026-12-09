@@ -67,7 +67,7 @@ describe("getEventSocial", () => {
     });
     for (const table of ["card_reactions", "card_comments"]) {
       const [call] = mock.callsFor(table, "select");
-      expect(call!.filters.find((f) => f.method === "in")?.args).toEqual([
+      expect(call.filters.find((f) => f.method === "in")?.args).toEqual([
         "event_participant_id",
         [CARD_ID],
       ]);
@@ -85,7 +85,7 @@ describe("getEventSocial", () => {
       comments: { mine: boolean }[];
     };
     expect(JSON.stringify(res)).not.toContain(GUEST);
-    expect(res.comments[0]!.mine).toBe(false);
+    expect(res.comments[0].mine).toBe(false);
   });
 
   it("marks the caller's own rows as theirs, from the signed guest token", async () => {
@@ -99,7 +99,7 @@ describe("getEventSocial", () => {
       data: { eventId: EVENT_ID },
       headers: asGuest(),
     })) as { comments: { mine: boolean }[] };
-    expect(res.comments[0]!.mine).toBe(true);
+    expect(res.comments[0].mine).toBe(true);
   });
 
   it("is readable without a session — attribution is the point", async () => {
@@ -129,7 +129,7 @@ describe("toggleReaction", () => {
       ok: true,
       reacted: true,
     });
-    expect(mock.callsFor("card_reactions", "insert")[0]!.payload).toEqual({
+    expect(mock.callsFor("card_reactions", "insert")[0].payload).toEqual({
       event_participant_id: CARD_ID,
       participant_id: ME,
       emoji: "🔥",
@@ -148,7 +148,7 @@ describe("toggleReaction", () => {
   it("attributes the reaction to the token holder, not to a caller-supplied id", async () => {
     withDb({ "card_reactions.select": { data: null } });
     await toggle({ eventParticipantId: CARD_ID, emoji: "🔥", participantId: THEM }, asMe());
-    const payload = mock.callsFor("card_reactions", "insert")[0]!.payload as Record<string, string>;
+    const payload = mock.callsFor("card_reactions", "insert")[0].payload as Record<string, string>;
     expect(payload.participant_id).toBe(ME);
   });
 
@@ -184,7 +184,7 @@ describe("postComment", () => {
       ok: true,
       comment: { id: COMMENT_ID },
     });
-    expect(mock.callsFor("card_comments", "insert")[0]!.payload).toEqual({
+    expect(mock.callsFor("card_comments", "insert")[0].payload).toEqual({
       event_participant_id: CARD_ID,
       participant_id: ME,
       body: "get wrecked",
@@ -194,7 +194,7 @@ describe("postComment", () => {
   it("trims the body before storing it", async () => {
     withDb({ "card_comments.insert": { data: { id: COMMENT_ID }, error: null } });
     await post({ eventParticipantId: CARD_ID, body: "   spaced out   " }, asMe());
-    const payload = mock.callsFor("card_comments", "insert")[0]!.payload as Record<string, string>;
+    const payload = mock.callsFor("card_comments", "insert")[0].payload as Record<string, string>;
     expect(payload.body).toBe("spaced out");
   });
 
@@ -366,7 +366,7 @@ describe("award voting", () => {
     const { getMyAwardVotes } = await import("./social.functions");
     await callServerFn(getMyAwardVotes, { data: { eventId: EVENT_ID }, headers: asMe() });
     const [call] = mock.callsFor("award_votes", "select");
-    expect(mock.eqValue(call!, "voter_participant_id")).toBe(ME);
+    expect(mock.eqValue(call, "voter_participant_id")).toBe(ME);
   });
 
   it("will not hand out a ballot without a member token", async () => {

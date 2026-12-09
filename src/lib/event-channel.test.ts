@@ -197,7 +197,7 @@ describe("subscribeToEventChannel", () => {
       "events",
       "awards",
     ]);
-    const runs = bindings[0]!.cfg as { filter?: string };
+    const runs = bindings[0].cfg as { filter?: string };
     expect(runs.filter).toBe(`event_id=eq.${EVENT_ID}`);
   });
 
@@ -264,9 +264,9 @@ describe("subscribeToEventChannel", () => {
       const { subscribeToEventChannel } = await freshModule();
       const sub = { change: vi.fn(), health: vi.fn() };
       subscribeToEventChannel(EVENT_ID, sub);
-      statusCallbacks[0]!("SUBSCRIBED");
+      statusCallbacks[0]("SUBSCRIBED");
       expect(sub.health).toHaveBeenLastCalledWith("live");
-      statusCallbacks[0]!(bad);
+      statusCallbacks[0](bad);
       expect(sub.health).toHaveBeenLastCalledWith("degraded");
     }
   });
@@ -279,12 +279,12 @@ describe("subscribeToEventChannel", () => {
     // un-refetched. "Everything" in the name of this test has to mean both.
     const sub = { change: vi.fn(), eventRow: vi.fn(), participantRow: vi.fn(), health: vi.fn() };
     subscribeToEventChannel(EVENT_ID, sub);
-    statusCallbacks[0]!("SUBSCRIBED");
+    statusCallbacks[0]("SUBSCRIBED");
     expect(sub.change).not.toHaveBeenCalled();
     expect(sub.eventRow).not.toHaveBeenCalled();
     expect(sub.participantRow).not.toHaveBeenCalled();
-    statusCallbacks[0]!("CHANNEL_ERROR");
-    statusCallbacks[0]!("SUBSCRIBED");
+    statusCallbacks[0]("CHANNEL_ERROR");
+    statusCallbacks[0]("SUBSCRIBED");
     expect(sub.change).toHaveBeenCalledTimes(1);
     expect(sub.eventRow).toHaveBeenCalledTimes(1);
     // A photo replaced during the outage deleted files too.
@@ -297,9 +297,9 @@ describe("subscribeToEventChannel", () => {
     const { subscribeToEventChannel } = await freshModule();
     const sub = { change: vi.fn(), health: vi.fn() };
     subscribeToEventChannel(EVENT_ID, sub);
-    statusCallbacks[0]!("SUBSCRIBED");
-    statusCallbacks[0]!("CHANNEL_ERROR");
-    expect(() => statusCallbacks[0]!("SUBSCRIBED")).not.toThrow();
+    statusCallbacks[0]("SUBSCRIBED");
+    statusCallbacks[0]("CHANNEL_ERROR");
+    expect(() => statusCallbacks[0]("SUBSCRIBED")).not.toThrow();
     expect(sub.change).toHaveBeenCalledTimes(1);
   });
 
@@ -307,15 +307,15 @@ describe("subscribeToEventChannel", () => {
     const { subscribeToEventChannel } = await freshModule();
     const sub = { change: vi.fn(), health: vi.fn() };
     subscribeToEventChannel(EVENT_ID, sub);
-    statusCallbacks[0]!("SUBSCRIBED");
-    statusCallbacks[0]!("SUBSCRIBED");
+    statusCallbacks[0]("SUBSCRIBED");
+    statusCallbacks[0]("SUBSCRIBED");
     expect(sub.health.mock.calls.map((c) => c[0])).toEqual(["connecting", "live"]);
   });
 
   it("hands a late joiner the health it already knows", async () => {
     const { subscribeToEventChannel } = await freshModule();
     subscribeToEventChannel(EVENT_ID, { change: vi.fn(), health: vi.fn() });
-    statusCallbacks[0]!("CHANNEL_ERROR");
+    statusCallbacks[0]("CHANNEL_ERROR");
     const late = { change: vi.fn(), health: vi.fn() };
     subscribeToEventChannel(EVENT_ID, late);
     expect(late.health).toHaveBeenCalledWith("degraded");
@@ -329,7 +329,7 @@ describe("subscribeToEventChannel", () => {
     const b = { change: vi.fn(), health: vi.fn() };
     subscribeToEventChannel(EVENT_ID, a);
     subscribeToEventChannel(EVENT_ID, b);
-    statusCallbacks[0]!("SUBSCRIBED");
+    statusCallbacks[0]("SUBSCRIBED");
 
     vi.advanceTimersByTime(DEGRADED_POLL_MS);
     expect(a.change).not.toHaveBeenCalled();
@@ -337,7 +337,7 @@ describe("subscribeToEventChannel", () => {
     expect(a.change).toHaveBeenCalledTimes(1);
     expect(b.change).toHaveBeenCalledTimes(1);
 
-    statusCallbacks[0]!("CHANNEL_ERROR");
+    statusCallbacks[0]("CHANNEL_ERROR");
     // Losing the socket fires its own catch-up refetch; the poll is what comes
     // after it.
     a.change.mockClear();

@@ -149,7 +149,7 @@ describe("the ceremony, continued", () => {
     const { container, onDone } = renderOpening();
     await tearAndRun(container, CEREMONY_MS + 10);
     expect(onDone).toHaveBeenCalledTimes(1);
-    expect(onDone.mock.calls[0]![0]).toBeNull();
+    expect(onDone.mock.calls[0][0]).toBeNull();
   });
 });
 
@@ -178,7 +178,7 @@ describe("skipping", () => {
     await act(async () => {
       screen.getByRole("button", { name: /skip/i }).click();
     });
-    expect(onDone.mock.calls[0]![0]).toBeNull();
+    expect(onDone.mock.calls[0][0]).toBeNull();
   });
 
   // A rip commits mid-drag with a finger still down. Skipping a ceremony nobody

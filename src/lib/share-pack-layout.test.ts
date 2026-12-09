@@ -31,7 +31,7 @@ describe("sharePackLayout", () => {
       [2, 1],
       [1, 2],
     ]) {
-      const layout = sharePackLayout(roster!, secrets!);
+      const layout = sharePackLayout(roster, secrets);
       expect(layout.secret).toBeGreaterThan(layout.roster);
     }
   });

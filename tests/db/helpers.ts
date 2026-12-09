@@ -75,7 +75,7 @@ export async function isDenied(role: Role, sql: string, params: unknown[] = []):
 export async function visibleRows(role: Role, table: string): Promise<number | null> {
   try {
     const rows = await asRole<{ count: string }>(role, `SELECT count(*)::text FROM ${table}`);
-    return Number(rows[0]!.count);
+    return Number(rows[0].count);
   } catch {
     return null;
   }
@@ -88,16 +88,6 @@ export async function sql<T = Record<string, unknown>>(
 ): Promise<T[]> {
   const c = await db();
   return (await c.query(text, params)).rows as T[];
-}
-
-/** Exactly the first row of `sql()`; throws when there is none. */
-export async function one<T = Record<string, unknown>>(
-  text: string,
-  params: unknown[] = [],
-): Promise<T> {
-  const [row] = await sql<T>(text, params);
-  if (!row) throw new Error(`No row from: ${text}`);
-  return row;
 }
 
 export const IDS = {
@@ -170,7 +160,7 @@ export async function withSecretRoll<T>(
   fn: () => Promise<T>,
 ): Promise<T> {
   if (!SECRET_TIERS.includes(tier)) throw new Error(`Not a secret tier: ${tier}`);
-  const { def } = await one<{ def: string }>(
+  const [{ def }] = await sql<{ def: string }>(
     "SELECT pg_get_functiondef('public.roll_secret_tier()'::regprocedure) AS def",
   );
   await sql(

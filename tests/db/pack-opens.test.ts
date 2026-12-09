@@ -5,7 +5,7 @@
 // day) and the app deals one pack a day — so the tests that matter are the ones
 // that call repeatedly and prove the number does not move.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { closeDb, isDenied, IDS, seedEvent, sql, one } from "./helpers";
+import { closeDb, isDenied, IDS, seedEvent, sql } from "./helpers";
 
 afterAll(closeDb);
 beforeEach(seedEvent);
@@ -15,11 +15,11 @@ async function open(participantId: string, eventId: string | null = IDS.event, c
     "SELECT public.record_pack_open($1, $2, $3)",
     [participantId, eventId, cards],
   );
-  return row!.record_pack_open;
+  return row.record_pack_open;
 }
 
 const rowCount = async () =>
-  (await sql<{ n: number }>("SELECT count(*)::int AS n FROM public.pack_opens"))[0]!.n;
+  (await sql<{ n: number }>("SELECT count(*)::int AS n FROM public.pack_opens"))[0].n;
 
 describe("record_pack_open", () => {
   it("is unreachable with the publishable key", async () => {
@@ -81,7 +81,7 @@ describe("record_pack_open", () => {
       "SELECT card_count FROM public.pack_opens WHERE participant_id = $1",
       [IDS.alice],
     );
-    expect(row!.card_count).toBe(3);
+    expect(row.card_count).toBe(3);
   });
 
   it("records nothing, and does not raise, for a participant who no longer exists", async () => {
@@ -101,7 +101,7 @@ describe("record_pack_open", () => {
     await sql("DELETE FROM public.events WHERE id = $1", [IDS.event]);
     expect(await rowCount()).toBe(1);
     const [row] = await sql<{ event_id: string | null }>("SELECT event_id FROM public.pack_opens");
-    expect(row!.event_id).toBeNull();
+    expect(row.event_id).toBeNull();
   });
 
   it("takes a person's packs with them when they leave the league", async () => {
@@ -117,7 +117,7 @@ describe("record_pack_open", () => {
     // current_date is the UTC date — a different day for the first hours after
     // midnight UTC, which put the duplicate on its own row and let the insert
     // through. Read the day back rather than recomputing it.
-    const { opened_on } = await one<{ opened_on: string }>(
+    const [{ opened_on }] = await sql<{ opened_on: string }>(
       "SELECT opened_on FROM public.pack_opens WHERE participant_id = $1",
       [IDS.alice],
     );
@@ -166,7 +166,7 @@ describe("the backfill", () => {
     expect(await rowCount()).toBe(1);
 
     const [row] = await sql<{ card_count: number }>("SELECT card_count FROM public.pack_opens");
-    expect(row!.card_count).toBe(3);
+    expect(row.card_count).toBe(3);
   });
 
   it("records a full pack for a day where only one card was new", async () => {
@@ -189,6 +189,6 @@ describe("the backfill", () => {
       ON CONFLICT (participant_id, opened_on) WHERE participant_id IS NOT NULL DO NOTHING`);
 
     const [row] = await sql<{ card_count: number }>("SELECT card_count FROM public.pack_opens");
-    expect(row!.card_count).toBe(3);
+    expect(row.card_count).toBe(3);
   });
 });

@@ -150,7 +150,7 @@ describe("every write requires the commissioner", () => {
       string,
       (o?: { data?: unknown }) => Promise<unknown>
     >;
-    await expect(callServerFn(mod[name]!, { data: VALID_PAYLOADS[name] })).rejects.toThrow(
+    await expect(callServerFn(mod[name], { data: VALID_PAYLOADS[name] })).rejects.toThrow(
       "Admin PIN required",
     );
     expect(mock.calls).toHaveLength(0);
@@ -162,7 +162,7 @@ describe("every write requires the commissioner", () => {
       (o?: { data?: unknown }) => Promise<unknown>
     >;
     const headers = memberHeaders(signMemberToken(PARTICIPANT_ID).token);
-    await expect(callServerFn(mod[name]!, { data: VALID_PAYLOADS[name], headers })).rejects.toThrow(
+    await expect(callServerFn(mod[name], { data: VALID_PAYLOADS[name], headers })).rejects.toThrow(
       "Admin PIN required",
     );
   });
@@ -175,7 +175,7 @@ describe("every write requires the commissioner", () => {
         (o?: { data?: unknown }) => Promise<unknown>
       >;
       await expect(
-        callServerFn(mod[name]!, {
+        callServerFn(mod[name], {
           data: VALID_PAYLOADS[name],
           headers: asAdmin(OTHER_EVENT_ID),
         }),
@@ -195,7 +195,7 @@ describe("the crowd clock", () => {
       data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID, status },
       headers: asAdmin(),
     });
-    return mock.callsFor("event_participants", "update")[0]!.payload as Record<string, unknown>;
+    return mock.callsFor("event_participants", "update")[0].payload as Record<string, unknown>;
   }
 
   it("starts the clock when somebody goes on it", async () => {
@@ -229,7 +229,7 @@ describe("the crowd clock", () => {
     withDb({ "runs.select": { data: [] } });
     await callServerFn(resetCombine, { data: { eventId: EVENT_ID }, headers: asAdmin() });
     const [update] = mock.callsFor("event_participants", "update");
-    expect(update!.payload).toEqual({ participation_status: "waiting", on_clock_since: null });
+    expect(update.payload).toEqual({ participation_status: "waiting", on_clock_since: null });
   });
 });
 
@@ -260,10 +260,10 @@ describe("taking somebody off the clock", () => {
     await expect(takeOff()).resolves.toEqual({ ok: true, cleared: true });
     const [update] = mock.callsFor("event_participants", "update");
     expect(update?.payload).toEqual({ participation_status: "waiting", on_clock_since: null });
-    expect(mock.eqValue(update!, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(update, "event_id")).toBe(EVENT_ID);
     // The filter, not just the read before it: a scratch landing between the
     // two has to win.
-    expect(mock.eqValue(update!, "participation_status")).toBe("running");
+    expect(mock.eqValue(update, "participation_status")).toBe("running");
   });
 
   it.each(["scratched", "dq", "dnp", "absent", "finished", "waiting"])(
@@ -319,7 +319,7 @@ describe("saveCompletedRun", () => {
   }
 
   function runInserted() {
-    return mock.callsFor("runs", "upsert")[0]!.payload as Record<string, unknown>;
+    return mock.callsFor("runs", "upsert")[0].payload as Record<string, unknown>;
   }
 
   it("numbers a first attempt 1", async () => {
@@ -428,7 +428,7 @@ describe("saveCompletedRun", () => {
     // second run for the same effort.
     withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
     await save(base);
-    expect(mock.callsFor("runs", "upsert")[0]!.options).toEqual({ onConflict: "client_key" });
+    expect(mock.callsFor("runs", "upsert")[0].options).toEqual({ onConflict: "client_key" });
     expect(runInserted().client_key).toBe("client-key-1");
   });
 
@@ -454,13 +454,13 @@ describe("saveCompletedRun", () => {
       penalties: [{ stationId: STATION_ID, penalty_ms: 5_000, reason: null, clientKey: "p1" }],
     });
     const splits = mock.callsFor("splits", "upsert")[0];
-    expect((splits!.payload as Record<string, unknown>[])[0]).toMatchObject({
+    expect((splits.payload as Record<string, unknown>[])[0]).toMatchObject({
       run_id: RUN_ID,
       station_id: STATION_ID,
       entry_method: "live_manual",
     });
-    expect(splits!.options).toEqual({ onConflict: "client_key" });
-    expect(mock.callsFor("penalties", "upsert")[0]!.options).toEqual({ onConflict: "client_key" });
+    expect(splits.options).toEqual({ onConflict: "client_key" });
+    expect(mock.callsFor("penalties", "upsert")[0].options).toEqual({ onConflict: "client_key" });
   });
 
   it("skips the split and penalty writes entirely when there are none", async () => {
@@ -474,11 +474,11 @@ describe("saveCompletedRun", () => {
     withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
     await save(base);
     const [update] = mock.callsFor("event_participants", "update");
-    expect(update!.payload).toEqual({
+    expect(update.payload).toEqual({
       participation_status: "finished",
       on_clock_since: null,
     });
-    expect(mock.eqValue(update!, "participant_id")).toBe(PARTICIPANT_ID);
+    expect(mock.eqValue(update, "participant_id")).toBe(PARTICIPANT_ID);
   });
 
   it("surfaces a failed run write rather than reporting a run id", async () => {
@@ -562,8 +562,8 @@ describe("saveCompletedRun", () => {
       });
       const lookups = mock.callsFor("stations", "select");
       expect(lookups).toHaveLength(1);
-      expect(mock.eqValue(lookups[0]!, "event_id")).toBe(EVENT_ID);
-      expect(lookups[0]!.filters.find((f) => f.method === "in")?.args[1]).toEqual([STATION_ID]);
+      expect(mock.eqValue(lookups[0], "event_id")).toBe(EVENT_ID);
+      expect(lookups[0].filters.find((f) => f.method === "in")?.args[1]).toEqual([STATION_ID]);
     });
 
     it("refuses a split client_key that already belongs to another run", async () => {
@@ -782,8 +782,8 @@ describe("updateEvent", () => {
       headers: asAdmin(),
     });
     const [update] = mock.callsFor("events", "update");
-    expect(update!.payload).toEqual({ results_locked: true, splits_enabled: false });
-    expect(mock.eqValue(update!, "id")).toBe(EVENT_ID);
+    expect(update.payload).toEqual({ results_locked: true, splits_enabled: false });
+    expect(mock.eqValue(update, "id")).toBe(EVENT_ID);
   });
 
   it("refuses the two lock flags nothing could ever set", async () => {
@@ -795,7 +795,7 @@ describe("updateEvent", () => {
       data: { eventId: EVENT_ID, draft_locked: true, running_order_locked: true },
       headers: asAdmin(),
     });
-    expect(mock.callsFor("events", "update")[0]!.payload).toEqual({});
+    expect(mock.callsFor("events", "update")[0].payload).toEqual({});
   });
 
   it.each([
@@ -812,7 +812,7 @@ describe("updateEvent", () => {
       data: { eventId: EVENT_ID, [field]: value },
       headers: asAdmin(),
     });
-    expect(mock.callsFor("events", "update")[0]!.payload).toEqual({ [field]: value });
+    expect(mock.callsFor("events", "update")[0].payload).toEqual({ [field]: value });
   });
 
   it.each([
@@ -836,7 +836,7 @@ describe("updateEvent", () => {
       data: { eventId: EVENT_ID, status: "live" },
       headers: asAdmin(),
     });
-    expect(mock.callsFor("events", "update")[0]!.payload).toEqual({ status: "live" });
+    expect(mock.callsFor("events", "update")[0].payload).toEqual({ status: "live" });
   });
 });
 
@@ -859,7 +859,7 @@ describe("an admin token is only good for its own event", () => {
       data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID, status: "finished" },
       headers: asAdmin(),
     });
-    expect(mock.eqValue(mock.callsFor("event_participants", "update")[0]!, "event_id")).toBe(
+    expect(mock.eqValue(mock.callsFor("event_participants", "update")[0], "event_id")).toBe(
       EVENT_ID,
     );
 
@@ -868,7 +868,7 @@ describe("an admin token is only good for its own event", () => {
       data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID },
       headers: asAdmin(),
     });
-    expect(mock.eqValue(mock.callsFor("event_participants", "delete")[0]!, "event_id")).toBe(
+    expect(mock.eqValue(mock.callsFor("event_participants", "delete")[0], "event_id")).toBe(
       EVENT_ID,
     );
 
@@ -877,14 +877,14 @@ describe("an admin token is only good for its own event", () => {
       data: { ...VALID_PAYLOADS.upsertStation, id: STATION_ID },
       headers: asAdmin(),
     });
-    expect(mock.eqValue(mock.callsFor("stations", "update")[0]!, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(mock.callsFor("stations", "update")[0], "event_id")).toBe(EVENT_ID);
 
     withDb({ "splits.select": { count: 0 }, "penalties.select": { count: 0 } });
     await callServerFn(deleteStation, {
       data: { eventId: EVENT_ID, id: STATION_ID },
       headers: asAdmin(),
     });
-    expect(mock.eqValue(mock.callsFor("stations", "delete")[0]!, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(mock.callsFor("stations", "delete")[0], "event_id")).toBe(EVENT_ID);
   });
 
   it("refuses a status change for somebody outside the event", async () => {
@@ -1037,7 +1037,7 @@ describe("addPlayerToRoster", () => {
     expect(res).toMatchObject({ participantId: PARTICIPANT_ID, created: false });
     expect(mock.callsFor("participants", "insert")).toHaveLength(0);
     const [insert] = mock.callsFor("event_participants", "insert");
-    expect(insert!.payload).toMatchObject({
+    expect(insert.payload).toMatchObject({
       event_id: EVENT_ID,
       participant_id: PARTICIPANT_ID,
       running_order: 1,
@@ -1056,7 +1056,7 @@ describe("addPlayerToRoster", () => {
       headers: asAdmin(),
     });
     expect(res).toMatchObject({ created: true, alreadyOnRoster: false });
-    expect(mock.callsFor("participants", "insert")[0]!.payload).toEqual({
+    expect(mock.callsFor("participants", "insert")[0].payload).toEqual({
       name: "Alice",
       nickname: "Al",
     });
@@ -1077,7 +1077,7 @@ describe("addPlayerToRoster", () => {
       headers: asAdmin(),
     });
     const [lookup] = mock.callsFor("participants", "select");
-    expect(lookup!.filters.find((f) => f.method === "ilike")?.args).toEqual([
+    expect(lookup.filters.find((f) => f.method === "ilike")?.args).toEqual([
       "name",
       "AJ\\_\\%\\\\x",
     ]);
@@ -1313,7 +1313,7 @@ describe("updateRunResult", () => {
     await expect(update()).resolves.toEqual({ ok: true, official_time_ms: 66_000 });
     const [call] = mock.rpcCalls("update_run_result") as Record<string, unknown>[];
     expect(call).toMatchObject({ _run_id: RUN_ID, _event_id: EVENT_ID, _penalty_ms: 5_000 });
-    expect(call!._splits).toEqual([
+    expect(call._splits).toEqual([
       {
         station_id: STATION_ID,
         cumulative_time_ms: 20_000,
@@ -1322,7 +1322,7 @@ describe("updateRunResult", () => {
         client_key: `edit:${RUN_ID}:${STATION_ID}`,
       },
     ]);
-    expect(call!._penalties).toEqual([
+    expect(call._penalties).toEqual([
       {
         station_id: STATION_ID,
         penalty_ms: 5_000,

@@ -22,9 +22,7 @@ function entry(name: string, over: Partial<FilmstripEntry> = {}): FilmstripEntry
 const ENTRIES = [entry("Carol Crush"), entry("Alice Ace"), entry("Bob Blitz")];
 
 function renderStrip(entries = ENTRIES) {
-  return render(
-    <RosterFilmstrip entries={entries} currentId={entries[0]!.id} onSelect={vi.fn()} />,
-  );
+  return render(<RosterFilmstrip entries={entries} currentId={entries[0].id} onSelect={vi.fn()} />);
 }
 
 // jsdom has no scroller, and the strip keeps the current card centred in one on

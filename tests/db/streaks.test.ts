@@ -5,7 +5,7 @@
 // milestone pays exactly once per run, so a double tap, a lost response or a
 // merged guest history cannot mint a second card.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { closeDb, isDenied, IDS, newClient, seedEvent, sql, one } from "./helpers";
+import { closeDb, isDenied, IDS, newClient, seedEvent, sql } from "./helpers";
 import { STREAK_MILESTONES } from "../../src/lib/streaks";
 import { secretTierRank } from "../../src/lib/secret-rarity";
 import { leagueDay, LEAGUE_TIME_ZONE } from "../../src/lib/league-day";
@@ -109,7 +109,7 @@ async function claim(milestone: number, opts: { participantId?: string; guestId?
       IDS.event,
     ],
   );
-  return row!.claim_streak_milestone;
+  return row.claim_streak_milestone;
 }
 
 /**
@@ -130,10 +130,10 @@ async function shiftDays(days: number, participantId = IDS.alice) {
 }
 
 const claimRows = async () =>
-  (await sql<{ n: number }>("SELECT count(*)::int AS n FROM public.streak_milestone_claims"))[0]!.n;
+  (await sql<{ n: number }>("SELECT count(*)::int AS n FROM public.streak_milestone_claims"))[0].n;
 
 const pullRows = async () =>
-  (await sql<{ n: number }>("SELECT count(*)::int AS n FROM public.secret_card_pulls"))[0]!.n;
+  (await sql<{ n: number }>("SELECT count(*)::int AS n FROM public.secret_card_pulls"))[0].n;
 
 describe("grants", () => {
   it("hides the claims table from the publishable key in both directions", async () => {
@@ -212,11 +212,11 @@ describe("streak_runs", () => {
     );
     const walked = walkStreak(
       days.map((d) => d.opened_on),
-      today!.today,
+      today.today,
     );
     const runs = await sql<{ len: number }>(
       "SELECT len FROM public.streak_runs($1, NULL) WHERE ended_on IN ($2::date, $2::date - 1)",
-      [IDS.alice, today!.today],
+      [IDS.alice, today.today],
     );
     expect(runs[0]?.len).toBe(walked.current);
     expect(walked.current).toBe(4);
@@ -252,8 +252,8 @@ describe("streak_runs", () => {
     expect(
       walkStreak(
         days.map((d) => d.opened_on),
-        row!.today,
-        row!.cut,
+        row.today,
+        row.cut,
       ).current,
     ).toBe(1);
   });
@@ -286,8 +286,8 @@ describe("claim_streak_milestone", () => {
       "SELECT granted, participant_id FROM public.secret_card_pulls WHERE id = $1",
       [res.reward!.pullId],
     );
-    expect(pull!.granted).toBe(true);
-    expect(pull!.participant_id).toBe(IDS.alice);
+    expect(pull.granted).toBe(true);
+    expect(pull.participant_id).toBe(IDS.alice);
   });
 
   it("records the payout on the claim row", async () => {
@@ -298,8 +298,8 @@ describe("claim_streak_milestone", () => {
     const [row] = await sql<{ reward_ref: string; reward_kind: string }>(
       "SELECT reward_ref::text, reward_kind FROM public.streak_milestone_claims",
     );
-    expect(row!.reward_ref).toBe(res.reward!.pullId);
-    expect(row!.reward_kind).toBe("secret");
+    expect(row.reward_ref).toBe(res.reward!.pullId);
+    expect(row.reward_kind).toBe("secret");
   });
 
   it("refuses an identity with no account behind it, and writes nothing", async () => {
@@ -453,8 +453,8 @@ describe("claim_streak_milestone", () => {
       "SELECT guest_id::text, granted FROM public.secret_card_pulls WHERE id = $1",
       [res.reward!.pullId],
     );
-    expect(pull!.guest_id).toBe(GUEST);
-    expect(pull!.granted).toBe(true);
+    expect(pull.guest_id).toBe(GUEST);
+    expect(pull.granted).toBe(true);
   });
 
   it("collects two rungs of one long streak without colliding", async () => {
@@ -481,7 +481,7 @@ describe("pull_bonus_secret_card", () => {
       "SELECT public.open_pack($1, NULL, $2)",
       [IDS.alice, IDS.event],
     );
-    expect(pack!.open_pack?.fresh).toBe(true);
+    expect(pack.open_pack?.fresh).toBe(true);
   });
 
   it("marks a card they already own as a duplicate rather than failing", async () => {
@@ -514,7 +514,7 @@ describe("what a rung paid", () => {
     const [row] = await sql<{ reward_tier: string | null }>(
       "SELECT reward_tier FROM public.streak_milestone_claims WHERE milestone = 60",
     );
-    expect(row!.reward_tier).toBe("mythic");
+    expect(row.reward_tier).toBe("mythic");
   });
 
   it("keeps an older rung's tier when a later duplicate takes ownership from the copy it named", async () => {
@@ -529,16 +529,16 @@ describe("what a rung paid", () => {
     const [three] = await sql<{ id: string; reward_ref: string; reward_tier: string | null }>(
       "SELECT id, reward_ref, reward_tier FROM public.streak_milestone_claims WHERE milestone = 3",
     );
-    expect(three!.reward_tier).toBe(first.reward?.tier);
+    expect(three.reward_tier).toBe(first.reward?.tier);
 
     // Day 3 has no floor, so what it rolled is chance. Both sides are put on
     // common — the claim-time state exactly, receipt and copy agreeing — so that
     // the hand-over below happens whatever the roll happened to be.
     await sql("UPDATE public.secret_card_pulls SET tier = 'common' WHERE id = $1", [
-      three!.reward_ref,
+      three.reward_ref,
     ]);
     await sql("UPDATE public.streak_milestone_claims SET reward_tier = 'common' WHERE id = $1", [
-      three!.id,
+      three.id,
     ]);
 
     const second = await claim(60);
@@ -548,22 +548,22 @@ describe("what a rung paid", () => {
     // spare; the mythic is the copy in the vault now.
     const [named] = await sql<{ tier: string; is_duplicate: boolean }>(
       "SELECT tier, is_duplicate FROM public.secret_card_pulls WHERE id = $1",
-      [three!.reward_ref],
+      [three.reward_ref],
     );
     expect(named).toEqual({ tier: "common", is_duplicate: true });
     const [owning] = await sql<{ tier: string }>(
       "SELECT tier FROM public.secret_card_pulls WHERE participant_id = $1 AND NOT is_duplicate",
       [IDS.alice],
     );
-    expect(owning!.tier).toBe("mythic");
+    expect(owning.tier).toBe("mythic");
 
     // And the receipt did not follow either. Before this column, /you showed the
     // rung as having paid a mythic, over a claim toast that had said common.
     const [after] = await sql<{ reward_tier: string | null }>(
       "SELECT reward_tier FROM public.streak_milestone_claims WHERE id = $1",
-      [three!.id],
+      [three.id],
     );
-    expect(after!.reward_tier).toBe("common");
+    expect(after.reward_tier).toBe("common");
   });
 });
 
@@ -580,8 +580,8 @@ describe("carrying a guest's claims", () => {
     const [row] = await sql<{ participant_id: string; guest_id: string | null }>(
       "SELECT participant_id::text, guest_id::text FROM public.streak_milestone_claims",
     );
-    expect(row!.participant_id).toBe(IDS.alice);
-    expect(row!.guest_id).toBeNull();
+    expect(row.participant_id).toBe(IDS.alice);
+    expect(row.guest_id).toBeNull();
 
     await seedAccount({ participantId: IDS.alice });
     expect((await claim(3)).reason).toBe("claimed");
@@ -594,7 +594,7 @@ describe("carrying a guest's claims", () => {
     await openDays(3);
     expect((await claim(3)).ok).toBe(true);
 
-    const { streak_started_on } = await one<{ streak_started_on: string }>(
+    const [{ streak_started_on }] = await sql<{ streak_started_on: string }>(
       "SELECT streak_started_on::text FROM public.streak_milestone_claims",
     );
     await sql(
@@ -620,7 +620,7 @@ describe("carrying a guest's claims", () => {
     const [row] = await sql<{ guest_id: string }>(
       "SELECT guest_id::text FROM public.streak_milestone_claims",
     );
-    expect(row!.guest_id).toBe(GUEST);
+    expect(row.guest_id).toBe(GUEST);
   });
 });
 
@@ -683,7 +683,7 @@ describe("the TypeScript ladder and the SQL one", () => {
         "SELECT tier FROM public.secret_card_pulls WHERE id = $1",
         [res.reward!.pullId],
       );
-      expect(row!.tier).toBe(res.reward!.tier);
+      expect(row.tier).toBe(res.reward!.tier);
     }
   });
 
@@ -717,7 +717,7 @@ describe("the TypeScript ladder and the SQL one", () => {
         WHERE participant_id = $1 AND NOT is_duplicate`,
       [IDS.alice],
     );
-    expect(owned!.tier).toBe("mythic");
+    expect(owned.tier).toBe("mythic");
   });
 
   it("agree on where a day ends", async () => {
@@ -728,7 +728,7 @@ describe("the TypeScript ladder and the SQL one", () => {
         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
        WHERE n.nspname = 'public' AND p.proname = 'claim_streak_milestone'
     `);
-    expect(row!.zone).toBe(`TimeZone=${LEAGUE_TIME_ZONE}`);
-    expect(leagueDay()).toBe(row!.today);
+    expect(row.zone).toBe(`TimeZone=${LEAGUE_TIME_ZONE}`);
+    expect(leagueDay()).toBe(row.today);
   });
 });

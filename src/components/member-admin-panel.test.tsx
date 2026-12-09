@@ -96,7 +96,7 @@ describe("MemberCodesPanel issuing an empty batch", () => {
     renderPanel();
     await waitFor(() => expect(rosterButtons()).toHaveLength(2));
 
-    await userEvent.click(rosterButtons()[0]!);
+    await userEvent.click(rosterButtons()[0]);
     await waitFor(() => expect(screen.getAllByText("ABCD-1234").length).toBeGreaterThan(0));
 
     generate.mockResolvedValueOnce({ ok: true, issued: [] });

@@ -81,8 +81,8 @@ describe("createCollector", () => {
       _guest_ids: string[];
     }[];
     expect(mock.rpcCalls("merge_guests_into_collector")).toHaveLength(1);
-    expect(args!._guest_ids).toEqual(expect.arrayContaining([PRIOR_GUEST, GUEST]));
-    expect(args!._guest_ids).toHaveLength(2);
+    expect(args._guest_ids).toEqual(expect.arrayContaining([PRIOR_GUEST, GUEST]));
+    expect(args._guest_ids).toHaveLength(2);
   });
 
   it("asks for nothing when there is no guest to fold", async () => {

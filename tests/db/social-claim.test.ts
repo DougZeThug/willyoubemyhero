@@ -30,7 +30,7 @@ async function settle(): Promise<void> {
       `SELECT count(*)::int AS waiting FROM pg_stat_activity
        WHERE datname = current_database() AND wait_event_type = 'Lock'`,
     );
-    if (row!.waiting > 0) return;
+    if (row.waiting > 0) return;
     await new Promise((r) => setTimeout(r, 10));
   }
 }
@@ -41,7 +41,7 @@ async function card(): Promise<string> {
     "SELECT id::text FROM public.event_participants WHERE event_id = $1 AND participant_id = $2",
     [IDS.event, IDS.bob],
   );
-  return row!.id;
+  return row.id;
 }
 
 async function guestReacts(ep: string, emoji: string, guest = GUEST) {
@@ -94,7 +94,7 @@ describe("claim_guest_social", () => {
       "SELECT public.claim_guest_social($1, $2)",
       [IDS.alice, GUEST],
     );
-    expect(res!.claim_guest_social).toBe(2);
+    expect(res.claim_guest_social).toBe(2);
 
     expect(await reactions()).toEqual([
       { participant_id: IDS.alice, guest_key: null, guest_name: null, emoji: "🔥" },
@@ -168,10 +168,10 @@ describe("claim_guest_social", () => {
         "SELECT public.claim_guest_social($1, $2)",
         args,
       );
-      expect(res!.claim_guest_social).toBe(0);
+      expect(res.claim_guest_social).toBe(0);
     }
     const [row] = await reactions();
-    expect(row!.guest_key).toBe(GUEST);
+    expect(row.guest_key).toBe(GUEST);
   });
 });
 

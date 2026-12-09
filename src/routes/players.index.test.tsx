@@ -629,6 +629,6 @@ describe("the toast on pinning a card", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Pin Gary The Grill/ }));
 
     expect(toast).toHaveBeenCalledTimes(2);
-    expect(toast.mock.calls[0]![1].id).toBe(toast.mock.calls[1]![1].id);
+    expect(toast.mock.calls[0][1].id).toBe(toast.mock.calls[1][1].id);
   });
 });

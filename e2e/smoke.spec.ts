@@ -527,7 +527,7 @@ async function signInAsMember(page: Page) {
       localStorage.setItem(key, token);
       localStorage.setItem("wwbh:member-name", who);
     },
-    ["wwbh:member-token", `m.${me!.pid}.${Date.now() + 60 * 60_000}.signature`, me!.name] as const,
+    ["wwbh:member-token", `m.${me.pid}.${Date.now() + 60 * 60_000}.signature`, me.name] as const,
   );
 }
 
@@ -581,9 +581,9 @@ const TAP_TARGET_ROUTES: {
   {
     // A card page, where the chips under the card are the densest row of
     // controls in the app.
-    path: `/players/${PLAYERS[0]!.ep}`,
+    path: `/players/${PLAYERS[0].ep}`,
     settle: async (page) => {
-      await expect(page.getByRole("heading", { name: PLAYERS[0]!.name })).toBeVisible();
+      await expect(page.getByRole("heading", { name: PLAYERS[0].name })).toBeVisible();
     },
   },
   {
@@ -626,7 +626,7 @@ const TAP_TARGET_ROUTES: {
   {
     path: "/leaderboard",
     settle: async (page) => {
-      await expect(page.getByRole("main")).toContainText(PLAYERS[0]!.name);
+      await expect(page.getByRole("main")).toContainText(PLAYERS[0].name);
     },
   },
   {
@@ -846,7 +846,7 @@ test.describe("phone sweeps", () => {
         [reach, reach],
       ]) {
         const was = await control.getAttribute("data-state");
-        await page.mouse.click(cx + dx!, cy + dy!);
+        await page.mouse.click(cx + dx, cy + dy);
         const now = await control.getAttribute("data-state");
         if (now === was) dead.push(`(${dx}, ${dy}) did nothing`);
       }
@@ -958,8 +958,8 @@ test.describe("phone sweeps", () => {
     test.skip(testInfo.project.name !== "mobile", "44px is a touch rule; see the sweep above");
     void server;
     await signInAsMember(page);
-    await page.goto(`/players/${PLAYERS[0]!.ep}`);
-    await expect(page.getByRole("heading", { name: PLAYERS[0]!.name })).toBeVisible();
+    await page.goto(`/players/${PLAYERS[0].ep}`);
+    await expect(page.getByRole("heading", { name: PLAYERS[0].name })).toBeVisible();
 
     await page.getByRole("button", { name: "More actions" }).first().click();
     // `menuitemcheckbox`, not `menuitem`: this particular menu is Tilt and
@@ -1022,12 +1022,12 @@ test.describe("phone sweeps", () => {
     await page.getByRole("button", { name: /reveal all/i }).click();
     await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
 
-    await page.goto(`/players/${PLAYERS[0]!.ep}`);
+    await page.goto(`/players/${PLAYERS[0].ep}`);
     // .first(): the share graphic offscreen carries the same line.
     await expect(page.getByText("Draft Combine 2026").first()).toBeVisible();
 
     await page.setViewportSize({ width: 320, height: 568 });
-    expect(await clippedText(page, 320, `/players/${PLAYERS[0]!.ep}`)).toEqual([]);
+    expect(await clippedText(page, 320, `/players/${PLAYERS[0].ep}`)).toEqual([]);
   });
 
   test("holds the floor on a phone turned sideways", async ({ page, server }, testInfo) => {
@@ -1064,7 +1064,7 @@ test.describe("phone sweeps", () => {
    * settle: a screen measured before it has filled in has no fields on it yet
    * and passes for the wrong reason.
    */
-  const LANDSCAPE_FIELD_ROUTES = ["/claim", "/auth", `/players/${PLAYERS[0]!.ep}`].map((path) => {
+  const LANDSCAPE_FIELD_ROUTES = ["/claim", "/auth", `/players/${PLAYERS[0].ep}`].map((path) => {
     const route = TAP_TARGET_ROUTES.find((r) => r.path === path);
     if (!route) throw new Error(`${path} left TAP_TARGET_ROUTES; this run needs its settle`);
     return route;
@@ -1109,8 +1109,8 @@ test.describe("phone sweeps", () => {
     await page.setViewportSize({ width: 844, height: 390 });
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
 
-    await page.goto(`/players/${PLAYERS[0]!.ep}`);
-    await expect(page.getByRole("heading", { name: PLAYERS[0]!.name })).toBeVisible();
+    await page.goto(`/players/${PLAYERS[0].ep}`);
+    await expect(page.getByRole("heading", { name: PLAYERS[0].name })).toBeVisible();
 
     await page.getByPlaceholder(/talk your talk/i).fill("first");
     await page.getByRole("button", { name: "Post" }).click();

@@ -78,11 +78,11 @@ async function create(
       penaltyJson(penalties),
     ],
   );
-  return row!.id;
+  return row.id;
 }
 
 const count = async (table: string) =>
-  Number((await sql<{ n: string }>(`SELECT count(*) AS n FROM public.${table}`))[0]!.n);
+  Number((await sql<{ n: string }>(`SELECT count(*) AS n FROM public.${table}`))[0].n);
 
 describe("create_manual_run", () => {
   it("writes the run, splits, penalties, roster stamp and audit row together", async () => {
@@ -115,9 +115,9 @@ describe("create_manual_run", () => {
       is_official: true,
       paused_duration_ms: 0,
     });
-    expect(run!.client_key).toMatch(/^manual:[0-9a-f-]{36}$/);
-    expect(new Date(run!.started_at as string).toISOString()).toBe(STARTED);
-    expect(new Date(run!.finished_at as string).toISOString()).toBe(FINISHED);
+    expect(run.client_key).toMatch(/^manual:[0-9a-f-]{36}$/);
+    expect(new Date(run.started_at as string).toISOString()).toBe(STARTED);
+    expect(new Date(run.finished_at as string).toISOString()).toBe(FINISHED);
 
     const splits = await sql<Record<string, unknown>>(
       `SELECT station_id::text, cumulative_time_ms, segment_time_ms, entry_method, client_key
@@ -189,7 +189,7 @@ describe("create_manual_run", () => {
       "SELECT attempt_number FROM public.runs WHERE id = $1",
       [second],
     );
-    expect(row!.attempt_number).toBe(2);
+    expect(row.attempt_number).toBe(2);
 
     // Somebody else's runs, and the same athlete's runs elsewhere, do not count.
     const bobsFirst = await create([], [], { participant: IDS.bob });
@@ -199,7 +199,7 @@ describe("create_manual_run", () => {
           "SELECT attempt_number FROM public.runs WHERE id = $1",
           [bobsFirst],
         )
-      )[0]!.attempt_number,
+      )[0].attempt_number,
     ).toBe(1);
   });
 
@@ -258,7 +258,7 @@ describe("create_manual_run", () => {
         WHERE event_id = $1 AND participant_id = $2`,
       [IDS.event, IDS.alice],
     );
-    expect(roster!.participation_status).toBe("running");
+    expect(roster.participation_status).toBe("running");
   });
 
   it("treats a station that exists nowhere as outside the event", async () => {

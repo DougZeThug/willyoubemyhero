@@ -86,7 +86,7 @@ describe("leaving for an auth round trip", () => {
     await userEvent.click(screen.getByRole("button", { name: /continue with google/i }));
 
     await waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
-    expect(signInWithOAuth.mock.calls[0]![1]).toEqual({
+    expect(signInWithOAuth.mock.calls[0][1]).toEqual({
       redirect_uri: `${window.location.origin}/auth`,
     });
     expect(takeAuthNext()).toBe("/players/pack");

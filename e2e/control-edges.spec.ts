@@ -55,7 +55,7 @@ async function readback(page: Page, clip: { x: number; y: number; width: number;
 
 const pixelAt = (g: Grid, x: number, y: number): LinearRgb => {
   const i = (y * g.width + x) * 4;
-  return srgb8ToLinear(g.px[i]!, g.px[i + 1]!, g.px[i + 2]!);
+  return srgb8ToLinear(g.px[i], g.px[i + 1], g.px[i + 2]);
 };
 
 function rowColour(g: Grid, y: number): LinearRgb {

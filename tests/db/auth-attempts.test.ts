@@ -16,7 +16,7 @@ async function note(kind: string, key: string, windowS = 600, max = 3) {
     "SELECT public.note_auth_attempt($1, $2, $3, $4)",
     [kind, key, windowS, max],
   );
-  return row!.note_auth_attempt;
+  return row.note_auth_attempt;
 }
 
 describe("note_auth_attempt", () => {
@@ -30,7 +30,7 @@ describe("note_auth_attempt", () => {
       "SELECT public.note_auth_attempt($1, $2, $3, $4)",
       ["pin", "svc", 600, 10],
     );
-    expect(row!.note_auth_attempt).toBe(true);
+    expect(row.note_auth_attempt).toBe(true);
     await asRole("service_role", "SELECT public.clear_auth_attempts($1, $2)", ["pin", "svc"]);
   });
 

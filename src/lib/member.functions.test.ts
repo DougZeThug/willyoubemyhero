@@ -254,7 +254,7 @@ describe("claimPlayer", () => {
     });
     await claim({ participantId: PARTICIPANT_ID, code: CODE });
     const [update] = mock.callsFor("member_codes", "update");
-    const payload = update!.payload as Record<string, unknown>;
+    const payload = update.payload as Record<string, unknown>;
     expect(payload.claimed_at).toBeTruthy();
     expect(payload.claimed_at).toBe(payload.last_claimed_at);
     expect(payload.claim_count).toBe(1);
@@ -268,7 +268,7 @@ describe("claimPlayer", () => {
       "participants.select": { data: { name: "Doug" }, error: null },
     });
     await claim({ participantId: PARTICIPANT_ID, code: CODE });
-    const payload = mock.callsFor("member_codes", "update")[0]!.payload as Record<string, unknown>;
+    const payload = mock.callsFor("member_codes", "update")[0].payload as Record<string, unknown>;
     expect(payload.claimed_at).toBe(first);
     expect(payload.last_claimed_at).not.toBe(first);
     expect(payload.claim_count).toBe(3);
@@ -497,11 +497,11 @@ describe("generateMemberCodes", () => {
       issued: { name: string }[];
     };
     expect(res.issued.map((i) => i.name)).toEqual(["Alice"]);
-    const [written] = mock.callsFor("member_codes", "upsert")[0]!.payload as Record<
+    const [written] = mock.callsFor("member_codes", "upsert")[0].payload as Record<
       string,
       string
     >[];
-    expect(written!.participant_id).toBe(OTHER_ID);
+    expect(written.participant_id).toBe(OTHER_ID);
   });
 
   it("surfaces a failed roster read instead of reporting nobody needs a code", async () => {
@@ -575,12 +575,9 @@ describe("generateMemberCodes", () => {
     const res = (await generate({ eventId: EVENT_ID }, adminOk())) as {
       issued: { code: string }[];
     };
-    const [stored] = mock.callsFor("member_codes", "upsert")[0]!.payload as Record<
-      string,
-      string
-    >[];
-    expect(stored!.code_hash).not.toContain(res.issued[0]!.code);
-    expect(stored!.code_hash).toBe(hashCode(stored!.code_salt!, res.issued[0]!.code));
+    const [stored] = mock.callsFor("member_codes", "upsert")[0].payload as Record<string, string>[];
+    expect(stored.code_hash).not.toContain(res.issued[0].code);
+    expect(stored.code_hash).toBe(hashCode(stored.code_salt, res.issued[0].code));
   });
 
   it("only emits characters people cannot misread off paper", async () => {
@@ -603,10 +600,10 @@ describe("generateMemberCodes", () => {
     withDb({ "participants.select": { data: [{ id: PARTICIPANT_ID, name: "Doug" }] } });
     await generate({ eventId: EVENT_ID }, adminOk());
     const [upsert] = mock.callsFor("member_codes", "upsert");
-    expect(upsert!.payload).toMatchObject([
+    expect(upsert.payload).toMatchObject([
       { claimed_at: null, last_claimed_at: null, claim_count: 0 },
     ]);
-    expect(upsert!.options).toEqual({ onConflict: "participant_id" });
+    expect(upsert.options).toEqual({ onConflict: "participant_id" });
   });
 
   it("stamps when the new code was issued, so tokens from before it stop renewing", async () => {
@@ -614,9 +611,9 @@ describe("generateMemberCodes", () => {
     const before = Date.now();
     await generate({ eventId: EVENT_ID }, adminOk());
     const [upsert] = mock.callsFor("member_codes", "upsert");
-    const [row] = upsert!.payload as { created_at: string }[];
-    expect(Date.parse(row!.created_at)).toBeGreaterThanOrEqual(before);
-    expect(Date.parse(row!.created_at)).toBeLessThanOrEqual(Date.now());
+    const [row] = upsert.payload as { created_at: string }[];
+    expect(Date.parse(row.created_at)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(row.created_at)).toBeLessThanOrEqual(Date.now());
   });
 
   it("writes the whole roster in one statement, so a failure rotates nobody", async () => {
@@ -635,7 +632,7 @@ describe("generateMemberCodes", () => {
     await generate({ eventId: EVENT_ID }, adminOk());
     const upserts = mock.callsFor("member_codes", "upsert");
     expect(upserts).toHaveLength(1);
-    expect(upserts[0]!.payload).toHaveLength(2);
+    expect(upserts[0].payload).toHaveLength(2);
   });
 
   it("reports a failed rotation rather than a list nothing was written for", async () => {
@@ -662,7 +659,7 @@ describe("generateMemberCodes", () => {
     withDb({ "participants.select": { data: [{ id: PARTICIPANT_ID, name: "Doug" }] } });
     await generate({ eventId: EVENT_ID, participantIds: [PARTICIPANT_ID] }, adminOk());
     const [select] = mock.callsFor("participants", "select");
-    expect(select!.filters.find((f) => f.method === "in")?.args).toEqual(["id", [PARTICIPANT_ID]]);
+    expect(select.filters.find((f) => f.method === "in")?.args).toEqual(["id", [PARTICIPANT_ID]]);
   });
 
   it("leaves collectors out of a per-player re-issue, as the whole-roster one does", async () => {
@@ -674,7 +671,7 @@ describe("generateMemberCodes", () => {
     await generate({ eventId: EVENT_ID, participantIds: [PARTICIPANT_ID] }, adminOk());
     const [select] = mock.callsFor("participants", "select");
     expect(
-      select!.filters.find((f) => f.method === "eq" && f.args[0] === "is_collector")?.args,
+      select.filters.find((f) => f.method === "eq" && f.args[0] === "is_collector")?.args,
     ).toEqual(["is_collector", false]);
   });
 
@@ -683,7 +680,7 @@ describe("generateMemberCodes", () => {
     await generate({ eventId: EVENT_ID }, adminOk());
     const [select] = mock.callsFor("participants", "select");
     expect(
-      select!.filters.find((f) => f.method === "eq" && f.args[0] === "is_collector")?.args,
+      select.filters.find((f) => f.method === "eq" && f.args[0] === "is_collector")?.args,
     ).toEqual(["is_collector", false]);
   });
 
@@ -718,7 +715,7 @@ describe("listMemberClaims", () => {
     const [call] = mock.callsFor("member_codes", "select");
     // The select list is the entire defence here — the handler runs as
     // service_role, so RLS will not save us if it asks for the hash.
-    expect(call!.filters).toHaveLength(0);
+    expect(call.filters).toHaveLength(0);
     expect(mock.client.from).toHaveBeenCalledWith("member_codes");
   });
 });
@@ -760,7 +757,7 @@ describe("renewMemberSession", () => {
     withDb({ "participants.select": { data: { id: OTHER_ID }, error: null } });
     await renew(memberHeaders(signMemberToken(OTHER_ID).token));
     const [call] = mock.callsFor("participants", "select");
-    expect(call!.filters).toContainEqual(expect.objectContaining({ args: ["id", OTHER_ID] }));
+    expect(call.filters).toContainEqual(expect.objectContaining({ args: ["id", OTHER_ID] }));
   });
 
   it("refuses a device with no member token, before touching the database", async () => {
@@ -850,7 +847,7 @@ describe("renewMemberSession", () => {
       codeRowAt(issued - 60_000, issued);
       expect(await renew(memberHeaders(signedAt(issued)))).toMatchObject({ ok: true });
       const [call] = mock.callsFor("member_codes", "select");
-      expect(call!.filters).toContainEqual(
+      expect(call.filters).toContainEqual(
         expect.objectContaining({ args: ["participant_id", PARTICIPANT_ID] }),
       );
     });

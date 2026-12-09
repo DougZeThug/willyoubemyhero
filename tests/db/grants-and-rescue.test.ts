@@ -20,14 +20,14 @@ async function epFor(participant: string): Promise<string> {
     "SELECT id::text FROM public.event_participants WHERE event_id = $1 AND participant_id = $2",
     [IDS.event, participant],
   );
-  return row!.id;
+  return row.id;
 }
 
 function copies(participant: string) {
   return sql<{ n: string }>(
     "SELECT count(*)::text AS n FROM public.card_copies WHERE participant_id = $1",
     [participant],
-  ).then((r) => Number(r[0]!.n));
+  ).then((r) => Number(r[0].n));
 }
 
 describe("grant_card_copy_once", () => {
@@ -41,8 +41,8 @@ describe("grant_card_copy_once", () => {
       "SELECT public.grant_card_copy_once($1, $2, $3, $4, $5)",
       ["key-1", IDS.alice, ep, "standard", IDS.event],
     );
-    expect(first[0]!.grant_card_copy_once).toMatchObject({ copies: 1, repeat: false });
-    expect(second[0]!.grant_card_copy_once).toMatchObject({ copies: 1, repeat: true });
+    expect(first[0].grant_card_copy_once).toMatchObject({ copies: 1, repeat: false });
+    expect(second[0].grant_card_copy_once).toMatchObject({ copies: 1, repeat: true });
     expect(await copies(IDS.alice)).toBe(1);
   });
 
@@ -78,7 +78,7 @@ describe("grant_card_copy_once", () => {
       ]),
     ).rejects.toThrow();
     const [row] = await sql<{ n: string }>("SELECT count(*)::text AS n FROM public.admin_grants");
-    expect(Number(row!.n)).toBe(0);
+    expect(Number(row.n)).toBe(0);
   });
 });
 
@@ -103,7 +103,7 @@ describe("a grant is scoped to the event it was authorized for", () => {
        VALUES ($1, $2, 1) RETURNING id::text`,
       [OTHER_EVENT, IDS.alice],
     );
-    return row!.id;
+    return row.id;
   }
 
   it("refuses a card from somebody else's combine", async () => {
@@ -137,7 +137,7 @@ describe("a grant is scoped to the event it was authorized for", () => {
       "SELECT count(*)::text AS n FROM public.card_pulls WHERE event_participant_id = $1",
       [theirs],
     );
-    expect(Number(row!.n)).toBe(0);
+    expect(Number(row.n)).toBe(0);
   });
 
   it("refuses a recipient who is not on this event's roster", async () => {
@@ -169,7 +169,7 @@ describe("a grant is scoped to the event it was authorized for", () => {
       ]),
     ).rejects.toThrow();
     const [row] = await sql<{ n: string }>("SELECT count(*)::text AS n FROM public.admin_grants");
-    expect(Number(row!.n)).toBe(0);
+    expect(Number(row.n)).toBe(0);
   });
 
   it("refuses a grant that names no event at all", async () => {
@@ -224,13 +224,13 @@ describe("grant_secret_card_once", () => {
       "SELECT public.grant_secret_card_once($1, $2, $3, $4)",
       ["key-1", IDS.alice, CARD, IDS.event],
     );
-    expect(first[0]!.grant_secret_card_once.repeat).toBe(false);
-    expect(second[0]!.grant_secret_card_once.repeat).toBe(true);
+    expect(first[0].grant_secret_card_once.repeat).toBe(false);
+    expect(second[0].grant_secret_card_once.repeat).toBe(true);
     const [row] = await sql<{ n: string }>(
       "SELECT count(*)::text AS n FROM public.secret_card_pulls WHERE participant_id = $1",
       [IDS.alice],
     );
-    expect(Number(row!.n)).toBe(1);
+    expect(Number(row.n)).toBe(1);
   });
 
   it("does not celebrate the same finished set twice", async () => {
@@ -250,8 +250,8 @@ describe("grant_secret_card_once", () => {
       CARD,
       IDS.event,
     ]);
-    expect(first[0]!.grant_secret_card_once.completedCollection).not.toBeNull();
-    expect(second[0]!.grant_secret_card_once.completedCollection).toBeNull();
+    expect(first[0].grant_secret_card_once.completedCollection).not.toBeNull();
+    expect(second[0].grant_secret_card_once.completedCollection).toBeNull();
   });
 
   it("hands ownership to a better granted copy, and rewrites no level", async () => {
@@ -261,7 +261,7 @@ describe("grant_secret_card_once", () => {
       sql<{ grant_secret_card_once: { pullId: string; duplicate: boolean; tier: string } }>(
         "SELECT public.grant_secret_card_once($1, $2, $3, $4)",
         [key, IDS.alice, CARD, IDS.event],
-      ).then((r) => r[0]!.grant_secret_card_once);
+      ).then((r) => r[0].grant_secret_card_once);
     const first = await withSecretRoll("epic", () => grant("key-1"));
     const second = await withSecretRoll("mythic", () => grant("key-2"));
     expect(second).toMatchObject({ duplicate: true, tier: "mythic" });
@@ -279,7 +279,7 @@ describe("grant_secret_card_once", () => {
     const [owner] = await sql<{ id: string }>(
       "SELECT id FROM public.secret_card_pulls WHERE NOT is_duplicate",
     );
-    expect(owner!.id).toBe(second.pullId);
+    expect(owner.id).toBe(second.pullId);
     expect(third).toMatchObject({ duplicate: true, tier: "rare" });
   });
 });
@@ -327,7 +327,7 @@ describe("bind_account_to_player", () => {
          (SELECT count(*) FROM public.streak_milestone_claims WHERE guest_id = $1)::text  AS rungs`,
       [guestId],
     );
-    return { secrets: Number(row!.secrets), packs: Number(row!.packs), rungs: Number(row!.rungs) };
+    return { secrets: Number(row.secrets), packs: Number(row.packs), rungs: Number(row.rungs) };
   }
 
   it("upgrades a guest account and empties the guest id in one go", async () => {
@@ -341,7 +341,7 @@ describe("bind_account_to_player", () => {
       "SELECT public.bind_account_to_player($1, $2)",
       [USER, IDS.alice],
     );
-    expect(res!.bind_account_to_player).toMatchObject({ bound: true, name: "Alice" });
+    expect(res.bind_account_to_player).toMatchObject({ bound: true, name: "Alice" });
 
     const [row] = await sql<{ participant_id: string | null; guest_id: string | null }>(
       "SELECT participant_id::text, guest_id::text FROM public.account_identities WHERE user_id = $1",
@@ -358,12 +358,12 @@ describe("bind_account_to_player", () => {
       "SELECT public.bind_account_to_player($1, $2)",
       [USER, IDS.alice],
     );
-    expect(res!.bind_account_to_player).toMatchObject({ bound: true });
+    expect(res.bind_account_to_player).toMatchObject({ bound: true });
     const [row] = await sql<{ participant_id: string | null }>(
       "SELECT participant_id::text FROM public.account_identities WHERE user_id = $1",
       [USER],
     );
-    expect(row!.participant_id).toBe(IDS.alice);
+    expect(row.participant_id).toBe(IDS.alice);
   });
 
   it("treats re-claiming the same player as a no-op", async () => {
@@ -376,7 +376,7 @@ describe("bind_account_to_player", () => {
       "SELECT public.bind_account_to_player($1, $2)",
       [USER, IDS.alice],
     );
-    expect(res!.bind_account_to_player).toMatchObject({ bound: true, name: "Alice" });
+    expect(res.bind_account_to_player).toMatchObject({ bound: true, name: "Alice" });
   });
 
   it("refuses a second, different player and names the one that stands", async () => {
@@ -389,12 +389,12 @@ describe("bind_account_to_player", () => {
     const [res] = await sql<{
       bind_account_to_player: { bound: boolean; boundName: string };
     }>("SELECT public.bind_account_to_player($1, $2)", [USER, IDS.bob]);
-    expect(res!.bind_account_to_player).toMatchObject({ bound: false, boundName: "Alice" });
+    expect(res.bind_account_to_player).toMatchObject({ bound: false, boundName: "Alice" });
     const [row] = await sql<{ participant_id: string }>(
       "SELECT participant_id::text FROM public.account_identities WHERE user_id = $1",
       [USER],
     );
-    expect(row!.participant_id).toBe(IDS.alice);
+    expect(row.participant_id).toBe(IDS.alice);
   });
 
   it("files a guest the caller names against whoever actually won the row", async () => {
@@ -412,12 +412,12 @@ describe("bind_account_to_player", () => {
       "SELECT public.bind_account_to_player($1, $2, $3)",
       [USER, IDS.bob, GUEST],
     );
-    expect(res!.bind_account_to_player).toMatchObject({ bound: false });
+    expect(res.bind_account_to_player).toMatchObject({ bound: false });
     expect(await stillOnGuest()).toEqual({ secrets: 0, packs: 0, rungs: 0 });
     const [packs] = await sql<{ participant_id: string }>(
       "SELECT participant_id::text FROM public.pack_opens",
     );
-    expect(packs!.participant_id).toBe(IDS.alice);
+    expect(packs.participant_id).toBe(IDS.alice);
   });
 
   it("refuses a player the league has never heard of, moving nothing", async () => {
@@ -437,7 +437,7 @@ describe("bind_account_to_player", () => {
       "SELECT guest_id::text FROM public.account_identities WHERE user_id = $1",
       [USER],
     );
-    expect(row!.guest_id).toBe(GUEST);
+    expect(row.guest_id).toBe(GUEST);
   });
 
   it("binds nothing at all when a move partway through fails", async () => {
@@ -494,7 +494,7 @@ describe("attach_device_to_player", () => {
       "SELECT public.attach_device_to_player($1, $2)",
       [IDS.alice, GUEST],
     );
-    expect(res!.attach_device_to_player).toMatchObject({ name: "Alice", secrets: 1 });
+    expect(res.attach_device_to_player).toMatchObject({ name: "Alice", secrets: 1 });
 
     const [pulls] = await sql<{ guest_id: string | null; participant_id: string | null }>(
       "SELECT guest_id::text, participant_id::text FROM public.secret_card_pulls",
@@ -522,7 +522,7 @@ describe("attach_device_to_player", () => {
     const [row] = await sql<{ guest_id: string | null }>(
       "SELECT guest_id::text FROM public.pack_opens",
     );
-    expect(row!.guest_id).toBe(GUEST);
+    expect(row.guest_id).toBe(GUEST);
   });
 
   it("binds an account that was still acting as this guest", async () => {
@@ -536,7 +536,7 @@ describe("attach_device_to_player", () => {
       "SELECT participant_id::text FROM public.account_identities WHERE user_id = $1",
       [user],
     );
-    expect(row!.participant_id).toBe(IDS.alice);
+    expect(row.participant_id).toBe(IDS.alice);
   });
 
   it("cannot be handed two accounts to choose between", async () => {

@@ -203,8 +203,8 @@ describe("two grants at once", () => {
 
     const buttons = screen.getAllByRole("button", { name: /^Grant$/ });
     expect(buttons).toHaveLength(2);
-    await userEvent.click(buttons[0]!);
-    await userEvent.click(buttons[1]!);
+    await userEvent.click(buttons[0]);
+    await userEvent.click(buttons[1]);
 
     await waitFor(() => expect(grantSecretCard).toHaveBeenCalledTimes(2));
     expect(screen.getAllByText("Granting…")).toHaveLength(2);

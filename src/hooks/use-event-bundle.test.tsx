@@ -92,7 +92,7 @@ describe("useEventBundle", () => {
   it("subscribes to the event's channel once the event id is known", async () => {
     const { result } = await mount();
     await waitFor(() => expect(subscribers).toHaveLength(1));
-    expect(subscribers[0]!.eventId).toBe(EVENT.id);
+    expect(subscribers[0].eventId).toBe(EVENT.id);
     expect(result.current.realtimeDegraded).toBe(false);
   });
 

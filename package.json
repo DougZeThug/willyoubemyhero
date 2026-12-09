@@ -11,7 +11,7 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
-    "typecheck": "node ./node_modules/@typescript/native/bin/tsc --noEmit",
+    "typecheck": "node ./node_modules/@typescript/native/bin/tsc --noEmit && node ./node_modules/@typescript/native/bin/tsc --noEmit -p tsconfig.app.json",
     "test": "vitest run --project node --project browser",
     "test:watch": "vitest --project node --project browser",
     "test:db": "vitest run --project db",

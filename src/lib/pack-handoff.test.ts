@@ -85,9 +85,9 @@ describe("standDeckOffset", () => {
   it("steps each card further back than the last", () => {
     const cards = Array.from({ length: 4 }, (_, i) => standDeckOffset(i, 280));
     for (let i = 1; i < cards.length; i++) {
-      expect(cards[i]!.x).toBeGreaterThan(cards[i - 1]!.x);
-      expect(cards[i]!.y).toBeGreaterThan(cards[i - 1]!.y);
-      expect(cards[i]!.scale).toBeLessThan(cards[i - 1]!.scale);
+      expect(cards[i].x).toBeGreaterThan(cards[i - 1].x);
+      expect(cards[i].y).toBeGreaterThan(cards[i - 1].y);
+      expect(cards[i].scale).toBeLessThan(cards[i - 1].scale);
     }
   });
 

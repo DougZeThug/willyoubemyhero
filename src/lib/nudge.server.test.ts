@@ -80,9 +80,9 @@ describe("sendTradeNudge", () => {
     await sendTradeNudge(ALICE);
 
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.url).toBe(`${URL}/realtime/v1/api/broadcast`);
-    expect(sent[0]!.init.method).toBe("POST");
-    expect(bodyOf(sent[0]!)).toEqual({
+    expect(sent[0].url).toBe(`${URL}/realtime/v1/api/broadcast`);
+    expect(sent[0].init.method).toBe("POST");
+    expect(bodyOf(sent[0])).toEqual({
       messages: [
         {
           topic: tradeNudgeTopic(ALICE),
@@ -102,14 +102,14 @@ describe("sendTradeNudge", () => {
     // an actual leak rather than a timing one.
     const sent = stubFetch();
     await sendTradeNudge(ALICE);
-    expect(bodyOf(sent[0]!).messages[0].payload).toEqual({});
+    expect(bodyOf(sent[0]).messages[0].payload).toEqual({});
   });
 
   it("authenticates a legacy JWT key as a bearer token", async () => {
     const sent = stubFetch();
     await sendTradeNudge(ALICE);
-    expect(headersOf(sent[0]!).apikey).toBe("legacy.jwt.key");
-    expect(headersOf(sent[0]!).Authorization).toBe("Bearer legacy.jwt.key");
+    expect(headersOf(sent[0]).apikey).toBe("legacy.jwt.key");
+    expect(headersOf(sent[0]).Authorization).toBe("Bearer legacy.jwt.key");
   });
 
   it("never presents a new opaque key as a bearer token", async () => {
@@ -118,14 +118,14 @@ describe("sendTradeNudge", () => {
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_abc123");
     const sent = stubFetch();
     await sendTradeNudge(ALICE);
-    expect(headersOf(sent[0]!).apikey).toBe("sb_secret_abc123");
-    expect(headersOf(sent[0]!).Authorization).toBeUndefined();
+    expect(headersOf(sent[0]).apikey).toBe("sb_secret_abc123");
+    expect(headersOf(sent[0]).Authorization).toBeUndefined();
   });
 
   it("gives up rather than hanging on to a trade", async () => {
     const sent = stubFetch();
     await sendTradeNudge(ALICE);
-    expect(sent[0]!.init.signal).toBeInstanceOf(AbortSignal);
+    expect(sent[0].init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("resolves when Realtime refuses", async () => {

@@ -99,7 +99,7 @@ describe("useMyCollection, for a member", () => {
     expect(result.current.statsKnown).toBe(true);
     expect(result.current.collectedCount).toBe(3);
     await waitFor(() => expect(forgetCards).toHaveBeenCalled());
-    expect(forgetCards.mock.calls[0]![0]).toHaveLength(15);
+    expect(forgetCards.mock.calls[0][0]).toHaveLength(15);
   });
 
   it("keeps the local collection, and deletes none of it, when the query fails", async () => {

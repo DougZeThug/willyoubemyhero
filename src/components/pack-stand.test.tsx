@@ -50,12 +50,12 @@ function roster(
   i: number,
   over: Omit<Partial<StandSlot>, "slot"> & { slot?: Partial<PackRosterSlot> } = {},
 ): StandSlot {
-  const ep = PACK[i] ?? null;
+  const ep = PACK[i];
   const { slot, ...rest } = over;
   return {
     slot: {
       kind: "roster",
-      id: ep!.id,
+      id: ep.id,
       edition: "standard",
       heldBefore: 0,
       editionBefore: null,

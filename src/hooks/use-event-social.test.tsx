@@ -80,7 +80,7 @@ describe("useEventAwards", () => {
   it("rides the shared event channel, which is the one with a poll behind it", async () => {
     await mount();
     await waitFor(() => expect(subscribers).toHaveLength(1));
-    expect(subscribers[0]!.eventId).toBe(EVENT_ID);
+    expect(subscribers[0].eventId).toBe(EVENT_ID);
   });
 
   it("asks again for the winners when the channel reports a change", async () => {
@@ -141,7 +141,7 @@ describe("useEventSocial", () => {
   it("rides the shared event channel too", async () => {
     await mount();
     await waitFor(() => expect(subscribers).toHaveLength(1));
-    expect(subscribers[0]!.eventId).toBe(EVENT_ID);
+    expect(subscribers[0].eventId).toBe(EVENT_ID);
   });
 
   it("asks again for the reactions and comments on a change", async () => {
@@ -198,7 +198,7 @@ describe("useEventSocial when the device changes hands", () => {
     const second = await mountFor(wrapper);
     await waitFor(() => expect(getEventSocial).toHaveBeenCalledTimes(2));
     await waitFor(() =>
-      expect(second.result.current.data?.reactions[0]!.participant_id).toBe(ALICE),
+      expect(second.result.current.data?.reactions[0].participant_id).toBe(ALICE),
     );
   });
 

@@ -210,7 +210,7 @@ describe("CardPromptStudio", () => {
       ...bundle,
       participants: [
         {
-          ...bundle.participants[0]!,
+          ...bundle.participants[0],
           participant: {
             name: "Alex",
             nickname: "Ace",
@@ -401,8 +401,8 @@ describe("CardPromptStudio", () => {
         expect(blake).toHaveLength(1);
         // Alex's id here is what the server refuses, behind a warning that says
         // nothing about which player went wrong.
-        expect(blake[0]![0].data.parentPromptId).toBe("blake-initial");
-        expect(blake[0]![0].data.eventParticipantId).toBe("event-participant-2");
+        expect(blake[0][0].data.parentPromptId).toBe("blake-initial");
+        expect(blake[0][0].data.eventParticipantId).toBe("event-participant-2");
       });
     });
   });
