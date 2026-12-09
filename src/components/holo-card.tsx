@@ -163,6 +163,7 @@ export type HoloCardProps = {
   onClick?: () => void;
 };
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function HoloCardImpl({
   frontUrl,
   backUrl,

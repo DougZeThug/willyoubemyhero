@@ -605,6 +605,7 @@ export const writeImageVariants = createServerFn({ method: "POST" })
       })
       .parse(d),
   )
+  // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
   .handler(async ({ data }) => {
     await requireAdmin(data.eventId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

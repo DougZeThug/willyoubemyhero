@@ -95,6 +95,7 @@ export type ViewerCard =
  * the one thing a secret card must not be. See the header of the sheet this
  * replaced, and `players.index.tsx` for the two call sites.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function CardViewer({
   cards,
   index,

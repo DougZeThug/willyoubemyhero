@@ -194,6 +194,7 @@ export function useCardZoom({
   );
 
   const endPointer = useCallback(
+    // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
     (e: React.PointerEvent, cancelled: boolean) => {
       const p = pointers.current.get(e.pointerId) ?? local(e);
       pointers.current.delete(e.pointerId);

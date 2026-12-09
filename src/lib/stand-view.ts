@@ -105,6 +105,7 @@ export function flipMsFor(onSecret: boolean): number {
  * `current` is undefined only for an empty pack, which still has to render a
  * stand rather than throw.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function resolveStand(current?: StandSlot) {
   const onSecret = current?.slot.kind === "secret";
   const ep = current?.ep ?? null;

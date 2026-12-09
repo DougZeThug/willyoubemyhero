@@ -82,6 +82,7 @@ const STEP_TITLE: Record<BuilderStep, string> = {
  * all, and it is why the half-built offer dies with the component — which is
  * exactly what "kept in memory until sent or cancelled" means.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function TradeBuilder({
   me,
   counterparties,

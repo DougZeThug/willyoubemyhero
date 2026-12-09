@@ -91,6 +91,7 @@ function StepDots({ total, at, accent }: { total: number; at: number; accent: st
  * turn, the slam, the dark room) and drops everything that belonged to its
  * position.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function PackStand({
   slots,
   bundle,

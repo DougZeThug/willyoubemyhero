@@ -22,6 +22,7 @@ export type ResultCardData = {
  * the numbers the tapped row had, not whatever the live bundle says by the time
  * the export has painted.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function toResultCardData({
   row,
   event,

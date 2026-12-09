@@ -129,6 +129,7 @@ function slotRef(slot: PackSlot, local: LocalBefore | undefined): PackSlotRef {
   return ref;
 }
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function PackPage() {
   const {
     event,
@@ -436,6 +437,7 @@ function PackPage() {
     // Cleared first so the rollover below cannot write today's key over
     // yesterday's cards in the window before this resolves.
     setStateLoaded(false);
+    // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
     loadPackState().then((s) => {
       if (cancelled) return;
       // A claim in another tab is carrying this pack across right now.
@@ -710,6 +712,7 @@ function PackPage() {
       setOpenState("failed");
     }, OPEN_TIMEOUT_MS);
 
+    // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
     (async () => {
       try {
         const res = await open();
@@ -914,6 +917,7 @@ function PackPage() {
     ],
   );
 
+  // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
   async function revealAt(i: number) {
     // Both guards read refs, not state. A tap during a hold, and a second tap in
     // the same tick as the first, are the two ways this used to run twice over

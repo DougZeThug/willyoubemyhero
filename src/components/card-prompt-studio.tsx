@@ -43,6 +43,7 @@ export type CardPromptStudioProps = {
   photoUrls: Record<string, ImageUrlSet | string> | undefined;
 };
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function CardPromptStudio({ eventId, eventName, bundle, photoUrls }: CardPromptStudioProps) {
   const listTemplatesFn = useServerFn(listCardPromptTemplates);
   const saveRunFn = useServerFn(saveCardPromptRun);

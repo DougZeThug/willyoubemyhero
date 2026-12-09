@@ -52,6 +52,7 @@ export const Route = createFileRoute("/auth")({
 
 type Mode = "signin" | "signup";
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function AuthPage() {
   const navigate = useNavigate();
   const { mode: modeParam, next } = Route.useSearch();

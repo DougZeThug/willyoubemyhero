@@ -29,6 +29,7 @@ export const Route = createFileRoute("/tv")({
   component: TvPage,
 });
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function TvPage() {
   const { event, bundle, loading, error, failedTables, realtimeDegraded, refetch } =
     useEventBundle();
@@ -107,6 +108,7 @@ function TvPage() {
       </header>
 
       <div className="grid grid-cols-2 gap-4">
+        {/* eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it */}
         {rows.slice(0, 16).map((row) => (
           <div
             key={row.run.id}

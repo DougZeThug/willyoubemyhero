@@ -22,6 +22,7 @@ export type CollectorIdentity = {
  * guest token. Neither is ever taken from the payload — a payload-supplied guest
  * id would be a way to harvest somebody else's pulls.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export async function createCollector(
   userId: string,
   displayName: string,

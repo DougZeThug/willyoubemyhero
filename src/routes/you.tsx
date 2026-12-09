@@ -112,6 +112,7 @@ function collectionCounters(packs: string | null, spares: number, statsKnown: bo
  * session, opens a pack, or claims a rung — those all have a screen already, and
  * a second button for a once-a-day action is a second way for it to half-happen.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function YouPage() {
   const member = useMemberSession();
   const actor = useSecretActor();

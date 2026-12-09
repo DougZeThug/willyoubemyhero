@@ -75,6 +75,7 @@ const SETTLE_CAP = 3;
  * number fetched — nothing says how big the secret set is or what anybody else
  * has got.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function DustShopPanel({
   balance,
   participantId,

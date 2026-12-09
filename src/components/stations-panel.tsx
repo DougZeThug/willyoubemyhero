@@ -79,6 +79,7 @@ function toDraft(s: StationRow): Draft {
  * with the Active switch instead, which keeps the history and drops it from the
  * timing console.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function StationsPanel({ eventId }: { eventId: string }) {
   const { bundle, failedTables } = useEventBundle();
   const qc = useQueryClient();

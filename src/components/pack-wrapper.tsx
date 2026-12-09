@@ -297,6 +297,7 @@ function TearSegment({
  * itself as "Tear the pack open" — and the e2e suite reads exactly that role to
  * mean "still sealed".
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function PackWrapper({
   seed,
   artUrl,

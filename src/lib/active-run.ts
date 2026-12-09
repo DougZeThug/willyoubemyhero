@@ -70,6 +70,7 @@ const LS_KEY = STORAGE_KEYS.activeRun;
  * Refusing never deletes anything: the caller leaves the record in storage,
  * because it may be the only copy of a time somebody actually ran.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function migrateActiveRun(raw: unknown): ActiveRun | null {
   if (!raw || typeof raw !== "object") return null;
   const rec = raw as Partial<ActiveRun> & Partial<LegacyActiveRun>;

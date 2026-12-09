@@ -67,6 +67,7 @@ const TILE_WIDTH: Record<"sm" | "lg", string> = {
  * — which is the whole reason a staked secret is shown at all: "a secret card"
  * is not something anyone can say yes or no to.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function TradeItemTile({
   item,
   lookup,
@@ -344,6 +345,7 @@ type TradeOfferCardProps = {
   collapsible?: boolean;
 };
 
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function TradeOfferCard({
   offer,
   me,

@@ -45,6 +45,7 @@ type TodayCardPack = {
  * thumb that was already reaching for a card. An empty slot costs 16–44px; a
  * grid that jumps costs a mistap.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function TodayCard({
   pack,
   packWaiting,

@@ -260,6 +260,7 @@ function isTier(v: string): v is RarityTier {
  * Assign a tier to every event participant in one pass.
  * Returns a map keyed by event_participant id.
  */
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function rarityMap(bundle: RarityBundle | null | undefined): Map<string, Rarity> {
   const out = new Map<string, Rarity>();
   if (!bundle) return out;
