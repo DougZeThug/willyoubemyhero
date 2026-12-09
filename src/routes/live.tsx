@@ -201,9 +201,9 @@ function LivePage() {
  */
 function avatarFor(ep: Athlete | null | undefined, cards: CardUrls, photos: PhotoUrls) {
   return {
-    name: ep?.participant?.name ?? "?",
+    name: ep?.participant.name ?? "?",
     cardUrl: ep ? (cards.data?.[ep.id]?.front ?? null) : null,
-    photoUrl: photos.data?.[ep?.id ?? ""] ?? ep?.participant?.profile_image_url ?? null,
+    photoUrl: photos.data?.[ep?.id ?? ""] ?? ep?.participant.profile_image_url ?? null,
   };
 }
 
@@ -312,9 +312,9 @@ function LiveHero({
             params={{ id: shown.id }}
             className="font-display text-3xl font-black uppercase tracking-wide hover:text-primary"
           >
-            {shown.participant?.name}
+            {shown.participant.name}
           </Link>
-          {shown.participant?.fantasy_team_name && (
+          {shown.participant.fantasy_team_name && (
             <div className="text-xs text-muted-foreground">
               {shown.participant.fantasy_team_name}
             </div>
@@ -401,7 +401,7 @@ function LiveTopFive({
                       className="flex min-h-11 min-w-0 flex-1 items-center hover:text-primary"
                     >
                       <span className="line-clamp-2 text-sm font-semibold uppercase tracking-wide">
-                        {row.ep.participant?.name ?? "—"}
+                        {row.ep.participant.name}
                       </span>
                     </Link>
                   ) : (

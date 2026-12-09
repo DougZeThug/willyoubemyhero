@@ -325,7 +325,7 @@ function PlayerCardPage() {
         const own = mine.ready && !!collection[p.id];
         return {
           id: p.id,
-          name: p.participant?.name ?? "—",
+          name: p.participant.name,
           frontUrl: own ? (cards.data?.[p.id]?.front ?? null) : null,
           rarity: own ? (rarities.get(p.id) ?? LOCKED_RARITY) : LOCKED_RARITY,
           // Same withholding as the rarity beside it, and a stronger case for
@@ -342,7 +342,7 @@ function PlayerCardPage() {
       roster.map((p) => ({
         id: p.id,
         participantId: p.participant_id,
-        name: p.participant?.name ?? "—",
+        name: p.participant.name,
         rarity: rarities.get(p.id) ?? rarityStyle("base"),
       })),
     [roster, rarities],
@@ -374,7 +374,7 @@ function PlayerCardPage() {
   if (!ep) throw notFound();
 
   const urls = cards.data?.[ep.id];
-  const name = ep.participant?.name ?? "—";
+  const name = ep.participant.name;
 
   /**
    * The roster as the viewer swipes it: running order, every card, locked ones
@@ -401,7 +401,7 @@ function PlayerCardPage() {
         return {
           kind: "roster",
           id: p.id,
-          name: p.participant?.name ?? "—",
+          name: p.participant.name,
           rarity: r,
           edition: shut ? LOCKED_EDITION : e,
           frontUrl: art?.front ?? null,
@@ -468,13 +468,13 @@ function PlayerCardPage() {
     setTradeIntent({ side, kind: "roster", eventParticipantId: ep.id });
     void navigate({ to: "/players/trade" });
   };
-  const photoUrl = photos.data?.[ep.id] ?? ep.participant?.profile_image_url ?? null;
+  const photoUrl = photos.data?.[ep.id] ?? ep.participant.profile_image_url ?? null;
   const { bestRun, rank } = stats;
 
   // Reactions and comments store participant_id; the roster is the only place
   // that maps those back to names.
   const nameOf = (participantId: string) =>
-    bundle?.participants.find((p) => p.participant_id === participantId)?.participant?.name ??
+    bundle?.participants.find((p) => p.participant_id === participantId)?.participant.name ??
     "Someone";
 
   const cardReactions = (social.data?.reactions ?? []).filter(
@@ -498,8 +498,8 @@ function PlayerCardPage() {
     eventName: event?.name ?? "Draft Combine",
     eventYear: event?.year ?? null,
     name,
-    fantasyTeam: ep.participant?.fantasy_team_name ?? null,
-    quote: ep.participant?.trash_talk_quote ?? null,
+    fantasyTeam: ep.participant.fantasy_team_name ?? null,
+    quote: ep.participant.trash_talk_quote ?? null,
     // Same rule as the ribbon: a special finish is the headline, the tier drops
     // to the second badge. accent rather than border, so the exported PNG carries
     // a visible colour — base and dnf set border to a near-transparent white,
@@ -709,8 +709,8 @@ function PlayerCardPage() {
                     // This card is on a page with a stat block under it, not in
                     // a viewer, so the page has to stay scrollable through it.
                     allowPageScroll
-                    prevLabel={`Previous: ${prev?.participant?.name ?? ""}`}
-                    nextLabel={`Next: ${next?.participant?.name ?? ""}`}
+                    prevLabel={`Previous: ${prev?.participant.name ?? ""}`}
+                    nextLabel={`Next: ${next?.participant.name ?? ""}`}
                     position={index >= 0 ? `${index + 1} / ${roster.length}` : undefined}
                     hint="Pinch to zoom · swipe for the next card"
                   >
@@ -744,14 +744,14 @@ function PlayerCardPage() {
             </div>
             <NavButton
               onClick={() => go(prev?.id)}
-              label={`Previous: ${prev?.participant?.name ?? ""}`}
+              label={`Previous: ${prev?.participant.name ?? ""}`}
               icon={<ChevronLeft className="h-5 w-5" />}
               disabled={roster.length < 2 || sharing}
               className="left-0"
             />
             <NavButton
               onClick={() => go(next?.id)}
-              label={`Next: ${next?.participant?.name ?? ""}`}
+              label={`Next: ${next?.participant.name ?? ""}`}
               icon={<ChevronRight className="h-5 w-5" />}
               disabled={roster.length < 2 || sharing}
               className="right-0"
@@ -770,7 +770,7 @@ function PlayerCardPage() {
 
           <div className="mt-4 text-center">
             <h1 className="font-display text-3xl font-black uppercase leading-none">{name}</h1>
-            {ep.participant?.fantasy_team_name && (
+            {ep.participant.fantasy_team_name && (
               <div className="mt-1 text-meta text-muted-foreground">
                 {ep.participant.fantasy_team_name}
               </div>
@@ -898,7 +898,7 @@ function PlayerCardPage() {
             </DropdownMenu>
           </div>
 
-          {ep.participant?.trash_talk_quote && (
+          {ep.participant.trash_talk_quote && (
             <blockquote
               className="mx-auto mt-6 max-w-md border-l-2 pl-4 text-sm italic text-muted-foreground"
               style={{ borderColor: "var(--tier)" }}

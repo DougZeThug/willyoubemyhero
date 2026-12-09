@@ -441,6 +441,7 @@ export function PackWrapper({
   useEffect(() => () => recoilRef.current?.stop(), []);
 
   function end(e: React.PointerEvent<HTMLDivElement>) {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no pointer capture
     if (dragRef.current?.id === e.pointerId && e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
@@ -529,6 +530,7 @@ export function PackWrapper({
                 // `end()`. From here on this element has no handlers left, so
                 // release it now or the capture outlives the gesture that took it
                 // and the next tap anywhere on the page goes to a dead node.
+                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no pointer capture
                 if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
                   e.currentTarget.releasePointerCapture(e.pointerId);
                 }

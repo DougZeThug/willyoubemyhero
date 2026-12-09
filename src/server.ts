@@ -12,6 +12,7 @@ let serverEntryPromise: Promise<ServerEntry> | undefined;
 async function getServerEntry(): Promise<ServerEntry> {
   if (!serverEntryPromise) {
     serverEntryPromise = import("@tanstack/react-start/server-entry").then(
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- CJS interop can hand back the entry without a default
       (m) => (m.default ?? m) as ServerEntry,
     );
   }

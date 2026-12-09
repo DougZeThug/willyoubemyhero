@@ -4,12 +4,12 @@ import type { Database } from "@/integrations/supabase/types";
 // Kept import-safe on purpose: the MCP entry is module-evaluated at build time
 // and on Worker cold start, where the request env does not exist yet. Every env
 // read happens inside these functions, called from a tool handler.
-type RuntimeGlobals = typeof globalThis & {
+type RuntimeGlobals = {
   process?: { env?: Record<string, string | undefined> };
 };
 
 function runtimeEnv(name: string): string | undefined {
-  return (globalThis as RuntimeGlobals).process?.env?.[name]?.trim() || undefined;
+  return (globalThis as unknown as RuntimeGlobals).process?.env?.[name]?.trim() || undefined;
 }
 
 function configuredEnv(names: readonly string[]): string | undefined {

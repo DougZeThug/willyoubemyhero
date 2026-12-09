@@ -101,7 +101,7 @@ export const claimPlayer = createServerFn({ method: "POST" })
       .update({
         claimed_at: row.claimed_at ?? now,
         last_claimed_at: now,
-        claim_count: (row.claim_count ?? 0) + 1,
+        claim_count: row.claim_count + 1,
       })
       .eq("participant_id", data.participantId);
     // claimed_at is what makes a player reachable: getClaimRoster's `reachable`
@@ -276,9 +276,7 @@ export const generateMemberCodes = createServerFn({ method: "POST" })
         // resetting claimed_at and killing the paper slips of exactly the people
         // this scope exists to leave alone.
         if (codesError) throw codesError;
-        const claimed = new Set(
-          (codes ?? []).filter((c) => c.claimed_at).map((c) => c.participant_id),
-        );
+        const claimed = new Set(codes.filter((c) => c.claimed_at).map((c) => c.participant_id));
         // And only this combine's roster. `participants` and `member_codes` are
         // both league-wide, but the panel that calls this is one event, and the
         // number in its confirm dialog is that event's roster — so minting
@@ -298,7 +296,7 @@ export const generateMemberCodes = createServerFn({ method: "POST" })
         // commissioner nobody needs a code because a read broke is the one
         // answer they cannot act on; a thrown error is at least retryable.
         if (rosterError) throw rosterError;
-        const onRoster = new Set((roster ?? []).map((r) => r.participant_id));
+        const onRoster = new Set(roster.map((r) => r.participant_id));
         targets = targets.filter((t) => onRoster.has(t.id) && !claimed.has(t.id));
       }
     }

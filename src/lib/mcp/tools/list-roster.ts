@@ -22,6 +22,6 @@ export default defineTool({
       .eq("event_id", eventId)
       .order("running_order", { ascending: true });
     if (error) fail(error.message);
-    return json({ event_id: eventId, roster: data ?? [] });
+    return json({ event_id: eventId, roster: data });
   },
 });

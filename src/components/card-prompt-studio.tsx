@@ -100,7 +100,7 @@ export function CardPromptStudio({ eventId, eventName, bundle, photoUrls }: Card
         : undefined,
     [bundle, playerSeries, selected],
   );
-  const persistedTemplate = templates.data?.templates?.find(
+  const persistedTemplate = templates.data?.templates.find(
     (item: { slug: string }) => item.slug === series,
   );
   const effectiveMasterPrompt = resolveMasterPrompt(templates.data?.templates, series);
@@ -241,7 +241,7 @@ export function CardPromptStudio({ eventId, eventName, bundle, photoUrls }: Card
   }
 
   function loadHistory(row: PromptHistoryRow) {
-    const snap = row.input_snapshot ?? {};
+    const snap = row.input_snapshot;
     if (typeof snap.series === "string" && snap.series in CARD_SERIES)
       setSeries(snap.series as CardSeriesId);
     const participantId = restoredEventParticipantId(snap, row.event_participant_id);

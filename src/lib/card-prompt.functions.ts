@@ -34,7 +34,7 @@ export const listCardPromptTemplates = createServerFn({ method: "GET" }).handler
     .eq("active", true)
     .order("sort_order");
   if (error) throw new Error(error.message);
-  return { templates: data ?? [] };
+  return { templates: data };
 });
 
 export const updateCardPromptTemplate = createServerFn({ method: "POST" })
@@ -147,5 +147,5 @@ export const listCardPromptRuns = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .limit(data.limit);
     if (error) throw new Error(error.message);
-    return { runs: rows ?? [] };
+    return { runs: rows };
   });

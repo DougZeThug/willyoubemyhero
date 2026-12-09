@@ -19,8 +19,9 @@ import { prefersReducedMotionNow, REDUCED_MOTION_QUERY } from "@/lib/motion";
  * are a whole gesture away from a media query flipping.
  */
 function subscribe(onChange: () => void) {
-  const mq = window.matchMedia?.(REDUCED_MOTION_QUERY);
-  if (!mq) return () => {};
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom and old WebViews have no matchMedia
+  if (!window.matchMedia) return () => {};
+  const mq = window.matchMedia(REDUCED_MOTION_QUERY);
   mq.addEventListener("change", onChange);
   return () => mq.removeEventListener("change", onChange);
 }

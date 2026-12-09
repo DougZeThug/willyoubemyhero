@@ -30,7 +30,7 @@ export function ResultsAdminPanel({ eventId }: { eventId: string }) {
           id: p.id,
           participantId: p.participant_id,
           order: p.running_order,
-          name: p.participant?.name ?? "—",
+          name: p.participant.name,
           officialMs: run?.official_time_ms ?? null,
           attempts: mine.length,
         };

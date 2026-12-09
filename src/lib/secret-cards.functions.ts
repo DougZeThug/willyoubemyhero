@@ -115,7 +115,7 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
 
   // Ownership comes from the non-duplicate rows; duplicates only bump the count.
   const owned = new Map<string, { firstPulledOn: string; count: number; tier: string }>();
-  for (const p of pulls ?? []) {
+  for (const p of pulls) {
     const seen = owned.get(p.secret_card_id);
     if (seen) {
       seen.count += 1;
@@ -336,7 +336,7 @@ async function assertCollections(ids: readonly (string | null | undefined)[]) {
     .in("id", wanted)
     .returns<{ id: string }[]>();
   if (error) throw error;
-  const known = new Set((data ?? []).map((r) => r.id));
+  const known = new Set(data.map((r) => r.id));
   const missing = wanted.filter((id) => !known.has(id));
   if (missing.length) throw new Error(`Unknown card set: ${missing.join(", ")}`);
 }
@@ -355,7 +355,7 @@ export const getSecretCollections = createServerFn({ method: "GET" }).handler(as
   // Names and colours of sets, never their sizes: a theme says nothing about
   // what is inside one, so the silence rule at the top of this file still holds.
   return {
-    collections: (data ?? []).map((c) => ({ id: c.id, label: c.label, accent: c.accent ?? null })),
+    collections: data.map((c) => ({ id: c.id, label: c.label, accent: c.accent ?? null })),
   };
 });
 
@@ -391,7 +391,7 @@ export const getCollectionTrophies = createServerFn({ method: "GET" }).handler(a
     >();
   if (error) throw error;
 
-  const ids = [...new Set((data ?? []).map((t) => t.collection_id))];
+  const ids = [...new Set(data.map((t) => t.collection_id))];
   const labels = new Map<string, string>();
   if (ids.length) {
     const { data: sets, error: setError } = await db
@@ -400,10 +400,10 @@ export const getCollectionTrophies = createServerFn({ method: "GET" }).handler(a
       .in("id", ids)
       .returns<Pick<SecretCollectionRow, "id" | "label">[]>();
     if (setError) throw setError;
-    for (const set of sets ?? []) labels.set(set.id, set.label);
+    for (const set of sets) labels.set(set.id, set.label);
   }
 
-  const trophies: CollectionTrophy[] = (data ?? []).map((t) => ({
+  const trophies: CollectionTrophy[] = data.map((t) => ({
     participantId: t.participant_id,
     collection: t.collection_id,
     // An id whose set was hidden or renamed away still has a trophy pointing at
@@ -569,8 +569,8 @@ export const createSecretCards = createServerFn({ method: "POST" })
         })
         .select("id")
         .single<{ id: string }>();
-      if (error || !row) {
-        results.push({ name: input.name, ok: false as const, error: error?.message ?? "insert" });
+      if (error) {
+        results.push({ name: input.name, ok: false as const, error: error.message });
         continue;
       }
       if (!input.dataUrl) {
@@ -721,7 +721,7 @@ export const updateSecretCollectionLook = createServerFn({ method: "POST" })
         ? await query.is("collection", null).select("id").returns<{ id: string }[]>()
         : await query.eq("collection", data.collection).select("id").returns<{ id: string }[]>();
     if (error) throw error;
-    return { ok: true as const, updated: rows?.length ?? 0 };
+    return { ok: true as const, updated: rows.length };
   });
 
 /**

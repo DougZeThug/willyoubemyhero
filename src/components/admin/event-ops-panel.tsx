@@ -185,8 +185,8 @@ export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventNa
 
   const bulkTargets = (bundle?.participants ?? []).map((p) => ({
     id: p.id,
-    name: p.participant?.name ?? "Unknown",
-    nickname: p.participant?.nickname ?? null,
+    name: p.participant.name,
+    nickname: p.participant.nickname ?? null,
   }));
 
   return (
@@ -306,12 +306,12 @@ export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventNa
             >
               <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto">
                 <ParticipantAvatar
-                  name={p.participant?.name ?? "?"}
-                  photoUrl={photos.data?.[p.id] ?? p.participant?.profile_image_url ?? null}
+                  name={p.participant.name}
+                  photoUrl={photos.data?.[p.id] ?? p.participant.profile_image_url ?? null}
                   size={36}
                 />
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold uppercase">
-                  {p.participant?.name}
+                  {p.participant.name}
                 </span>
               </div>
 

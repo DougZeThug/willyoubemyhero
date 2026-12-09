@@ -713,7 +713,7 @@ function PackPage() {
     }, OPEN_TIMEOUT_MS);
 
     // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
-    (async () => {
+    const deal = async () => {
       try {
         const res = await open();
         settled = true;
@@ -831,7 +831,8 @@ function PackPage() {
       } finally {
         clearTimeout(timer);
       }
-    })();
+    };
+    void deal();
 
     return () => {
       cancelled = true;

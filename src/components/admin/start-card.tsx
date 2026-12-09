@@ -52,7 +52,7 @@ export function StartCard({
               {slot.onClock ? "On the clock" : "Up next on the crowd screens"}
             </div>
             <div className="truncate text-sm font-semibold uppercase">
-              {slot.athlete?.participant?.name ?? "Nobody left"}
+              {slot.athlete?.participant.name ?? "Nobody left"}
             </div>
           </div>
           {slot.onClock ? (
@@ -86,12 +86,12 @@ export function StartCard({
                   {p.running_order}
                 </span>
                 <ParticipantAvatar
-                  name={p.participant?.name ?? "?"}
-                  photoUrl={p.participant?.profile_image_url ?? null}
+                  name={p.participant.name}
+                  photoUrl={p.participant.profile_image_url ?? null}
                   size={32}
                 />
                 <span className="flex-1 truncate font-semibold uppercase">
-                  {p.participant?.name}
+                  {p.participant.name}
                 </span>
                 {sel && <Badge className="bg-primary text-primary-foreground">Next</Badge>}
               </button>

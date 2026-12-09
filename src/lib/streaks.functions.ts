@@ -112,14 +112,14 @@ export const getStreakStatus = createServerFn({ method: "GET" }).handler(
     // streak_runs does the same cut in SQL, and a screen that disagreed with the
     // payout would offer a rung the server then refuses.
     const resetOn =
-      (claims ?? [])
+      claims
         .filter((c) => c.milestone === STREAK_RESET_MILESTONE)
         .map((c) => c.claimed_on)
         .sort()
         .at(-1) ?? null;
 
     const streak = walkStreak(
-      (opens ?? []).map((r) => r.opened_on),
+      opens.map((r) => r.opened_on),
       today,
       resetOn,
     );
@@ -144,7 +144,7 @@ export const getStreakStatus = createServerFn({ method: "GET" }).handler(
     // date alone would re-arm a paid milestone the moment a guest history merged
     // in and moved the run's first day backwards.
     const claimed = new Set(
-      (claims ?? [])
+      claims
         .filter(
           (c) =>
             streak.startedOn !== null &&
@@ -159,7 +159,7 @@ export const getStreakStatus = createServerFn({ method: "GET" }).handler(
       ...streak,
       kind: actor.kind,
       today,
-      canClaim: (accounts ?? []).length > 0,
+      canClaim: accounts.length > 0,
       milestones: STREAK_MILESTONES.map((m) => ({
         days: m.days,
         label: m.label,
@@ -204,7 +204,7 @@ export const claimStreakMilestone = createServerFn({ method: "POST" })
     });
     if (error) throw new Error(error.message);
 
-    const result = raw as ClaimStreakMilestoneResult;
+    const result = raw as ClaimStreakMilestoneResult | null;
     // Every soft failure is passed through as a reason rather than thrown: all of
     // them are something to say on the button, and none of them is an error
     // anybody can act on by retrying differently.
@@ -292,7 +292,7 @@ export const getStreakHistory = createServerFn({ method: "GET" }).handler(
       .returns<Pick<StreakClaimRow, "milestone" | "streak_started_on" | "claimed_on" | "reward_ref" | "reward_tier">[]>(); // prettier-ignore
     if (error) throw error;
 
-    const rows = claims ?? [];
+    const rows = claims;
     // Two hops rather than an embed: reward_ref deliberately carries no foreign
     // key — a pull moves between identities when a guest claims, so the column is
     // a receipt and not a live reference — and PostgREST can only embed across

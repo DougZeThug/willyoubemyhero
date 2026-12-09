@@ -19,6 +19,7 @@ export async function waitForPaint(node: HTMLElement) {
     ),
     // Webfonts are part of the picture; html-to-image inlines the glyphs it
     // finds at the moment it walks the DOM.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- not every engine has document.fonts
     document.fonts?.ready ?? Promise.resolve(),
   ]);
   // One frame, so the layout that those loads triggered has been applied.
@@ -44,6 +45,7 @@ export async function exportCardPng(node: HTMLElement, filename: string) {
     canShare?: (d: { files: File[] }) => boolean;
     share?: (d: { files: File[]; title?: string }) => Promise<void>;
   };
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- canShare is missing on desktop Firefox
   if (nav.canShare?.({ files: [file] }) && nav.share) {
     try {
       await nav.share({ files: [file], title: filename });

@@ -185,6 +185,7 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
         // the ceremony replays on the next refetch, which is the one thing it
         // exists to prevent. Same call `tierFloor` above makes about not letting
         // an older server's answer decide what this screen does.
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- an older server's answer lacks it, see above
         const claimedRun = res.startedOn ?? run;
         // Latched under the render's run as well. The refetch this claim awaits
         // below has not landed, so until it does `streak.startedOn` is still the

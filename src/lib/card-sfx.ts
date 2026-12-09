@@ -26,9 +26,11 @@ let ctx: AudioContext | null = null;
 function audio(): AudioContext | null {
   if (typeof window === "undefined" || isCardSfxMuted()) return null;
   if (!ctx) {
-    const Ctor =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    // Either can be missing: old Safari has only the prefixed one, jsdom neither.
+    const w = window as unknown as Partial<
+      Record<"AudioContext" | "webkitAudioContext", typeof AudioContext>
+    >;
+    const Ctor = w.AudioContext ?? w.webkitAudioContext;
     if (!Ctor) return null;
     try {
       ctx = new Ctor();
@@ -184,6 +186,7 @@ function thud(fromHz: number, toHz: number, durationSec: number, gain: number) {
  */
 export function buzz(pattern: number | number[]) {
   if (typeof navigator === "undefined" || prefersReducedMotionNow() || isHapticsOff()) return;
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- iOS Safari has no vibrate
   navigator.vibrate?.(pattern);
 }
 

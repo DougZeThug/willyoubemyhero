@@ -446,9 +446,7 @@ function WhoRow({
   onPick: () => void;
 }) {
   const spares = useTradeSpares(person.id, me);
-  const count = spares.data
-    ? (spares.data.roster?.length ?? 0) + (spares.data.secrets?.length ?? 0)
-    : null;
+  const count = spares.data ? spares.data.roster.length + spares.data.secrets.length : null;
   // Three states, not two: an unanswered read and a failed one both have no
   // count, and an ellipsis that never resolves is the worse of the two to show.
   const spareLine = spares.isError
@@ -530,9 +528,7 @@ function Tray({
   const nothingToOffer =
     !loading &&
     !failed &&
-    (spares?.roster?.length ?? 0) +
-      (spares?.secrets?.length ?? 0) +
-      (spares?.blocked?.length ?? 0) ===
+    (spares?.roster.length ?? 0) + (spares?.secrets.length ?? 0) + (spares?.blocked.length ?? 0) ===
       0;
 
   return (

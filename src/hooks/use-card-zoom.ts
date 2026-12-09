@@ -162,6 +162,7 @@ export function useCardZoom({
         };
         // Only claim the pointer once we own the gesture outright; at 1x the card
         // underneath still wants it for its tilt.
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no pointer capture
         if (view.current.zoom > MIN_ZOOM) e.currentTarget.setPointerCapture?.(e.pointerId);
       }
     },
@@ -202,6 +203,7 @@ export function useCardZoom({
       const p = pointers.current.get(e.pointerId) ?? local(e);
       pointers.current.delete(e.pointerId);
       if (pointers.current.size < 2) pinch.current = null;
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no pointer capture
       if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }

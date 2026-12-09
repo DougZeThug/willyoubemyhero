@@ -102,7 +102,7 @@ export function StreakLadder({
                     cannot be: one reason, once. It goes in this column rather
                     than in the state word, which is shrink-0 and would squeeze
                     the label rather than wrap. */}
-                {blocked && m.days === claimable?.days && (
+                {blocked && m.days === claimable.days && (
                   <span className="block text-meta text-muted-foreground">
                     An account is what claims it.
                   </span>

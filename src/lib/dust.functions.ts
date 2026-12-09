@@ -43,6 +43,8 @@ export const getDustBalance = createServerFn({ method: "GET" }).handler(async ()
   const sb = await adminDb();
   const { data, error } = await sb.rpc("dust_balance", { _participant_id: me });
   if (error) throw new Error(error.message);
+  // The generated type says number, but a SQL int can be NULL whatever it says.
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- see above
   return { balance: data ?? 0 };
 });
 

@@ -199,7 +199,7 @@ export const getTradeSpares = createServerFn({ method: "GET" })
       .select("id")
       .eq("event_id", eventId);
     if (epsError) throw epsError;
-    const ids = (eps ?? []).map((r) => r.id);
+    const ids = eps.map((r) => r.id);
 
     const [{ data: allCopies, error }, { data: dupes, error: dupeError }] = await Promise.all([
       ids.length
@@ -238,7 +238,7 @@ export const getTradeSpares = createServerFn({ method: "GET" })
     if (error) throw error;
     if (dupeError) throw dupeError;
 
-    const held = dupes ?? [];
+    const held = dupes;
 
     const perCard = new Map<string, number>();
     for (const r of held) perCard.set(r.secret_card_id, (perCard.get(r.secret_card_id) ?? 0) + 1);
@@ -267,7 +267,7 @@ export const getTradeSpares = createServerFn({ method: "GET" })
     // worst would quietly take that choice away. The rule that they keep ONE is
     // enforced across the whole offer by trade_leaves_a_copy, not by this list.
     const byCard = new Map<string, SpareCopyRow[]>();
-    for (const row of allCopies ?? []) {
+    for (const row of allCopies) {
       const list = byCard.get(row.event_participant_id) ?? [];
       list.push(row);
       byCard.set(row.event_participant_id, list);
@@ -599,7 +599,7 @@ export const getMyTradeOffers = createServerFn({ method: "GET" }).handler(
       .returns<TradeOfferItemRow[]>();
     if (itemError) throw itemError;
 
-    const views = await toOfferViews(wanted, items ?? [], me);
+    const views = await toOfferViews(wanted, items, me);
     const byId = new Map(views.map((v) => [v.id, v]));
     return {
       inbox: inboxRows.map((o) => byId.get(o.id)!),
@@ -808,12 +808,12 @@ export const getTradeFeed = createServerFn({ method: "GET" })
       >();
     if (error) throw error;
 
-    return (rows ?? []).map((r) => ({
+    return rows.map((r) => ({
       id: r.id,
       proposerId: r.proposer_id,
       recipientId: r.recipient_id,
-      proposerGave: r.proposer_gave ?? [],
-      recipientGave: r.recipient_gave ?? [],
+      proposerGave: r.proposer_gave,
+      recipientGave: r.recipient_gave,
       executedAt: r.executed_at,
     }));
   });

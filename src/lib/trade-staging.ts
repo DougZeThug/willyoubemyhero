@@ -149,12 +149,12 @@ export function spareForIntent(want: TradeIntent, spares: TradeSpares | undefine
     // had an arbitrary one of them staged — and half the time it was the mythic,
     // which is the opposite of what the roster branch does. secretTierRank counts
     // UP from the rarest, so sorting by it descending puts the plainest first.
-    const copies = (spares.secrets ?? [])
+    const copies = spares.secrets
       .filter(isThisCard)
       .sort((a, b) => secretTierRank(b.tier) - secretTierRank(a.tier));
     return copies[0] ? stagedSecret(copies[0]) : null;
   }
-  const copies = (spares.roster ?? [])
+  const copies = spares.roster
     .filter((r) => r.eventParticipantId === want.eventParticipantId)
     .sort((a, b) => editionRank(b.edition) - editionRank(a.edition));
   return copies[0] ? stagedRoster(copies[0]) : null;

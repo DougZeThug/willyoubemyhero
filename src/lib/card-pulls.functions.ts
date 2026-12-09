@@ -59,7 +59,7 @@ export const getCardPullCounts = createServerFn({ method: "GET" })
 
     // One row per person per card, so counting rows IS counting people. No DISTINCT.
     const counts: CardPullCounts = {};
-    for (const row of rows ?? []) {
+    for (const row of rows) {
       counts[row.event_participant_id] = (counts[row.event_participant_id] ?? 0) + 1;
     }
     return counts;
@@ -112,6 +112,7 @@ export const adoptCollection = createServerFn({ method: "POST" })
       _editions: sqlNull(null),
     });
     if (error) throw new Error(error.message);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a SQL int can be NULL whatever the generated type says
     return { ok: true as const, adopted: n ?? 0 };
   });
 
@@ -195,7 +196,7 @@ export const getMyCardStats = createServerFn({ method: "GET" })
       .select("id")
       .eq("event_id", data.eventId);
     if (epsError) throw epsError;
-    const ids = (eps ?? []).map((r) => r.id);
+    const ids = eps.map((r) => r.id);
 
     const { data: opens, error: openError } = await sb
       .from("pack_opens")
@@ -205,7 +206,7 @@ export const getMyCardStats = createServerFn({ method: "GET" })
       .returns<Pick<PackOpenRow, "opened_on">[]>();
     if (openError) throw openError;
 
-    const days = (opens ?? []).map((r) => r.opened_on);
+    const days = opens.map((r) => r.opened_on);
     const base: MyCardStats = {
       packsOpened: days.length,
       firstPackOn: days[0] ?? null,
@@ -226,7 +227,7 @@ export const getMyCardStats = createServerFn({ method: "GET" })
 
     return {
       ...base,
-      cards: (rows ?? []).map((r) => ({
+      cards: rows.map((r) => ({
         eventParticipantId: r.event_participant_id,
         pullCount: r.pull_count,
         // Passed through unvalidated: the column has no CHECK, and card-edition.ts

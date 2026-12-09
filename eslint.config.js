@@ -85,11 +85,6 @@ export default tseslint.config(
     // in a function that already has too many. These rules use the type
     // checker to catch what a reviewer skimming a diff cannot.
     //
-    // Not yet on: no-unnecessary-condition, which finds dead branches. It
-    // trusts the types, and until tsconfig has noUncheckedIndexedAccess the
-    // types claim every `arr[i]` and `map[k]` exists, so its fixes delete real
-    // guards. Turn that on first.
-    //
     // Type-aware, so it is scoped to app code: generated files and unmodified
     // shadcn are ignored above or below. Tests get looser rules below.
     files: ["src/**/*.{ts,tsx}"],
@@ -107,6 +102,15 @@ export default tseslint.config(
       "@typescript-eslint/switch-exhaustiveness-check": [
         "error",
         { considerDefaultExhaustiveForUnions: true, requireDefaultForNonUnion: false },
+      ],
+      // A branch the types prove can never run. The fix is to delete it — or, if
+      // the value really can be missing at runtime, to fix the type that lies.
+      // Trustworthy only because tsconfig has noUncheckedIndexedAccess: without
+      // it the checker believes every `arr[i]` and `map[k]` exists, and this
+      // rule's fixes delete real guards.
+      "@typescript-eslint/no-unnecessary-condition": [
+        "error",
+        { allowConstantLoopConditions: "only-allowed-literals" },
       ],
       "@typescript-eslint/no-unnecessary-type-assertion": "error",
       "@typescript-eslint/no-explicit-any": "error",
@@ -128,6 +132,9 @@ export default tseslint.config(
   {
     files: ["src/**/*.test.{ts,tsx}", "src/test/**"],
     rules: {
+      // A test asserting on `x?.y` is being deliberately defensive about the
+      // value it is checking.
+      "@typescript-eslint/no-unnecessary-condition": "off",
       // A fixture's `as Foo` is often the point of the test (a deliberately
       // partial row), and the fixer's rewrite of `x as T` into `fn<T>()` breaks
       // type inference in mocks.

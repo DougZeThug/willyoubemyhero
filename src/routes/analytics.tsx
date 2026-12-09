@@ -55,7 +55,7 @@ function AnalyticsPage() {
       .map(({ run, place, ep }) => ({
         participantId: run.participant_id,
         place,
-        name: ep?.participant?.name ?? "?",
+        name: ep?.participant.name ?? "?",
         bestMs: run.official_time_ms,
       }));
   }, [bundle]);

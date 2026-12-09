@@ -27,7 +27,7 @@ export default defineTool({
       .order("official_time_ms", { ascending: true })
       .limit(take);
     if (error) fail(error.message);
-    const rows = (data ?? []).map((run, index) => ({
+    const rows = data.map((run, index) => ({
       rank: index + 1,
       ...run,
       // Times are milliseconds everywhere in this app; format only at the edge.

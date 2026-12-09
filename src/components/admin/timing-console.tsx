@@ -128,8 +128,8 @@ export function TimingConsole() {
             <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-center gap-3">
                 <ParticipantAvatar
-                  name={currentEp?.participant?.name ?? "?"}
-                  photoUrl={currentEp?.participant?.profile_image_url ?? null}
+                  name={currentEp?.participant.name ?? "?"}
+                  photoUrl={currentEp?.participant.profile_image_url ?? null}
                   size={64}
                 />
                 <div>
@@ -142,7 +142,7 @@ export function TimingConsole() {
                     {statusLabel}
                   </div>
                   <div className="font-display text-2xl font-black uppercase leading-tight">
-                    {currentEp?.participant?.name ?? "—"}
+                    {currentEp?.participant.name ?? "—"}
                   </div>
                 </div>
               </div>
@@ -183,7 +183,7 @@ export function TimingConsole() {
                       <AlertDialogHeader>
                         <AlertDialogTitle>Discard this run?</AlertDialogTitle>
                         <AlertDialogDescription>
-                          {`${currentEp?.participant?.name ?? "This athlete"} ran ${formatTime(elapsed)}.`}{" "}
+                          {`${currentEp?.participant.name ?? "This athlete"} ran ${formatTime(elapsed)}.`}{" "}
                           Discarding throws that time away and puts them back in the queue. Nobody
                           runs the course twice, so there is no undo.
                         </AlertDialogDescription>

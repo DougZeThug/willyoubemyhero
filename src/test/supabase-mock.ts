@@ -67,6 +67,12 @@ export function createSupabaseMock(responses: SupabaseResponses = {}) {
       call.terminal = terminal;
       calls.push(call);
       const result = resolve(`${table}.${call.op}`, call);
+      // PostgREST answers a successful list read with an array, never null, and
+      // supabase-js types it that way, so the handlers no longer default it.
+      const listRead =
+        terminal === "await" &&
+        (call.op === "select" || call.filters.some((f) => f.method === "select"));
+      if (listRead && result.data === null && result.error === null) result.data = [];
       // PostgREST answers `.range(from, to)` with just that slice. Honoured here
       // so a paged read terminates against a declared fixture instead of being
       // handed the whole fixture for every page.

@@ -59,7 +59,7 @@ async function assertStationsInEvent(
     .eq("event_id", eventId)
     .in("id", ids);
   if (error) throw error;
-  if ((data?.length ?? 0) < ids.length) throw new Error(notInEventMessage("station"));
+  if (data.length < ids.length) throw new Error(notInEventMessage("station"));
 }
 
 /**
@@ -84,7 +84,7 @@ async function assertKeysNotOnOtherRuns(
     .select("run_id")
     .in("client_key", [...keys]);
   if (error) throw error;
-  if ((data ?? []).some((row) => row.run_id !== ownRunId)) {
+  if (data.some((row) => row.run_id !== ownRunId)) {
     throw new Error("That run belongs to a different result");
   }
 }
@@ -393,7 +393,7 @@ export const takeOffClock = createServerFn({ method: "POST" })
       .eq("participation_status", "running")
       .select("id");
     if (error) throw error;
-    return { ok: true, cleared: (cleared ?? []).length > 0 };
+    return { ok: true, cleared: cleared.length > 0 };
   });
 
 /**
@@ -414,7 +414,7 @@ export const resetCombine = createServerFn({ method: "POST" })
     // delete below and still sent the field back to waiting, leaving the old
     // times on the board for athletes about to be re-timed against them.
     if (runsError) throw runsError;
-    const runIds = (runs ?? []).map((r) => r.id);
+    const runIds = runs.map((r) => r.id);
     if (runIds.length) {
       await supabaseAdmin.from("penalties").delete().in("run_id", runIds);
       await supabaseAdmin.from("splits").delete().in("run_id", runIds);
@@ -447,7 +447,7 @@ export const resetParticipantRuns = createServerFn({ method: "POST" })
       .eq("participant_id", data.participantId);
     // See resetCombine: an unread failure here is a half reset.
     if (runsError) throw runsError;
-    const runIds = (runs ?? []).map((r) => r.id);
+    const runIds = runs.map((r) => r.id);
     if (runIds.length) {
       await supabaseAdmin.from("penalties").delete().in("run_id", runIds);
       await supabaseAdmin.from("splits").delete().in("run_id", runIds);
@@ -488,7 +488,7 @@ export const setRunningOrder = createServerFn({ method: "POST" })
         .eq("event_id", data.eventId)
         .in("id", ids);
       if (scopeError) throw scopeError;
-      if ((mine ?? []).length !== new Set(ids).size) {
+      if (mine.length !== new Set(ids).size) {
         throw new Error("That running order names somebody outside this event.");
       }
     }

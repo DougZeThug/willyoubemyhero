@@ -86,7 +86,7 @@ export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
             >
               {queued.map((p) => (
                 <option key={p.id} value={p.participant_id}>
-                  {p.running_order}. {p.participant?.name ?? "—"}
+                  {p.running_order}. {p.participant.name}
                 </option>
               ))}
               {queued.length === 0 && <option value="">No athletes left</option>}
@@ -113,7 +113,7 @@ export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="truncate font-display text-lg font-black uppercase leading-tight">
-                {currentEp?.participant?.name ?? "—"}
+                {currentEp?.participant.name ?? "—"}
               </div>
             </div>
             <div className="timer-digits tabular text-2xl text-primary">{formatTime(elapsed)}</div>
@@ -194,7 +194,7 @@ export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
           </div>
           <ul className="max-h-52 space-y-0.5 overflow-auto pr-1">
             {done.map((p) => {
-              const playerName = p.participant?.name ?? "player";
+              const playerName = p.participant.name;
               return (
                 <li key={p.id} className="flex items-center justify-between gap-1 text-xs">
                   <span className="min-w-0 flex-1 truncate uppercase">{playerName}</span>
@@ -232,7 +232,7 @@ export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
           eventId={eventId}
           participantId={editing}
           participantName={
-            done.find((p) => p.participant_id === editing)?.participant?.name ?? "Athlete"
+            done.find((p) => p.participant_id === editing)?.participant.name ?? "Athlete"
           }
           open={Boolean(editing)}
           onOpenChange={(o) => !o && setEditing(null)}

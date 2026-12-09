@@ -73,7 +73,7 @@ export function FieldComparison({
                 <span
                   className="block h-full rounded-full transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
                   style={{
-                    width: `${Math.max(4, ((row.ms ?? 0) / worst) * 100)}%`,
+                    width: `${Math.max(4, (row.ms / worst) * 100)}%`,
                     // A station win reads in the tier colour at full strength;
                     // everything else is a muted version of the same hue, so the
                     // row still belongs to the card without shouting.

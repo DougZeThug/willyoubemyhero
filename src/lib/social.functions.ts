@@ -325,6 +325,7 @@ export const closeAwardVoting = createServerFn({ method: "POST" })
       _categories: AWARD_CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
     });
     if (error) throw new Error(error.message);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a SQL int can be NULL whatever the generated type says
     return { ok: true, published: published ?? 0 };
   });
 

@@ -173,7 +173,7 @@ function TradePage() {
 
   const nameOf = useMemo(() => {
     const byId = new Map(
-      (bundle?.participants ?? []).map((p) => [p.participant_id, p.participant?.name ?? "Someone"]),
+      (bundle?.participants ?? []).map((p) => [p.participant_id, p.participant.name]),
     );
     for (const p of roster.data ?? []) if (!byId.has(p.id)) byId.set(p.id, p.name);
     return (participantId: string) => byId.get(participantId) ?? "Someone";
@@ -187,7 +187,7 @@ function TradePage() {
     return (eventParticipantId: string) => {
       const ep = byEp.get(eventParticipantId);
       return {
-        name: ep?.participant?.name ?? "—",
+        name: ep?.participant.name ?? "—",
         frontUrl: cards.data?.[eventParticipantId]?.front ?? null,
         rarity: rarities.get(eventParticipantId) ?? rarityStyle("base"),
       };
@@ -279,6 +279,7 @@ function TradePage() {
         // boundary: a phone left open across a deploy, or a stubbed response, and
         // reading `.filter` off an absent field turns a trade that worked into a
         // thrown error on the one screen that just moved somebody's cards.
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- crosses a version boundary, see above
         const mine = (res.completedCollections ?? []).filter((c) => c.participantId === myId);
         if (mine.length) {
           // Claimed before the refetch, so the global host does not play these a
@@ -426,12 +427,12 @@ function TradePage() {
       });
       toast.success(`Offer sent to ${nameOf(offer.recipientId)}`);
       setTab("offers");
-      setHighlightId(res.offerId ?? null);
+      setHighlightId(res.offerId);
       // Replace rather than history.back(): back out of a SENT offer must not be
       // able to reopen a builder holding cards that have already moved.
       void navigate({ to: ".", search: {}, replace: true });
       await refreshMine();
-      return res.offerId ?? null;
+      return res.offerId;
     } catch (e) {
       toast.error(errorMessage(e, "Could not send that offer"));
       return null;
