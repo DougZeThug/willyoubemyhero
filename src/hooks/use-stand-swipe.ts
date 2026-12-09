@@ -10,7 +10,7 @@ import { SWIPE, swipeDirection } from "@/lib/zoom";
  */
 // Typed `boolean` so the linter does not read the guards below as dead code:
 // they are the off switch until the phone feel check in plans/014 is done.
-const TRACK_SWIPE: boolean = true;
+const TRACK_SWIPE: boolean = true; // skipcq: JS-0331
 /** Where the card leaves to when nothing dragged it anywhere. */
 const EXIT_X = -64;
 
