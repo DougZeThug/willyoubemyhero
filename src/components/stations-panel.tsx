@@ -217,9 +217,13 @@ export function StationsPanel({ eventId }: { eventId: string }) {
       // One write per changed row: a failure halfway leaves the earlier renames
       // saved, so the message names the station that stopped the batch.
       for (const s of changed) {
-        const d = renames[s.id];
+        const draft = renames[s.id];
         try {
-          await save({ ...toDraft(s), name: d.name.trim(), short_name: d.short_name.trim() });
+          await save({
+            ...toDraft(s),
+            name: draft.name.trim(),
+            short_name: draft.short_name.trim(),
+          });
         } catch (e) {
           throw new Error(`${s.name} did not save${e instanceof Error ? `: ${e.message}` : ""}`, {
             cause: e,
