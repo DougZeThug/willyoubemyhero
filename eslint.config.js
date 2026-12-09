@@ -81,8 +81,8 @@ export default tseslint.config(
   {
     // Guardrails for code an agent writes. Most of this repo is written by one,
     // and an agent's characteristic drift is defensive: an `as` to quiet the
-    // compiler, a `default:` that swallows the next union member, one more
-    // branch in a function that already has too many. These rules use the type
+    // compiler, a switch that quietly misses a union member, one more branch
+    // in a function that already has too many. These rules use the type
     // checker to catch what a reviewer skimming a diff cannot.
     //
     // Not yet on: no-unnecessary-condition, which finds dead branches. It
