@@ -921,7 +921,7 @@ export const createManualRun = createServerFn({ method: "POST" })
       _penalties: parts.penalties,
     });
     if (error) throw error;
-    return { runId: runId };
+    return { runId };
   });
 
 /**

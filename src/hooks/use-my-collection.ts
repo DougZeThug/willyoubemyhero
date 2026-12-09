@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getMyCardStats } from "@/lib/card-pulls.functions";
-import { dupeCount, type MyCardStats } from "@/lib/card-pulls";
+import { dupeCount } from "@/lib/card-pulls";
 import {
   forgetCards,
   loadCollection,

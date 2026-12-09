@@ -26,7 +26,7 @@ import { useMemberSession } from "@/lib/member-token";
 import { useWasMember } from "@/hooks/use-was-member";
 import { collectionSettled, dustHolder, idOf, summaryLine } from "@/lib/collection-view";
 import { groupBySecretCollection, type OwnedSecret } from "@/lib/secret-cards";
-import { getStreakHistory, type StreakHistoryEntry } from "@/lib/streaks.functions";
+import { getStreakHistory } from "@/lib/streaks.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/you")({

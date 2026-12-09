@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { browserSupabase } from "@/lib/browser-supabase";
 import { getMyTradeOffers, getTradeFeed, getTradeSpares } from "@/lib/trades.functions";
-import type { TradeFeedEntry, TradeOfferView, TradeSpares } from "@/lib/trades";
+import type { TradeOfferView } from "@/lib/trades";
 
 type MyTradeOffers = {
   inbox: TradeOfferView[];

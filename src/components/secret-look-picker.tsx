@@ -14,7 +14,6 @@
 import { useId } from "react";
 import { Check } from "lucide-react";
 import { BORDER_FX_CLASS } from "@/lib/card-rarity";
-import type { BorderFx } from "@/lib/card-rarity";
 import { SECRET_BORDER_FX_OPTIONS, SECRET_FOIL_OPTIONS, secretFoil } from "@/lib/secret-cards";
 import { cn } from "@/lib/utils";
 

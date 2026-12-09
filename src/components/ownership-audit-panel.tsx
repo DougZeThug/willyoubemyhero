@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ChevronDown, RefreshCw, SearchCheck } from "lucide-react";
 import { attachDeviceToPlayer, getOwnershipAudit } from "@/lib/ownership-audit.functions";
-import type { OwnershipAudit, OwnershipRow } from "@/lib/ownership-audit.functions";
+import type { OwnershipRow } from "@/lib/ownership-audit.functions";
 import { useAdminAction } from "@/hooks/use-admin-action";
 import { AdminSection } from "@/components/admin-section";
 import { Button } from "@/components/ui/button";

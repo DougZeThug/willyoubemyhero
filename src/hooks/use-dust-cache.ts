@@ -10,7 +10,6 @@ import {
 } from "@/lib/query-keys";
 import { memberIdentityOrNull } from "@/lib/identity";
 import { getTradeSpares } from "@/lib/trades.functions";
-import type { TradeSpares } from "@/lib/trades";
 
 /** Whose phone this is: the participant and the event. */
 export type DustIds = {
