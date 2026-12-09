@@ -56,7 +56,7 @@ export function optionalGuest(): string | null {
 }
 
 /** A signed identity saved immediately before authentication started. */
-export function optionalAccountHandoff(): Actor | null {
+function optionalAccountHandoff(): Actor | null {
   const token = getRequestHeader(TOKEN_HEADERS.accountHandoff) ?? null;
   const member = verifyMemberToken(token);
   if (member) return { kind: "member", id: member.participantId };

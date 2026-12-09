@@ -43,7 +43,7 @@ export const getDustBalance = createServerFn({ method: "GET" }).handler(async ()
   const sb = await adminDb();
   const { data, error } = await sb.rpc("dust_balance", { _participant_id: me });
   if (error) throw new Error(error.message);
-  return { balance: (data as number | null) ?? 0 };
+  return { balance: data ?? 0 };
 });
 
 /**

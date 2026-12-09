@@ -40,7 +40,7 @@ import type { MyCard } from "./card-pulls";
 
 export type MergeResult = {
   /** What the screens should show. */
-  collection: Record<string, CollectedCard>;
+  collection: Partial<Record<string, CollectedCard>>;
   /** Local keys to delete, so the wrong number cannot come back on the next load. */
   stale: string[];
 };
@@ -66,7 +66,7 @@ export function mergeCollection(
   // touches them.
   if (server === null) return { collection: local, stale: [] };
 
-  const collection: Record<string, CollectedCard> = {};
+  const collection: Partial<Record<string, CollectedCard>> = {};
   for (const card of server) {
     const prior = local[card.eventParticipantId];
     collection[card.eventParticipantId] = {

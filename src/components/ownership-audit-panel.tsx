@@ -37,7 +37,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
 
   const audit = useQuery({
     queryKey: ["ownership-audit", eventId],
-    queryFn: () => auditFn({ data: { eventId } }) as Promise<OwnershipAudit>,
+    queryFn: () => auditFn({ data: { eventId } }),
     staleTime: 30_000,
   });
 

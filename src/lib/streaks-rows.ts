@@ -26,7 +26,7 @@ export type StreakClaimRow = {
 };
 
 /** The secret half of a payout — the same shape pull_secret_card hands back. */
-export type StreakSecretReward = {
+type StreakSecretReward = {
   kind: "secret";
   pullId: string;
   cardId: string;

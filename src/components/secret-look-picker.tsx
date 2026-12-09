@@ -237,10 +237,7 @@ export function BorderFxPicker({
               } as React.CSSProperties
             }
           >
-            <div
-              className={cn("holo-prism-edge", animate && BORDER_FX_CLASS[o.id as BorderFx])}
-              aria-hidden
-            />
+            <div className={cn("holo-prism-edge", animate && BORDER_FX_CLASS[o.id])} aria-hidden />
           </ChipRadio>
         ))}
       </div>

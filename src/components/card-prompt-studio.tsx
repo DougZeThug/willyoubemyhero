@@ -164,7 +164,7 @@ export function CardPromptStudio({ eventId, eventName, bundle, photoUrls }: Card
           current?.prompt === generated.prompt ? { ...current, historyId: row.id } : current,
         );
         await qc.invalidateQueries({ queryKey: cardPromptRunsKey(eventId) });
-        return row.id as string;
+        return row.id;
       } catch {
         toast.warning("Prompt copied, but history could not be saved");
         return undefined;

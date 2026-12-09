@@ -54,7 +54,7 @@ export function useDustSpares(participantId: string | null | undefined, enabled 
   const fn = useServerFn(getTradeSpares);
   return useQuery({
     queryKey: dustSparesKey(participantId),
-    queryFn: () => fn({ data: { participantId: participantId! } }) as Promise<TradeSpares>,
+    queryFn: () => fn({ data: { participantId: participantId! } }),
     enabled: enabled && !!participantId,
     staleTime: 15_000,
     retry: false,

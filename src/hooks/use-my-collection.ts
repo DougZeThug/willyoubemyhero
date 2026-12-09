@@ -40,7 +40,7 @@ function sameRow(a: UnrecordedPulls | null, b: UnrecordedPulls | null) {
 
 export type MyCollection = {
   /** `event_participants.id` → the card, reconciled against the server. */
-  collection: Record<string, CollectedCard>;
+  collection: Partial<Record<string, CollectedCard>>;
   /** Cards of this event's roster that you hold. */
   collectedCount: number;
   packsOpened: number;
@@ -183,7 +183,7 @@ export function useMyCollection(
   const qc = useQueryClient();
   const stats = useMemberQuery({
     queryKey: myCardStatsKey(eventId, participantId),
-    queryFn: () => fn({ data: { eventId: eventId! } }) as Promise<MyCardStats>,
+    queryFn: () => fn({ data: { eventId: eventId! } }),
     enabled: !!eventId && !!participantId,
     staleTime: 60_000,
   });
@@ -319,7 +319,7 @@ export function useMyCollection(
         await qc.cancelQueries({ queryKey: statsKey, exact: true });
         const answer = await qc.fetchQuery({
           queryKey: statsKey,
-          queryFn: () => fn({ data: { eventId } }) as Promise<MyCardStats>,
+          queryFn: () => fn({ data: { eventId } }),
           staleTime: 0,
         });
         const now = await loadUnrecorded();

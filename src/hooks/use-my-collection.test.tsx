@@ -141,7 +141,7 @@ describe("useMyCollection, revealing a card", () => {
     await waitFor(() => expect(result.current.ready).toBe(true));
 
     act(() => result.current.markCollected("ep-5", "base", "standard", 1));
-    expect(result.current.collection["ep-5"].count).toBe(1);
+    expect(result.current.collection["ep-5"]?.count).toBe(1);
 
     // The tear told the server about this card before it was turned over, so the
     // next answer contains it. A delta would have added itself on top.
@@ -149,19 +149,19 @@ describe("useMyCollection, revealing a card", () => {
     await act(async () => {
       await client.invalidateQueries();
     });
-    await waitFor(() => expect(result.current.collection["ep-5"].count).toBe(1));
+    await waitFor(() => expect(result.current.collection["ep-5"]?.count).toBe(1));
   });
 
   it("raises the floor above a card already owned rather than restarting at one", async () => {
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"], 2));
     const { result } = await mount();
     await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(result.current.collection["ep-0"].count).toBe(2);
+    expect(result.current.collection["ep-0"]?.count).toBe(2);
 
     // Three because the pack was dealt against a collection holding two, not
     // because the caller asked for "one more than whatever you have now".
     act(() => result.current.markCollected("ep-0", "base", "standard", 3));
-    expect(result.current.collection["ep-0"].count).toBe(3);
+    expect(result.current.collection["ep-0"]?.count).toBe(3);
   });
 
   it("does not add a pull the server has already counted", async () => {
@@ -173,10 +173,10 @@ describe("useMyCollection, revealing a card", () => {
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"], 3));
     const { result } = await mount();
     await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(result.current.collection["ep-0"].count).toBe(3);
+    expect(result.current.collection["ep-0"]?.count).toBe(3);
 
     act(() => result.current.markCollected("ep-0", "base", "standard", 3));
-    expect(result.current.collection["ep-0"].count).toBe(3);
+    expect(result.current.collection["ep-0"]?.count).toBe(3);
   });
 
   it("holds a floor once, however many times the same card is marked", async () => {
@@ -186,7 +186,7 @@ describe("useMyCollection, revealing a card", () => {
 
     act(() => result.current.markCollected("ep-5", "base", "standard", 1));
     act(() => result.current.markCollected("ep-5", "base", "standard", 1));
-    expect(result.current.collection["ep-5"].count).toBe(1);
+    expect(result.current.collection["ep-5"]?.count).toBe(1);
   });
 
   it("shows the finish a card was revealed in", async () => {
@@ -195,7 +195,7 @@ describe("useMyCollection, revealing a card", () => {
     await waitFor(() => expect(result.current.ready).toBe(true));
 
     act(() => result.current.markCollected("ep-5", "base", "platinum", 1));
-    expect(result.current.collection["ep-5"].edition).toBe("platinum");
+    expect(result.current.collection["ep-5"]?.edition).toBe("platinum");
   });
 
   it("keeps the better finish when one card is marked twice", async () => {
@@ -207,10 +207,10 @@ describe("useMyCollection, revealing a card", () => {
 
     act(() => result.current.markCollected("ep-5", "base", "bronze", 1));
     act(() => result.current.markCollected("ep-5", "base", "gold", 1));
-    expect(result.current.collection["ep-5"].edition).toBe("gold");
+    expect(result.current.collection["ep-5"]?.edition).toBe("gold");
 
     act(() => result.current.markCollected("ep-5", "base", "standard", 1));
-    expect(result.current.collection["ep-5"].edition).toBe("gold");
+    expect(result.current.collection["ep-5"]?.edition).toBe("gold");
   });
 
   it("does not let a reveal downgrade what the server already vouches for", async () => {
@@ -229,7 +229,7 @@ describe("useMyCollection, revealing a card", () => {
     await waitFor(() => expect(result.current.ready).toBe(true));
 
     act(() => result.current.markCollected("ep-0", "base", "standard", 2));
-    expect(result.current.collection["ep-0"].edition).toBe("platinum");
+    expect(result.current.collection["ep-0"]?.edition).toBe("platinum");
   });
 });
 

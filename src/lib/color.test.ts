@@ -165,7 +165,7 @@ describe("the interactive border token", () => {
   });
 
   it("carries every shadcn control edge with it", () => {
-    // ui/input.tsx, textarea, select, toggle, input-otp, calendar and the
+    // ui/input.tsx, textarea, select and the
     // outline button all draw border-input, so this one line is what reaches
     // them without editing an unmodified primitive.
     expect(resolve1("--input")).toBe(resolve1("--border-strong"));

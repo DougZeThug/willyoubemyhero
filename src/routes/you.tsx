@@ -312,7 +312,7 @@ function useStreakHistory(actorId: string | null) {
   const fn = useServerFn(getStreakHistory);
   return useQuery({
     queryKey: streakHistoryKey(actorId),
-    queryFn: () => fn() as Promise<StreakHistoryEntry[]>,
+    queryFn: () => fn(),
     enabled: !!actorId,
     staleTime: 5 * 60_000,
     retry: false,

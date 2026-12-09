@@ -21,7 +21,7 @@ export function useMarketListings(participantId: string | null | undefined) {
   const fn = useServerFn(getMarketListings);
   return useMemberQuery({
     queryKey: marketListingsKey(participantId),
-    queryFn: () => fn() as Promise<MarketBrowse>,
+    queryFn: () => fn(),
     enabled: !!participantId,
     staleTime: 15_000,
   });
@@ -38,7 +38,7 @@ export function useMyStall(participantId: string | null | undefined) {
   const fn = useServerFn(getMyStall);
   return useMemberQuery({
     queryKey: myStallKey(participantId),
-    queryFn: () => fn() as Promise<MyStall>,
+    queryFn: () => fn(),
     enabled: !!participantId,
     staleTime: 15_000,
   });

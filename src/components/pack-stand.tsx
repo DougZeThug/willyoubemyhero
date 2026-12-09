@@ -30,10 +30,6 @@ import {
 } from "@/lib/stand-view";
 import { cn } from "@/lib/utils";
 
-// Exported from here as they always have been; the numbers themselves live in
-// stand-view.ts, beside the helpers that share them.
-export { FLIP_MS, SECRET_FLIP_MS } from "@/lib/stand-view";
-
 /**
  * Whether what is on the stand has earned a second beat.
  *

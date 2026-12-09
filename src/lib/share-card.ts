@@ -59,5 +59,3 @@ export async function exportCardPng(node: HTMLElement, filename: string) {
   a.download = filename;
   a.click();
 }
-
-export type { ResultCardData };

@@ -209,7 +209,7 @@ export function useCardZoom({
       // panning; drag state was cleared when the pinch began, so rebuild it here
       // rather than making the user lift and touch again.
       if (pointers.current.size === 1 && view.current.zoom > MIN_ZOOM) {
-        const [id, point] = [...pointers.current.entries()][0]!;
+        const [id, point] = [...pointers.current.entries()][0];
         drag.current = {
           id,
           from: point,

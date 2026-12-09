@@ -15,7 +15,7 @@ export function useCardPullCounts(eventId: string | null | undefined) {
   const fn = useServerFn(getCardPullCounts);
   return useQuery({
     queryKey: cardPullCountsKey(eventId),
-    queryFn: () => fn({ data: { eventId: eventId! } }) as Promise<CardPullCounts>,
+    queryFn: () => fn({ data: { eventId: eventId! } }),
     enabled: !!eventId,
     staleTime: 60_000,
   });

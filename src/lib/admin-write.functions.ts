@@ -921,7 +921,7 @@ export const createManualRun = createServerFn({ method: "POST" })
       _penalties: parts.penalties,
     });
     if (error) throw error;
-    return { runId: runId as string };
+    return { runId: runId };
   });
 
 /**
@@ -1011,7 +1011,7 @@ export const recordDraftSelection = createServerFn({ method: "POST" })
       _draft_position: data.draftPosition,
     });
     if (error) throw new Error(error.message);
-    return { ok: true as const, selectionOrder: order as number };
+    return { ok: true as const, selectionOrder: order };
   });
 
 export const undoLastDraftSelection = createServerFn({ method: "POST" })
@@ -1027,7 +1027,7 @@ export const undoLastDraftSelection = createServerFn({ method: "POST" })
     // Null means the board was already empty. That used to return ok, so the
     // screen said "Undid last pick" over a draft nobody had started.
     if (!undone) return { ok: false as const, reason: "nothing-to-undo" as const };
-    return { ok: true as const, participantId: undone as string };
+    return { ok: true as const, participantId: undone };
   });
 
 // events.status and events.timing_mode are free text in the database (no CHECK),

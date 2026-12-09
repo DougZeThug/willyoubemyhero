@@ -62,8 +62,6 @@ function restartAnimation(el: HTMLElement | null) {
   el.style.animation = "";
 }
 
-export type { TiltVariant };
-
 /**
  * The ways a card answers to a hand, beyond tilting under it. Each is a default
  * that exactly one kind of caller turns off or on, so they travel together and

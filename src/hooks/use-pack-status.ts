@@ -16,7 +16,7 @@ export function usePackStatus(actorId: string | null | undefined) {
   const fn = useServerFn(getPackStatus);
   return useQuery({
     queryKey: packStatusKey(actorId),
-    queryFn: () => fn() as Promise<PackStatus>,
+    queryFn: () => fn(),
     // Gated on the actor, so signing in as somebody else in a garden never
     // paints the previous person's state out of the cache.
     enabled: !!actorId,

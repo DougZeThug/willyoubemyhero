@@ -22,8 +22,7 @@ export function useRecentAcquisitions(eventId: string | null, since: string | nu
   const fn = useServerFn(getRecentAcquisitions);
   return useMemberQuery({
     queryKey: recentAcquisitionsKey(eventId, participantId, since),
-    queryFn: () =>
-      fn({ data: { eventId: eventId!, since: since! } }) as Promise<RecentAcquisitions>,
+    queryFn: () => fn({ data: { eventId: eventId!, since: since! } }),
     // `since` is null on a device that has never stored a last-visit instant, and
     // that is the silent first visit rather than a window of zero length.
     enabled: !!eventId && !!since && !!participantId,

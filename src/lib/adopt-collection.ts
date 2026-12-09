@@ -3,7 +3,7 @@ import { myCardStatsPrefix } from "./query-keys";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   addUnrecorded,
-  loadCollection,
+  type loadCollection,
   loadCollectionOrThrow,
   loadUnrecorded,
   retireUnrecorded,
