@@ -71,6 +71,8 @@ export function createSupabaseMock(responses: SupabaseResponses = {}) {
       // supabase-js types it that way, so the handlers no longer default it.
       const listRead =
         terminal === "await" &&
+        // `head: true` is a count: PostgREST sends no body, so data stays null.
+        (call.options as { head?: boolean } | undefined)?.head !== true &&
         (call.op === "select" || call.filters.some((f) => f.method === "select"));
       if (listRead && result.data === null && result.error === null) result.data = [];
       // PostgREST answers `.range(from, to)` with just that slice. Honoured here

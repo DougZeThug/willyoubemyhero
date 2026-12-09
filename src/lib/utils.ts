@@ -63,6 +63,7 @@ export function cn(...inputs: ClassValue[]) {
  * RangeError naming the index instead of a TypeError three calls later.
  */
 export function nth<T>(xs: ArrayLike<T>, i: number): T {
-  if (i < 0 || i >= xs.length) throw new RangeError(`index ${i} of ${xs.length}`);
+  if (!Number.isInteger(i) || i < 0 || i >= xs.length)
+    throw new RangeError(`index ${i} of ${xs.length}`);
   return xs[i] as T;
 }

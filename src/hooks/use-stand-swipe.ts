@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { animate, useMotionValue } from "motion/react";
 import { SWIPE, swipeDirection } from "@/lib/zoom";
 
-/** The card follows the finger through a swipe, instead of waiting for the lift. */
+/**
+ * The card follows the finger through a swipe, instead of waiting for the lift.
+ *
+ * A spike: whether it feels right can only be judged on a phone. One line turns
+ * it off, and with it off the stand is back to reading the throw on pointerup.
+ */
+// Typed `boolean` so the linter does not read the guards below as dead code:
+// they are the off switch until the phone feel check in plans/014 is done.
+const TRACK_SWIPE: boolean = true;
 /** Where the card leaves to when nothing dragged it anywhere. */
 const EXIT_X = -64;
 
@@ -69,7 +77,7 @@ export function useStandSwipe({
   function handleSwipeMove(e: React.PointerEvent) {
     // Reduced motion and a card that cannot step stay exactly as they were: the
     // throw is read on release and nothing slides.
-    if (reduced || !canAdvance) return;
+    if (!TRACK_SWIPE || reduced || !canAdvance) return;
     const start = swipeRef.current;
     if (!start || start.id !== e.pointerId) return;
     const dx = e.clientX - start.x;
@@ -92,6 +100,7 @@ export function useStandSwipe({
     let dir = swipeDirection(dx, dy, ms);
     // A short, fast flick is a throw too: half the distance, if it is quick.
     const flick =
+      TRACK_SWIPE &&
       !reduced &&
       dir === 0 &&
       dx < -SWIPE.dist / 2 &&
@@ -101,8 +110,8 @@ export function useStandSwipe({
     const committed = dir === 1 && canAdvance;
     if (committed) {
       // Batched with the advance below, so the exit sees it as its `custom`.
-      if (!reduced) setExitX(Math.min(dragX.get(), EXIT_X));
-    } else if (draggedRef.current) {
+      if (TRACK_SWIPE && !reduced) setExitX(Math.min(dragX.get(), EXIT_X));
+    } else if (TRACK_SWIPE && draggedRef.current) {
       settle();
     }
     draggedRef.current = false;
@@ -114,7 +123,7 @@ export function useStandSwipe({
   }
   function handleSwipeCancel() {
     swipeRef.current = null;
-    if (draggedRef.current) settle();
+    if (TRACK_SWIPE && draggedRef.current) settle();
     draggedRef.current = false;
   }
   function handleSwipeClickCapture(e: React.MouseEvent) {
