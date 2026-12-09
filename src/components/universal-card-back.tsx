@@ -83,7 +83,9 @@ export function UniversalCardBack({ eventId }: { eventId: string }) {
 
         <div className="min-w-0 flex-1">
           <ImageDropZone
-            onFiles={(files) => files[0] && void onPick(files[0])}
+            onFiles={(files) => {
+              if (files[0]) onPick(files[0]);
+            }}
             busy={busy}
             className="p-5"
           >

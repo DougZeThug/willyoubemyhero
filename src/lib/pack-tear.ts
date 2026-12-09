@@ -102,10 +102,10 @@ export function bodyClipAt(points: TearPoint[], f: number): string {
  */
 export function segmentClipAt(points: TearPoint[], f: number, from: number, to: number): string {
   const span = points.slice(from, to + 1);
-  const a = nth(span, 0).x;
-  const b = nth(span, span.length - 1).x;
+  const left = nth(span, 0).x;
+  const right = nth(span, span.length - 1).x;
   const line = [...span].reverse().map((p) => at(p, f));
-  return `polygon(${a.toFixed(1)}% 0%, ${b.toFixed(1)}% 0%, ${line.join(", ")})`;
+  return `polygon(${left.toFixed(1)}% 0%, ${right.toFixed(1)}% 0%, ${line.join(", ")})`;
 }
 
 /**

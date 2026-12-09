@@ -240,7 +240,7 @@ function ClaimPage() {
               // has, and a roster twelve people long does not go stale in a way
               // that stops a code working. Dropping a usable picker to say the
               // network wobbled would be this fix causing the bug it is for.
-              <FeedError message={roster.error.message} onRetry={() => void roster.refetch()} />
+              <FeedError message={roster.error.message} onRetry={() => roster.refetch()} />
             ) : pickable.length === 0 ? (
               // Said out loud for the same reason: the branch above only helps
               // if the silent grid underneath it no longer means two things.

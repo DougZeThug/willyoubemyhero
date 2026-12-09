@@ -832,7 +832,7 @@ function PackPage() {
         clearTimeout(timer);
       }
     };
-    void deal();
+    deal();
 
     return () => {
       cancelled = true;

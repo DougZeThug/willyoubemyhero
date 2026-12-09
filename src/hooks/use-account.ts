@@ -240,7 +240,7 @@ export function useAccountSync(user: User | null) {
         forgetOnline = () => window.removeEventListener("online", bump);
       }
     };
-    void sync();
+    sync();
 
     return () => {
       cancelled = true;

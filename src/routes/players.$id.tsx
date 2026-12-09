@@ -113,7 +113,7 @@ export const Route = createFileRoute("/players/$id")({
   ),
 });
 
-// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it. skipcq: JS-R1005
 function PlayerCardPage() {
   const { id } = Route.useParams();
   const { vs: rawVs, view } = Route.useSearch();

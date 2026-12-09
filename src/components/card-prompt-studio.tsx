@@ -241,7 +241,7 @@ export function CardPromptStudio({ eventId, eventName, bundle, photoUrls }: Card
   }
 
   function loadHistory(row: PromptHistoryRow) {
-    const snap = row.input_snapshot;
+    const snap = row.input_snapshot ?? {};
     if (typeof snap.series === "string" && snap.series in CARD_SERIES)
       setSeries(snap.series as CardSeriesId);
     const participantId = restoredEventParticipantId(snap, row.event_participant_id);

@@ -27,10 +27,10 @@ function audio(): AudioContext | null {
   if (typeof window === "undefined" || isCardSfxMuted()) return null;
   if (!ctx) {
     // Either can be missing: old Safari has only the prefixed one, jsdom neither.
-    const w = window as unknown as Partial<
+    const win = window as unknown as Partial<
       Record<"AudioContext" | "webkitAudioContext", typeof AudioContext>
     >;
-    const Ctor = w.AudioContext ?? w.webkitAudioContext;
+    const Ctor = win.AudioContext ?? win.webkitAudioContext;
     if (!Ctor) return null;
     try {
       ctx = new Ctor();

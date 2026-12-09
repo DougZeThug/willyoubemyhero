@@ -72,8 +72,8 @@ export function oklchToLinearRgb(css: string): LinearRgb | null {
 
   const rawL = nth(m, 1);
   const L = rawL.endsWith("%") ? parseFloat(rawL) / 100 : parseFloat(rawL);
-  const C = parseFloat(nth(m, 2));
-  const h = (parseFloat(nth(m, 3)) * Math.PI) / 180;
+  const C = parseFloat(nth(m, 2)); // skipcq: JS-C1002 -- Oklab's own notation
+  const h = (parseFloat(nth(m, 3)) * Math.PI) / 180; // skipcq: JS-C1002
   if (!Number.isFinite(L) || !Number.isFinite(C) || !Number.isFinite(h)) return null;
 
   const a = C * Math.cos(h);

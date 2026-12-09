@@ -131,7 +131,7 @@ export function DustShopPanel({
       // pull_bonus_secret_card, which mints the row and awards the trophy. Buying
       // the card that finishes a set is the best moment this feature has, so the
       // shelf should not wait on a realtime event to notice.
-      const completed = !!res.pull.completedCollection;
+      const completed = Boolean(res.pull.completedCollection);
       setTrophyPending(completed);
       setRequestId(crypto.randomUUID());
 
@@ -146,7 +146,7 @@ export function DustShopPanel({
           qc.setQueryData(mySecretsKey(actor), fresh);
           const card = fresh.cards.find((c) => c.id === cardId) ?? null;
           if (card) {
-            setBought({ card, duplicate: !!res.pull.duplicate });
+            setBought({ card, duplicate: Boolean(res.pull.duplicate) });
             return;
           }
           throw new Error("card missing from the shelf");

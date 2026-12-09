@@ -24,7 +24,7 @@ export const getEventPhotoUrls = createServerFn({ method: "GET" })
       .select("id, photo_path, photo_path_thumb, photo_path_medium")
       .eq("event_id", data.eventId);
     if (error) throw error;
-    const rows = eps.filter((r) => !!r.photo_path);
+    const rows = eps.filter((r) => Boolean(r.photo_path));
     if (rows.length === 0) return {};
     const out: SizedPhotoUrls = {};
     await Promise.all(

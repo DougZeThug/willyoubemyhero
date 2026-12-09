@@ -20,7 +20,7 @@ import { prefersReducedMotionNow, REDUCED_MOTION_QUERY } from "@/lib/motion";
  */
 function subscribe(onChange: () => void) {
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom and old WebViews have no matchMedia
-  if (!window.matchMedia) return () => {};
+  if (!window.matchMedia) return () => undefined;
   const mq = window.matchMedia(REDUCED_MOTION_QUERY);
   mq.addEventListener("change", onChange);
   return () => mq.removeEventListener("change", onChange);
