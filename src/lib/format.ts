@@ -1,3 +1,4 @@
+import { nth } from "./utils";
 export function formatTime(ms: number | null | undefined): string {
   // Non-finite rather than just NaN: analytics reduces a field of null times
   // with Math.min(...) and hands the resulting Infinity straight to here, which
@@ -103,7 +104,7 @@ export function shuffle<T>(arr: readonly T[], rng: () => number = Math.random): 
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
+    [a[i], a[j]] = [nth(a, j), nth(a, i)];
   }
   return a;
 }

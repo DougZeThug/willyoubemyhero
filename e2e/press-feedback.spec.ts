@@ -201,7 +201,7 @@ async function signInAsMember(page: Page) {
       localStorage.setItem(key, token);
       localStorage.setItem("wwbh:member-name", who);
     },
-    [MEMBER_KEY, `m.${ME.pid}.${Date.now() + 60 * 60_000}.signature`, ME.name] as const,
+    [MEMBER_KEY, `m.${ME!.pid}.${Date.now() + 60 * 60_000}.signature`, ME!.name] as const,
   );
 }
 
@@ -209,7 +209,7 @@ async function signInAsMember(page: Page) {
 const OWNS_ALICE = {
   cards: [
     {
-      eventParticipantId: ME.ep,
+      eventParticipantId: ME!.ep,
       pullCount: 1,
       edition: "gold",
       firstPulledAt: "2026-07-28T10:00:00Z",
@@ -222,15 +222,15 @@ const OWNS_ALICE = {
 const OFFER = {
   id: "00000000-0000-4000-8000-0000000000d1",
   status: "pending",
-  proposerId: PLAYERS[1].pid,
-  recipientId: ME.pid,
+  proposerId: PLAYERS[1]!.pid,
+  recipientId: ME!.pid,
   createdAt: "2026-08-17T10:00:00Z",
   resolvedAt: null,
   proposerGives: [
     {
       kind: "roster",
       copyId: "00000000-0000-4000-8000-0000000000d2",
-      eventParticipantId: PLAYERS[1].ep,
+      eventParticipantId: PLAYERS[1]!.ep,
       edition: "gold",
     },
   ],
@@ -238,7 +238,7 @@ const OFFER = {
     {
       kind: "roster",
       copyId: "00000000-0000-4000-8000-0000000000d3",
-      eventParticipantId: ME.ep,
+      eventParticipantId: ME!.ep,
       edition: "standard",
     },
   ],
@@ -403,8 +403,8 @@ const SWEEPS: Sweep[] = [
     member: true,
     arrange: (server) => server.set("getMyCardStats", OWNS_ALICE),
     open: async (page) => {
-      await page.goto(`/players/${ME.ep}`);
-      await expect(page.getByRole("heading", { name: ME.name })).toBeVisible();
+      await page.goto(`/players/${ME!.ep}`);
+      await expect(page.getByRole("heading", { name: ME!.name })).toBeVisible();
       // The Post button is dead until the box has something in it, and a dead
       // control cannot show a press.
       await page.getByPlaceholder(/talk your talk/i).fill("pressed");
@@ -419,7 +419,7 @@ const SWEEPS: Sweep[] = [
       // card-social.tsx:359 — hover:bg-primary/20
       post: page.getByRole("button", { name: "Post" }),
       // roster-filmstrip.tsx:86 — hover:opacity-80, on an inactive cell only
-      "filmstrip cell": page.getByRole("button", { name: `Show ${PLAYERS[1].name}` }),
+      "filmstrip cell": page.getByRole("button", { name: `Show ${PLAYERS[1]!.name}` }),
     }),
   },
   {
@@ -427,7 +427,7 @@ const SWEEPS: Sweep[] = [
     member: true,
     arrange: (server) => server.set("getMyCardStats", OWNS_ALICE),
     open: async (page) => {
-      await page.goto(`/players/${ME.ep}?view=1`);
+      await page.goto(`/players/${ME!.ep}?view=1`);
       await expect(page.getByTestId("card-viewer")).toBeVisible();
     },
     targets: (page) => {
@@ -453,8 +453,8 @@ const SWEEPS: Sweep[] = [
           {
             ...OFFER,
             id: `${OFFER.id.slice(0, -1)}9`,
-            proposerId: ME.pid,
-            recipientId: PLAYERS[1].pid,
+            proposerId: ME!.pid,
+            recipientId: PLAYERS[1]!.pid,
           },
         ],
         recent: [],

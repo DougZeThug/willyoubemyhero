@@ -96,7 +96,7 @@ describe("getStreakStatus", () => {
     expect(res.kind).toBe("member");
     expect(res.current).toBe(3);
     const call = mock.callsFor("pack_opens", "select")[0];
-    expect(mock.eqValue(call, "participant_id")).toBe(ME);
+    expect(mock.eqValue(call!, "participant_id")).toBe(ME);
   });
 
   it("reads a guest's days off their guest id instead", async () => {
@@ -111,8 +111,8 @@ describe("getStreakStatus", () => {
     expect(res.kind).toBe("guest");
     expect(res.current).toBe(2);
     const call = mock.callsFor("pack_opens", "select")[0];
-    expect(mock.eqValue(call, "guest_id")).toBe(GUEST);
-    expect(mock.eqValue(call, "participant_id")).toBeUndefined();
+    expect(mock.eqValue(call!, "guest_id")).toBe(GUEST);
+    expect(mock.eqValue(call!, "participant_id")).toBeUndefined();
   });
 
   it("withholds the claim button until there is an account behind the actor", async () => {
@@ -404,8 +404,8 @@ describe("getStreakHistory", () => {
     expect(res[0]?.milestone).toBe(3);
     expect(res[0]?.card?.name).toBe("Ghost");
     const call = mock.callsFor("streak_milestone_claims", "select")[0];
-    expect(mock.eqValue(call, "participant_id")).toBe(ME);
-    expect(mock.eqValue(call, "guest_id")).toBeUndefined();
+    expect(mock.eqValue(call!, "participant_id")).toBe(ME);
+    expect(mock.eqValue(call!, "guest_id")).toBeUndefined();
   });
 
   it("reads a guest's off their guest id instead", async () => {
@@ -413,8 +413,8 @@ describe("getStreakHistory", () => {
     const { getStreakHistory } = await import("./streaks.functions");
     await callServerFn(getStreakHistory, { headers: asGuest() });
     const call = mock.callsFor("streak_milestone_claims", "select")[0];
-    expect(mock.eqValue(call, "guest_id")).toBe(GUEST);
-    expect(mock.eqValue(call, "participant_id")).toBeUndefined();
+    expect(mock.eqValue(call!, "guest_id")).toBe(GUEST);
+    expect(mock.eqValue(call!, "participant_id")).toBeUndefined();
   });
 
   it("names the rung, and falls back to its number if it has been retired", async () => {

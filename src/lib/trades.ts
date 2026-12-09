@@ -4,6 +4,7 @@ import { editionStyle, toEdition, type Edition } from "./card-edition";
 import { secretTierStyle, type SecretTier } from "./secret-rarity";
 import { rarityRank, rarityStyle, type Rarity } from "./card-rarity";
 import { SECRET_RARITY } from "./secret-cards";
+import { nth } from "./utils";
 
 /**
  * How a completed trade is described in the public feed.
@@ -370,8 +371,8 @@ export function tradeSwapPrompt(args: {
   const { give, get, theirName, rosterName } = args;
   if (give.length === 0 || get.length === 0) return `Take this offer from ${theirName}?`;
   const namesFit = give.length === 1 && get.length === 1;
-  const mine = namesFit ? tradeItemName(give[0], rosterName) : tradeItemsLabel(give);
-  const theirs = namesFit ? tradeItemName(get[0], rosterName) : tradeItemsLabel(get);
+  const mine = namesFit ? tradeItemName(nth(give, 0), rosterName) : tradeItemsLabel(give);
+  const theirs = namesFit ? tradeItemName(nth(get, 0), rosterName) : tradeItemsLabel(get);
   return `Swap your ${mine} for ${theirName}'s ${theirs}?`;
 }
 

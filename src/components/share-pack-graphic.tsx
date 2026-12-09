@@ -3,6 +3,7 @@ import { initialsOf } from "@/lib/format";
 import { urlFromSet } from "@/lib/media";
 import { sharePackLayout, SHARE_H, SHARE_W } from "@/lib/share-pack-layout";
 import type { ImageUrlSet } from "@/lib/media";
+import { nth } from "@/lib/utils";
 
 /**
  * 1080x1350 shareable graphic for a whole pack.
@@ -182,7 +183,7 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
               fontWeight: 900,
               textTransform: "uppercase",
               letterSpacing: "0.35em",
-              color: secrets[0].rarityColor,
+              color: nth(secrets, 0).rarityColor,
             }}
           >
             {secrets.length === 1 ? "One More Card" : "Secret Cards"}

@@ -62,9 +62,9 @@ describe("getCardPullCounts", () => {
     const { getCardPullCounts } = await import("./card-pulls.functions");
     await callServerFn(getCardPullCounts, { data: { eventId: EVENT_ID } });
     const [eps] = mock.callsFor("event_participants", "select");
-    expect(mock.eqValue(eps, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(eps!, "event_id")).toBe(EVENT_ID);
     const [pulls] = mock.callsFor("card_pulls", "select");
-    expect(pulls.filters.find((f) => f.method === "in")?.args).toEqual([
+    expect(pulls!.filters.find((f) => f.method === "in")?.args).toEqual([
       "event_participant_id",
       [CARD_A],
     ]);
@@ -153,7 +153,7 @@ describe("getMyCardStats", () => {
       edition: "platinum",
       firstPulledAt: "2026-07-29T10:00:00Z",
     });
-    expect(res.cards[1].edition).toBe("standard");
+    expect(res.cards[1]!.edition).toBe("standard");
   });
 
   it("asks the database for the finish, not just the count", async () => {
@@ -168,7 +168,7 @@ describe("getMyCardStats", () => {
     const { getMyCardStats } = await import("./card-pulls.functions");
     await callServerFn(getMyCardStats, { data: { eventId: EVENT_ID }, headers: asMe() });
     const [pulls] = mock.callsFor("card_pulls", "select");
-    expect(pulls.columns).toContain("edition");
+    expect(pulls!.columns).toContain("edition");
   });
 
   it("reads the rows of the token holder and nobody else", async () => {
@@ -183,9 +183,9 @@ describe("getMyCardStats", () => {
       headers: asMe(),
     });
     const [pulls] = mock.callsFor("card_pulls", "select");
-    expect(mock.eqValue(pulls, "participant_id")).toBe(ME);
+    expect(mock.eqValue(pulls!, "participant_id")).toBe(ME);
     const [opens] = mock.callsFor("pack_opens", "select");
-    expect(mock.eqValue(opens, "participant_id")).toBe(ME);
+    expect(mock.eqValue(opens!, "participant_id")).toBe(ME);
   });
 
   it("scopes the cards to this event, so it cannot enumerate another one", async () => {
@@ -197,7 +197,7 @@ describe("getMyCardStats", () => {
     const { getMyCardStats } = await import("./card-pulls.functions");
     await callServerFn(getMyCardStats, { data: { eventId: EVENT_ID }, headers: asMe() });
     const [pulls] = mock.callsFor("card_pulls", "select");
-    expect(pulls.filters.find((f) => f.method === "in")?.args).toEqual([
+    expect(pulls!.filters.find((f) => f.method === "in")?.args).toEqual([
       "event_participant_id",
       [CARD_A],
     ]);

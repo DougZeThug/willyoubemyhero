@@ -349,8 +349,8 @@ describe("setDustEnabled", () => {
     });
     expect(res).toEqual({ ok: true, enabled: true });
     const [call] = mock.callsFor("events", "update");
-    expect(call.payload).toEqual({ dust_enabled: true });
-    expect(mock.eqValue(call, "id")).toBe(EVENT);
+    expect(call!.payload).toEqual({ dust_enabled: true });
+    expect(mock.eqValue(call!, "id")).toBe(EVENT);
   });
 
   it("turns it off again", async () => {
@@ -360,6 +360,6 @@ describe("setDustEnabled", () => {
       data: { eventId: EVENT, enabled: false },
       headers: asAdmin(),
     });
-    expect(mock.callsFor("events", "update")[0].payload).toEqual({ dust_enabled: false });
+    expect(mock.callsFor("events", "update")[0]!.payload).toEqual({ dust_enabled: false });
   });
 });

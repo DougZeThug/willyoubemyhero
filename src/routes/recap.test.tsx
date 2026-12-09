@@ -12,7 +12,7 @@ type Head = (ctx: { params: { slug: string } }) => {
 function jsonLdFor(slug: string) {
   const head = Route.options.head as unknown as Head;
   const script = head({ params: { slug } }).scripts[0];
-  return script.children;
+  return script!.children;
 }
 
 describe("recap route head", () => {

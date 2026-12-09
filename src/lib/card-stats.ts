@@ -1,3 +1,4 @@
+import { nth } from "./utils";
 // How a player's run compares to the rest of the field, station by station.
 //
 // Extracted from card-back-panel.tsx, which computed all of this inline and then
@@ -55,7 +56,7 @@ export function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return sorted.length % 2 ? nth(sorted, mid) : (nth(sorted, mid - 1) + nth(sorted, mid)) / 2;
 }
 
 /**

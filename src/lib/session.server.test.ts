@@ -107,7 +107,7 @@ describe("admin tokens", () => {
   it("rejects a tampered signature", () => {
     const { token } = signAdminToken(EVENT_ID);
     const [eventId, exp, sig] = token.split(".");
-    const flipped = sig[0] === "A" ? `B${sig.slice(1)}` : `A${sig.slice(1)}`;
+    const flipped = sig![0] === "A" ? `B${sig!.slice(1)}` : `A${sig!.slice(1)}`;
     expect(verifyAdminToken(`${eventId}.${exp}.${flipped}`)).toBeNull();
   });
 

@@ -77,7 +77,7 @@ describe("every cue", () => {
     const total = (name: (typeof CUES)[number]) => {
       vibrate.mockClear();
       cue(name);
-      const arg = vibrate.mock.calls[0][0] as number[];
+      const arg = vibrate.mock.calls[0]![0] as number[];
       return arg.reduce((n, ms) => n + ms, 0);
     };
     expect(total("secretImpact")).toBeGreaterThan(total("cardFace"));

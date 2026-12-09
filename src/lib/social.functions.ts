@@ -299,9 +299,8 @@ export const getAwardTally = createServerFn({ method: "GET" })
       .eq("event_id", data.eventId);
     const tally: Record<string, Record<string, number>> = {};
     for (const r of rows ?? []) {
-      tally[r.category] ??= {};
-      tally[r.category][r.target_participant_id] =
-        (tally[r.category][r.target_participant_id] ?? 0) + 1;
+      const byTarget = (tally[r.category] ??= {});
+      byTarget[r.target_participant_id] = (byTarget[r.target_participant_id] ?? 0) + 1;
     }
     return { tally, totalVotes: rows?.length ?? 0 };
   });

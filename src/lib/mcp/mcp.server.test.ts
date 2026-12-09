@@ -154,7 +154,7 @@ describe("/mcp", () => {
     });
 
     const result = await callTool("get_leaderboard", { event_id: EVENT_ID, limit: 2 });
-    const body = JSON.parse(result.content[0].text) as {
+    const body = JSON.parse(result.content[0]!.text) as {
       event_id: string;
       leaderboard: { rank: number; time: string }[];
     };
@@ -162,11 +162,11 @@ describe("/mcp", () => {
     expect(result.isError).toBeFalsy();
     expect(body.event_id).toBe(EVENT_ID);
     expect(body.leaderboard.map((r) => r.rank)).toEqual([1, 2]);
-    expect(body.leaderboard[0].time).toMatch(/\d/);
+    expect(body.leaderboard[0]!.time).toMatch(/\d/);
 
     const [run] = mock.callsFor("runs", "select");
-    expect(mock.eqValue(run, "event_id")).toBe(EVENT_ID);
-    expect(mock.eqValue(run, "is_official")).toBe(true);
+    expect(mock.eqValue(run!, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(run!, "is_official")).toBe(true);
   });
 
   it("surfaces a database failure as a tool error, not a transport error", async () => {
@@ -175,14 +175,14 @@ describe("/mcp", () => {
     const result = await callTool("get_leaderboard", { event_id: EVENT_ID });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain("boom");
+    expect(result.content[0]!.text).toContain("boom");
   });
 
   it("rejects an argument the tool does not declare instead of dropping it", async () => {
     const result = await callTool("get_leaderboard", { event_id: EVENT_ID, bogus: 1 });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain("bogus");
+    expect(result.content[0]!.text).toContain("bogus");
     // The handler never ran.
     expect(mock.calls).toHaveLength(0);
   });

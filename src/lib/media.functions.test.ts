@@ -180,7 +180,7 @@ describe("signed url cache", () => {
     })) as Record<string, { front: import("./media").ImageUrlSet | null }>;
 
     expect(signer.count).toBe(1);
-    expect(urls["ep-1"].front).toEqual(urls["ep-3"].front);
+    expect(urls["ep-1"]!.front).toEqual(urls["ep-3"]!.front);
   });
 
   it("returns nothing for a participant with no artwork", async () => {
@@ -264,8 +264,8 @@ describe("getEventCardUrls", () => {
     >;
     // universal, front, own — three distinct objects, three distinct url sets.
     expect(signer.count).toBe(3);
-    expect(urls[CARD_ID].back).not.toBeNull();
-    expect(urls[CARD_ID].back).not.toBe(urls[CARD_ID].front);
+    expect(urls[CARD_ID]!.back).not.toBeNull();
+    expect(urls[CARD_ID]!.back).not.toBe(urls[CARD_ID]!.front);
   });
 
   it("falls back to the universal back", async () => {
@@ -296,7 +296,7 @@ describe("getEventCardUrls", () => {
     const urls = (await callServerFn(mod.getEventCardUrls, {
       data: { eventId: EVENT_ID },
     })) as Record<string, { back: import("./media").ImageUrlSet | null }>;
-    expect(urls[CARD_ID].back).toEqual({
+    expect(urls[CARD_ID]!.back).toEqual({
       thumb: "https://cdn/u",
       medium: "https://cdn/u",
       large: "https://cdn/u",
@@ -439,8 +439,8 @@ describe("uploads", () => {
   it("accepts a png and points card_path at it", async () => {
     await upload(threeSizes(PNG));
     const [update] = mock.callsFor("event_participants", "update");
-    expect(update.payload).toHaveProperty("card_path");
-    expect(update.payload).not.toHaveProperty("card_back_path");
+    expect(update!.payload).toHaveProperty("card_path");
+    expect(update!.payload).not.toHaveProperty("card_back_path");
     expect(mock.storageBucket.upload).toHaveBeenCalledWith(
       expect.stringMatching(/^cards\/.+-front-\d+-(large|medium|thumb)\.png$/),
       expect.any(Uint8Array),
@@ -464,8 +464,8 @@ describe("uploads", () => {
       headers: asAdmin(),
     });
     const [update] = mock.callsFor("event_participants", "update");
-    expect(update.payload).toHaveProperty("card_back_path");
-    expect(update.payload).not.toHaveProperty("card_path");
+    expect(update!.payload).toHaveProperty("card_back_path");
+    expect(update!.payload).not.toHaveProperty("card_path");
   });
 
   it.each([
@@ -569,7 +569,7 @@ describe("uploadParticipantCardsBulk", () => {
     })) as { ok: boolean; results: { ok: boolean; error?: string }[] };
 
     expect(res.ok).toBe(false);
-    expect(res.results[0].ok).toBe(true);
+    expect(res.results[0]!.ok).toBe(true);
     expect(res.results[1]).toMatchObject({ ok: false, error: "Unsupported image format" });
   });
 
@@ -677,7 +677,7 @@ describe("deletes", () => {
     });
 
     const [update] = mock.callsFor("event_participants", "update");
-    expect(update.payload).toEqual({
+    expect(update!.payload).toEqual({
       card_path: null,
       card_path_thumb: null,
       card_path_medium: null,
@@ -731,8 +731,8 @@ describe("deletes", () => {
     });
     const [lookup] = mock.callsFor("event_participants", "select");
     const [update] = mock.callsFor("event_participants", "update");
-    expect(mock.eqValue(lookup, "event_id")).toBe(EVENT_ID);
-    expect(mock.eqValue(update, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(lookup!, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(update!, "event_id")).toBe(EVENT_ID);
   });
 
   it("propagates database errors from deleteEventCardBack instead of returning ok: true", async () => {
@@ -777,7 +777,7 @@ describe("deletes", () => {
     });
 
     const [update] = mock.callsFor("events", "update");
-    expect(update.payload).toEqual({
+    expect(update!.payload).toEqual({
       card_back_path: null,
       card_back_path_thumb: null,
       card_back_path_medium: null,
@@ -857,8 +857,8 @@ describe("a card belonging to another event", () => {
     });
     const [lookup] = mock.callsFor("event_participants", "select");
     const [update] = mock.callsFor("event_participants", "update");
-    expect(mock.eqValue(lookup, "event_id")).toBe(EVENT_ID);
-    expect(mock.eqValue(update, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(lookup!, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(update!, "event_id")).toBe(EVENT_ID);
   });
 });
 
@@ -915,8 +915,8 @@ describe("a photo or a backfill aimed at another event", () => {
     await callServerFn(mod.uploadParticipantPhoto, { data: photoArgs, headers: asAdmin() });
     const [lookup] = mock.callsFor("event_participants", "select");
     const [update] = mock.callsFor("event_participants", "update");
-    expect(mock.eqValue(lookup, "event_id")).toBe(EVENT_ID);
-    expect(mock.eqValue(update, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(lookup!, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(update!, "event_id")).toBe(EVENT_ID);
   });
 
   it.each(["photo", "card_front", "card_back"] as const)(
@@ -952,8 +952,8 @@ describe("a photo or a backfill aimed at another event", () => {
     });
     const [lookup] = mock.callsFor("event_participants", "select");
     const [update] = mock.callsFor("event_participants", "update");
-    expect(mock.eqValue(lookup, "event_id")).toBe(EVENT_ID);
-    expect(mock.eqValue(update, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(lookup!, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(update!, "event_id")).toBe(EVENT_ID);
   });
 
   it("refuses a universal back aimed at another event, and writes its own by id", async () => {
@@ -1001,7 +1001,7 @@ describe("a photo or a backfill aimed at another event", () => {
       headers: asAdmin(),
     });
     const [update] = mock.callsFor("events", "update");
-    expect(mock.eqValue(update, "id")).toBe(EVENT_ID);
+    expect(mock.eqValue(update!, "id")).toBe(EVENT_ID);
   });
 
   it("refuses both handlers to an admin holding another event's token", async () => {
@@ -1168,7 +1168,7 @@ describe("replacing art reclaims the files it replaced", () => {
       const mod = await freshModule();
       await callServerFn(mod.writeImageVariants, { data: variantArgs(kind), headers: asAdmin() });
       const [update] = mock.callsFor("event_participants", "update");
-      expect(mock.eqValue(update, column)).toBe(REPLACED[kind][0]);
+      expect(mock.eqValue(update!, column)).toBe(REPLACED[kind][0]);
     },
   );
 
@@ -1202,7 +1202,7 @@ describe("replacing art reclaims the files it replaced", () => {
     });
     expect(mock.storageBucket.remove).toHaveBeenCalledWith([UNIVERSAL]);
     const [update] = mock.callsFor("events", "update");
-    expect(mock.eqValue(update, "card_back_path")).toBe(UNIVERSAL);
+    expect(mock.eqValue(update!, "card_back_path")).toBe(UNIVERSAL);
   });
 
   it("leaves a universal back that changed since the scan alone", async () => {
@@ -1256,7 +1256,7 @@ describe("listArchives", () => {
     const mod = await freshModule();
     await expect(callServerFn(mod.listArchives, {})).resolves.toEqual(rows);
     const call = mock.callsFor("event_archive_snapshots", "select")[0];
-    expect(call.filters.find((f) => f.method === "order")?.args).toEqual([
+    expect(call!.filters.find((f) => f.method === "order")?.args).toEqual([
       "created_at",
       { ascending: false },
     ]);
@@ -1293,7 +1293,7 @@ describe("archiveEvent", () => {
     await callServerFn(mod.archiveEvent, { data: { eventId: EVENT_ID }, headers: asAdmin() });
 
     for (const table of ["runs", "penalties"]) {
-      const columns = mock.callsFor(table, "select")[0].columns ?? "";
+      const columns = mock.callsFor(table, "select")[0]!.columns ?? "";
       expect(columns, table).not.toMatch(/\bnotes\b/);
       expect(columns, table).not.toMatch(/\bclient_key\b/);
       expect(columns, table).not.toMatch(/\bcreated_by\b/);
@@ -1388,7 +1388,7 @@ describe("archiveEvent reads only this event's splits and penalties", () => {
 
   const snapshot = () =>
     (
-      mock.callsFor("event_archive_snapshots", "insert")[0].payload as {
+      mock.callsFor("event_archive_snapshots", "insert")[0]!.payload as {
         snapshot: Record<string, Record<string, unknown>[]>;
       }
     ).snapshot;
@@ -1397,8 +1397,8 @@ describe("archiveEvent reads only this event's splits and penalties", () => {
     withDb(HEALTHY);
     await archive();
     const [read] = mock.callsFor(table, "select");
-    expect(read.columns).toContain("run:runs!inner(event_id)");
-    expect(read.filters.find((f) => f.method === "eq")?.args).toEqual(["run.event_id", EVENT_ID]);
+    expect(read!.columns).toContain("run:runs!inner(event_id)");
+    expect(read!.filters.find((f) => f.method === "eq")?.args).toEqual(["run.event_id", EVENT_ID]);
   });
 
   it("keeps the snapshot's rows as they were, without the join column", async () => {

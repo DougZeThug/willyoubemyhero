@@ -22,7 +22,7 @@ function axis(p1: number, p2: number, t: number): number {
 
 function parseCurve(css: string): [number, number, number, number] {
   const nums = css.match(/-?[\d.]+/g)!.map(Number);
-  return [nums[0], nums[1], nums[2], nums[3]];
+  return [nums[0]!, nums[1]!, nums[2]!, nums[3]!];
 }
 
 /**

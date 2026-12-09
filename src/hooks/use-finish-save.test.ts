@@ -176,7 +176,7 @@ describe("useFinishSave", () => {
     });
     expect(result.current.state).toBe("idle");
     expect(saveCompletedRun).toHaveBeenCalledTimes(2);
-    expect(saveCompletedRun.mock.calls[1][0]).toEqual(saveCompletedRun.mock.calls[0][0]);
+    expect(saveCompletedRun.mock.calls[1]![0]).toEqual(saveCompletedRun.mock.calls[0]![0]);
   });
 
   it("ignores a second tap while a save is in flight", async () => {
@@ -245,7 +245,7 @@ describe("useFinishSave", () => {
     await act(async () => {
       await result.current.finish(makeRunning());
     });
-    const draft = onDraft.mock.calls[0][0];
+    const draft = onDraft.mock.calls[0]![0];
     expect(draft.status).toBe("finished");
     expect(draft.finishedAt).toBeTypeOf("number");
     expect(Date.parse(draft.finishedAtIso)).toBe(draft.finishedAt);
@@ -262,9 +262,9 @@ describe("useFinishSave", () => {
 
     saveCompletedRun.mockResolvedValueOnce({ runId: "run-1" });
     await act(async () => {
-      await result.current.retry(onDraft.mock.calls[0][0]);
+      await result.current.retry(onDraft.mock.calls[0]![0]);
     });
-    expect(saveCompletedRun.mock.calls[1][0]).toEqual(saveCompletedRun.mock.calls[0][0]);
+    expect(saveCompletedRun.mock.calls[1]![0]).toEqual(saveCompletedRun.mock.calls[0]![0]);
   });
 
   it("saves against the event the run was actually run at", async () => {
@@ -276,7 +276,7 @@ describe("useFinishSave", () => {
     await act(async () => {
       await result.current.retry(makeFinished({ eventId: "event-from-last-year" }));
     });
-    expect(saveCompletedRun.mock.calls[0][0].data.eventId).toBe("event-from-last-year");
+    expect(saveCompletedRun.mock.calls[0]![0].data.eventId).toBe("event-from-last-year");
   });
 
   it("reports the run saved even if the caller's cleanup throws", async () => {

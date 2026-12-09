@@ -23,7 +23,7 @@ import {
 import { urlFromSet } from "@/lib/media";
 import type { ImageUrlSet } from "@/lib/media";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
-import { cn } from "@/lib/utils";
+import { cn, nth } from "@/lib/utils";
 
 /** How often a crinkle fires across the rip, as a fraction of the travel. */
 const TICK_EVERY = 0.12;
@@ -180,15 +180,15 @@ function TearSegment({
   packSize: number;
   year: string;
 }) {
-  const [from, to] = TEAR_SEGMENTS[index];
+  const [from, to] = nth(TEAR_SEGMENTS, index);
   const pose = useMemo(() => segmentPose(seed, index), [seed, index]);
-  const flight = SEGMENT_FLIGHT[index];
+  const flight = nth(SEGMENT_FLIGHT, index);
   const last = TEAR_SEGMENTS.length - 1;
 
   // This piece pivots about its own middle, on the tear line — not about the
   // pack's centre, which would swing the whole strip through an arc it has no
   // business making.
-  const origin = `${((edge[from].x + edge[to].x) / 2).toFixed(1)}% ${stripPct.toFixed(1)}%`;
+  const origin = `${((nth(edge, from).x + nth(edge, to).x) / 2).toFixed(1)}% ${stripPct.toFixed(1)}%`;
 
   // Every one of these is a pure function of the front and nothing else. A
   // transformer that closed over `reduced` would only be re-evaluated the next

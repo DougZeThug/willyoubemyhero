@@ -43,12 +43,12 @@ describe("oklchToHex", () => {
     // red-heavy and blue-light, and the DNF's slate must be near-neutral.
     const gold = oklchToHex("oklch(0.88 0.17 90)");
     const [gr, gg, gb] = [1, 3, 5].map((i) => parseInt(gold.slice(i, i + 2), 16));
-    expect(gr).toBeGreaterThan(gb);
-    expect(gg).toBeGreaterThan(gb);
+    expect(gr).toBeGreaterThan(gb!);
+    expect(gg).toBeGreaterThan(gb!);
 
     const slate = oklchToHex("oklch(0.62 0.02 240)");
     const [sr, sg, sb] = [1, 3, 5].map((i) => parseInt(slate.slice(i, i + 2), 16));
-    expect(Math.max(sr, sg, sb) - Math.min(sr, sg, sb)).toBeLessThan(40);
+    expect(Math.max(sr!, sg!, sb!) - Math.min(sr!, sg!, sb!)).toBeLessThan(40);
   });
 
   it("accepts lightness as a percentage as well as a fraction", () => {
@@ -125,7 +125,7 @@ describe("the interactive border token", () => {
       ...(/:root\s*\{([\s\S]*?)\n\s*\}/.exec(css)?.[1] ?? "").matchAll(
         /^\s*(--[\w-]+):\s*([^;]+);/gm,
       ),
-    ].map((m) => [m[1], m[2].trim()] as const),
+    ].map((m) => [m[1], m[2]!.trim()] as const),
   );
 
   /** One level of `var(--x)` indirection, which is all these tokens use. */

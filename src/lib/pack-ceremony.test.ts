@@ -132,10 +132,10 @@ describe("fanTransform", () => {
       const cards = xs(n);
       for (let i = 0; i < n; i++) {
         const mirror = cards[n - 1 - i];
-        expect(cards[i].x).toBeCloseTo(-mirror.x);
-        expect(cards[i].rotate).toBeCloseTo(-mirror.rotate);
-        expect(cards[i].y).toBeCloseTo(mirror.y);
-        expect(cards[i].z).toBeCloseTo(mirror.z);
+        expect(cards[i]!.x).toBeCloseTo(-mirror!.x);
+        expect(cards[i]!.rotate).toBeCloseTo(-mirror!.rotate);
+        expect(cards[i]!.y).toBeCloseTo(mirror!.y);
+        expect(cards[i]!.z).toBeCloseTo(mirror!.z);
       }
     }
   });
@@ -143,15 +143,15 @@ describe("fanTransform", () => {
   it("spreads left to right", () => {
     const cards = xs(4);
     for (let i = 1; i < cards.length; i++) {
-      expect(cards[i].x).toBeGreaterThan(cards[i - 1].x);
+      expect(cards[i]!.x).toBeGreaterThan(cards[i - 1]!.x);
     }
   });
 
   // The arc is the difference between a hand of cards and a row of them.
   it("lifts the middle of the fan above its ends", () => {
     const cards = xs(5);
-    expect(cards[2].y).toBeLessThan(cards[0].y);
-    expect(cards[2].z).toBeGreaterThan(cards[0].z);
+    expect(cards[2]!.y).toBeLessThan(cards[0]!.y);
+    expect(cards[2]!.z).toBeGreaterThan(cards[0]!.z);
   });
 
   it("holds every card in front of the pack", () => {
@@ -171,7 +171,7 @@ describe("fanTransform", () => {
   it("spans the same width whether it is holding three cards or four", () => {
     const width = (n: number) => {
       const cards = xs(n);
-      return cards[n - 1].x - cards[0].x;
+      return cards[n - 1]!.x - cards[0]!.x;
     };
     expect(width(4)).toBeCloseTo(width(3));
     // Ceiling, not a target: the fan has to stay inside the 320px pack column,
@@ -183,7 +183,7 @@ describe("fanTransform", () => {
   it("tilts across the same total angle at three cards or four", () => {
     const tilt = (n: number) => {
       const cards = xs(n);
-      return cards[n - 1].rotate - cards[0].rotate;
+      return cards[n - 1]!.rotate - cards[0]!.rotate;
     };
     expect(tilt(4)).toBeCloseTo(tilt(3));
   });
@@ -192,7 +192,7 @@ describe("fanTransform", () => {
   // four of them need, so the step is capped rather than purely divided.
   it("does not stretch a two-card fan to the full width", () => {
     const two = xs(2);
-    expect(two[1].x - two[0].x).toBeLessThan(xs(3)[2].x - xs(3)[0].x);
+    expect(two[1]!.x - two[0]!.x).toBeLessThan(xs(3)[2]!.x - xs(3)[0]!.x);
   });
 });
 
@@ -207,13 +207,13 @@ describe("depth", () => {
   it("shrinks each card behind the one in front of it, in both stacks", () => {
     for (const pose of [riseTransform, deckTransform]) {
       const cards = Array.from({ length: 4 }, (_, i) => pose(i, 4));
-      expect(cards[0].scale).toBe(1);
+      expect(cards[0]!.scale).toBe(1);
       for (let i = 1; i < cards.length; i++) {
-        expect(cards[i].scale).toBeLessThan(cards[i - 1].scale);
+        expect(cards[i]!.scale).toBeLessThan(cards[i - 1]!.scale);
       }
       // Small enough that the back of a four-card pack is still recognisably the
       // same size of object as the front of it.
-      expect(cards[3].scale).toBeGreaterThan(0.94);
+      expect(cards[3]!.scale).toBeGreaterThan(0.94);
     }
   });
 
@@ -232,8 +232,8 @@ describe("depth", () => {
     // assertion that stops the gather being tidied back into a single card.
     const cards = Array.from({ length: 3 }, (_, i) => deckTransform(i, 3));
     for (let i = 1; i < cards.length; i++) {
-      expect(Math.abs(cards[i].x - cards[i - 1].x)).toBeGreaterThanOrEqual(3);
-      expect(Math.abs(cards[i].y - cards[i - 1].y)).toBeGreaterThanOrEqual(3);
+      expect(Math.abs(cards[i]!.x - cards[i - 1]!.x)).toBeGreaterThanOrEqual(3);
+      expect(Math.abs(cards[i]!.y - cards[i - 1]!.y)).toBeGreaterThanOrEqual(3);
     }
   });
 
@@ -272,8 +272,8 @@ describe("packJitter", () => {
 
   it("gives each card in a pack its own, rather than one for all of them", () => {
     const [a, b, c] = packJitter("seed-a", 3);
-    expect(a.rotate).not.toBeCloseTo(b.rotate);
-    expect(b.rotate).not.toBeCloseTo(c.rotate);
+    expect(a!.rotate).not.toBeCloseTo(b!.rotate);
+    expect(b!.rotate).not.toBeCloseTo(c!.rotate);
   });
 
   it("stays inside the range where it reads as handled rather than broken", () => {

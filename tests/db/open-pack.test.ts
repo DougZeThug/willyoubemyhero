@@ -7,7 +7,7 @@
 // pool — every roster card and every active secret — so a secret is simply a
 // card that can be in the pack, owned or not.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { closeDb, isDenied, IDS, newClient, seedEvent, sql, withSecretRoll } from "./helpers";
+import { closeDb, isDenied, IDS, newClient, seedEvent, sql, withSecretRoll, one } from "./helpers";
 
 afterAll(closeDb);
 beforeEach(seedEvent);
@@ -43,7 +43,7 @@ async function addCard(
      VALUES ($1, $2, $3, $4, $5) RETURNING id`,
     [name, over.artPath === undefined ? `secrets/${name}/art-1.webp` : over.artPath, over.active ?? true, over.weight ?? 100, over.collection ?? null], // prettier-ignore
   );
-  return row.id;
+  return row!.id;
 }
 
 async function open(participantId = IDS.alice, eventId: string | null = IDS.event): Promise<Pack> {
@@ -51,7 +51,7 @@ async function open(participantId = IDS.alice, eventId: string | null = IDS.even
     participantId,
     eventId,
   ]);
-  return row.open_pack;
+  return row!.open_pack;
 }
 
 async function openAsGuest(guestId = GUEST_A, eventId: string | null = IDS.event): Promise<Pack> {
@@ -59,7 +59,7 @@ async function openAsGuest(guestId = GUEST_A, eventId: string | null = IDS.event
     guestId,
     eventId,
   ]);
-  return row.open_pack;
+  return row!.open_pack;
 }
 
 async function status(participantId: string | null = IDS.alice, guestId: string | null = null) {
@@ -72,7 +72,7 @@ async function status(participantId: string | null = IDS.alice, guestId: string 
       resetsAt: string;
     };
   }>("SELECT public.pack_status($1, $2)", [participantId, guestId]);
-  return row.pack_status;
+  return row!.pack_status;
 }
 
 const secrets = (p: Pack) => (p?.cards ?? []).filter((c): c is SecretSlot => c.kind === "secret");
@@ -283,7 +283,7 @@ describe("one pack per league day", () => {
     expect(pack?.cards).toHaveLength(3);
     const rows = await packRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0].cards).toEqual(pack?.cards);
+    expect(rows[0]!.cards).toEqual(pack?.cards);
   });
 
   it("counts the pack once for the streak and the stats", async () => {
@@ -291,7 +291,7 @@ describe("one pack per league day", () => {
     expect(pack?.packsOpened).toBe(1);
     expect((await open())?.packsOpened).toBe(1);
     const [row] = await sql<{ card_count: number }>("SELECT card_count FROM public.pack_opens");
-    expect(row.card_count).toBe(3);
+    expect(row!.card_count).toBe(3);
   });
 });
 
@@ -304,14 +304,14 @@ describe("roster slots", () => {
     for (const c of copies)
       expect(c).toMatchObject({ source: "pull", edition_asserted_by: "server" });
     const mints = await sql<{ n: number }>("SELECT count(*)::int AS n FROM public.card_mints");
-    expect(mints[0].n).toBe(3);
+    expect(mints[0]!.n).toBe(3);
     const pulls = await sql<{ pull_count: number }>("SELECT pull_count FROM public.card_pulls");
     expect(pulls.map((p) => p.pull_count)).toEqual([1, 1, 1]);
   });
 
   it("stamps each slot with the finish Postgres derived, not one it rolled", async () => {
     const pack = await open();
-    const [{ day }] = await sql<{ day: string }>(
+    const { day } = await one<{ day: string }>(
       "SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS day",
     );
     for (const slot of roster(pack)) {
@@ -319,7 +319,7 @@ describe("roster slots", () => {
         "SELECT public.roll_card_edition($1, $2, $3::date) AS e",
         [IDS.alice, slot.id, day],
       );
-      expect(slot.edition).toBe(row.e);
+      expect(slot.edition).toBe(row!.e);
     }
   });
 
@@ -367,9 +367,9 @@ describe("secret slots", () => {
     expect(slot).toMatchObject({ id, duplicate: false, tierBefore: null });
     const rows = await secretRows();
     expect(rows).toEqual([
-      { participant_id: IDS.alice, guest_id: null, secret_card_id: id, is_duplicate: false, granted: false, tier: slot.tier }, // prettier-ignore
+      { participant_id: IDS.alice, guest_id: null, secret_card_id: id, is_duplicate: false, granted: false, tier: slot!.tier }, // prettier-ignore
     ]);
-    expect(["mythic", "legendary", "epic", "rare", "common"]).toContain(slot.tier);
+    expect(["mythic", "legendary", "epic", "rare", "common"]).toContain(slot!.tier);
   });
 
   it("writes a guest's row against their guest id", async () => {
@@ -399,7 +399,7 @@ describe("secret slots", () => {
     await rewindDay();
     const second = await withSecretRoll("common", () => open(IDS.alice, null));
     const dupe = secrets(second)[0];
-    expect(dupe).toMatchObject({ id, duplicate: true, tierBefore: secrets(first)[0].tier });
+    expect(dupe).toMatchObject({ id, duplicate: true, tierBefore: secrets(first)[0]!.tier });
     expect((await secretRows()).map((r) => r.is_duplicate)).toEqual([false, true]);
     expect((await status()).secretsOwned).toBe(1);
   });
@@ -409,7 +409,7 @@ describe("secret slots", () => {
     // at the better level where one was rolled, and both sold at it.
     const id = await addCard("Gary the Grill");
     const first = await withSecretRoll("common", () => open(IDS.alice, null));
-    const oldId = secrets(first)[0].pullId;
+    const oldId = secrets(first)[0]!.pullId;
     await rewindDay();
     const second = await withSecretRoll("mythic", () => open(IDS.alice, null));
     const slot = secrets(second)[0];
@@ -418,7 +418,7 @@ describe("secret slots", () => {
     expect(slot).toMatchObject({ id, duplicate: true, tierBefore: "common", tier: "mythic" });
     expect(await pullsOf(id)).toEqual([
       { id: oldId, tier: "common", is_duplicate: true },
-      { id: slot.pullId, tier: "mythic", is_duplicate: false },
+      { id: slot!.pullId, tier: "mythic", is_duplicate: false },
     ]);
     // The slot's pullId is now the owned copy, so "Sell for N" on it sells the
     // mythic it shows — and the stored pack replays the same slot.
@@ -431,7 +431,7 @@ describe("secret slots", () => {
   it("leaves a worse or equal duplicate as the spare, at the level it rolled", async () => {
     const id = await addCard("Gary the Grill");
     const first = await withSecretRoll("rare", () => open(IDS.alice, null));
-    const ownerId = secrets(first)[0].pullId;
+    const ownerId = secrets(first)[0]!.pullId;
 
     await rewindDay();
     const worse = await withSecretRoll("common", () => open(IDS.alice, null));
@@ -444,8 +444,8 @@ describe("secret slots", () => {
     expect(secrets(equal)[0]).toMatchObject({ duplicate: true, tierBefore: "rare" });
     expect(await pullsOf(id)).toEqual([
       { id: ownerId, tier: "rare", is_duplicate: false },
-      { id: secrets(worse)[0].pullId, tier: "common", is_duplicate: true },
-      { id: secrets(equal)[0].pullId, tier: "rare", is_duplicate: true },
+      { id: secrets(worse)[0]!.pullId, tier: "common", is_duplicate: true },
+      { id: secrets(equal)[0]!.pullId, tier: "rare", is_duplicate: true },
     ]);
   });
 
@@ -463,7 +463,7 @@ describe("secret slots", () => {
       ["common", true],
       ["legendary", false],
     ]);
-    expect(rows[1].id).toBe(secrets(second)[0].pullId);
+    expect(rows[1]!.id).toBe(secrets(second)[0]!.pullId);
   });
 
   it("hands the set size back on the slot that finishes it, once, and again on the replay", async () => {
@@ -501,7 +501,7 @@ describe("secret slots", () => {
     );
     await addCard("Gary the Grill", { collection: "pets" });
     const pack = await openAsGuest(GUEST_A, null);
-    expect(secrets(pack)[0].completedCollection).toBeNull();
+    expect(secrets(pack)[0]!.completedCollection).toBeNull();
     expect(await sql("SELECT 1 FROM public.collection_trophies")).toHaveLength(0);
   });
 
@@ -599,7 +599,7 @@ describe("the pack travels with the rest of a guest's history", () => {
     await sql("SELECT public.claim_guest_packs($1, $2)", [IDS.alice, GUEST_A]);
     const rows = await packRows();
     expect(rows).toMatchObject([{ participant_id: IDS.alice, guest_id: null }]);
-    expect(rows[0].cards).toEqual(pack?.cards);
+    expect(rows[0]!.cards).toEqual(pack?.cards);
     // And the member's own open today is now a replay of that pack.
     const replay = await open(IDS.alice);
     expect(replay).toMatchObject({ fresh: false });
@@ -623,7 +623,7 @@ describe("the pack travels with the rest of a guest's history", () => {
     expect(copies.every((c) => c.participant_id === IDS.alice && c.edition === "standard" && c.source === "adopt")).toBe(true); // prettier-ignore
     expect(replay?.cards).toEqual(roster(pack).map((c) => ({ ...c, adopted: true })));
     // Persisted, so the next replay neither looks again nor files twice.
-    expect((await packRows())[0].cards).toEqual(replay?.cards);
+    expect((await packRows())[0]!.cards).toEqual(replay?.cards);
     expect(await open(IDS.alice)).toEqual(replay);
     expect(await copyRows()).toHaveLength(3);
     expect(await sql("SELECT count(*)::int AS n FROM public.card_mints")).toEqual([{ n: 0 }]);
@@ -631,7 +631,7 @@ describe("the pack travels with the rest of a guest's history", () => {
 
   it("does not re-file a card the member already held when a guest's pack replays", async () => {
     const pack = await openAsGuest(GUEST_A);
-    const first = roster(pack)[0].id;
+    const first = roster(pack)[0]!.id;
     await sql("SELECT public.adopt_card_copies($1, $2, NULL)", [IDS.alice, [first]]);
     await sql("SELECT public.claim_guest_packs($1, $2)", [IDS.alice, GUEST_A]);
     await open(IDS.alice);
@@ -666,7 +666,7 @@ describe("the pack travels with the rest of a guest's history", () => {
       "SELECT public.pull_bonus_secret_card($1, null, $2, null) AS r",
       [IDS.alice, IDS.event],
     );
-    expect(row.r?.granted).toBe(true);
+    expect(row!.r?.granted).toBe(true);
     expect(await secretRows()).toHaveLength(2);
   });
 
@@ -691,7 +691,7 @@ describe("a guest's daily secrets do not ride in on a day the member already spe
           WHERE ${col} = $1 AND NOT granted`,
         [id],
       )
-    )[0].n;
+    )[0]!.n;
 
   async function sellEverything(participantId: string) {
     await sql("UPDATE public.events SET dust_enabled = true");
@@ -704,7 +704,7 @@ describe("a guest's daily secrets do not ride in on a day the member already spe
         "SELECT public.sell_secret_card($1, $2) AS r",
         [participantId, r.id],
       );
-      expect(res.r.ok).toBe(true);
+      expect(res!.r.ok).toBe(true);
     }
   }
 
@@ -808,7 +808,7 @@ describe("a guest's daily secrets do not ride in on a day the member already spe
       "SELECT public.pull_bonus_secret_card(null, $1, $2, null) AS r",
       [GUEST_A, IDS.event],
     );
-    expect(bonus.r?.granted).toBe(true);
+    expect(bonus!.r?.granted).toBe(true);
 
     await attach(IDS.alice, GUEST_A);
 
@@ -817,7 +817,7 @@ describe("a guest's daily secrets do not ride in on a day the member already spe
       "SELECT count(*)::int AS n FROM public.secret_card_pulls WHERE participant_id = $1 AND granted",
       [IDS.alice],
     );
-    expect(granted[0].n).toBe(1);
+    expect(granted[0]!.n).toBe(1);
   });
 
   it("holds through the account sign-in path too", async () => {

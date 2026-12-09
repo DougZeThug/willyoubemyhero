@@ -40,7 +40,7 @@ describe("STREAK_MILESTONES", () => {
   });
 
   it("floors the bottom rung at nothing and the top one at the top of the ladder", () => {
-    expect(STREAK_MILESTONES[0].tierFloor).toBeNull();
+    expect(STREAK_MILESTONES[0]!.tierFloor).toBeNull();
     expect(STREAK_MILESTONES.at(-1)?.tierFloor).toBe(SECRET_TIER_ORDER[0]);
     // Only the first rung may go unfloored: every other one is a promise.
     expect(STREAK_MILESTONES.slice(1).every((m) => isSecretTier(m.tierFloor))).toBe(true);

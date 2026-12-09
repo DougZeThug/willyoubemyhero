@@ -31,7 +31,7 @@ import {
   type Staged,
 } from "@/lib/trade-staging";
 import { BLOCKED_LABEL, tradeItemBareName, tradeItemsLabel, type TradeSpares } from "@/lib/trades";
-import { cn } from "@/lib/utils";
+import { cn, nth } from "@/lib/utils";
 
 type BuilderCounterparty = { id: string; name: string };
 
@@ -134,7 +134,7 @@ export function TradeBuilder({
   const back = useCallback(() => {
     const i = BUILDER_STEPS.indexOf(step);
     if (i <= 0) onClose();
-    else setStep(BUILDER_STEPS[i - 1]);
+    else setStep(nth(BUILDER_STEPS, i - 1));
   }, [step, onClose]);
 
   // Escape, hand-rolled for the same reason card-viewer.tsx hand-rolls its own:
@@ -342,7 +342,7 @@ export function TradeBuilder({
           ) : (
             <button
               type="button"
-              onClick={() => setStep(BUILDER_STEPS[BUILDER_STEPS.indexOf(step) + 1])}
+              onClick={() => setStep(nth(BUILDER_STEPS, BUILDER_STEPS.indexOf(step) + 1))}
               disabled={!!blocker}
               className="neon-btn-lg w-full disabled:opacity-40"
             >

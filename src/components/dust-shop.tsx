@@ -204,10 +204,13 @@ export function DustShopPanel({
   // best copy so the biggest payout is still at the top of the thumb.
   const sparesData = spares.data;
   const sellGroups = useMemo(() => {
-    const byKey = new Map<string, NonNullable<typeof sparesData>["secrets"]>();
+    // Non-empty by construction, so `copies[0]` is a copy, not a maybe.
+    type Spare = NonNullable<typeof sparesData>["secrets"][number];
+    const byKey = new Map<string, [Spare, ...Spare[]]>();
     for (const s of sparesData?.secrets ?? []) {
       const key = s.cardId ?? `name:${s.name}`;
-      byKey.set(key, [...(byKey.get(key) ?? []), s]);
+      const prev = byKey.get(key);
+      byKey.set(key, prev ? [...prev, s] : [s]);
     }
     return [...byKey.entries()]
       .map(([key, copies]) => ({

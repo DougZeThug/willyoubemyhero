@@ -58,12 +58,12 @@ function roster(
   i: number,
   over: Omit<Partial<StandSlot>, "slot"> & { slot?: Partial<PackRosterSlot> } = {},
 ): StandSlot {
-  const ep = PACK[i];
+  const ep = PACK[i] ?? null;
   const { slot, ...rest } = over;
   return {
     slot: {
       kind: "roster",
-      id: ep.id,
+      id: ep!.id,
       edition: "standard",
       heldBefore: 0,
       editionBefore: null,
@@ -325,7 +325,7 @@ describe("the name under a card", () => {
     // Not a link — there is no route for a secret — but the same height, or the
     // three columns' captions sit a row apart from each other.
     renderSummary({ slots: [roster(0), roster(1), secret()] });
-    const nameBox = screen.getAllByTestId("summary-card")[2].querySelector(`.${FLOOR}`)!;
+    const nameBox = screen.getAllByTestId("summary-card")[2]!.querySelector(`.${FLOOR}`)!;
     expect(nameBox).toHaveTextContent("Pickles");
     expect(nameBox.tagName).toBe("DIV");
   });

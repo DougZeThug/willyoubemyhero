@@ -16,7 +16,7 @@
 //  4. Two accepts racing over one spare produce one winner and one voided offer,
 //     rather than a deadlock or two winners.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { closeDb, IDS, newClient, seedEvent, sql, withSecretRoll } from "./helpers";
+import { closeDb, IDS, newClient, seedEvent, sql, withSecretRoll, one } from "./helpers";
 import { migrationFiles, readMigration } from "./cluster";
 import { leagueDay, LEAGUE_TIME_ZONE } from "@/lib/league-day";
 
@@ -48,7 +48,7 @@ async function addCard(name: string): Promise<string> {
     "INSERT INTO public.secret_cards (name, art_path) VALUES ($1, $2) RETURNING id",
     [name, `secrets/${name}/art-1.webp`],
   );
-  return row.id;
+  return row!.id;
 }
 
 /** A claimed member. create_trade_offer refuses to send an offer to anyone else. */
@@ -80,7 +80,7 @@ async function giveCopies(
        VALUES ($1, $2, $3, 'backfill') RETURNING id`,
       [participantId, ep, edition],
     );
-    ids.push(row.id);
+    ids.push(row!.id);
   }
   await sql("SELECT public.resync_card_pull($1, $2)", [participantId, ep]);
   return ids;
@@ -116,7 +116,7 @@ async function giveSecret(
       over.tier ?? "common",
     ],
   );
-  return row.id;
+  return row!.id;
 }
 
 async function createOffer(
@@ -130,7 +130,7 @@ async function createOffer(
     "SELECT public.create_trade_offer($1, $2, $3, $4::jsonb, $5::jsonb)",
     [proposer, recipient, eventId, JSON.stringify(give), JSON.stringify(want)],
   );
-  return row.create_trade_offer;
+  return row!.create_trade_offer;
 }
 
 async function accept(offerId: string, recipientId: string): Promise<AcceptResult> {
@@ -138,7 +138,7 @@ async function accept(offerId: string, recipientId: string): Promise<AcceptResul
     "SELECT public.accept_trade_offer($1, $2)",
     [offerId, recipientId],
   );
-  return row.accept_trade_offer;
+  return row!.accept_trade_offer;
 }
 
 /**
@@ -162,7 +162,7 @@ async function reopen(offerId: string, actorId: string, withinSeconds = 60): Pro
     "SELECT public.reopen_trade_offer($1, $2, $3)",
     [offerId, actorId, withinSeconds],
   );
-  return row.reopen_trade_offer;
+  return row!.reopen_trade_offer;
 }
 
 async function pullCount(participantId: string, ep: string): Promise<number | null> {
@@ -211,7 +211,7 @@ async function offerStatus(offerId: string): Promise<string> {
     "SELECT status FROM public.trade_offers WHERE id = $1",
     [offerId],
   );
-  return row.status;
+  return row!.status;
 }
 
 /** Alice and Bob, both claimed, each holding two copies of a different roster card. */
@@ -219,8 +219,8 @@ async function twoSpares() {
   const [aliceCard, bobCard] = await cardIds();
   await claim(IDS.alice);
   await claim(IDS.bob);
-  const aliceCopies = await giveRoster(IDS.alice, aliceCard, 2);
-  const bobCopies = await giveRoster(IDS.bob, bobCard, 2);
+  const aliceCopies = await giveRoster(IDS.alice, aliceCard!, 2);
+  const bobCopies = await giveRoster(IDS.bob, bobCard!, 2);
   return { aliceCard, bobCard, aliceCopies, bobCopies };
 }
 
@@ -239,15 +239,20 @@ describe("the league day, in two languages", () => {
         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
        WHERE n.nspname = 'public' AND p.proname = 'trade_item_is_spare'
     `);
-    expect(row.zone).toBe(`TimeZone=${LEAGUE_TIME_ZONE}`);
-    expect(leagueDay()).toBe(row.today);
+    expect(row!.zone).toBe(`TimeZone=${LEAGUE_TIME_ZONE}`);
+    expect(leagueDay()).toBe(row!.today);
   });
 });
 
 describe("create_trade_offer", () => {
   it("writes the offer and both sides of the table in one call", async () => {
     const { aliceCopies, bobCopies } = await twoSpares();
-    const res = await createOffer(IDS.alice, IDS.bob, [copy(aliceCopies[0])], [copy(bobCopies[0])]);
+    const res = await createOffer(
+      IDS.alice,
+      IDS.bob,
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
+    );
 
     expect(res.ok).toBe(true);
     expect(await offerStatus(res.offerId)).toBe("pending");
@@ -265,7 +270,7 @@ describe("create_trade_offer", () => {
   it("refuses a trade with yourself", async () => {
     const { aliceCopies } = await twoSpares();
     await expect(
-      createOffer(IDS.alice, IDS.alice, [copy(aliceCopies[0])], [copy(aliceCopies[1])]),
+      createOffer(IDS.alice, IDS.alice, [copy(aliceCopies[0]!)], [copy(aliceCopies[1]!)]),
     ).rejects.toThrow(/yourself/i);
   });
 
@@ -275,10 +280,10 @@ describe("create_trade_offer", () => {
     // decline it.
     const [aliceCard, , carolCard] = await cardIds();
     await claim(IDS.alice);
-    const aliceCopies = await giveRoster(IDS.alice, aliceCard, 2);
-    const carolCopies = await giveRoster(IDS.carol, carolCard, 2);
+    const aliceCopies = await giveRoster(IDS.alice, aliceCard!, 2);
+    const carolCopies = await giveRoster(IDS.carol, carolCard!, 2);
     await expect(
-      createOffer(IDS.alice, IDS.carol, [copy(aliceCopies[0])], [copy(carolCopies[0])]),
+      createOffer(IDS.alice, IDS.carol, [copy(aliceCopies[0]!)], [copy(carolCopies[0]!)]),
     ).rejects.toThrow(/claimed/i);
   });
 
@@ -293,20 +298,20 @@ describe("create_trade_offer", () => {
        VALUES (gen_random_uuid(), $1)`,
       [IDS.carol],
     );
-    const aliceCopies = await giveRoster(IDS.alice, aliceCard, 2);
-    const carolCopies = await giveRoster(IDS.carol, carolCard, 2);
+    const aliceCopies = await giveRoster(IDS.alice, aliceCard!, 2);
+    const carolCopies = await giveRoster(IDS.carol, carolCard!, 2);
     const res = await createOffer(
       IDS.alice,
       IDS.carol,
-      [copy(aliceCopies[0])],
-      [copy(carolCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(carolCopies[0]!)],
     );
     expect(res.ok).toBe(true);
   });
 
   it("refuses an empty side", async () => {
     const { aliceCopies } = await twoSpares();
-    await expect(createOffer(IDS.alice, IDS.bob, [copy(aliceCopies[0])], [])).rejects.toThrow(
+    await expect(createOffer(IDS.alice, IDS.bob, [copy(aliceCopies[0]!)], [])).rejects.toThrow(
       /one to four/i,
     );
   });
@@ -317,10 +322,10 @@ describe("create_trade_offer", () => {
     await claim(IDS.bob);
     const mine: string[] = [];
     for (const id of ids) mine.push(...(await giveRoster(IDS.alice, id, 2)));
-    const theirs = await giveRoster(IDS.bob, ids[0], 2);
+    const theirs = await giveRoster(IDS.bob, ids[0]!, 2);
     // Five items — the length check runs before anything looks at what they name.
     const five = [...mine.slice(0, 5)].map(copy);
-    await expect(createOffer(IDS.alice, IDS.bob, five, [copy(theirs[0])])).rejects.toThrow(
+    await expect(createOffer(IDS.alice, IDS.bob, five, [copy(theirs[0]!)])).rejects.toThrow(
       /one to four/i,
     );
   });
@@ -331,9 +336,9 @@ describe("create_trade_offer", () => {
     // The whole spares rule: one copy is the copy you keep. Wipe Alice back down
     // to a single copy and it stops being tradeable.
     await sql("DELETE FROM public.card_copies WHERE participant_id = $1", [IDS.alice]);
-    const only = await giveCopies(IDS.alice, aliceCard, ["platinum"]);
+    const only = await giveCopies(IDS.alice, aliceCard!, ["platinum"]);
     await expect(
-      createOffer(IDS.alice, IDS.bob, [copy(only[0])], [copy(bobCopies[0])]),
+      createOffer(IDS.alice, IDS.bob, [copy(only[0]!)], [copy(bobCopies[0]!)]),
     ).rejects.toThrow(/spare/i);
   });
 
@@ -343,7 +348,7 @@ describe("create_trade_offer", () => {
     // item is resolved from the side it sits on, so this is Alice claiming to hold
     // a copy that is in Bob's collection.
     await expect(
-      createOffer(IDS.alice, IDS.bob, [copy(bobCopies[0])], [copy(aliceCopies[0])]),
+      createOffer(IDS.alice, IDS.bob, [copy(bobCopies[0]!)], [copy(aliceCopies[0]!)]),
     ).rejects.toThrow(/spare/i);
   });
 
@@ -353,7 +358,7 @@ describe("create_trade_offer", () => {
     const { bobCopies } = await twoSpares();
     const card = await addCard("Gary the Grill");
     const only = await giveSecret(IDS.alice, card, { duplicate: false });
-    const res = await createOffer(IDS.alice, IDS.bob, [secret(only)], [copy(bobCopies[0])]);
+    const res = await createOffer(IDS.alice, IDS.bob, [secret(only)], [copy(bobCopies[0]!)]);
     expect(res.ok).toBe(true);
   });
 
@@ -363,7 +368,7 @@ describe("create_trade_offer", () => {
     await giveSecret(IDS.bob, card, { duplicate: false });
     const bobsDupe = await giveSecret(IDS.bob, card, { duplicate: true });
     await expect(
-      createOffer(IDS.alice, IDS.bob, [secret(bobsDupe)], [copy(bobCopies[0])]),
+      createOffer(IDS.alice, IDS.bob, [secret(bobsDupe)], [copy(bobCopies[0]!)]),
     ).rejects.toThrow(/spare/i);
   });
 
@@ -375,7 +380,7 @@ describe("create_trade_offer", () => {
     const { bobCopies } = await twoSpares();
     const card = await addCard("Gary the Grill");
     await giveSecret(IDS.alice, card, { duplicate: false });
-    const [{ today }] = await sql<{ today: string }>(
+    const { today } = await one<{ today: string }>(
       "SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today",
     );
     const todays = await giveSecret(IDS.alice, card, {
@@ -383,7 +388,7 @@ describe("create_trade_offer", () => {
       granted: false,
       day: today,
     });
-    const res = await createOffer(IDS.alice, IDS.bob, [secret(todays)], [copy(bobCopies[0])]);
+    const res = await createOffer(IDS.alice, IDS.bob, [secret(todays)], [copy(bobCopies[0]!)]);
     expect(res.ok).toBe(true);
   });
 
@@ -401,14 +406,14 @@ describe("create_trade_offer", () => {
         "SELECT public.open_pack($1, null, null)",
         [IDS.alice],
       );
-      return row.open_pack.cards.find((c) => c.kind === "secret")!;
+      return row!.open_pack.cards.find((c) => c.kind === "secret")!;
     };
     const first = await open();
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
       [secret(first.pullId)],
-      [copy(bobCopies[0])],
+      [copy(bobCopies[0]!)],
     );
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
@@ -418,7 +423,7 @@ describe("create_trade_offer", () => {
       "SELECT count(*)::int AS n FROM public.secret_card_pulls WHERE participant_id = $1",
       [IDS.alice],
     );
-    expect(held.n).toBe(0);
+    expect(held!.n).toBe(0);
   });
 
   it("lets a secret copy from an earlier day trade too", async () => {
@@ -431,7 +436,7 @@ describe("create_trade_offer", () => {
       granted: false,
       day: OTHER_DAY,
     });
-    const res = await createOffer(IDS.alice, IDS.bob, [secret(yesterdays)], [copy(bobCopies[0])]);
+    const res = await createOffer(IDS.alice, IDS.bob, [secret(yesterdays)], [copy(bobCopies[0]!)]);
     expect(res.ok).toBe(true);
   });
 
@@ -441,8 +446,8 @@ describe("create_trade_offer", () => {
       createOffer(
         IDS.alice,
         IDS.bob,
-        [copy(aliceCopies[0]), copy(aliceCopies[0])],
-        [copy(bobCopies[0])],
+        [copy(aliceCopies[0]!), copy(aliceCopies[0]!)],
+        [copy(bobCopies[0]!)],
       ),
     ).rejects.toThrow();
   });
@@ -453,13 +458,13 @@ describe("create_trade_offer", () => {
     const [aliceCard, bobCard] = await cardIds();
     await claim(IDS.alice);
     await claim(IDS.bob);
-    const mine = await giveCopies(IDS.alice, aliceCard, ["gold", "bronze", "standard"]);
-    const theirs = await giveRoster(IDS.bob, bobCard, 2);
+    const mine = await giveCopies(IDS.alice, aliceCard!, ["gold", "bronze", "standard"]);
+    const theirs = await giveRoster(IDS.bob, bobCard!, 2);
     const res = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(mine[0]), copy(mine[1])],
-      [copy(theirs[0])],
+      [copy(mine[0]!), copy(mine[1]!)],
+      [copy(theirs[0]!)],
     );
     expect(res.ok).toBe(true);
   });
@@ -474,8 +479,8 @@ describe("create_trade_offer", () => {
       createOffer(
         IDS.alice,
         IDS.bob,
-        [copy(aliceCopies[0]), copy(aliceCopies[1])],
-        [copy(bobCopies[0])],
+        [copy(aliceCopies[0]!), copy(aliceCopies[1]!)],
+        [copy(bobCopies[0]!)],
       ),
     ).rejects.toThrow(/keep a copy/i);
   });
@@ -484,18 +489,18 @@ describe("create_trade_offer", () => {
     const [aliceCard, bobCard] = await cardIds();
     await claim(IDS.alice);
     await claim(IDS.bob);
-    const mine = await giveCopies(IDS.alice, aliceCard, ["gold", "bronze", "standard"]);
-    const theirs = await giveRoster(IDS.bob, bobCard, 2);
+    const mine = await giveCopies(IDS.alice, aliceCard!, ["gold", "bronze", "standard"]);
+    const theirs = await giveRoster(IDS.bob, bobCard!, 2);
     const res = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(mine[0]), copy(mine[1])],
-      [copy(theirs[0])],
+      [copy(mine[0]!), copy(mine[1]!)],
+      [copy(theirs[0]!)],
     );
     expect(res.ok).toBe(true);
     expect((await accept(res.offerId, IDS.bob)).ok).toBe(true);
-    expect(await pullCount(IDS.alice, aliceCard)).toBe(1);
-    expect(await pullCount(IDS.bob, aliceCard)).toBe(2);
+    expect(await pullCount(IDS.alice, aliceCard!)).toBe(1);
+    expect(await pullCount(IDS.bob, aliceCard!)).toBe(2);
   });
 
   it("voids at accept time when the giver's spare copies have gone", async () => {
@@ -504,25 +509,25 @@ describe("create_trade_offer", () => {
     const [aliceCard, bobCard] = await cardIds();
     await claim(IDS.alice);
     await claim(IDS.bob);
-    const mine = await giveCopies(IDS.alice, aliceCard, ["gold", "bronze", "standard"]);
-    const theirs = await giveRoster(IDS.bob, bobCard, 2);
+    const mine = await giveCopies(IDS.alice, aliceCard!, ["gold", "bronze", "standard"]);
+    const theirs = await giveRoster(IDS.bob, bobCard!, 2);
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(mine[0]), copy(mine[1])],
-      [copy(theirs[0])],
+      [copy(mine[0]!), copy(mine[1]!)],
+      [copy(theirs[0]!)],
     );
     await sql("DELETE FROM public.card_copies WHERE id = $1", [mine[2]]);
     await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, aliceCard]);
 
     expect(await accept(offerId, IDS.bob)).toEqual({ ok: false, reason: "voided" });
-    expect(await pullCount(IDS.alice, aliceCard)).toBe(2);
+    expect(await pullCount(IDS.alice, aliceCard!)).toBe(2);
   });
 
   it("refuses an item that names neither kind of card", async () => {
     const { bobCopies } = await twoSpares();
     const junk = [{ kind: "roster" }] as unknown as Item[];
-    await expect(createOffer(IDS.alice, IDS.bob, junk, [copy(bobCopies[0])])).rejects.toThrow(
+    await expect(createOffer(IDS.alice, IDS.bob, junk, [copy(bobCopies[0]!)])).rejects.toThrow(
       /must name/i,
     );
   });
@@ -531,9 +536,9 @@ describe("create_trade_offer", () => {
     const { bobCopies } = await twoSpares();
     const [aliceCard] = await cardIds();
     await sql("DELETE FROM public.card_copies WHERE participant_id = $1", [IDS.alice]);
-    const only = await giveCopies(IDS.alice, aliceCard, ["standard"]);
+    const only = await giveCopies(IDS.alice, aliceCard!, ["standard"]);
     await expect(
-      createOffer(IDS.alice, IDS.bob, [copy(only[0])], [copy(bobCopies[0])]),
+      createOffer(IDS.alice, IDS.bob, [copy(only[0]!)], [copy(bobCopies[0]!)]),
     ).rejects.toThrow();
     // The offer row is inserted before the spare check raises, so this is really
     // asserting that the raise rolls the whole function back.
@@ -550,8 +555,8 @@ describe("accept_trade_offer — roster cards", () => {
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
 
     const res = await accept(offerId, IDS.bob);
@@ -560,10 +565,10 @@ describe("accept_trade_offer — roster cards", () => {
     // Both givers drop to one and KEEP their row. This is the whole reason the
     // spares rule exists: card_pulls_count_positive would refuse to take a row
     // to zero, and a deleted row would move the public "Packed by N" count.
-    expect(await pullCount(IDS.alice, aliceCard)).toBe(1);
-    expect(await pullCount(IDS.bob, bobCard)).toBe(1);
-    expect(await pullCount(IDS.bob, aliceCard)).toBe(1);
-    expect(await pullCount(IDS.alice, bobCard)).toBe(1);
+    expect(await pullCount(IDS.alice, aliceCard!)).toBe(1);
+    expect(await pullCount(IDS.bob, bobCard!)).toBe(1);
+    expect(await pullCount(IDS.bob, aliceCard!)).toBe(1);
+    expect(await pullCount(IDS.alice, bobCard!)).toBe(1);
   });
 
   it("leaves the public packed-by count exactly where it was", async () => {
@@ -573,22 +578,22 @@ describe("accept_trade_offer — roster cards", () => {
         "SELECT count(*)::int AS n FROM public.card_pulls WHERE event_participant_id = $1",
         [ep],
       );
-      return row.n;
+      return row!.n;
     };
     // One person holds each card before the trade; two hold each after — which is
     // an honest change, because a second person really does now hold one.
-    expect(await packedBy(aliceCard)).toBe(1);
+    expect(await packedBy(aliceCard!)).toBe(1);
 
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
     await accept(offerId, IDS.bob);
 
-    expect(await packedBy(aliceCard)).toBe(2);
-    expect(await packedBy(bobCard)).toBe(2);
+    expect(await packedBy(aliceCard!)).toBe(2);
+    expect(await packedBy(bobCard!)).toBe(2);
   });
 
   it("hands over the finish that was on the copy", async () => {
@@ -597,15 +602,15 @@ describe("accept_trade_offer — roster cards", () => {
     const [aliceCard, bobCard] = await cardIds();
     await claim(IDS.alice);
     await claim(IDS.bob);
-    const mine = await giveCopies(IDS.alice, aliceCard, ["platinum", "standard"]);
-    const theirs = await giveRoster(IDS.bob, bobCard, 2);
+    const mine = await giveCopies(IDS.alice, aliceCard!, ["platinum", "standard"]);
+    const theirs = await giveRoster(IDS.bob, bobCard!, 2);
 
-    const { offerId } = await createOffer(IDS.alice, IDS.bob, [copy(mine[0])], [copy(theirs[0])]);
+    const { offerId } = await createOffer(IDS.alice, IDS.bob, [copy(mine[0]!)], [copy(theirs[0]!)]);
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
-    expect((await copyRow(mine[0])).edition).toBe("platinum");
-    expect((await copyRow(mine[0])).participant_id).toBe(IDS.bob);
-    expect(await bestFinish(IDS.bob, aliceCard)).toBe("platinum");
+    expect((await copyRow(mine[0]!))!.edition).toBe("platinum");
+    expect((await copyRow(mine[0]!))!.participant_id).toBe(IDS.bob);
+    expect(await bestFinish(IDS.bob, aliceCard!)).toBe("platinum");
   });
 
   it("demotes the giver to the best finish they still hold", async () => {
@@ -614,14 +619,14 @@ describe("accept_trade_offer — roster cards", () => {
     const [aliceCard, bobCard] = await cardIds();
     await claim(IDS.alice);
     await claim(IDS.bob);
-    const mine = await giveCopies(IDS.alice, aliceCard, ["platinum", "standard"]);
-    const theirs = await giveRoster(IDS.bob, bobCard, 2);
-    expect(await bestFinish(IDS.alice, aliceCard)).toBe("platinum");
+    const mine = await giveCopies(IDS.alice, aliceCard!, ["platinum", "standard"]);
+    const theirs = await giveRoster(IDS.bob, bobCard!, 2);
+    expect(await bestFinish(IDS.alice, aliceCard!)).toBe("platinum");
 
-    const { offerId } = await createOffer(IDS.alice, IDS.bob, [copy(mine[0])], [copy(theirs[0])]);
+    const { offerId } = await createOffer(IDS.alice, IDS.bob, [copy(mine[0]!)], [copy(theirs[0]!)]);
     await accept(offerId, IDS.bob);
 
-    expect(await bestFinish(IDS.alice, aliceCard)).toBe("standard");
+    expect(await bestFinish(IDS.alice, aliceCard!)).toBe("standard");
   });
 
   it("lets you trade your best copy and keep a worse one", async () => {
@@ -630,29 +635,29 @@ describe("accept_trade_offer — roster cards", () => {
     const [aliceCard, bobCard] = await cardIds();
     await claim(IDS.alice);
     await claim(IDS.bob);
-    const mine = await giveCopies(IDS.alice, aliceCard, ["gold", "bronze"]);
-    const theirs = await giveRoster(IDS.bob, bobCard, 2);
+    const mine = await giveCopies(IDS.alice, aliceCard!, ["gold", "bronze"]);
+    const theirs = await giveRoster(IDS.bob, bobCard!, 2);
 
-    const { offerId } = await createOffer(IDS.alice, IDS.bob, [copy(mine[0])], [copy(theirs[0])]);
+    const { offerId } = await createOffer(IDS.alice, IDS.bob, [copy(mine[0]!)], [copy(theirs[0]!)]);
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
-    expect(await bestFinish(IDS.alice, aliceCard)).toBe("bronze");
-    expect(await bestFinish(IDS.bob, aliceCard)).toBe("gold");
+    expect(await bestFinish(IDS.alice, aliceCard!)).toBe("bronze");
+    expect(await bestFinish(IDS.bob, aliceCard!)).toBe("gold");
   });
 
   it("does not lower a receiver who already holds something better", async () => {
     const [aliceCard, bobCard] = await cardIds();
     await claim(IDS.alice);
     await claim(IDS.bob);
-    const mine = await giveCopies(IDS.alice, aliceCard, ["standard", "standard"]);
-    await giveCopies(IDS.bob, aliceCard, ["gold"]);
-    const theirs = await giveRoster(IDS.bob, bobCard, 2);
+    const mine = await giveCopies(IDS.alice, aliceCard!, ["standard", "standard"]);
+    await giveCopies(IDS.bob, aliceCard!, ["gold"]);
+    const theirs = await giveRoster(IDS.bob, bobCard!, 2);
 
-    const { offerId } = await createOffer(IDS.alice, IDS.bob, [copy(mine[0])], [copy(theirs[0])]);
+    const { offerId } = await createOffer(IDS.alice, IDS.bob, [copy(mine[0]!)], [copy(theirs[0]!)]);
     await accept(offerId, IDS.bob);
 
     // Best across the copies they now hold: gold beats the standard that arrived.
-    expect(await bestFinish(IDS.bob, aliceCard)).toBe("gold");
-    expect(await pullCount(IDS.bob, aliceCard)).toBe(2);
+    expect(await bestFinish(IDS.bob, aliceCard!)).toBe("gold");
+    expect(await pullCount(IDS.bob, aliceCard!)).toBe(2);
   });
 
   it("clears the copy's pull day, so it cannot collide with the receiver's own", async () => {
@@ -662,22 +667,27 @@ describe("accept_trade_offer — roster cards", () => {
     const [aliceCard, bobCard] = await cardIds();
     await claim(IDS.alice);
     await claim(IDS.bob);
-    const theirs = await giveRoster(IDS.bob, bobCard, 2);
+    const theirs = await giveRoster(IDS.bob, bobCard!, 2);
 
     // Two real pulls of the same card, on the same league day, one each.
     await sql("SELECT public.record_card_pulls($1, $2::uuid[], $3::text[])", [IDS.alice, [aliceCard], ["gold"]]); // prettier-ignore
     await sql("SELECT public.record_card_pulls($1, $2::uuid[], $3::text[])", [IDS.bob, [aliceCard], ["standard"]]); // prettier-ignore
     // A second copy for Alice so she has a spare at all.
-    const spare = await giveCopies(IDS.alice, aliceCard, ["silver"]);
+    const spare = await giveCopies(IDS.alice, aliceCard!, ["silver"]);
 
-    const { offerId } = await createOffer(IDS.alice, IDS.bob, [copy(spare[0])], [copy(theirs[0])]);
+    const { offerId } = await createOffer(
+      IDS.alice,
+      IDS.bob,
+      [copy(spare[0]!)],
+      [copy(theirs[0]!)],
+    );
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
-    const moved = await copyRow(spare[0]);
-    expect(moved.participant_id).toBe(IDS.bob);
-    expect(moved.acquired_on).toBeNull();
-    expect(moved.source).toBe("trade");
-    expect(await pullCount(IDS.bob, aliceCard)).toBe(2);
+    const moved = await copyRow(spare[0]!);
+    expect(moved!.participant_id).toBe(IDS.bob);
+    expect(moved!.acquired_on).toBeNull();
+    expect(moved!.source).toBe("trade");
+    expect(await pullCount(IDS.bob, aliceCard!)).toBe(2);
   });
 
   it("moves several cards a side in one swap", async () => {
@@ -685,15 +695,15 @@ describe("accept_trade_offer — roster cards", () => {
     await claim(IDS.alice);
     await claim(IDS.bob);
     const mine: string[] = [];
-    for (const id of ids) mine.push((await giveRoster(IDS.alice, id, 2))[0]);
-    const theirs = await giveRoster(IDS.bob, ids[0], 2);
+    for (const id of ids) mine.push((await giveRoster(IDS.alice, id, 2))[0]!);
+    const theirs = await giveRoster(IDS.bob, ids[0]!, 2);
 
-    const { offerId } = await createOffer(IDS.alice, IDS.bob, mine.map(copy), [copy(theirs[0])]);
+    const { offerId } = await createOffer(IDS.alice, IDS.bob, mine.map(copy), [copy(theirs[0]!)]);
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
     for (const id of ids) expect(await pullCount(IDS.alice, id)).toBe(id === ids[0] ? 2 : 1);
-    expect(await pullCount(IDS.bob, ids[0])).toBe(2);
-    expect(await pullCount(IDS.bob, ids[1])).toBe(1);
+    expect(await pullCount(IDS.bob, ids[0]!)).toBe(2);
+    expect(await pullCount(IDS.bob, ids[1]!)).toBe(1);
   });
 });
 
@@ -708,18 +718,18 @@ describe("accept_trade_offer — secret cards", () => {
       IDS.alice,
       IDS.bob,
       [secret(spare)],
-      [copy(bobCopies[0])],
+      [copy(bobCopies[0]!)],
     );
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
     const row = await secretRow(spare);
-    expect(row.participant_id).toBe(IDS.bob);
-    expect(row.granted).toBe(true);
+    expect(row!.participant_id).toBe(IDS.bob);
+    expect(row!.granted).toBe(true);
     // Bob owned none of this card, so the copy he received IS his ownership row.
-    expect(row.is_duplicate).toBe(false);
+    expect(row!.is_duplicate).toBe(false);
     // The tier travels: unlike an edition it is server-rolled, so it is a fact
     // about this copy rather than a claim.
-    expect(row.tier).toBe("epic");
+    expect(row!.tier).toBe("epic");
 
     // And Alice still owns hers — she gave away the duplicate, not the card.
     const [mine] = await sql<{ n: number }>(
@@ -727,7 +737,7 @@ describe("accept_trade_offer — secret cards", () => {
         WHERE participant_id = $1 AND secret_card_id = $2 AND NOT is_duplicate`,
       [IDS.alice, card],
     );
-    expect(mine.n).toBe(1);
+    expect(mine!.n).toBe(1);
   });
 
   it("arrives as a duplicate when the receiver already owns that card", async () => {
@@ -741,11 +751,11 @@ describe("accept_trade_offer — secret cards", () => {
       IDS.alice,
       IDS.bob,
       [secret(spare)],
-      [copy(bobCopies[0])],
+      [copy(bobCopies[0]!)],
     );
     await accept(offerId, IDS.bob);
 
-    expect((await secretRow(spare)).is_duplicate).toBe(true);
+    expect((await secretRow(spare))!.is_duplicate).toBe(true);
     // secret_card_pulls_owned_once would have refused a second ownership row, so
     // getting this wrong is an aborted accept rather than a quiet miscount.
     const [row] = await sql<{ n: number }>(
@@ -753,7 +763,7 @@ describe("accept_trade_offer — secret cards", () => {
         WHERE participant_id = $1 AND secret_card_id = $2 AND NOT is_duplicate`,
       [IDS.bob, card],
     );
-    expect(row.n).toBe(1);
+    expect(row!.n).toBe(1);
   });
 
   it("hands the receiver ownership when the copy arriving is better than theirs", async () => {
@@ -766,7 +776,7 @@ describe("accept_trade_offer — secret cards", () => {
     const mythic = await giveSecret(IDS.alice, card, { duplicate: true, tier: "mythic" });
     const bobs = await giveSecret(IDS.bob, card, { duplicate: false, tier: "common" });
 
-    const { offerId } = await createOffer(IDS.alice, IDS.bob, [secret(mythic)], [copy(bobCopies[0])]); // prettier-ignore
+    const { offerId } = await createOffer(IDS.alice, IDS.bob, [secret(mythic)], [copy(bobCopies[0]!)]); // prettier-ignore
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
     expect(await secretRow(mythic)).toMatchObject({ participant_id: IDS.bob, is_duplicate: false, tier: "mythic" }); // prettier-ignore
@@ -786,7 +796,7 @@ describe("accept_trade_offer — secret cards", () => {
     const spare = await giveSecret(IDS.alice, card, { duplicate: true, tier: "rare" });
     const bobs = await giveSecret(IDS.bob, card, { duplicate: false, tier: "epic" });
 
-    const { offerId } = await createOffer(IDS.alice, IDS.bob, [secret(spare)], [copy(bobCopies[0])]); // prettier-ignore
+    const { offerId } = await createOffer(IDS.alice, IDS.bob, [secret(spare)], [copy(bobCopies[0]!)]); // prettier-ignore
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
     expect(await secretRow(spare)).toMatchObject({ is_duplicate: true, tier: "rare" });
@@ -802,18 +812,18 @@ describe("accept_trade_offer — secret cards", () => {
     const [, bobCard] = await cardIds();
     await claim(IDS.alice);
     await claim(IDS.bob);
-    const bobCopies = await giveRoster(IDS.bob, bobCard, 3);
+    const bobCopies = await giveRoster(IDS.bob, bobCard!, 3);
     const card = await addCard("Gary the Grill");
     const owner = await giveSecret(IDS.alice, card, { duplicate: false, tier: "common" });
     const better = await giveSecret(IDS.alice, card, { duplicate: true, tier: "mythic" });
 
-    const onOwner = await createOffer(IDS.alice, IDS.bob, [secret(owner)], [copy(bobCopies[0])]);
-    const onBetter = await createOffer(IDS.alice, IDS.bob, [secret(better)], [copy(bobCopies[1])]); // prettier-ignore
+    const onOwner = await createOffer(IDS.alice, IDS.bob, [secret(owner)], [copy(bobCopies[0]!)]);
+    const onBetter = await createOffer(IDS.alice, IDS.bob, [secret(better)], [copy(bobCopies[1]!)]); // prettier-ignore
     expect(onOwner.ok && onBetter.ok).toBe(true);
 
     // A worse copy added through the commissioner's grant.
-    const [{ g }] = await withSecretRoll("rare", () =>
-      sql<{ g: { pullId: string; duplicate: boolean } }>(
+    const { g } = await withSecretRoll("rare", () =>
+      one<{ g: { pullId: string; duplicate: boolean } }>(
         "SELECT public.grant_secret_card($1, $2, $3) AS g",
         [IDS.alice, card, IDS.event],
       ),
@@ -845,7 +855,7 @@ describe("accept_trade_offer — secret cards", () => {
       IDS.alice,
       IDS.bob,
       [secret(a), secret(b)],
-      [copy(bobCopies[0])],
+      [copy(bobCopies[0]!)],
     );
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
@@ -885,13 +895,13 @@ describe("accept_trade_offer — secret cards", () => {
       IDS.alice,
       IDS.bob,
       [secret(spare)],
-      [copy(bobCopies[0])],
+      [copy(bobCopies[0]!)],
     );
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
     const moved = await secretRow(spare);
-    expect(moved.participant_id).toBe(IDS.bob);
-    expect(moved.granted).toBe(true);
+    expect(moved!.participant_id).toBe(IDS.bob);
+    expect(moved!.granted).toBe(true);
 
     // Bob now holds two rows on the same day, which only granted = true permits.
     const [row] = await sql<{ n: number }>(
@@ -899,7 +909,7 @@ describe("accept_trade_offer — secret cards", () => {
         WHERE participant_id = $1 AND pulled_on = $2::date`,
       [IDS.bob, OTHER_DAY],
     );
-    expect(row.n).toBe(2);
+    expect(row!.n).toBe(2);
   });
 
   it("leaves the giver holding none of a card they only had one of", async () => {
@@ -907,20 +917,25 @@ describe("accept_trade_offer — secret cards", () => {
     const card = await addCard("Gary the Grill");
     const only = await giveSecret(IDS.alice, card, { duplicate: false, tier: "mythic" });
 
-    const { offerId } = await createOffer(IDS.alice, IDS.bob, [secret(only)], [copy(bobCopies[0])]);
+    const { offerId } = await createOffer(
+      IDS.alice,
+      IDS.bob,
+      [secret(only)],
+      [copy(bobCopies[0]!)],
+    );
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
     const [mine] = await sql<{ n: number }>(
       "SELECT count(*)::int AS n FROM public.secret_card_pulls WHERE participant_id = $1 AND secret_card_id = $2", // prettier-ignore
       [IDS.alice, card],
     );
-    expect(mine.n).toBe(0);
+    expect(mine!.n).toBe(0);
 
     // And it is the receiver's outright, at the tier it was rolled at.
     const moved = await secretRow(only);
-    expect(moved.participant_id).toBe(IDS.bob);
-    expect(moved.is_duplicate).toBe(false);
-    expect(moved.tier).toBe("mythic");
+    expect(moved!.participant_id).toBe(IDS.bob);
+    expect(moved!.is_duplicate).toBe(false);
+    expect(moved!.tier).toBe("mythic");
   });
 
   it("promotes a remaining duplicate when the owning row is the one traded", async () => {
@@ -939,7 +954,7 @@ describe("accept_trade_offer — secret cards", () => {
       IDS.alice,
       IDS.bob,
       [secret(owning)],
-      [copy(bobCopies[0])],
+      [copy(bobCopies[0]!)],
     );
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
@@ -962,7 +977,12 @@ describe("accept_trade_offer — secret cards", () => {
     await giveSecret(IDS.alice, card, { duplicate: false, tier: "common" });
     const dupe = await giveSecret(IDS.alice, card, { duplicate: true, tier: "mythic" });
 
-    const { offerId } = await createOffer(IDS.alice, IDS.bob, [secret(dupe)], [copy(bobCopies[0])]);
+    const { offerId } = await createOffer(
+      IDS.alice,
+      IDS.bob,
+      [secret(dupe)],
+      [copy(bobCopies[0]!)],
+    );
     await accept(offerId, IDS.bob);
 
     // Still exactly one owning row, and still the one she had — a promotion here
@@ -979,7 +999,7 @@ describe("accept_trade_offer — secret cards", () => {
     // gated on pack_opens, which a trade does not touch.
     const { bobCopies } = await twoSpares();
     const card = await addCard("Gary the Grill");
-    const [{ today }] = await sql<{ today: string }>(
+    const { today } = await one<{ today: string }>(
       "SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS today",
     );
     const todays = await giveSecret(IDS.alice, card, {
@@ -987,7 +1007,7 @@ describe("accept_trade_offer — secret cards", () => {
       granted: false,
       day: today,
     });
-    const res = await createOffer(IDS.alice, IDS.bob, [secret(todays)], [copy(bobCopies[0])]);
+    const res = await createOffer(IDS.alice, IDS.bob, [secret(todays)], [copy(bobCopies[0]!)]);
     expect(res.ok).toBe(true);
   });
 
@@ -1008,7 +1028,7 @@ describe("accept_trade_offer — secret cards", () => {
       IDS.alice,
       IDS.bob,
       [secret(spare)],
-      [copy(bobCopies[0])],
+      [copy(bobCopies[0]!)],
     );
     await accept(offerId, IDS.bob);
 
@@ -1018,7 +1038,7 @@ describe("accept_trade_offer — secret cards", () => {
           AND NOT granted`,
       [IDS.alice],
     );
-    expect(row.n).toBe(0);
+    expect(row!.n).toBe(0);
   });
 });
 
@@ -1028,8 +1048,8 @@ describe("accept_trade_offer — lifecycle", () => {
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
     // Alice's spare evaporates between composing and accepting: her second copy
     // goes, so the one on the table is now the only copy she holds.
@@ -1044,9 +1064,9 @@ describe("accept_trade_offer — lifecycle", () => {
     expect(await offerStatus(offerId)).toBe("voided");
 
     // And nothing moved.
-    expect(await pullCount(IDS.alice, aliceCard)).toBe(1);
-    expect(await pullCount(IDS.bob, aliceCard)).toBeNull();
-    expect(await pullCount(IDS.bob, bobCard)).toBe(2);
+    expect(await pullCount(IDS.alice, aliceCard!)).toBe(1);
+    expect(await pullCount(IDS.bob, aliceCard!)).toBeNull();
+    expect(await pullCount(IDS.bob, bobCard!)).toBe(2);
     expect(await sql("SELECT count(*)::int AS n FROM public.trades")).toEqual([{ n: 0 }]);
   });
 
@@ -1062,13 +1082,13 @@ describe("accept_trade_offer — lifecycle", () => {
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
 
     // The real chain, not a hand-deleted item: drop the roster entry.
     await sql("DELETE FROM public.event_participants WHERE id = $1", [aliceCard]);
-    const [{ n }] = await sql<{ n: number }>(
+    const { n } = await one<{ n: number }>(
       "SELECT count(*)::int AS n FROM public.trade_offer_items WHERE offer_id = $1 AND giver_side = 'proposer'", // prettier-ignore
       [offerId],
     );
@@ -1077,7 +1097,7 @@ describe("accept_trade_offer — lifecycle", () => {
     expect(await accept(offerId, IDS.bob)).toEqual({ ok: false, reason: "voided" });
     expect(await offerStatus(offerId)).toBe("voided");
     // Bob kept both of his: nothing moved, and no trade was announced.
-    expect(await pullCount(IDS.bob, bobCard)).toBe(2);
+    expect(await pullCount(IDS.bob, bobCard!)).toBe(2);
     expect(await sql("SELECT count(*)::int AS n FROM public.trades")).toEqual([{ n: 0 }]);
   });
 
@@ -1098,13 +1118,13 @@ describe("accept_trade_offer — lifecycle", () => {
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
     expect(await accept(offerId, IDS.bob)).toMatchObject({ ok: true });
 
     const itemsLeft = async () => {
-      const [{ n }] = await sql<{ n: number }>(
+      const { n } = await one<{ n: number }>(
         "SELECT count(*)::int AS n FROM public.trade_offer_items WHERE offer_id = $1",
         [offerId],
       );
@@ -1132,13 +1152,13 @@ describe("accept_trade_offer — lifecycle", () => {
     // she still holds a copy of that card, `viewerOwns` is still true, and the
     // receipt has lost the item anyway. No flag reaches a row that is gone.
     await sql("UPDATE public.events SET dust_enabled = true");
-    await giveRoster(IDS.alice, bobCard, 1);
+    await giveRoster(IDS.alice, bobCard!, 1);
     await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, bobCard]);
     const [milled] = await sql<{ r: { ok: boolean } }>(
       "SELECT public.mill_card_copy($1, $2) AS r",
       [IDS.alice, bobCopies[0]],
     );
-    expect(milled.r.ok).toBe(true);
+    expect(milled!.r.ok).toBe(true);
     expect(await itemsLeft()).toBe(1);
   });
 
@@ -1147,8 +1167,8 @@ describe("accept_trade_offer — lifecycle", () => {
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
     // Including the proposer: composing an offer is not accepting it.
     await expect(accept(offerId, IDS.alice)).rejects.toThrow(/not your offer/i);
@@ -1161,15 +1181,15 @@ describe("accept_trade_offer — lifecycle", () => {
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
     expect((await accept(offerId, IDS.bob)).ok).toBe(true);
 
     const again = await accept(offerId, IDS.bob);
     expect(again).toEqual({ ok: false, reason: "resolved" });
     // A double-tap gets a toast, and the cards move once.
-    expect(await pullCount(IDS.alice, aliceCard)).toBe(1);
+    expect(await pullCount(IDS.alice, aliceCard!)).toBe(1);
     expect(await sql("SELECT count(*)::int AS n FROM public.trades")).toEqual([{ n: 1 }]);
   });
 
@@ -1195,7 +1215,7 @@ describe("accept_trade_offer — lifecycle", () => {
       IDS.alice,
       IDS.bob,
       [secret(spare)],
-      [copy(bobCopies[0])],
+      [copy(bobCopies[0]!)],
     );
     const res = await accept(offerId, IDS.bob);
 
@@ -1208,16 +1228,16 @@ describe("accept_trade_offer — lifecycle", () => {
       recipient_gave: unknown[];
     }>("SELECT * FROM public.trades WHERE id = $1", [res.tradeId!]);
 
-    expect(row.proposer_id).toBe(IDS.alice);
-    expect(row.recipient_id).toBe(IDS.bob);
-    expect(row.event_id).toBe(IDS.event);
-    expect(row.proposer_gave).toEqual([
+    expect(row!.proposer_id).toBe(IDS.alice);
+    expect(row!.recipient_id).toBe(IDS.bob);
+    expect(row!.event_id).toBe(IDS.event);
+    expect(row!.proposer_gave).toEqual([
       { kind: "secret", secretCardId: card, name: "Gary the Grill" },
     ]);
     // The CARD, resolved from the copy — and nothing about the copy itself.
-    expect(row.recipient_gave).toEqual([{ kind: "roster", eventParticipantId: bobCard }]);
+    expect(row!.recipient_gave).toEqual([{ kind: "roster", eventParticipantId: bobCard }]);
 
-    const blob = JSON.stringify(row.proposer_gave) + JSON.stringify(row.recipient_gave);
+    const blob = JSON.stringify(row!.proposer_gave) + JSON.stringify(row!.recipient_gave);
     // The pull row's id is not the card's, and it is nobody else's business.
     expect(blob).not.toContain(spare);
     expect(blob).not.toContain("platinum");
@@ -1230,16 +1250,16 @@ describe("accept_trade_offer — lifecycle", () => {
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
     await accept(offerId, IDS.bob);
     const [row] = await sql<{ status: string; resolved_at: string | null }>(
       "SELECT status, resolved_at FROM public.trade_offers WHERE id = $1",
       [offerId],
     );
-    expect(row.status).toBe("accepted");
-    expect(row.resolved_at).not.toBeNull();
+    expect(row!.status).toBe("accepted");
+    expect(row!.resolved_at).not.toBeNull();
   });
 
   it("raises on an offer that does not exist", async () => {
@@ -1263,14 +1283,14 @@ describe("two accepts racing over one spare", () => {
     const first = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
     const second = await createOffer(
       IDS.bob,
       IDS.alice,
-      [copy(bobCopies[0])],
-      [copy(aliceCopies[0])],
+      [copy(bobCopies[0]!)],
+      [copy(aliceCopies[0]!)],
     );
 
     const c1 = await newClient();
@@ -1287,7 +1307,7 @@ describe("two accepts racing over one spare", () => {
         ]),
       ]);
 
-      const outcomes = [r1.rows[0].r, r2.rows[0].r];
+      const outcomes = [r1.rows[0]!.r, r2.rows[0]!.r];
       expect(outcomes.filter((o) => o.ok)).toHaveLength(1);
       // Deterministic either way the race falls: the loser either voids itself
       // on re-validation or finds the winner already voided it, and accept
@@ -1300,8 +1320,8 @@ describe("two accepts racing over one spare", () => {
 
     // Exactly one trade happened, and the copies were spent once.
     expect(await sql("SELECT count(*)::int AS n FROM public.trades")).toEqual([{ n: 1 }]);
-    expect(await pullCount(IDS.alice, aliceCard)).toBe(1);
-    expect(await pullCount(IDS.bob, bobCard)).toBe(1);
+    expect(await pullCount(IDS.alice, aliceCard!)).toBe(1);
+    expect(await pullCount(IDS.bob, bobCard!)).toBe(1);
 
     const statuses = await sql<{ status: string }>(
       "SELECT status FROM public.trade_offers ORDER BY status",
@@ -1317,8 +1337,8 @@ describe("reopen_trade_offer", () => {
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
     await settle(offerId, "declined");
     return { offerId, aliceCard, bobCard, aliceCopies, bobCopies };
@@ -1345,8 +1365,8 @@ describe("reopen_trade_offer", () => {
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
     await settle(offerId, "cancelled");
 
@@ -1376,8 +1396,8 @@ describe("reopen_trade_offer", () => {
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
     expect(await reopen(offerId, IDS.bob)).toEqual({ ok: false, reason: "resolved" });
 
@@ -1419,13 +1439,13 @@ describe("reopen_trade_offer", () => {
     await claim(IDS.alice);
     await claim(IDS.bob);
     // Three of each, so staking two still leaves a copy behind on both sides.
-    const aliceCopies = await giveRoster(IDS.alice, aliceCard, 3);
-    const bobCopies = await giveRoster(IDS.bob, bobCard, 3);
+    const aliceCopies = await giveRoster(IDS.alice, aliceCard!, 3);
+    const bobCopies = await giveRoster(IDS.bob, bobCard!, 3);
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0]), copy(aliceCopies[1])],
-      [copy(bobCopies[0]), copy(bobCopies[1])],
+      [copy(aliceCopies[0]!), copy(aliceCopies[1]!)],
+      [copy(bobCopies[0]!), copy(bobCopies[1]!)],
     );
     await settle(offerId, "declined");
 
@@ -1456,8 +1476,8 @@ describe("reopen_trade_offer", () => {
     const { offerId } = await createOffer(
       IDS.alice,
       IDS.bob,
-      [copy(aliceCopies[0])],
-      [copy(bobCopies[0])],
+      [copy(aliceCopies[0]!)],
+      [copy(bobCopies[0]!)],
     );
     expect(
       await sql("SELECT staked_count FROM public.trade_offers WHERE id = $1", [offerId]),
@@ -1520,7 +1540,7 @@ describe("a card that changes hands takes its stale stakes with it", () => {
       "SELECT status FROM public.market_listings WHERE id = $1",
       [id],
     );
-    return row.status;
+    return row!.status;
   }
 
   async function rpc<T = { ok: boolean; reason?: string; listingId?: string }>(
@@ -1529,7 +1549,7 @@ describe("a card that changes hands takes its stale stakes with it", () => {
   ): Promise<T> {
     const marks = args.map((_, i) => `$${i + 1}`).join(", ");
     const [row] = await sql<{ r: T }>(`SELECT public.${name}(${marks}) AS r`, args);
-    return row.r;
+    return row!.r;
   }
 
   /**
@@ -1542,22 +1562,22 @@ describe("a card that changes hands takes its stale stakes with it", () => {
     await claim(IDS.alice);
     await claim(IDS.bob);
     await claim(IDS.carol);
-    const alice = await giveRoster(IDS.alice, cardA, 3);
-    const bob = await giveRoster(IDS.bob, cardB, 2);
-    const carol = await giveRoster(IDS.carol, cardC, 2);
-    await giveCopies(IDS.carol, cardA, ["standard"]);
+    const alice = await giveRoster(IDS.alice, cardA!, 3);
+    const bob = await giveRoster(IDS.bob, cardB!, 2);
+    const carol = await giveRoster(IDS.carol, cardC!, 2);
+    await giveCopies(IDS.carol, cardA!, ["standard"]);
     return { cardA, alice, bob, carol };
   }
 
   it("voids the other offer on a traded copy, and the receiver can list, re-roll and mill it", async () => {
     const { alice, bob, carol } = await seedThree();
     const c1 = alice[0];
-    const toBob = await createOffer(IDS.alice, IDS.bob, [copy(c1)], [copy(bob[0])]);
-    const toCarol = await createOffer(IDS.alice, IDS.carol, [copy(c1)], [copy(carol[0])]);
+    const toBob = await createOffer(IDS.alice, IDS.bob, [copy(c1!)], [copy(bob[0]!)]);
+    const toCarol = await createOffer(IDS.alice, IDS.carol, [copy(c1!)], [copy(carol[0]!)]);
 
     expect(await accept(toCarol.offerId, IDS.carol)).toMatchObject({ ok: true });
     expect(await offerStatus(toBob.offerId)).toBe("voided");
-    expect(await copyRow(c1)).toMatchObject({ participant_id: IDS.carol });
+    expect(await copyRow(c1!)).toMatchObject({ participant_id: IDS.carol });
     // Bob, tapping Accept on the inbox he rendered before that, is told a card
     // moved on — not that somebody answered the offer.
     expect(await accept(toBob.offerId, IDS.bob)).toEqual({ ok: false, reason: "voided" });
@@ -1578,8 +1598,8 @@ describe("a card that changes hands takes its stale stakes with it", () => {
   it("does the same for a traded secret, which the receiver can then sell", async () => {
     const { bob, carol } = await seedThree();
     const s1 = await giveSecret(IDS.alice, await addCard("Gary the Grill"));
-    const toBob = await createOffer(IDS.alice, IDS.bob, [secret(s1)], [copy(bob[0])]);
-    const toCarol = await createOffer(IDS.alice, IDS.carol, [secret(s1)], [copy(carol[0])]);
+    const toBob = await createOffer(IDS.alice, IDS.bob, [secret(s1)], [copy(bob[0]!)]);
+    const toCarol = await createOffer(IDS.alice, IDS.carol, [secret(s1)], [copy(carol[0]!)]);
 
     expect(await accept(toCarol.offerId, IDS.carol)).toMatchObject({ ok: true });
     expect(await offerStatus(toBob.offerId)).toBe("voided");
@@ -1595,8 +1615,8 @@ describe("a card that changes hands takes its stale stakes with it", () => {
     // Carol gave carol[0] in the accepted trade; an offer Bob made asking Carol
     // for that very copy can never settle now either.
     const { alice, bob, carol } = await seedThree();
-    const askCarol = await createOffer(IDS.bob, IDS.carol, [copy(bob[0])], [copy(carol[0])]);
-    const toCarol = await createOffer(IDS.alice, IDS.carol, [copy(alice[0])], [copy(carol[0])]);
+    const askCarol = await createOffer(IDS.bob, IDS.carol, [copy(bob[0]!)], [copy(carol[0]!)]);
+    const toCarol = await createOffer(IDS.alice, IDS.carol, [copy(alice[0]!)], [copy(carol[0]!)]);
 
     expect(await accept(toCarol.offerId, IDS.carol)).toMatchObject({ ok: true });
     expect(await offerStatus(askCarol.offerId)).toBe("voided");
@@ -1608,7 +1628,7 @@ describe("a card that changes hands takes its stale stakes with it", () => {
     await dustOn();
     const mine = await rpc("list_card_for_dust", [IDS.alice, "roster", c1, null, 25]);
     expect(mine).toMatchObject({ ok: true });
-    const toCarol = await createOffer(IDS.alice, IDS.carol, [copy(c1)], [copy(carol[0])]);
+    const toCarol = await createOffer(IDS.alice, IDS.carol, [copy(c1!)], [copy(carol[0]!)]);
 
     expect(await accept(toCarol.offerId, IDS.carol)).toMatchObject({ ok: true });
 
@@ -1624,8 +1644,8 @@ describe("a card that changes hands takes its stale stakes with it", () => {
     await dustOn();
     const otherListing = await rpc("list_card_for_dust", [IDS.alice, "roster", c3, null, 25]);
     expect(otherListing).toMatchObject({ ok: true });
-    const otherCopy = await createOffer(IDS.alice, IDS.bob, [copy(c2)], [copy(bob[0])]);
-    const toCarol = await createOffer(IDS.alice, IDS.carol, [copy(c1)], [copy(carol[0])]);
+    const otherCopy = await createOffer(IDS.alice, IDS.bob, [copy(c2!)], [copy(bob[0]!)]);
+    const toCarol = await createOffer(IDS.alice, IDS.carol, [copy(c1!)], [copy(carol[0]!)]);
 
     expect(await accept(toCarol.offerId, IDS.carol)).toMatchObject({ ok: true });
 
@@ -1638,9 +1658,9 @@ describe("a card that changes hands takes its stale stakes with it", () => {
     // still refuses it on its own, because the copy is no longer the giver's).
     const { alice, bob, carol } = await seedThree();
     const c1 = alice[0];
-    const declined = await createOffer(IDS.alice, IDS.bob, [copy(c1)], [copy(bob[0])]);
+    const declined = await createOffer(IDS.alice, IDS.bob, [copy(c1!)], [copy(bob[0]!)]);
     await settle(declined.offerId, "declined");
-    const toCarol = await createOffer(IDS.alice, IDS.carol, [copy(c1)], [copy(carol[0])]);
+    const toCarol = await createOffer(IDS.alice, IDS.carol, [copy(c1!)], [copy(carol[0]!)]);
 
     expect(await accept(toCarol.offerId, IDS.carol)).toMatchObject({ ok: true });
     expect(await offerStatus(declined.offerId)).toBe("declined");
@@ -1657,17 +1677,17 @@ describe("a card that changes hands takes its stale stakes with it", () => {
       await claim(IDS.carol);
       return {
         cardA,
-        alice: await giveRoster(IDS.alice, cardA, copies),
-        bob: await giveRoster(IDS.bob, cardB, 2),
-        carol: await giveRoster(IDS.carol, cardC, 2),
+        alice: await giveRoster(IDS.alice, cardA!, copies),
+        bob: await giveRoster(IDS.bob, cardB!, 2),
+        carol: await giveRoster(IDS.carol, cardC!, 2),
       };
     }
 
     it("voids the other offer staking the giver's now-last copy, and frees it for a re-roll", async () => {
       const { alice, bob, carol } = await aliceWith(2);
       const [c1, c2] = alice;
-      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1)], [copy(bob[0])]);
-      const o2 = await createOffer(IDS.alice, IDS.carol, [copy(c2)], [copy(carol[0])]);
+      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1!)], [copy(bob[0]!)]);
+      const o2 = await createOffer(IDS.alice, IDS.carol, [copy(c2!)], [copy(carol[0]!)]);
 
       expect(await accept(o1.offerId, IDS.bob)).toMatchObject({ ok: true });
 
@@ -1681,8 +1701,8 @@ describe("a card that changes hands takes its stale stakes with it", () => {
       // Carol wants Alice's c2: the item's giver is Alice either way.
       const { alice, bob, carol } = await aliceWith(2);
       const [c1, c2] = alice;
-      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1)], [copy(bob[0])]);
-      const ask = await createOffer(IDS.carol, IDS.alice, [copy(carol[0])], [copy(c2)]);
+      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1!)], [copy(bob[0]!)]);
+      const ask = await createOffer(IDS.carol, IDS.alice, [copy(carol[0]!)], [copy(c2!)]);
 
       expect(await accept(o1.offerId, IDS.bob)).toMatchObject({ ok: true });
       expect(await offerStatus(ask.offerId)).toBe("voided");
@@ -1691,8 +1711,8 @@ describe("a card that changes hands takes its stale stakes with it", () => {
     it("leaves an offer staking a copy that is still a spare", async () => {
       const { alice, bob, carol } = await aliceWith(3);
       const [c1, c2] = alice;
-      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1)], [copy(bob[0])]);
-      const o2 = await createOffer(IDS.alice, IDS.carol, [copy(c2)], [copy(carol[0])]);
+      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1!)], [copy(bob[0]!)]);
+      const o2 = await createOffer(IDS.alice, IDS.carol, [copy(c2!)], [copy(carol[0]!)]);
 
       expect(await accept(o1.offerId, IDS.bob)).toMatchObject({ ok: true });
       expect(await offerStatus(o2.offerId)).toBe("pending");
@@ -1701,14 +1721,14 @@ describe("a card that changes hands takes its stale stakes with it", () => {
     it("leaves the giver's offers on a different card alone", async () => {
       const { alice, bob, carol } = await aliceWith(2);
       const [, , cardC] = await cardIds();
-      const aliceC = await giveCopies(IDS.alice, cardC, ["standard", "standard"]);
+      const aliceC = await giveCopies(IDS.alice, cardC!, ["standard", "standard"]);
       const otherCard = await createOffer(
         IDS.alice,
         IDS.carol,
-        [copy(aliceC[0])],
-        [copy(carol[0])],
+        [copy(aliceC[0]!)],
+        [copy(carol[0]!)],
       );
-      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(alice[0])], [copy(bob[0])]);
+      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(alice[0]!)], [copy(bob[0]!)]);
 
       expect(await accept(o1.offerId, IDS.bob)).toMatchObject({ ok: true });
       expect(await offerStatus(otherCard.offerId)).toBe("pending");
@@ -1717,8 +1737,8 @@ describe("a card that changes hands takes its stale stakes with it", () => {
     it("applies to the recipient's side of the accepted offer as well", async () => {
       // Bob gave bob[0] of his card in the accept, leaving bob[1] his last.
       const { alice, bob, carol } = await aliceWith(3);
-      const bobsOther = await createOffer(IDS.bob, IDS.carol, [copy(bob[1])], [copy(carol[0])]);
-      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(alice[0])], [copy(bob[0])]);
+      const bobsOther = await createOffer(IDS.bob, IDS.carol, [copy(bob[1]!)], [copy(carol[0]!)]);
+      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(alice[0]!)], [copy(bob[0]!)]);
 
       expect(await accept(o1.offerId, IDS.bob)).toMatchObject({ ok: true });
       expect(await offerStatus(bobsOther.offerId)).toBe("voided");
@@ -1733,11 +1753,16 @@ describe("a card that changes hands takes its stale stakes with it", () => {
       const three = await createOffer(
         IDS.alice,
         IDS.carol,
-        [copy(c2), copy(c3), copy(c4)],
-        [copy(carol[0])],
+        [copy(c2!), copy(c3!), copy(c4!)],
+        [copy(carol[0]!)],
       );
-      const two = await createOffer(IDS.alice, IDS.carol, [copy(c2), copy(c3)], [copy(carol[0])]);
-      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1)], [copy(bob[0])]);
+      const two = await createOffer(
+        IDS.alice,
+        IDS.carol,
+        [copy(c2!), copy(c3!)],
+        [copy(carol[0]!)],
+      );
+      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1!)], [copy(bob[0]!)]);
 
       expect(await accept(o1.offerId, IDS.bob)).toMatchObject({ ok: true });
       expect(await offerStatus(three.offerId)).toBe("voided");
@@ -1750,7 +1775,7 @@ describe("a card that changes hands takes its stale stakes with it", () => {
       await dustOn();
       const listing = await rpc("list_card_for_dust", [IDS.alice, "roster", c2, null, 25]);
       expect(listing).toMatchObject({ ok: true });
-      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1)], [copy(bob[0])]);
+      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1!)], [copy(bob[0]!)]);
 
       expect(await accept(o1.offerId, IDS.bob)).toMatchObject({ ok: true });
       expect(await listingStatus(listing.listingId!)).toBe("voided");
@@ -1761,7 +1786,7 @@ describe("a card that changes hands takes its stale stakes with it", () => {
       const [c1, c2] = alice;
       await dustOn();
       const listing = await rpc("list_card_for_dust", [IDS.alice, "roster", c2, null, 25]);
-      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1)], [copy(bob[0])]);
+      const o1 = await createOffer(IDS.alice, IDS.bob, [copy(c1!)], [copy(bob[0]!)]);
 
       expect(await accept(o1.offerId, IDS.bob)).toMatchObject({ ok: true });
       expect(await listingStatus(listing.listingId!)).toBe("active");
@@ -1781,9 +1806,9 @@ describe("a card that changes hands takes its stale stakes with it", () => {
     const staleSecretListing = await rpc("list_card_for_dust", [IDS.alice, "secret", null, s1, 25]); // prettier-ignore
     expect(staleListing).toMatchObject({ ok: true });
     expect(staleSecretListing).toMatchObject({ ok: true });
-    const stale = await createOffer(IDS.alice, IDS.bob, [copy(c1)], [copy(bob[0])]);
-    const staleSecret = await createOffer(IDS.alice, IDS.bob, [secret(s1)], [copy(bob[0])]);
-    const fine = await createOffer(IDS.alice, IDS.bob, [copy(c2)], [copy(bob[0])]);
+    const stale = await createOffer(IDS.alice, IDS.bob, [copy(c1!)], [copy(bob[0]!)]);
+    const staleSecret = await createOffer(IDS.alice, IDS.bob, [secret(s1)], [copy(bob[0]!)]);
+    const fine = await createOffer(IDS.alice, IDS.bob, [copy(c2!)], [copy(bob[0]!)]);
 
     // The state an accept under the old rules left: the copies moved, and
     // nothing naming them was touched.

@@ -20,7 +20,7 @@ const THEIR_COPY = "00000000-0000-4000-8000-000000000052";
 /** A member token this suite's stubs never verify — the server is mocked out. */
 const memberToken = (pid: string) => `m.${pid}.${Date.now() + 60 * 60_000}.signature`;
 
-async function signIn(page: Page, pid = ME.pid, name = ME.name) {
+async function signIn(page: Page, pid = ME!.pid, name = ME!.name) {
   await page.addInitScript(
     ([key, token, who]) => {
       localStorage.setItem(key, token);
@@ -37,7 +37,7 @@ async function openBuilder(page: Page) {
 }
 
 /** Who → give/get, which everything past the first step has to walk. */
-async function pickPartner(page: Page, name = THEM.name) {
+async function pickPartner(page: Page, name = THEM!.name) {
   await page.getByRole("button", { name: new RegExp(name) }).click();
   await page.getByRole("button", { name: "Next" }).click();
 }
@@ -55,17 +55,17 @@ async function openPicker(page: Page, side: "give" | "want") {
 const INBOX_OFFER = {
   id: OFFER_ID,
   status: "pending",
-  proposerId: THEM.pid,
-  recipientId: ME.pid,
+  proposerId: THEM!.pid,
+  recipientId: ME!.pid,
   createdAt: "2026-08-17T10:00:00Z",
   resolvedAt: null,
   // A specific copy each way, with the finish on it — which is what a trade
   // actually moves now.
   proposerGives: [
-    { kind: "roster", copyId: THEIR_COPY, eventParticipantId: THEM.ep, edition: "gold" },
+    { kind: "roster", copyId: THEIR_COPY, eventParticipantId: THEM!.ep, edition: "gold" },
   ],
   recipientGives: [
-    { kind: "roster", copyId: MY_COPY, eventParticipantId: ME.ep, edition: "standard" },
+    { kind: "roster", copyId: MY_COPY, eventParticipantId: ME!.ep, edition: "standard" },
   ],
 };
 
@@ -92,7 +92,7 @@ test.describe("trading post", () => {
     server.set("getMyTradeOffers", { inbox: [INBOX_OFFER], outbox: [], recent: [] });
     await page.goto("/players/trade");
 
-    await expect(page.getByRole("heading", { name: `${THEM.name} → You` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `${THEM!.name} → You` })).toBeVisible();
     // The one-line summary is what anyone standing in a garden actually reads.
     await expect(page.getByText("1 card for 1 card")).toBeVisible();
     await expect(page.getByRole("button", { name: "Accept" })).toBeVisible();
@@ -131,7 +131,7 @@ test.describe("trading post", () => {
     // carries the offer id alone — the member id travels in a header, and this is
     // the assertion that keeps anybody from "helpfully" adding it to the body.
     expect(posted[0]).toContain(OFFER_ID);
-    expect(posted[0]).not.toContain(ME.pid);
+    expect(posted[0]).not.toContain(ME!.pid);
   });
 
   test("explains a voided accept rather than failing silently", async ({ page, server }) => {
@@ -152,13 +152,13 @@ test.describe("trading post", () => {
     await signIn(page);
     server.set("getMyTradeOffers", {
       inbox: [],
-      outbox: [{ ...INBOX_OFFER, proposerId: ME.pid, recipientId: THEM.pid }],
+      outbox: [{ ...INBOX_OFFER, proposerId: ME!.pid, recipientId: THEM!.pid }],
       recent: [],
     });
     server.set("cancelTradeOffer", { ok: true });
 
     await page.goto("/players/trade");
-    await expect(page.getByRole("heading", { name: `You → ${THEM.name}` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `You → ${THEM!.name}` })).toBeVisible();
     await page.getByRole("button", { name: /take it back/i }).click();
     await expect(page.getByText(/offer pulled/i)).toBeVisible();
   });
@@ -166,10 +166,17 @@ test.describe("trading post", () => {
   test("composes an offer out of both people's spares", async ({ page, server }) => {
     await signIn(page);
     server.set("getClaimRoster", [
-      { id: ME.pid, name: ME.name, nickname: null, hasCode: true, claimed: true, reachable: true },
       {
-        id: THEM.pid,
-        name: THEM.name,
+        id: ME!.pid,
+        name: ME!.name,
+        nickname: null,
+        hasCode: true,
+        claimed: true,
+        reachable: true,
+      },
+      {
+        id: THEM!.pid,
+        name: THEM!.name,
         nickname: null,
         hasCode: true,
         claimed: true,
@@ -178,8 +185,8 @@ test.describe("trading post", () => {
       // Unclaimed, so it must not appear as a counterparty: an offer to somebody
       // with no device to answer on would sit pending forever.
       {
-        id: PLAYERS[2].pid,
-        name: PLAYERS[2].name,
+        id: PLAYERS[2]!.pid,
+        name: PLAYERS[2]!.name,
         nickname: null,
         hasCode: false,
         claimed: false,
@@ -190,10 +197,10 @@ test.describe("trading post", () => {
     // Two copies of one card, in different finishes: the thing per-copy trading
     // exists for, and the reason the picker shows two tiles rather than a count.
     server.set("getTradeSpares", {
-      participantId: ME.pid,
+      participantId: ME!.pid,
       roster: [
-        { copyId: MY_COPY, eventParticipantId: ME.ep, edition: "platinum" },
-        { copyId: THEIR_COPY, eventParticipantId: ME.ep, edition: "standard" },
+        { copyId: MY_COPY, eventParticipantId: ME!.ep, edition: "platinum" },
+        { copyId: THEIR_COPY, eventParticipantId: ME!.ep, edition: "standard" },
       ],
       secrets: [
         { pullId: PULL_ID, name: "Gary The Grill", artUrl: null, tier: "epic", lastCopy: true },
@@ -212,8 +219,8 @@ test.describe("trading post", () => {
     await openBuilder(page);
 
     // Unclaimed people are not rows either — the Who list is the picker now.
-    await expect(page.getByRole("button", { name: new RegExp(PLAYERS[2].name) })).toHaveCount(0);
-    await page.getByRole("button", { name: new RegExp(THEM.name) }).click();
+    await expect(page.getByRole("button", { name: new RegExp(PLAYERS[2]!.name) })).toHaveCount(0);
+    await page.getByRole("button", { name: new RegExp(THEM!.name) }).click();
     await page.getByRole("button", { name: "Next" }).click();
 
     // Nothing staged yet, so there is nothing to review — which is where Send
@@ -224,7 +231,7 @@ test.describe("trading post", () => {
     // the first of each is picking one card from each side.
     const mine = await openPicker(page, "give");
     await mine
-      .getByRole("button", { name: new RegExp(ME.name, "i") })
+      .getByRole("button", { name: new RegExp(ME!.name, "i") })
       .first()
       .click();
     await mine.getByRole("button", { name: /^done$/i }).click();
@@ -241,7 +248,7 @@ test.describe("trading post", () => {
     await expect(send).toBeEnabled();
     await send.click();
 
-    await expect(page.getByText(new RegExp(`offer sent to ${THEM.name}`, "i"))).toBeVisible();
+    await expect(page.getByText(new RegExp(`offer sent to ${THEM!.name}`, "i"))).toBeVisible();
     // Sending puts the builder away and rings the offer it just made.
     await expect(page).toHaveURL(/\/players\/trade$/);
     expect(posted).toHaveLength(1);
@@ -249,7 +256,7 @@ test.describe("trading post", () => {
     // go over as the discriminated shape the RPC validates. A roster item names a
     // COPY, so the finish is decided by which tile was tapped rather than left to
     // the server to guess.
-    expect(posted[0]).toContain(THEM.pid);
+    expect(posted[0]).toContain(THEM!.pid);
     expect(posted[0]).toContain("cardCopyId");
     expect(posted[0]).toContain("secretPullId");
     expect(posted[0]).toContain(PULL_ID);
@@ -262,17 +269,24 @@ test.describe("trading post", () => {
     await signIn(page);
     server.set("getActiveEvent", null);
     server.set("getClaimRoster", [
-      { id: ME.pid, name: ME.name, nickname: null, hasCode: true, claimed: true, reachable: true },
       {
-        id: THEM.pid,
-        name: THEM.name,
+        id: ME!.pid,
+        name: ME!.name,
+        nickname: null,
+        hasCode: true,
+        claimed: true,
+        reachable: true,
+      },
+      {
+        id: THEM!.pid,
+        name: THEM!.name,
         nickname: null,
         hasCode: true,
         claimed: true,
         reachable: true,
       },
     ]);
-    server.set("getTradeSpares", { participantId: ME.pid, roster: [], secrets: [] });
+    server.set("getTradeSpares", { participantId: ME!.pid, roster: [], secrets: [] });
 
     await page.goto("/players/trade");
     await openBuilder(page);
@@ -290,10 +304,17 @@ test.describe("trading post", () => {
     // standard — so the picker could not have offered this choice at all.
     await signIn(page);
     server.set("getClaimRoster", [
-      { id: ME.pid, name: ME.name, nickname: null, hasCode: true, claimed: true, reachable: true },
       {
-        id: THEM.pid,
-        name: THEM.name,
+        id: ME!.pid,
+        name: ME!.name,
+        nickname: null,
+        hasCode: true,
+        claimed: true,
+        reachable: true,
+      },
+      {
+        id: THEM!.pid,
+        name: THEM!.name,
         nickname: null,
         hasCode: true,
         claimed: true,
@@ -301,10 +322,10 @@ test.describe("trading post", () => {
       },
     ]);
     server.set("getTradeSpares", {
-      participantId: ME.pid,
+      participantId: ME!.pid,
       roster: [
-        { copyId: MY_COPY, eventParticipantId: ME.ep, edition: "platinum" },
-        { copyId: THEIR_COPY, eventParticipantId: ME.ep, edition: "standard" },
+        { copyId: MY_COPY, eventParticipantId: ME!.ep, edition: "platinum" },
+        { copyId: THEIR_COPY, eventParticipantId: ME!.ep, edition: "standard" },
       ],
       secrets: [],
     });
@@ -325,10 +346,17 @@ test.describe("trading post", () => {
     // thing between somebody and giving away their only mythic.
     await signIn(page);
     server.set("getClaimRoster", [
-      { id: ME.pid, name: ME.name, nickname: null, hasCode: true, claimed: true, reachable: true },
       {
-        id: THEM.pid,
-        name: THEM.name,
+        id: ME!.pid,
+        name: ME!.name,
+        nickname: null,
+        hasCode: true,
+        claimed: true,
+        reachable: true,
+      },
+      {
+        id: THEM!.pid,
+        name: THEM!.name,
         nickname: null,
         hasCode: true,
         claimed: true,
@@ -336,7 +364,7 @@ test.describe("trading post", () => {
       },
     ]);
     server.set("getTradeSpares", {
-      participantId: ME.pid,
+      participantId: ME!.pid,
       roster: [],
       secrets: [
         { pullId: PULL_ID, name: "Gary The Grill", artUrl: null, tier: "mythic", lastCopy: true },
@@ -377,10 +405,10 @@ test.describe("trading post", () => {
     server.set("getTradeFeed", [
       {
         id: "t1",
-        proposerId: ME.pid,
-        recipientId: THEM.pid,
+        proposerId: ME!.pid,
+        recipientId: THEM!.pid,
         proposerGave: [{ kind: "secret" }],
-        recipientGave: [{ kind: "roster", eventParticipantId: THEM.ep }],
+        recipientGave: [{ kind: "roster", eventParticipantId: THEM!.ep }],
         executedAt: "2026-08-17T10:00:00Z",
       },
     ]);
@@ -399,10 +427,10 @@ test.describe("trading post", () => {
     server.set("getTradeFeed", [
       {
         id: "t1",
-        proposerId: ME.pid,
-        recipientId: THEM.pid,
+        proposerId: ME!.pid,
+        recipientId: THEM!.pid,
         proposerGave: [{ kind: "secret", secretCardId: "sc-1", name: "Gary the Grill" }],
-        recipientGave: [{ kind: "roster", eventParticipantId: THEM.ep }],
+        recipientGave: [{ kind: "roster", eventParticipantId: THEM!.ep }],
         executedAt: "2026-08-17T10:00:00Z",
       },
     ]);
@@ -451,10 +479,17 @@ test.describe("trading post", () => {
     test.skip(testInfo.project.name !== "mobile", "the stack is the phone layout");
     await signIn(page);
     server.set("getClaimRoster", [
-      { id: ME.pid, name: ME.name, nickname: null, hasCode: true, claimed: true, reachable: true },
       {
-        id: THEM.pid,
-        name: THEM.name,
+        id: ME!.pid,
+        name: ME!.name,
+        nickname: null,
+        hasCode: true,
+        claimed: true,
+        reachable: true,
+      },
+      {
+        id: THEM!.pid,
+        name: THEM!.name,
         nickname: null,
         hasCode: true,
         claimed: true,
@@ -462,8 +497,8 @@ test.describe("trading post", () => {
       },
     ]);
     server.set("getTradeSpares", {
-      participantId: ME.pid,
-      roster: [{ copyId: MY_COPY, eventParticipantId: ME.ep, edition: "standard" }],
+      participantId: ME!.pid,
+      roster: [{ copyId: MY_COPY, eventParticipantId: ME!.ep, edition: "standard" }],
       secrets: [],
     });
 

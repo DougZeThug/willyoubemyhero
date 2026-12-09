@@ -13,6 +13,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { uuid as zuuid } from "./zod-uuid";
 import { publicClient } from "./public-client.server";
 import { readAllRows } from "./paged-read.server";
+import { nth } from "./utils";
 
 export const getEventPhotoUrls = createServerFn({ method: "GET" })
   .validator((d: unknown) => z.object({ eventId: zuuid() }).parse(d))
@@ -88,9 +89,9 @@ export function decodeImageDataUrl(dataUrl: string) {
   const m = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp));base64,(.+)$/);
   if (!m) throw new Error("Unsupported image format");
   return {
-    contentType: m[1],
-    ext: m[2] === "jpg" ? "jpeg" : m[2],
-    bytes: Uint8Array.from(atob(m[3]), (c) => c.charCodeAt(0)),
+    contentType: nth(m, 1),
+    ext: nth(m, 2) === "jpg" ? "jpeg" : nth(m, 2),
+    bytes: Uint8Array.from(atob(nth(m, 3)), (c) => c.charCodeAt(0)),
   };
 }
 

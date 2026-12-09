@@ -52,3 +52,17 @@ const twMerge = extendTailwindMerge({
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
+
+/**
+ * `xs[i]` where the caller knows `i` is in range — a loop bound, a fixed table,
+ * a list checked non-empty a line above.
+ *
+ * With noUncheckedIndexedAccess every index read is `T | undefined`, which is
+ * honest for a lookup that can miss and noise for one that cannot. This is the
+ * second kind, said out loud: if the invariant ever breaks, it throws a
+ * RangeError naming the index instead of a TypeError three calls later.
+ */
+export function nth<T>(xs: ArrayLike<T>, i: number): T {
+  if (i < 0 || i >= xs.length) throw new RangeError(`index ${i} of ${xs.length}`);
+  return xs[i] as T;
+}

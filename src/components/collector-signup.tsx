@@ -194,7 +194,7 @@ function suggestName(email: string | null): string {
     .trim()
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ")
     .slice(0, 32);
 }

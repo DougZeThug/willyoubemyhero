@@ -164,7 +164,7 @@ describe("useTradeBadge", () => {
     const { wrapper } = createQueryWrapper();
     renderHook(() => useTradeBadge(), { wrapper });
     await waitFor(() => expect(subscribeToNudges).toHaveBeenCalledTimes(1));
-    expect(subscribeToNudges.mock.calls[0][0]).toBe(TOPIC);
+    expect(subscribeToNudges.mock.calls[0]![0]).toBe(TOPIC);
   });
 
   it("does not subscribe when the response carries no topic", async () => {
@@ -202,7 +202,7 @@ describe("useTradeBadge", () => {
       recent: [],
       nudgeTopic: TOPIC,
     });
-    const onNudge = subscribeToNudges.mock.calls[0][1] as () => void;
+    const onNudge = subscribeToNudges.mock.calls[0]![1] as () => void;
     act(() => onNudge());
     await waitFor(() => expect(result.current).toBe(1));
   });
@@ -216,7 +216,7 @@ describe("useTradeBadge", () => {
     renderHook(() => useTradeBadge(), { wrapper });
     await waitFor(() => expect(subscribeToNudges).toHaveBeenCalled());
 
-    const onNudge = subscribeToNudges.mock.calls[0][1] as () => void;
+    const onNudge = subscribeToNudges.mock.calls[0]![1] as () => void;
     act(() => onNudge());
 
     const keys = invalidate.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));

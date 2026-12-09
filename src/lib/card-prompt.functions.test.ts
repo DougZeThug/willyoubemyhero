@@ -145,7 +145,7 @@ describe("card prompt persistence authorization", () => {
       },
     });
     const [insert] = mock.callsFor("card_prompt_runs", "insert");
-    expect(insert.payload).toMatchObject({
+    expect(insert!.payload).toMatchObject({
       template_id: null,
       template_slug: "secret_pet",
       template_name_snapshot: "Secret Pet",

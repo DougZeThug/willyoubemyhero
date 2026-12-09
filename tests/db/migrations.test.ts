@@ -299,8 +299,8 @@ describe("migrations", () => {
       SELECT is_nullable, column_default FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = 'card_pulls' AND column_name = 'edition'
     `);
-    expect(row.is_nullable).toBe("NO");
-    expect(row.column_default).toContain("standard");
+    expect(row!.is_nullable).toBe("NO");
+    expect(row!.column_default).toContain("standard");
   });
 
   it("gives the crowd screens a timestamp for who is on the clock", async () => {
@@ -312,9 +312,9 @@ describe("migrations", () => {
        WHERE table_schema = 'public' AND table_name = 'event_participants'
          AND column_name = 'on_clock_since'
     `);
-    expect(row.data_type).toBe("timestamp with time zone");
+    expect(row!.data_type).toBe("timestamp with time zone");
     // Nullable is the point: null means nobody is on the clock.
-    expect(row.is_nullable).toBe("YES");
+    expect(row!.is_nullable).toBe("YES");
   });
 
   it("exposes events through a public view", async () => {
@@ -481,11 +481,11 @@ describe("migrations", () => {
       SELECT data_type, is_nullable, column_default FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = 'events' AND column_name = 'nav_hidden'
     `);
-    expect(row.data_type).toBe("ARRAY");
-    expect(row.is_nullable).toBe("NO");
+    expect(row!.data_type).toBe("ARRAY");
+    expect(row!.is_nullable).toBe("NO");
     // Empty means the whole bar, so every existing row — including the live one
     // — comes through this migration with nothing hidden.
-    expect(row.column_default).toContain("{}");
+    expect(row!.column_default).toContain("{}");
   });
 
   it("will not let the vault or the shop off the bar", async () => {
@@ -519,11 +519,11 @@ describe("migrations", () => {
     try {
       const [seen] = await sql<{ nav_hidden: string[] }>(
         "SELECT nav_hidden FROM public.events_public WHERE id = $1",
-        [row.id],
+        [row!.id],
       );
-      expect(seen.nav_hidden).toEqual(["board", "league"]);
+      expect(seen!.nav_hidden).toEqual(["board", "league"]);
     } finally {
-      await sql("DELETE FROM public.events WHERE id = $1", [row.id]);
+      await sql("DELETE FROM public.events WHERE id = $1", [row!.id]);
     }
   });
 
@@ -545,6 +545,6 @@ describe("migrations", () => {
     const [row] = await sql<{ reloptions: string[] | null }>(
       "SELECT reloptions FROM pg_class WHERE relname = 'events_public'",
     );
-    expect((row.reloptions ?? []).join(",")).toContain("security_invoker=true");
+    expect((row!.reloptions ?? []).join(",")).toContain("security_invoker=true");
   });
 });

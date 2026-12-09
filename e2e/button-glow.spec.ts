@@ -105,7 +105,7 @@ function shadowLayers(shadow: string): string[] {
 function glowLayers(shadow: string) {
   return shadowLayers(shadow).filter((layer) => {
     const lengths = layer.replace(/\b[a-z]+\([^)]*\)/gi, "").match(/-?[\d.]+px/g) ?? [];
-    return lengths.length >= 3 && parseFloat(lengths[2]) > 0;
+    return lengths.length >= 3 && parseFloat(lengths[2]!) > 0;
   }).length;
 }
 

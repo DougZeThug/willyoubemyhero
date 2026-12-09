@@ -139,7 +139,7 @@ describe("verifyEventPin", () => {
     withDb({ "event_secrets.select": secretsRow() });
     await verify({ eventId: EVENT_ID, pin: PIN });
     const [call] = mock.callsFor("event_secrets", "select");
-    expect(mock.eqValue(call, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(call!, "event_id")).toBe(EVENT_ID);
   });
 
   it("is case- and whitespace-sensitive, unlike a member code", async () => {
@@ -195,7 +195,7 @@ describe("startAdminSessionFromAccount", () => {
     });
     await start({ userId: USER_ID });
     const [call] = mock.callsFor("admin_accounts", "select");
-    expect(mock.eqValue(call, "user_id")).toBe(USER_ID);
+    expect(mock.eqValue(call!, "user_id")).toBe(USER_ID);
   });
 
   it("refuses an account that is not on the list", async () => {

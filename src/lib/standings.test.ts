@@ -26,7 +26,7 @@ describe("outOfContention", () => {
     );
     const out = outOfContention(makeBundle({ participants: parts }));
     expect(out.size).toBe(4);
-    expect(out.has(parts[4].participant_id)).toBe(false);
+    expect(out.has(parts[4]!.participant_id)).toBe(false);
   });
 
   it("counts a dq'd run even when the roster status is clean", () => {
@@ -69,7 +69,7 @@ describe("standings", () => {
       }),
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0].run.official_time_ms).toBe(55_000);
+    expect(rows[0]!.run.official_time_ms).toBe(55_000);
   });
 
   it("drops an athlete who is out of contention even with an official run", () => {
@@ -85,7 +85,7 @@ describe("standings", () => {
       }),
     );
     expect(rows.map((r) => r.participantId)).toEqual([clean.participant_id]);
-    expect(rows[0].place).toBe(1);
+    expect(rows[0]!.place).toBe(1);
   });
 
   it("ignores runs that are not official, and officials with no time", () => {

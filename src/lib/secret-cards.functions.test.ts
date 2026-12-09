@@ -71,7 +71,7 @@ describe("getMySecrets", () => {
     const { getMySecrets } = await import("./secret-cards.functions");
     await callServerFn(getMySecrets, { headers: asMe() });
     const [call] = mock.callsFor("secret_card_pulls", "select");
-    expect(mock.eqValue(call, "participant_id")).toBe(ME);
+    expect(mock.eqValue(call!, "participant_id")).toBe(ME);
   });
 
   it("reads a guest's ledger by their guest id, not by a participant", async () => {
@@ -79,8 +79,8 @@ describe("getMySecrets", () => {
     const { getMySecrets } = await import("./secret-cards.functions");
     await callServerFn(getMySecrets, { headers: asGuest() });
     const [call] = mock.callsFor("secret_card_pulls", "select");
-    expect(mock.eqValue(call, "guest_id")).toBe(GUEST);
-    expect(mock.eqValue(call, "participant_id")).toBeUndefined();
+    expect(mock.eqValue(call!, "guest_id")).toBe(GUEST);
+    expect(mock.eqValue(call!, "participant_id")).toBeUndefined();
   });
 
   it("counts how many people have each card, and asks only about the ones you own", async () => {
@@ -101,10 +101,10 @@ describe("getMySecrets", () => {
     const res = await callServerFn<{ cards: { ownerCount: number }[] }>(getMySecrets, {
       headers: asMe(),
     });
-    expect(res.cards[0].ownerCount).toBe(2);
+    expect(res.cards[0]!.ownerCount).toBe(2);
 
     const owners = mock.callsFor("secret_card_pulls", "select")[1];
-    expect(owners.filters.find((f) => f.method === "in")?.args).toEqual([
+    expect(owners!.filters.find((f) => f.method === "in")?.args).toEqual([
       "secret_card_id",
       [CARD_ID],
     ]);
@@ -147,7 +147,7 @@ describe("getMySecrets", () => {
     const { getMySecrets } = await import("./secret-cards.functions");
     await callServerFn(getMySecrets, { headers: asMe() });
     const [call] = mock.callsFor("secret_cards", "select");
-    const inFilter = call.filters.find((f) => f.method === "in");
+    const inFilter = call!.filters.find((f) => f.method === "in");
     expect(inFilter?.args).toEqual(["id", [CARD_ID]]);
   });
 
@@ -177,9 +177,9 @@ describe("getMySecrets", () => {
       pulled: number;
     }>(getMySecrets, { headers: asMe() });
     expect(res.pulled).toBe(1);
-    expect(res.cards[0].count).toBe(2);
+    expect(res.cards[0]!.count).toBe(2);
     // The date shown on the back is when they first found it, not the dupe.
-    expect(res.cards[0].firstPulledOn).toBe("2026-07-20");
+    expect(res.cards[0]!.firstPulledOn).toBe("2026-07-20");
   });
 
   it("keeps a retired card in the vault of whoever pulled it", async () => {
@@ -213,7 +213,7 @@ describe("getMySecrets", () => {
     expect(Object.keys(res).sort()).toEqual(["cards", "pulled"]);
     // Two people, one card in the catalogue: the number on the card must be the
     // people, never the cards.
-    expect(res.cards[0].ownerCount).toBe(2);
+    expect(res.cards[0]!.ownerCount).toBe(2);
     expect(JSON.stringify(res)).not.toMatch(/"(total|setSize|of)"/);
   });
 });
@@ -341,7 +341,7 @@ describe("getCollectionTrophies", () => {
     });
     const { getCollectionTrophies } = await import("./secret-cards.functions");
     const res = await callServerFn<{ trophies: { label: string }[] }>(getCollectionTrophies);
-    expect(res.trophies[0].label).toBe("pets");
+    expect(res.trophies[0]!.label).toBe("pets");
   });
 
   it("looks up no labels at all when nobody has finished anything", async () => {
@@ -428,8 +428,8 @@ describe("the admin catalogue", () => {
     ]);
     // The panel's look pickers seed from these — a missing field would render
     // every select back at its default after a save.
-    expect(res.cards[0].foil).toBe("rosette");
-    expect(res.cards[0].borderFx).toBe("spin");
+    expect(res.cards[0]!.foil).toBe("rosette");
+    expect(res.cards[0]!.borderFx).toBe("spin");
     // One card nobody has found, so the set is not exhausted.
     expect(res.exhausted).toBe(false);
   });
@@ -491,7 +491,7 @@ describe("the admin catalogue", () => {
       exhausted: boolean;
     }>(listSecretCards, { headers: asAdmin() });
     // Three people hold it, and the admin sees that…
-    expect(res.cards[0].ownerCount).toBe(3);
+    expect(res.cards[0]!.ownerCount).toBe(3);
     // …but only one of the two members does.
     expect(res.exhausted).toBe(false);
   });
@@ -517,7 +517,7 @@ describe("the admin catalogue", () => {
       exhausted: boolean;
     }>(listSecretCards, { headers: asAdmin() });
     // The historical pull still counts toward what the admin sees on the tile…
-    expect(res.cards[0].ownerCount).toBe(1);
+    expect(res.cards[0]!.ownerCount).toBe(1);
     expect(res.claimedMembers).toBe(1);
     // …but not toward whether the people actually playing are done.
     expect(res.exhausted).toBe(false);
@@ -532,9 +532,9 @@ describe("the admin catalogue", () => {
       data: { cards: [{ name: "Gary the Grill" }] },
       headers: asAdmin(),
     });
-    expect(res.results[0].hasArt).toBe(false);
+    expect(res.results[0]!.hasArt).toBe(false);
     const [insert] = mock.callsFor("secret_cards", "insert");
-    expect(insert.payload).toEqual({
+    expect(insert!.payload).toEqual({
       name: "Gary the Grill",
       flavour: null,
       collection: null,
@@ -550,7 +550,7 @@ describe("the admin catalogue", () => {
       headers: asAdmin(),
     });
     const [insert] = mock.callsFor("secret_cards", "insert");
-    expect(insert.payload).not.toHaveProperty("event_id");
+    expect(insert!.payload).not.toHaveProperty("event_id");
   });
 
   it("uploads art to a path that gives nothing away", async () => {
@@ -563,7 +563,7 @@ describe("the admin catalogue", () => {
       data: { id: CARD_ID, dataUrl: `data:image/webp;base64,${btoa("hello world!!")}` },
       headers: asAdmin(),
     });
-    const [path] = mock.storageBucket.upload.mock.calls[0];
+    const [path] = mock.storageBucket.upload.mock.calls[0]!;
     // The card's name never appears in the path: a signed URL carries its path in
     // plaintext, so a filename would hand over the joke and hint at the set size.
     expect(path).toMatch(new RegExp(`^secrets/${CARD_ID}/art-\\d+\\.webp$`));
@@ -585,7 +585,7 @@ describe("the admin catalogue", () => {
     // Ordering is the point: the update is recorded before the remove happens.
     const removeOrder = mock.storageBucket.remove.mock.invocationCallOrder[0];
     const uploadOrder = mock.storageBucket.upload.mock.invocationCallOrder[0];
-    expect(uploadOrder).toBeLessThan(removeOrder);
+    expect(uploadOrder).toBeLessThan(removeOrder!);
   });
 
   it.each(["image/svg+xml", "image/gif", "application/pdf"])("rejects %s", async (mime) => {
@@ -607,7 +607,7 @@ describe("the admin catalogue", () => {
     });
     const [update] = mock.callsFor("secret_cards", "update");
     // The alien key vanished: the patch is a literal, not a spread of the input.
-    expect(update.payload).toEqual({ name: "Renamed", active: false });
+    expect(update!.payload).toEqual({ name: "Renamed", active: false });
   });
 
   it("saves an admin-picked look, in the column casing the table uses", async () => {
@@ -620,7 +620,7 @@ describe("the admin catalogue", () => {
     const [update] = mock.callsFor("secret_cards", "update");
     // Pins the camelCase→snake_case mapping: a payload of `borderFx` would be a
     // column Postgres has never heard of.
-    expect(update.payload).toEqual({ foil: "aurora", border_fx: "pulse" });
+    expect(update!.payload).toEqual({ foil: "aurora", border_fx: "pulse" });
   });
 
   it.each([
@@ -656,7 +656,7 @@ describe("the admin catalogue", () => {
     });
     expect(res).toMatchObject({ ok: false, reason: "has_pulls", deactivated: true });
     expect(mock.callsFor("secret_cards", "delete")).toHaveLength(0);
-    expect(mock.callsFor("secret_cards", "update")[0].payload).toEqual({ active: false });
+    expect(mock.callsFor("secret_cards", "update")[0]!.payload).toEqual({ active: false });
   });
 
   it("deletes a card nobody has found, and its bytes with it", async () => {

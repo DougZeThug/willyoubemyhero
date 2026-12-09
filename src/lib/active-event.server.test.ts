@@ -16,7 +16,7 @@ describe("activeEventId", () => {
     const { activeEventId } = await import("./active-event.server");
     expect(await activeEventId()).toBe(EVENT_ID);
     const call = mock.callsFor("events", "select")[0];
-    expect(mock.eqValue(call, "active")).toBe(true);
+    expect(mock.eqValue(call!, "active")).toBe(true);
   });
 
   it("is null out of season, when no event is active", async () => {

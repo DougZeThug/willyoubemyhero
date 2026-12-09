@@ -143,7 +143,7 @@ describe("toggleStaged", () => {
 
   it("still lets a full side put one back, so a swap is possible at the cap", () => {
     const full = ["1", "2", "3", "4"].map((id) => stagedRoster(roster({ copyId: id })));
-    const { next, capped } = toggleStaged(full, full[0]);
+    const { next, capped } = toggleStaged(full, full[0]!);
     expect(capped).toBe(false);
     expect(next).toHaveLength(3);
   });

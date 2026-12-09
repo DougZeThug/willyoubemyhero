@@ -27,7 +27,7 @@ const edge = tearEdge("pack-a", STRIP_PCT);
 
 /** Every `n% m%` pair in a polygon string, as numbers. */
 function vertices(clip: string): [number, number][] {
-  return [...clip.matchAll(/(-?[\d.]+)%\s+(-?[\d.]+)%/g)].map((m) => [+m[1], +m[2]]);
+  return [...clip.matchAll(/(-?[\d.]+)%\s+(-?[\d.]+)%/g)].map((m) => [+m[1]!, +m[2]!]);
 }
 
 describe("the ragged edge", () => {
@@ -40,9 +40,9 @@ describe("the ragged edge", () => {
   });
 
   it("spans the pack left to right, in order", () => {
-    expect(edge[0].x).toBe(0);
-    expect(edge[edge.length - 1].x).toBe(100);
-    for (let i = 1; i < edge.length; i++) expect(edge[i].x).toBeGreaterThan(edge[i - 1].x);
+    expect(edge[0]!.x).toBe(0);
+    expect(edge[edge.length - 1]!.x).toBe(100);
+    for (let i = 1; i < edge.length; i++) expect(edge[i]!.x).toBeGreaterThan(edge[i - 1]!.x);
   });
 
   /**
@@ -124,7 +124,7 @@ describe("the rip finishing on its own", () => {
     for (let start = 0; start <= 1.0001; start += 0.02) {
       const points = ripWaypoints(start);
       for (let i = 1; i < points.length; i++) {
-        expect(points[i]).toBeGreaterThanOrEqual(points[i - 1]);
+        expect(points[i]).toBeGreaterThanOrEqual(points[i - 1]!);
       }
     }
   });
@@ -148,9 +148,9 @@ describe("the rip finishing on its own", () => {
     const points = ripWaypoints(0);
     const rates = points
       .slice(1)
-      .map((p, i) => (p - points[i]) / (RIP_TIMES[i + 1] - RIP_TIMES[i]));
+      .map((p, i) => (p - points[i]!) / (RIP_TIMES[i + 1]! - RIP_TIMES[i]!));
     expect(Math.min(...rates)).toBe(rates[0]);
-    expect(Math.max(...rates)).toBeGreaterThan(rates[0] * 1.5);
+    expect(Math.max(...rates)).toBeGreaterThan(rates[0]! * 1.5);
   });
 
   it("has one time for every waypoint, or motion silently drops some", () => {
@@ -190,7 +190,7 @@ describe("the exposed fibre", () => {
     const over = core.slice(0, edge.length);
     const under = core.slice(edge.length).reverse();
     for (let i = 0; i < edge.length; i++) {
-      expect(under[i][1] - over[i][1]).toBeCloseTo(1.4, 5);
+      expect(under[i]![1] - over[i]![1]).toBeCloseTo(1.4, 5);
     }
   });
 });
@@ -215,17 +215,17 @@ describe("the mouth", () => {
     const shut = vertices(mouthClip(edge, 0));
     const open = vertices(mouthClip(edge, 1));
     for (let i = 2; i < shut.length; i++) {
-      expect(open[i][1]).toBeCloseTo(shut[i][1] + 150, 5);
+      expect(open[i]![1]).toBeCloseTo(shut[i]![1] + 150, 5);
     }
   });
 });
 
 describe("the segments", () => {
   it("tile the whole edge with no gap and no overlap", () => {
-    expect(TEAR_SEGMENTS[0][0]).toBe(0);
-    expect(TEAR_SEGMENTS[TEAR_SEGMENTS.length - 1][1]).toBe(edge.length - 1);
+    expect(TEAR_SEGMENTS[0]![0]).toBe(0);
+    expect(TEAR_SEGMENTS[TEAR_SEGMENTS.length - 1]![1]).toBe(edge.length - 1);
     for (let k = 1; k < TEAR_SEGMENTS.length; k++) {
-      expect(TEAR_SEGMENTS[k][0]).toBe(TEAR_SEGMENTS[k - 1][1]);
+      expect(TEAR_SEGMENTS[k]![0]).toBe(TEAR_SEGMENTS[k - 1]![1]);
     }
   });
 
@@ -235,10 +235,10 @@ describe("the segments", () => {
    */
   it("share their boundary vertices with their neighbours", () => {
     for (let k = 1; k < TEAR_SEGMENTS.length; k++) {
-      const left = vertices(segmentClipAt(edge, 1, ...TEAR_SEGMENTS[k - 1]));
-      const right = vertices(segmentClipAt(edge, 1, ...TEAR_SEGMENTS[k]));
+      const left = vertices(segmentClipAt(edge, 1, ...TEAR_SEGMENTS[k - 1]!));
+      const right = vertices(segmentClipAt(edge, 1, ...TEAR_SEGMENTS[k]!));
       // The left piece's last boundary point is the right piece's first.
-      expect(left[2][0]).toBeCloseTo(right[right.length - 1][0], 5);
+      expect(left[2]![0]).toBeCloseTo(right[right.length - 1]![0], 5);
     }
   });
 
@@ -281,10 +281,10 @@ describe("how the segments let go", () => {
     for (const f of [0.3, 0.5, 0.7]) {
       const lifts = TEAR_SEGMENTS.map((_, k) => segmentLift(f, k));
       for (let k = 1; k < lifts.length; k++) {
-        expect(lifts[k]).toBeLessThanOrEqual(lifts[k - 1]);
+        expect(lifts[k]).toBeLessThanOrEqual(lifts[k - 1]!);
       }
       // And at least one pair genuinely disagrees, or "left to right" is vacuous.
-      expect(lifts[0]).toBeGreaterThan(lifts[lifts.length - 1]);
+      expect(lifts[0]).toBeGreaterThan(lifts[lifts.length - 1]!);
     }
   });
 
@@ -325,7 +325,7 @@ describe("the deformation", () => {
   it("bends through the middle rather than breathing as one", () => {
     const squeezes = TEAR_SEGMENTS.map((_, k) => segmentPose("pack-a", k).squeeze - 1);
     for (let k = 1; k < squeezes.length; k++) {
-      expect(Math.sign(squeezes[k])).not.toBe(Math.sign(squeezes[k - 1]));
+      expect(Math.sign(squeezes[k]!)).not.toBe(Math.sign(squeezes[k - 1]!));
     }
   });
 

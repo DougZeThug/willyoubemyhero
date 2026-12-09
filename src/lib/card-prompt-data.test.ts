@@ -18,9 +18,9 @@ describe("buildBatchPrompts", () => {
       },
     ]);
     expect(rows).toHaveLength(2);
-    expect(rows[0].prompt).toContain("Steals socks");
-    expect(rows[0].prompt).not.toContain("sprinklers");
-    expect(rows[1].prompt).toContain("Loves sprinklers");
+    expect(rows[0]!.prompt).toContain("Steals socks");
+    expect(rows[0]!.prompt).not.toContain("sprinklers");
+    expect(rows[1]!.prompt).toContain("Loves sprinklers");
   });
 
   it("omits unnamed standalone rows", () => {

@@ -139,7 +139,7 @@ describe("rarityMap", () => {
         makeRun({ participant_id: p.participant_id, official_time_ms: (i + 1) * 10_000 }),
       ),
     });
-    expect(rarityMap(bundle).get(parts[3].id)?.tier).toBe("base");
+    expect(rarityMap(bundle).get(parts[3]!.id)?.tier).toBe("base");
   });
 
   it("ignores unofficial runs and runs with no recorded time", () => {
@@ -288,10 +288,10 @@ describe("rarityMap", () => {
         ),
       });
       const map = rarityMap(bundle);
-      expect(map.get(parts[2].id)?.tier).toBe("podium");
-      expect(map.get(parts[3].id)?.tier).toBe("podium");
+      expect(map.get(parts[2]!.id)?.tier).toBe("podium");
+      expect(map.get(parts[3]!.id)?.tier).toBe("podium");
       // The tie at third pushes the next clock to place 5 — off the podium.
-      expect(map.get(parts[4].id)?.tier).toBe("base");
+      expect(map.get(parts[4]!.id)?.tier).toBe("base");
     });
   });
 
@@ -396,14 +396,14 @@ describe("rarityMap", () => {
         runs,
         // parts[4] finishes 5th (no placing tier) and racks up the most penalties.
         penalties: [
-          makePenalty({ run_id: runs[3].id, penalty_ms: 1_000 }),
-          makePenalty({ run_id: runs[4].id, penalty_ms: 3_000 }),
-          makePenalty({ run_id: runs[4].id, penalty_ms: 4_000 }),
+          makePenalty({ run_id: runs[3]!.id, penalty_ms: 1_000 }),
+          makePenalty({ run_id: runs[4]!.id, penalty_ms: 3_000 }),
+          makePenalty({ run_id: runs[4]!.id, penalty_ms: 4_000 }),
         ],
       });
       const map = rarityMap(bundle);
-      expect(map.get(parts[4].id)?.tier).toBe("penaltyBox");
-      expect(map.get(parts[3].id)?.tier).toBe("base");
+      expect(map.get(parts[4]!.id)?.tier).toBe("penaltyBox");
+      expect(map.get(parts[3]!.id)?.tier).toBe("base");
     });
 
     it("is not awarded when every penalty total is zero", () => {
@@ -414,9 +414,9 @@ describe("rarityMap", () => {
       const bundle = makeBundle({
         participants: parts,
         runs,
-        penalties: [makePenalty({ run_id: runs[3].id, penalty_ms: 0 })],
+        penalties: [makePenalty({ run_id: runs[3]!.id, penalty_ms: 0 })],
       });
-      expect(rarityMap(bundle).get(parts[3].id)?.tier).toBe("base");
+      expect(rarityMap(bundle).get(parts[3]!.id)?.tier).toBe("base");
     });
 
     it("sums penalties across a participant's runs", () => {
@@ -463,12 +463,12 @@ describe("rarityMap", () => {
         runs: [cheatRun, ...runs],
         penalties: [
           makePenalty({ run_id: cheatRun.id, penalty_ms: 9_000 }),
-          makePenalty({ run_id: runs[3].id, penalty_ms: 5_000 }),
+          makePenalty({ run_id: runs[3]!.id, penalty_ms: 5_000 }),
         ],
       });
       const map = rarityMap(bundle);
       expect(map.get(cheat.id)?.tier).toBe("dnf");
-      expect(map.get(parts[3].id)?.tier).toBe("penaltyBox");
+      expect(map.get(parts[3]!.id)?.tier).toBe("penaltyBox");
     });
   });
 

@@ -54,7 +54,7 @@ async function cardIds(): Promise<string[]> {
 
 async function balance(participantId: string): Promise<number> {
   const [row] = await sql<{ b: number }>("SELECT public.dust_balance($1) AS b", [participantId]);
-  return row.b;
+  return row!.b;
 }
 
 async function credit(amount: number, participantId: string) {
@@ -93,7 +93,7 @@ async function holdCopies(participantId: string, cardId: string, copies: number,
        VALUES ($1, $2, $3, 'trade', 'server') RETURNING id`,
       [participantId, cardId, edition],
     );
-    ids.push(row.id);
+    ids.push(row!.id);
   }
   await sql("SELECT public.resync_card_pull($1, $2)", [participantId, cardId]);
   return ids;
@@ -115,7 +115,7 @@ async function seedSecret(name: string, collection: string | null = null) {
      VALUES ($1, $2, true, $3) RETURNING id`,
     [name, `secrets/${name}/art-1.webp`, collection],
   );
-  return row.id;
+  return row!.id;
 }
 
 /** One granted secret copy on file, already listable. */
@@ -133,7 +133,7 @@ async function heldSecret(
      VALUES ($1, $2, ${NY}, $3, false, true, $4) RETURNING id`,
     [participantId, cardId, IDS.event, tier],
   );
-  return { pullId: row.id, cardId };
+  return { pullId: row!.id, cardId };
 }
 
 type ListResult = { ok: boolean; reason?: string; listingId?: string; price?: number };
@@ -146,7 +146,7 @@ async function list(
     "SELECT public.list_card_for_dust($1, $2, $3, $4, $5)",
     [participantId, kind, opts.copyId ?? null, opts.pullId ?? null, opts.price ?? 100],
   );
-  return row.list_card_for_dust;
+  return row!.list_card_for_dust;
 }
 
 /** A listing that has to succeed for the test to mean anything, by its id. */
@@ -173,7 +173,7 @@ async function buy(participantId: string, listingId: string, req = REQ("1")): Pr
     "SELECT public.buy_market_listing($1, $2, $3)",
     [participantId, listingId, req],
   );
-  return row.buy_market_listing;
+  return row!.buy_market_listing;
 }
 
 async function cancel(participantId: string, listingId: string) {
@@ -181,10 +181,10 @@ async function cancel(participantId: string, listingId: string) {
     "SELECT public.cancel_market_listing($1, $2)",
     [participantId, listingId],
   );
-  return row.cancel_market_listing;
+  return row!.cancel_market_listing;
 }
 
-async function statusOf(listingId: string): Promise<string> {
+async function statusOf(listingId: string): Promise<string | undefined> {
   const [row] = await sql<{ status: string }>(
     "SELECT status FROM public.market_listings WHERE id = $1",
     [listingId],
@@ -198,7 +198,7 @@ async function packedBy(cardId: string): Promise<number> {
     "SELECT count(*)::int AS n FROM public.card_pulls WHERE event_participant_id = $1",
     [cardId],
   );
-  return row.n;
+  return row!.n;
 }
 
 async function copyCount(participantId: string, cardId: string): Promise<number> {
@@ -207,13 +207,13 @@ async function copyCount(participantId: string, cardId: string): Promise<number>
       WHERE participant_id = $1 AND event_participant_id = $2`,
     [participantId, cardId],
   );
-  return row.n;
+  return row!.n;
 }
 
 /** A listed roster card of Alice's, with Bob funded to buy it. */
 async function shelf(price = 100, funds = 500) {
   const ids = await cardIds();
-  const [spare] = await holdCopies(IDS.alice, ids[0], 2);
+  const [spare] = await holdCopies(IDS.alice, ids[0]!, 2);
   await credit(funds, IDS.bob);
   const res = await list(IDS.alice, { copyId: spare, price });
   return { listingId: res.listingId!, copyId: spare, cardId: ids[0] };
@@ -247,7 +247,7 @@ describe("market_listings", () => {
     // than the RPC's, and market_listings_price_ck is what makes a zero-price
     // listing impossible to reach dust_ledger_delta_nonzero with.
     const ids = await cardIds();
-    const [copy] = await holdCopies(IDS.alice, ids[0], 2);
+    const [copy] = await holdCopies(IDS.alice, ids[0]!, 2);
     for (const price of [0, -5, 10000]) {
       await expect(
         sql(
@@ -261,7 +261,7 @@ describe("market_listings", () => {
 
   it("refuses a listing whose kind and target disagree", async () => {
     const ids = await cardIds();
-    const [copy] = await holdCopies(IDS.alice, ids[0], 2);
+    const [copy] = await holdCopies(IDS.alice, ids[0]!, 2);
     await expect(
       sql(
         `INSERT INTO public.market_listings (seller_id, kind, secret_pull_id, price)
@@ -289,14 +289,14 @@ describe("market_listings", () => {
       "SELECT count(*)::int AS n FROM public.market_listings WHERE id = $1",
       [listingId],
     );
-    expect(row.n).toBe(0);
+    expect(row!.n).toBe(0);
   });
 });
 
 describe("list_card_for_dust", () => {
   it("puts a spare on the shelf", async () => {
     const ids = await cardIds();
-    const [spare] = await holdCopies(IDS.alice, ids[0], 2);
+    const [spare] = await holdCopies(IDS.alice, ids[0]!, 2);
     const res = await list(IDS.alice, { copyId: spare, price: 250 });
     expect(res.ok).toBe(true);
     expect(res.price).toBe(250);
@@ -305,7 +305,7 @@ describe("list_card_for_dust", () => {
 
   it("refuses somebody else's card", async () => {
     const ids = await cardIds();
-    const [spare] = await holdCopies(IDS.alice, ids[0], 2);
+    const [spare] = await holdCopies(IDS.alice, ids[0]!, 2);
     expect(await list(IDS.bob, { copyId: spare })).toMatchObject({
       ok: false,
       reason: "not_yours",
@@ -316,7 +316,7 @@ describe("list_card_for_dust", () => {
     // The rule the whole design hangs off: a sale may never take somebody to zero
     // copies, because the row count per card is the public "Packed by N".
     const ids = await cardIds();
-    const [only] = await holdCopies(IDS.alice, ids[0], 1);
+    const [only] = await holdCopies(IDS.alice, ids[0]!, 1);
     expect(await list(IDS.alice, { copyId: only })).toMatchObject({
       ok: false,
       reason: "last_copy",
@@ -325,7 +325,7 @@ describe("list_card_for_dust", () => {
 
   it("refuses a price outside the bounds without raising", async () => {
     const ids = await cardIds();
-    const [spare] = await holdCopies(IDS.alice, ids[0], 2);
+    const [spare] = await holdCopies(IDS.alice, ids[0]!, 2);
     expect(await list(IDS.alice, { copyId: spare, price: 0 })).toMatchObject({
       ok: false,
       reason: "bad_price",
@@ -340,7 +340,7 @@ describe("list_card_for_dust", () => {
     // Answered here rather than left to market_listings_copy_once, which raises a
     // unique violation and puts a raw Postgres string on a button.
     const ids = await cardIds();
-    const [spare] = await holdCopies(IDS.alice, ids[0], 2);
+    const [spare] = await holdCopies(IDS.alice, ids[0]!, 2);
     const first = await list(IDS.alice, { copyId: spare, price: 100 });
     const second = await list(IDS.alice, { copyId: spare, price: 900 });
     expect(second).toMatchObject({ ok: false, reason: "already_listed", listingId: first.listingId }); // prettier-ignore
@@ -350,7 +350,7 @@ describe("list_card_for_dust", () => {
       "SELECT price FROM public.market_listings WHERE id = $1",
       [first.listingId],
     );
-    expect(row.price).toBe(100);
+    expect(row!.price).toBe(100);
   });
 
   it("refuses both copies of a pair, so a sale can never take the last one", async () => {
@@ -358,7 +358,7 @@ describe("list_card_for_dust", () => {
     // which each listing of a pair passes on its own — it only ever sees the count
     // before anything moved.
     const ids = await cardIds();
-    const [a, b] = await holdCopies(IDS.alice, ids[0], 2);
+    const [a, b] = await holdCopies(IDS.alice, ids[0]!, 2);
     expect((await list(IDS.alice, { copyId: a })).ok).toBe(true);
     expect(await list(IDS.alice, { copyId: b })).toMatchObject({
       ok: false,
@@ -372,8 +372,8 @@ describe("list_card_for_dust", () => {
     const ids = await cardIds();
     await claimMember(IDS.alice);
     await claimMember(IDS.bob);
-    const [a, b] = await holdCopies(IDS.alice, ids[0], 2);
-    await holdCopies(IDS.bob, ids[1], 2);
+    const [a, b] = await holdCopies(IDS.alice, ids[0]!, 2);
+    await holdCopies(IDS.bob, ids[1]!, 2);
     const [bobSpare] = await sql<{ id: string }>(
       "SELECT id FROM public.card_copies WHERE participant_id = $1 LIMIT 1",
       [IDS.bob],
@@ -383,7 +383,7 @@ describe("list_card_for_dust", () => {
       IDS.bob,
       IDS.event,
       JSON.stringify([{ kind: "roster", cardCopyId: a }]),
-      JSON.stringify([{ kind: "roster", cardCopyId: bobSpare.id }]),
+      JSON.stringify([{ kind: "roster", cardCopyId: bobSpare!.id }]),
     ]);
     expect(await list(IDS.alice, { copyId: b })).toMatchObject({
       ok: false,
@@ -398,8 +398,8 @@ describe("list_card_for_dust", () => {
     const ids = await cardIds();
     await claimMember(IDS.alice);
     await claimMember(IDS.bob);
-    const [a] = await holdCopies(IDS.alice, ids[0], 3);
-    await holdCopies(IDS.bob, ids[1], 2);
+    const [a] = await holdCopies(IDS.alice, ids[0]!, 3);
+    await holdCopies(IDS.bob, ids[1]!, 2);
     const [bobSpare] = await sql<{ id: string }>(
       "SELECT id FROM public.card_copies WHERE participant_id = $1 LIMIT 1",
       [IDS.bob],
@@ -409,7 +409,7 @@ describe("list_card_for_dust", () => {
       IDS.bob,
       IDS.event,
       JSON.stringify([{ kind: "roster", cardCopyId: a }]),
-      JSON.stringify([{ kind: "roster", cardCopyId: bobSpare.id }]),
+      JSON.stringify([{ kind: "roster", cardCopyId: bobSpare!.id }]),
     ]);
     expect((await list(IDS.alice, { copyId: a })).ok).toBe(true);
   });
@@ -418,7 +418,7 @@ describe("list_card_for_dust", () => {
     // Not an economic rule — the only shape of denial-of-service a marketplace of
     // thirteen people with no pagination has.
     const ids = await cardIds();
-    await holdCopies(IDS.alice, ids[0], MARKET_MAX_ACTIVE + 10);
+    await holdCopies(IDS.alice, ids[0]!, MARKET_MAX_ACTIVE + 10);
     const copies = await sql<{ id: string }>(
       "SELECT id FROM public.card_copies WHERE participant_id = $1",
       [IDS.alice],
@@ -435,7 +435,7 @@ describe("list_card_for_dust", () => {
     const [row] = await sql<{ n: number }>(
       "SELECT count(*)::int AS n FROM public.market_listings WHERE status = 'active'",
     );
-    expect(row.n).toBe(MARKET_MAX_ACTIVE);
+    expect(row!.n).toBe(MARKET_MAX_ACTIVE);
   });
 
   it("lists any secret copy, including an only one", async () => {
@@ -455,7 +455,7 @@ describe("list_card_for_dust", () => {
        VALUES ($1, $2, ${NY}, $3, false, false, 'rare') RETURNING id`,
       [IDS.alice, cardId, IDS.event],
     );
-    expect((await list(IDS.alice, { pullId: row.id })).ok).toBe(true);
+    expect((await list(IDS.alice, { pullId: row!.id })).ok).toBe(true);
   });
 });
 
@@ -501,8 +501,8 @@ describe("buy_market_listing", () => {
     expect(await balance(IDS.alice)).toBe(120);
     expect((await balance(IDS.alice)) + (await balance(IDS.bob))).toBe(before);
 
-    expect(await copyCount(IDS.alice, cardId)).toBe(1);
-    expect(await copyCount(IDS.bob, cardId)).toBe(1);
+    expect(await copyCount(IDS.alice, cardId!)).toBe(1);
+    expect(await copyCount(IDS.bob, cardId!)).toBe(1);
     expect(await statusOf(listingId)).toBe("sold");
   });
 
@@ -522,9 +522,9 @@ describe("buy_market_listing", () => {
     // The number a sale may not touch. Alice keeps a copy because the spare rule
     // says so, and Bob gains a row he did not have — so it can rise, never fall.
     const { listingId, cardId } = await shelf();
-    expect(await packedBy(cardId)).toBe(1);
+    expect(await packedBy(cardId!)).toBe(1);
     await buy(IDS.bob, listingId);
-    expect(await packedBy(cardId)).toBe(2);
+    expect(await packedBy(cardId!)).toBe(2);
   });
 
   it("carries the finish, and how the finish was decided, across with the copy", async () => {
@@ -539,7 +539,7 @@ describe("buy_market_listing", () => {
          VALUES ($1, $2, 'platinum', 'trade', 'client') RETURNING id`,
         [IDS.alice, ids[0]],
       );
-      copies.push(row.id);
+      copies.push(row!.id);
     }
     await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ids[0]]);
     await credit(500, IDS.bob);
@@ -552,21 +552,21 @@ describe("buy_market_listing", () => {
         "SELECT edition, edition_asserted_by, source, acquired_on FROM public.card_copies WHERE id = $1",
         [copies[0]],
       );
-    expect(row.edition).toBe("platinum");
-    expect(row.edition_asserted_by).toBe("client");
-    expect(row.source).toBe("market");
+    expect(row!.edition).toBe("platinum");
+    expect(row!.edition_asserted_by).toBe("client");
+    expect(row!.source).toBe("market");
     // Cleared, or a buyer who pulled this card today collides on
     // card_copies_one_pull_per_day and the whole sale aborts.
-    expect(row.acquired_on).toBeNull();
+    expect(row!.acquired_on).toBeNull();
 
     // And it still mills at the flat floor for its new owner — who needs a second
     // copy first, because the spare rule binds them exactly as it bound Alice.
-    await holdCopies(IDS.bob, ids[0], 1, "standard");
+    await holdCopies(IDS.bob, ids[0]!, 1, "standard");
     const [mill] = await sql<{ mill_card_copy: { awarded: number } }>(
       "SELECT public.mill_card_copy($1, $2)",
       [IDS.bob, copies[0]],
     );
-    expect(mill.mill_card_copy.awarded).toBe(5);
+    expect(mill!.mill_card_copy.awarded).toBe(5);
   });
 
   it("lets a copy pulled today be bought by somebody who pulled the same card today", async () => {
@@ -586,9 +586,9 @@ describe("buy_market_listing", () => {
         WHERE participant_id = $1 AND source = 'pull' AND acquired_on = ${NY}`,
       [IDS.alice],
     );
-    const res = await list(IDS.alice, { copyId: todays.id, price: 10 });
+    const res = await list(IDS.alice, { copyId: todays!.id, price: 10 });
     expect((await buy(IDS.bob, res.listingId!)).ok).toBe(true);
-    expect(await copyCount(IDS.bob, ids[0])).toBe(2);
+    expect(await copyCount(IDS.bob, ids[0]!)).toBe(2);
   });
 
   it("refuses your own listing", async () => {
@@ -600,7 +600,7 @@ describe("buy_market_listing", () => {
 
   it("refuses an empty wallet without moving anything", async () => {
     const ids = await cardIds();
-    const [spare] = await holdCopies(IDS.alice, ids[0], 2);
+    const [spare] = await holdCopies(IDS.alice, ids[0]!, 2);
     await credit(50, IDS.bob);
     const res = await list(IDS.alice, { copyId: spare, price: 400 });
     expect(await buy(IDS.bob, res.listingId!)).toMatchObject({
@@ -610,7 +610,7 @@ describe("buy_market_listing", () => {
       price: 400,
     });
     expect(await balance(IDS.bob)).toBe(50);
-    expect(await copyCount(IDS.bob, ids[0])).toBe(0);
+    expect(await copyCount(IDS.bob, ids[0]!)).toBe(0);
     expect(await statusOf(res.listingId!)).toBe("active");
   });
 
@@ -623,12 +623,12 @@ describe("buy_market_listing", () => {
       "SELECT id FROM public.card_copies WHERE participant_id = $1 AND id <> $2",
       [IDS.alice, copyId],
     );
-    await sql("SELECT public.mill_card_copy($1, $2)", [IDS.alice, other.id]);
+    await sql("SELECT public.mill_card_copy($1, $2)", [IDS.alice, other!.id]);
 
     expect(await buy(IDS.bob, listingId)).toMatchObject({ ok: false, reason: "voided" });
     expect(await statusOf(listingId)).toBe("voided");
-    expect(await copyCount(IDS.alice, cardId)).toBe(1);
-    expect(await packedBy(cardId)).toBe(1);
+    expect(await copyCount(IDS.alice, cardId!)).toBe(1);
+    expect(await packedBy(cardId!)).toBe(1);
   });
 
   it("answers a retry of a successful buy with the sale it already made", async () => {
@@ -646,7 +646,7 @@ describe("buy_market_listing", () => {
     const [row] = await sql<{ n: number }>(
       "SELECT count(*)::int AS n FROM public.dust_ledger WHERE reason = 'market_buy'",
     );
-    expect(row.n).toBe(1);
+    expect(row!.n).toBe(1);
   });
 
   it("answers a fresh tap on a sold listing with resolved", async () => {
@@ -703,7 +703,7 @@ describe("buying a secret", () => {
       "SELECT is_duplicate FROM public.secret_card_pulls WHERE id = $1",
       [pullId],
     );
-    expect(row.is_duplicate).toBe(true);
+    expect(row!.is_duplicate).toBe(true);
   });
 
   it("hands the buyer ownership when the copy bought is better than theirs", async () => {
@@ -725,7 +725,7 @@ describe("buying a secret", () => {
       [IDS.bob],
     );
     expect(rows).toEqual([
-      { id: mine.id, tier: "common", is_duplicate: true },
+      { id: mine!.id, tier: "common", is_duplicate: true },
       { id: pullId, tier: "mythic", is_duplicate: false },
     ]);
   });
@@ -740,7 +740,7 @@ describe("buying a secret", () => {
         WHERE participant_id = $1 AND secret_card_id = $2`,
       [IDS.alice, cardId],
     );
-    expect(row.n).toBe(0);
+    expect(row!.n).toBe(0);
   });
 
   it("cannot hand the seller a second daily pull", async () => {
@@ -752,7 +752,7 @@ describe("buying a secret", () => {
     await seedSecret("b");
     type Pack = { cards: { kind: string; pullId?: string }[] };
     const open = async () =>
-      (await sql<{ open_pack: Pack }>("SELECT public.open_pack($1, NULL, NULL)", [IDS.alice]))[0]
+      (await sql<{ open_pack: Pack }>("SELECT public.open_pack($1, NULL, NULL)", [IDS.alice]))[0]!
         .open_pack;
     const held = async () =>
       (
@@ -760,7 +760,7 @@ describe("buying a secret", () => {
           "SELECT count(*)::int AS n FROM public.secret_card_pulls WHERE participant_id = $1",
           [IDS.alice],
         )
-      )[0].n;
+      )[0]!.n;
 
     const first = await open();
     const pulls = first.cards.filter((c) => c.kind === "secret").map((c) => c.pullId!);
@@ -797,7 +797,7 @@ describe("a listed card is spoken for", () => {
       "SELECT public.mill_card_copy($1, $2)",
       [IDS.alice, copyId],
     );
-    expect(row.mill_card_copy).toMatchObject({ ok: false, reason: "staked" });
+    expect(row!.mill_card_copy).toMatchObject({ ok: false, reason: "staked" });
   });
 
   it("cannot be re-rolled", async () => {
@@ -807,7 +807,7 @@ describe("a listed card is spoken for", () => {
       "SELECT public.reroll_copy_edition($1, $2, $3)",
       [IDS.alice, copyId, REQ("3")],
     );
-    expect(row.reroll_copy_edition).toMatchObject({ ok: false, reason: "staked" });
+    expect(row!.reroll_copy_edition).toMatchObject({ ok: false, reason: "staked" });
   });
 
   it("cannot be sold to the house", async () => {
@@ -817,7 +817,7 @@ describe("a listed card is spoken for", () => {
       "SELECT public.sell_secret_card($1, $2)",
       [IDS.alice, pullId],
     );
-    expect(row.sell_secret_card).toMatchObject({ ok: false, reason: "staked" });
+    expect(row!.sell_secret_card).toMatchObject({ ok: false, reason: "staked" });
   });
 
   it("burns, re-rolls and sells freely once the listing comes down", async () => {
@@ -827,7 +827,7 @@ describe("a listed card is spoken for", () => {
       "SELECT public.mill_card_copy($1, $2)",
       [IDS.alice, copyId],
     );
-    expect(row.mill_card_copy.ok).toBe(true);
+    expect(row!.mill_card_copy.ok).toBe(true);
   });
 });
 
@@ -876,13 +876,13 @@ describe("a sale's receipt", () => {
   it("survives the buyer milling the copy they bought", async () => {
     const { listingId, copyId, cardId } = await shelf();
     // A copy of their own first, so the bought one is a spare they may burn.
-    await holdCopies(IDS.bob, cardId, 1);
+    await holdCopies(IDS.bob, cardId!, 1);
     expect((await buy(IDS.bob, listingId)).ok).toBe(true);
     const [milled] = await sql<{ mill_card_copy: { ok: boolean } }>(
       "SELECT public.mill_card_copy($1, $2)",
       [IDS.bob, copyId],
     );
-    expect(milled.mill_card_copy.ok).toBe(true);
+    expect(milled!.mill_card_copy.ok).toBe(true);
 
     expect(await listingRow(listingId)).toMatchObject({
       status: "sold",
@@ -901,7 +901,7 @@ describe("a sale's receipt", () => {
       "SELECT public.sell_secret_card($1, $2)",
       [IDS.bob, pullId],
     );
-    expect(sold.sell_secret_card.ok).toBe(true);
+    expect(sold!.sell_secret_card.ok).toBe(true);
 
     expect(await listingRow(listingId)).toMatchObject({
       status: "sold",
@@ -948,7 +948,7 @@ describe("two people at once", () => {
     const [row] = await sql<{ n: number }>(
       "SELECT count(*)::int AS n FROM public.dust_ledger WHERE reason = 'market_buy'",
     );
-    expect(row.n).toBe(1);
+    expect(row!.n).toBe(1);
   });
 
   it("never lets two sales take a seller's last copy", async () => {
@@ -956,7 +956,7 @@ describe("two people at once", () => {
     // pair are refused at listing time, so this forces them in directly — which is
     // the state a pre-guard race could produce — and proves the buy path holds.
     const ids = await cardIds();
-    const [a, b] = await holdCopies(IDS.alice, ids[0], 2);
+    const [a, b] = await holdCopies(IDS.alice, ids[0]!, 2);
     await credit(500, IDS.bob);
     await credit(500, IDS.carol);
     const rows = await sql<{ id: string }>(
@@ -969,8 +969,8 @@ describe("two people at once", () => {
     const two = await newClient();
     try {
       const results = await Promise.all([
-        one.query("SELECT public.buy_market_listing($1, $2, $3) AS r", [IDS.bob, rows[0].id, REQ("c")]), // prettier-ignore
-        two.query("SELECT public.buy_market_listing($1, $2, $3) AS r", [IDS.carol, rows[1].id, REQ("d")]), // prettier-ignore
+        one.query("SELECT public.buy_market_listing($1, $2, $3) AS r", [IDS.bob, rows[0]!.id, REQ("c")]), // prettier-ignore
+        two.query("SELECT public.buy_market_listing($1, $2, $3) AS r", [IDS.carol, rows[1]!.id, REQ("d")]), // prettier-ignore
       ]);
       const answers = results.map((r) => r.rows[0].r as { ok: boolean; reason?: string });
       expect(answers.filter((a) => a.ok)).toHaveLength(1);
@@ -981,8 +981,8 @@ describe("two people at once", () => {
     }
 
     // The whole point: Alice still holds one, so the public count did not move.
-    expect(await copyCount(IDS.alice, ids[0])).toBe(1);
-    expect(await packedBy(ids[0])).toBe(2);
+    expect(await copyCount(IDS.alice, ids[0]!)).toBe(1);
+    expect(await packedBy(ids[0]!)).toBe(2);
   });
 
   it("does not deadlock against a trade between the same two people", async () => {
@@ -992,8 +992,8 @@ describe("two people at once", () => {
     const ids = await cardIds();
     await claimMember(IDS.alice);
     await claimMember(IDS.bob);
-    const [aliceSpare, aliceOther] = await holdCopies(IDS.alice, ids[0], 3);
-    const bobCopies = await holdCopies(IDS.bob, ids[1], 3);
+    const [aliceSpare, aliceOther] = await holdCopies(IDS.alice, ids[0]!, 3);
+    const bobCopies = await holdCopies(IDS.bob, ids[1]!, 3);
     await credit(500, IDS.bob);
     const listing = await list(IDS.alice, { copyId: aliceSpare, price: 10 });
 
@@ -1015,7 +1015,7 @@ describe("two people at once", () => {
     try {
       const results = await Promise.all([
         one.query("SELECT public.buy_market_listing($1, $2, $3) AS r", [IDS.bob, listing.listingId, REQ("e")]), // prettier-ignore
-        two.query("SELECT public.accept_trade_offer($1, $2) AS r", [offer[0].create_trade_offer.offerId, IDS.alice]), // prettier-ignore
+        two.query("SELECT public.accept_trade_offer($1, $2) AS r", [offer[0]!.create_trade_offer.offerId, IDS.alice]), // prettier-ignore
       ]);
       // Neither raised, which is the assertion — a deadlock surfaces as a thrown
       // "deadlock detected" out of Promise.all rather than as a false answer.
@@ -1031,7 +1031,7 @@ describe("while the switch is off", () => {
   it("refuses to list or buy, and touches nothing", async () => {
     const { listingId } = await shelf(100, 500);
     const ids = await cardIds();
-    const [spare] = await holdCopies(IDS.alice, ids[1], 2);
+    const [spare] = await holdCopies(IDS.alice, ids[1]!, 2);
     await sql("UPDATE public.events SET dust_enabled = false");
 
     expect(await list(IDS.alice, { copyId: spare })).toMatchObject({
@@ -1044,7 +1044,7 @@ describe("while the switch is off", () => {
     const [row] = await sql<{ n: number }>(
       "SELECT count(*)::int AS n FROM public.dust_ledger WHERE reason LIKE 'market%'",
     );
-    expect(row.n).toBe(0);
+    expect(row!.n).toBe(0);
   });
 });
 
@@ -1057,7 +1057,7 @@ describe("a bought card takes its stale offers with it", () => {
       "SELECT public.create_trade_offer($1, $2, $3, $4::jsonb, $5::jsonb)",
       [proposer, recipient, IDS.event, JSON.stringify(give), JSON.stringify(want)],
     );
-    return row.create_trade_offer;
+    return row!.create_trade_offer;
   }
 
   async function offerStatus(id: string): Promise<string> {
@@ -1065,16 +1065,16 @@ describe("a bought card takes its stale offers with it", () => {
       "SELECT status FROM public.trade_offers WHERE id = $1",
       [id],
     );
-    return row.status;
+    return row!.status;
   }
 
   it("voids pending offers naming the copy, and the buyer can mill it", async () => {
     const ids = await cardIds();
     await claimMember(IDS.alice);
     await claimMember(IDS.carol);
-    const [listed, other] = await holdCopies(IDS.alice, ids[0], 3);
-    const carols = await holdCopies(IDS.carol, ids[2], 2);
-    await holdCopies(IDS.bob, ids[0], 1);
+    const [listed, other] = await holdCopies(IDS.alice, ids[0]!, 3);
+    const carols = await holdCopies(IDS.carol, ids[2]!, 2);
+    await holdCopies(IDS.bob, ids[0]!, 1);
     await credit(500, IDS.bob);
     const listing = await listedId(IDS.alice, { copyId: listed, price: 10 });
     const staked = await offer(IDS.alice, IDS.carol, [{ kind: "roster", cardCopyId: listed }], [{ kind: "roster", cardCopyId: carols[0] }]); // prettier-ignore
@@ -1088,14 +1088,14 @@ describe("a bought card takes its stale offers with it", () => {
       "SELECT public.mill_card_copy($1, $2) AS r",
       [IDS.bob, listed],
     );
-    expect(milled.r).toMatchObject({ ok: true });
+    expect(milled!.r).toMatchObject({ ok: true });
   });
 
   it("voids pending offers naming a bought secret, and the buyer can sell it", async () => {
     const ids = await cardIds();
     await claimMember(IDS.alice);
     await claimMember(IDS.carol);
-    const carols = await holdCopies(IDS.carol, ids[2], 2);
+    const carols = await holdCopies(IDS.carol, ids[2]!, 2);
     const { pullId } = await heldSecret(IDS.alice);
     await credit(500, IDS.bob);
     const listing = await listedId(IDS.alice, { pullId, price: 10 });
@@ -1108,7 +1108,7 @@ describe("a bought card takes its stale offers with it", () => {
       "SELECT public.sell_secret_card($1, $2) AS r",
       [IDS.bob, pullId],
     );
-    expect(sold.r).toMatchObject({ ok: true });
+    expect(sold!.r).toMatchObject({ ok: true });
   });
 
   it("does not deadlock when a buy and an accept race for the same copy", async () => {
@@ -1118,8 +1118,8 @@ describe("a bought card takes its stale offers with it", () => {
     const ids = await cardIds();
     await claimMember(IDS.alice);
     await claimMember(IDS.carol);
-    const [contested] = await holdCopies(IDS.alice, ids[0], 3);
-    const carols = await holdCopies(IDS.carol, ids[2], 2);
+    const [contested] = await holdCopies(IDS.alice, ids[0]!, 3);
+    const carols = await holdCopies(IDS.carol, ids[2]!, 2);
     await credit(500, IDS.bob);
     const listing = await listedId(IDS.alice, { copyId: contested, price: 10 });
     const staked = await offer(IDS.alice, IDS.carol, [{ kind: "roster", cardCopyId: contested }], [{ kind: "roster", cardCopyId: carols[0] }]); // prettier-ignore
@@ -1132,17 +1132,17 @@ describe("a bought card takes its stale offers with it", () => {
         two.query<{ r: { ok: boolean; reason?: string } }>("SELECT public.accept_trade_offer($1, $2) AS r", [staked.offerId, IDS.carol]), // prettier-ignore
       ]);
       // Exactly one of them moved the copy.
-      expect([b.rows[0].r.ok, a.rows[0].r.ok].filter(Boolean)).toHaveLength(1);
+      expect([b.rows[0]!.r.ok, a.rows[0]!.r.ok].filter(Boolean)).toHaveLength(1);
     } finally {
       await one.end();
       await two.end();
     }
 
     // And whichever lost is settled, not left standing.
-    const [{ owner }] = await sql<{ owner: string }>(
+    const [{ owner }] = (await sql<{ owner: string }>(
       "SELECT participant_id AS owner FROM public.card_copies WHERE id = $1",
       [contested],
-    );
+    )) as [{ owner: string }];
     if (owner === IDS.bob) {
       expect(await offerStatus(staked.offerId)).toBe("voided");
       expect(await statusOf(listing)).toBe("sold");
@@ -1164,7 +1164,7 @@ describe("a stake somebody else holds is skipped, then settles itself", () => {
       "SELECT public.create_trade_offer($1, $2, $3, $4::jsonb, $5::jsonb)",
       [proposer, recipient, IDS.event, JSON.stringify(give), JSON.stringify(want)],
     );
-    return row.create_trade_offer;
+    return row!.create_trade_offer;
   }
 
   async function offerStatus(id: string): Promise<string> {
@@ -1172,15 +1172,15 @@ describe("a stake somebody else holds is skipped, then settles itself", () => {
       "SELECT status FROM public.trade_offers WHERE id = $1",
       [id],
     );
-    return row.status;
+    return row!.status;
   }
 
   async function seed() {
     const ids = await cardIds();
     await claimMember(IDS.alice);
     await claimMember(IDS.carol);
-    const [contested] = await holdCopies(IDS.alice, ids[0], 3);
-    const carols = await holdCopies(IDS.carol, ids[2], 2);
+    const [contested] = await holdCopies(IDS.alice, ids[0]!, 3);
+    const carols = await holdCopies(IDS.carol, ids[2]!, 2);
     await credit(500, IDS.bob);
     const listing = await listedId(IDS.alice, { copyId: contested, price: 10 });
     const staked = await offer(IDS.alice, IDS.carol, [{ kind: "roster", cardCopyId: contested }], [{ kind: "roster", cardCopyId: carols[0] }]); // prettier-ignore
@@ -1199,7 +1199,7 @@ describe("a stake somebody else holds is skipped, then settles itself", () => {
         "SELECT public.buy_market_listing($1, $2, $3) AS r",
         [IDS.bob, listing, REQ("9")],
       );
-      expect(res.rows[0].r).toMatchObject({ ok: true });
+      expect(res.rows[0]!.r).toMatchObject({ ok: true });
       expect(await offerStatus(offerId)).toBe("pending");
       await holder.query("ROLLBACK");
     } finally {
@@ -1211,7 +1211,7 @@ describe("a stake somebody else holds is skipped, then settles itself", () => {
       "SELECT public.accept_trade_offer($1, $2) AS r",
       [offerId, IDS.carol],
     );
-    expect(row.r).toEqual({ ok: false, reason: "voided" });
+    expect(row!.r).toEqual({ ok: false, reason: "voided" });
     expect(await offerStatus(offerId)).toBe("voided");
   });
 
@@ -1229,7 +1229,7 @@ describe("a stake somebody else holds is skipped, then settles itself", () => {
         "SELECT public.accept_trade_offer($1, $2) AS r",
         [offerId, IDS.carol],
       );
-      expect(res.rows[0].r).toMatchObject({ ok: true });
+      expect(res.rows[0]!.r).toMatchObject({ ok: true });
       expect(await statusOf(listing)).toBe("active");
       await holder.query("ROLLBACK");
     } finally {
@@ -1250,15 +1250,15 @@ describe("a sale that leaves the seller's other stakes on the card unable to set
       "SELECT status FROM public.trade_offers WHERE id = $1",
       [id],
     );
-    return row.status;
+    return row!.status;
   }
 
   async function seed(copies: number) {
     const ids = await cardIds();
     await claimMember(IDS.alice);
     await claimMember(IDS.carol);
-    const alice = await holdCopies(IDS.alice, ids[0], copies);
-    const carols = await holdCopies(IDS.carol, ids[2], 2);
+    const alice = await holdCopies(IDS.alice, ids[0]!, copies);
+    const carols = await holdCopies(IDS.carol, ids[2]!, 2);
     await credit(500, IDS.bob);
     return { ids, alice, carols };
   }
@@ -1274,13 +1274,13 @@ describe("a sale that leaves the seller's other stakes on the card unable to set
         JSON.stringify([{ kind: "roster", cardCopyId: carolCopy }]),
       ],
     );
-    return row.create_trade_offer.offerId;
+    return row!.create_trade_offer.offerId;
   }
 
   it("voids the seller's offer on their now-last copy", async () => {
     const { alice, carols } = await seed(2);
     const listing = await listedId(IDS.alice, { copyId: alice[0], price: 10 });
-    const offerId = await offerFor(alice[1], carols[0]);
+    const offerId = await offerFor(alice[1]!, carols[0]!);
 
     expect(await buy(IDS.bob, listing)).toMatchObject({ ok: true });
     expect(await offerStatus(offerId)).toBe("voided");
@@ -1289,7 +1289,7 @@ describe("a sale that leaves the seller's other stakes on the card unable to set
   it("leaves an offer on a copy that is still a spare", async () => {
     const { alice, carols } = await seed(3);
     const listing = await listedId(IDS.alice, { copyId: alice[0], price: 10 });
-    const offerId = await offerFor(alice[1], carols[0]);
+    const offerId = await offerFor(alice[1]!, carols[0]!);
 
     expect(await buy(IDS.bob, listing)).toMatchObject({ ok: true });
     expect(await offerStatus(offerId)).toBe("pending");
@@ -1311,10 +1311,10 @@ describe("a sale that leaves the seller's other stakes on the card unable to set
           JSON.stringify([{ kind: "roster", cardCopyId: carols[0] }]),
         ],
       );
-      return row.create_trade_offer.offerId;
+      return row!.create_trade_offer.offerId;
     };
-    const three = await offer([alice[1], alice[2], alice[3]]);
-    const two = await offer([alice[1], alice[2]]);
+    const three = await offer([alice[1]!, alice[2]!, alice[3]!]);
+    const two = await offer([alice[1]!, alice[2]!]);
 
     expect(await buy(IDS.bob, listing)).toMatchObject({ ok: true });
     expect(await offerStatus(three)).toBe("voided");
@@ -1332,7 +1332,7 @@ describe("a sale that leaves the seller's other stakes on the card unable to set
       "SELECT public.mill_card_copy($1, $2) AS r",
       [IDS.alice, alice[2]],
     );
-    expect(milled.r).toMatchObject({ ok: true });
+    expect(milled!.r).toMatchObject({ ok: true });
 
     expect(await buy(IDS.bob, first)).toMatchObject({ ok: true });
     expect(await statusOf(second)).toBe("voided");

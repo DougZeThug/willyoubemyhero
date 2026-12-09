@@ -76,7 +76,7 @@ describe("StationsPanel", () => {
     await userEvent.click(screen.getByLabelText("Move Sprint down"));
 
     await waitFor(() => expect(serverFnMock).toHaveBeenCalledTimes(1));
-    expect(serverFnMock.mock.calls[0][0].data).toMatchObject({ aId: "a", bId: "b" });
+    expect(serverFnMock.mock.calls[0]![0].data).toMatchObject({ aId: "a", bId: "b" });
   });
 
   it("renames a station through the edit sheet", async () => {
@@ -88,7 +88,7 @@ describe("StationsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(serverFnMock).toHaveBeenCalled());
-    expect(serverFnMock.mock.calls[0][0].data).toMatchObject({
+    expect(serverFnMock.mock.calls[0]![0].data).toMatchObject({
       id: "a",
       name: "Sled Push",
       eventId: EVENT,
@@ -191,7 +191,7 @@ describe("StationsPanel penalties", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(serverFnMock).toHaveBeenCalled());
-    expect(serverFnMock.mock.calls[0][0].data).toMatchObject({
+    expect(serverFnMock.mock.calls[0]![0].data).toMatchObject({
       name: "Sled Push",
       penalty_amount_ms: 2_500,
     });
@@ -210,7 +210,7 @@ describe("StationsPanel penalties", () => {
     await user.click(screen.getByRole("button", { name: /save all names/i }));
 
     await waitFor(() => expect(serverFnMock).toHaveBeenCalledTimes(1));
-    expect(serverFnMock.mock.calls[0][0].data).toMatchObject({
+    expect(serverFnMock.mock.calls[0]![0].data).toMatchObject({
       name: "Dash",
       penalty_amount_ms: 2_500,
     });
@@ -224,7 +224,7 @@ describe("StationsPanel penalties", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(serverFnMock).toHaveBeenCalled());
-    expect(serverFnMock.mock.calls[0][0].data).toMatchObject({ penalty_amount_ms: 2_500 });
+    expect(serverFnMock.mock.calls[0]![0].data).toMatchObject({ penalty_amount_ms: 2_500 });
   });
 
   it("refuses a penalty it cannot read rather than storing nothing", async () => {
@@ -247,6 +247,6 @@ describe("StationsPanel penalties", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(serverFnMock).toHaveBeenCalled());
-    expect(serverFnMock.mock.calls[0][0].data).toMatchObject({ penalty_amount_ms: 0 });
+    expect(serverFnMock.mock.calls[0]![0].data).toMatchObject({ penalty_amount_ms: 0 });
   });
 });

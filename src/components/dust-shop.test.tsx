@@ -351,7 +351,7 @@ describe("selling a secret", () => {
     await userEvent.click(await screen.findByRole("button", { name: /sell \+/i }));
 
     await waitFor(() => expect(sellFn).toHaveBeenCalled());
-    expect((sellFn.mock.calls[0][0] as { data: { secretPullId: string } }).data.secretPullId).toBe(
+    expect((sellFn.mock.calls[0]![0] as { data: { secretPullId: string } }).data.secretPullId).toBe(
       PULL,
     );
   });
@@ -467,7 +467,7 @@ describe("a failed spares read", () => {
     expect(screen.queryByText("No secrets yet.")).toBeNull();
 
     sparesFn.mockClear();
-    await userEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]!);
     await waitFor(() => expect(sparesFn).toHaveBeenCalledTimes(1));
   });
 
@@ -554,7 +554,7 @@ describe("sell a secret: duplicates grouped by name", () => {
       secretCardId: "x",
       balance: 1,
     });
-    await userEvent.click(buttons[1]);
+    await userEvent.click(buttons[1]!);
     await waitFor(() => expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: "p2" } }));
   });
 
@@ -565,7 +565,7 @@ describe("sell a secret: duplicates grouped by name", () => {
       renderShop();
       const section = await sellSection();
       const [first] = await within(section).findAllByRole("button", { name: /sell \+/i });
-      await userEvent.click(first);
+      await userEvent.click(first!);
       expect(confirmSpy).toHaveBeenCalled();
       expect(sellFn).not.toHaveBeenCalled();
     } finally {
@@ -600,11 +600,11 @@ describe("sell a secret: duplicates grouped by name", () => {
         .filter(Boolean)
         .map((id) => document.getElementById(id)?.textContent ?? "")
         .join(" ");
-    expect(describe(legendary)).toBe("Gary The Grill Legendary");
-    expect(describe(common)).toBe("Gary The Grill Common");
-    expect(single.hasAttribute("aria-describedby")).toBe(false);
+    expect(describe(legendary!)).toBe("Gary The Grill Legendary");
+    expect(describe(common!)).toBe("Gary The Grill Common");
+    expect(single!.hasAttribute("aria-describedby")).toBe(false);
     // The visible label stays the accessible name the tests and e2e look up.
-    expect(legendary.textContent).toBe(`Sell +${SELL_BY_SECRET_TIER.legendary}`);
+    expect(legendary!.textContent).toBe(`Sell +${SELL_BY_SECRET_TIER.legendary}`);
   });
 
   it("groups by card id, so two different cards that share a name stay apart", async () => {

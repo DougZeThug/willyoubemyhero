@@ -71,10 +71,10 @@ describe("getMarketListings", () => {
     await callServerFn(getMarketListings, { headers: asMe() });
 
     const [call] = mock.callsFor("market_listings", "select");
-    expect(mock.eqValue(call, "status")).toBe("active");
-    expect(mock.eqValue(call, "event_id")).toBe(EVENT);
+    expect(mock.eqValue(call!, "status")).toBe("active");
+    expect(mock.eqValue(call!, "event_id")).toBe(EVENT);
     // Your own are in your stall, where they carry a price and a cancel button.
-    expect(call.filters).toContainEqual({ method: "neq", args: ["seller_id", ME] });
+    expect(call!.filters).toContainEqual({ method: "neq", args: ["seller_id", ME] });
   });
 
   it("hands back the caller's own nudge topic and nobody else's", async () => {
@@ -118,7 +118,7 @@ describe("getMarketListings", () => {
       getMarketListings,
       { headers: asMe() },
     );
-    expect(res.listings[0].item).toMatchObject({
+    expect(res.listings[0]!.item).toMatchObject({
       kind: "secret",
       name: "Tucker",
       artUrl: "signed:a/b.webp",
@@ -281,7 +281,7 @@ describe("getMyStall", () => {
     await callServerFn(getMyStall, { headers: asMe() });
 
     const [copies] = mock.callsFor("card_copies", "select");
-    expect(copies.filters).toContainEqual({ method: "in", args: ["id", ["copy-a", "copy-b"]] });
+    expect(copies!.filters).toContainEqual({ method: "in", args: ["id", ["copy-a", "copy-b"]] });
   });
 
   it("splits what is up from what settled, and says who bought it", async () => {
@@ -459,7 +459,7 @@ describe("getMyStall", () => {
         { headers: asMe() },
       );
       expect(res.recent.map((l) => l.id)).toEqual([LISTING]);
-      expect(res.recent[0].item).toMatchObject({
+      expect(res.recent[0]!.item).toMatchObject({
         kind: "secret",
         name: "Gary",
         tier: "rare",
@@ -491,7 +491,7 @@ describe("getMyStall", () => {
       const res = await callServerFn<{ recent: { item: Record<string, unknown> }[] }>(getMyStall, {
         headers: asMe(),
       });
-      expect(res.recent[0].item).toEqual({
+      expect(res.recent[0]!.item).toEqual({
         kind: "roster",
         eventParticipantId: "ep",
         edition: "gold",
@@ -799,7 +799,7 @@ describe("getMarketListings and provenance", () => {
       getMarketListings,
       { headers: asMe() },
     );
-    expect(res.listings[0].item).toEqual({
+    expect(res.listings[0]!.item).toEqual({
       kind: "roster",
       eventParticipantId: "ep",
       edition: "platinum",

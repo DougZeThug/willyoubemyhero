@@ -22,7 +22,7 @@ async function record(participantId: string, ids: string[], editions: string[] |
   const [row] = await sql<{
     record_card_pulls: { recorded: number; editions: Record<string, string> };
   }>("SELECT public.record_card_pulls($1, $2, $3)", [participantId, ids, editions]);
-  return row.record_card_pulls.recorded;
+  return row!.record_card_pulls.recorded;
 }
 
 /**
@@ -37,7 +37,7 @@ async function derivedEdition(participantId: string, ep: string) {
     "SELECT public.roll_card_edition($1, $2, (now() AT TIME ZONE 'America/New_York')::date) AS e",
     [participantId, ep],
   );
-  return row.e;
+  return row!.e;
 }
 
 async function copies(participantId: string, ep: string) {
@@ -70,15 +70,15 @@ describe("card_copies", () => {
   it("mints one copy per card in a pack, on the server's own finish", async () => {
     const ids = await cardIds();
     await record(IDS.alice, ids, ["gold", "standard", "platinum"]);
-    expect(await copies(IDS.alice, ids[0])).toEqual([
+    expect(await copies(IDS.alice, ids[0]!)).toEqual([
       {
-        edition: await derivedEdition(IDS.alice, ids[0]),
+        edition: await derivedEdition(IDS.alice, ids[0]!),
         acquired_on: expect.anything(),
         source: "pull",
       },
     ]);
-    expect((await copies(IDS.alice, ids[2]))[0].edition).toBe(
-      await derivedEdition(IDS.alice, ids[2]),
+    expect((await copies(IDS.alice, ids[2]!))[0]!.edition).toBe(
+      await derivedEdition(IDS.alice, ids[2]!),
     );
   });
 
@@ -86,18 +86,18 @@ describe("card_copies", () => {
     // The rule is the partial unique index, not a timestamp comparison — a
     // replayed pack cannot mint a copy however many times it fires.
     const ids = await cardIds();
-    for (let i = 0; i < 5; i++) await record(IDS.alice, [ids[0]], ["standard"]);
-    expect(await copies(IDS.alice, ids[0])).toHaveLength(1);
-    expect((await derived(IDS.alice, ids[0])).pull_count).toBe(1);
+    for (let i = 0; i < 5; i++) await record(IDS.alice, [ids[0]!], ["standard"]);
+    expect(await copies(IDS.alice, ids[0]!)).toHaveLength(1);
+    expect((await derived(IDS.alice, ids[0]!))!.pull_count).toBe(1);
   });
 
   it("mints a second copy on a later day", async () => {
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]], ["bronze"]);
+    await record(IDS.alice, [ids[0]!], ["bronze"]);
     await rewindCopies(1);
-    await record(IDS.alice, [ids[0]], ["silver"]);
-    expect(await copies(IDS.alice, ids[0])).toHaveLength(2);
-    expect((await derived(IDS.alice, ids[0])).pull_count).toBe(2);
+    await record(IDS.alice, [ids[0]!], ["silver"]);
+    expect(await copies(IDS.alice, ids[0]!)).toHaveLength(2);
+    expect((await derived(IDS.alice, ids[0]!))!.pull_count).toBe(2);
   });
 
   it("leaves the day's own copy alone on a replay, whatever it claims", async () => {
@@ -106,30 +106,32 @@ describe("card_copies", () => {
     // With the server deciding, an upgrade-on-replay is a ratchet: the client
     // records a pack up to three times a cycle and re-arms on 'online'.
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]], ["bronze"]);
-    await record(IDS.alice, [ids[0]], ["platinum"]);
-    const rows = await copies(IDS.alice, ids[0]);
+    await record(IDS.alice, [ids[0]!], ["bronze"]);
+    await record(IDS.alice, [ids[0]!], ["platinum"]);
+    const rows = await copies(IDS.alice, ids[0]!);
     expect(rows).toHaveLength(1);
-    expect(rows[0].edition).toBe(await derivedEdition(IDS.alice, ids[0]));
-    expect((await derived(IDS.alice, ids[0])).edition).toBe(rows[0].edition);
+    expect(rows[0]!.edition).toBe(await derivedEdition(IDS.alice, ids[0]!));
+    expect((await derived(IDS.alice, ids[0]!))!.edition).toBe(rows[0]!.edition);
   });
 
   it("keeps two people's copies of one card apart", async () => {
     // Same card, same day, different people — and the derivation is keyed on the
     // participant, so the two finishes are independent.
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]]);
-    await record(IDS.bob, [ids[0]]);
-    expect((await copies(IDS.alice, ids[0]))[0].edition).toBe(
-      await derivedEdition(IDS.alice, ids[0]),
+    await record(IDS.alice, [ids[0]!]);
+    await record(IDS.bob, [ids[0]!]);
+    expect((await copies(IDS.alice, ids[0]!))[0]!.edition).toBe(
+      await derivedEdition(IDS.alice, ids[0]!),
     );
-    expect((await copies(IDS.bob, ids[0]))[0].edition).toBe(await derivedEdition(IDS.bob, ids[0]));
+    expect((await copies(IDS.bob, ids[0]!))[0]!.edition).toBe(
+      await derivedEdition(IDS.bob, ids[0]!),
+    );
   });
 
   it("refuses a second same-day pull copy inserted directly", async () => {
     // The index is the rule, so it holds against a hand-written INSERT too.
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]]);
+    await record(IDS.alice, [ids[0]!]);
     await expect(
       sql(
         `INSERT INTO public.card_copies (participant_id, event_participant_id, acquired_on, source)
@@ -144,13 +146,13 @@ describe("card_copies", () => {
     // Both carry a null acquired_on, so neither meets the partial index — which is
     // exactly what lets a trade land on a card the receiver already packed today.
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]], ["standard"]);
+    await record(IDS.alice, [ids[0]!], ["standard"]);
     await sql(
       `INSERT INTO public.card_copies (participant_id, event_participant_id, edition, source)
        VALUES ($1, $2, 'gold', 'trade'), ($1, $2, 'silver', 'backfill')`,
       [IDS.alice, ids[0]],
     );
-    expect(await copies(IDS.alice, ids[0])).toHaveLength(3);
+    expect(await copies(IDS.alice, ids[0]!)).toHaveLength(3);
   });
 });
 
@@ -164,7 +166,7 @@ describe("resync_card_pull", () => {
       [IDS.alice, ids[0]],
     );
     await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ids[0]]);
-    expect(await derived(IDS.alice, ids[0])).toEqual({ pull_count: 3, edition: "gold" });
+    expect(await derived(IDS.alice, ids[0]!))!.toEqual({ pull_count: 3, edition: "gold" });
   });
 
   it("demotes when the best copy has gone", async () => {
@@ -177,11 +179,11 @@ describe("resync_card_pull", () => {
       [IDS.alice, ids[0]],
     );
     await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ids[0]]);
-    expect((await derived(IDS.alice, ids[0])).edition).toBe("platinum");
+    expect((await derived(IDS.alice, ids[0]!))!.edition).toBe("platinum");
 
-    await sql("DELETE FROM public.card_copies WHERE id = $1", [rows[0].id]);
+    await sql("DELETE FROM public.card_copies WHERE id = $1", [rows[0]!.id]);
     await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ids[0]]);
-    expect(await derived(IDS.alice, ids[0])).toEqual({ pull_count: 1, edition: "bronze" });
+    expect(await derived(IDS.alice, ids[0]!))!.toEqual({ pull_count: 1, edition: "bronze" });
   });
 
   it("lets a real finish beat an unrecognised one", async () => {
@@ -194,19 +196,19 @@ describe("resync_card_pull", () => {
       [IDS.alice, ids[0]],
     );
     await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ids[0]]);
-    expect((await derived(IDS.alice, ids[0])).edition).toBe("standard");
+    expect((await derived(IDS.alice, ids[0]!))!.edition).toBe("standard");
   });
 
   it("removes the derived row when the last copy goes", async () => {
     // Unreachable through trading, which always leaves the giver a copy — which is
     // precisely what stops a trade ever moving the public "Packed by N" count.
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]]);
-    expect(await derived(IDS.alice, ids[0])).not.toBeNull();
+    await record(IDS.alice, [ids[0]!]);
+    expect(await derived(IDS.alice, ids[0]!))!.not.toBeNull();
 
     await sql("DELETE FROM public.card_copies WHERE participant_id = $1", [IDS.alice]);
     await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ids[0]]);
-    expect(await derived(IDS.alice, ids[0])).toBeNull();
+    expect(await derived(IDS.alice, ids[0]!))!.toBeNull();
   });
 
   it("is unreachable with the publishable key", async () => {
@@ -224,18 +226,18 @@ describe("the copies and the public count", () => {
     // The invariant the whole schema is arranged around. Alice holding four copies
     // of a card is still one person who has packed it.
     const ids = await cardIds();
-    await record(IDS.alice, [ids[0]]);
+    await record(IDS.alice, [ids[0]!]);
     for (let d = 1; d <= 3; d++) {
       await rewindCopies(1);
-      await record(IDS.alice, [ids[0]]);
+      await record(IDS.alice, [ids[0]!]);
     }
-    await record(IDS.bob, [ids[0]]);
+    await record(IDS.bob, [ids[0]!]);
 
-    expect(await copies(IDS.alice, ids[0])).toHaveLength(4);
+    expect(await copies(IDS.alice, ids[0]!)).toHaveLength(4);
     const [row] = await sql<{ n: number }>(
       "SELECT count(*)::int AS n FROM public.card_pulls WHERE event_participant_id = $1",
       [ids[0]],
     );
-    expect(row.n).toBe(2);
+    expect(row!.n).toBe(2);
   });
 });

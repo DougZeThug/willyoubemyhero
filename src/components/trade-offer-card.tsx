@@ -18,7 +18,7 @@ import {
   type TradeItemView,
   type TradeOfferView,
 } from "@/lib/trades";
-import { cn } from "@/lib/utils";
+import { cn, nth } from "@/lib/utils";
 
 /** Everything the card needs to turn an event_participant_id into a face. */
 export type RosterCardLookup = (eventParticipantId: string) => {
@@ -380,7 +380,7 @@ export function TradeOfferCard({
   const namesFit = collapsible && iGive.length === 1 && iGet.length === 1;
   const rosterName = (id: string) => lookup(id).name;
   const summary = namesFit
-    ? `${tradeItemName(iGive[0], rosterName)} for ${tradeItemName(iGet[0], rosterName)}`
+    ? `${tradeItemName(nth(iGive, 0), rosterName)} for ${tradeItemName(nth(iGet, 0), rosterName)}`
     : `${tradeItemsLabel(iGive)} for ${tradeItemsLabel(iGet)}`;
 
   return (

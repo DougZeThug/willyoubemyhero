@@ -5,6 +5,7 @@ import { PackCardBack } from "@/components/pack-card-back";
 import { cue } from "@/lib/card-sfx";
 import {
   CEREMONY,
+  NO_JITTER,
   CEREMONY_MS,
   CEREMONY_START,
   CEREMONY_BASIS,
@@ -184,7 +185,7 @@ export function PackOpening({
           w: front.width * t.scale,
           // The angle it is actually sitting at, jitter and all, so the stand
           // starts each card where the ceremony left it rather than upright.
-          rotate: t.rotate + (i === 0 ? 0 : jitter[i].rotate),
+          rotate: t.rotate + (i === 0 ? 0 : jitter(i).rotate),
         };
       }),
     };
@@ -309,7 +310,8 @@ export function PackOpening({
   // rather than as a pause, so it breathes while it is being looked at.
   const hovering = target === "fan";
 
-  const jitter = useMemo(() => packJitter(seed, slots), [seed, slots]);
+  const jitters = useMemo(() => packJitter(seed, slots), [seed, slots]);
+  const jitter = (i: number) => jitters[i] ?? NO_JITTER;
 
   /**
    * The celebration light, as data.
@@ -389,7 +391,7 @@ export function PackOpening({
     mouth: { x: 0, y: 66 * scale, z: -60, rotateX: 64, rotateZ: 0, scale: 0.62, opacity: 1 },
     rise: (i: number) => {
       const t = riseTransform(i, slots);
-      const j = jitter[i];
+      const j = jitter(i);
       return {
         x: t.x * scale,
         y: t.y * scale,
@@ -411,7 +413,7 @@ export function PackOpening({
     },
     fan: (i: number) => {
       const t = fanTransform(i, slots);
-      const j = jitter[i];
+      const j = jitter(i);
       return {
         x: t.x * scale,
         y: t.y * scale,
@@ -434,7 +436,7 @@ export function PackOpening({
     },
     deck: (i: number) => {
       const t = deckTransform(i, slots);
-      const j = jitter[i];
+      const j = jitter(i);
       // Card 0 keeps the geometry's own angle exactly. It is the card the stand
       // takes over, and two degrees of charm on it is two degrees of jump at the
       // handoff — the one place in this sequence where being tidy matters more
@@ -583,17 +585,17 @@ export function PackOpening({
                   animate={
                     hovering
                       ? {
-                          y: [0, -5 * jitter[i].breath, 0],
+                          y: [0, -5 * jitter(i).breath, 0],
                           rotateY: [
-                            -2.5 * jitter[i].breath,
-                            2.5 * jitter[i].breath,
-                            -2.5 * jitter[i].breath,
+                            -2.5 * jitter(i).breath,
+                            2.5 * jitter(i).breath,
+                            -2.5 * jitter(i).breath,
                           ],
                         }
                       : { y: 0, rotateY: 0 }
                   }
                   transition={{
-                    duration: 2.4 * jitter[i].breath,
+                    duration: 2.4 * jitter(i).breath,
                     repeat: Infinity,
                     ease: "easeInOut",
                     delay: i * 0.3,

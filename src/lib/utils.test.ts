@@ -85,7 +85,7 @@ function declaredTokens(): string[] {
   // Only the size tokens: the paired --text-*--line-height entries are not
   // classes and have no bearing on the merge.
   return [...css.matchAll(/^\s*--text-([a-z-]+):/gm)]
-    .map((m) => m[1])
+    .map((m) => m[1]!)
     .filter((name) => !name.endsWith("--line-height"));
 }
 
