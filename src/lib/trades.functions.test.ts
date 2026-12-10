@@ -437,6 +437,12 @@ describe("acceptTradeOffer", () => {
     expect(mock.eqValue(mock.callsFor("trade_offers", "select")[0], "recipient_id")).toBe(ME);
   });
 
+  it("nudges nobody when the offer cannot be read back after the swap", async () => {
+    withDb({ "rpc.accept_trade_offer": { data: { ok: true, tradeId: "t1" } } });
+    expect(await take({ offerId: OFFER_ID })).toEqual({ ok: true, tradeId: "t1" });
+    expect(nudged()).toEqual([]);
+  });
+
   // A refusal or a double-tap: the UI explains it, and nothing moved to nudge about.
   it.each(["voided", "resolved"])(
     "passes a soft %s refusal through and nudges nobody",

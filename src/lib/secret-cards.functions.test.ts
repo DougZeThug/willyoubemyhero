@@ -409,9 +409,9 @@ describe("the admin catalogue", () => {
   const upload = (mime = "image/webp", body = btoa("hello world!!")) =>
     call("uploadSecretCardArt", { id: CARD_ID, dataUrl: `data:${mime};base64,${body}` });
 
-  it("uploads art to a path that gives nothing away, binning the old art only after", async () => {
+  it("uploads first art to a path that gives nothing away", async () => {
     withDb({
-      "secret_cards.select": { data: { art_path: "secrets/x/art-old.webp" } },
+      "secret_cards.select": { data: { art_path: null } },
       "storage.createSignedUrl": { data: { signedUrl: "https://signed/art" } },
     });
     await upload();
@@ -420,6 +420,15 @@ describe("the admin catalogue", () => {
     // plaintext, so a filename would hand over the joke and hint at the set size.
     expect(path).toMatch(new RegExp(`^secrets/${CARD_ID}/art-\\d+\\.webp$`));
     expect(path).not.toContain("gary");
+    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+  });
+
+  it("only bins the old art after the row points at the new file", async () => {
+    withDb({
+      "secret_cards.select": { data: { art_path: "secrets/x/art-old.webp" } },
+      "storage.createSignedUrl": { data: { signedUrl: "https://signed/art" } },
+    });
+    await upload();
     expect(mock.callsFor("secret_cards", "update")).toHaveLength(1);
     expect(mock.storageBucket.remove).toHaveBeenCalledWith(["secrets/x/art-old.webp"]);
     // Ordering is the point: the update is recorded before the remove happens.
