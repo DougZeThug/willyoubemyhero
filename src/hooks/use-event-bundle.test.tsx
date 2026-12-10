@@ -3,7 +3,6 @@
 // socket has to be visible rather than a page that quietly stops updating.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { QueryClient } from "@tanstack/react-query";
 import { createQueryWrapper } from "@/test/query";
 import { makeBundle } from "@/test/fixtures";
 import type { ChannelHealth, EventChannelSubscriber } from "@/lib/event-channel";
@@ -58,12 +57,30 @@ describe("useEventBundle", () => {
     return { ...view, client };
   }
 
-  it("loads the active event and its bundle", async () => {
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.bundle).toEqual(BUNDLE));
+  async function loaded() {
+    const view = await mount();
+    await waitFor(() => expect(view.result.current.bundle).toEqual(BUNDLE));
+    return view;
+  }
+
+  /** Fire one channel signal, and let the invalidations it queues settle. */
+  async function fireSignal(signal: "change" | "eventRow" | "participantRow") {
+    await act(async () => {
+      for (const s of subscribers) {
+        if (signal === "change") s.sub.change();
+        else if (signal === "eventRow") s.sub.eventRow?.();
+        else s.sub.participantRow?.();
+      }
+      await Promise.resolve();
+    });
+  }
+
+  it("loads the active event and its bundle, with no failed tables", async () => {
+    const { result } = await loaded();
     expect(result.current.event).toEqual(EVENT);
     expect(result.current.loading).toBe(false);
     expect(result.current.error).toBeNull();
+    expect(result.current.failedTables).toEqual([]);
     expect(getEventBundle).toHaveBeenCalledWith({ data: { eventId: EVENT.id } });
   });
 
@@ -83,24 +100,12 @@ describe("useEventBundle", () => {
     await waitFor(() => expect(result.current.failedTables).toEqual(["event_participants"]));
   });
 
-  it("has no failed tables on a healthy fetch", async () => {
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.bundle).toEqual(BUNDLE));
-    expect(result.current.failedTables).toEqual([]);
-  });
-
-  it("subscribes to the event's channel once the event id is known", async () => {
-    const { result } = await mount();
-    await waitFor(() => expect(subscribers).toHaveLength(1));
-    expect(subscribers[0].eventId).toBe(EVENT.id);
-    expect(result.current.realtimeDegraded).toBe(false);
-  });
-
-  it("does not treat the initial connecting state as degraded", async () => {
+  it("subscribes once the event id is known, without treating connecting as degraded", async () => {
     // Otherwise every page load flashes an offline banner before the socket
     // has had a chance to answer.
     const { result } = await mount();
     await waitFor(() => expect(subscribers).toHaveLength(1));
+    expect(subscribers[0].eventId).toBe(EVENT.id);
     expect(result.current.realtimeDegraded).toBe(false);
   });
 
@@ -113,107 +118,47 @@ describe("useEventBundle", () => {
     expect(result.current.realtimeDegraded).toBe(false);
   });
 
-  it("refetches the bundle when the channel reports a change", async () => {
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.bundle).toEqual(BUNDLE));
+  it("refetches the bundle when the channel reports a change, poll included", async () => {
+    // The url guards below must not cost the backstop the one thing it is for.
+    await loaded();
     const before = getEventBundle.mock.calls.length;
-    await act(async () => {
-      for (const s of subscribers) s.sub.change();
-    });
+    await fireSignal("change");
     await waitFor(() => expect(getEventBundle.mock.calls.length).toBeGreaterThan(before));
   });
 
-  /** Seed both card-back queries so there is something to invalidate. */
-  async function withCardUrls() {
-    const view = await mount();
-    await waitFor(() => expect(view.result.current.bundle).toEqual(BUNDLE));
-    view.client.setQueryData(["event-card-back", EVENT.id], { url: "old-back" });
-    view.client.setQueryData(["card-urls", EVENT.id], { "ep-1": { front: "old-front" } });
-    return view;
-  }
-
-  /** Fire one channel signal, and let the invalidations it queues settle. */
-  async function fireSignal(signal: "change" | "eventRow" | "participantRow") {
-    await act(async () => {
-      for (const s of subscribers) {
-        if (signal === "change") s.sub.change();
-        else if (signal === "eventRow") s.sub.eventRow?.();
-        else s.sub.participantRow?.();
-      }
-      await Promise.resolve();
-    });
-  }
-
-  const cardUrlsInvalidated = (client: QueryClient) => [
-    client.getQueryState(["event-card-back", EVENT.id])?.isInvalidated,
-    client.getQueryState(["card-urls", EVENT.id])?.isInvalidated,
-  ];
-
-  it("refreshes the card back other phones are still showing", async () => {
+  // [card back, card urls, player photos] invalidated after the signal.
+  // prettier-ignore
+  it.each([
     // The universal back lives on the events row, so the upload that replaces it
     // rides this channel like the dust switch does. It was the one change the
     // handler dropped — and the costly one: the upload hard-deletes the objects
     // the old signed URLs point at, and neither query refetches on focus.
-    const { client } = await withCardUrls();
-
-    await fireSignal("eventRow");
-
-    expect(cardUrlsInvalidated(client)).toEqual([true, true]);
-  });
-
-  it("does not re-sign every card url on the backstop poll", async () => {
+    ["eventRow", "refreshes the card back other phones are still showing", [true, true, false]],
+    // A photo or card upload, and the variant backfill, hard-delete the objects
+    // the old signed URLs point at, and those rows live on the roster — so the
+    // board and /tv showed broken images for up to three hours. The universal
+    // back is not on the roster.
+    ["participantRow", "refreshes the player photos and cards other phones are still showing", [false, true, true]],
     // `change` is not a change. Every table on the channel fans out to it, and
     // so does the 15s poll, on a timer, whether or not anything happened — so
     // invalidating the card urls there walked the whole roster and re-signed
     // every participant's images four times a minute, on every phone, and made
     // a nonsense of the three-hour refresh the query is tuned for.
-    const { client } = await withCardUrls();
+    ["change", "does not re-sign any card url or photo on the backstop poll", [false, false, false]],
+  ] as const)("on %s, %s", async (signal, _, invalidated) => {
+    const { client } = await loaded();
+    const keys = [["event-card-back", EVENT.id], ["card-urls", EVENT.id], ["photo-urls", EVENT.id]];
+    for (const key of keys) client.setQueryData(key, { old: "signed-url" });
 
-    await fireSignal("change");
+    await fireSignal(signal);
 
-    expect(cardUrlsInvalidated(client)).toEqual([false, false]);
-  });
-
-  it("refreshes the player photos and cards other phones are still showing", async () => {
-    // A photo or card upload, and the variant backfill, hard-delete the objects
-    // the old signed URLs point at, and those rows live on the roster — so the
-    // board and /tv showed broken images for up to three hours.
-    const { client } = await withCardUrls();
-    client.setQueryData(["photo-urls", EVENT.id], { "ep-1": { large: "old-photo" } });
-
-    await fireSignal("participantRow");
-
-    expect(client.getQueryState(["photo-urls", EVENT.id])?.isInvalidated).toBe(true);
-    expect(client.getQueryState(["card-urls", EVENT.id])?.isInvalidated).toBe(true);
-    // The universal back is not on the roster.
-    expect(client.getQueryState(["event-card-back", EVENT.id])?.isInvalidated).toBe(false);
-  });
-
-  it("does not re-sign the player photos on the backstop poll either", async () => {
-    const { client } = await withCardUrls();
-    client.setQueryData(["photo-urls", EVENT.id], { "ep-1": { large: "old-photo" } });
-
-    await fireSignal("change");
-
-    expect(client.getQueryState(["photo-urls", EVENT.id])?.isInvalidated).toBe(false);
-  });
-
-  it("still refetches the bundle on that same poll", async () => {
-    // The guard above must not cost the backstop the one thing it is for.
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.bundle).toEqual(BUNDLE));
-    const before = getEventBundle.mock.calls.length;
-
-    await fireSignal("change");
-
-    await waitFor(() => expect(getEventBundle.mock.calls.length).toBeGreaterThan(before));
+    expect(keys.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual(invalidated);
   });
 
   it("leaves another event's card back alone", async () => {
     // The keys carry an event id for a reason: a league rolling over to next
     // year's combine must not have this year's channel wiping its urls.
-    const { result, client } = await mount();
-    await waitFor(() => expect(result.current.bundle).toEqual(BUNDLE));
+    const { client } = await loaded();
     client.setQueryData(["event-card-back", "other-event"], { url: "old-back" });
 
     await fireSignal("eventRow");
@@ -222,8 +167,7 @@ describe("useEventBundle", () => {
   });
 
   it("refetches both queries on demand", async () => {
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.bundle).toEqual(BUNDLE));
+    const { result } = await loaded();
     const events = getActiveEvent.mock.calls.length;
     const bundles = getEventBundle.mock.calls.length;
     await act(async () => {
@@ -240,21 +184,15 @@ describe("useEventBundle", () => {
     expect(unsubscribe).toHaveBeenCalledWith(EVENT.id);
   });
 
-  it("does not fetch a bundle before there is an event", async () => {
-    getActiveEvent.mockResolvedValue(null);
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(getEventBundle).not.toHaveBeenCalled();
-    expect(subscribers).toHaveLength(0);
-  });
-
-  it("does not fetch one on Try again either, out of season", async () => {
+  it("does not fetch a bundle before there is an event, nor on Try again out of season", async () => {
     // `refetch()` ignores `enabled`, so the retry ran the queryFn with a null
     // event id, the validator rejected it, and every screen swapped its honest
     // message for the raw Zod issue array — which the next tap reproduced.
     getActiveEvent.mockResolvedValue(null);
     const { result } = await mount();
     await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(getEventBundle).not.toHaveBeenCalled();
+    expect(subscribers).toHaveLength(0);
     const events = getActiveEvent.mock.calls.length;
 
     await act(async () => {
