@@ -77,6 +77,20 @@ beforeEach(() => {
   withDb();
 });
 
+/** The device's collection was moved by exactly one statement, this one. */
+function mergedOnce(rpc: string, args: Record<string, string>) {
+  expect(mock.client.rpc).toHaveBeenCalledTimes(1);
+  expect(mock.client.rpc).toHaveBeenCalledWith(rpc, args);
+}
+const intoGuest = { _into_guest: GUEST_ACCOUNT, _from_guest: GUEST_DEVICE };
+const intoPlayer = { _participant_id: PLAYER, _guest_id: GUEST_DEVICE };
+/** The device's guest id is already some other account's. */
+const heldElsewhere = () =>
+  withDb({
+    "account_identities.select": (call: RecordedCall) =>
+      call.terminal === "await" ? { data: [{ guest_id: GUEST_DEVICE }] } : { data: null },
+  });
+
 describe("syncAccount", () => {
   it("adopts the device's claimed player on a first sign-in", async () => {
     withDb({ "participants.select": { data: { name: "Alice" } } });
@@ -117,48 +131,40 @@ describe("syncAccount", () => {
     expect(res.id).toBe(GUEST_ACCOUNT);
     // One RPC, so the destination cannot open a pack between the pulls and
     // the packs, and a failure cannot strand milestone claims on the dead id.
-    expect(mock.client.rpc).toHaveBeenCalledTimes(1);
-    expect(mock.client.rpc).toHaveBeenCalledWith("merge_guest_into_guest", {
-      _into_guest: GUEST_ACCOUNT,
-      _from_guest: GUEST_DEVICE,
-    });
+    mergedOnce("merge_guest_into_guest", intoGuest);
   });
 
-  it("folds a stray guest into a member account in one transaction", async () => {
-    // Three separate RPCs used to commit one at a time, so a failure between the
-    // packs and the streak claims left those claims on the dead guest id, where
-    // they read as unclaimed and paid again. merge_guest_into_collector does the
-    // secrets, packs, claims and social moves under one participant lock.
-    withDb(existing({ participant_id: PLAYER }));
-    const res = await sync({ memberId: null, guestId: GUEST_DEVICE });
+  // Three separate RPCs used to commit one at a time, so a failure between the
+  // packs and the streak claims left those claims on the dead guest id, where
+  // they read as unclaimed and paid again. merge_guest_into_collector does the
+  // secrets, packs, claims and social moves under one participant lock.
 
+  // prettier-ignore
+  it.each([
+    ["an established member account", existing({ participant_id: PLAYER }), null],
+    ["a member's first sign-in from a phone holding a guest", { "participants.select": { data: { name: "Alice" } } }, PLAYER],
+  ] satisfies [string, SupabaseResponses, string | null][])("folds a stray guest into %s in one transaction", async (_, db, memberId) => {
+    withDb(db);
+    const res = await sync({ memberId, guestId: GUEST_DEVICE });
     expect(res).toMatchObject({ kind: "member", id: PLAYER });
-    expect(mock.client.rpc).toHaveBeenCalledTimes(1);
-    expect(mock.client.rpc).toHaveBeenCalledWith("merge_guest_into_collector", {
-      _participant_id: PLAYER,
-      _guest_id: GUEST_DEVICE,
-    });
+    mergedOnce("merge_guest_into_collector", intoPlayer);
   });
 
-  it("does the same on a member's first sign-in from a phone holding a guest", async () => {
-    withDb({ "participants.select": { data: { name: "Alice" } } });
-    await sync({ memberId: PLAYER, guestId: GUEST_DEVICE });
-    expect(mock.client.rpc).toHaveBeenCalledTimes(1);
-    expect(mock.client.rpc).toHaveBeenCalledWith("merge_guest_into_collector", {
-      _participant_id: PLAYER,
-      _guest_id: GUEST_DEVICE,
-    });
-  });
+  // The whole point of doing each of these in one statement: a failure has to
+  // leave the device exactly where it was, with its token still good.
 
-  it("refuses to hand back a member identity when the merge fails", async () => {
-    withDb({
-      ...existing({ participant_id: PLAYER }),
-      "rpc.merge_guest_into_collector": { error: { message: "nope" } },
-    });
-    await expect(sync({ memberId: null, guestId: GUEST_DEVICE })).rejects.toMatchObject({
-      message: "nope",
-    });
-  });
+  // prettier-ignore
+  it.each([
+    ["a member identity when the merge fails", { participant_id: PLAYER }, "merge_guest_into_collector", null, GUEST_DEVICE],
+    ["an identity when the upgrade fails", { guest_id: GUEST_ACCOUNT }, "bind_account_to_player", PLAYER, null],
+    ["the device identity when a merge fails", { guest_id: GUEST_ACCOUNT }, "merge_guest_into_guest", null, GUEST_DEVICE],
+  ] satisfies [string, { participant_id?: string; guest_id?: string }, string, string | null, string | null][])(
+    "refuses to hand back %s",
+    async (_, row, rpc, memberId, guestId) => {
+      withDb({ ...existing(row), [`rpc.${rpc}`]: { error: { message: "nope" } } });
+      await expect(sync({ memberId, guestId })).rejects.toMatchObject({ message: "nope" });
+    },
+  );
 
   it("does not merge a guest id into itself", async () => {
     withDb(existing({ guest_id: GUEST_ACCOUNT }));
@@ -189,87 +195,44 @@ describe("syncAccount", () => {
     expect(mock.callsFor("account_identities", "update")).toHaveLength(0);
   });
 
-  it("takes the player another device bound first, rather than the one it asked for", async () => {
+  // prettier-ignore
+  it.each([
     // Two handsets claiming at once. The row is authoritative and the winner's
     // binding stands; what must not happen is this device's guest collection
     // being left behind because the bind it attempted lost.
+    ["takes the player another device bound first, rather than the one it asked for", { bound: false, boundParticipantId: OTHER_PLAYER, boundName: "Bob", name: "Alice" }, { kind: "member", id: OTHER_PLAYER }],
+    ["stays a guest when the account turns out to be bound to nobody", { bound: false, boundParticipantId: null }, { kind: "guest", id: GUEST_ACCOUNT }],
+  ])("%s", async (_, answer, identity) => {
     withDb({
       ...existing({ guest_id: GUEST_ACCOUNT }),
-      "rpc.bind_account_to_player": {
-        data: { bound: false, boundParticipantId: OTHER_PLAYER, boundName: "Bob", name: "Alice" },
-      },
+      "rpc.bind_account_to_player": { data: answer },
     });
-    const res = await sync({ memberId: PLAYER, guestId: null });
-    expect(res).toMatchObject({ kind: "member", id: OTHER_PLAYER });
-  });
-
-  it("stays a guest when the account turns out to be bound to nobody", async () => {
-    withDb({
-      ...existing({ guest_id: GUEST_ACCOUNT }),
-      "rpc.bind_account_to_player": { data: { bound: false, boundParticipantId: null } },
-    });
-    const res = await sync({ memberId: PLAYER, guestId: null });
-    expect(res).toMatchObject({ kind: "guest", id: GUEST_ACCOUNT });
-  });
-
-  it("refuses to hand back an identity when the upgrade fails", async () => {
-    // The whole point of doing this in one statement: a failure has to leave the
-    // device exactly where it was, with its guest token still good.
-    withDb({
-      ...existing({ guest_id: GUEST_ACCOUNT }),
-      "rpc.bind_account_to_player": { error: { message: "nope" } },
-    });
-    await expect(sync({ memberId: PLAYER, guestId: null })).rejects.toEqual({ message: "nope" });
-  });
-
-  it("refuses to replace the device identity when a merge fails", async () => {
-    withDb({
-      ...existing({ guest_id: GUEST_ACCOUNT }),
-      "rpc.merge_guest_into_guest": { error: { message: "nope" } },
-    });
-    await expect(sync({ memberId: null, guestId: GUEST_DEVICE })).rejects.toEqual({
-      message: "nope",
-    });
+    expect(await sync({ memberId: PLAYER, guestId: null })).toMatchObject(identity);
   });
 
   it("merges both the live and pre-auth guest identities", async () => {
     withDb(existing({ guest_id: GUEST_ACCOUNT }));
     const { syncAccount } = await import("./account.server");
     await syncAccount(USER, { memberId: null, guestIds: [GUEST_DEVICE, GUEST_ACCOUNT] });
-    expect(mock.client.rpc).toHaveBeenCalledWith("merge_guest_into_guest", {
-      _into_guest: GUEST_ACCOUNT,
-      _from_guest: GUEST_DEVICE,
-    });
+    expect(mock.client.rpc).toHaveBeenCalledWith("merge_guest_into_guest", intoGuest);
   });
 
-  it("mints rather than adopting a guest id another account already holds", async () => {
+  it("mints rather than adopting, or merging, a guest id another account already holds", async () => {
     // Two accounts on one handset. The guest token deliberately survives
     // sign-out, so the second one arrives holding the first one's id — and
     // adopting it again left two rows keyed on the same guest, which
     // attach_device_to_player then picks between arbitrarily. A paper code
     // redeemed by one account could promote the other to that player.
-    withDb({
-      "account_identities.select": (call: RecordedCall) =>
-        call.terminal === "await" ? { data: [{ guest_id: GUEST_DEVICE }] } : { data: null },
-    });
+    heldElsewhere();
     const res = await sync({ memberId: null, guestId: GUEST_DEVICE });
 
     expect(res.kind).toBe("guest");
     expect(res.id).not.toBe(GUEST_DEVICE);
     const [saved] = mock.callsFor("account_identities", "insert");
     expect(saved?.payload).toMatchObject({ user_id: USER, guest_id: res.id });
-  });
-
-  it("does not move a collection that belongs to another account", async () => {
     // And it must not merge it either. A fresh id plus a merge would be worse
     // than the duplicate row: it would carry the first account's cards away
     // from them rather than just sharing the pointer.
-    withDb({
-      "account_identities.select": (call: RecordedCall) =>
-        call.terminal === "await" ? { data: [{ guest_id: GUEST_DEVICE }] } : { data: null },
-    });
-    await sync({ memberId: null, guestId: GUEST_DEVICE });
-
     expect(mock.client.rpc).not.toHaveBeenCalled();
   });
 
@@ -287,10 +250,7 @@ describe("syncAccount", () => {
     withDb(identityRow({ guest_id: GUEST_ACCOUNT }, []));
     await sync({ memberId: null, guestId: GUEST_DEVICE });
 
-    expect(mock.client.rpc).toHaveBeenCalledWith("merge_guest_into_guest", {
-      _into_guest: GUEST_ACCOUNT,
-      _from_guest: GUEST_DEVICE,
-    });
+    expect(mock.client.rpc).toHaveBeenCalledWith("merge_guest_into_guest", intoGuest);
   });
 });
 
