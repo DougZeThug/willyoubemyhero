@@ -5,7 +5,7 @@
 // quietly start paying twice. Everything here was already load-bearing there:
 // the two latches, the highest-rung-first rule, and a reveal that belongs to
 // whoever was holding the phone when it was claimed.
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
 import { STREAK_MILESTONES } from "@/lib/streaks";
@@ -34,17 +34,37 @@ function streak(over: Partial<StreakStatus> = {}): StreakStatus {
     openedToday: true,
     today: "2026-09-04",
     canClaim: true,
-    milestones: STREAK_MILESTONES.map((m) => ({
-      days: m.days,
-      label: m.label,
-      blurb: m.blurb,
-      tierFloor: m.tierFloor,
-      earned: current >= m.days,
+    milestones: STREAK_MILESTONES.map((rung) => ({
+      days: rung.days,
+      label: rung.label,
+      blurb: rung.blurb,
+      tierFloor: rung.tierFloor,
+      earned: current >= rung.days,
       claimed: false,
     })),
     ...over,
   };
 }
+
+/** The same streak with one rung already banked. */
+function banked(status: StreakStatus, days: number): StreakStatus {
+  return {
+    ...status,
+    milestones: status.milestones.map((rung) =>
+      rung.days === days ? { ...rung, claimed: true } : rung,
+    ),
+  };
+}
+
+/** The server paying a rung, filed against `startedOn` when it says so. */
+const paid = (milestone: number, startedOn?: string) => ({
+  ok: true,
+  milestone,
+  streak: milestone,
+  ...(startedOn ? { startedOn } : {}),
+  duplicate: false,
+  card: CARD,
+});
 
 function mount(actor: string | null, status: StreakStatus | null) {
   const { wrapper, client } = createQueryWrapper();
@@ -57,61 +77,65 @@ function mount(actor: string | null, status: StreakStatus | null) {
   };
 }
 
-describe("which rung is offered", () => {
-  it("offers nothing before a streak has been answered for", () => {
-    const { result } = mount("m:alice", null);
-    expect(result.current.claimable).toBeNull();
+/** Alice, on a run of `current` days, tapping `rung` and getting `answer` back. */
+async function claimed(current: number, answer: object, rung = current) {
+  claimFn.mockResolvedValue(answer);
+  const status = streak({ current });
+  const mounted = mount("m:alice", status);
+  const invalidate = vi.spyOn(mounted.client, "invalidateQueries");
+  await act(async () => {
+    await mounted.result.current.claim(rung);
   });
+  return { ...mounted, invalidate, status };
+}
 
-  it("offers the HIGHEST rung earned and not yet taken", () => {
+const EVERY_CACHE = [
+  ["pack-streak", "m:alice"],
+  ["my-secrets", "m:alice"],
+  ["pack-status", "m:alice"],
+  ["streak-history", "m:alice"],
+];
+const asked = (invalidate: { mock: { calls: unknown[][] } }) =>
+  invalidate.mock.calls.map((call) => (call[0] as { queryKey?: unknown } | undefined)?.queryKey);
+
+beforeEach(() => {
+  claimFn.mockReset();
+});
+
+describe("which rung is offered", () => {
+  it.each([
+    ["nothing before a streak has been answered for", null, null],
     // Highest rather than lowest, so a 14-day streak claiming late collects the
     // big one first and the rest follow on the next taps, instead of making
     // somebody work up the ladder.
-    const { result } = mount("m:alice", streak({ current: 14 }));
-    expect(result.current.claimable?.days).toBe(14);
-  });
-
-  it("skips a rung already claimed", () => {
-    const s = streak({ current: 14 });
-    s.milestones = s.milestones.map((m) => (m.days === 14 ? { ...m, claimed: true } : m));
-    const { result } = mount("m:alice", s);
-    expect(result.current.claimable?.days).toBe(7);
-  });
-
-  it("offers nothing on a run that has reached no rung", () => {
-    const { result } = mount("m:alice", streak({ current: 2 }));
-    expect(result.current.claimable).toBeNull();
+    ["the HIGHEST rung earned and not yet taken", streak({ current: 14 }), 14],
+    [
+      "the next rung down when the top one is already claimed",
+      banked(streak({ current: 14 }), 14),
+      7,
+    ],
+    ["nothing on a run that has reached no rung", streak({ current: 2 }), null],
+  ] satisfies [string, StreakStatus | null, number | null][])("offers %s", (_, status, days) => {
+    const { result } = mount("m:alice", status);
+    expect(result.current.claimable?.days ?? null).toBe(days);
   });
 });
 
 describe("claiming", () => {
-  it("opens the reveal with what the LADDER promised, not what the server said", () => {
+  it("opens the reveal with what the LADDER promised, not what the server said", async () => {
     // So the reveal prints the rung's floor even if an older server is still
     // answering.
-    claimFn.mockReset();
-    claimFn.mockResolvedValue({
-      ok: true,
+    const { result } = await claimed(7, paid(7));
+    expect(result.current.milestoneReveal).toMatchObject({
       milestone: 7,
-      streak: 7,
+      tierFloor: "rare",
       duplicate: false,
-      card: CARD,
-    });
-    const { result } = mount("m:alice", streak({ current: 7 }));
-    return act(async () => {
-      await result.current.claim(7);
-    }).then(() => {
-      expect(result.current.milestoneReveal).toMatchObject({
-        milestone: 7,
-        tierFloor: "rare",
-        duplicate: false,
-      });
     });
   });
 
   it("refuses a second tap racing the first to the same rung", async () => {
-    claimFn.mockReset();
-    let release: (v: unknown) => void = () => {};
-    claimFn.mockImplementation(() => new Promise((r) => (release = r)));
+    let release: (answer: unknown) => void = () => {};
+    claimFn.mockImplementation(() => new Promise((resolve) => (release = resolve)));
     const { result } = mount("m:alice", streak({ current: 3 }));
     await act(async () => {
       void result.current.claim(3);
@@ -119,7 +143,7 @@ describe("claiming", () => {
     });
     expect(claimFn).toHaveBeenCalledTimes(1);
     await act(async () => {
-      release({ ok: true, milestone: 3, streak: 3, duplicate: false, card: CARD });
+      release(paid(3));
     });
   });
 
@@ -128,20 +152,7 @@ describe("claiming", () => {
     // BEFORE the server's write is reflected in it, and the rung comes back
     // earned-and-unclaimed. `claimedRef` is what stops the button re-arming and
     // the ceremony firing a second time over the top of the first.
-    claimFn.mockReset();
-    claimFn.mockResolvedValue({
-      ok: true,
-      milestone: 3,
-      streak: 3,
-      startedOn: RUN,
-      duplicate: false,
-      card: CARD,
-    });
-    const stale = streak({ current: 3 });
-    const { result, rerender } = mount("m:alice", stale);
-    await act(async () => {
-      await result.current.claim(3);
-    });
+    const { result, rerender } = await claimed(3, paid(3, RUN));
     act(() => result.current.dismiss());
 
     // The refetch: a NEW object, same run, rung still reading unclaimed.
@@ -155,19 +166,7 @@ describe("claiming", () => {
     // claim is keyed on the day the run started, which is what keeps the ladder
     // re-earnable. A latch keyed on days alone remembered the old run and
     // suppressed a button the server was correctly offering.
-    claimFn.mockReset();
-    claimFn.mockResolvedValue({
-      ok: true,
-      milestone: 3,
-      streak: 3,
-      startedOn: RUN,
-      duplicate: false,
-      card: CARD,
-    });
-    const { result, rerender } = mount("m:alice", streak({ current: 3 }));
-    await act(async () => {
-      await result.current.claim(3);
-    });
+    const { result, rerender } = await claimed(3, paid(3, RUN));
     expect(result.current.claimable).toBeNull();
 
     rerender({ a: "m:alice", s: streak({ current: 3, startedOn: "2026-09-20" }) });
@@ -179,19 +178,7 @@ describe("claiming", () => {
     // is the one the claim is actually recorded under, so that is what the latch
     // has to be keyed on — keyed on the render's run it would belong to a run
     // nobody is standing on, and the rung would come straight back.
-    claimFn.mockReset();
-    claimFn.mockResolvedValue({
-      ok: true,
-      milestone: 3,
-      streak: 3,
-      startedOn: "2026-09-01",
-      duplicate: false,
-      card: CARD,
-    });
-    const { result, rerender } = mount("m:alice", streak({ current: 3 }));
-    await act(async () => {
-      await result.current.claim(3);
-    });
+    const { result, rerender } = await claimed(3, paid(3, "2026-09-01"));
     // Before the status has caught up to the run the claim landed on — the
     // refetch is still in the air, or has failed. The render is still standing on
     // the old run, and the rung it just paid must not be offered again.
@@ -206,26 +193,9 @@ describe("claiming", () => {
     // the latch to `undefined`, which matches no run — so the latch would stop
     // latching entirely and the ceremony would replay on the next refetch, which
     // is the one thing it exists to prevent.
-    claimFn.mockReset();
-    claimFn.mockResolvedValue({ ok: true, milestone: 3, streak: 3, duplicate: false, card: CARD });
-    const { result, rerender } = mount("m:alice", streak({ current: 3 }));
-    await act(async () => {
-      await result.current.claim(3);
-    });
+    const { result, rerender } = await claimed(3, paid(3));
     rerender({ a: "m:alice", s: streak({ current: 3 }) });
     expect(result.current.claimable).toBeNull();
-  });
-
-  it("asks again when the server says the rung is already collected", async () => {
-    // Another device took it, or the first attempt's response was lost. Either
-    // way everything this screen believes about the ladder is a response behind.
-    claimFn.mockReset();
-    claimFn.mockResolvedValue({ ok: false, reason: "claimed" });
-    const { result } = mount("m:alice", streak({ current: 3 }));
-    await act(async () => {
-      await result.current.claim(3);
-    });
-    expect(result.current.claimError).toMatch(/already collected/i);
   });
 
   it("does not carry a refused rung's error onto the next rung the refetch offers", async () => {
@@ -233,21 +203,11 @@ describe("claiming", () => {
     // the button down a rung. The error belonged to the rung that was refused;
     // left standing it sat under "Claim" for a rung nobody had collected, telling
     // somebody to skip a card they had actually earned.
-    claimFn.mockReset();
-    claimFn.mockResolvedValue({ ok: false, reason: "claimed" });
-    const { result, rerender } = mount("m:alice", streak({ current: 14 }));
-    expect(result.current.claimable?.days).toBe(14);
-    await act(async () => {
-      await result.current.claim(14);
-    });
+    const { result, rerender } = await claimed(14, { ok: false, reason: "claimed" });
     expect(result.current.claimError).toMatch(/already collected/i);
 
     // The refetch lands: 14 is banked, so 7 is what is on offer now.
-    const refetched = streak({ current: 14 });
-    refetched.milestones = refetched.milestones.map((m) =>
-      m.days === 14 ? { ...m, claimed: true } : m,
-    );
-    rerender({ a: "m:alice", s: refetched });
+    rerender({ a: "m:alice", s: banked(streak({ current: 14 }), 14) });
     expect(result.current.claimable?.days).toBe(7);
     expect(result.current.claimError).toBeNull();
   });
@@ -257,12 +217,7 @@ describe("claiming", () => {
     // "3 days" on the new run is a different rung from the one refused on the
     // old run — the same number, a different claim. Keyed on the number alone,
     // the old refusal came back under a Claim button that would now succeed.
-    claimFn.mockReset();
-    claimFn.mockResolvedValue({ ok: false, reason: "not_earned" });
-    const { result, rerender } = mount("m:alice", streak({ current: 3 }));
-    await act(async () => {
-      await result.current.claim(3);
-    });
+    const { result, rerender } = await claimed(3, { ok: false, reason: "not_earned" });
     expect(result.current.claimError).toMatch(/isn't there yet/i);
 
     rerender({ a: "m:alice", s: streak({ current: 3, startedOn: "2026-09-20" }) });
@@ -270,29 +225,33 @@ describe("claiming", () => {
     expect(result.current.claimError).toBeNull();
   });
 
-  it("says every refusal on the button and never as a toast", async () => {
-    // A toast announces the reward to whoever is glancing at the phone over
-    // your shoulder.
-    const cases: [string, RegExp][] = [
-      ["claimed", /already collected/i],
-      ["account_required", /sign in first/i],
-      ["not_earned", /isn't there yet/i],
-      ["unavailable", /nothing to give out/i],
-    ];
-    for (const [reason, message] of cases) {
-      claimFn.mockReset();
-      claimFn.mockResolvedValue({ ok: false, reason });
-      const { result } = mount("m:alice", streak({ current: 3 }));
-      await act(async () => {
-        await result.current.claim(3);
-      });
+  // Every refusal is said on the button and never as a toast: a toast announces
+  // the reward to whoever is glancing at the phone over your shoulder.
+  //
+  // Whether it re-reads the caches is the other half. `claimed` is somebody else
+  // having banked it — another device took it, or the first attempt's response
+  // was lost. `unavailable` is overloaded: the server sends it for a paid claim
+  // whose card could not be read back, and as the fallback for an answer
+  // carrying no reason at all. Neither is a state this screen can trust what it
+  // is holding in, and the cost of asking is one refetch. The other two moved
+  // nothing, so nothing needs re-reading.
+  it.each([
+    ["claimed", /already collected/i, true],
+    ["account_required", /sign in first/i, false],
+    ["not_earned", /isn't there yet/i, false],
+    ["unavailable", /nothing to give out/i, true],
+  ] satisfies [string, RegExp, boolean][])(
+    "says %s on the button, and re-reads the caches only if it means the screen is behind",
+    async (reason, message, behind) => {
+      const { result, invalidate } = await claimed(3, { ok: false, reason });
       expect(result.current.claimError).toMatch(message);
       expect(result.current.milestoneReveal).toBeNull();
-    }
-  });
+      if (behind) expect(asked(invalidate)).toEqual(expect.arrayContaining(EVERY_CACHE));
+      else expect(invalidate).not.toHaveBeenCalled();
+    },
+  );
 
   it("says so when the tap never left the phone", async () => {
-    claimFn.mockReset();
     claimFn.mockRejectedValue(new Error("offline"));
     const { result } = mount("m:alice", streak({ current: 3 }));
     await act(async () => {
@@ -300,111 +259,25 @@ describe("claiming", () => {
     });
     expect(result.current.claimError).toMatch(/no signal/i);
   });
-});
 
-describe("what a claim refreshes", () => {
   it("asks again for every cache the claim moved, the history list included", async () => {
     // The row this wrote is the newest one /you's history selects, and nothing
     // else refreshes it — streak_milestone_claims is deliberately off the
     // realtime publication. Miss it and StreakLadder contradicts itself: the rung
     // reads "Claimed" while the list of what you claimed omits the card it paid.
-    claimFn.mockReset();
-    claimFn.mockResolvedValue({
-      ok: true,
-      milestone: 7,
-      streak: 7,
-      duplicate: false,
-      card: CARD,
-      startedOn: RUN,
-    });
-    const { result, client } = mount("m:alice", streak({ current: 7 }));
-    const invalidate = vi.spyOn(client, "invalidateQueries");
-
-    await act(async () => {
-      await result.current.claim(7);
-    });
-
-    const keys = invalidate.mock.calls.map((c) => c[0]?.queryKey);
-    expect(keys).toEqual(
-      expect.arrayContaining([
-        ["pack-streak", "m:alice"],
-        ["my-secrets", "m:alice"],
-        ["pack-status", "m:alice"],
-        ["streak-history", "m:alice"],
-      ]),
-    );
+    const { invalidate } = await claimed(7, paid(7, RUN));
+    expect(asked(invalidate)).toEqual(expect.arrayContaining(EVERY_CACHE));
   });
-});
-
-describe("a refusal that means the screen is behind", () => {
-  it.each(["claimed", "unavailable"])(
-    "asks the caches again when the server answers %s",
-    async (reason) => {
-      // `claimed` is somebody else having banked it. `unavailable` is overloaded:
-      // the server sends it for a paid claim whose card could not be read back,
-      // and as the fallback for an answer carrying no reason at all. Neither is a
-      // state this screen can trust what it is holding in, and the cost of asking
-      // is one refetch.
-      claimFn.mockReset();
-      claimFn.mockResolvedValue({ ok: false, reason });
-      const { result, client } = mount("m:alice", streak({ current: 3 }));
-      const invalidate = vi.spyOn(client, "invalidateQueries");
-
-      await act(async () => {
-        await result.current.claim(3);
-      });
-
-      const keys = invalidate.mock.calls.map((c) => c[0]?.queryKey);
-      expect(keys).toEqual(
-        expect.arrayContaining([
-          ["pack-streak", "m:alice"],
-          ["my-secrets", "m:alice"],
-          ["pack-status", "m:alice"],
-          ["streak-history", "m:alice"],
-        ]),
-      );
-    },
-  );
-
-  it.each(["account_required", "not_earned"])(
-    "leaves them alone when the server answers %s",
-    async (reason) => {
-      // Nothing moved, so nothing needs re-reading.
-      claimFn.mockReset();
-      claimFn.mockResolvedValue({ ok: false, reason });
-      const { result, client } = mount("m:alice", streak({ current: 3 }));
-      const invalidate = vi.spyOn(client, "invalidateQueries");
-
-      await act(async () => {
-        await result.current.claim(3);
-      });
-
-      expect(invalidate).not.toHaveBeenCalled();
-    },
-  );
 });
 
 describe("a phone changing hands", () => {
   it("takes the previous person's reveal off the screen", async () => {
     // Real in this league. The next person's milestones are their own, and a
     // reveal left up would be showing them somebody else's card.
-    claimFn.mockReset();
-    claimFn.mockResolvedValue({
-      ok: true,
-      milestone: 3,
-      streak: 3,
-      startedOn: RUN,
-      duplicate: false,
-      card: CARD,
-    });
-    const s = streak({ current: 3 });
-    const { result, rerender } = mount("m:alice", s);
-    await act(async () => {
-      await result.current.claim(3);
-    });
+    const { result, rerender, status } = await claimed(3, paid(3, RUN));
     expect(result.current.milestoneReveal).not.toBeNull();
 
-    rerender({ a: "m:bob", s });
+    rerender({ a: "m:bob", s: status });
     await waitFor(() => expect(result.current.milestoneReveal).toBeNull());
     // And the latch is re-armed, so Bob's own rung is offered rather than
     // swallowed by Alice's claim.
