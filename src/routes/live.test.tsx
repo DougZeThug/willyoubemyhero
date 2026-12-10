@@ -82,6 +82,38 @@ function showBundle(over: Parameters<typeof makeBundle>[0], failedTables: string
   });
 }
 
+function athlete(
+  id: string,
+  name: string,
+  status: string,
+  over: Parameters<typeof makeParticipant>[0] = {},
+) {
+  return makeParticipant({
+    participation_status: status,
+    participant: { id, name, nickname: null },
+    ...over,
+  });
+}
+
+/** The commissioner's own run on this phone, as the console holds it. */
+function adminRun(participantId: string, startedAt: number, clientKey = "ck-run") {
+  useAdminSession.mockReturnValue({ eventId: EVENT_ID });
+  return {
+    v: ACTIVE_RUN_VERSION,
+    clientKey,
+    eventId: EVENT_ID,
+    participantId,
+    startedAtIso: new Date(startedAt).toISOString(),
+    startedAt,
+    status: "running",
+    pauses: [],
+    splits: [],
+    penalties: [],
+  };
+}
+
+const ALL_DONE = "Every athlete is done. Nice work.";
+
 beforeEach(() => {
   resetFixtureIds();
   useEventBundle.mockReset();
@@ -99,14 +131,8 @@ describe("LivePage standings", () => {
   it("lists somebody re-timed once in the Top 5, and the counter agrees", () => {
     // The Top 5 ranked runs while the counter beside it already counted
     // athletes, so a re-timed athlete made the screen contradict itself.
-    const twice = makeParticipant({
-      participation_status: "finished",
-      participant: { id: "p-1", name: "Alice Ace", nickname: null },
-    });
-    const once = makeParticipant({
-      participation_status: "finished",
-      participant: { id: "p-2", name: "Bob Bison", nickname: null },
-    });
+    const twice = athlete("p-1", "Alice Ace", "finished");
+    const once = athlete("p-2", "Bob Bison", "finished");
     showBundle({
       participants: [twice, once],
       runs: [
@@ -125,14 +151,8 @@ describe("LivePage standings", () => {
     // standings() drops an athlete on a run marked dq even when their roster row
     // says finished, but fieldSize only ever sees the roster — so the dq'd one
     // stayed in the denominator and the tally could never close.
-    const clean = makeParticipant({
-      participation_status: "finished",
-      participant: { id: "p-c", name: "Alice Ace", nickname: null },
-    });
-    const dqd = makeParticipant({
-      participation_status: "finished",
-      participant: { id: "p-d", name: "Dave Dropout", nickname: null },
-    });
+    const clean = athlete("p-c", "Alice Ace", "finished");
+    const dqd = athlete("p-d", "Dave Dropout", "finished");
     showBundle({
       participants: [clean, dqd],
       runs: [
@@ -143,7 +163,7 @@ describe("LivePage standings", () => {
 
     render(<LivePage />);
     expect(screen.getByText("1/1 done")).toBeInTheDocument();
-    expect(screen.getByText("Every athlete is done. Nice work.")).toBeInTheDocument();
+    expect(screen.getByText(ALL_DONE)).toBeInTheDocument();
     expect(screen.queryByText("Dave Dropout")).toBeNull();
   });
 
@@ -151,21 +171,15 @@ describe("LivePage standings", () => {
     // done counted every athlete with an official run, total left the scratched
     // out — so one scratched finisher pushed done past total and the screen said
     // "Every athlete is done. Nice work." over a queue that was still moving.
-    const queued = makeParticipant({
-      participation_status: "queued",
-      participant: { id: "p-q", name: "Cara Carter", nickname: null },
-    });
-    const gone = makeParticipant({
-      participation_status: "scratched",
-      participant: { id: "p-g", name: "Dave Dropout", nickname: null },
-    });
+    const queued = athlete("p-q", "Cara Carter", "queued");
+    const gone = athlete("p-g", "Dave Dropout", "scratched");
     showBundle({
       participants: [queued, gone],
       runs: [makeRun({ participant_id: gone.participant_id, official_time_ms: 40_000 })],
     });
 
     render(<LivePage />);
-    expect(screen.queryByText("Every athlete is done. Nice work.")).toBeNull();
+    expect(screen.queryByText(ALL_DONE)).toBeNull();
     expect(screen.getByText("0/1 done")).toBeInTheDocument();
     expect(screen.queryByText("Dave Dropout")).toBeNull();
   });
@@ -174,36 +188,24 @@ describe("LivePage standings", () => {
 describe("LivePage when the runs read fails", () => {
   // A failed runs read coalesces to an empty list, so the board is empty for a
   // reason that is not "nobody has finished" — and the page used to say so anyway.
-  const athletes = () => [
-    makeParticipant({ participation_status: "finished" }),
-    makeParticipant({ participation_status: "queued" }),
-  ];
+  const UNREAD = "Couldn't read the results just now — retrying.";
+  const NONE = "No official times yet.";
 
-  it("says the results could not be read, not that there are none", () => {
-    showBundle({ participants: athletes(), runs: [] }, ["runs"]);
+  // prettier-ignore
+  it.each([
+    // Not a zero tally over results it could not read.
+    ["says the results could not be read, not that there are none", ["runs"], [UNREAD, "—/2 done"], [NONE, "0/2 done"]],
+    ["still says no official times for a combine that simply has none", [], [NONE, "0/2 done"], [UNREAD]],
+    ["is not moved by a failed read of some other table", ["splits"], [NONE, "0/2 done"], [UNREAD]],
+  ])("%s", (_, failed, shown, hidden) => {
+    const participants = [
+      makeParticipant({ participation_status: "finished" }),
+      makeParticipant({ participation_status: "queued" }),
+    ];
+    showBundle({ participants, runs: [] }, failed);
     render(<LivePage />);
-    expect(screen.getByText("Couldn't read the results just now — retrying.")).toBeInTheDocument();
-    expect(screen.queryByText("No official times yet.")).toBeNull();
-  });
-
-  it("does not print a zero tally over results it could not read", () => {
-    showBundle({ participants: athletes(), runs: [] }, ["runs"]);
-    render(<LivePage />);
-    expect(screen.getByText("—/2 done")).toBeInTheDocument();
-    expect(screen.queryByText("0/2 done")).toBeNull();
-  });
-
-  it("still says no official times for a combine that simply has none", () => {
-    showBundle({ participants: athletes(), runs: [] });
-    render(<LivePage />);
-    expect(screen.getByText("No official times yet.")).toBeInTheDocument();
-    expect(screen.getByText("0/2 done")).toBeInTheDocument();
-  });
-
-  it("is not moved by a failed read of some other table", () => {
-    showBundle({ participants: athletes(), runs: [] }, ["splits"]);
-    render(<LivePage />);
-    expect(screen.getByText("No official times yet.")).toBeInTheDocument();
+    for (const text of shown) expect(screen.getByText(text)).toBeInTheDocument();
+    for (const text of hidden) expect(screen.queryByText(text)).toBeNull();
   });
 });
 
@@ -211,36 +213,19 @@ describe("LivePage crowd clock", () => {
   const ring = () => document.querySelector('[data-stub="hud-timer"]') as HTMLElement;
 
   it("keeps the official clock without showing the crowd athlete when the timed row disappears", () => {
-    const timed = makeParticipant({
-      participation_status: "queued",
-      participant: { id: "p-timed", name: "Timed Taylor", nickname: null },
-    });
-    const crowd = makeParticipant({
-      participation_status: "running",
+    const timed = athlete("p-timed", "Timed Taylor", "queued");
+    const crowd = athlete("p-crowd", "Crowd Casey", "running", {
       on_clock_since: new Date(Date.now() - 5_000).toISOString(),
-      participant: { id: "p-crowd", name: "Crowd Casey", nickname: null },
     });
     showBundle({ participants: [timed, crowd], runs: [] });
-    useAdminSession.mockReturnValue({ eventId: EVENT_ID });
-    const adminRun = {
-      v: ACTIVE_RUN_VERSION,
-      clientKey: "ck-deleted",
-      eventId: EVENT_ID,
-      participantId: timed.participant_id,
-      startedAtIso: new Date().toISOString(),
-      startedAt: Date.now() - 10_000,
-      status: "running",
-      pauses: [],
-      splits: [],
-      penalties: [],
-    };
-    useRunConsole.mockReturnValue({ run: adminRun, currentEp: timed });
+    const run = adminRun(timed.participant_id, Date.now() - 10_000, "ck-deleted");
+    useRunConsole.mockReturnValue({ run, currentEp: timed });
     const { rerender } = render(<LivePage />);
     const hero = ring().parentElement as HTMLElement;
     expect(within(hero).getByRole("link", { name: "Timed Taylor" })).toBeInTheDocument();
 
     showBundle({ participants: [crowd], runs: [] });
-    useRunConsole.mockReturnValue({ run: adminRun, currentEp: null });
+    useRunConsole.mockReturnValue({ run, currentEp: null });
     rerender(<LivePage />);
     expect(ring().dataset.paused).toBe("false");
     expect(ring().dataset.status).toBe("Running");
@@ -252,46 +237,20 @@ describe("LivePage crowd clock", () => {
     expect(within(hero).queryByText("Unofficial")).not.toBeInTheDocument();
   });
 
-  it("holds the ring still when the athlete on the clock has no stamp to count from", () => {
-    // participation_status says running but on_clock_since is null — a row put
-    // on the clock before the column existed. The null used to become 0 and the
-    // ring counted up from whenever this page loaded, restarting on every
-    // reload, with the "Unofficial" caption hidden because it keyed on the stamp.
-    const running = makeParticipant({
-      participation_status: "running",
-      on_clock_since: null,
-      participant: { id: "p-r", name: "Alice Ace", nickname: null },
-    });
-    showBundle({ participants: [running], runs: [] });
-
+  // participation_status says running but on_clock_since is null — a row put
+  // on the clock before the column existed. The null used to become 0 and the
+  // ring counted up from whenever this page loaded, restarting on every
+  // reload, with the "Unofficial" caption hidden because it keyed on the stamp.
+  // prettier-ignore
+  it.each([
+    ["holds the ring still when the athlete on the clock has no stamp to count from", null, "true"],
+    ["holds it still on a stamp it cannot parse, too", "not a time", "true"],
+    ["counts from the stamp when there is one", new Date(Date.now() - 5_000).toISOString(), "false"],
+  ])("%s, captioned Unofficial", (_, on_clock_since, paused) => {
+    showBundle({ participants: [athlete("p-r", "Alice Ace", "running", { on_clock_since })], runs: [] });
     render(<LivePage />);
     expect(ring().dataset.status).toBe("On the Clock");
-    expect(ring().dataset.paused).toBe("true");
-    expect(screen.getByText("Unofficial")).toBeInTheDocument();
-  });
-
-  it("holds it still on a stamp it cannot parse, too", () => {
-    const running = makeParticipant({
-      participation_status: "running",
-      on_clock_since: "not a time",
-      participant: { id: "p-r", name: "Alice Ace", nickname: null },
-    });
-    showBundle({ participants: [running], runs: [] });
-
-    render(<LivePage />);
-    expect(ring().dataset.paused).toBe("true");
-  });
-
-  it("counts from the stamp when there is one", () => {
-    const running = makeParticipant({
-      participation_status: "running",
-      on_clock_since: new Date(Date.now() - 5_000).toISOString(),
-      participant: { id: "p-r", name: "Alice Ace", nickname: null },
-    });
-    showBundle({ participants: [running], runs: [] });
-
-    render(<LivePage />);
-    expect(ring().dataset.paused).toBe("false");
+    expect(ring().dataset.paused).toBe(paused);
     expect(screen.getByText("Unofficial")).toBeInTheDocument();
   });
 
@@ -299,28 +258,13 @@ describe("LivePage crowd clock", () => {
     // The crowd base was memoised on the stamp alone, so it held the Date.now()
     // from when the stamp last changed and the ring jumped backward at the handoff.
     const T0 = Date.parse("2026-07-28T12:00:00.000Z");
-    const since = new Date(T0).toISOString();
-    const running = makeParticipant({
-      participation_status: "running",
-      on_clock_since: since,
-      participant: { id: "p-r", name: "Alice Ace", nickname: null },
+    const running = athlete("p-r", "Alice Ace", "running", {
+      on_clock_since: new Date(T0).toISOString(),
     });
     showBundle({ participants: [running], runs: [] });
-    useAdminSession.mockReturnValue({ eventId: EVENT_ID });
-    const adminRun = {
-      v: ACTIVE_RUN_VERSION,
-      clientKey: "ck-run",
-      eventId: EVENT_ID,
-      participantId: running.participant_id,
-      startedAtIso: since,
-      startedAt: T0,
-      status: "running",
-      pauses: [],
-      splits: [],
-      penalties: [],
-    };
+    const run = adminRun(running.participant_id, T0);
     const now = vi.spyOn(Date, "now").mockReturnValue(T0 + 5_000);
-    useRunConsole.mockReturnValue({ run: adminRun, currentEp: running });
+    useRunConsole.mockReturnValue({ run, currentEp: running });
 
     const { rerender } = render(<LivePage />);
     expect(ring().dataset.base).toBe("5000");
