@@ -220,7 +220,9 @@ describe("when the cards can't be uploaded", () => {
   }
 
   it("retries once, because the first request off a woken phone is the flaky one", async () => {
-    adoptLocalCollection.mockRejectedValueOnce(new Error("network")).mockResolvedValue(undefined);
+    adoptLocalCollection
+      .mockRejectedValueOnce(new Error("network"))
+      .mockImplementation(() => Promise.resolve());
     await submitUntil(toastSuccess, "You're in, Jane Doe");
     expect(adoptLocalCollection).toHaveBeenCalledTimes(2);
     expect(getMemberToken()).toBe(TOKEN);

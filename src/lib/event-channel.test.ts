@@ -321,8 +321,9 @@ describe("subscribeToEventChannel", () => {
   });
 
   it("survives a subscriber that unsubscribes from its own callback", () => {
-    const selfCancelling = { change: vi.fn(() => leave()), health: vi.fn() };
+    const selfCancelling = { change: vi.fn(), health: vi.fn() };
     const leave = channel.subscribeToEventChannel(EVENT_ID, selfCancelling);
+    selfCancelling.change.mockImplementation(() => leave());
     const other = join(bare());
     expect(() => fire("runs")).not.toThrow();
     expect(other.change).toHaveBeenCalledTimes(1);

@@ -158,7 +158,7 @@ describe("persistence", () => {
   }
 
   /** A fresh module on a phone that has lost IndexedDB, as private mode can. */
-  async function withoutIndexedDB() {
+  function withoutIndexedDB() {
     vi.resetModules();
     vi.stubGlobal("indexedDB", {
       open: () => {

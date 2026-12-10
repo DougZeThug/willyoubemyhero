@@ -284,7 +284,7 @@ describe("useFinishSave", () => {
     // for a run that is already in the league.
     const onSaved = vi.fn().mockRejectedValue(new Error("IndexedDB is gone"));
     const { result } = await setup(onSaved);
-    await call(() => result.current.retry(makeFinished()).catch(() => {}));
+    await call(() => result.current.retry(makeFinished()).catch(() => undefined));
     expect(result.current.state).toBe("idle");
   });
 

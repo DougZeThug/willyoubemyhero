@@ -70,7 +70,7 @@ const join = () => {
 
 // Holds the next removal open until `release` is called.
 function holdRemoval() {
-  let release = () => {};
+  let release: () => void = () => undefined;
   removeChannel.mockImplementationOnce(
     () =>
       new Promise<void>((resolve) => {
@@ -130,8 +130,9 @@ describe("subscribeToNudges", () => {
 
   it("survives a subscriber that unsubscribes from its own callback", async () => {
     const other = vi.fn();
-    let leave = () => {};
-    leave = subscribeToNudges(TOPIC, () => leave());
+    const selfCancelling = vi.fn();
+    const leave = subscribeToNudges(TOPIC, selfCancelling);
+    selfCancelling.mockImplementation(() => leave());
     subscribeToNudges(TOPIC, other);
     await settle();
     expect(() => fire()).not.toThrow();

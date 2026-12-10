@@ -134,7 +134,7 @@ describe("claiming", () => {
   });
 
   it("refuses a second tap racing the first to the same rung", async () => {
-    let release: (answer: unknown) => void = () => {};
+    let release: (answer: unknown) => void = () => undefined;
     claimFn.mockImplementation(() => new Promise((resolve) => (release = resolve)));
     const { result } = mount("m:alice", streak({ current: 3 }));
     await act(async () => {

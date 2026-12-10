@@ -61,7 +61,8 @@ function studio(
   return userEvent.setup();
 }
 
-const clipboard = () => vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+const clipboard = () =>
+  vi.spyOn(navigator.clipboard, "writeText").mockImplementation(() => Promise.resolve());
 
 type Save = {
   data?: {
