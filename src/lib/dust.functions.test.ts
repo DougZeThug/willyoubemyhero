@@ -1,10 +1,6 @@
-// The dust handlers, against a fake PostgREST.
-//
-// Everything about WHETHER a spend is allowed lives in SQL under the participant
-// row lock, and tests/db/dust.test.ts is where that is pinned. What is asserted
-// here is the half these handlers actually own: that the participant comes off
-// the verified token and never off the payload, that a soft failure comes back as
-// a reason rather than a throw, and that no response carries a total.
+// The dust handlers against a fake PostgREST; whether a spend is allowed is pinned in
+// tests/db/dust.test.ts. Here: the token is the participant, soft failures return a reason, and no
+// response carries a total.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { callServerFn, memberHeaders } from "@/test/server-fn";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
@@ -62,10 +58,8 @@ const BONUS_PULL = {
   completedCollection: null,
 };
 
-// Unlike recordCardPulls next door, these throw: there is nothing to show a
-// guest and a silent zero would read as "you have spent it all". dust_ledger is
-// keyed on a participant, so there is nothing for a guest to sell into either,
-// even though a guest can hold secrets.
+// These throw, unlike recordCardPulls: a silent zero reads as "spent it all", and guests have no
+// ledger.
 it.each([
   ["getDustBalance", undefined],
   ["millCardCopy", MILL],
@@ -96,9 +90,7 @@ describe("getDustBalance", () => {
 
 describe("spending dust", () => {
   it.each([
-    // There is no participant parameter at all, which is the strongest version of
-    // this rule — but a caller can still put one in the payload, and it must go
-    // nowhere. Burning somebody else's spare would be the worst bug here.
+    // No participant parameter exists, but one in the payload must go nowhere.
     [
       "millCardCopy burns",
       "millCardCopy",
@@ -107,9 +99,8 @@ describe("spending dust", () => {
       { ok: true, awarded: 40, edition: "gold", eventParticipantId: "ep", balance: 40 },
       { _participant_id: ME, _card_copy_id: COPY },
     ],
-    // The one that matters most: the RPC deletes the row it is handed, so a
-    // participant id read off a payload would let anybody destroy somebody
-    // else's mythic.
+    // The RPC deletes the row it is handed, so a payload participant would let anyone destroy a
+    // mythic.
     [
       "sellSecretCard sells",
       "sellSecretCard",
@@ -118,9 +109,7 @@ describe("spending dust", () => {
       { ok: true, awarded: 120, tier: "legendary", secretCardId: "sc", balance: 120 },
       { _participant_id: ME, _secret_pull_id: PULL_ID },
     ],
-    // The caller's request id goes along, so a lost response cannot charge twice.
-    // The event is resolved server-side, the same reason recordCardPulls stopped
-    // passing one.
+    // The request id prevents a double charge; the event is resolved server-side.
     [
       "buyBonusSecretPull buys",
       "buyBonusSecretPull",
@@ -159,11 +148,8 @@ describe("spending dust", () => {
     expect(json).not.toContain("participant_id");
   });
 
-  // Every one of these is something to say on the button and none of them is
-  // something a retry would fix, so a throw would be an error nobody can act on.
-  // `disabled` included: the commissioner's switch is enforced in Postgres —
-  // every dust RPC checks dust_enabled() before it takes a lock — so what these
-  // handlers owe is passing the refusal through as something the sheet can say.
+  // Each is something to say on the button, not to retry. `disabled` comes from Postgres, passed
+  // through.
   it.each([
     ["millCardCopy", MILL, "mill_card_copy", { ok: false, reason: "last_copy" }, { ok: false, reason: "last_copy" }, true], // prettier-ignore
     ["millCardCopy", MILL, "mill_card_copy", { ok: false, reason: "disabled" }, { ok: false, reason: "disabled" }, true], // prettier-ignore

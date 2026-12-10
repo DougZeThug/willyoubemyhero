@@ -98,14 +98,8 @@ describe("formatKnownPerformanceData", () => {
   });
 });
 
-/**
- * Open a Radix Select and choose an option.
- *
- * Retried rather than a single click: the studio's history query settles while
- * the dropdown is opening, and under full-suite load that re-render can land
- * between pointerdown and the content mounting, leaving the select closed. A
- * person just taps again; so does this.
- */
+/** Open a Radix Select and choose an option, retrying: under load the history query's re-render can
+ * close the select mid-open, and a person would just tap again. */
 async function pick(
   user: ReturnType<typeof userEvent.setup>,
   combobox: string,
@@ -270,13 +264,10 @@ describe("CardPromptStudio", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Copy Prompt" })).toBeEnabled());
   });
 
-  // Saving the original behind a revision is a round trip, and nothing disables
-  // Generate while it runs. The admin who moves on to the next player during it
-  // used to have that player's prompt stamped with the LAST one's history id.
+  // Saving behind a revision is a round trip with Generate still live, so the next player got the
+  // last one's id.
   describe("generating for the next player while a revision is still saving", () => {
-    /**
-     * Hold Alex's initial save open, start a revision behind it, then generate
-     * for Blake. Resolves the save and hands back the settled screen.
+    /** Hold Alex's save, revise behind it, generate for Blake, then resolve and return the screen.
      */
     async function clobber() {
       let resolveInitial!: (value: { id: string }) => void;

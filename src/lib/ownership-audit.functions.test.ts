@@ -1,15 +1,6 @@
-// Which devices the commissioner can actually see.
-//
-// The panel exists because a pack opened before somebody claimed a player is
-// filed against the DEVICE that opened it: those cards show in that person's own
-// vault and behave as if nobody owns them, which is every "it's not in my
-// available cards" report. Attaching one to a player is the only repair, so a
-// device the panel cannot list is a device nobody can fix.
-//
-// A guest collection is three tables and moves in three steps. This list was
-// built from the secrets alone, so the handset that most needed finding — one
-// whose secrets moved and whose packs or streak rungs did not — was the one it
-// could not see at all.
+// The devices the commissioner can see. A pack opened before claiming is filed against the device,
+// so those cards seem unowned; listing them is the only repair. Built from secrets alone, it missed
+// partial merges.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, memberHeaders } from "@/test/server-fn";
@@ -90,10 +81,7 @@ describe("what a player can actually put on the table", () => {
   });
 
   it("counts the spares of a duplicated card, not every copy of it", async () => {
-    // Holding two of a card makes ONE of them stakeable: the other has to stay
-    // home, which is what trade_leaves_a_copy refuses the offer over. Counting
-    // both told the commissioner a player could put up a card that the trading
-    // post would then turn down.
+    // Two copies make one stakeable; counting both promised a trade the post would refuse.
     withDb({ "card_copies.select": { data: [copy(CARD), copy(CARD)] } });
     const res = await audit();
     expect(res.players[0]).toMatchObject({ rosterCopies: 2, tradeableRoster: 1 });
@@ -126,9 +114,8 @@ describe("devices holding cards nobody can trade", () => {
   });
 
   it("lists a device whose secrets moved but whose packs did not", async () => {
-    // The partial-merge state, and the one this list was blind to: the secrets
-    // that put the device on the list in the first place are exactly the rows
-    // that already moved.
+    // The partial merge: the secrets that listed the device are exactly the rows that already
+    // moved.
     withDb({
       "secret_card_pulls.select": { data: [] },
       "pack_opens.select": { data: [{ participant_id: null, guest_id: GUEST_B }] },

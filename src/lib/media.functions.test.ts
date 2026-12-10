@@ -44,10 +44,7 @@ const cardRow = (id: string, front: string | null, back: string | null = null) =
 const signed = (url: string) => ({ data: { signedUrl: url }, error: null });
 const urlSet = (url: string) => ({ thumb: url, medium: url, large: url });
 
-/**
- * The roster row an upload replaces art on, read and written scoped to the
- * event. Present by default so each test can say what it is about; the
- * foreign-row tests override them with `{ data: null }` / `{ data: [] }`.
+/** The roster row an upload replaces art on, scoped to the event; foreign-row tests override them.
  */
 const IN_EVENT: SupabaseResponses = {
   "event_participants.select": { data: { card_path: "cards/old-front" } },
@@ -439,12 +436,8 @@ describe("deletes", () => {
 });
 
 describe("art aimed at a roster row of another event", () => {
-  // requireAdmin proves the caller holds a session for the event id BESIDE the
-  // row id in the payload, and event_participants ids come back to anybody from
-  // getEventBundle — the gap B-36 closed in admin-write.functions.ts. For card
-  // art it is sharpest: replacing art deletes what it replaced, so an id from
-  // another event would destroy that event's card files. For photos and the
-  // backfill, another combine's columns would point into this caller's prefix.
+  // The token covers the event beside the row id, and these ids are public (B-36): art from another
+  // event would delete its files, and photos would point into this caller's prefix.
   const card = {
     eventId: EVENT_ID,
     eventParticipantId: CARD_ID,
@@ -538,10 +531,8 @@ describe("art aimed at a roster row of another event", () => {
 });
 
 describe("replacing art reclaims the files it replaced", () => {
-  // storeCard, the card-back upload and both deletes take the previous files off
-  // once the row points at the new ones. The photo upload and the variant
-  // backfill write timestamped paths — nothing is ever overwritten — and used
-  // to leave every file they replaced in the bucket with nothing pointing at it.
+  // Timestamped writes never overwrite, so the photo upload and backfill must delete what they
+  // replace.
   const REPLACED = {
     photo: ["photos/old.jpg", "photos/old-thumb.jpg", "photos/old-medium.jpg"],
     card_front: ["cards/old-front.jpg", "cards/old-front-thumb.jpg", "cards/old-front-medium.jpg"],
@@ -755,9 +746,7 @@ describe("archiveEvent", () => {
   beforeEach(() => withDb(HEALTHY));
 
   it("archives when every read lands, snapshotting only the columns the public grants expose", async () => {
-    // The snapshot is read back by anon. runs.notes and penalties.notes are
-    // withheld from the live tables (rls.test.ts), so copying them in through the
-    // service role would hand out what the grants were written to keep back.
+    // anon reads the snapshot, so notes withheld from the live tables must not be copied in.
     await expect(archive()).resolves.toMatchObject({ ok: true, slug: "combine-2026" });
     expect(inserts()).toHaveLength(1);
     for (const table of ["runs", "penalties"]) {

@@ -1,10 +1,5 @@
-// The vault's per-device layout.
-//
-// Two pure functions carry almost all of the behaviour worth pinning: which
-// order the shelves come out in once a stored arrangement meets whatever is
-// actually on screen, and that a move at either end of the list stays put. The
-// hook is tested for the hydration dance and for the one failure mode that would
-// otherwise render the whole feature dead — a browser that refuses to store.
+// The vault's per-device layout: how a stored order meets the shelves on screen, moves at the ends,
+// and the hook's hydration and refused storage.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import {
@@ -59,9 +54,7 @@ describe("orderSections", () => {
     // A set you owned on your old phone but not this one. Left in, it would hold
     // a gap in the list that nothing ever fills.
     ["drops a stored id that is no longer on screen", ["a", "c"], ["c", "b", "a"], ["c", "a"]],
-    // Somebody's first Pets pull, on a device that arranged everything else. It
-    // appends rather than guessing at a default neighbourhood the owner never
-    // asked for, and moving it is one tap.
+    // A new section appends rather than guessing a neighbourhood; moving it is one tap.
     ["puts a section this device has never seen at the end", ["a", "b", "new"], ["b", "a"], ["b", "a", "new"]],
     // Nothing writes one, but the value is JSON from disk and another tab, an
     // older build or a hand edit can put anything under that key.
@@ -112,9 +105,7 @@ describe("useVaultLayout", () => {
     act(() => result.current.toggle(ROSTER_SECTION));
     expect(result.current.collapsed.has(ROSTER_SECTION)).toBe(true);
     expect(saved().collapsed).toEqual([ROSTER_SECTION]);
-    // Opening a shelf says nothing about where it should sit. Writing an order
-    // here would freeze an arrangement the owner never made, and a set arriving
-    // later would be stuck behind it.
+    // Opening a shelf says nothing about order; saving one would freeze an arrangement never made.
     expect(saved().order).toEqual([]);
 
     act(() => result.current.toggle(ROSTER_SECTION));
@@ -217,12 +208,8 @@ describe("useVaultPrefs", () => {
 });
 
 describe("the default shelf order", () => {
-  // What this pins is the MERGE, not the route: that a device with no stored
-  // arrangement gets the sections in exactly the order the page presented them,
-  // trophy case and all. The order itself is a product decision — the Complete
-  // shelf above the sets it is the answer to (§13), the roster last because it
-  // is the one shelf everybody knows by heart — and it lives in the route,
-  // where e2e/secrets.spec.ts is what actually catches it moving.
+  // Pins the merge: no stored order means the page's order. The order itself lives in the route and
+  // is guarded by e2e/secrets.spec.ts.
   const present = [
     FAVOURITES_SECTION,
     TROPHIES_SECTION,

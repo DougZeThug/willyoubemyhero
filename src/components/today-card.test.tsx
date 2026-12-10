@@ -1,9 +1,5 @@
-// The card that answers "what should I do right now".
-//
-// Three pack states, an at-risk run and a claimable rung are the five branches
-// this screen is FOR, and each of them is a thing the vault could not say at all
-// before (§3, §11). The strings are checked byte-for-byte where the e2e suite
-// matches them exactly.
+// The "what now" card: three pack states, an at-risk run and a claimable rung (§3, §11). Strings
+// match byte-for-byte where e2e matches them.
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,9 +9,7 @@ import { STREAK_MILESTONES } from "@/lib/streaks";
 import type { StreakStatus } from "@/lib/streaks.functions";
 
 vi.mock("@tanstack/react-router", () => ({
-  // `params` is destructured out rather than spread: the strip's roster links are
-  // `to="/players/$id" params={{ id }}`, and React would otherwise warn about an
-  // unknown attribute on the anchor.
+  // `params` is pulled out so React does not warn about it on the anchor.
   Link: ({
     children,
     to,
@@ -124,9 +118,7 @@ describe("the pack, as a state", () => {
   });
 
   it("promises nothing while it is still reading the pack row", () => {
-    // IndexedDB answers a tick after mount and never during SSR. Painting "Open
-    // today's pack" over a pack somebody is halfway through, then swapping the
-    // label under their thumb, is the failure this state exists to avoid.
+    // IndexedDB answers after mount, so the label must not swap under a thumb.
     renderCard({ pack: { state: "loading", left: 0 } });
     expect(screen.queryByRole("link", { name: /pack/i })).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/checking today's pack/i);
@@ -283,9 +275,7 @@ describe("what arrived since your last visit", () => {
   };
 
   it("costs no height on the loads it has nothing to say on", () => {
-    // Which is almost all of them, and is why this is the one slot the card does
-    // not reserve: a strip measures ~180px, more than the whole header PR 5
-    // bought back.
+    // Usually empty, so unreserved: a strip is ~180px, more than PR 5 bought back.
     renderCard({ newCards: [] });
     expect(screen.queryByTestId("new-since-strip")).not.toBeInTheDocument();
     expect(screen.queryByText(/new since your last visit/i)).not.toBeInTheDocument();

@@ -1,14 +1,6 @@
-// What the pack screen does when the server turns the member token away.
-//
-// The open effect's catch drops a token the server answers "Claim your player
-// first" to, so the gate shows instead of a retry that can never work. But
-// dropping the token flips the actor, the effect depends on the actor, and its
-// latch key carries the actor — so a request left standing re-ran the effect
-// past the latch and asked again as the guest, unasked. That second call can
-// spend the day's pack on a guest deal.
-//
-// Its own file because it needs an actor that can change mid-test, and
-// players.pack.test.tsx pins `useSecretActor` to one member for good.
+// When the server refuses the member token, dropping it flips the actor, so a request left standing
+// re-ran the effect past its latch as the guest and could spend the day's pack. Own file: the actor
+// must change.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { useSyncExternalStore, type ReactNode } from "react";
@@ -16,11 +8,8 @@ import PackPage from "./players.pack";
 import { EVENT_ID, makeBundle } from "@/test/fixtures";
 import { leagueDay } from "@/lib/league-day";
 
-/**
- * Who the phone is, as one store every identity hook reads — so dropping the
- * token moves the actor and the pack identity in the same render, the way the
- * real hooks do.
- */
+/** One store every identity hook reads, so dropping the token moves actor and identity in one
+ * render. */
 const who = vi.hoisted(() => {
   let member = true;
   const listeners = new Set<() => void>();

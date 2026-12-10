@@ -1,12 +1,5 @@
-// Correcting a result that is already in the books.
-//
-// A wholesale replace has to delete before it inserts — the client keys are
-// derived from the run and the station, and client_key is globally unique on
-// both child tables — so from the server function this was six requests and six
-// implicit transactions. A failure on either insert landed after the deletes had
-// already committed: a run with a fresh raw_time_ms, a generated official time
-// computed from it, and no splits or penalties under either. The audit row that
-// would have named the old time ran last and never ran at all.
+// Correcting a booked result. A replace must delete before inserting (client_key is unique), and as
+// six requests a failed insert left a new time with no splits, penalties or audit row.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, isDenied, IDS, seedEvent, sql } from "./helpers";
 
@@ -136,10 +129,7 @@ describe("update_run_result", () => {
   });
 
   it("keeps the old result when the new one cannot be written", async () => {
-    // The whole reason this is one statement. From the server function the
-    // deletes had already committed by the time an insert could fail, so this
-    // left a run with a new time and nothing under it — and no audit row,
-    // because that was written last.
+    // Why it is one statement: the deletes had committed before an insert could fail.
     await expect(
       replace(
         splitRows([{ station: NO_SUCH_STATION, at: 15000, seg: 15000 }]),

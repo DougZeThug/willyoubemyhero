@@ -1,11 +1,6 @@
-// The dust constants, and the one function that reads them.
-//
-// The numbers themselves are pinned against Postgres in tests/db/dust.test.ts,
-// which imports this file — that is the mirror. What is asserted here is the
-// judgement this module makes on top of them: that an untrusted finish pays the
-// floor whatever it says on the card, that an unknown secret level pays the
-// common rung, and that the two ladders stay in the proportion they were derived
-// in.
+// The dust constants and the function reading them; the numbers are pinned against Postgres in
+// tests/db/dust.test.ts. Here: untrusted finishes pay the floor, unknown levels pay common, ladders
+// keep proportion.
 import { describe, expect, it } from "vitest";
 import { EDITION_ORDER, editionRank } from "./card-edition";
 import {
@@ -28,9 +23,7 @@ import {
 
 describe("the mill ladder", () => {
   it("pays more for a rarer finish, at every rung", () => {
-    // Monotonic rather than a list of five numbers: a table where gold paid less
-    // than silver would make the whole finish ladder pointless, and that is worth
-    // catching as a property rather than as five separate assertions.
+    // Monotonic as a property: gold paying less than silver would make the finish ladder pointless.
     const byRarity = [...EDITION_ORDER].sort((a, b) => editionRank(a) - editionRank(b));
     for (let i = 1; i < byRarity.length; i++) {
       expect(MILL_BY_EDITION[byRarity[i - 1]]).toBeGreaterThan(MILL_BY_EDITION[byRarity[i]]);
@@ -108,9 +101,7 @@ describe("secretSellValue", () => {
   });
 
   it("pays the common rung for a level it does not recognise", () => {
-    // The floor `secret_sell_value`'s COALESCE lands on, since secret_tier_rank
-    // answers 99 for an unknown value and ARRAY[...][99] is NULL. Both sides have
-    // to agree, or the sheet promises one payout and the ledger files another.
+    // Matches `secret_sell_value`'s COALESCE for unknown tiers, or the sheet and ledger disagree.
     expect(secretSellValue("platinum")).toBe(SELL_BY_SECRET_TIER.common);
     expect(secretSellValue(null)).toBe(SELL_BY_SECRET_TIER.common);
     expect(secretSellValue(undefined)).toBe(SELL_BY_SECRET_TIER.common);
@@ -129,10 +120,7 @@ describe("the prices", () => {
   });
 
   it("pays a common secret enough that six sales buy a pull", () => {
-    // The rate the whole earn side is tuned to, restated over the ladder that
-    // replaced the flat dupe credit. Six sales AT THE AVERAGE, not six commons:
-    // the average copy is 26.4 dust, which is why the 150 price needed no
-    // retuning when the flat 25 was folded into this.
+    // Six sales at the average copy (26.4), not six commons, which is why 150 needed no retune.
     const average =
       SECRET_SELL_LADDER.reduce(
         (sum, { tier, value }) => sum + value * SECRET_TIER_WEIGHTS_BP[tier],
@@ -143,10 +131,8 @@ describe("the prices", () => {
 });
 
 describe("dustLive", () => {
-  // The switch decides whether the chip and the shop render at all. Postgres is
-  // what stops anything being spent, so the only cost of getting this wrong is a
-  // button that answers "not yet" — but it has to default to hiding, because the
-  // reason the switch exists is that the feature is not ready to be seen.
+  // Postgres stops spending; this only decides rendering, and defaults hidden since the feature is
+  // not ready.
   it("is on only when the event says so", () => {
     expect(dustLive({ dust_enabled: true })).toBe(true);
     expect(dustLive({ dust_enabled: false })).toBe(false);

@@ -60,11 +60,7 @@ const RUN = {
 
 describe("LiveTimingBar", () => {
   it("starts the athlete the running order says is next", async () => {
-    // WITH the athlete, not just at all. The picker defaults to whoever is next
-    // without writing that to the console's selection, so a Start that passed
-    // nothing left the hook reading an empty string and returning — an enabled
-    // button that started no timer and said nothing. Asserting only that the
-    // click landed is what let that ship.
+    // With the athlete: the picker never writes its default, so an argument-less Start did nothing.
     const rc = console_();
     render(<LiveTimingBar console={rc} />);
     await userEvent.click(screen.getByRole("button", { name: /start timer/i }));
@@ -116,9 +112,8 @@ describe("LiveTimingBar", () => {
   });
 
   it("will not throw the timer away while the save is still going", () => {
-    // Admin's Discard already refuses while a save is in flight; this bar was
-    // the one door left open on it, and "nothing is written to the league" —
-    // what the confirm promises — is not true of a row still being written.
+    // Discard while saving is refused in admin; this was the last door, and "nothing written" was
+    // untrue.
     const rc = console_({
       run: { ...RUN, status: "finished" } as never,
       finished: true,
@@ -151,12 +146,8 @@ describe("LiveTimingBar", () => {
 
 describe("LiveTimingBar on a run that finished but did not save", () => {
   it("puts the whole splits strip away rather than guarding its Undo", () => {
-    // The hook refuses an undo on a finished run, because the record Retry
-    // re-sends is derived from it and splits go up with an upsert that cannot
-    // delete a row by absence. This bar never gets that far: Undo lives in the
-    // not-finished arm, so there is nothing here to disable. Pinned because the
-    // console's copy of the button DOES need the guard, and a reader comparing
-    // the two deserves to know why only one has it.
+    // Undo lives in the not-finished arm here, so no guard is needed; the console's copy does need
+    // it.
     const rc = console_({
       run: { ...RUN, status: "finished", splits: [{ clientKey: "s", stationId: "s1" }] } as never,
       finished: true,

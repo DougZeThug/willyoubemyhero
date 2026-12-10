@@ -59,13 +59,8 @@ vi.mock("lucide-react", async (importOriginal) => {
   return stubs;
 });
 
-/**
- * The tally, shaped as useEventAwards hands it over.
- *
- * `lockedAtRead` is the load-bearing field: getAwards reads awards_locked before
- * the rows, so it says whether THIS list was read with voting already closed.
- * Defaulting it false is the pre-first-read state.
- */
+/** The tally as useEventAwards returns it. `lockedAtRead` says whether this list was read after
+ * voting closed. */
 function awardsQuery(over: Record<string, unknown>) {
   return {
     winners: [],
@@ -104,10 +99,8 @@ beforeEach(() => {
 
 describe("AwardsPage locked reveal", () => {
   it("does not claim nobody voted over a tally read before the lock", () => {
-    // The flip race: `locked` comes off the event row and the winners off a query
-    // of their own, both invalidated at once, so `locked` flips on whichever
-    // answers first. A list read while voting was open cannot say who won, and
-    // lockedAtRead false is exactly that list.
+    // `locked` and the winners arrive separately; a list read while voting was open cannot say who
+    // won.
     lockedEvent();
     useEventAwards.mockReturnValue(awardsQuery({ winners: [], lockedAtRead: false }));
 
@@ -128,11 +121,8 @@ describe("AwardsPage locked reveal", () => {
   });
 
   it("keeps saying nobody voted through the backstop poll's refetches", () => {
-    // The shared channel nudges this key every fifteen seconds while the tab is
-    // visible. Deciding from isFetching and an empty array meant a closed combine
-    // where nobody voted flipped to "Counting the votes…" on every tick, forever,
-    // about a count that had finished hours earlier. A refetch in flight says
-    // nothing now; what the list was read under does.
+    // The 15s nudge made an empty closed vote flash "Counting the votes…" forever; read-time state
+    // decides now.
     lockedEvent();
     useEventAwards.mockReturnValue(awardsQuery({ winners: [], lockedAtRead: true }));
     const { rerender } = render(<AwardsPage />);

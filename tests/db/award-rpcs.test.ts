@@ -1,9 +1,5 @@
-// The three award RPCs.
-//
-// Voting is the one place in this app with a real concurrency requirement: a
-// ballot cast while the commissioner is closing voting must either be counted
-// or refused, never silently dropped. That is why the logic lives in Postgres
-// behind a row lock rather than in the server function.
+// The award RPCs: a ballot racing the close must be counted or refused, never dropped, hence a row
+// lock.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, IDS, seedEvent, sql } from "./helpers";
 import { AWARD_CATEGORIES } from "../../src/lib/awards";
@@ -78,12 +74,8 @@ describe("cast_award_vote", () => {
   });
 
   it("checks the nominee's roster membership but not the voter's", async () => {
-    // Asymmetric on purpose, as far as the RPC's own contract goes: it exists to
-    // stop a vote naming somebody who is not in the combine. The voter id never
-    // comes from the client — castAwardVote passes the id off the member token —
-    // so the only person this would let through is a claimed league member who
-    // is not rostered for this particular event. Recorded here so that if the
-    // rule ever needs tightening, the change is visible rather than silent.
+    // Deliberately loose: the voter is always the token's, so this only admits an unrostered
+    // member. Recorded so any tightening is visible.
     await expect(castVote(IDS.outsider, IDS.alice)).resolves.toBeTruthy();
     expect(await votes()).toHaveLength(1);
   });

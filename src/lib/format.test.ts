@@ -17,9 +17,7 @@ describe("formatTime", () => {
     [null, "—"],
     [undefined, "—"],
     [NaN, "—"],
-    // And for a non-finite one. Analytics reduces a field of null times with
-    // Math.min(...), which returns Infinity — and that used to print "NaN.NaN"
-    // down the personal-bests list.
+    // Analytics' Math.min over null times gives Infinity, which printed "NaN.NaN".
     [Infinity, "—"],
     [-Infinity, "—"],
     [0, "00.00"],
@@ -31,14 +29,9 @@ describe("formatTime", () => {
     [60_000, "1:00.00"],
     [63_450, "1:03.45"],
     [600_000, "10:00.00"],
-    // No rolling minutes over into hours. A combine run is minutes long; an
-    // hour-plus reading means something is wrong and should be visible, not
-    // silently reformatted.
+    // No rollover into hours: an hour-long run means something is wrong and should show.
     [3_600_000, "60:00.00"],
-    // Hundredths kept exact for values a float remainder gets wrong. 101_320
-    // printed as 1:41.31 before: 101.32 - 101 is 0.31999999999999 in floating
-    // point, so the hundredths floored one low and an admin's saved correction
-    // looked like it had not saved.
+    // 101.32 - 101 is 0.3199… in floating point, so a saved correction showed one hundredth low.
     [101_320, "1:41.32"],
     [1_070, "01.07"],
     [15_350, "15.35"],
@@ -75,9 +68,7 @@ describe("parseTime", () => {
     ["138.25", 138_250],
     // Pasted or autofilled values arrive with stray spaces around them.
     ["  1:23.45  ", 83_450],
-    // 0, not null, for the zero forms. A zero penalty is legitimate; null would
-    // read as "nothing entered" and 0 is falsy, so callers must compare against
-    // null explicitly.
+    // 0, not null: a zero penalty is legitimate, so callers must compare against null.
     ["0", 0],
     ["0:00", 0],
     ["0.00", 0],
@@ -246,9 +237,7 @@ describe("formatDay", () => {
     ["2026-12-31", "31 Dec"],
     // A time suffix is ignored, so a timestamp column formats too.
     ["2026-07-28T23:30:00Z", "28 Jul"],
-    // Nothing rather than something wrong for a missing or unreadable day.
-    // Secret pulls carry pulled_on from the database; a row that predates the
-    // column arrives as null and used to render the literal word "null".
+    // Rows predating pulled_on arrive null and used to print "null".
     [null, "—"],
     [undefined, "—"],
     ["", "—"],
@@ -259,17 +248,13 @@ describe("formatDay", () => {
   });
 
   it("does not shift the day for a timezone", () => {
-    // The whole reason this does not go through Date. `new Date("2026-07-28")`
-    // is UTC midnight, and toLocaleDateString on it renders "27 Jul" for every
-    // player west of Greenwich — including the league's own America/New_York.
+    // Not via Date: `new Date("2026-07-28")` is UTC midnight, "27 Jul" west of Greenwich.
     const tz = process.env.TZ;
     process.env.TZ = "America/Los_Angeles";
     try {
       expect(formatDay("2026-07-28")).toBe("28 Jul");
     } finally {
-      // Not a plain reassignment: env values are coerced to strings, so when TZ
-      // started out unset this would restore it as the literal "undefined" and
-      // hand every later test in this worker a bogus zone.
+      // Env values coerce to strings, so restoring unset TZ would set "undefined".
       if (tz === undefined) delete process.env.TZ;
       else process.env.TZ = tz;
     }

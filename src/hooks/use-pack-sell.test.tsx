@@ -1,10 +1,5 @@
-// Selling a card straight off the pack screen.
-//
-// What is pinned: which row each kind of slot sells (a secret by the pull the
-// pack dealt, a roster card by a copy at the finish the button priced), that a
-// refusal comes back as a line rather than a throw, and that a sale refreshes
-// exactly what the dust shop refreshes — keyed on the actor where those caches
-// are keyed on the actor.
+// Selling off the pack screen: a secret by its dealt pull, a roster card by a copy at the priced
+// finish, refusals as lines, and the dust shop's invalidations keyed on the actor.
 import { dustBalanceKey, mySecretsKey, packStatusKey, tradeSparesKey } from "@/lib/query-keys";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
@@ -177,9 +172,7 @@ describe("a roster card", () => {
   });
 
   it("says today's copy is gone rather than burn an older one at the same finish", async () => {
-    // The replayed pack after a reload: the receipt is lost with the page, and
-    // today's gold already went. Another gold is not what this slot dealt, and
-    // burning it would let every reload-and-confirm sell one more copy.
+    // After a reload the receipt is gone; selling another gold would let each reload sell one more.
     fns.spares.mockResolvedValue({ ownedRoster: [spare("c-old-gold", "gold"), spare("c-std", "standard")] }); // prettier-ignore
     const { sell } = mount();
 
@@ -189,10 +182,8 @@ describe("a roster card", () => {
   });
 
   it("tells a member their last copy is their last, not that it is gone", async () => {
-    // A card held once is absent from `roster` (duplicates only) and present in
-    // `ownedRoster`. Searching the first made today's pull "Already gone — it left
-    // your vault" the moment it became the only copy, which is false: it is right
-    // there. The RPC owns the rule, so the copy is found and the RPC is asked.
+    // A single copy is only in `ownedRoster`; searching `roster` called it gone. The RPC owns the
+    // rule.
     fns.spares.mockResolvedValue({
       roster: [],
       ownedRoster: [spare("c-gold", "gold", { pulledToday: true })],

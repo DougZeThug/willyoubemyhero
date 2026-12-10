@@ -1,10 +1,5 @@
-// A guest's reactions and comments, carried onto the player they claim.
-//
-// The two identity columns dedup independently — one unique for members, a
-// partial one for guest keys — so a 🔥 left as a guest and a 🔥 tapped after
-// claiming were two rows the database was happy to hold. toggleReaction only
-// looks under the identity of the request, and a member session always wins, so
-// the guest one could never be taken back off. These pin the claim moving them.
+// A guest's reactions and comments carried onto the claimed player. Member and guest columns dedup
+// separately, so a guest 🔥 and a member 🔥 could coexist, and the guest one could never be undone.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, IDS, newClient, seedEvent, sql } from "./helpers";
 
@@ -17,12 +12,8 @@ beforeEach(seedEvent);
 
 const REFUSED = /belongs to a player now/;
 
-/**
- * Resolves once another connection is parked on a lock, which is the state the
- * race needs before the holder lets go. Without the fix nothing ever blocks, so
- * the poll gives up after a couple of seconds and the assertions fail on the
- * unfixed behaviour instead of hanging.
- */
+/** Resolves once another connection is parked on a lock; unfixed, nothing blocks, so it gives up
+ * and fails. */
 async function settle(): Promise<void> {
   const deadline = Date.now() + 3_000;
   while (Date.now() < deadline) {
@@ -74,10 +65,8 @@ async function guestComments(ep: string, body: string, guest = GUEST) {
   );
 }
 
-/**
- * Holds `holder` open in one transaction while `waiter` runs on another
- * connection, then commits the holder and reports how the waiter ended.
- */
+/** Hold `holder` open in one transaction while `waiter` runs on another, then commit; report the
+ * waiter. */
 async function race(holder: Statement, waiter: Statement): Promise<Error | null> {
   const first = await newClient();
   const second = await newClient();
@@ -146,9 +135,8 @@ describe("claim_guest_social", () => {
   });
 
   it("leaves the reaction where toggleReaction will find it", async () => {
-    // The reported sequence: react as a guest, claim, tap the same emoji. The
-    // member's toggle looks under participant_id only, so the row has to be
-    // there — and a second one can no longer be inserted beside it.
+    // The reported sequence: react as a guest, claim, tap again. The row must have moved, and no
+    // twin fits.
     const ep = await card();
     await guestReacts(ep, "🔥");
 
@@ -239,9 +227,8 @@ describe("every way a guest becomes a player", () => {
 
 describe("after the claim", () => {
   it("refuses a guest id that has been claimed, but still lets one nobody has claimed join in", async () => {
-    // Refused rather than refiled: a rescued phone can still be acting as a
-    // guest, and filing its writes under the player would let a guest token
-    // post in the player's name.
+    // Refused, not refiled: a rescued phone may still act as a guest and would post in the player's
+    // name.
     const ep = await card();
     await sql(...claimSocial(IDS.alice, GUEST));
 

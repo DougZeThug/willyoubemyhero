@@ -40,10 +40,7 @@ const tiersOf = (bundle: FixtureBundle, parts: FixtureParticipant[]) => {
 
 describe("rarityStyle", () => {
   it("still knows exactly the six persisted tier ids", () => {
-    // Written out rather than derived from ALL_TIERS: these strings live in
-    // event_participants.card_rarity, so a rename orphans every row holding the
-    // old one — and an expectation built from the same constant a rename would
-    // move pins nothing. Colours and labels are free to change; the ids are not.
+    // Written out: these ids are persisted, and an expectation from the same constant pins nothing.
     for (const id of ["base", "champion", "dnf", "penaltyBox", "podium", "stationKing"]) {
       expect(rarityStyle(id as RarityTier).tier).toBe(id);
     }
@@ -58,9 +55,7 @@ describe("rarityStyle", () => {
   });
 
   it("keeps the base tier off the house cyan", () => {
-    // --primary is oklch(0.82 0.14 210) and base's foil and accent used to be
-    // exactly that, so a base card and a button were the same object on screen.
-    // The regression is somebody re-syncing them "back" to the brand colour.
+    // Base matched --primary, so cards looked like buttons; do not re-sync them.
     const base = rarityStyle("base");
     expect(base.holoA).not.toBe("oklch(0.82 0.14 210)");
     expect(base.accent).not.toBe("oklch(0.82 0.14 210)");
@@ -134,10 +129,8 @@ describe("rarityMap", () => {
   it.each([
     ["gives third place podium too", [10, 20, 30], ["champion", "podium", "podium"]],
     ["drops fourth place back to base", [10, 20, 30, 40], ["champion", "podium", "podium", "base"]],
-    // Same rule as cardStats' rank: strictly-faster count + 1. Both card backs
-    // read "Rank 1", so both bezels must read champion — the old sort-index
-    // placing gave one of them podium by sort stability. The third is the
-    // second-fastest clock but the third place — still a podium.
+    // Rank is strictly-faster count + 1, so a tie is two champions; the third place is still
+    // podium.
     [
       "makes both cards champion on a dead heat for first",
       [10, 10, 20],
@@ -394,10 +387,7 @@ describe("rarityMap", () => {
       ["beats a computed base tier", { card_rarity: "champion" }, "champion"],
       ["beats dnf", { participation_status: "scratched", card_rarity: "podium" }, "podium"],
       ["is ignored when it names a tier that does not exist", { card_rarity: "legendary" }, "base"],
-      // Secret cards live outside RARITY on purpose: those six strings are
-      // persisted in card_rarity, and a seventh would be a tier the commissioner
-      // could hand to a player who never earned it. "secret" is not a tier, so it
-      // falls through like any other unknown string.
+      // Secrets live outside RARITY: a persisted seventh tier could be handed out unearned.
       ["is ignored when it names the secret look", { card_rarity: "secret" }, "base"],
       ["is ignored when empty", { card_rarity: "" }, "base"],
       ["is ignored when null", { card_rarity: null }, "base"],

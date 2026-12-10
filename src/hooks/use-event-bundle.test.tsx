@@ -1,6 +1,5 @@
-// The hook every screen reads the combine through. Its job here is to stop
-// lying: a failed fetch has to look different from an empty one, and a dead
-// socket has to be visible rather than a page that quietly stops updating.
+// The hook every screen reads the combine through: a failed fetch must look different from an empty
+// one, and a dead socket must be visible.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
@@ -129,21 +128,13 @@ describe("useEventBundle", () => {
   // [card back, card urls, player photos] invalidated after the signal.
   // prettier-ignore
   it.each([
-    // The universal back lives on the events row, so the upload that replaces it
-    // rides this channel like the dust switch does. It was the one change the
-    // handler dropped — and the costly one: the upload hard-deletes the objects
-    // the old signed URLs point at, and neither query refetches on focus.
+    // The universal back lives on the events row; an upload deletes the old files and nothing
+    // refetches on focus.
     ["eventRow", "refreshes the card back other phones are still showing", [true, true, false]],
-    // A photo or card upload, and the variant backfill, hard-delete the objects
-    // the old signed URLs point at, and those rows live on the roster — so the
-    // board and /tv showed broken images for up to three hours. The universal
-    // back is not on the roster.
+    // Uploads delete the old files, which the board and /tv kept showing broken for hours.
     ["participantRow", "refreshes the player photos and cards other phones are still showing", [false, true, true]],
-    // `change` is not a change. Every table on the channel fans out to it, and
-    // so does the 15s poll, on a timer, whether or not anything happened — so
-    // invalidating the card urls there walked the whole roster and re-signed
-    // every participant's images four times a minute, on every phone, and made
-    // a nonsense of the three-hour refresh the query is tuned for.
+    // Everything fans out to `change`, including the 15s poll, so re-signing here ran four times a
+    // minute.
     ["change", "does not re-sign any card url or photo on the backstop poll", [false, false, false]],
   ] as const)("on %s, %s", async (signal, _, invalidated) => {
     const { client } = await loaded();
@@ -185,9 +176,7 @@ describe("useEventBundle", () => {
   });
 
   it("does not fetch a bundle before there is an event, nor on Try again out of season", async () => {
-    // `refetch()` ignores `enabled`, so the retry ran the queryFn with a null
-    // event id, the validator rejected it, and every screen swapped its honest
-    // message for the raw Zod issue array — which the next tap reproduced.
+    // `refetch()` ignores `enabled`, so a retry with no event surfaced the raw Zod error.
     getActiveEvent.mockResolvedValue(null);
     const { result } = await mount();
     await waitFor(() => expect(result.current.loading).toBe(false));

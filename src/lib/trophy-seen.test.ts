@@ -51,11 +51,8 @@ describe("uncelebratedTrophies", () => {
   });
 
   it("is empty while the member has not hydrated", () => {
-    // The case that decides whether this feature works at all. useMemberSession
-    // reports null on the SSR and hydration renders even for a claimed member,
-    // and the trophy query has no `enabled` gate — so the list routinely lands
-    // first. Answering "none of these are yours" here is what stops the watcher
-    // priming against somebody else's shelf.
+    // The case that decides it: the session is null on first renders while the list lands, so
+    // answer none.
     expect(uncelebratedTrophies([trophy(ME, "pets")], null, seen())).toEqual([]);
     expect(uncelebratedTrophies([trophy(ME, "pets")], undefined, seen())).toEqual([]);
   });
@@ -74,9 +71,8 @@ describe("markTrophiesCelebrated", () => {
   });
 
   it("primes the device, because celebrating is being here", () => {
-    // Otherwise a phone whose only trophy came through the pack screen would
-    // still count as fresh, and the next seeding pass would swallow a genuinely
-    // new one.
+    // Otherwise a pack-screen trophy leaves the phone fresh, and the next seeding swallows a new
+    // one.
     expect(live().primed).toBe(false);
     markTrophiesCelebrated([trophyKey(ME, "pets")]);
     expect(live().primed).toBe(true);
@@ -88,10 +84,8 @@ describe("markTrophiesCelebrated", () => {
   });
 });
 
-// The trade and pack screens fire their own ceremony and mark it so the global
-// host does not fire a second. That only works when their response beats the
-// realtime row; when it loses, the host has already queued one and the screen
-// has to ask before adding its own.
+// The trade and pack screens mark their own ceremony; when realtime wins the race, they must ask
+// first.
 describe("alreadyCelebrated", () => {
   it("says no for a trophy nothing has shown yet", () => {
     expect(alreadyCelebrated(trophyKey(ME, "pets"))).toBe(false);
@@ -108,9 +102,7 @@ describe("alreadyCelebrated", () => {
   });
 
   it("reads the module value, so a browser refusing the write still stops the repeat", () => {
-    // Same contract markTrophiesCelebrated relies on: private mode throws on the
-    // setItem, and a re-read from storage would hand back an empty set and play
-    // the ceremony twice.
+    // Private mode throws on setItem; rereading storage would replay the ceremony.
     markTrophiesCelebrated([trophyKey(ME, "pets")]);
     window.localStorage.clear();
     expect(alreadyCelebrated(trophyKey(ME, "pets"))).toBe(true);
@@ -129,10 +121,8 @@ describe("carryTrophySeen", () => {
   const DEVICE = "d:device-1";
 
   it("re-files a guest's ceremonies under the player they claimed", () => {
-    // The pack screen marks a guest's finished set under their pack identity,
-    // because that is the only name the device has for them. The watcher only
-    // ever asks about `<participantId>:<set>`, so without the translation the
-    // claim banks the trophy and the host plays the ceremony a second time.
+    // Guests are marked under their pack identity; without translating at claim, the host plays it
+    // again.
     setTrophySeen({ primed: true, ids: [trophyKey(DEVICE, "pets")] });
     carryTrophySeen(DEVICE, ME);
     expect(live().ids).toContain(trophyKey(ME, "pets"));
@@ -198,9 +188,8 @@ describe("setTrophySeen", () => {
   });
 
   it("skips the write when nothing changed", () => {
-    // The watcher calls this on every data settle, and a focus refetch happens
-    // several times a minute. Without the guard each one rewrites storage and
-    // wakes every listener.
+    // Called on every settle and focus refetch; unguarded, each rewrites storage and wakes
+    // listeners.
     setTrophySeen({ primed: true, ids: [trophyKey(ME, "pets")] });
     let events = 0;
     window.addEventListener("wwbh:trophy-seen-changed", () => (events += 1));
@@ -230,10 +219,7 @@ describe("useTrophySeen", () => {
   });
 
   it("reads junk under its key as a fresh device", () => {
-    // The safe direction, and the reason `primed` is checked with `=== true`
-    // rather than for truthiness. Reading a corrupt value as primed would swallow
-    // every ceremony on that phone forever; reading it as fresh costs one silent
-    // seeding pass.
+    // `=== true`: corrupt as primed swallows ceremonies forever, as fresh costs one silent pass.
     const { result } = renderHook(() => useTrophySeen());
     for (const junk of ["not json", JSON.stringify({ primed: "yes", ids: 4 })]) {
       window.localStorage.setItem(KEY, junk);

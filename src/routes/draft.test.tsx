@@ -97,12 +97,8 @@ describe("DraftPage picking order", () => {
   });
 
   it("degrades rather than crashing when the roster read is the half that failed", () => {
-    // getEventBundle coalesces a failed event_participants read to [], and keeps
-    // the runs it DID read. standings() cannot filter against a roster it does not
-    // have -- it treats an empty one as an archived snapshot on purpose, rather
-    // than blanking an old recap's board -- so every row here has no `ep` behind
-    // it. Dereferencing one unguarded took /draft down with a TypeError instead of
-    // showing the degraded state this screen already has.
+    // A failed roster read leaves runs with no `ep` (standings keeps them for archives);
+    // dereferencing one crashed /draft.
     showBundle({ participants: [], runs: [makeRun({ official_time_ms: 40_000 })] }, [
       "event_participants",
     ]);
@@ -112,10 +108,7 @@ describe("DraftPage picking order", () => {
   });
 
   it("still congratulates a finished draft when a table the board never reads failed", () => {
-    // Splits, penalties, stations, draft_selections and the event row all land
-    // in `failedTables` too, and none of them feeds this board. Reading any one
-    // of them as "couldn't read the combine" put a retry alarm over a grid that
-    // was visibly full.
+    // Tables that do not feed this board must not raise a retry alarm over a full grid.
     const first = makeParticipant({
       participation_status: "finished",
       selected_draft_position: 1,
@@ -156,10 +149,7 @@ describe("DraftPage picking order", () => {
   });
 
   it("quotes an athlete's best run when they were re-timed", () => {
-    // Held before this change too -- sorting runs by time surfaced the fast one
-    // either way. Here to pin it, because the order is now built from a helper
-    // that reduces to one row per athlete rather than sorting and taking the
-    // first, and that reduction is the part that could quietly pick the wrong run.
+    // Pinned because the order now reduces to one row per athlete, which could pick the wrong run.
     const ep = makeParticipant({
       participation_status: "finished",
       participant: { id: "p-1", name: "Alice Ace", nickname: null },

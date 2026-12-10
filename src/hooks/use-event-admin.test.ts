@@ -1,7 +1,5 @@
-// Who a stored admin token belongs to, and the one race that could plant it for
-// the wrong account. The token names no user and the server checks the event
-// alone, so these two hooks and the owner stored beside the token are the whole
-// of the account binding.
+// Who a stored admin token belongs to. The token names no user and the server checks only the
+// event, so these hooks and the stored owner are the whole account binding.
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
@@ -83,9 +81,7 @@ describe("useEventAdmin", () => {
   });
 
   it("is nobody's console until the session has been read", () => {
-    // useAuthUser starts at "nobody", and nobody is not "held by another": without
-    // this, a cold load paints the previous account's console for the renders before
-    // getSession() says who is really signed in.
+    // "Nobody" at first is not "held by another", or a cold load shows the last account's console.
     expect(consoleFor(EVENT_ID, null, true)).toBe(false);
   });
 });
@@ -142,9 +138,8 @@ describe("useAdminAutoUnlock", () => {
   });
 
   it("still plants when only the user object changed, as on a token refresh", async () => {
-    // Supabase hands out a fresh User for the SAME account on every refresh, and the
-    // effect re-runs without asking again. Discarding the one request's answer on
-    // that re-run would strand the page on "Checking access…".
+    // A fresh User per refresh re-runs the effect; dropping the one answer would hang on "Checking
+    // access…".
     const slow = deferred<{ ok: true; token: string }>();
     startAdminSessionFromAccount.mockReturnValue(slow.promise);
     const { result, rerender } = mount(props(userOf("a")));
@@ -172,9 +167,7 @@ describe("useAdminAutoUnlock", () => {
   });
 
   it("asks again on the next auth event after a call that threw", async () => {
-    // A dropped connection says nothing about whether this account is an admin, so
-    // the next token refresh gets another go instead of leaving the PIN as the
-    // only way in.
+    // A dropped connection says nothing about admin, so the next refresh tries again.
     startAdminSessionFromAccount
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue({ ok: true, token: "tok" });
@@ -233,9 +226,7 @@ describe("useAdminAutoUnlock", () => {
   });
 
   describe("Lock", () => {
-    // A stored token makes `isAdmin` true on the first settled render, so the hook
-    // never gets as far as asking. Lock clears the token; that must read as the
-    // commissioner's choice, not as a first visit to be answered with a new token.
+    // Lock clears the token by choice; it must not read as a first visit and be re-granted.
     it("does not hand the console back to an account that arrived already unlocked", async () => {
       startAdminSessionFromAccount.mockResolvedValue({ ok: true, token: "fresh" });
       const { result, rerender } = mount(props(userOf("a"), true));
@@ -263,9 +254,8 @@ describe("useAdminAutoUnlock", () => {
     });
 
     it("does not let a request made before the console was held reopen it after Lock", async () => {
-      // A cold load asks while `isAdmin` is still false; the console is then held
-      // (a PIN, another tab) and Locked while that answer is still in the air. Same
-      // account, same latch: only voiding the request stops it re-planting the token.
+      // Locked while a cold-load request is in the air: only voiding it stops it re-planting the
+      // token.
       const slow = deferred<{ ok: true; token: string }>();
       startAdminSessionFromAccount.mockReturnValueOnce(slow.promise);
       const { rerender } = mount(props(userOf("a")));
@@ -310,9 +300,8 @@ describe("useAdminAutoUnlock", () => {
   });
 
   describe("a request that outlived a sign-out", () => {
-    // Signing out resets the latch so the same account is asked again, but the first
-    // request is still in the air. When it lands, the account is "current" again and
-    // an id-only check lets it through over the answer the second one gave.
+    // After sign-out and back, the first request lands last; an id-only check lets the stale ok
+    // through.
     it("does not plant a stale ok over the fresh answer for the same account", async () => {
       const stale = deferred<{ ok: true; token: string }>();
       startAdminSessionFromAccount

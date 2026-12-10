@@ -1,16 +1,6 @@
-// Node-environment setup: make `createServerFn` directly callable.
-//
-// In production the TanStack Start babel plugin rewrites
-// `createServerFn().handler(fn)` into `handler(generatedFetcher, fn)`, and the
-// runtime relies on that second argument. Vitest does not run that transform,
-// so an un-transformed server function drops its return value on the floor.
-//
-// Rather than reconstruct the RPC plumbing — framework code we don't own and
-// don't need to test — `createServerFn` is replaced with a builder that keeps
-// the parts that *are* ours: the inputValidator still runs (so zod rejections
-// are real), and the handler body still runs against the real request headers
-// established by `callServerFn`, so requireAdmin/requireMember verify actual
-// HMAC tokens.
+// Make `createServerFn` callable under Vitest, which skips the babel transform the runtime needs.
+// Ours stays real: the inputValidator runs, and the handler runs against `callServerFn`'s real
+// headers.
 import { vi } from "vitest";
 
 function testCreateServerFn() {
@@ -30,9 +20,7 @@ function testCreateServerFn() {
       (fn: (ctx: { data: unknown; context: Record<string, unknown> }) => unknown) =>
       async (opts?: { data?: unknown; context?: Record<string, unknown> }) => {
         const data = validator ? validator(opts?.data) : opts?.data;
-        // Middleware does not run here, so a test that exercises a
-        // middleware-provided context (e.g. requireSupabaseAuth's userId)
-        // supplies it via callServerFn's `context` option.
+        // No middleware runs here, so tests pass its context via callServerFn's `context`.
         return fn({ data, context: opts?.context ?? {} });
       },
   };

@@ -1,8 +1,4 @@
-// The batch queue's bookkeeping across a rebuild.
-//
-// CardPromptBatch is rendered directly rather than through the studio: the
-// defect is entirely in what survives build(), and reaching it through the
-// studio would mean driving a template load and a series picker first.
+// The batch queue across a rebuild, rendered directly: the defect is in what survives build().
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
@@ -59,13 +55,8 @@ describe("CardPromptBatch", () => {
   });
 
   it("still records a rebuilt prompt when the previous batch's save comes back late", async () => {
-    // `saved` and the in-flight claim both outlive a single batch, and build()
-    // clears them — but the copy still waiting on its write holds the Map and
-    // the Set themselves. Its late write landed in the REBUILT batch's
-    // bookkeeping, and because item keys are stable across builds the next copy
-    // read "already saved" and skipped the history row for a prompt the rebuild
-    // had changed. The copy reported success either way, so the row was simply
-    // missing from Recent Prompts.
+    // A late write from the old batch landed in the rebuilt one's bookkeeping, so the next copy
+    // skipped its history row while reporting success.
     let resolveSave!: (value: { id: string }) => void;
     const pending = new Promise<{ id: string }>((resolve) => (resolveSave = resolve));
     serverFnMock.mockImplementationOnce(() => pending);

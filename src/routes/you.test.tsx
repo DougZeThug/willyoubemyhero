@@ -1,8 +1,5 @@
-// The profile screen: one home for everything that used to be four places.
-//
-// What is worth pinning here is the branching, not the layout — who this phone
-// is, whether the dust section exists at all, and the three device settings,
-// which are the ones with no other home in the app.
+// The profile screen, home to what used to be four places. Pinned: who the phone is, whether dust
+// shows, and the three device settings with no other home.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -66,9 +63,8 @@ vi.mock("@/hooks/use-secret-collections", () => ({ useSecretCollections: () => u
 vi.mock("@/hooks/use-collection-trophies", () => ({
   useCollectionTrophies: () => ({ data: { trophies: [] } }),
 }));
-// Only the hook is stubbed. streakHistoryKey is a pure key factory, and a mock
-// that replaced it would hand this screen a different cache key than the claim
-// invalidates — which is the drift the shared factory exists to stop.
+// Only the hook is stubbed; streakHistoryKey stays real so this key matches the one the claim
+// invalidates.
 vi.mock("@/hooks/use-streak", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-streak")>()),
   useStreakStatus: () => useStreakStatus(),
@@ -236,21 +232,15 @@ describe("/you", () => {
           }),
         ),
     ],
-    // The vault's gate, which this screen was written without. `useMyCollection`
-    // settles off the local store while an account is still being linked, and that
-    // store belongs to the HANDSET — so on a phone the league passes around, the
-    // held count printed here is the last person's, stated as this one's. Nor the
-    // quieter version of the same mistake underneath it.
+    // The vault's gate: the local store belongs to the handset, so mid-link it shows the last
+    // person's count.
     [
       "the account is still being linked",
       true,
       () => setAccountSyncState({ status: "syncing", userId: "auth-2", message: null }),
     ],
-    // The same handset, one window later. `syncing` covers the minute an account
-    // takes to link; this covers every minute between one player signing out and
-    // the next one claiming, which at a party is most of the evening. No member
-    // token means no stats query, so the local store is all the hook has — and
-    // nothing clears it on sign-out. This is the last person's 3.
+    // Between one sign-out and the next claim there is no stats query and nothing clears the local
+    // store.
     [
       "a signed-out phone has been signed in",
       true,
@@ -298,9 +288,8 @@ describe("/you", () => {
   });
 
   it("does not claim no packs were opened when the stats never answered", () => {
-    // `ready` settles on a failed stats read, where packsOpened is 0 because it
-    // is unknown. Saying "No packs opened yet." would be a statement of fact
-    // the app does not have.
+    // `ready` settles on a failed read where 0 is unknown, so it must not say "No packs opened
+    // yet."
     useMyCollection.mockReturnValue({ ...COLLECTION, packsOpened: 0, dupes: 0, statsKnown: false });
     const { rerender } = render(<YouPage />);
     expect(screen.getByText(/roster 3 \/ 5/i)).toBeInTheDocument();

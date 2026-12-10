@@ -1,9 +1,5 @@
-// The player-card pull count.
-//
-// The database suite proves a row count is a people count. What is checked here
-// is that the writes can never be attributed to somebody other than the token
-// holder, and that the public read never hands back a participant id — the
-// aggregate is public, the rows behind it are not.
+// The pull count: writes are always the token holder's, and the public read never returns a
+// participant id.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, memberHeaders } from "@/test/server-fn";
@@ -127,10 +123,8 @@ describe("getMyCardStats", () => {
   });
 
   it("reads only the token holder's rows for this event, finish included", async () => {
-    // The finish column is the only record of a finish once the device forgets
-    // it, so a select that drops it would silently reset everyone's collection to
-    // standard the first time a merge ran. The `.in(...)` keeps it to this event,
-    // so it cannot enumerate another one.
+    // The finish column is the only record once a device forgets; `.in(...)` keeps it to this
+    // event.
     withDb(NOTHING_YET);
     await stats({ participantId: THEM });
     const [pulls] = mock.callsFor("card_pulls", "select");
@@ -149,9 +143,7 @@ describe("getMyCardStats", () => {
   });
 
   it("reports nothing rather than nulls for a member who has never opened a pack, and no total", async () => {
-    // Exact keys, because of the rule from the header of card-pulls.ts: the
-    // "of 18" a screen shows comes from the roster it already has, never from a
-    // response.
+    // Exact keys: "of 18" comes from the roster on screen, never from a response.
     withDb(NOTHING_YET);
     expect(await stats()).toEqual({
       packsOpened: 0,
@@ -163,9 +155,8 @@ describe("getMyCardStats", () => {
 });
 
 describe("grantCard", () => {
-  // The only thing between a timed-out request, or a thumb on a phone in a
-  // garden, and a real second copy used to be a per-row spinner — which does not
-  // survive a reload, in a game whose whole economy is scarcity.
+  // A spinner was all that stopped a timeout or double tap minting a second copy, and it dies on
+  // reload.
   const grant = (eventId = EVENT_ID) =>
     call(
       "grantCard",
@@ -179,10 +170,8 @@ describe("grantCard", () => {
   ])(
     "carries the grant key and the token's event into the database, reporting %s",
     async (_, answer) => {
-      // `requireAdmin(eventId)` proves the caller runs THIS combine and nothing
-      // more. Dropping the event after that check left the RPC asking only whether
-      // the two ids existed, so the token's whole point — one commissioner, one
-      // event — stopped at the guard and never reached the write.
+      // `requireAdmin(eventId)` scopes the caller; dropping the event let the RPC grant any event's
+      // cards.
       withDb({ "rpc.grant_card_copy_once": { data: answer } });
       expect(await grant()).toMatchObject(answer);
       expect(mock.rpcCalls("grant_card_copy_once")[0]).toMatchObject({
@@ -195,9 +184,7 @@ describe("grantCard", () => {
   );
 
   it("takes the event from the token's own check, never from anywhere else", async () => {
-    // Belt to the braces above: `data.eventId` is the value requireAdmin just
-    // verified the token against, so an id in the payload can only ever be the
-    // one the caller is already authorized for.
+    // `data.eventId` is the value the token was just verified against.
     withDb({ "rpc.grant_card_copy_once": { data: { copies: 1, repeat: false } } });
     await expect(grant(OTHER_EVENT)).rejects.toThrow("Admin PIN required");
     expect(mock.rpcCalls("grant_card_copy_once")).toHaveLength(0);
@@ -208,9 +195,7 @@ describe("adoptCollection", () => {
   const adopt = (data: object, headers?: Headers) => call("adoptCollection", data, headers);
 
   it("adopts for the token holder and never sends a finish", async () => {
-    // A phone from before the change still posts `editions` beside the ids.
-    // Tolerated and dropped: the RPC files every adopted copy as standard, and
-    // the handler must not hand it anything it could be tempted to read.
+    // Old phones still post `editions`; dropped, since every adopted copy is standard.
     withDb({ "rpc.adopt_card_copies": { data: 2 } });
     const res = await adopt({
       eventParticipantIds: [CARD_A, CARD_B],

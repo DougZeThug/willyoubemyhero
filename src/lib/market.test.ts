@@ -1,10 +1,5 @@
-// The marketplace's pure half: the bounds, the labels, and the price anchor.
-//
-// Everything about whether a listing or a sale is ALLOWED lives in SQL under the
-// participant row lock, and tests/db/market.test.ts is where that is pinned. What
-// is asserted here is the half this module owns: that the numbers it prints agree
-// with the ones Postgres enforces, and that the anchor beside a price field is
-// the same ladder the house actually pays.
+// The marketplace's pure half (rules are in tests/db/market.test.ts): the printed bounds agree with
+// Postgres, and the price anchor uses the ladder the house pays.
 import { describe, expect, it } from "vitest";
 import {
   houseFloor,
@@ -31,9 +26,7 @@ const roster = (
 
 describe("the price bounds", () => {
   it("starts at one, because zero would raise rather than refuse", () => {
-    // dust_ledger_delta_nonzero is a CHECK, so a price of 0 does not make a free
-    // card — it aborts a transaction that has already moved one. The floor is a
-    // crash guard first and a product rule second.
+    // A CHECK aborts a 0 price mid-transaction: the floor is a crash guard first.
     expect(MARKET_PRICE_MIN).toBe(1);
   });
 
@@ -59,9 +52,8 @@ describe("houseFloor", () => {
   });
 
   it("quotes the flat floor for a finish nobody trustworthy decided", () => {
-    // The same direction millValue errs in, and the safe one: a hand-asserted
-    // platinum is worth five however rare it claims to be, so the anchor beside
-    // the price field must not promise a hundred.
+    // Like millValue: a hand-asserted platinum is worth five, so the anchor must not promise a
+    // hundred.
     for (const edition of EDITION_ORDER) {
       expect(houseFloor(roster(edition), "client")).toBe(MILL_CLIENT_FLAT);
     }
@@ -99,9 +91,7 @@ describe("houseFloor", () => {
 
 describe("marketStatusLabel", () => {
   it("keeps cancelled and voided apart", () => {
-    // The distinction trade_offers draws and this table copies: you took it down
-    // versus the card moved first. Collapsing them would tell a seller they
-    // cancelled something they did not.
+    // You took it down vs. the card moved first; collapsing them tells sellers they cancelled.
     expect(marketStatusLabel("cancelled")).not.toBe(marketStatusLabel("voided"));
   });
 

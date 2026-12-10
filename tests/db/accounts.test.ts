@@ -1,10 +1,6 @@
-// Accounts, against real Postgres.
-//
-// Two things live here. `account_identities` is a private table — the publishable
-// key ships to every browser, so `anon` reaching it would expose which account
-// owns which collection. And `merge_guest_pulls` is what stops a second device's
-// pulls being stranded when somebody signs in: it has to collapse duplicates,
-// let the better copy own the card, and never hand anybody a second daily pull.
+// Accounts against real Postgres: `account_identities` is private from anon, and
+// `merge_guest_pulls` collapses duplicates, lets the better copy own, and never grants a second
+// daily pull.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, isDenied, IDS, seedEvent, sql } from "./helpers";
 
@@ -122,9 +118,7 @@ describe("merge_guest_pulls", () => {
   });
 
   it("drops an incoming pull that would collide with today's unspent one", async () => {
-    // Two identities each dealt a pack on the same day would leave the merged
-    // guest with two days' worth of pulls on one day, so the merge keeps the
-    // destination's and drops the source's rather than double-counting the day.
+    // Two packs on one day would double the day, so the destination's is kept.
     const a = await addCard("merge-today-a");
     const b = await addCard("merge-today-b");
     await givePull(GUEST_A, a, { day: "2026-02-01", granted: false });
@@ -176,9 +170,7 @@ describe("merge_guest_pulls decides ownership once", () => {
 });
 
 describe("merge_guest_into_guest", () => {
-  // syncAccount's guest branch, as one transaction (20261008120000): the three
-  // steps it used to run as separate requests, in the same order, under both
-  // guest locks for the whole run.
+  // syncAccount's guest branch as one transaction (20261008120000), same order, both guests locked.
   const mergeAll = (into: string | null = GUEST_A, from: string | null = GUEST_B) =>
     sql("SELECT public.merge_guest_into_guest($1, $2)", [into, from]);
 
@@ -256,10 +248,7 @@ describe("account_identities", () => {
   });
 
   it("refuses a guest id a second account is already filed under", async () => {
-    // The invariant attach_device_to_player has always assumed: it reads the
-    // row for a guest with a singular SELECT INTO and no ORDER BY, so a second
-    // row means it repairs an arbitrary one of the two — and a paper code
-    // redeemed by one account could promote the other to that player.
+    // attach_device_to_player's bare SELECT INTO would pick one of two rows arbitrarily.
     await sql("INSERT INTO public.account_identities (user_id, guest_id) VALUES ($1, $2)", [GUEST_A, GUEST_B]); // prettier-ignore
 
     const twice = sql("INSERT INTO public.account_identities (user_id, guest_id) VALUES ($1, $2)", [

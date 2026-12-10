@@ -1,15 +1,6 @@
-// What the pack screen tells `useMyCollection` about the combine.
-//
-// The hook cannot settle a member's collection without an event id, so it has to
-// be told when one is never coming — and the pack page got that argument wrong
-// for longer than anywhere else. It passed the flag it renders `FeedError` from,
-// which only names a read that BROKE. Out of season the read succeeds and simply
-// answers "no combine on", so the flag stayed false, `mine.ready` never turned
-// true, and the Collected counter sat dashed for good on a screen the Pack tab
-// still links to between combines.
-//
-// Pinned at the call site rather than in the hook, because the hook has always
-// handled both cases correctly — only its caller could not tell them apart.
+// The pack screen must tell `useMyCollection` when no event is coming. It passed the read-failed
+// flag, which stays false out of season, so the Collected counter sat dashed. Pinned at the call
+// site.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -97,9 +88,7 @@ const bundle = (over: Record<string, unknown>) => ({
 
 describe("the pack screen's reconcile unblock", () => {
   it("tells the hook no event is coming when there is no combine on", () => {
-    // The whole bug: a SUCCESSFUL read that answers "nothing on". Without this
-    // the stats query never runs and never settles, so the counter reads "— / 0"
-    // for as long as the page is open.
+    // The bug: a successful "nothing on" read, without which the counter reads "— / 0" forever.
     useEventBundle.mockReturnValue(bundle({}));
     render(<PackPage />);
     expect(noEventComingArg()).toBe(true);

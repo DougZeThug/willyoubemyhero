@@ -14,9 +14,7 @@ const KEY = "wwbh:nav-shape";
 
 beforeEach(() => {
   window.localStorage.clear();
-  // The module cache as well as storage: writeNavShape trusts its own value over
-  // a re-read, so clearing only storage would leak the shape between tests.
-  // readNavShape is the one thing that pulls the module back in line with it.
+  // Reset the module cache too: writeNavShape trusts its own value, and readNavShape resyncs it.
   readNavShape();
 });
 
@@ -29,9 +27,7 @@ describe("parseNavShape", () => {
   });
 
   it("treats anything it cannot use as never stored", () => {
-    // Every one of these is a real state: nothing written yet, a half-finished
-    // write, a key another version of the app owned, and a device that has been
-    // through a schema change.
+    // All real: nothing written, a half write, another version's key, a schema change.
     for (const raw of [
       null,
       "",
@@ -106,9 +102,7 @@ describe("useNavShape", () => {
   });
 
   it("draws the remembered bar while the event has not answered", async () => {
-    // The whole point: without this the first paint is always five rows, and a
-    // league with dust on gains a sixth tab — narrowing every other one — a
-    // round trip after the page arrives.
+    // Without this the first paint is five rows and a dust league grows a sixth a round trip later.
     window.localStorage.setItem(KEY, JSON.stringify({ dustOn: true, hidden: ["board"] }));
     const { result } = renderHook(() => useNavShape(undefined));
     await waitFor(() => expect(result.current).toEqual({ dustOn: true, hidden: ["board"] }));
@@ -131,11 +125,8 @@ describe("useNavShape", () => {
   });
 
   it("keeps the remembered bar when the event read comes back empty", async () => {
-    // getActiveEvent logs a failed read and returns the null anyway, so a flaky
-    // round trip is indistinguishable here from a league with no active event.
-    // Remembering the default for either would hand the next cold load five rows
-    // and re-shape to six once the event did land — the exact correction this
-    // module exists to move off the round trip.
+    // A failed read and no event look the same here; remembering either would re-shape on the next
+    // load.
     window.localStorage.setItem(KEY, JSON.stringify({ dustOn: true, hidden: ["board"] }));
     readNavShape();
     const { result } = renderHook(() => useNavShape(null));
@@ -152,12 +143,8 @@ describe("useNavShape", () => {
 
 describe("writeNavShape", () => {
   it("holds the shape for this page load even when storage refuses", () => {
-    // Private mode with site data blocked. The bar still stops re-shaping for
-    // the rest of this session, which is all a device that cannot remember gets.
-    //
-    // Spied on the prototype, not the instance: jsdom's localStorage is a proxy
-    // with named properties, so assigning to `window.localStorage.setItem`
-    // quietly stores an item called "setItem" and leaves the method working.
+    // Private mode: the bar stops re-shaping for the session. Spied on the prototype, since
+    // assigning on jsdom's proxy stores an item.
     const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("QuotaExceededError");
     });

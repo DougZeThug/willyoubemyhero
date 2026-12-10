@@ -1,7 +1,5 @@
-// Saving a finished run. The property that matters most is that a retry sends
-// the same time as the first attempt: the server upserts on client_key, so a
-// second attempt carrying a recomputed clock would silently rewrite somebody's
-// official time.
+// Saving a finished run. A retry must send the first attempt's time: the server upserts on
+// client_key, so a recomputed clock would silently rewrite an official time.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTIVE_RUN_VERSION, type ActiveRun } from "@/lib/active-run";
@@ -56,10 +54,7 @@ const call = (action: () => Promise<void>) =>
     await action();
   });
 
-/**
- * Holds the next save open. `begin` starts an action without waiting for it;
- * `answer` / `fail` settle the held request and let that action finish.
- */
+/** Holds the next save open: `begin` starts an action, `answer` / `fail` settle it. */
 function hold(once = false) {
   let resolve!: (value: unknown) => void;
   let reject!: (error: unknown) => void;
@@ -219,11 +214,8 @@ describe("useFinishSave", () => {
   });
 
   it("stops the clock once, however many times Finish is tapped", async () => {
-    // The bug this guards: two taps in one tick both hold the pre-finish run,
-    // because React state has not committed between them. Each would stamp its
-    // own finish time and race the other into the recovery record, and a Retry
-    // after a partly written save would then send the loser's time under the
-    // winner's client_key — quietly rewriting the official result.
+    // Two taps in one tick both hold the pre-finish run; each stamps its own time, and a later
+    // Retry could send the loser's time under the winner's key.
     const save = hold();
     const { result, onDraft } = await setup();
     const running = makeRunning();
@@ -270,10 +262,8 @@ describe("useFinishSave", () => {
   });
 
   it("saves against the event the run was actually run at", async () => {
-    // A recovered run outlives the page that produced it. Taking the event from
-    // whatever happens to be active when Retry is tapped would file an archived
-    // event's time against the new one, and would disable recovery outright in
-    // the window where no event is active at all.
+    // A recovered run outlives its page; using the active event would misfile archived times or
+    // block recovery.
     const { result } = await setup();
     await call(() => result.current.retry(makeFinished({ eventId: "event-from-last-year" })));
     expect(saveCompletedRun.mock.calls[0][0].data.eventId).toBe("event-from-last-year");
@@ -289,10 +279,8 @@ describe("useFinishSave", () => {
   });
 
   it("does not report a save the run was thrown away during", async () => {
-    // The console's onSaved clears the ACTIVE run — from IndexedDB and from
-    // React — so an abandoned save calling it destroys whichever run has since
-    // replaced the one it belonged to. reset() is how cancelRun says the run is
-    // gone; the answer must not come back after it.
+    // onSaved clears the active run, so a save abandoned by reset() must not answer and wipe its
+    // successor.
     const save = hold();
     const { result, onSaved } = await setup();
 
@@ -323,9 +311,8 @@ describe("useFinishSave", () => {
   });
 
   it("lets the next athlete finish while the abandoned save is still out", async () => {
-    // reset() cleared the visible state but not the in-flight latch, so Finish
-    // on the next run was an enabled button that early-returned and did
-    // nothing until the old request happened to come back.
+    // reset() left the in-flight latch set, so the next Finish did nothing until the old request
+    // returned.
     const save = hold(true);
     const { result } = await setup();
 

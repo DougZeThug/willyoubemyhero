@@ -1,10 +1,5 @@
-// The per-copy card ledger, against real Postgres.
-//
-// `tests/db/card-pulls.test.ts` watches the derived row — the one the vault and
-// the public count read. This file watches the thing it is derived FROM, because
-// that is where the two properties that make a finish tradeable actually live:
-// one copy per person per card per league day, and a `card_pulls` row that always
-// says exactly what the copies say.
+// The per-copy ledger card_pulls is derived from, where a finish becomes tradeable: one copy per
+// person per card per league day, and a card_pulls row that always says what the copies say.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { cardIds, closeDb, isDenied, IDS, seedEvent, sql } from "./helpers";
 
@@ -18,13 +13,7 @@ async function record(participantId: string, ids: string[], editions: string[] |
   return row.record_card_pulls.recorded;
 }
 
-/**
- * The finish Postgres will derive for this copy.
- *
- * Cast to the league's own day explicitly: record_card_pulls runs under
- * SET timezone = 'America/New_York' while this session is UTC, and for five hours
- * either side of midnight the two disagree about what day it is.
- */
+/** The finish Postgres derives for this copy, on the league day (the RPC runs in New York time). */
 async function derivedEdition(participantId: string, ep: string) {
   const [row] = await sql<{ e: string }>(
     "SELECT public.roll_card_edition($1, $2, (now() AT TIME ZONE 'America/New_York')::date) AS e",
@@ -53,9 +42,7 @@ async function derived(participantId: string, ep: string) {
 /** Move a pull copy back in time, which is the only way to fake a later day. */
 async function rewindCopies(days: number) {
   await sql("UPDATE public.card_copies SET acquired_on = acquired_on - $1::int WHERE source = 'pull'", [days]); // prettier-ignore
-  // card_mints as well, or "a later day" never arrives: record_card_pulls asks
-  // that table whether this card was already minted today, so a rewind that left
-  // it alone would report every seeded copy as still being today's.
+  // card_mints too: record_card_pulls asks it whether the card was minted today.
   await sql("UPDATE public.card_mints SET minted_on = minted_on - $1::int", [days]);
 }
 
@@ -94,10 +81,8 @@ describe("card_copies", () => {
   });
 
   it("leaves the day's own copy alone on a replay, whatever it claims", async () => {
-    // A replay carrying a better finish used to upgrade the copy, which was right
-    // while the finish was a claim about a roll that had happened on the phone.
-    // With the server deciding, an upgrade-on-replay is a ratchet: the client
-    // records a pack up to three times a cycle and re-arms on 'online'.
+    // A replay once upgraded the finish; with the server deciding, that is a ratchet across
+    // retries.
     const ids = await cardIds();
     await record(IDS.alice, [ids[0]], ["bronze"]);
     await record(IDS.alice, [ids[0]], ["platinum"]);

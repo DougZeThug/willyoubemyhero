@@ -1,11 +1,5 @@
-// Guards and leaks on the pack handlers.
-//
-// The database suite proves one pack per league day and that the deal draws
-// from roster and secrets alike. What is checked here is everything above it:
-// that the identity comes from the token and never from a payload, that the
-// only secret rows ever looked up are the ones the RPC dealt, that a finish is
-// passed through the vocabulary rather than trusted, and that the response has
-// no denominator in it anywhere.
+// The pack handlers above the database: identity from the token, only dealt secret rows looked up,
+// finishes passed through the vocabulary, and no denominator in the response.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
@@ -144,9 +138,7 @@ describe("openPack", () => {
   });
 
   it("passes a roster finish through the vocabulary, and keeps a missing one null", async () => {
-    // Null means the mint was rationed. The reveal must not celebrate, or price,
-    // a finish nobody decided — which it would if this defaulted the way
-    // toEdition does.
+    // Null means a rationed mint; defaulting it would celebrate and price a finish nobody decided.
     const EP_C = "00000000-0000-4000-8000-00000000ca03";
     withDb({
       "rpc.open_pack": dealt([
@@ -188,9 +180,7 @@ describe("openPack", () => {
   });
 
   it("carries a secret's duplicate flag, the level it beat, and the set it finished", async () => {
-    // The set size is the designed exception to the silence rule and the only
-    // number in this response that ever describes the catalogue. It arrives
-    // untouched from the slot rather than being recomputed here.
+    // The set size, the one designed exception to silence, passes through untouched.
     const finished = { collection: "pets", label: "Pets", size: 9, completedOn: "2026-09-08" };
     withDb({
       "rpc.open_pack": dealt([

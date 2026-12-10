@@ -1,13 +1,6 @@
-// The pull odds live twice: as basis-point tables in TypeScript (shown on the card
-// back, `editionOddsLabel`) and as thresholds hard-coded inside three SQL bodies
-// that actually decide the roll. Nothing else ties them together, so a rate change
-// made in only one place would quietly make the screen lie about the game.
-//
-// Two checks per roll. The thresholds are read back out of the function source
-// and compared exactly with the cumulative TS table, which pins every boundary.
-// Then the real function is sampled and the observed share of each rung is held
-// to its TS rate within five standard deviations, which pins what the function
-// DOES rather than how it is spelled, so a rewrite that keeps the odds still passes.
+// Pull odds live in TS (shown on the card back) and as SQL thresholds (deciding the roll). Each
+// roll is checked by exact thresholds and by sampling within five standard deviations, so a rewrite
+// keeping the odds passes.
 import { afterAll, describe, expect, it } from "vitest";
 import { closeDb, sql } from "./helpers";
 import { EDITION_BP_TOTAL, EDITION_ORDER, EDITION_WEIGHTS_BP } from "../../src/lib/card-edition";

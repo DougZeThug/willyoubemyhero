@@ -40,9 +40,7 @@ describe("imageTypeOf", () => {
   });
 
   it("does not overwrite a real type that disagrees with the extension", () => {
-    // A gif named card.png clears the upload gate on its name. Relabelling it
-    // image/png would walk it straight past the server's format check and store
-    // gif bytes as a png; the honest refusal is the better answer.
+    // Relabelling a gif as png would slip past the server's format check; refusing is honest.
     expect(imageTypeOf(new File([], "card.png", { type: "image/gif" }))).toBe("image/gif");
   });
 
@@ -61,9 +59,7 @@ describe("imageTypeOf", () => {
 });
 
 describe("encodeUploadImageVariants", () => {
-  // jsdom will not decode a blob URL, so the <img> fallback inside loadImage
-  // never settles. Standing createImageBitmap up puts these on the real
-  // small-file passthrough branch, which is the one a dragged card takes.
+  // jsdom never decodes a blob URL, so createImageBitmap puts these on the real passthrough branch.
   function decodesAs(width: number, height: number) {
     vi.stubGlobal(
       "createImageBitmap",
@@ -77,9 +73,7 @@ describe("encodeUploadImageVariants", () => {
   });
 
   it("labels every variant with a type the server accepts, from an empty-type file", async () => {
-    // A dragged PNG. Every passthrough forwards the original bytes, and the
-    // server reads the type off the prefix — so an empty type meant the upload
-    // came back "Unsupported image format" with no hint as to why.
+    // The server reads the type off the prefix, so an empty type failed with no hint.
     decodesAs(1, 1);
     const file = new File([new Uint8Array([1, 2, 3])], "card.png", { type: "" });
     const sizes = await encodeUploadImageVariants(file);
@@ -111,10 +105,7 @@ describe("encodeUploadImageVariants", () => {
   });
 
   it("re-encodes a file that is small in pixels but not in bytes", async () => {
-    // 1200px fits under the 1600px edge, so nothing needed shrinking — but at
-    // 400 KB+ it is over the passthrough budget. It used to store the original
-    // as `large` anyway, and signSet serves `large` untransformed whenever a
-    // medium variant exists, so the phone downloaded the full PNG.
+    // Under 1600px but over the byte budget; storing the original as `large` served the full PNG.
     decodesAs(1200, 900);
     const ENCODED = "data:image/webp;base64,RU5DT0RFRA==";
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
@@ -129,10 +120,8 @@ describe("encodeUploadImageVariants", () => {
   });
 
   it("refuses a file it cannot re-encode instead of storing the original as every size", async () => {
-    // Over the byte budget and over 1600px, so it needs a canvas — and the canvas is
-    // the thing that is gone. This used to return the untouched original for all
-    // three slots, which put it in the medium column, and signSet serves a stored
-    // medium and its large untransformed. A throw sends nothing at all.
+    // Needs a canvas that is gone; returning the original stored it as medium. A throw sends
+    // nothing.
     decodesAs(4000, 3000);
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const file = new File([new Uint8Array(2_000_000)], "huge.png", { type: "image/png" });
