@@ -77,9 +77,9 @@ describe("the ceremony", () => {
   });
 
   it("flies out one card per slot", async () => {
-    const { container } = renderOpening({ slots: 3 });
+    const { container } = renderOpening({ slots: 2 });
     await tearAndRun(container, CEREMONY_START.launch);
-    expect(container.querySelectorAll('[data-testid="opening-card"]')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-testid="opening-card"]')).toHaveLength(2);
   });
 });
 
@@ -154,15 +154,14 @@ describe("the ceremony, continued", () => {
 });
 
 describe("skipping", () => {
-  it("cuts straight to the stand", async () => {
+  async function skipAfter(ms: number) {
     const { container, onDone } = renderOpening();
-    await tearAndRun(container, 400);
-
+    await tearAndRun(container, ms);
     await act(async () => {
       screen.getByRole("button", { name: /skip/i }).click();
     });
-    expect(onDone).toHaveBeenCalledTimes(1);
-  });
+    return onDone;
+  }
 
   /**
    * A skip is a cut, and hands over no geometry.
@@ -171,26 +170,16 @@ describe("skipping", () => {
    * look good — but it would make skipping cost another 300ms, which is the one
    * thing somebody pressing Skip has said they do not want.
    */
-  it("gives the stand nothing to catch, so it does not spend time landing", async () => {
-    const { container, onDone } = renderOpening();
-    await tearAndRun(container, 400);
-
-    await act(async () => {
-      screen.getByRole("button", { name: /skip/i }).click();
-    });
+  it("cuts straight to the stand, giving it nothing to catch, so it does not spend time landing", async () => {
+    const onDone = await skipAfter(400);
+    expect(onDone).toHaveBeenCalledTimes(1);
     expect(onDone.mock.calls[0][0]).toBeNull();
   });
 
   // A rip commits mid-drag with a finger still down. Skipping a ceremony nobody
   // has seen a frame of is worse than a dead zone nobody notices.
   it("ignores a tap in the first moments, while the finger is still on the pack", async () => {
-    const { container, onDone } = renderOpening();
-    await tearAndRun(container, 0);
-
-    await act(async () => {
-      screen.getByRole("button", { name: /skip/i }).click();
-    });
-    expect(onDone).not.toHaveBeenCalled();
+    expect(await skipAfter(0)).not.toHaveBeenCalled();
   });
 
   it("hands over exactly once, however many ways it is ended", async () => {
