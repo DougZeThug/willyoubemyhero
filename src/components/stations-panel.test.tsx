@@ -62,16 +62,40 @@ beforeEach(() => {
   failedTables.current = [];
 });
 
+/** Opens a station's edit sheet. */
+const openSprint = () => userEvent.click(screen.getByRole("button", { name: /Sprint/ }));
+
+async function retype(label: string, value: string) {
+  const field = await screen.findByLabelText(label);
+  await userEvent.clear(field);
+  if (value) await userEvent.type(field, value);
+}
+
+/** Presses a save button and hands back what went to the server. */
+async function save(name: string | RegExp = "Save") {
+  await userEvent.click(screen.getByRole("button", { name }));
+  await waitFor(() => expect(serverFnMock).toHaveBeenCalledTimes(1));
+  return serverFnMock.mock.calls[0][0].data;
+}
+
+/** Bulk-renames Sprint to `name`, leaving the rest of the form alone. */
+async function renameAll(name: string) {
+  await userEvent.click(screen.getByRole("button", { name: /rename all/i }));
+  await retype("Sprint name", name);
+}
+
+/** Sprint carries a 2.5s penalty; everything else is as the suite leaves it. */
+function withSubSecondPenalty() {
+  bundle.current = {
+    ...bundle.current,
+    stations: [station("a", "Sprint", 1, 2_500), station("b", "Tire Flip", 2)],
+  };
+}
+
 describe("StationsPanel", () => {
-  it("hides the move arrows until rearranging is turned on", async () => {
+  it("hides the move arrows until rearranging is turned on, then swaps two stations in one atomic call", async () => {
     renderPanel();
     expect(screen.queryByLabelText("Move Sprint down")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /rearrange/i }));
-    expect(screen.getByLabelText("Move Sprint down")).toBeTruthy();
-  });
-
-  it("swaps the sort order of two stations in one atomic call", async () => {
-    renderPanel();
     await userEvent.click(screen.getByRole("button", { name: /rearrange/i }));
     await userEvent.click(screen.getByLabelText("Move Sprint down"));
 
@@ -81,51 +105,47 @@ describe("StationsPanel", () => {
 
   it("renames a station through the edit sheet", async () => {
     renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: /Sprint/ }));
-    const name = await screen.findByLabelText("Name");
-    await userEvent.clear(name);
-    await userEvent.type(name, "Sled Push");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(serverFnMock).toHaveBeenCalled());
-    expect(serverFnMock.mock.calls[0][0].data).toMatchObject({
-      id: "a",
-      name: "Sled Push",
-      eventId: EVENT,
-    });
+    await openSprint();
+    await retype("Name", "Sled Push");
+    expect(await save()).toMatchObject({ id: "a", name: "Sled Push", eventId: EVENT });
   });
 
-  it("refuses to delete a station that already has recorded times", async () => {
-    bundle.current = {
-      ...bundle.current,
-      splits: [{ station_id: "a" }],
-    };
+  it.each([
+    [
+      "a station that already has recorded times",
+      () => {
+        bundle.current = { ...bundle.current, splits: [{ station_id: "a" }] };
+      },
+      expect.stringContaining("switch it to inactive instead"),
+    ],
+    // getEventBundle coalesces a failed table read to an empty array, so the
+    // "this station has recorded times" guard came off at exactly the moment
+    // the times could not be seen — and the delete cascades every split at it.
+    [
+      "when the times cannot be read, rather than trusting an empty splits list",
+      () => {
+        failedTables.current = ["splits"];
+      },
+      expect.stringMatching(/can't read/i),
+    ],
+  ])("refuses to delete %s", async (_, arrange, message) => {
+    arrange();
     renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: /Sprint/ }));
+    await openSprint();
     await userEvent.click(await screen.findByLabelText("Delete station"));
 
     expect(serverFnMock).not.toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledWith(
-      expect.stringContaining("switch it to inactive instead"),
-    );
+    expect(toast.error).toHaveBeenCalledWith(message);
   });
 });
 
 describe("StationsPanel bulk rename", () => {
   it("writes only the rows whose names changed", async () => {
-    const user = userEvent.setup();
     renderPanel();
-    await user.click(screen.getByRole("button", { name: /rename all/i }));
+    await renameAll("Dash");
+    await userEvent.type(screen.getByLabelText("Sprint short name"), "DASH");
 
-    const nameField = screen.getByLabelText("Sprint name");
-    await user.clear(nameField);
-    await user.type(nameField, "Dash");
-    await user.type(screen.getByLabelText("Sprint short name"), "DASH");
-
-    await user.click(screen.getByRole("button", { name: /save all names/i }));
-
-    await waitFor(() => expect(serverFnMock).toHaveBeenCalledTimes(1));
-    expect(serverFnMock.mock.calls[0]?.[0]?.data).toMatchObject({
+    expect(await save(/save all names/i)).toMatchObject({
       id: "a",
       name: "Dash",
       short_name: "DASH",
@@ -134,41 +154,16 @@ describe("StationsPanel bulk rename", () => {
   });
 
   it("refuses a blank name", async () => {
-    const user = userEvent.setup();
     renderPanel();
-    await user.click(screen.getByRole("button", { name: /rename all/i }));
-    await user.clear(screen.getByLabelText("Sprint name"));
-    await user.click(screen.getByRole("button", { name: /save all names/i }));
+    await renameAll("");
+    await userEvent.click(screen.getByRole("button", { name: /save all names/i }));
 
     expect(serverFnMock).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith("Every station needs a name");
   });
 });
 
-describe("StationsPanel when the times cannot be read", () => {
-  it("refuses a delete rather than trusting an empty splits list", async () => {
-    // getEventBundle coalesces a failed table read to an empty array, so the
-    // "this station has recorded times" guard came off at exactly the moment
-    // the times could not be seen — and the delete cascades every split at it.
-    failedTables.current = ["splits"];
-    renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: /Sprint/ }));
-    await userEvent.click(await screen.findByLabelText("Delete station"));
-
-    expect(serverFnMock).not.toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/can't read/i));
-  });
-});
-
 describe("StationsPanel penalties", () => {
-  /** Sprint carries a 2.5s penalty; everything else is as the suite leaves it. */
-  function withSubSecondPenalty() {
-    bundle.current = {
-      ...bundle.current,
-      stations: [station("a", "Sprint", 1, 2_500), station("b", "Tire Flip", 2)],
-    };
-  }
-
   it("shows the penalty that will actually be applied, not a rounded one", () => {
     // The console's own penalty button labels itself with formatTime, so a list
     // rounding 2500ms to "+3s" disagreed with the button that applies it.
@@ -184,69 +179,40 @@ describe("StationsPanel penalties", () => {
     // to catch.
     withSubSecondPenalty();
     renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: /Sprint/ }));
-    const name = await screen.findByLabelText("Name");
-    await userEvent.clear(name);
-    await userEvent.type(name, "Sled Push");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(serverFnMock).toHaveBeenCalled());
-    expect(serverFnMock.mock.calls[0][0].data).toMatchObject({
-      name: "Sled Push",
-      penalty_amount_ms: 2_500,
-    });
+    await openSprint();
+    await retype("Name", "Sled Push");
+    expect(await save()).toMatchObject({ name: "Sled Push", penalty_amount_ms: 2_500 });
   });
 
   it("keeps it across a bulk rename too", async () => {
     // Same round trip, reached from the other side: renaming every station at
     // once routes through the same draft, so it drifted every penalty it saw.
     withSubSecondPenalty();
-    const user = userEvent.setup();
     renderPanel();
-    await user.click(screen.getByRole("button", { name: /rename all/i }));
-    const field = screen.getByLabelText("Sprint name");
-    await user.clear(field);
-    await user.type(field, "Dash");
-    await user.click(screen.getByRole("button", { name: /save all names/i }));
-
-    await waitFor(() => expect(serverFnMock).toHaveBeenCalledTimes(1));
-    expect(serverFnMock.mock.calls[0][0].data).toMatchObject({
-      name: "Dash",
-      penalty_amount_ms: 2_500,
-    });
+    await renameAll("Dash");
+    expect(await save(/save all names/i)).toMatchObject({ name: "Dash", penalty_amount_ms: 2_500 });
   });
 
-  it("stores the sub-second penalty an admin types", async () => {
+  it.each([
+    ["stores the sub-second penalty an admin types", false, "2.5", 2_500],
+    ["reads a blank box as no penalty", true, "", 0],
+  ])("%s", async (_, existing, typed, penalty_amount_ms) => {
+    if (existing) withSubSecondPenalty();
     renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: /Sprint/ }));
-    const pen = await screen.findByLabelText("Penalty");
-    await userEvent.type(pen, "2.5");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(serverFnMock).toHaveBeenCalled());
-    expect(serverFnMock.mock.calls[0][0].data).toMatchObject({ penalty_amount_ms: 2_500 });
+    await openSprint();
+    await retype("Penalty", typed);
+    expect(await save()).toMatchObject({ penalty_amount_ms });
   });
 
   it("refuses a penalty it cannot read rather than storing nothing", async () => {
     // Quietly saving 0 would drop the penalty entirely, and a station's penalty
     // is applied at the push of a button in the timing console.
     renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: /Sprint/ }));
-    await userEvent.type(await screen.findByLabelText("Penalty"), "two and a bit");
+    await openSprint();
+    await retype("Penalty", "two and a bit");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(serverFnMock).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/must be a time/i));
-  });
-
-  it("reads a blank box as no penalty", async () => {
-    withSubSecondPenalty();
-    renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: /Sprint/ }));
-    await userEvent.clear(await screen.findByLabelText("Penalty"));
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(serverFnMock).toHaveBeenCalled());
-    expect(serverFnMock.mock.calls[0][0].data).toMatchObject({ penalty_amount_ms: 0 });
   });
 });
