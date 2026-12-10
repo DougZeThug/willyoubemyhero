@@ -30,19 +30,21 @@ const EMPTY_LAYOUT = {
   density: 2 as const,
 };
 
+const CORNHOLE = secretSectionId("cornhole");
+
+const saved = () => JSON.parse(window.localStorage.getItem(KEY) ?? "null");
+const store = (record: unknown) => window.localStorage.setItem(KEY, JSON.stringify(record));
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("section ids", () => {
-  it("keeps the roster clear of every set, including the unsorted pile", () => {
+  it("keeps the roster clear of every set, and never renders a null collection as a word", () => {
     // Both are stored, so a collision would silently hand one shelf's position
     // and open state to the other.
-    const ids = [ROSTER_SECTION, secretSectionId(null), secretSectionId("cornhole")];
+    const ids = [ROSTER_SECTION, secretSectionId(null), CORNHOLE];
     expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it("never renders a null collection as a word a set could later be called", () => {
     // "unsorted" as a suffix would be one migration away from being a real
     // collection id, and then the two would mean the same shelf.
     expect(secretSectionId(null)).toBe("secret:");
@@ -50,112 +52,83 @@ describe("section ids", () => {
 });
 
 describe("orderSections", () => {
-  it("uses the default order until the device says otherwise", () => {
-    expect(orderSections(["a", "b", "c"], [])).toEqual(["a", "b", "c"]);
-  });
-
-  it("follows a stored arrangement", () => {
-    expect(orderSections(["a", "b", "c"], ["c", "a", "b"])).toEqual(["c", "a", "b"]);
-  });
-
-  it("drops a stored id that is no longer on screen", () => {
+  // prettier-ignore
+  it.each([
+    ["uses the default order until the device says otherwise", ["a", "b", "c"], [], ["a", "b", "c"]],
+    ["follows a stored arrangement", ["a", "b", "c"], ["c", "a", "b"], ["c", "a", "b"]],
     // A set you owned on your old phone but not this one. Left in, it would hold
     // a gap in the list that nothing ever fills.
-    expect(orderSections(["a", "c"], ["c", "b", "a"])).toEqual(["c", "a"]);
-  });
-
-  it("puts a section this device has never seen at the end", () => {
+    ["drops a stored id that is no longer on screen", ["a", "c"], ["c", "b", "a"], ["c", "a"]],
     // Somebody's first Pets pull, on a device that arranged everything else. It
     // appends rather than guessing at a default neighbourhood the owner never
     // asked for, and moving it is one tap.
-    expect(orderSections(["a", "b", "new"], ["b", "a"])).toEqual(["b", "a", "new"]);
-  });
-
-  it("survives a stored list that repeats itself", () => {
+    ["puts a section this device has never seen at the end", ["a", "b", "new"], ["b", "a"], ["b", "a", "new"]],
     // Nothing writes one, but the value is JSON from disk and another tab, an
     // older build or a hand edit can put anything under that key.
-    expect(orderSections(["a", "b"], ["b", "b", "a", "b"])).toEqual(["b", "a"]);
+    ["survives a stored list that repeats itself", ["a", "b"], ["b", "b", "a", "b"], ["b", "a"]],
+  ])("%s", (_, present, stored, expected) => {
+    expect(orderSections(present, stored)).toEqual(expected);
   });
 });
 
 describe("moveSection", () => {
-  it("moves one step in each direction", () => {
-    expect(moveSection(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"]);
-    expect(moveSection(["a", "b", "c"], "b", 1)).toEqual(["a", "c", "b"]);
-  });
-
-  it("stops at both ends rather than wrapping", () => {
+  // prettier-ignore
+  it.each([
+    ["moves one step up", "b", -1, ["b", "a", "c"]],
+    ["moves one step down", "b", 1, ["a", "c", "b"]],
     // A wrap would send the shelf you are dragging upward to the very bottom,
     // which reads as the app losing it.
-    expect(moveSection(["a", "b", "c"], "a", -1)).toEqual(["a", "b", "c"]);
-    expect(moveSection(["a", "b", "c"], "c", 1)).toEqual(["a", "b", "c"]);
-  });
-
-  it("ignores an id that is not in the list", () => {
-    expect(moveSection(["a", "b"], "ghost", 1)).toEqual(["a", "b"]);
-  });
-
-  it("leaves the input alone", () => {
+    ["stops at the top rather than wrapping", "a", -1, ["a", "b", "c"]],
+    ["stops at the bottom rather than wrapping", "c", 1, ["a", "b", "c"]],
+    ["ignores an id that is not in the list", "ghost", 1, ["a", "b", "c"]],
+  ] as const)("%s, and leaves the input alone", (_, id, step, expected) => {
     const order = ["a", "b", "c"];
-    moveSection(order, "a", 1);
+    expect(moveSection(order, id, step)).toEqual(expected);
     expect(order).toEqual(["a", "b", "c"]);
   });
 });
 
 describe("useVaultLayout", () => {
-  const present = [ROSTER_SECTION, secretSectionId("cornhole")];
+  const present = [ROSTER_SECTION, CORNHOLE];
+  const layout = () => renderHook(() => useVaultLayout(present)).result;
 
   it("starts at the default and only then reads the device", () => {
     // The server has no localStorage. Reading during render would hand the client
     // a different first paint than the one it hydrates against.
-    window.localStorage.setItem(
-      KEY,
-      JSON.stringify({ order: [secretSectionId("cornhole"), ROSTER_SECTION], collapsed: [] }),
-    );
-    const { result } = renderHook(() => useVaultLayout(present));
-    expect(result.current.order).toEqual([secretSectionId("cornhole"), ROSTER_SECTION]);
+    store({ order: [CORNHOLE, ROSTER_SECTION], collapsed: [] });
+    expect(layout().current.order).toEqual([CORNHOLE, ROSTER_SECTION]);
   });
 
-  it("shrugs off junk under its key", () => {
+  it("shrugs off junk under its key, with every shelf open", () => {
     window.localStorage.setItem(KEY, "not json");
-    const { result } = renderHook(() => useVaultLayout(present));
+    const result = layout();
     expect(result.current.order).toEqual(present);
     expect(result.current.collapsed.size).toBe(0);
   });
 
-  it("opens every shelf nobody has closed", () => {
-    const { result } = renderHook(() => useVaultLayout(present));
-    expect(present.every((id) => !result.current.collapsed.has(id))).toBe(true);
-  });
-
-  it("remembers a shelf being rolled up, and rolled back down", () => {
-    const { result } = renderHook(() => useVaultLayout(present));
+  it("opens every shelf nobody has closed, and remembers one rolled up and back down", () => {
+    const result = layout();
+    expect(result.current.collapsed.size).toBe(0);
     act(() => result.current.toggle(ROSTER_SECTION));
     expect(result.current.collapsed.has(ROSTER_SECTION)).toBe(true);
-    expect(JSON.parse(window.localStorage.getItem(KEY)!).collapsed).toEqual([ROSTER_SECTION]);
-
-    act(() => result.current.toggle(ROSTER_SECTION));
-    expect(result.current.collapsed.has(ROSTER_SECTION)).toBe(false);
-    expect(JSON.parse(window.localStorage.getItem(KEY)!).collapsed).toEqual([]);
-  });
-
-  it("does not pin the order just because a shelf was opened", () => {
+    expect(saved().collapsed).toEqual([ROSTER_SECTION]);
     // Opening a shelf says nothing about where it should sit. Writing an order
     // here would freeze an arrangement the owner never made, and a set arriving
     // later would be stuck behind it.
-    const { result } = renderHook(() => useVaultLayout(present));
+    expect(saved().order).toEqual([]);
+
     act(() => result.current.toggle(ROSTER_SECTION));
-    expect(JSON.parse(window.localStorage.getItem(KEY)!).order).toEqual([]);
+    expect(result.current.collapsed.has(ROSTER_SECTION)).toBe(false);
+    expect(saved().collapsed).toEqual([]);
   });
 
   it("writes the whole visible arrangement on the first move", () => {
     // Not just the id that moved: a one-item stored list would let the merge
     // scatter everything around it next time.
-    const { result } = renderHook(() => useVaultLayout(present));
-    act(() => result.current.move(secretSectionId("cornhole"), -1));
-    const stored = JSON.parse(window.localStorage.getItem(KEY)!).order;
-    expect(stored).toEqual([secretSectionId("cornhole"), ROSTER_SECTION]);
-    expect(result.current.order).toEqual(stored);
+    const result = layout();
+    act(() => result.current.move(CORNHOLE, -1));
+    expect(saved().order).toEqual([CORNHOLE, ROSTER_SECTION]);
+    expect(result.current.order).toEqual(saved().order);
   });
 
   it("still rearranges when the browser refuses to store", () => {
@@ -164,102 +137,82 @@ describe("useVaultLayout", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("QuotaExceededError");
     });
-    const { result } = renderHook(() => useVaultLayout(present));
-    act(() => result.current.move(secretSectionId("cornhole"), -1));
-    expect(result.current.order).toEqual([secretSectionId("cornhole"), ROSTER_SECTION]);
+    const result = layout();
+    act(() => result.current.move(CORNHOLE, -1));
+    expect(result.current.order).toEqual([CORNHOLE, ROSTER_SECTION]);
     act(() => result.current.toggle(ROSTER_SECTION));
     expect(result.current.collapsed.has(ROSTER_SECTION)).toBe(true);
   });
 
   it("follows the same page rearranged in another tab", () => {
-    const { result } = renderHook(() => useVaultLayout(present));
+    const result = layout();
     act(() => {
-      window.localStorage.setItem(
-        KEY,
-        JSON.stringify({ order: [secretSectionId("cornhole"), ROSTER_SECTION], collapsed: [] }),
-      );
+      store({ order: [CORNHOLE, ROSTER_SECTION], collapsed: [] });
       window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
     });
-    expect(result.current.order).toEqual([secretSectionId("cornhole"), ROSTER_SECTION]);
+    expect(result.current.order).toEqual([CORNHOLE, ROSTER_SECTION]);
   });
 
   it("shares one arrangement between two mounted views", () => {
-    const a = renderHook(() => useVaultLayout(present));
-    const b = renderHook(() => useVaultLayout(present));
-    act(() => a.result.current.move(secretSectionId("cornhole"), -1));
-    expect(b.result.current.order).toEqual([secretSectionId("cornhole"), ROSTER_SECTION]);
+    const [first, second] = [layout(), layout()];
+    act(() => first.current.move(CORNHOLE, -1));
+    expect(second.current.order).toEqual([CORNHOLE, ROSTER_SECTION]);
   });
 
   it("hands a caller a fresh set rather than one it can mutate into the store", () => {
-    const { result } = renderHook(() => useVaultLayout(present));
+    const result = layout();
     act(() => setVaultLayout({ ...EMPTY_LAYOUT, collapsed: [ROSTER_SECTION] }));
     result.current.collapsed.delete(ROSTER_SECTION);
-    expect(JSON.parse(window.localStorage.getItem(KEY)!).collapsed).toEqual([ROSTER_SECTION]);
+    expect(saved().collapsed).toEqual([ROSTER_SECTION]);
   });
 });
 
 describe("useVaultPrefs", () => {
-  it("starts on the defaults, so the server and the first client render agree", () => {
-    const { result } = renderHook(() => useVaultPrefs());
-    expect(result.current.sort).toBe("name");
-    expect(result.current.filter).toBe("all");
-    expect(result.current.density).toBe(2);
+  const prefs = () => renderHook(() => useVaultPrefs()).result;
+  const choices = ({ current: { sort, filter, density } }: ReturnType<typeof prefs>) => ({
+    sort,
+    filter,
+    density,
+  });
+  const DEFAULTS = { sort: "name", filter: "all", density: 2 };
+
+  // prettier-ignore
+  it.each([
+    ["starts on the defaults, so the server and the first client render agree", null],
+    // Every device that has ever arranged a shelf has one of these. A sort of
+    // `undefined` would leave the grid in no order at all.
+    ["loads a layout written before these fields existed", { order: [], collapsed: [ROSTER_SECTION] }],
+    ["falls back to the default rather than trusting junk under the key", { order: [], collapsed: [], sort: "hottest", filter: 7, density: 9 }],
+  ])("%s", (_, record) => {
+    if (record) store(record);
+    expect(choices(prefs())).toEqual(DEFAULTS);
   });
 
   it("remembers each choice on this device", () => {
-    const { result } = renderHook(() => useVaultPrefs());
+    const result = prefs();
     act(() => result.current.setSort("newest"));
     act(() => result.current.setFilter("spares"));
     act(() => result.current.setDensity(3));
-    expect(result.current.sort).toBe("newest");
-    expect(result.current.filter).toBe("spares");
-    expect(result.current.density).toBe(3);
-    const stored = JSON.parse(window.localStorage.getItem(KEY)!);
-    expect(stored).toMatchObject({ sort: "newest", filter: "spares", density: 3 });
-  });
-
-  it("loads a layout written before these fields existed", () => {
-    // Every device that has ever arranged a shelf has one of these. A sort of
-    // `undefined` would leave the grid in no order at all.
-    window.localStorage.setItem(KEY, JSON.stringify({ order: [], collapsed: [ROSTER_SECTION] }));
-    const { result } = renderHook(() => useVaultPrefs());
-    expect(result.current.sort).toBe("name");
-    expect(result.current.filter).toBe("all");
-    expect(result.current.density).toBe(2);
-  });
-
-  it("falls back to the default rather than trusting junk under the key", () => {
-    window.localStorage.setItem(
-      KEY,
-      JSON.stringify({ order: [], collapsed: [], sort: "hottest", filter: 7, density: 9 }),
-    );
-    const { result } = renderHook(() => useVaultPrefs());
-    expect(result.current.sort).toBe("name");
-    expect(result.current.filter).toBe("all");
-    expect(result.current.density).toBe(2);
+    const chosen = { sort: "newest", filter: "spares", density: 3 };
+    expect(choices(result)).toEqual(chosen);
+    expect(saved()).toMatchObject(chosen);
   });
 
   it("does not scatter the arrangement when a reading choice changes", () => {
     // The two hooks write the same record. A setter that dropped the order would
     // undo a rearrange the moment somebody changed the sort.
-    const { result: prefs } = renderHook(() => useVaultPrefs());
-    const { result: layout } = renderHook(() =>
-      useVaultLayout([secretSectionId("cornhole"), ROSTER_SECTION]),
-    );
-    act(() => layout.current.move(ROSTER_SECTION, -1));
-    act(() => prefs.current.setSort("rarity"));
-    expect(layout.current.order).toEqual([ROSTER_SECTION, secretSectionId("cornhole")]);
-    expect(JSON.parse(window.localStorage.getItem(KEY)!).order).toEqual([
-      ROSTER_SECTION,
-      secretSectionId("cornhole"),
-    ]);
+    const reading = prefs();
+    const { result: arranged } = renderHook(() => useVaultLayout([CORNHOLE, ROSTER_SECTION]));
+    act(() => arranged.current.move(ROSTER_SECTION, -1));
+    act(() => reading.current.setSort("rarity"));
+    expect(arranged.current.order).toEqual([ROSTER_SECTION, CORNHOLE]);
+    expect(saved().order).toEqual([ROSTER_SECTION, CORNHOLE]);
   });
 
   it("carries a choice across to another view of the same vault", () => {
-    const a = renderHook(() => useVaultPrefs());
-    const b = renderHook(() => useVaultPrefs());
-    act(() => a.result.current.setDensity(3));
-    expect(b.result.current.density).toBe(3);
+    const [first, second] = [prefs(), prefs()];
+    act(() => first.current.setDensity(3));
+    expect(second.current.density).toBe(3);
   });
 });
 
@@ -274,7 +227,7 @@ describe("the default shelf order", () => {
     FAVOURITES_SECTION,
     TROPHIES_SECTION,
     secretSectionId("pets"),
-    secretSectionId("cornhole"),
+    CORNHOLE,
     ROSTER_SECTION,
   ];
 
