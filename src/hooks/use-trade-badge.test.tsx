@@ -45,7 +45,26 @@ const offer = (id: string): TradeOfferView => ({
   recipientGives: [],
 });
 
-const stored = () => JSON.parse(window.localStorage.getItem(KEY)!).ids as string[];
+const stored = () => JSON.parse(window.localStorage.getItem(KEY) ?? "null").ids as string[];
+
+/** Mounts the badge over a feed whose inbox holds `inbox`. */
+function badge(inbox: string[], over: Record<string, unknown> = {}) {
+  serverFnMock.mockResolvedValue({
+    inbox: inbox.map(offer),
+    outbox: [],
+    recent: [],
+    nudgeTopic: TOPIC,
+    ...over,
+  });
+  const { wrapper, client } = createQueryWrapper();
+  return { client, ...renderHook(() => useTradeBadge(), { wrapper }) };
+}
+
+/** Delivers a nudge on the topic the badge joined. */
+function nudge() {
+  const onNudge = subscribeToNudges.mock.calls[0][1] as () => void;
+  act(() => onNudge());
+}
 
 beforeEach(() => {
   serverFnMock.mockReset();
@@ -57,23 +76,19 @@ beforeEach(() => {
 });
 
 describe("unreadOfferIds", () => {
-  it("counts everything when nothing has been seen", () => {
-    expect(unreadOfferIds([offer("a"), offer("b")], [])).toEqual(["a", "b"]);
-  });
-
-  it("drops the ones already seen", () => {
-    expect(unreadOfferIds([offer("a"), offer("b")], ["a"])).toEqual(["b"]);
-  });
-
-  it("cannot go negative on a seen id that has left the inbox", () => {
+  it.each([
+    ["counts everything when nothing has been seen", ["a", "b"], [], ["a", "b"]],
+    ["drops the ones already seen", ["a", "b"], ["a"], ["b"]],
     // An accepted offer leaves the inbox but may still be in the stored set until
     // the next mark-seen. That must read as "nothing waiting", not as a shortfall.
-    expect(unreadOfferIds([], ["a", "b"])).toEqual([]);
+    ["cannot go negative on a seen id that has left the inbox", [], ["a", "b"], []],
+  ])("%s", (_, inbox, seen, unread) => {
+    expect(unreadOfferIds(inbox.map(offer), seen)).toEqual(unread);
   });
 });
 
 describe("markTradeOffersSeen", () => {
-  it("stores what is in the inbox now, and only that", () => {
+  it("stores what is in the inbox now, and only that, without writing when nothing changed", () => {
     // The whole unbounded-growth answer. An id that has left the inbox has been
     // resolved, and trade_offers.status never moves back to pending, so it can
     // never come round again and need remembering.
@@ -81,12 +96,9 @@ describe("markTradeOffersSeen", () => {
     expect(stored()).toEqual(["a", "b"]);
     markTradeOffersSeen(["c"]);
     expect(stored()).toEqual(["c"]);
-  });
 
-  it("does not write when nothing changed", () => {
-    markTradeOffersSeen(["a"]);
     const spy = vi.spyOn(Storage.prototype, "setItem");
-    markTradeOffersSeen(["a"]);
+    markTradeOffersSeen(["c"]);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
@@ -94,14 +106,7 @@ describe("markTradeOffersSeen", () => {
   it("still clears the dot when the browser refuses to store", async () => {
     // Private-mode Safari. Degrading to "works for this page load" is the same
     // bargain vault-favourites.ts makes.
-    serverFnMock.mockResolvedValue({
-      inbox: [offer("a")],
-      outbox: [],
-      recent: [],
-      nudgeTopic: TOPIC,
-    });
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useTradeBadge(), { wrapper });
+    const { result } = badge(["a"]);
     await waitFor(() => expect(result.current).toBe(1));
 
     const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
@@ -124,26 +129,12 @@ describe("useTradeBadge", () => {
   });
 
   it("counts offers pointed at you, not ones you sent", async () => {
-    serverFnMock.mockResolvedValue({
-      inbox: [offer("a"), offer("b")],
-      outbox: [offer("mine")],
-      recent: [offer("old")],
-      nudgeTopic: TOPIC,
-    });
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useTradeBadge(), { wrapper });
+    const { result } = badge(["a", "b"], { outbox: [offer("mine")], recent: [offer("old")] });
     await waitFor(() => expect(result.current).toBe(2));
   });
 
   it("clears when the inbox is marked seen, and comes back for a new offer", async () => {
-    serverFnMock.mockResolvedValue({
-      inbox: [offer("a")],
-      outbox: [],
-      recent: [],
-      nudgeTopic: TOPIC,
-    });
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useTradeBadge(), { wrapper });
+    const { result } = badge(["a"]);
     await waitFor(() => expect(result.current).toBe(1));
 
     act(() => markTradeOffersSeen(["a"]));
@@ -154,45 +145,30 @@ describe("useTradeBadge", () => {
     expect(unreadOfferIds([offer("a"), offer("b")], stored())).toEqual(["b"]);
   });
 
-  it("joins the topic the server minted, and only once it has one", async () => {
-    serverFnMock.mockResolvedValue({
-      inbox: [],
-      outbox: [],
-      recent: [],
-      nudgeTopic: TOPIC,
-    });
-    const { wrapper } = createQueryWrapper();
-    renderHook(() => useTradeBadge(), { wrapper });
-    await waitFor(() => expect(subscribeToNudges).toHaveBeenCalledTimes(1));
-    expect(subscribeToNudges.mock.calls[0][0]).toBe(TOPIC);
-  });
-
-  it("does not subscribe when the response carries no topic", async () => {
-    // What the e2e fixture returns, so the suite never opens a websocket.
-    serverFnMock.mockResolvedValue({ inbox: [], outbox: [], recent: [], nudgeTopic: null });
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useTradeBadge(), { wrapper });
-    await waitFor(() => expect(result.current).toBe(0));
-    expect(subscribeToNudges).not.toHaveBeenCalled();
-  });
-
-  it("leaves the topic when it unmounts", async () => {
+  it("joins the topic the server minted, once, and leaves it when it unmounts", async () => {
     const leave = vi.fn();
     subscribeToNudges.mockReturnValue(leave);
-    serverFnMock.mockResolvedValue({ inbox: [], outbox: [], recent: [], nudgeTopic: TOPIC });
-    const { wrapper } = createQueryWrapper();
-    const { unmount } = renderHook(() => useTradeBadge(), { wrapper });
-    await waitFor(() => expect(subscribeToNudges).toHaveBeenCalled());
+    const { unmount } = badge([]);
+    await waitFor(() => expect(subscribeToNudges).toHaveBeenCalledTimes(1));
+    expect(subscribeToNudges.mock.calls[0][0]).toBe(TOPIC);
     unmount();
     expect(leave).toHaveBeenCalledTimes(1);
   });
 
-  it("refetches the inbox when a nudge lands", async () => {
+  it("does not subscribe when the response carries no topic", async () => {
+    // What the e2e fixture returns, so the suite never opens a websocket.
+    const { result } = badge([], { nudgeTopic: null });
+    await waitFor(() => expect(result.current).toBe(0));
+    expect(subscribeToNudges).not.toHaveBeenCalled();
+  });
+
+  it("refetches the inbox and refreshes both spares lists when a nudge lands", async () => {
     // The point of the whole feature: an offer arriving with the app already open
-    // updates the dot without the phone being touched.
-    serverFnMock.mockResolvedValue({ inbox: [], outbox: [], recent: [], nudgeTopic: TOPIC });
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useTradeBadge(), { wrapper });
+    // updates the dot without the phone being touched. The shop listens on this
+    // topic too, not on useTradeFeed: a card traded or sold away from under an
+    // open shop has to leave its burn and sell counters.
+    const { result, client } = badge([]);
+    const invalidate = vi.spyOn(client, "invalidateQueries");
     await waitFor(() => expect(subscribeToNudges).toHaveBeenCalled());
     expect(serverFnMock).toHaveBeenCalledTimes(1);
 
@@ -202,24 +178,10 @@ describe("useTradeBadge", () => {
       recent: [],
       nudgeTopic: TOPIC,
     });
-    const onNudge = subscribeToNudges.mock.calls[0][1] as () => void;
-    act(() => onNudge());
+    nudge();
     await waitFor(() => expect(result.current).toBe(1));
-  });
 
-  it("refreshes both spares lists when a nudge lands", async () => {
-    // The shop listens on this topic, not on useTradeFeed. A card traded or sold
-    // away from under an open shop has to leave its burn and sell counters.
-    serverFnMock.mockResolvedValue({ inbox: [], outbox: [], recent: [], nudgeTopic: TOPIC });
-    const { wrapper, client } = createQueryWrapper();
-    const invalidate = vi.spyOn(client, "invalidateQueries");
-    renderHook(() => useTradeBadge(), { wrapper });
-    await waitFor(() => expect(subscribeToNudges).toHaveBeenCalled());
-
-    const onNudge = subscribeToNudges.mock.calls[0][1] as () => void;
-    act(() => onNudge());
-
-    const keys = invalidate.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));
+    const keys = invalidate.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
     expect(keys).toContain(JSON.stringify(tradeSparesKey(ME)));
     expect(keys).toContain(JSON.stringify(dustSparesKey(ME)));
   });
