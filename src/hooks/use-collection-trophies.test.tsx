@@ -68,10 +68,22 @@ function watch(trophies: CollectionTrophy[]) {
   return renderHook(() => useCollectionTrophyWatcher(), { wrapper });
 }
 
+const seen = () => window.localStorage.getItem("wwbh:trophy-seen");
+const primed = () => waitFor(() => expect(seen()).toContain('"primed":true'));
+
+function asMember(participantId: string) {
+  memberSession.mockReturnValue({ participantId });
+  packIdentity.mockReturnValue(`m:${participantId}`);
+}
+
+function asGuest(identity: string | null) {
+  memberSession.mockReturnValue(null);
+  packIdentity.mockReturnValue(identity);
+}
+
 beforeEach(() => {
   serverFnMock.mockReset();
-  memberSession.mockReturnValue({ participantId: ME });
-  packIdentity.mockReturnValue(`m:${ME}`);
+  asMember(ME);
   // Module value first, then storage: setTrophySeen writes through, so clearing
   // in the other order leaves the reset itself sitting under the key and every
   // "the watcher wrote nothing" assertion becomes untrue for the wrong reason.
@@ -86,7 +98,7 @@ describe("useCollectionTrophyWatcher", () => {
     // before they can read the page.
     const { result } = watch([trophy(ME, "pets"), trophy(ME, "wags")]);
     await waitFor(() => expect(serverFnMock).toHaveBeenCalled());
-    await waitFor(() => expect(window.localStorage.getItem("wwbh:trophy-seen")).not.toBeNull());
+    await waitFor(() => expect(seen()).not.toBeNull());
     expect(result.current.queue).toEqual([]);
   });
 
@@ -122,12 +134,11 @@ describe("useCollectionTrophyWatcher", () => {
     // Priming in that window would mark the device seen with nothing in it, and
     // every trophy would fire the moment the token settled. usePackIdentity is
     // null until the browser has answered, which is what closes that window.
-    memberSession.mockReturnValue(null);
-    packIdentity.mockReturnValue(null);
+    asGuest(null);
     const { result } = watch([trophy(ME, "pets")]);
     await waitFor(() => expect(serverFnMock).toHaveBeenCalled());
     expect(result.current.queue).toEqual([]);
-    expect(window.localStorage.getItem("wwbh:trophy-seen")).toBeNull();
+    expect(seen()).toBeNull();
   });
 
   it("primes a guest silently, so the set they finish is still celebrated", async () => {
@@ -135,46 +146,37 @@ describe("useCollectionTrophyWatcher", () => {
     // id they do not have. Claiming banks their finished set through
     // claim_guest_secrets — and that claim WAS the first priming pass, so it
     // swallowed the ceremony on the one path where it is most earned.
-    memberSession.mockReturnValue(null);
-    packIdentity.mockReturnValue("d:device-1");
+    asGuest("d:device-1");
     const guest = watch([]);
-    await waitFor(() =>
-      expect(window.localStorage.getItem("wwbh:trophy-seen")).toContain('"primed":true'),
-    );
+    await primed();
     expect(guest.result.current.queue).toEqual([]);
     guest.unmount();
 
     // They claim: the token lands, and the trophy banked by the claim is new to
     // a device that has already been through its priming pass.
-    memberSession.mockReturnValue({ participantId: ME });
-    packIdentity.mockReturnValue(`m:${ME}`);
+    asMember(ME);
     const member = watch([trophy(ME, "pets")]);
     await waitFor(() => expect(member.result.current.queue).toHaveLength(1));
     expect(member.result.current.queue[0]).toMatchObject({ collection: "pets" });
   });
 
   it("absorbs the existing shelf on a mid-session claim but celebrates newly banked trophies", async () => {
-    memberSession.mockReturnValue(null);
-    packIdentity.mockReturnValue("d:device-1");
+    asGuest("d:device-1");
     serverFnMock.mockResolvedValue({ trophies: [trophy(ME, "pets")] });
     const { wrapper, client } = createQueryWrapper();
     const { result, rerender } = renderHook(() => useCollectionTrophyWatcher(), { wrapper });
-    await waitFor(() =>
-      expect(window.localStorage.getItem("wwbh:trophy-seen")).toContain('"primed":true'),
-    );
+    await primed();
 
     act(() => {
-      memberSession.mockReturnValue({ participantId: ME });
-      packIdentity.mockReturnValue(`m:${ME}`);
+      asMember(ME);
       client.setQueryData(["collection-trophies"], {
         trophies: [trophy(ME, "pets"), trophy(ME, "wags")],
       });
       rerender();
     });
     await waitFor(() => expect(result.current.queue.map((t) => t.collection)).toEqual(["wags"]));
-    const saved = window.localStorage.getItem("wwbh:trophy-seen");
-    expect(saved).not.toBeNull();
-    expect(JSON.parse(saved ?? "{}").ids).toEqual(
+    expect(seen()).not.toBeNull();
+    expect(JSON.parse(seen() ?? "{}").ids).toEqual(
       expect.arrayContaining([trophyKey(ME, "pets"), trophyKey(ME, "wags")]),
     );
   });
@@ -185,13 +187,10 @@ describe("useCollectionTrophyWatcher", () => {
     await waitFor(() => expect(serverFnMock).toHaveBeenCalled());
     await waitFor(() => expect(result.current.queue).toEqual([]));
     act(() => {
-      memberSession.mockReturnValue({ participantId: THEM });
-      packIdentity.mockReturnValue(`m:${THEM}`);
+      asMember(THEM);
       rerender();
     });
-    await waitFor(() =>
-      expect(window.localStorage.getItem("wwbh:trophy-seen")).toContain(trophyKey(THEM, "wags")),
-    );
+    await waitFor(() => expect(seen()).toContain(trophyKey(THEM, "wags")));
     expect(result.current.queue).toEqual([]);
   });
 
@@ -208,12 +207,9 @@ describe("useCollectionTrophyWatcher", () => {
     // the moment it does the watcher has demonstrably been through this data. If
     // the carry were broken, `pets` would be sitting beside it.
     const DEVICE = "d:device-1";
-    memberSession.mockReturnValue(null);
-    packIdentity.mockReturnValue(DEVICE);
+    asGuest(DEVICE);
     const guest = watch([]);
-    await waitFor(() =>
-      expect(window.localStorage.getItem("wwbh:trophy-seen")).toContain('"primed":true'),
-    );
+    await primed();
     // The pack screen's own ceremony, keyed on the guest's pack identity.
     markTrophiesCelebrated([trophyKey(DEVICE, "pets")]);
     guest.unmount();
@@ -221,20 +217,13 @@ describe("useCollectionTrophyWatcher", () => {
     // They claim. Both trophies land under the participant; only one of them has
     // already had its ceremony.
     carryTrophySeen(DEVICE, ME);
-    memberSession.mockReturnValue({ participantId: ME });
-    packIdentity.mockReturnValue(`m:${ME}`);
+    asMember(ME);
     const member = watch([trophy(ME, "pets"), trophy(ME, "wags")]);
     await waitFor(() => expect(member.result.current.queue).toHaveLength(1));
     expect(member.result.current.queue[0]).toMatchObject({ collection: "wags" });
   });
 
-  it("queues both sets a single trade can close", async () => {
-    setTrophySeen({ primed: true, ids: [] });
-    const { result } = watch([trophy(ME, "pets"), trophy(ME, "wags")]);
-    await waitFor(() => expect(result.current.queue).toHaveLength(2));
-  });
-
-  it("drops the one on screen and moves to the next", async () => {
+  it("queues both sets a single trade can close, then drops the one on screen and moves on", async () => {
     setTrophySeen({ primed: true, ids: [] });
     const { result } = watch([trophy(ME, "pets"), trophy(ME, "wags")]);
     await waitFor(() => expect(result.current.queue).toHaveLength(2));
@@ -249,8 +238,6 @@ describe("useCollectionTrophyWatcher", () => {
     setTrophySeen({ primed: true, ids: [] });
     const { result } = watch([trophy(ME, "pets")]);
     await waitFor(() => expect(result.current.queue).toHaveLength(1));
-    expect(JSON.parse(window.localStorage.getItem("wwbh:trophy-seen")!).ids).toEqual([
-      trophyKey(ME, "pets"),
-    ]);
+    expect(JSON.parse(seen() ?? "{}").ids).toEqual([trophyKey(ME, "pets")]);
   });
 });
