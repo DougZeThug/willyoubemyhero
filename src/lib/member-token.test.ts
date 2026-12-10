@@ -23,76 +23,72 @@ function tokenExpiring(at: number) {
 
 const VALID = () => tokenExpiring(Date.now() + 60_000);
 
+const stored = () => [window.localStorage.getItem(KEY), window.localStorage.getItem(NAME_KEY)];
+
+function store(token: string, name?: string) {
+  window.localStorage.setItem(KEY, token);
+  if (name) window.localStorage.setItem(NAME_KEY, name);
+}
+
+/** Another tab wrote `key`. */
+const otherTab = (key: string) =>
+  act(() => {
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+  });
+
 beforeEach(() => {
   window.localStorage.clear();
 });
 
 describe("getMemberToken", () => {
-  it("returns null when nothing is stored", () => {
+  it("returns null when nothing is stored, and a well-formed unexpired token when one is", () => {
     expect(getMemberToken()).toBeNull();
-  });
-
-  it("returns a well-formed unexpired token", () => {
     const token = VALID();
-    window.localStorage.setItem(KEY, token);
+    store(token);
     expect(getMemberToken()).toBe(token);
   });
 
   it.each([
-    ["the admin token shape", `${PARTICIPANT_ID}.${Date.now() + 60_000}.sig`],
-    ["a wrong prefix", `x.${PARTICIPANT_ID}.${Date.now() + 60_000}.sig`],
-    ["an empty participant id", `m..${Date.now() + 60_000}.sig`],
-    ["a non-numeric expiry", `m.${PARTICIPANT_ID}.soon.sig`],
-    ["junk", "garbage"],
+    ["the admin token shape", () => `${PARTICIPANT_ID}.${Date.now() + 60_000}.sig`],
+    ["a wrong prefix", () => `x.${PARTICIPANT_ID}.${Date.now() + 60_000}.sig`],
+    ["an empty participant id", () => `m..${Date.now() + 60_000}.sig`],
+    ["a non-numeric expiry", () => `m.${PARTICIPANT_ID}.soon.sig`],
+    ["junk", () => "garbage"],
+    ["an expired token", () => tokenExpiring(Date.now() - 1)],
   ])("rejects %s", (_label, token) => {
-    window.localStorage.setItem(KEY, token);
-    expect(getMemberToken()).toBeNull();
-  });
-
-  it("rejects an expired token", () => {
-    window.localStorage.setItem(KEY, tokenExpiring(Date.now() - 1));
+    store(token());
     expect(getMemberToken()).toBeNull();
   });
 
   it("evicts a rejected token, and the cached name with it", () => {
-    window.localStorage.setItem(KEY, "garbage");
-    window.localStorage.setItem(NAME_KEY, "Doug");
+    store("garbage", "Doug");
     getMemberToken();
-    expect(window.localStorage.getItem(KEY)).toBeNull();
-    expect(window.localStorage.getItem(NAME_KEY)).toBeNull();
+    expect(stored()).toEqual([null, null]);
   });
 });
 
 describe("setMemberToken / clearMemberToken", () => {
-  it("stores the token alongside the display name", () => {
-    setMemberToken(VALID(), "Doug");
-    expect(window.localStorage.getItem(NAME_KEY)).toBe("Doug");
-  });
-
-  it("clears both keys on sign-out", () => {
-    setMemberToken(VALID(), "Doug");
-    clearMemberToken();
-    expect(window.localStorage.getItem(KEY)).toBeNull();
-    expect(window.localStorage.getItem(NAME_KEY)).toBeNull();
-  });
-
-  it("announces both changes", () => {
+  it("stores the token alongside the display name, clears both on sign-out, and announces both", () => {
     const listener = vi.fn();
     window.addEventListener("wwbh:member-token-changed", listener);
-    setMemberToken(VALID(), "Doug");
+    const token = VALID();
+    setMemberToken(token, "Doug");
+    expect(stored()).toEqual([token, "Doug"]);
     clearMemberToken();
     window.removeEventListener("wwbh:member-token-changed", listener);
+    expect(stored()).toEqual([null, null]);
     expect(listener).toHaveBeenCalledTimes(2);
   });
 });
 
 describe("useMemberSession", () => {
-  it("hydrates from storage after mount", () => {
+  const session = () => renderHook(() => useMemberSession()).result;
+
+  it("is null without a token, and hydrates from storage after mount", () => {
+    expect(session().current).toBeNull();
     const expiresAt = Date.now() + 60_000;
-    window.localStorage.setItem(KEY, tokenExpiring(expiresAt));
-    window.localStorage.setItem(NAME_KEY, "Doug");
-    const { result } = renderHook(() => useMemberSession());
-    expect(result.current).toEqual({
+    store(tokenExpiring(expiresAt), "Doug");
+    expect(session().current).toEqual({
       participantId: PARTICIPANT_ID,
       expiresAt,
       token: tokenExpiring(expiresAt),
@@ -100,48 +96,25 @@ describe("useMemberSession", () => {
     });
   });
 
-  it("is null without a token", () => {
-    const { result } = renderHook(() => useMemberSession());
-    expect(result.current).toBeNull();
-  });
-
-  it("picks up a claim that happens while mounted", () => {
-    const { result } = renderHook(() => useMemberSession());
+  it("picks up a claim that happens while mounted, and drops it on sign-out", () => {
+    const result = session();
     act(() => setMemberToken(VALID(), "Doug"));
     expect(result.current?.name).toBe("Doug");
-  });
-
-  it("drops the session on sign-out", () => {
-    setMemberToken(VALID(), "Doug");
-    const { result } = renderHook(() => useMemberSession());
     act(() => clearMemberToken());
     expect(result.current).toBeNull();
   });
 
-  it("reacts to a claim in another tab", () => {
-    const { result } = renderHook(() => useMemberSession());
-    window.localStorage.setItem(KEY, VALID());
-    window.localStorage.setItem(NAME_KEY, "Doug");
-    act(() => {
-      window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
-    });
-    expect(result.current?.participantId).toBe(PARTICIPANT_ID);
-  });
-
-  it("also reacts to the name arriving on its own key", () => {
+  it("reacts to a claim in another tab, and to the name arriving on its own key", () => {
     // This store spans three keys, which is why its guard is a set rather than
     // one comparison: the name rides beside the token and getSnapshot reads both.
-    const { result } = renderHook(() => useMemberSession());
-    window.localStorage.setItem(KEY, VALID());
-    act(() => {
-      window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
-    });
+    const result = session();
+    store(VALID());
+    otherTab(KEY);
+    expect(result.current?.participantId).toBe(PARTICIPANT_ID);
     expect(result.current?.name).toBeNull();
 
     window.localStorage.setItem(NAME_KEY, "Doug");
-    act(() => {
-      window.dispatchEvent(new StorageEvent("storage", { key: NAME_KEY }));
-    });
+    otherTab(NAME_KEY);
     expect(result.current?.name).toBe("Doug");
   });
 
@@ -149,19 +122,17 @@ describe("useMemberSession", () => {
     // `storage` fires for every key the other tab writes, and this is a
     // useSyncExternalStore subscribe — so an unrelated wwbh: write used to
     // re-read and re-notify every component holding a member session.
-    const { result } = renderHook(() => useMemberSession());
-    window.localStorage.setItem(KEY, VALID());
-    act(() => {
-      window.dispatchEvent(new StorageEvent("storage", { key: "wwbh:vault-favourites" }));
-    });
+    const result = session();
+    store(VALID());
+    otherTab("wwbh:vault-favourites");
     expect(result.current).toBeNull();
   });
 
   it("expires the session on its hourly check", () => {
     vi.useFakeTimers();
     try {
-      window.localStorage.setItem(KEY, tokenExpiring(Date.now() + 30 * 60_000));
-      const { result } = renderHook(() => useMemberSession());
+      store(tokenExpiring(Date.now() + 30 * 60_000));
+      const result = session();
       expect(result.current).not.toBeNull();
       act(() => {
         vi.advanceTimersByTime(61 * 60_000);
