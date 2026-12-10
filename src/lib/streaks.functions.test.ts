@@ -65,12 +65,34 @@ beforeEach(() => {
   withDb();
 });
 
+type Headers = Record<string, string>;
+type Mod = typeof import("./streaks.functions");
+
+async function call<T = unknown>(name: keyof Mod, data?: unknown, headers: Headers = asMe()) {
+  const mod = await import("./streaks.functions");
+  return callServerFn<T>(mod[name] as Parameters<typeof callServerFn>[0], { data, headers });
+}
+
 describe("getStreakStatus", () => {
+  const status = (headers: Headers = asMe()) =>
+    call<StreakStatus>("getStreakStatus", undefined, headers);
+  /** The three reads behind a status: the days, the claims, and whether an account exists. */
+  const statusDb = (
+    days: object[],
+    claims: object[] = [],
+    accounts: object[] = [{ user_id: "u" }],
+  ) =>
+    withDb({
+      "pack_opens.select": { data: days },
+      "streak_milestone_claims.select": { data: claims },
+      "account_identities.select": { data: accounts },
+    });
+  const rung = (res: StreakStatus, days: number) => res.milestones.find((m) => m.days === days);
+
   it("answers a device with no identity with an empty streak, not an error", async () => {
     // Mirrors getSecretStatus. Throwing here puts the hook on its error path and
     // blanks the pill on the very first paint, before either token has hydrated.
-    const { getStreakStatus } = await import("./streaks.functions");
-    const res = await callServerFn<StreakStatus>(getStreakStatus);
+    const res = await status({});
     expect(res.kind).toBeNull();
     expect(res.current).toBe(0);
     expect(res.canClaim).toBe(false);
@@ -85,99 +107,63 @@ describe("getStreakStatus", () => {
   });
 
   it("reads a member's days off their participant id", async () => {
-    withDb({
-      "pack_opens.select": { data: daysEndingToday(3) },
-      "streak_milestone_claims.select": { data: [] },
-      "account_identities.select": { data: [] },
-    });
-    const { getStreakStatus } = await import("./streaks.functions");
-    const res = await callServerFn<StreakStatus>(getStreakStatus, { headers: asMe() });
-
+    statusDb(daysEndingToday(3), [], []);
+    const res = await status();
     expect(res.kind).toBe("member");
     expect(res.current).toBe(3);
-    const call = mock.callsFor("pack_opens", "select")[0];
-    expect(mock.eqValue(call, "participant_id")).toBe(ME);
+    expect(mock.eqValue(mock.callsFor("pack_opens", "select")[0], "participant_id")).toBe(ME);
   });
 
   it("reads a guest's days off their guest id instead", async () => {
-    withDb({
-      "pack_opens.select": { data: daysEndingToday(2) },
-      "streak_milestone_claims.select": { data: [] },
-      "account_identities.select": { data: [] },
-    });
-    const { getStreakStatus } = await import("./streaks.functions");
-    const res = await callServerFn<StreakStatus>(getStreakStatus, { headers: asGuest() });
-
+    statusDb(daysEndingToday(2), [], []);
+    const res = await status(asGuest());
     expect(res.kind).toBe("guest");
     expect(res.current).toBe(2);
-    const call = mock.callsFor("pack_opens", "select")[0];
-    expect(mock.eqValue(call, "guest_id")).toBe(GUEST);
-    expect(mock.eqValue(call, "participant_id")).toBeUndefined();
+    const [read] = mock.callsFor("pack_opens", "select");
+    expect(mock.eqValue(read, "guest_id")).toBe(GUEST);
+    expect(mock.eqValue(read, "participant_id")).toBeUndefined();
   });
 
-  it("withholds the claim button until there is an account behind the actor", async () => {
-    withDb({
-      "pack_opens.select": { data: daysEndingToday(3) },
-      "streak_milestone_claims.select": { data: [] },
-      "account_identities.select": { data: [] },
-    });
-    const { getStreakStatus } = await import("./streaks.functions");
-    const res = await callServerFn<StreakStatus>(getStreakStatus, { headers: asGuest() });
-    expect(res.canClaim).toBe(false);
-    expect(res.milestones.find((m) => m.days === 3)?.earned).toBe(true);
-  });
-
-  it("hands the button over once one exists", async () => {
-    withDb({
-      "pack_opens.select": { data: daysEndingToday(3) },
-      "streak_milestone_claims.select": { data: [] },
-      "account_identities.select": { data: [{ user_id: "u" }] },
-    });
-    const { getStreakStatus } = await import("./streaks.functions");
-    const res = await callServerFn<StreakStatus>(getStreakStatus, { headers: asGuest() });
-    expect(res.canClaim).toBe(true);
-  });
-
-  it("still hands it over when two accounts have adopted the same identity", async () => {
+  it.each([
+    ["withholds the claim button until there is an account behind the actor", asGuest, [], false],
+    ["hands the button over once one exists", asGuest, [{ user_id: "u" }], true],
     // account_identities indexes participant_id and guest_id non-uniquely, so
     // this is a state the schema permits — two people signing in on a shared
     // handset, or one person with two emails. It used to read through
     // maybeSingle(), which answers more than one row with an error and a null
     // row, so canClaim went false and the button never appeared for someone
     // claim_streak_milestone would have authorised.
-    withDb({
-      "pack_opens.select": { data: daysEndingToday(3) },
-      "streak_milestone_claims.select": { data: [] },
-      "account_identities.select": { data: [{ user_id: "u1" }, { user_id: "u2" }] },
-    });
-    const { getStreakStatus } = await import("./streaks.functions");
-    const res = await callServerFn<StreakStatus>(getStreakStatus, { headers: asMe() });
-    expect(res.canClaim).toBe(true);
-
+    [
+      "still hands it over when two accounts have adopted the same identity",
+      asMe,
+      [{ user_id: "u1" }, { user_id: "u2" }],
+      true,
+    ],
+  ])("%s", async (_, headers, accounts, canClaim) => {
+    statusDb(daysEndingToday(3), [], accounts);
+    const res = await status(headers());
+    expect(res.canClaim).toBe(canClaim);
+    expect(rung(res, 3)?.earned).toBe(true);
     // Pinned on the query shape, not just the answer: this double returns
     // whatever `data` is declared as and does not emulate maybeSingle()'s
     // multi-row error, so the assertion above alone would still pass against the
     // bug. A bounded existence read is what makes the duplicate harmless.
-    const call = mock.callsFor("account_identities", "select")[0]!;
-    expect(call.terminal).toBe("await");
-    expect(call.filters.map((f) => f.method)).toContain("limit");
+    const [read] = mock.callsFor("account_identities", "select");
+    expect(read.terminal).toBe("await");
+    expect(read.filters.map((f) => f.method)).toContain("limit");
   });
 
-  it("counts a claim inside the run, however far back the run now starts", async () => {
+  it.each([
     // The window, not the exact start date. A guest history merging in moves the
     // run's first day backwards, and matching on equality would re-arm a
     // milestone that has already been paid.
+    ["counts a claim inside the run, however far back the run now starts", 2, true],
+    ["ignores a claim from a run that has since died", null, false],
+  ])("%s", async (_, startIndex, claimed) => {
     const days = daysEndingToday(5);
-    withDb({
-      "pack_opens.select": { data: days },
-      "streak_milestone_claims.select": {
-        data: [{ milestone: 3, streak_started_on: days[2]!.opened_on }],
-      },
-      "account_identities.select": { data: [{ user_id: "u" }] },
-    });
-    const { getStreakStatus } = await import("./streaks.functions");
-    const res = await callServerFn<StreakStatus>(getStreakStatus, { headers: asMe() });
-    expect(res.milestones.find((m) => m.days === 3)?.claimed).toBe(true);
+    const started = startIndex === null ? "2020-01-01" : days[startIndex]!.opened_on;
+    statusDb(days, [{ milestone: 3, streak_started_on: started }]);
+    expect(rung(await status(), 3)?.claimed).toBe(claimed);
   });
 
   it("keeps the run alive on the day the capstone was cashed at risk", async () => {
@@ -189,15 +175,8 @@ describe("getStreakStatus", () => {
     const today = leagueDay();
     // Sixty days ending yesterday: the run that bought the capstone.
     const days = daysEndingToday(61).slice(0, 60);
-    withDb({
-      "pack_opens.select": { data: days },
-      "streak_milestone_claims.select": {
-        data: [{ milestone: 60, streak_started_on: firstDay(days), claimed_on: today }],
-      },
-      "account_identities.select": { data: [{ user_id: "u" }] },
-    });
-    const { getStreakStatus } = await import("./streaks.functions");
-    const res = await callServerFn<StreakStatus>(getStreakStatus, { headers: asMe() });
+    statusDb(days, [{ milestone: 60, streak_started_on: firstDay(days), claimed_on: today }]);
+    const res = await status();
     expect(res.current).toBe(1);
     expect(res.startedOn).toBe(today);
     expect(res.openedToday).toBe(false);
@@ -211,90 +190,48 @@ describe("getStreakStatus", () => {
     // The walk's own step-back, rather than hand-rolled Date maths beside it.
     const yesterday = previousDay(leagueDay());
     const days = daysEndingToday(61).slice(0, 59);
-    withDb({
-      "pack_opens.select": { data: days },
-      "streak_milestone_claims.select": {
-        data: [{ milestone: 60, streak_started_on: firstDay(days), claimed_on: yesterday }],
-      },
-      "account_identities.select": { data: [{ user_id: "u" }] },
-    });
-    const { getStreakStatus } = await import("./streaks.functions");
-    const res = await callServerFn<StreakStatus>(getStreakStatus, { headers: asMe() });
+    statusDb(days, [{ milestone: 60, streak_started_on: firstDay(days), claimed_on: yesterday }]);
+    const res = await status();
     expect(res.current).toBe(0);
     expect(res.startedOn).toBeNull();
-  });
-
-  it("ignores a claim from a run that has since died", async () => {
-    withDb({
-      "pack_opens.select": { data: daysEndingToday(3) },
-      "streak_milestone_claims.select": {
-        data: [{ milestone: 3, streak_started_on: "2020-01-01" }],
-      },
-      "account_identities.select": { data: [{ user_id: "u" }] },
-    });
-    const { getStreakStatus } = await import("./streaks.functions");
-    const res = await callServerFn<StreakStatus>(getStreakStatus, { headers: asMe() });
-    expect(res.milestones.find((m) => m.days === 3)?.claimed).toBe(false);
   });
 });
 
 describe("claimStreakMilestone", () => {
-  it("refuses a device holding no token at all", async () => {
-    const { claimStreakMilestone } = await import("./streaks.functions");
-    await expect(callServerFn(claimStreakMilestone, { data: { milestone: 3 } })).rejects.toThrow(
-      "Claim your player first",
-    );
+  const claim = (milestone: number, headers: Headers = asMe()) =>
+    call("claimStreakMilestone", { milestone }, headers);
+  const paid = (milestone: number, streak: number, startedOn: string, tier: string) => ({
+    data: {
+      ok: true,
+      milestone,
+      streak,
+      startedOn,
+      reward: { kind: "secret", pullId: PULL, cardId: CARD, day: "2026-08-24", duplicate: false, tier, granted: true }, // prettier-ignore
+    },
   });
 
-  it("is not satisfied by an admin token", async () => {
-    const { claimStreakMilestone } = await import("./streaks.functions");
-    await expect(
-      callServerFn(claimStreakMilestone, {
-        data: { milestone: 3 },
-        headers: adminHeaders(signAdminToken(EVENT_ID).token),
-      }),
-    ).rejects.toThrow("Claim your player first");
+  it.each([
+    ["a device holding no token at all", () => ({})],
+    ["an admin token", () => adminHeaders(signAdminToken(EVENT_ID).token)],
+  ])("refuses %s", async (_, headers) => {
+    await expect(claim(3, headers())).rejects.toThrow("Claim your player first");
   });
 
-  it("rejects a milestone that is not on the ladder, without reaching the database", async () => {
-    const { claimStreakMilestone } = await import("./streaks.functions");
-    for (const milestone of [5, 99, 101]) {
-      await expect(
-        callServerFn(claimStreakMilestone, { data: { milestone }, headers: asMe() }),
-      ).rejects.toThrow();
-    }
-    expect(mock.client.rpc).not.toHaveBeenCalled();
-  });
+  it.each([5, 99, 101])(
+    "rejects milestone %i, off the ladder, without reaching the database",
+    async (milestone) => {
+      await expect(claim(milestone)).rejects.toThrow();
+      expect(mock.client.rpc).not.toHaveBeenCalled();
+    },
+  );
 
   it("files the claim against the token's id and the event it resolved itself", async () => {
     withDb({
-      "rpc.claim_streak_milestone": {
-        data: {
-          ok: true,
-          milestone: 3,
-          streak: 4,
-          startedOn: "2026-08-21",
-          reward: {
-            kind: "secret",
-            pullId: PULL,
-            cardId: CARD,
-            day: "2026-08-24",
-            duplicate: false,
-            tier: "rare",
-            granted: true,
-          },
-        },
-      },
+      "rpc.claim_streak_milestone": paid(3, 4, "2026-08-21", "rare"),
       "secret_cards.select": { data: { id: CARD, name: "Ghost", art_path: null, back_path: null } },
     });
-    const { claimStreakMilestone } = await import("./streaks.functions");
-    const res = await callServerFn<{ ok: boolean }>(claimStreakMilestone, {
-      // A participant id in the payload is ignored: there is no field for it.
-      data: { milestone: 3 },
-      headers: asMe(),
-    });
-
-    expect(res.ok).toBe(true);
+    // A participant id in the payload is ignored: there is no field for it.
+    expect(await claim(3)).toMatchObject({ ok: true });
     expect(mock.client.rpc).toHaveBeenCalledWith("claim_streak_milestone", {
       _participant_id: ME,
       _guest_id: null,
@@ -304,12 +241,8 @@ describe("claimStreakMilestone", () => {
   });
 
   it("files a guest's claim against their guest id", async () => {
-    withDb({
-      "rpc.claim_streak_milestone": { data: { ok: false, reason: "account_required" } },
-    });
-    const { claimStreakMilestone } = await import("./streaks.functions");
-    await callServerFn(claimStreakMilestone, { data: { milestone: 3 }, headers: asGuest() });
-
+    withDb({ "rpc.claim_streak_milestone": { data: { ok: false, reason: "account_required" } } });
+    await claim(3, asGuest());
     expect(mock.client.rpc).toHaveBeenCalledWith("claim_streak_milestone", {
       _participant_id: null,
       _guest_id: GUEST,
@@ -318,58 +251,47 @@ describe("claimStreakMilestone", () => {
     });
   });
 
-  it("passes a soft refusal straight through rather than throwing it", async () => {
-    for (const reason of ["account_required", "not_earned", "claimed", "unavailable"] as const) {
+  it.each(["account_required", "not_earned", "claimed", "unavailable"])(
+    "passes a soft %s refusal straight through rather than throwing it",
+    async (reason) => {
       withDb({ "rpc.claim_streak_milestone": { data: { ok: false, reason } } });
-      const { claimStreakMilestone } = await import("./streaks.functions");
-      const res = await callServerFn<{ ok: false; reason: string }>(claimStreakMilestone, {
-        data: { milestone: 7 },
-        headers: asMe(),
-      });
-      expect(res).toEqual({ ok: false, reason });
-    }
-  });
+      expect(await claim(7)).toEqual({ ok: false, reason });
+    },
+  );
 
   it("reports a paid claim whose card cannot be read back as already collected", async () => {
-    withDb({
-      "rpc.claim_streak_milestone": {
-        data: {
-          ok: true,
-          milestone: 7,
-          streak: 7,
-          startedOn: "2026-08-18",
-          reward: {
-            kind: "secret",
-            pullId: PULL,
-            cardId: CARD,
-            day: "2026-08-24",
-            duplicate: false,
-            tier: "epic",
-            granted: true,
-          },
-        },
-      },
-      "secret_cards.select": { data: null },
-    });
-    const { claimStreakMilestone } = await import("./streaks.functions");
-    const res = await callServerFn<{ ok: false; reason: string }>(claimStreakMilestone, {
-      data: { milestone: 7 },
-      headers: asMe(),
-    });
     // Not `unavailable`. The claim row and the bonus pull are committed by the
     // time this read runs, so the rung is spent and the card is in the vault —
     // only the picture is missing. `unavailable` is the RPC's word for an empty
     // catalogue, checked BEFORE the insert, where nothing was paid; reusing it
     // here told the ladder nothing had happened, so it went on offering a rung
     // the next tap could only refuse.
-    expect(res).toEqual({ ok: false, reason: "claimed" });
+    withDb({
+      "rpc.claim_streak_milestone": paid(7, 7, "2026-08-18", "epic"),
+      "secret_cards.select": { data: null },
+    });
+    expect(await claim(7)).toEqual({ ok: false, reason: "claimed" });
   });
 });
 
 describe("getStreakHistory", () => {
   const OTHER_PULL = "00000000-0000-4000-8000-00000000ce03";
+  const GHOST = { id: CARD, name: "Ghost", art_path: null, back_path: null };
+  type Entry = {
+    milestone: number;
+    label: string | null;
+    card: { name: string; tier: string } | null;
+  };
+  const history = (headers: Headers = asMe(), data?: unknown) =>
+    call<Entry[]>("getStreakHistory", data, headers);
+  const claimRow = (
+    milestone: number,
+    claimed_on: string,
+    reward_ref: string | null,
+    extra: object = {},
+  ) => ({ milestone, streak_started_on: "2026-08-01", claimed_on, reward_ref, ...extra });
 
-  /** One claim, its pull and its card — the whole three-hop path in one bag. */
+  /** The claims, their pulls and their cards — the whole three-hop path in one bag. */
   function withHistory(claims: unknown[], pulls: unknown[] = [], cards: unknown[] = []) {
     withDb({
       "streak_milestone_claims.select": { data: claims },
@@ -381,57 +303,56 @@ describe("getStreakHistory", () => {
   it("answers a device with no identity with an empty list, not an error", async () => {
     // Same posture as getStreakStatus above: nothing claimed is a fact, and the
     // profile should render an empty section rather than an error boundary.
-    const { getStreakHistory } = await import("./streaks.functions");
-    const res = await callServerFn<unknown[]>(getStreakHistory);
-    expect(res).toEqual([]);
+    expect(await history({})).toEqual([]);
   });
 
-  it("reads a member's claims off their participant id, never off a payload", async () => {
+  it("reads a member's claims off their participant id, with no count but their own", async () => {
     withHistory(
-      [{ milestone: 3, streak_started_on: "2026-08-01", claimed_on: "2026-08-03", reward_ref: PULL }], // prettier-ignore
-      [{ id: PULL, secret_card_id: CARD, tier: "rare" }],
-      [{ id: CARD, name: "Ghost", art_path: null, back_path: null }],
+      [claimRow(3, "2026-08-03", PULL)],
+      [{ id: PULL, secret_card_id: CARD, tier: "mythic" }],
+      [GHOST],
     );
-    const { getStreakHistory } = await import("./streaks.functions");
-    const res = await callServerFn<{ milestone: number; card: { name: string } | null }[]>(
-      getStreakHistory,
-      // There is no field for an id, which is what makes it unabusable rather
-      // than merely unused.
-      { data: { participantId: GUEST }, headers: asMe() },
-    );
-
+    // There is no field for an id, which is what makes it unabusable rather
+    // than merely unused.
+    const res = await history(asMe(), { participantId: GUEST });
     expect(res).toHaveLength(1);
     expect(res[0]?.milestone).toBe(3);
     expect(res[0]?.card?.name).toBe("Ghost");
-    const call = mock.callsFor("streak_milestone_claims", "select")[0];
-    expect(mock.eqValue(call, "participant_id")).toBe(ME);
-    expect(mock.eqValue(call, "guest_id")).toBeUndefined();
+    const [read] = mock.callsFor("streak_milestone_claims", "select");
+    expect(mock.eqValue(read, "participant_id")).toBe(ME);
+    expect(mock.eqValue(read, "guest_id")).toBeUndefined();
+    // The silence rule, asserted by exact keys rather than by reading the
+    // markup: a set size added here would reach the profile screen, and every
+    // other read in this app is pinned the same way.
+    expect(Object.keys(res[0]!).sort()).toEqual([
+      "card",
+      "claimedOn",
+      "label",
+      "milestone",
+      "streakStartedOn",
+    ]);
+    // And the card itself is the view getMySecrets already hands out, which has
+    // no denominator on it either.
+    expect(Object.keys(res[0]!.card!)).not.toContain("size");
+    expect(Object.keys(res[0]!.card!)).not.toContain("total");
   });
 
   it("reads a guest's off their guest id instead", async () => {
     withHistory([]);
-    const { getStreakHistory } = await import("./streaks.functions");
-    await callServerFn(getStreakHistory, { headers: asGuest() });
-    const call = mock.callsFor("streak_milestone_claims", "select")[0];
-    expect(mock.eqValue(call, "guest_id")).toBe(GUEST);
-    expect(mock.eqValue(call, "participant_id")).toBeUndefined();
+    await history(asGuest());
+    const [read] = mock.callsFor("streak_milestone_claims", "select");
+    expect(mock.eqValue(read, "guest_id")).toBe(GUEST);
+    expect(mock.eqValue(read, "participant_id")).toBeUndefined();
   });
 
   it("names the rung, and falls back to its number if it has been retired", async () => {
     withHistory([
-      { milestone: 3, streak_started_on: "2026-08-01", claimed_on: "2026-08-03", reward_ref: null },
+      claimRow(3, "2026-08-03", null),
       // A rung the ladder no longer lists. The number is the one thing about it
       // that was ever persisted, so the row still renders.
-      { milestone: 5, streak_started_on: "2026-07-01", claimed_on: "2026-07-05", reward_ref: null },
+      claimRow(5, "2026-07-05", null, { streak_started_on: "2026-07-01" }),
     ]);
-    const { getStreakHistory } = await import("./streaks.functions");
-    const res = await callServerFn<{ milestone: number; label: string | null }[]>(
-      getStreakHistory,
-      {
-        headers: asMe(),
-      },
-    );
-    expect(res.map((r) => [r.milestone, r.label])).toEqual([
+    expect((await history()).map((r) => [r.milestone, r.label])).toEqual([
       [3, STREAK_MILESTONES[0]!.label],
       [5, null],
     ]);
@@ -441,15 +362,8 @@ describe("getStreakHistory", () => {
     // reward_ref carries no foreign key on purpose — a pull moves between
     // identities when a guest claims — so a dangling ref is a shape the schema
     // allows. The rung was still cashed and still has to say so.
-    withHistory(
-      [{ milestone: 7, streak_started_on: "2026-08-01", claimed_on: "2026-08-07", reward_ref: OTHER_PULL }], // prettier-ignore
-      [],
-      [],
-    );
-    const { getStreakHistory } = await import("./streaks.functions");
-    const res = await callServerFn<{ milestone: number; card: unknown }[]>(getStreakHistory, {
-      headers: asMe(),
-    });
+    withHistory([claimRow(7, "2026-08-07", OTHER_PULL)]);
+    const res = await history();
     expect(res).toHaveLength(1);
     expect(res[0]?.card).toBeNull();
   });
@@ -462,82 +376,47 @@ describe("getStreakHistory", () => {
     const OTHER = "00000000-0000-4000-8000-00000000ce04";
     withHistory(
       [
-        { milestone: 3, streak_started_on: "2026-08-01", claimed_on: "2026-08-03", reward_ref: PULL }, // prettier-ignore
-        { milestone: 3, streak_started_on: "2026-06-01", claimed_on: "2026-06-03", reward_ref: OTHER }, // prettier-ignore
+        claimRow(3, "2026-08-03", PULL),
+        claimRow(3, "2026-06-03", OTHER, { streak_started_on: "2026-06-01" }),
       ],
       [
         { id: PULL, secret_card_id: CARD, tier: "mythic" },
         { id: OTHER, secret_card_id: CARD, tier: "common" },
       ],
-      [{ id: CARD, name: "Ghost", art_path: null, back_path: null }],
+      [GHOST],
     );
-    const { getStreakHistory } = await import("./streaks.functions");
-    const res = await callServerFn<{ card: { name: string; tier: string } | null }[]>(
-      getStreakHistory,
-      { headers: asMe() },
-    );
+    const res = await history();
     expect(res.map((r) => r.card?.tier)).toEqual(["mythic", "common"]);
     expect(res.every((r) => r.card?.name === "Ghost")).toBe(true);
   });
 
-  it("says what the rung paid, not what the copy has since been upgraded to", async () => {
+  it.each([
     // reward_ref names a pull, and until 20261007120000 a pull's `tier` was a
     // live value: a later duplicate that rolled better raised the owning copy in
     // place. On a first acquisition reward_ref points at that owning row, so a
     // mythic pulled months later rewrote what this rung was shown to have paid,
     // against a claim toast that had said "common" on the day. Rows raised
     // before then still carry the raised tier, which is what this pins.
-    withHistory(
-      [{ milestone: 3, streak_started_on: "2026-08-01", claimed_on: "2026-08-03", reward_ref: PULL, reward_tier: "common" }], // prettier-ignore
-      [{ id: PULL, secret_card_id: CARD, tier: "mythic" }],
-      [{ id: CARD, name: "Ghost", art_path: null, back_path: null }],
-    );
-    const { getStreakHistory } = await import("./streaks.functions");
-    const res = await callServerFn<{ card: { tier: string } | null }[]>(getStreakHistory, {
-      headers: asMe(),
-    });
-    expect(res[0]?.card?.tier).toBe("common");
-  });
-
-  it("falls back to the pull for a claim made before the tier was written down", async () => {
+    [
+      "says what the rung paid, not what the copy has since been upgraded to",
+      "common",
+      "mythic",
+      "common",
+    ],
     // Rows claimed before 20260911120000 have no reward_tier, and the pull is
     // the only thing that knows — the same value those rows already rendered.
+    [
+      "falls back to the pull for a claim made before the tier was written down",
+      null,
+      "epic",
+      "epic",
+    ],
+  ])("%s", async (_, reward_tier, pullTier, shown) => {
     withHistory(
-      [{ milestone: 3, streak_started_on: "2026-08-01", claimed_on: "2026-08-03", reward_ref: PULL, reward_tier: null }], // prettier-ignore
-      [{ id: PULL, secret_card_id: CARD, tier: "epic" }],
-      [{ id: CARD, name: "Ghost", art_path: null, back_path: null }],
+      [claimRow(3, "2026-08-03", PULL, { reward_tier })],
+      [{ id: PULL, secret_card_id: CARD, tier: pullTier }],
+      [GHOST],
     );
-    const { getStreakHistory } = await import("./streaks.functions");
-    const res = await callServerFn<{ card: { tier: string } | null }[]>(getStreakHistory, {
-      headers: asMe(),
-    });
-    expect(res[0]?.card?.tier).toBe("epic");
-  });
-
-  it("carries no count of anything but this actor's own claims", async () => {
-    // The silence rule, asserted by exact keys rather than by reading the
-    // markup: a set size added here would reach the profile screen, and every
-    // other read in this app is pinned the same way.
-    withHistory(
-      [{ milestone: 3, streak_started_on: "2026-08-01", claimed_on: "2026-08-03", reward_ref: PULL }], // prettier-ignore
-      [{ id: PULL, secret_card_id: CARD, tier: "mythic" }],
-      [{ id: CARD, name: "Ghost", art_path: null, back_path: null }],
-    );
-    const { getStreakHistory } = await import("./streaks.functions");
-    const res = await callServerFn<Record<string, unknown>[]>(getStreakHistory, {
-      headers: asMe(),
-    });
-    expect(Object.keys(res[0]!).sort()).toEqual([
-      "card",
-      "claimedOn",
-      "label",
-      "milestone",
-      "streakStartedOn",
-    ]);
-    // And the card itself is the view getMySecrets already hands out, which has
-    // no denominator on it either.
-    const card = res[0]!.card as Record<string, unknown>;
-    expect(Object.keys(card)).not.toContain("size");
-    expect(Object.keys(card)).not.toContain("total");
+    expect((await history())[0]?.card?.tier).toBe(shown);
   });
 });
