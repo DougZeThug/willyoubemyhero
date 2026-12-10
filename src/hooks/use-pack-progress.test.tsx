@@ -61,6 +61,18 @@ function seedSilently(row: Record<string, unknown>) {
   });
 }
 
+/** Today's pack on this device, one card turned of three, unless `over` says otherwise. */
+const row = (over: Record<string, unknown> = {}) => ({
+  dayKey: leagueDay(),
+  ids: ["a", "b", "c"],
+  revealed: [0],
+  cursor: 1,
+  identity: `d:${DEVICE}`,
+  ...over,
+});
+
+const TURNED = { revealed: [0, 1, 2], cursor: 3 };
+
 async function mountHook() {
   const { usePackProgress } = await import("./use-pack-progress");
   return renderHook(() => usePackProgress());
@@ -79,145 +91,61 @@ afterEach(() => {
 });
 
 describe("usePackProgress", () => {
+  async function settledOn(state: string) {
+    const view = await mountHook();
+    await waitFor(() => expect(view.result.current.state).toBe(state));
+    return view.result;
+  }
+
   it("says it does not know on the very first frame", async () => {
     // The honest answer before IndexedDB has spoken. SSR has no IndexedDB at
     // all, and the read is a tick behind mount on every client — so a hook that
     // guessed "sealed" here would paint "Open today's pack" over a pack somebody
     // is halfway through, then swap the label under their thumb.
-    await seed({
-      dayKey: leagueDay(),
-      ids: ["a", "b", "c"],
-      revealed: [0],
-      cursor: 1,
-      identity: `d:${DEVICE}`,
-    });
+    await seed(row());
     const { result } = await mountHook();
     expect(result.current.state).toBe("loading");
     await waitFor(() => expect(result.current.state).toBe("torn"));
   });
 
-  it("is sealed on a device that has not opened one today", async () => {
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.state).toBe("sealed"));
-    expect(result.current.left).toBe(0);
-  });
-
-  it("is torn, with a count, while cards are still face-down", async () => {
-    await seed({
-      dayKey: leagueDay(),
-      ids: ["a", "b", "c"],
-      revealed: [0],
-      cursor: 1,
-      identity: `d:${DEVICE}`,
-    });
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.state).toBe("torn"));
-    expect(result.current.left).toBe(2);
-  });
-
-  it("counts a secret slot like any other card still face-down", async () => {
-    await seed({
-      dayKey: leagueDay(),
+  // prettier-ignore
+  it.each([
+    ["is sealed on a device that has not opened one today", null, "sealed", 0],
+    ["is torn, with a count, while cards are still face-down", row(), "torn", 2],
+    ["counts a secret slot like any other card still face-down", row({
       ids: ["a", "b"],
-      cards: [
-        { kind: "roster", id: "a" },
-        { kind: "secret", id: "s" },
-        { kind: "roster", id: "b" },
-      ],
+      cards: [{ kind: "roster", id: "a" }, { kind: "secret", id: "s" }, { kind: "roster", id: "b" }],
       revealed: [0, 2],
-      cursor: 1,
-      identity: `d:${DEVICE}`,
-    });
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.state).toBe("torn"));
-    expect(result.current.left).toBe(1);
+    }), "torn", 1],
+    ["is done once the whole pack is turned", row(TURNED), "done", 0],
+    ["calls yesterday's row sealed rather than resuming it", row({ dayKey: "2001-01-01" }), "sealed", 0],
+    ["does not resume the pack of whoever held the phone before", row({ identity: "m:somebody-else" }), "sealed", 0],
+  ])("%s", async (_, stored, state, left) => {
+    if (stored) await seed(stored);
+    expect((await settledOn(state)).current.left).toBe(left);
   });
 
   it("calls a row from before the server dealt packs sealed", async () => {
     // No `cards`: the old client wrote it, and it is not today's pack. The pack
     // screen asks the server, which resumes or deals over it.
-    await seedSilently({
-      dayKey: leagueDay(),
-      ids: ["a", "b", "c"],
-      cards: undefined,
-      revealed: [0, 1, 2],
-      cursor: 3,
-      identity: `d:${DEVICE}`,
-    });
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.state).toBe("sealed"));
+    await seedSilently(row({ ...TURNED, cards: undefined }));
+    await settledOn("sealed");
   });
 
-  it("is done once the whole pack is turned", async () => {
-    await seed({
-      dayKey: leagueDay(),
-      ids: ["a", "b", "c"],
-      revealed: [0, 1, 2],
-      cursor: 3,
-      identity: `d:${DEVICE}`,
-    });
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.state).toBe("done"));
-  });
-
-  it("calls yesterday's row sealed rather than resuming it", async () => {
-    await seed({
-      dayKey: "2001-01-01",
-      ids: ["a", "b", "c"],
-      revealed: [0],
-      cursor: 1,
-      identity: `d:${DEVICE}`,
-    });
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.state).toBe("sealed"));
-  });
-
-  it("does not resume the pack of whoever held the phone before", async () => {
-    await seed({
-      dayKey: leagueDay(),
-      ids: ["a", "b", "c"],
-      revealed: [0],
-      cursor: 1,
-      identity: "m:somebody-else",
-    });
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.state).toBe("sealed"));
-  });
-
-  it("re-reads when the pack is torn behind it", async () => {
+  it.each([
     // The vault left open behind the pack screen. IndexedDB fires nothing, so
     // the route's own event is the only thing that carries a tear back here.
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.state).toBe("sealed"));
-    await seed({
-      dayKey: leagueDay(),
-      ids: ["a", "b", "c"],
-      revealed: [],
-      cursor: 0,
-      identity: `d:${DEVICE}`,
-    });
+    ["the pack is torn behind it", () => new Event(PACK_STATE_CHANGED)],
+    // IndexedDB fires no cross-tab event either; the localStorage mirror does.
+    ["another tab tears one", () => new StorageEvent("storage", { key: STORAGE_KEYS.packDealt })],
+  ])("re-reads when %s", async (_, event) => {
+    const result = await settledOn("sealed");
+    await seed(row({ revealed: [], cursor: 0 }));
     act(() => {
-      window.dispatchEvent(new Event(PACK_STATE_CHANGED));
+      window.dispatchEvent(event());
     });
     await waitFor(() => expect(result.current.state).toBe("torn"));
     expect(result.current.left).toBe(3);
-  });
-
-  it("re-reads when another tab tears one", async () => {
-    // IndexedDB fires no cross-tab event either; the localStorage mirror does.
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.state).toBe("sealed"));
-    await seed({
-      dayKey: leagueDay(),
-      ids: ["a", "b"],
-      revealed: [],
-      cursor: 0,
-      identity: `d:${DEVICE}`,
-    });
-    act(() => {
-      window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEYS.packDealt }));
-    });
-    await waitFor(() => expect(result.current.state).toBe("torn"));
   });
 
   it("re-seals when the day turns under a tab left open overnight", async () => {
@@ -225,16 +153,8 @@ describe("usePackProgress", () => {
     // phone suspends timers, and the timer that mattered was always set for
     // exactly the moment the screen was off.
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const today = leagueDay();
-    await seed({
-      dayKey: today,
-      ids: ["a", "b", "c"],
-      revealed: [0],
-      cursor: 1,
-      identity: `d:${DEVICE}`,
-    });
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.state).toBe("torn"));
+    await seed(row());
+    const result = await settledOn("torn");
 
     // Midnight, as far as the device is concerned.
     vi.setSystemTime(new Date(Date.now() + 36 * 3_600_000));
@@ -249,26 +169,14 @@ describe("usePackProgress", () => {
     // is same-window, and the localStorage mirror is written once per pack by
     // design. Without this, a vault left open beside the pack shows the count it
     // had when the pack was torn for the rest of the day.
-    await seed({
-      dayKey: leagueDay(),
-      ids: ["a", "b", "c"],
-      revealed: [0],
-      cursor: 1,
-      identity: `d:${DEVICE}`,
-    });
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.left).toBe(2));
+    await seed(row());
+    const result = await settledOn("torn");
+    expect(result.current.left).toBe(2);
 
     // The other tab keeps going, and says nothing — seeded straight into
     // IndexedDB, because writing through savePackState would announce it on the
     // very listener this test exists to prove is not the one doing the work.
-    await seedSilently({
-      dayKey: leagueDay(),
-      ids: ["a", "b", "c"],
-      revealed: [0, 1, 2],
-      cursor: 3,
-      identity: `d:${DEVICE}`,
-    });
+    await seedSilently(row(TURNED));
     // Still stale, which is the half that makes the assertion below mean
     // something: without this the test passes with the visibility path deleted.
     expect(result.current.left).toBe(2);
@@ -280,8 +188,7 @@ describe("usePackProgress", () => {
   });
 
   it("ignores a storage event about something else entirely", async () => {
-    const { result } = await mountHook();
-    await waitFor(() => expect(result.current.state).toBe("sealed"));
+    const result = await settledOn("sealed");
     act(() => {
       window.dispatchEvent(new StorageEvent("storage", { key: "wwbh:sfx-muted" }));
     });
