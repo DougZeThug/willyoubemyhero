@@ -188,8 +188,8 @@ describe("rarityMap", () => {
     );
 
     it.each(["queued", "running", "finished"])("does not mark %s as dnf", (status) => {
-      const p = makeParticipant({ participation_status: status });
-      expect(rarityMap(makeBundle({ participants: [p] })).get(p.id)?.tier).toBe("base");
+      const runner = makeParticipant({ participation_status: status });
+      expect(rarityMap(makeBundle({ participants: [runner] })).get(runner.id)?.tier).toBe("base");
     });
 
     it("marks a participant with a disqualified run as dnf", () => {
@@ -402,8 +402,8 @@ describe("rarityMap", () => {
       ["is ignored when empty", { card_rarity: "" }, "base"],
       ["is ignored when null", { card_rarity: null }, "base"],
     ] satisfies [string, Partial<FixtureParticipant>, RarityTier][])("%s", (_, over, tier) => {
-      const p = makeParticipant(over);
-      expect(rarityMap(makeBundle({ participants: [p] })).get(p.id)?.tier).toBe(tier);
+      const runner = makeParticipant(over);
+      expect(rarityMap(makeBundle({ participants: [runner] })).get(runner.id)?.tier).toBe(tier);
     });
 
     it("can demote a champion", () => {

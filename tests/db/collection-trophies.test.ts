@@ -35,15 +35,15 @@ import type { CompletedCollection, CompletedCollectionFor } from "@/lib/collecti
 
 afterAll(closeDb);
 beforeEach(seedEvent);
+/** Seeded by the baseline migration and never truncated, so it is here in every suite. */
+const SET = "pets";
+const OTHER_SET = "wags";
+
 // secret_collections is seeded by the baseline and never truncated, so a test
 // that hides a set has to put it back or every later suite inherits the gap.
 afterEach(() =>
   sql("UPDATE public.secret_collections SET active = true WHERE id = ANY($1)", [[SET, OTHER_SET]]),
 );
-
-/** Seeded by the baseline migration and never truncated, so it is here in every suite. */
-const SET = "pets";
-const OTHER_SET = "wags";
 
 /** A past league day. Anything on `current_date` is somebody's spent daily slot. */
 const PAST_DAY = "2026-01-01";
@@ -178,10 +178,10 @@ describe("award_collection_trophy", () => {
       // a set somebody holds two of one card from.
       "does not count a duplicate as owning the card",
       async () => {
-        const a = await addCard("Gary the Grill");
+        const gary = await addCard("Gary the Grill");
         await addCard("The Gazebo");
-        await own(IDS.alice, a);
-        await own(IDS.alice, a, { duplicate: true });
+        await own(IDS.alice, gary);
+        await own(IDS.alice, gary, { duplicate: true });
         return [SET];
       },
     ],

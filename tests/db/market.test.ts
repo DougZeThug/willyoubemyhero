@@ -345,7 +345,7 @@ describe("list_card_for_dust", () => {
       },
     ],
     // The rule trading already keeps: no public count rides on holding a secret.
-    ["any secret copy, including an only one", async () => heldSecret(IDS.alice)],
+    ["any secret copy, including an only one", () => heldSecret(IDS.alice)],
     [
       // Refused until 20260930120000, when the day stopped being read off this
       // row. The sequence that refusal guarded is pinned below: "cannot hand the

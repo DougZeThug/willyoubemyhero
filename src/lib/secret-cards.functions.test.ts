@@ -59,7 +59,7 @@ beforeEach(() => {
 type Headers = Record<string, string>;
 type Mod = typeof import("./secret-cards.functions");
 
-async function call<T = unknown>(name: keyof Mod, data?: unknown, headers: Headers = asAdmin()) {
+async function call<T = unknown>(name: keyof Mod, data: unknown, headers: Headers) {
   const mod = await import("./secret-cards.functions");
   return callServerFn<T>(mod[name] as Parameters<typeof callServerFn>[0], { data, headers });
 }
@@ -208,11 +208,15 @@ describe("grantSecretCard", () => {
     // payload parameter — the commissioner is acting on somebody else by
     // definition, and requireLeagueAdmin is what makes that safe.
     withDb({ "rpc.grant_secret_card_once": { data: answer } });
-    const res = await call("grantSecretCard", {
-      participantId: THEM,
-      cardId: CARD_ID,
-      grantKey: "grant-key-1",
-    });
+    const res = await call(
+      "grantSecretCard",
+      {
+        participantId: THEM,
+        cardId: CARD_ID,
+        grantKey: "grant-key-1",
+      },
+      asAdmin(),
+    );
     expect(res).toMatchObject(expected);
     expect(mock.client.rpc).toHaveBeenCalledWith(
       "grant_secret_card_once",
@@ -307,7 +311,9 @@ describe("the admin catalogue", () => {
 
   it("refuses out of season with the same message, so the failure is not an oracle", async () => {
     withDb({ "events.select": { data: null } });
-    await expect(call("listSecretCards")).rejects.toThrow("Admin PIN required");
+    await expect(call("listSecretCards", undefined, asAdmin())).rejects.toThrow(
+      "Admin PIN required",
+    );
   });
 
   type Listing = {
@@ -325,7 +331,7 @@ describe("the admin catalogue", () => {
       "secret_card_pulls.select": { data: pulls },
       "member_codes.select": { data: members.map((participant_id) => ({ participant_id })) },
     });
-    return call<Listing>("listSecretCards");
+    return call<Listing>("listSecretCards", undefined, asAdmin());
   }
 
   it("lists the set with owner counts", async () => {
@@ -397,9 +403,13 @@ describe("the admin catalogue", () => {
     // burn somebody's once-a-day pull on a blank. The set is league-wide: an
     // event_id here would quietly make it per-combine.
     withDb({ "secret_cards.insert": { data: { id: CARD_ID } } });
-    const res = await call<{ results: { hasArt: boolean }[] }>("createSecretCards", {
-      cards: [{ name: "Gary the Grill" }],
-    });
+    const res = await call<{ results: { hasArt: boolean }[] }>(
+      "createSecretCards",
+      {
+        cards: [{ name: "Gary the Grill" }],
+      },
+      asAdmin(),
+    );
     expect(res.results[0].hasArt).toBe(false);
     const [insert] = mock.callsFor("secret_cards", "insert");
     expect(insert.payload).toEqual({ name: "Gary the Grill", flavour: null, collection: null });
@@ -407,7 +417,7 @@ describe("the admin catalogue", () => {
   });
 
   const upload = (mime = "image/webp", body = btoa("hello world!!")) =>
-    call("uploadSecretCardArt", { id: CARD_ID, dataUrl: `data:${mime};base64,${body}` });
+    call("uploadSecretCardArt", { id: CARD_ID, dataUrl: `data:${mime};base64,${body}` }, asAdmin());
 
   it("uploads first art to a path that gives nothing away", async () => {
     withDb({
@@ -441,7 +451,7 @@ describe("the admin catalogue", () => {
     await expect(upload(mime, "A".repeat(64))).rejects.toThrow("Unsupported image format");
   });
 
-  const update = (patch: object) => call("updateSecretCard", { id: CARD_ID, ...patch });
+  const update = (patch: object) => call("updateSecretCard", { id: CARD_ID, ...patch }, asAdmin());
   const updated = () => mock.callsFor("secret_cards", "update");
 
   it.each([
@@ -482,7 +492,7 @@ describe("the admin catalogue", () => {
 
   it("deactivates rather than deletes a card somebody has already pulled", async () => {
     withDb({ "secret_card_pulls.select": { data: null, count: 3 } });
-    expect(await call("deleteSecretCard", { id: CARD_ID })).toMatchObject({
+    expect(await call("deleteSecretCard", { id: CARD_ID }, asAdmin())).toMatchObject({
       ok: false,
       reason: "has_pulls",
       deactivated: true,
@@ -496,7 +506,7 @@ describe("the admin catalogue", () => {
       "secret_card_pulls.select": { data: null, count: 0 },
       "secret_cards.select": { data: { art_path: "secrets/x/art-1.webp" } },
     });
-    expect(await call("deleteSecretCard", { id: CARD_ID })).toEqual({ ok: true });
+    expect(await call("deleteSecretCard", { id: CARD_ID }, asAdmin())).toEqual({ ok: true });
     expect(mock.callsFor("secret_cards", "delete")).toHaveLength(1);
     expect(mock.storageBucket.remove).toHaveBeenCalledWith(["secrets/x/art-1.webp"]);
   });

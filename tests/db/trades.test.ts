@@ -579,16 +579,16 @@ describe("accept_trade_offer — secret cards", () => {
     expect(onOwner.ok && onBetter.ok).toBe(true);
 
     // A worse copy added through the commissioner's grant.
-    const g = await withSecretRoll(
+    const grant = await withSecretRoll(
       "rare",
       () =>
       one<{ pullId: string; duplicate: boolean }>("SELECT public.grant_secret_card($1, $2, $3) AS r", [IDS.alice, card, IDS.event]), // prettier-ignore
     );
-    expect(g.duplicate).toBe(true);
+    expect(grant.duplicate).toBe(true);
 
     expect(await secretRow(owner)).toMatchObject({ tier: "common", is_duplicate: true });
     expect(await secretRow(better)).toMatchObject({ tier: "mythic", is_duplicate: false });
-    expect(await secretRow(g.pullId)).toMatchObject({ tier: "rare", is_duplicate: true });
+    expect(await secretRow(grant.pullId)).toMatchObject({ tier: "rare", is_duplicate: true });
     expect(await offerStatus(onOwner.offerId)).toBe("pending");
     expect(await offerStatus(onBetter.offerId)).toBe("pending");
 
@@ -596,7 +596,7 @@ describe("accept_trade_offer — secret cards", () => {
     expect((await accept(onBetter.offerId, IDS.bob)).ok).toBe(true);
     expect(await secretRow(better)).toMatchObject({ participant_id: IDS.bob, tier: "mythic" });
     // Alice's best remaining copy takes over, and the other offer is untouched.
-    expect(await secretRow(g.pullId)).toMatchObject({ participant_id: IDS.alice, is_duplicate: false }); // prettier-ignore
+    expect(await secretRow(grant.pullId)).toMatchObject({ participant_id: IDS.alice, is_duplicate: false }); // prettier-ignore
     expect(await offerStatus(onOwner.offerId)).toBe("pending");
   });
 

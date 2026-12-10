@@ -342,7 +342,11 @@ describe("sell_secret_card", () => {
         return [pull.pullId, IDS.alice];
       },
     ],
-    ["a missing row, rather than raising", "not_yours", async () => [IDS.bob, IDS.alice]],
+    [
+      "a missing row, rather than raising",
+      "not_yours",
+      () => Promise.resolve<[string, string]>([IDS.bob, IDS.alice]),
+    ],
   ] satisfies [string, string, () => Promise<[string, string]>][])(
     "refuses %s, paying nothing",
     async (_, reason, setup) => {

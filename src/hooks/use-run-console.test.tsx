@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
 import { makeBundle, makeParticipant, resetFixtureIds, uuid } from "@/test/fixtures";
+import type { FixtureParticipant } from "@/test/fixtures";
 import { OUT_OF_FIELD_MESSAGE } from "@/lib/current-athlete";
 import { ACTIVE_RUN_VERSION } from "@/lib/active-run";
 
@@ -92,7 +93,7 @@ type Athlete = ReturnType<typeof makeParticipant>;
 type Console = Awaited<ReturnType<typeof mount>>["result"];
 
 /** An athlete on the roster, by name, with whatever roster fields the case needs. */
-const athlete = (name: string, over: Record<string, unknown> = {}) =>
+const athlete = (name: string, over: Partial<FixtureParticipant> = {}) =>
   makeParticipant({ participant: { id: uuid(), name, nickname: null }, ...over });
 
 function station(over: Record<string, unknown> = {}) {
