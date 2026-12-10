@@ -1,12 +1,6 @@
-// The marketplace handlers, against a fake PostgREST.
-//
-// Everything about WHETHER a listing or a sale is allowed lives in SQL under the
-// participant row lock, and tests/db/market.test.ts is where that is pinned. What
-// is asserted here is the half these handlers actually own: that the participant
-// comes off the verified token and never off the payload, that a soft failure
-// comes back as a reason rather than a throw, that the seller is poked only on a
-// sale that happened — and, the one this feature adds, that a secret the viewer
-// does not hold crosses the wire with no name, no art and no card id on it.
+// The marketplace handlers against a fake PostgREST; whether a sale is allowed is pinned in
+// tests/db/market.test.ts. Here: the token is the participant, soft failures return a reason,
+// sellers are poked only on a real sale, and an unheld secret crosses with no name, art or card id.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { callServerFn, memberHeaders } from "@/test/server-fn";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
@@ -149,12 +143,8 @@ describe("getMarketListings", () => {
   });
 
   it("withholds the name AND the art of a secret the viewer has never pulled", async () => {
-    // THE RULE THIS FEATURE ADDS. The trade screen hides only the art, because you
-    // cannot judge an offer sight unseen and you are inside a two-party
-    // negotiation. The public feed goes further and names a secret — but only one
-    // that ACTUALLY CHANGED HANDS, precisely so an untraded card appears nowhere
-    // and the catalogue is not enumerable. A listing is not a completed trade, and
-    // every unowned secret in the league could be on the shelf at once.
+    // The rule this feature adds: trades hide only art, the feed names only secrets that changed
+    // hands, and a listing is neither, so the catalogue stays unenumerable.
     withDb(secretOnShelf([], "mythic"));
     const json = JSON.stringify(await shelf());
     expect(json).not.toContain("Tucker");
@@ -166,10 +156,8 @@ describe("getMarketListings", () => {
   });
 
   it("never ships the row id behind a listing, and tells the buyer who decided its finish", async () => {
-    // Buying names the LISTING. Shipping the copy or pull id would hand every
-    // member a stable handle on every other member's individual rows, in bulk.
-    // A client-asserted "platinum" mills for the flat floor, so the shelf has to
-    // say who decided it, not just the word that gets paid for.
+    // Buying names the listing, never copy or pull ids. A client-asserted "platinum" mills at the
+    // floor, so the shelf says who decided it.
     withDb({
       ...activeEvent,
       "market_listings.select": { data: [listing({ price: 100 })] },
@@ -196,13 +184,8 @@ describe("getMyStall", () => {
   const mine = (over: Record<string, unknown>) => listing({ seller_id: ME, ...over });
 
   it("asks for the token holder's own listings, capping the settled half in SQL", async () => {
-    // A settled listing is never deleted and cancel-then-relist is two taps, so
-    // one member's history grows without bound. Reading the lot and slicing to
-    // ten afterwards would expand every listing they had ever made into an
-    // `.in(...)` of copy and pull ids on every visit — slower every week, and
-    // eventually a URL long enough to fail, which would take the ACTIVE half of
-    // the stall down with it. getMyTradeOffers caps before it expands its items
-    // for the same reason; this had drifted from it.
+    // Settled listings are never deleted, so the cap goes in SQL before expanding ids, or the URL
+    // grows until the whole stall fails (as getMyTradeOffers does).
     withDb({ "market_listings.select": { data: [] } });
     await stall();
     const reads = mock.callsFor("market_listings", "select");
@@ -240,9 +223,7 @@ describe("getMyStall", () => {
   const sold = { status: "sold", buyer_id: THEM, resolved_at: "2026-08-30T01:00:00Z" };
 
   it("splits what is up from what settled, and says who bought it", async () => {
-    // The settled half is the only place a sale is ever visible: it writes no row
-    // into trades and reaches no public feed. A queue rather than one answer: the
-    // two halves are separate queries, and one response would serve both.
+    // The settled half is a sale's only trace; two queries, so a queue.
     withDb({
       "market_listings.select": [{ data: [mine({})] }, { data: [mine({ id: EVENT, ...sold })] }],
       "card_copies.select": { data: [copyRow()] },
@@ -254,11 +235,7 @@ describe("getMyStall", () => {
   });
 
   it("shows a listing that settled between its two reads once, on the settled side", async () => {
-    // The two reads go out together, so they are two snapshots. A listing that
-    // sells in between satisfies BOTH predicates and comes back twice — once
-    // still carrying "active". Splitting by status cannot tell that stale copy
-    // from a live row, so the card used to appear in `active`, under a Take down
-    // button its own RPC would refuse, and in `recent` as sold at the same time.
+    // Two snapshots: a listing sold between them appears in both, so stale actives are dropped.
     withDb({
       "market_listings.select": [{ data: [mine({})] }, { data: [mine(sold)] }],
       "card_copies.select": { data: [copyRow()] },
@@ -271,11 +248,8 @@ describe("getMyStall", () => {
   });
 
   it("orders two listings that settled mid-read by when they settled", async () => {
-    // `recent` answers "what settled lately", so it is ordered by resolved_at --
-    // and the live half is ordered by created_at. A row de-duplicated in place at
-    // its live position would carry the wrong one of those two into the list.
-    // Here the OLDER listing settles LAST, so the two orders disagree and only
-    // resolved_at is right.
+    // `recent` orders by resolved_at, the live half by created_at; the older listing settles last
+    // here.
     const row = (id: string, created: string, resolved?: string) =>
       mine({
         id,
@@ -304,9 +278,7 @@ describe("getMyStall", () => {
   });
 
   describe("a sale whose card the buyer has since destroyed", () => {
-    // The listing row survives (20260924120000_keep_market_receipts.sql), but
-    // with its copy or pull reference nulled. What it listed is on the row itself,
-    // and this list is the only receipt the seller will ever get.
+    // The row survives with its reference nulled; it is the seller's only receipt.
     const receipt = (over: Record<string, unknown>) =>
       mine({
         card_copy_id: null,
@@ -381,9 +353,7 @@ describe("listCardForDust", () => {
   const answer = (data: unknown) => withDb({ "rpc.list_card_for_dust": { data } });
 
   it.each([
-    // There is no participant parameter at all, which is the strongest version of
-    // this rule — but a caller can still put one in the payload, and it must go
-    // nowhere. Shelving somebody else's card would be the worst bug here.
+    // No participant parameter exists, but one in the payload must go nowhere.
     [
       { ...roster, participantId: THEM },
       { _kind: "roster", _card_copy_id: COPY, _secret_pull_id: null, _price: 10 },
@@ -410,9 +380,8 @@ describe("listCardForDust", () => {
       { ok: false, reason: "already_listed", listingId: LISTING },
       { reason: "already_listed", listingId: LISTING },
     ],
-    // The commissioner's switch is enforced in Postgres — every marketplace RPC
-    // checks dust_enabled() before it takes a lock — so the handler passes the
-    // refusal through as something the sheet can say.
+    // The switch is enforced in Postgres; the handler passes the refusal through for the sheet to
+    // say.
     ["disabled", { ok: false, reason: "disabled" }, { reason: "disabled" }],
     // A missing answer is a refusal, not a listing.
     ["no answer", null, { ok: false }],
@@ -500,9 +469,7 @@ describe("buyMarketListing", () => {
   });
 
   it("carries no secret card id back to the buyer", async () => {
-    // The invariant secret-cards.functions.ts states, kept through the one handler
-    // that could plausibly break it: buying a secret tells you it is yours and
-    // what tier it was, never which row of the catalogue it is.
+    // Buying a secret says yours and which tier, never which catalogue row.
     answer({
       ...SALE,
       kind: "secret",

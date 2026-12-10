@@ -1,20 +1,7 @@
-// Completion trophies, against real Postgres.
-//
-// This suite is the feature. Everything else in R3a — the ceremony, the shelf,
-// the badge — renders a decision that is made here, in SQL, inside the same
-// transaction as the write that caused it. Three properties are invisible to a
-// mocked test because all three are facts about Postgres:
-//
-//  1. Detection is ATOMIC with the acquisition. The trophy is minted under the
-//     participant row lock that open_pack and accept_trade_offer already
-//     take, so two cards of one set arriving at once cannot both read
-//     "not complete" and leave nobody told.
-//  2. It is IDEMPOTENT by primary key, not by a check. Every acquiring path calls
-//     the helper on every acquisition; the ON CONFLICT is what makes the second
-//     one silent, and silence is what stops the ceremony firing twice.
-//  3. The SIZE crossing the wire is the whole point, and it is the ONE number
-//     this feature is otherwise built to withhold. A test that asserts it comes
-//     back is asserting a product decision, not an implementation detail.
+// Completion trophies against real Postgres: the decision every trophy screen renders is made here.
+// Detection is atomic with the acquisition under the participant lock; it is idempotent by primary
+// key; and the set size crossing the wire is a deliberate product decision, the one number
+// otherwise withheld.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   claim,
@@ -28,9 +15,7 @@ import {
   seedEvent,
   sql,
 } from "./helpers";
-// Imported rather than redeclared, so these tests pin the TypeScript shapes the
-// client renders against what Postgres actually returns. A drift here is a
-// ceremony that fires on a field the RPC stopped sending.
+// Imported so the client's TypeScript shapes are pinned to what Postgres returns.
 import type { CompletedCollection, CompletedCollectionFor } from "@/lib/collection-trophies";
 
 afterAll(closeDb);
@@ -76,12 +61,8 @@ function addCard(
   );
 }
 
-/**
- * One secret ledger row, held by a member or, with `guest`, by a guest token.
- *
- * `granted` is true, the way the real grant path sets it: a seeded card is not
- * the day's pull.
- */
+/** One secret ledger row, for a member or, with `guest`, a guest. Granted, as a seeded card is not
+ * a pull. */
 function own(
   participantId: string | null,
   cardId: string,
@@ -113,10 +94,7 @@ async function trophies() {
   );
 }
 
-/**
- * Open a pack from the secrets alone (no event, so no roster in the pool) and
- * hand back one slot: the one that closed a set if any did, else the first.
- */
+/** Open a secrets-only pack and return the slot that closed a set, else the first. */
 async function pull(participantId: string | null, guestId: string | null = null): Promise<Pull> {
   const [row] = await sql<{
     open_pack: {
@@ -155,9 +133,7 @@ describe("award_collection_trophy", () => {
   });
 
   it("returns null the second time, and does not restamp the day it was won", async () => {
-    // The idempotence the three acquiring RPCs lean on: each one calls this on
-    // EVERY acquisition, so without the ON CONFLICT a finished set would re-fire
-    // its ceremony on every pull for the rest of the season.
+    // Every acquisition calls this, so without ON CONFLICT a finished set re-fires on every pull.
     await own(IDS.alice, await addCard("Gary the Grill"));
     expect(await award(IDS.alice, SET)).not.toBeNull();
 
@@ -173,9 +149,7 @@ describe("award_collection_trophy", () => {
 
   it.each([
     [
-      // `NOT is_duplicate` is the ownership marker across this whole schema, and a
-      // dupe of card A is not card B. Reading it wrong would hand out a trophy for
-      // a set somebody holds two of one card from.
+      // `NOT is_duplicate` marks ownership; two of card A is not card B.
       "does not count a duplicate as owning the card",
       async () => {
         const gary = await addCard("Gary the Grill");
@@ -186,16 +160,13 @@ describe("award_collection_trophy", () => {
       },
     ],
     [
-      // Zero of zero is arithmetically complete, which without the guard hands
-      // every person in the league a trophy for a set with nothing in it — on
-      // whatever they happen to pull next.
+      // Zero of zero is complete, which would hand everyone a trophy on their next pull.
       "never completes an empty set",
       () => Promise.resolve([SET]),
     ],
     [
-      // The column is unconstrained text and holds "" as well as NULL —
-      // groupBySecretCollection uses `||` rather than `??` for exactly this. A
-      // trophy for "" is a trophy for a shelf with no name.
+      // The column holds "" as well as NULL (hence `||` in groupBySecretCollection); neither is a
+      // set.
       "refuses unsorted, in both spellings the column allows",
       async () => {
         await own(IDS.alice, await addCard("Loose card", { collection: null }));
@@ -203,10 +174,8 @@ describe("award_collection_trophy", () => {
       },
     ],
     [
-      // secret_cards.collection has no foreign key, so a typo'd id genuinely
-      // reaches here. collection_trophies DOES have one — an unchecked insert would
-      // raise, and the raise would roll back the PULL that called this. Somebody
-      // loses their card because an admin misspelled a set name.
+      // No foreign key on the card's set, but the trophy has one: the raise would roll back the
+      // pull.
       "refuses a set id nobody authored, rather than aborting the caller",
       async () => {
         await own(IDS.alice, await addCard("Filed wrong", { collection: "nosuchset" }));
@@ -214,9 +183,7 @@ describe("award_collection_trophy", () => {
       },
     ],
     [
-      // getSecretCollections filters on `active`, so a hidden set has no name on
-      // any member surface. A public trophy pointing at one would be a row nothing
-      // can render.
+      // A hidden set has no name anywhere, so its trophy could not render.
       "refuses a hidden set",
       async () => {
         await sql("UPDATE public.secret_collections SET active = false WHERE id = $1", [SET]);
@@ -242,9 +209,7 @@ describe("award_collection_trophy", () => {
   });
 
   it("still counts a card retired from the daily draw", async () => {
-    // weight = 0 removes a card from the pool without retiring it — it is still
-    // real, still tradeable, still grantable. Excluding it would mean an admin
-    // nudging a weight silently finished somebody's set for them.
+    // Weight 0 leaves a card real; excluding it would let a weight nudge finish somebody's set.
     const a = await addCard("Gary the Grill");
     const retired = await addCard("Pulled from the pool", { weight: 0 });
     await own(IDS.alice, a);
@@ -255,9 +220,7 @@ describe("award_collection_trophy", () => {
   });
 
   it("keeps a trophy when the set grows afterwards", async () => {
-    // size_at_completion is why this column exists: a fourteenth card added to a
-    // set somebody finished at thirteen does not un-finish it, and the shelf can
-    // still say what they actually did.
+    // size_at_completion: a card added later does not un-finish a set.
     await own(IDS.alice, await addCard("Gary the Grill"));
     expect(await award(IDS.alice, SET)).toMatchObject({ size: 1 });
 
@@ -279,9 +242,7 @@ describe("award_collection_trophy", () => {
 
 describe("open_pack", () => {
   it("hands the size back on the pull that finishes the set", async () => {
-    // The designed exception to the silence rule, and the only place in the app
-    // a total is allowed out. It rides the pull response so the ceremony has it
-    // without a second round trip.
+    // The one place a total gets out, riding the pull response so the ceremony needs no round trip.
     const a = await addCard("Gary the Grill");
     await addCard("The Gazebo");
     await own(IDS.alice, a);
@@ -301,9 +262,7 @@ describe("open_pack", () => {
   });
 
   it("says it again on the second open of the day, off the stored slot", async () => {
-    // The already-opened short circuit reads today's row back. The trophy was
-    // minted once; the slot remembers that it was, so a reload mid-ceremony
-    // still hears about the set it just finished.
+    // The replayed slot remembers the trophy, so a reload mid-ceremony still hears about it.
     const a = await addCard("Gary the Grill");
     await addCard("The Gazebo");
     await own(IDS.alice, a);
@@ -317,9 +276,7 @@ describe("open_pack", () => {
   });
 
   it("awards nothing to a guest", async () => {
-    // A guest CAN finish a set — this is a real pull off a real ledger row — but
-    // collection_trophies is public and a nameless row is not a trophy anybody
-    // can render. claim_guest_secrets banks it below.
+    // A guest can finish a set, but a public trophy needs a name; claim_guest_secrets banks it.
     await addCard("Gary the Grill");
     const res = await pull(null, GUEST);
     expect(res.completedCollection).toBeNull();
@@ -422,11 +379,8 @@ describe("backfill_collection_trophies", () => {
   const backfill = () => rpc<number>("backfill_collection_trophies", []);
 
   it("catches a set somebody finished before this table existed", async () => {
-    // The reason this function has to exist. Every call site above only looks at
-    // the set a card just ARRIVED in, so a league that was already collecting has
-    // members who own a whole set and can never trigger a check on it: every
-    // remaining pull from it is a duplicate, and so is every grant and every
-    // traded copy.
+    // Why this exists: members who already held a whole set could never trigger a check, since
+    // every further copy is a duplicate.
     const a = await addCard("Gary the Grill");
     const b = await addCard("The Gazebo");
     await own(IDS.alice, a);
@@ -472,10 +426,8 @@ describe("backfill_collection_trophies", () => {
   });
 
   it("respects every guard the live paths respect", async () => {
-    // It goes through award_collection_trophy rather than reimplementing the
-    // completeness test, which is what keeps these from needing to be re-argued:
-    // unsorted is not a set, a hidden set mints nothing, and a duplicate is not
-    // ownership.
+    // Goes through award_collection_trophy, so its rules (no unsorted, no hidden, no duplicates)
+    // hold.
     await own(IDS.alice, await addCard("Loose card", { collection: null }));
     const hidden = await addCard("Hidden set card", { collection: OTHER_SET });
     await own(IDS.alice, hidden);
@@ -491,11 +443,8 @@ describe("backfill_collection_trophies", () => {
   });
 
   it("repairs a set that grew back under its owner", async () => {
-    // The lockout nobody would think to look for. award_collection_trophy sizes
-    // the set on `active AND art_path IS NOT NULL` but checks ownership without
-    // either, so re-activating a card the holder already has a row for grows the
-    // size and their share of it together — they stay complete, and no acquiring
-    // path ever fires again. Being re-runnable is what makes this the answer.
+    // Re-activating a card grows the set and the holder's share together, so no acquisition fires
+    // again. Being re-runnable is the answer.
     const a = await addCard("Gary the Grill");
     const retired = await addCard("Was retired", { active: false });
     await own(IDS.alice, a);
@@ -522,9 +471,8 @@ describe("backfill_collection_trophies", () => {
 
 describe("claim_guest_secrets", () => {
   it("banks a set the guest finished before they had a name", async () => {
-    // The whole reason collection_trophies has no guest half. A guest builds a
-    // real collection on a server-minted token; this is the moment it becomes
-    // somebody's, and the trophy with it.
+    // Why there is no guest half: the claim is when a guest's collection, and its trophy, become
+    // someone's.
     const a = await addCard("Gary the Grill");
     const b = await addCard("The Gazebo");
     await asGuest(a);
@@ -545,9 +493,7 @@ describe("claim_guest_secrets", () => {
   });
 
   it("finishes a set the guest and the member each had half of", async () => {
-    // The case a sweep catches and a per-row check would not: neither identity
-    // held the whole set, and no acquisition happens here at all — the merge
-    // itself is what completes it.
+    // Neither identity held the whole set; the merge completes it with no acquisition.
     const a = await addCard("Gary the Grill");
     const b = await addCard("The Gazebo");
     await own(IDS.alice, a);

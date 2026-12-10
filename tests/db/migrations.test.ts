@@ -1,19 +1,14 @@
-// The cluster this suite runs against was built by applying every migration in
-// order from an empty database, so reaching these assertions at all proves the
-// migrations still apply cleanly. What is checked here is the shape they leave
-// behind — the tables, RPCs and constraints the app depends on.
+// The cluster was built by replaying every migration from empty, so reaching these tests proves
+// they apply. What is checked is the shape they leave: the tables, RPCs and constraints the app
+// needs.
 import { afterAll, describe, expect, it } from "vitest";
 import { closeDb, sql } from "./helpers";
 import { migrationFiles } from "./cluster";
 
 afterAll(closeDb);
 
-/**
- * Whether `table` has a unique index covering at least `columns` (in any order,
- * under any name) and, when given, a partial predicate mentioning `predicate`.
- * Read from the catalogs so a rename or a reordered column list does not fail
- * a test whose real question is "can the database hold a duplicate".
- */
+/** Whether `table` has a unique index covering `columns` (any order or name), optionally partial on
+ * `predicate`. Read from the catalogs, so a rename cannot fail a test about duplicates. */
 async function hasUniqueIndex(
   table: string,
   columns: string[],
@@ -131,9 +126,8 @@ describe("migrations", () => {
 
   it.each([
     ["the three award RPCs", ["cast_award_vote", "close_award_voting", "reopen_award_voting"]],
-    // A wholesale replace deletes before it inserts, so from the server
-    // function a failed insert left the run with no splits and no penalties.
-    // Its existence here is what makes that one transaction.
+    // A replace deletes before inserting; one RPC is what makes a failed insert leave the run
+    // intact.
     ["the run-result RPC the edit sheet calls", ["update_run_result"]],
     ["the pack RPCs", ["open_pack", "pack_status"]],
     ["the two RPCs open_pack mints and counts through", ["record_card_pulls", "record_pack_open"]],
@@ -155,19 +149,14 @@ describe("migrations", () => {
   });
 
   it("drops the fourth-card RPCs the pack replaced", async () => {
-    // pull_secret_card's ON CONFLICT targeted the one-secret-a-day index, which
-    // 20260908120000 removed. Left standing it would fail at call time, with its
-    // grants intact; an overload nobody calls is a resolution hazard either way.
+    // pull_secret_card's ON CONFLICT targeted an index 20260908120000 removed: it would fail at
+    // call time, grants intact, and an unused overload is a resolution hazard.
     expect(await functions(["pull_secret_card", "secret_pull_status"])).toEqual([]);
   });
 
   it.each([
     [
-      // The listing is what a sale re-validates against, so two active listings of
-      // one copy would let the same card be sold twice — the second sale finding a
-      // copy that is no longer the seller's and voiding, but only after somebody
-      // tapped Buy on it. Partial and status-scoped, so a sold listing does not
-      // stop the buyer re-listing the copy they now own.
+      // Two active listings of one copy could sell it twice. Status-scoped, so a buyer can re-list.
       "one roster copy on the shelf at a time",
       "market_listings",
       ["card_copy_id"],
@@ -175,10 +164,8 @@ describe("migrations", () => {
     ],
     ["one secret copy on the shelf at a time", "market_listings", ["secret_pull_id"], "active"],
     [
-      // attach_device_to_player reads the row for a guest with a singular SELECT
-      // INTO — no ORDER BY, no LIMIT — so two rows means plpgsql silently repairs
-      // an arbitrary one of them. Partial, because guest_id is NULL on every
-      // account that has claimed a player.
+      // attach_device_to_player reads the guest's row with a bare SELECT INTO, so two rows would
+      // repair an arbitrary one. Partial: claimed accounts have no guest_id.
       "one account per guest id",
       "account_identities",
       ["guest_id"],
@@ -209,9 +196,8 @@ describe("migrations", () => {
       ["participant_id", "event_participant_id"],
     ],
     [
-      // A pack can hold three secrets now, so the one-a-day unique index is gone
-      // (checked below); the owned-once rule is what still makes a row count a
-      // people count.
+      // Packs hold three secrets, so the one-a-day index is gone; owned-once keeps rows a people
+      // count.
       "one ownership row per secret",
       "secret_card_pulls",
       ["participant_id", "secret_card_id"],
@@ -231,20 +217,14 @@ describe("migrations", () => {
 
   it.each([
     [
-      // CREATE OR REPLACE cannot change an argument list, so 20260813120000 had to
-      // DROP the two-arg version first. Forget that and Postgres keeps both as
-      // overloads — the old one still carrying its own grants, and a two-arg call
-      // now ambiguous. This says which signature is supposed to survive, and why
-      // there is only one.
+      // CREATE OR REPLACE cannot change arguments, so the two-arg version had to be dropped, or it
+      // lingers as an overload with its own grants and makes calls ambiguous.
       "record_card_pulls",
       "_participant_id uuid, _event_participant_ids uuid[], _editions text[]",
     ],
     [
-      // The same trap record_card_pulls fell into, one migration later:
-      // 20260824190000 added a rarity floor to the argument list, so it had to DROP
-      // the three-arg version first. Forget that and the new parameter's DEFAULT
-      // makes every three-argument call ambiguous — including the one inside
-      // claim_streak_milestone, which is a milestone nobody can cash.
+      // The same trap: the new rarity floor's DEFAULT would make three-arg calls ambiguous,
+      // including claim_streak_milestone's.
       "pull_bonus_secret_card",
       "_participant_id uuid, _guest_id uuid, _event_id uuid, _floor_tier text",
     ],
@@ -259,16 +239,8 @@ describe("migrations", () => {
   });
 
   it("keeps the search_path hardening a replay would otherwise drop", async () => {
-    // 20260825165117 hardened roll_card_edition and mill_value, and sorted BEFORE
-    // the two migrations that create them. A bare ALTER there raised on a replay
-    // from empty, which took out the cluster build and with it every test in
-    // tests/db — so that file skipped a signature it could not find.
-    //
-    // Skipping alone would trade the loud failure for a silent one: neither
-    // function is created with a search_path of its own, so a replayed database
-    // would quietly differ from the live one. 20260829130000 re-asserted both
-    // after the CREATEs, and this is what proves it — the guard cannot be left
-    // in place with nothing behind it.
+    // 20260825165117 hardened two functions before they existed, so it skips them on replay;
+    // 20260829130000 re-asserts both, and this proves a replay matches production.
     const rows = await sql<{ sig: string; config: string[] | null }>(`
       SELECT p.oid::regprocedure::text AS sig, p.proconfig AS config
         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -281,9 +253,8 @@ describe("migrations", () => {
       "roll_card_edition(uuid,uuid,date)",
     ]);
     for (const row of rows) {
-      // `?? []` so a function with NO settings at all fails as "expected [] to
-      // contain", which is the actual complaint, rather than as a type error
-      // about null — proconfig is NULL rather than empty when nothing is set.
+      // `?? []` because proconfig is NULL when unset, so the failure reads "expected [] to
+      // contain".
       expect(row.config ?? [], row.sig).toContain("search_path=public");
     }
   });
@@ -298,10 +269,8 @@ describe("migrations", () => {
       { is_nullable: "NO", column_default: expect.stringContaining("standard") },
     ],
     [
-      // Between "on the clock" and "finished" the database held no timestamp at
-      // all — the runs row is only written when the run ends — so /live counted
-      // up from whenever the browser noticed rather than from anything real.
-      // Nullable is the point: null means nobody is on the clock.
+      // Runs are written only at the end, so /live counted from whenever the browser noticed.
+      // Null means nobody is on the clock.
       "gives the crowd screens a timestamp for who is on the clock",
       "event_participants",
       "on_clock_since",
@@ -345,9 +314,7 @@ describe("migrations", () => {
     // on events, where a public read could reach them.
     expect(columns).not.toContain("pin_hash");
     expect(columns).not.toContain("pin_salt");
-    // THREE PLACES, NOT ONE: a column on the table alone is invisible to
-    // getActiveEvent, which reads events_public — and the bar could never hide
-    // anything. Nothing caught that for dust_enabled; this is that check.
+    // Three places, not one: getActiveEvent reads events_public, and dust_enabled once missed it.
     expect(columns).toContain("nav_hidden");
   });
 
@@ -375,31 +342,22 @@ describe("migrations", () => {
         // Read by the bundle and edited mid-event: the run console on another phone
         // keeps a switched-off station live until the poll if this is missing.
         "stations",
-        // A completed trade is the app's only live signal that anything traded at
-        // all: both parties' vaults refetch off this insert, and the feed updates on
-        // everyone else's phone. Unpublished, the feature works but never moves until
-        // somebody reloads.
+        // Accepts refetch both vaults and the feed off this insert; unpublished, nothing moves
+        // until reload.
         "trades",
-        // The only channel that reaches somebody an admin just granted their last
-        // card to: grant_secret_card runs on the commissioner's phone, and
-        // grantSecretCard can invalidate nothing but the commissioner's own query
-        // key. Unpublished, the trophy is real but silent until a reload.
+        // The only channel to someone just granted their last card; unpublished, the trophy is
+        // silent.
         "collection_trophies",
-        // The commissioner's switches — dust, and which rows the bar holds — live on
-        // the event row, and only the phone that flipped them invalidates its own
-        // cache. Unpublished, every other phone keeps the old bar until a focus
-        // refetch, which in a garden is minutes.
+        // The commissioner's switches live on the event row; unpublished, other phones lag for
+        // minutes.
         "events",
       ]),
     );
   });
 
   it("keeps the secret tables out of realtime", async () => {
-    // Publishing either of the first two broadcasts every pull to every connected
-    // phone, which leaks the card ids, who owns what, and — from a row count
-    // against the roster — the size of the set. The assertion above is
-    // one-directional, so without this a "enable realtime" checkbox in the
-    // dashboard is all it takes to undo the feature.
+    // Publishing pulls would broadcast card ids, owners and set size. The check above is one-way,
+    // so this stops a dashboard checkbox undoing it.
     const live = await published();
     for (const table of [
       "secret_cards",
@@ -410,10 +368,7 @@ describe("migrations", () => {
       "pack_opens",
       "card_prompt_templates",
       "card_prompt_runs",
-      // Same rationale again, and the reason `trades` above is a separate table
-      // rather than a status on the offer: an offer names cards its two parties
-      // hold, so publishing either of these broadcasts private collection data —
-      // and a pending offer — to every phone in the garden.
+      // Offers name privately held cards, which is why `trades` is a separate table.
       "trade_offers",
       "trade_offer_items",
       // `events` is published (above) and is the exception that proves the rule:
@@ -423,17 +378,12 @@ describe("migrations", () => {
       // Everything the card_pulls line above says, per copy and with the finish on
       // each — strictly the worse leak of the two.
       "card_copies",
-      // A dust balance is a proxy for how deep somebody's collection is, and every
-      // row's ref points at a secret_card_pulls or card_copies id — so publishing
-      // this leaks the secret ledger sideways AND gives every phone a live feed of
-      // who is about to buy a pull.
+      // A balance shows collection depth, and refs leak the secret ledger and who is about to buy.
       "dust_ledger",
       // Everything the card_pulls line says, with a date attached: this is a feed
       // of who packed whom and when.
       "card_mints",
-      // A listing names a card somebody holds and what they will part with it for,
-      // which is trade_offers' leak with a price on it. The seller hears about a
-      // sale through the payload-free broadcast instead, which publishes nothing.
+      // trade_offers' leak with a price on it; sellers hear of sales via a payload-free broadcast.
       "market_listings",
     ]) {
       expect(live).not.toContain(table);
@@ -441,14 +391,8 @@ describe("migrations", () => {
   });
 
   it.each(["vault", "shop"])("will not let the %s off the bar", async (row) => {
-    // The pin, in the one place a client cannot route around. setNavHidden
-    // refuses both by name too; this is the rule about the data rather than
-    // about one request.
-    //
-    // Matched on the constraint name rather than on "it threw": a bare
-    // rejects.toThrow() passes just as happily if the CHECK is dropped and the
-    // INSERT fails for some unrelated reason, which is the failure this test is
-    // least able to notice.
+    // The pin, where a client cannot route around it. Matched on the constraint name, since a bare
+    // toThrow() passes for unrelated failures.
     await expect(
       sql(
         `INSERT INTO public.events (name, year, active, nav_hidden)
@@ -459,9 +403,8 @@ describe("migrations", () => {
   });
 
   it("stores a toggleable row and hands it back through the public view", async () => {
-    // The control the rejections above need: without it they would still pass
-    // against a constraint that refused everything, and nothing would prove a
-    // hidden row actually survives the trip the app reads it over.
+    // The control: proves a hidden row survives the trip the app reads, not a constraint refusing
+    // all.
     const [row] = await sql<{ id: string }>(
       `INSERT INTO public.events (name, year, active, nav_hidden)
          VALUES ('Bar', 2029, false, ARRAY['board', 'league'])
@@ -479,9 +422,7 @@ describe("migrations", () => {
   });
 
   it("reads the public event view as the caller, not as its owner", async () => {
-    // security_invoker went missing in 20260828120000's rebuild and came back in
-    // the nav one. Nothing caught it going, which is the whole argument for
-    // asserting it now.
+    // security_invoker silently went missing in one rebuild, so it is asserted now.
     const [row] = await sql<{ reloptions: string[] | null }>(
       "SELECT reloptions FROM pg_class WHERE relname = 'events_public'",
     );

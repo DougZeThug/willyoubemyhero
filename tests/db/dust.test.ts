@@ -1,15 +1,7 @@
-// The dust economy, against real Postgres.
-//
-// Three properties live here and nowhere else. A balance can never go negative,
-// which no CHECK can enforce because the invariant is over a sum rather than a
-// row — the participant row lock is the whole guard, so the concurrency test is
-// the one that matters most. Dust cannot be minted faster than the game hands
-// it out: the mill and sale rules, not the prices, are what keep the sinks
-// meaningful. And no sale may buy back a daily pull — pull, sell, pull is the
-// one sequence that would print dust forever. Today's pull sells the day it
-// lands since 20260930120000; what stands in front of that sequence now is
-// open_pack keying the day on pack_opens and the mint cap counting card_mints,
-// neither of which a sale touches.
+// The dust economy against real Postgres. Balances never go negative (only the participant row lock
+// guards a sum), dust is minted no faster than the game deals it, and no sale buys back a daily
+// pull: open_pack keys the day on pack_opens and the mint cap counts card_mints, neither of which a
+// sale touches.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type Answer,
@@ -33,10 +25,8 @@ import { MILL_BY_EDITION, MILL_CLIENT_FLAT, SELL_BY_SECRET_TIER, DUST_PRICES } f
 afterAll(closeDb);
 beforeEach(async () => {
   await seedEvent();
-  // Dust ships switched OFF — 20260828120000 defaults events.dust_enabled to
-  // false, which is what makes deploying it a no-op. Every test below is about
-  // what the economy does once somebody turns it on, so the fixture turns it on;
-  // the "while the switch is off" block at the bottom is the other half.
+  // Dust ships off (20260828120000), so deploying it is a no-op. These tests turn it on; the block
+  // at the bottom covers it off.
   await sql("UPDATE public.events SET dust_enabled = true");
 });
 
@@ -48,14 +38,8 @@ async function switchOff() {
 const GUEST = "99999999-9999-4999-8999-999999999999";
 type Tier = keyof typeof SELL_BY_SECRET_TIER;
 
-/**
- * The league day, as the RPCs see it.
- *
- * Every function here runs under SET timezone = 'America/New_York' while this
- * session is UTC, so a test that writes `current_date` is writing tomorrow's NY
- * date for five hours every evening — and mill_card_copy would answer `too_fresh`
- * for a copy the test meant to be yesterday's.
- */
+/** The league day as the RPCs see it: they run in New York time and this session in UTC, so a bare
+ * `current_date` is tomorrow for five hours each evening and the mill answers `too_fresh`. */
 const NY = "(now() AT TIME ZONE 'America/New_York')::date";
 
 const seedSecret = (name: string) =>
@@ -87,9 +71,7 @@ async function rewindDay(days = 1) {
     "UPDATE public.card_copies SET acquired_on = acquired_on - $1::int WHERE source = 'pull'",
     [days],
   );
-  // card_mints as well, or "a later day" never arrives: record_card_pulls asks
-  // that table whether this card was already minted today, so a rewind that left
-  // it alone would report every seeded copy as still being today's.
+  // card_mints too: record_card_pulls asks it whether the card was minted today.
   await sql("UPDATE public.card_mints SET minted_on = minted_on - $1::int", [days]);
   // And the pack itself: open_pack answers today's row back rather than dealing
   // again, so a rewind that left it in place would never reach a second pull.
@@ -127,14 +109,8 @@ type SellResult = Answer & { awarded?: number; tier?: string; secretCardId?: str
 const sell = (pullId: string, participantId = IDS.alice) =>
   rpc<SellResult>("sell_secret_card", [participantId, pullId]);
 
-/**
- * One secret on file at a given tier, already sellable.
- *
- * Written directly rather than pulled and rewound, because the tier is what every
- * assertion here is about and `roll_secret_tier()` will not be told what to roll.
- * `granted` is what keeps it out of the daily-slot rule — it is not a row the
- * pack dealt today — which is also true of a real bonus pull.
- */
+/** A sellable secret at a given tier, written directly because `roll_secret_tier()` cannot be told
+ * what to roll. `granted` keeps it out of the daily-slot rule, as for a real bonus pull. */
 async function heldSecret(tier = "common", name = "gary") {
   const cardId = await seedSecret(name);
   const pullId = await one<string>(
@@ -173,9 +149,7 @@ async function stake(kind: "roster" | "secret", id: string) {
 
 describe("dust_ledger", () => {
   it("is unreachable with the publishable key, table and functions alike", async () => {
-    // isDenied counts any error as a denial, so a positive control for each of
-    // these lives further down — otherwise a renamed function would keep passing
-    // here while guarding nothing.
+    // isDenied counts any error as a denial, so each has a positive control below.
     for (const role of ["anon", "authenticated"] as const) {
       for (const [text, params] of [
         ["SELECT * FROM public.dust_ledger", []],
@@ -217,8 +191,7 @@ describe.each([
   // card_edition_rank answers 99 for an unknown value and ARRAY[...][99] is NULL.
   // Inside a payout that has to land on the floor, not on an exception.
   ["mill_value", MILL_BY_EDITION, MILL_CLIENT_FLAT, ["mythic"]],
-  // Same for secret_tier_rank. 'platinum' is the trap worth naming: it is a real
-  // value in the OTHER ladder, which is exactly why the two vocabularies are
+  // 'platinum' is the trap: a real value in the OTHER ladder, which is why the vocabularies are
   // kept apart.
   ["secret_sell_value", SELL_BY_SECRET_TIER, SELL_BY_SECRET_TIER.common, ["platinum", "MYTHIC", "", "vibes", null]], // prettier-ignore
 ] as const)("%s", (fn, ladder, floor, unknowns) => {
@@ -248,9 +221,7 @@ describe("sell_secret_card", () => {
   });
 
   it("pays the floor for a level it does not recognise", async () => {
-    // A row written before a tier was retired, or by a migration nobody has
-    // taught this about. It must land on the floor rather than raise inside a
-    // payout — the same direction mill_value errs in.
+    // A retired or unknown tier lands on the floor rather than raising mid-payout, like mill_value.
     const { pullId } = await heldSecret("common");
     await sql("UPDATE public.secret_card_pulls SET tier = 'vibes' WHERE id = $1", [pullId]);
     expect(await sell(pullId)).toMatchObject({ ok: true, awarded: SELL_BY_SECRET_TIER.common });
@@ -270,9 +241,7 @@ describe("sell_secret_card", () => {
   });
 
   it("sells today's own pull the day it lands, and yesterday's too", async () => {
-    // What lets the pack screen offer "Sell for N" on the card it just dealt. No
-    // day rule either way: rewindDay is what every mill test uses to reach a
-    // later day, and a sale on it still works.
+    // Lets the pack screen offer "Sell for N" on the card it just dealt, and later days still sell.
     await seedSecret("only-card");
     const yesterdays = await pullSecret(IDS.alice);
     await rewindDay(1);
@@ -284,10 +253,8 @@ describe("sell_secret_card", () => {
   });
 
   it("cannot buy back the day's pull — open, sell, open deals nothing new", async () => {
-    // THE EXPLOIT, as a test. This used to be closed by refusing the sale; it is
-    // closed now by open_pack answering today's pack_opens row back byte-for-byte,
-    // which no sale touches. So the second open replays the sold slot, mints no
-    // row, and the replayed slot sells for nothing.
+    // The exploit: the second open replays today's pack_opens row, so the sold slot mints nothing
+    // and sells for nothing.
     await seedSecret("only-card");
     const first = await pullSecret(IDS.alice);
     const sold = await sell(first.pullId);
@@ -360,10 +327,8 @@ describe("sell_secret_card", () => {
   );
 
   it("promotes a duplicate when the owning row is the one sold", async () => {
-    // resync_secret_ownership, for the reason accept_trade_offer calls it:
-    // `is_duplicate = false` is what four separate counts read as "this person
-    // owns this card", so leaving it unset behind a sale would show a vault card
-    // that every count says is not theirs.
+    // resync_secret_ownership, as accept_trade_offer calls it: four counts read `is_duplicate =
+    // false` as ownership.
     const cardId = await seedSecret("gary");
     const insert = (duplicate: boolean, tier: string) =>
       one<string>(
@@ -385,9 +350,7 @@ describe("the dupe, now that the credit is folded into the sale", () => {
     ["a member", IDS.alice, null],
     ["a guest, because dust starts at the claim", null, GUEST],
   ])("credits %s nothing when a duplicate lands, and keeps the row", async (_, pid, guest) => {
-    // The old behaviour, deleted: a flat 25 paid automatically, ignoring the tier
-    // entirely. The duplicate is still the moment the economy answers — it just
-    // answers with a card worth selling rather than an automatic payout.
+    // The old flat 25 auto-payout is gone: a duplicate now answers with a card worth selling.
     await seedSecret("only-card");
     await pullSecret(pid, guest);
     // One card in the pool, so tomorrow's pull can only be a duplicate.
@@ -403,10 +366,8 @@ describe("the dupe, now that the credit is folded into the sale", () => {
     sql("SELECT id, tier, is_duplicate FROM public.secret_card_pulls ORDER BY created_at");
 
   it("hands ownership to a better duplicate, so each copy sells at the level it rolled", async () => {
-    // The double pay this closed. Raising the owned row to the duplicate's level
-    // left two mythics where one was rolled, and selling both paid 600. Now the
-    // mythic takes ownership, the common becomes the spare, and the two sell for
-    // what they are: 300 + 15.
+    // The double pay this closed: raising the owned row left two mythics and sold for 600. Now the
+    // mythic owns and the common is the spare: 300 + 15.
     await seedSecret("only-card");
     const first = await withSecretRoll("common", () => pullSecret(IDS.alice));
     await rewindDay(1);
@@ -443,15 +404,8 @@ describe("the dupe, now that the credit is folded into the sale", () => {
 
 describe("today's pack, dusted the day it lands", () => {
   it("lists today's roster spare and secret where the Shop reads them, and burns and sells both", async () => {
-    // The Shop's "Burn" and "Sell" lists are getTradeSpares, which reads every
-    // card_copies row for this event's cards and every secret_card_pulls row the
-    // member holds, with no date in either query. So once the pack has landed,
-    // today's copies are on the list, and both RPCs take them.
-    //
-    // A pool of exactly three — two roster cards and one secret — so open_pack's
-    // three picks are all of it and the pack is certain to hold both kinds. A
-    // heavy weight only made the secret very likely; with four candidates the
-    // draw could still leave it out.
+    // The Shop lists every copy and secret with no date filter, so today's pulls are burnable once
+    // landed. A pool of exactly three makes the pack certain to hold both kinds.
     await sql("DELETE FROM public.event_participants WHERE event_id = $1 AND participant_id = $2", [
       IDS.event,
       IDS.carol,
@@ -511,14 +465,8 @@ describe("today's pack, dusted the day it lands", () => {
 });
 
 describe("the daily mint cap", () => {
-  // The cap used to count copies the member currently held today, and every term
-  // of that predicate is mutable: accept_trade_offer re-parents the row, sets
-  // source = 'trade' and nulls acquired_on, all at once. Trading today's copy
-  // away handed the slot back AND took the row out of the partial unique index,
-  // so the same pack could be recorded again for a replacement — and the copy the
-  // counterparty received escaped mill_card_copy's freshness guard, still priced
-  // at the full server rate. Two members with duplicates could swap, re-mint and
-  // burn on a loop. card_mints is what makes the budget unspendable.
+  // The cap once counted copies held today, which a trade rewrites, so two members could swap,
+  // re-mint and burn on a loop at full price. card_mints is what makes the budget unspendable.
   const record = (ids: string[]) =>
     rpc<{ recorded: number; editions: Record<string, string> }>("record_card_pulls", [IDS.alice, ids, null]); // prettier-ignore
   const mintsToday = () =>
@@ -538,9 +486,7 @@ describe("the daily mint cap", () => {
     const [aliceCard, bobCard] = await cardIds();
     await claim(IDS.alice);
     await claim(IDS.bob);
-    // Alice needs a second copy of the card so the spare rule lets her stake it,
-    // and Bob needs a spare of his own — create_trade_offer refuses a one-sided
-    // offer.
+    // Alice needs a second copy to stake, and Bob a spare, since a one-sided offer is refused.
     await sql(
       `INSERT INTO public.card_copies (participant_id, event_participant_id, source)
        VALUES ($1, $2, 'backfill'), ($3, $4, 'backfill'), ($3, $4, 'backfill')`,
@@ -570,10 +516,8 @@ describe("the daily mint cap", () => {
   });
 
   it("does not hand the slot back when the copy is milled, and the mill is allowed", async () => {
-    // The mint-and-mill loop: burn today's copy, record the pack again for a
-    // replacement, burn that, forever. It used to be closed by refusing the burn;
-    // it is closed now by record_card_pulls counting card_mints, which outlives
-    // the copy it minted.
+    // The mint-and-mill loop: card_mints outlives the copy, so recording again mints no
+    // replacement.
     const { cardId } = await pulledCopy(1);
     expect((await record([cardId])).recorded).toBe(1);
     expect(await mill(await todays())).toMatchObject({ ok: true });
@@ -608,10 +552,8 @@ describe("mill_card_copy", () => {
   });
 
   it("leaves the public count alone, drops the private one, recomputes the finish, and pays once", async () => {
-    // "Packed by N" is the ROW count in card_pulls — one row per person per card
-    // — and the spare rule guarantees a copy survives, so the row does too.
-    // card_pulls.edition is derived from the copies, so milling your gold has to
-    // take the advertised finish down with it.
+    // "Packed by N" counts card_pulls rows and a spare always survives, but the derived edition
+    // must fall.
     const { spareId, cardId } = await twoCopies("gold", "server");
     expect(await pullRow(cardId)).toMatchObject({ pull_count: 2, edition: "gold" });
 
@@ -681,9 +623,8 @@ describe("buy_bonus_secret_pull", () => {
   });
 
   it("never lets two concurrent buys overdraw", async () => {
-    // THE TEST THAT MATTERS. No CHECK can enforce this — the invariant is over a
-    // sum — so the participant row lock is the entire guard, and a balance read
-    // moved above it would let both callers see the same number and both spend.
+    // The test that matters: only the row lock guards the sum, so a read above it lets both callers
+    // spend.
     await credit(DUST_PRICES.bonusPull + 50);
     const answers = await together(
       [BUY, [IDS.alice, IDS.event, REQ("a")]],
@@ -701,9 +642,8 @@ describe("buy_bonus_secret_pull", () => {
   });
 
   it("mints a trophy for the set it finishes", async () => {
-    // The repair. pull_bonus_secret_card never called award_collection_trophy, so
-    // a milestone that completed a set minted nothing — and spending 150 dust on
-    // the card that finishes yours would have done the same.
+    // pull_bonus_secret_card never awarded trophies, so a set completed by a milestone or purchase
+    // minted nothing.
     await sql(
       `INSERT INTO public.secret_collections (id, label) VALUES ('set-a', 'Set A')
        ON CONFLICT DO NOTHING`,
@@ -727,9 +667,8 @@ describe("reroll_copy_edition", () => {
     expect(first).toMatchObject({ ok: true, from: "gold" });
     expect(await reroll(spareId)).toEqual(first);
     expect(await balance()).toBe(0);
-    // A re-roll launders a client row into a server one, which is what converges
-    // the fleet onto trusted finishes. It is not an exploit: the flat floor is 5
-    // and the expected value of a server roll is 8.8, against a 50 dust price.
+    // Re-rolls launder client rows into server ones; not an exploit (floor 5, expected roll 8.8,
+    // price 50).
     expect(await one("SELECT edition_asserted_by AS r FROM public.card_copies WHERE id = $1", [spareId])).toBe("server"); // prettier-ignore
     const best = await one(
       `SELECT edition AS r FROM public.card_copies
@@ -741,9 +680,8 @@ describe("reroll_copy_edition", () => {
   });
 
   it("can go down, because a best-of would be a risk-free ratchet", async () => {
-    // Statistical, not deterministic: seven rolls in ten are standard, so across
-    // enough re-rolls of a platinum at least one has to come back worse. A
-    // best-of implementation makes this loop forever.
+    // Statistical: seven in ten rolls are standard, so a platinum must sometimes come back worse. A
+    // best-of implementation loops forever.
     const { spareId } = await twoCopies("platinum", "server");
     await credit(DUST_PRICES.reroll * 40);
     let wentDown = false;
@@ -770,9 +708,7 @@ describe("reroll_copy_edition", () => {
 });
 
 describe("while the switch is off", () => {
-  // The whole economy behind one flag, checked in SQL rather than only in the
-  // handlers, because that is where the money moves. A client that skipped the
-  // check still gets refused here.
+  // The whole economy behind one flag, checked in SQL because that is where the money moves.
   const REQ = "cccccccc-0000-4000-8000-000000000001";
 
   it.each([
@@ -835,14 +771,9 @@ describe("while the switch is off", () => {
   );
 
   it("pays nothing at all for a duplicate secret, and leaves the pull itself working", async () => {
-    // The decision behind the switch: no ledger row while it is off. A balance
-    // built out of history nobody knew was being scored — during a stretch when
-    // burning was unavailable — would be lopsided towards whoever pulled most.
-    // Since the credit was folded into the sale this is the sale being refused
-    // rather than the credit being skipped, but the property is the same one.
-    //
-    // The economy is off, not the game. A dupe still lands, still takes
-    // ownership when it rolled better, still counts — it simply pays nothing.
+    // No ledger while off, or a balance would reward whoever pulled most while burning was
+    // unavailable. The game still runs: a dupe lands, takes ownership if better, counts, and pays
+    // nothing.
     await seedSecret("only-card");
     await switchOff();
     const first = await pullSecret(IDS.alice);

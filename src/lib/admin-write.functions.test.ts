@@ -1,6 +1,4 @@
-// The commissioner's write surface. Every handler here runs as service_role
-// with RLS out of the picture, so `requireAdmin` is the only thing between a
-// request and the database.
+// The commissioner's writes run as service_role, so `requireAdmin` is the only guard.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, memberHeaders } from "@/test/server-fn";
@@ -21,17 +19,11 @@ const EVENT_PARTICIPANT_ID = "00000000-0000-4000-8000-000000000011";
 const STATION_ID = "00000000-0000-4000-8000-000000000022";
 const RUN_ID = "00000000-0000-4000-8000-000000000033";
 
-/**
- * The row lookups the handlers make to prove a payload id belongs to the
- * authorized event. Present by default so each test can say what it is about;
- * a test that wants the foreign-row path overrides them with `{ data: null }`
- * or `{ data: [] }`.
- */
+/** The lookups proving a payload id is in the authorized event, present by default; a test of the
+ * foreign-row path overrides them. */
 const IN_EVENT: SupabaseResponses = {
-  // Two different reads land on this key: setParticipantStatus asks for one row
-  // with `.maybeSingle()`, setRunningOrder asks which of a list belong to the
-  // event with `.in("id", …)`. The list form echoes back whatever it was asked
-  // about, so a reorder naming this event's rows passes.
+  // Two reads land here: one row via `.maybeSingle()`, or a list via `.in("id", …)` that echoes
+  // back.
   "event_participants.select": (query) =>
     query.terminal === "maybeSingle"
       ? { data: { participation_status: "queued" } }
@@ -65,14 +57,8 @@ beforeEach(() => {
   withDb();
 });
 
-/**
- * A minimal valid payload per handler, so the auth sweep below reaches the
- * guard rather than tripping over its own input validation.
- *
- * Every exported handler must appear here. That is the point: a new write
- * endpoint added without an entry fails the completeness check, and one added
- * without `requireAdmin` fails the sweep.
- */
+/** A minimal valid payload per handler, so the sweep reaches the guard. Every handler must appear:
+ * a new one without an entry fails completeness, without `requireAdmin` the sweep. */
 const VALID_PAYLOADS: Record<string, Record<string, unknown>> = {
   removeParticipantFromEvent: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID },
   setParticipantStatus: {
@@ -183,10 +169,7 @@ const setStatus = (status: string) =>
 const firstUpdate = (table = "event_participants") => mock.callsFor(table, "update")[0];
 
 describe("the crowd clock", () => {
-  // /live counts up from event_participants.on_clock_since. Nothing else
-  // records when somebody stepped up: the runs row is not written until the run
-  // is over, so before this column the spectator timer just counted from
-  // whenever the browser happened to load.
+  // Runs are written only when they end, so this column is the only record of stepping up.
   it("starts the clock when somebody goes on it", async () => {
     await setStatus("running");
     const payload = firstUpdate().payload as Record<string, unknown>;
@@ -195,9 +178,7 @@ describe("the crowd clock", () => {
   });
 
   it("keeps the original stamp when an athlete already on the clock is started", async () => {
-    // setOnClock and then Start both write "running". Re-stamping on the second
-    // would drag the spectator clock forward to the Start tap and lose the
-    // moment the athlete actually stepped up.
+    // Start writes "running" again; re-stamping would drag the clock to the Start tap.
     withStatus("running");
     await setStatus("running");
     expect(firstUpdate().payload).toEqual({ participation_status: "running" });
@@ -222,10 +203,8 @@ describe("the crowd clock", () => {
 });
 
 describe("taking somebody off the clock", () => {
-  // The console's cleanup writes — Cancel, Discard, Reset timer, and the demote
-  // before a new start. They went through setParticipantStatus, whose "waiting"
-  // is also the roster's un-scratch, so a cancel after a scratch put the athlete
-  // back in the field.
+  // Cleanup writes used setParticipantStatus, whose "waiting" un-scratches, so cancelling put a
+  // scratched athlete back in the field.
   it("puts the athlete on the clock back to waiting", async () => {
     withStatus("running");
     await expect(call("takeOffClock")).resolves.toEqual({ ok: true, cleared: true });
@@ -256,9 +235,7 @@ describe("taking somebody off the clock", () => {
 it.each(["resetCombine", "resetParticipantRuns"] as const)(
   "%s throws when its runs read fails, and nobody goes back to waiting",
   async (name) => {
-    // Read as "no runs", a failed SELECT skipped every delete and still flipped
-    // the field back to waiting — old times left on the board, athletes ready to
-    // be re-timed against them, and { ok: true } for the commissioner.
+    // Read as "no runs", a failed SELECT kept old times while resetting athletes, and reported ok.
     withDb({ "runs.select": { data: null, error: { message: "boom" } } });
     await expect(call(name)).rejects.toMatchObject({ message: "boom" });
     expect(mock.callsFor("event_participants", "update")).toEqual([]);
@@ -315,9 +292,7 @@ describe("saveCompletedRun", () => {
   });
 
   it("keeps the attempt number a retry was already given", async () => {
-    // The console's Retry button re-sends the same client_key. Renumbering it
-    // would turn a first run into "attempt 2" purely because the phone had to
-    // try twice.
+    // Retry re-sends the client_key; renumbering would make a first run "attempt 2".
     withDb({
       ...SAVES,
       "runs.select": [
@@ -505,10 +480,8 @@ describe("saveCompletedRun", () => {
 });
 
 describe("draft selections", () => {
-  // Both halves live in one Postgres statement now: numbering, the selection row
-  // and the roster stamp. A stamp that failed after the insert used to leave a
-  // square reading Open that UNIQUE(event_id, draft_position) refused forever,
-  // and selection_order was count + 1 with no constraint behind it.
+  // Numbering, selection and stamp are one statement now; a failed stamp once left a square stuck
+  // Open, and selection_order had no constraint.
   const pick = (draftPosition: number) =>
     call("recordDraftSelection", {
       eventId: EVENT_ID,
@@ -609,9 +582,8 @@ describe("updateEvent", () => {
   });
 
   it("refuses the two lock flags nothing could ever set", async () => {
-    // draft_locked and running_order_locked were accepted here and written by
-    // nothing, and this handler has no caller in the app at all — so a "locked
-    // draft" was a capability the league was told about and could not reach.
+    // Both flags were accepted and written by nothing, with no caller: a promised lock nobody could
+    // reach.
     await update({ draft_locked: true, running_order_locked: true });
     expect(payload()).toEqual({});
   });
@@ -639,16 +611,9 @@ describe("updateEvent", () => {
   });
 });
 
-/**
- * The guard has to be as narrow as the write it protects.
- *
- * Each of these handlers checks the admin token against `data.eventId` and then
- * matched its row by that row's own id, with nothing tying the two together — so
- * an admin session for last year's combine could set a status, reorder the
- * field, rename or delete a station, or delete a run in this year's. Bounded
- * hard by one active event and a shared PIN today, which is exactly why it is
- * worth pinning: the deployment is the only thing holding it shut.
- */
+/** The guard must be as narrow as the write: rows were matched by their own id, so last year's
+ * admin token could edit this year's event. Only one active event and a shared PIN hold it shut
+ * today. */
 describe("an admin token is only good for its own event", () => {
   it.each([
     ["setParticipantStatus", "event_participants", "update", {}, undefined],
@@ -688,9 +653,7 @@ describe("an admin token is only good for its own event", () => {
   it.each(["scratched", "dq", "dnp", "absent"])(
     "refuses to put a %s athlete back on the clock",
     async (participation_status) => {
-      // The backstop under the Start card's stale selection. `status` is a bare
-      // string here and the column has no CHECK constraint, so a request that
-      // named somebody out of the field simply un-scratched them.
+      // The backstop for a stale Start card: `status` has no CHECK, so it simply un-scratched them.
       withStatus(participation_status);
       await expect(setStatus("running")).rejects.toThrow("out of the field");
       expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
@@ -729,10 +692,8 @@ describe("an admin token is only good for its own event", () => {
 });
 
 describe("delete guards", () => {
-  // Deleting a station cascades to every split recorded at it, and a station
-  // crown is computed from splits — so this delete can silently demote somebody's
-  // stationKing card to base. The stations panel refuses it too; a check that
-  // lives only in a screen is not a check.
+  // Deleting a station cascades its splits and can demote a stationKing card; a screen-only check
+  // is none.
   it.each([
     ["splits", { "splits.select": { count: 2 }, "penalties.select": { count: 0 } }],
     ["penalties", { "splits.select": { count: 0 }, "penalties.select": { count: 1 } }],
@@ -784,9 +745,7 @@ describe("addPlayerToRoster", () => {
     call("addPlayerToRoster", { eventId: EVENT_ID, ...data });
 
   it("reuses the person the league already knows rather than making a second", async () => {
-    // Two writes from the screen with nothing tying them together meant a
-    // failure between them left somebody created and off the roster — and
-    // retyping the name created a duplicate, in a league of thirteen.
+    // Two separate writes left a person off the roster on failure, and retyping made a duplicate.
     withDb({
       "participants.select": { data: { id: PARTICIPANT_ID, nickname: "Dougie" } },
       "event_participants.select": { data: null },
@@ -816,9 +775,7 @@ describe("addPlayerToRoster", () => {
   });
 
   it("treats a name with LIKE metacharacters as literal text", async () => {
-    // ilike is a PATTERN match: `_` and `%` are wildcards, so adding "AJ_"
-    // would match an existing "AJX" and put that unrelated person on the roster
-    // instead of creating the one that was asked for.
+    // ilike treats `_` and `%` as wildcards, so "AJ_" would match an existing "AJX".
     withDb(NEW_PERSON);
     await add({ name: "AJ_%\\x" });
     const [lookup] = mock.callsFor("participants", "select");
@@ -856,9 +813,7 @@ describe("deleteRunResult", () => {
       1,
       0,
     ],
-    // Two deletions of an athlete's last two runs each see a count of 2 beforehand.
-    // Judged on that alone neither resets them, stranding the athlete in `finished`
-    // with no run; the re-count sees the other delete land.
+    // Two deletes each see a count of 2, so neither resets; the re-count sees the other land.
     [
       "trusts the count taken after the delete when a concurrent delete beat it",
       [{ count: 2 }, { count: 0 }],
@@ -899,9 +854,7 @@ describe("deleteRunResult", () => {
   });
 
   it("destroys nothing when the run count cannot be read", async () => {
-    // The count used to follow the delete and coalesce to 0, which put an athlete
-    // who still had runs back to waiting. Throwing after the delete would have left
-    // the run gone and the retry refused, so the read comes first and aborts clean.
+    // A coalesced count after the delete reset athletes with runs; counting first aborts cleanly.
     withDb({ "runs.select": [RUN_ROW, { error: { message: "count failed" } }] });
     await expect(call("deleteRunResult")).rejects.toMatchObject({ message: "count failed" });
     for (const table of ["runs", "splits", "penalties"]) {

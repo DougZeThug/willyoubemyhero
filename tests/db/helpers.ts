@@ -19,26 +19,16 @@ export async function closeDb() {
   client = undefined;
 }
 
-/**
- * A second connection, for the caller to own and end.
- *
- * `db()` caches one client and `asRole` wraps every call in a transaction, so a
- * test that needs two statements genuinely in flight at once — proving a row lock
- * serialises them, say — cannot get there through the shared client.
- */
+/** A second connection for the caller to end: the shared client cannot hold two statements in
+ * flight. */
 export async function newClient(): Promise<Client> {
   const c = new Client({ connectionString: inject("databaseUrl") });
   await c.connect();
   return c;
 }
 
-/**
- * Run a statement as one of the PostgREST roles.
- *
- * `SET LOCAL ROLE` inside a transaction is what makes RLS apply: the connection
- * owns every table, and an owner is exempt from its own policies. Wrapping each
- * call also means a failed statement cannot leave the session in a broken role.
- */
+/** Run a statement as a PostgREST role. `SET LOCAL ROLE` in a transaction makes RLS apply (the
+ * owner is exempt) and cannot leave the session in a broken role. */
 export async function asRole<T = Record<string, unknown>>(
   role: Role,
   sql: string,
@@ -67,11 +57,8 @@ export async function isDenied(role: Role, sql: string, params: unknown[] = []):
   }
 }
 
-/**
- * Rows visible to a role. A table protected by a policy and a table protected
- * by a missing grant fail differently — one returns nothing, the other errors —
- * and from the client's point of view both mean "you cannot read this".
- */
+/** Rows a role can see: null if a grant is missing (errors), 0 if a policy hides them. Both mean
+ * no. */
 export async function visibleRows(role: Role, table: string): Promise<number | null> {
   try {
     const rows = await asRole<{ count: string }>(role, `SELECT count(*)::text FROM ${table}`);
@@ -108,10 +95,7 @@ export function rpc<T = Answer>(name: string, args: unknown[]): Promise<T> {
   return one<T>(`SELECT public.${name}(${marks}) AS r`, args);
 }
 
-/**
- * Run each statement on a connection of its own, all at once, and return each
- * one's `r`. A deadlock surfaces as a rejection here rather than as an answer.
- */
+/** Run statements concurrently, one connection each, returning each `r`; a deadlock rejects. */
 export async function together<T = Answer>(
   ...calls: [text: string, params: unknown[]][]
 ): Promise<T[]> {
@@ -134,15 +118,10 @@ export const IDS = {
   outsider: "00000000-0000-4000-8000-0000000000d1",
 };
 
-/**
- * A minimal event with three rostered players and one who is not on the roster.
- * Truncates first, so each suite starts from the same state.
- */
+/** A minimal event: three rostered players and one off the roster. Truncates first. */
 export async function seedEvent() {
-  // secret_card_pulls before secret_cards, and secret_cards listed explicitly:
-  // CASCADE from participants reaches the pulls, but nothing FKs into the
-  // catalogue, so with fileParallelism disabled its rows would otherwise
-  // accumulate across suites.
+  // The catalogue is listed explicitly: nothing references it, so its rows would pile up across
+  // suites.
   await sql(`
     TRUNCATE
       public.award_votes, public.awards, public.card_comments, public.card_reactions,
@@ -179,18 +158,8 @@ export async function seedEvent() {
 
 const SECRET_TIERS = ["mythic", "legendary", "epic", "rare", "common"] as const;
 
-/**
- * Run `fn` with `roll_secret_tier()` answering `tier` every time.
- *
- * Which copy owns a secret after a duplicate lands depends on the level it
- * rolled, and the real roll is common seven times in ten — a test that waits
- * for a better one is a flaky test. `roll_secret_tier_at_least` calls through
- * this, so a streak rung's floor still applies on top of the rigged value.
- *
- * The original definition is read back from the catalogue and restored in a
- * `finally`, so a failing assertion cannot leave every later suite on this
- * cluster rolling a constant. CREATE OR REPLACE keeps the function's grants.
- */
+/** Run `fn` with `roll_secret_tier()` fixed to `tier`, since the real roll is common seven times in
+ * ten. Restored in a `finally`; CREATE OR REPLACE keeps grants, and streak floors still apply. */
 export async function withSecretRoll<T>(
   tier: (typeof SECRET_TIERS)[number],
   fn: () => Promise<T>,

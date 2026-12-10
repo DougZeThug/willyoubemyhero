@@ -1,11 +1,5 @@
-// The opening ceremony's contract with the rest of the app.
-//
-// The animation itself is not testable here — motion does not tick in jsdom, and
-// pinning transform strings would be a test of the tuning rather than of the
-// behaviour. What *is* worth pinning is everything the ceremony can silently
-// break: when it hands over, that it hands over exactly once however it is ended,
-// and that it never puts an element on the page matching the selector the e2e
-// suite uses to find the card on the stand.
+// The opening ceremony's contract. Motion does not tick in jsdom, so this pins what it can silently
+// break: it hands over exactly once however it ends, and never matches the e2e stand selector.
 import { render, screen, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackOpening } from "./pack-opening";
@@ -83,11 +77,8 @@ describe("the ceremony", () => {
   });
 });
 
-/**
- * The fan gives nothing away. A secret used to fly out wearing the rainbow
- * bezel; now every card in the pack shows the same universal back, and the
- * first the person hears of a secret is the stand going dark around it.
- */
+/** The fan gives nothing away: every card shows one back, and a secret is first heard of at the
+ * stand. */
 describe("what the fan says about the cards", () => {
   it("flies out exactly the slots it was given, all wearing the same back", async () => {
     const { container } = renderOpening({ slots: 3 });
@@ -101,12 +92,8 @@ describe("what the fan says about the cards", () => {
 });
 
 describe("the ceremony, continued", () => {
-  /**
-   * There is a beat on arrival where the collection has not been reconciled, so
-   * there is nothing to deal from and `tearOpen` refuses. A ceremony that started
-   * anyway would play to an empty stage and — because it is torn once and only
-   * once — leave the pack un-tearable for the rest of the day.
-   */
+  /** Before the collection reconciles, `tearOpen` refuses; a ceremony started anyway would leave
+   * the pack un-tearable all day. */
   it("stays sealed and tearable when there was nothing to deal", async () => {
     const onTear = vi.fn(() => false);
     const { container } = renderOpening({ onTear });
@@ -134,17 +121,8 @@ describe("the ceremony, continued", () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  /**
-   * The trap this exists for: `setTimeout(finish, CEREMONY_MS)` hands the
-   * callback its own timer id as the first argument. Passed bare, `finish` would
-   * be called with a number — truthy, so the handoff would appear to work, but by
-   * accident rather than by the deliberate `true` the code reads as. Wrapping it
-   * is the fix; this is the test that the wrapping is still there.
-   *
-   * jsdom measures every element as zero, so what actually arrives here is null —
-   * which is the other half of the contract: no measurement, no flight, and the
-   * stand mounts the way it always did.
-   */
+  /** `setTimeout(finish, ...)` passes its timer id, which would pass truthy by accident; this keeps
+   * the wrapper. jsdom measures zero, so null arrives: no flight. */
   it("hands the stand the deck it measured, or nothing it cannot", async () => {
     const { container, onDone } = renderOpening();
     await tearAndRun(container, CEREMONY_MS + 10);
@@ -163,12 +141,7 @@ describe("skipping", () => {
     return onDone;
   }
 
-  /**
-   * A skip is a cut, and hands over no geometry.
-   *
-   * The rects are perfectly valid mid-flight and flying them to the stand would
-   * look good — but it would make skipping cost another 300ms, which is the one
-   * thing somebody pressing Skip has said they do not want.
+  /** A skip is a cut with no geometry: flying would cost another 300ms, the one thing Skip refuses.
    */
   it("cuts straight to the stand, giving it nothing to catch, so it does not spend time landing", async () => {
     const onDone = await skipAfter(400);
@@ -211,14 +184,8 @@ describe("reduced motion", () => {
   });
 });
 
-/**
- * The single most valuable assertion in this file.
- *
- * `e2e/journeys.spec.ts` finds the card on the reveal stand with
- * `[role="button"][aria-pressed]`, taking `.first()`. Anything the ceremony puts
- * on the page carrying both attributes silently breaks ten specs at once, with
- * failures that read like stand bugs. This catches it in 200ms instead.
- */
+/** The most valuable assertion here: anything matching e2e's `[role="button"][aria-pressed]` breaks
+ * ten specs with errors that read like stand bugs. */
 describe("the selector the e2e suite depends on", () => {
   it("matches nothing the ceremony renders, at any point in the run", async () => {
     const { container } = renderOpening();

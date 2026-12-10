@@ -1,12 +1,6 @@
-// The reveal stand's contract with the ceremony that hands it the pack.
-//
-// The flight itself is not testable here — motion does not tick in jsdom, and
-// pinning transform strings would be a test of the tuning rather than of the
-// behaviour. What is worth pinning is what the flight must never do: put a card
-// on screen that answers a tap before the stand actually owns it, and strand the
-// route waiting for a landing that can never come. And, now that a secret can
-// sit in any slot, that the stand treats it as a step like any other while
-// still giving it the room it is owed.
+// The reveal stand's contract with the ceremony. Motion does not tick in jsdom, so this pins what
+// the flight must never do (offer a card before the stand owns it, strand the route) and that a
+// secret is a step like any other.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,10 +12,8 @@ import type { PackRosterSlot, PackSecretSlot } from "@/lib/pack";
 import { playEditionShine } from "@/lib/card-sfx";
 import { setMatchMedia } from "@/test/setup";
 
-// jsdom has no canvas, and canvas-confetti walks straight into a null 2d
-// context and throws. It is lazily imported, so it only actually runs once a
-// test yields long enough for the dynamic import to settle. Nothing here is a
-// test of the confetti.
+// jsdom has no canvas, so the lazily imported canvas-confetti throws once a test yields. Not under
+// test.
 vi.mock("@/lib/card-confetti", () => ({
   burst: vi.fn(async () => {}),
   celebrate: vi.fn(async () => {}),
@@ -29,10 +21,8 @@ vi.mock("@/lib/card-confetti", () => ({
   celebrateUpgrade: vi.fn(async () => {}),
 }));
 
-// The stand owns the finish's second cue now, so what it plays and *when* is part
-// of this file's contract rather than an implementation detail of the route.
-// `playFlip` is in here because HoloCard reaches for it on every turn; a partial
-// mock would hand it undefined the first time a card moved.
+// The stand owns the finish's second cue, so what plays and when is contract. `playFlip` is here
+// because HoloCard calls it on every turn.
 vi.mock("@/lib/card-sfx", () => ({
   cue: vi.fn(),
   playEditionShine: vi.fn(),
@@ -81,9 +71,7 @@ function secret(
     slot: {
       kind: "secret",
       id: "sec-1",
-      // Spelled out rather than left to `toSecretTier`'s fallback: now that the
-      // level decides whether the card gets a second beat, the fixture has to
-      // say which level it is testing.
+      // Spelled out, not left to `toSecretTier`'s fallback: the level decides the second beat.
       card: { id: "sec-1", name: "Pickles", flavour: null, foil: "rosette", borderFx: "spin", collection: null, artUrl: null, backUrl: null, tier: "common" }, // prettier-ignore
       duplicate: false,
       tierBefore: null,
@@ -150,23 +138,11 @@ describe("mounting without a ceremony behind it", () => {
   });
 });
 
-/**
- * The single most valuable assertion in this file.
- *
- * `e2e/journeys.spec.ts` finds the card on the stand with
- * `[role="button"][aria-pressed]`, taking `.first()`. HoloCard derives `canFlip`
- * from having a back — which the stand always gives it — so it carries
- * `aria-pressed` whatever else is done to it. If the landing ever stopped hiding
- * it, or the flying cards were ever swapped for real HoloCards, the suite would
- * start clicking a card that is still travelling.
- */
+/** The most valuable assertion here: e2e finds the stand's card by `[role="button"][aria-pressed]`,
+ * so if the landing stopped hiding it, the suite would click a card still in flight. */
 describe("while the deck is still landing", () => {
-  /**
-   * jsdom measures every element as zero, which makes `canFly` refuse and the
-   * landing path never run at all — so a test that simply passes geometry in
-   * proves nothing. This gives the slot a real box, which is the only way to
-   * exercise the branch this file is actually about.
-   */
+  /** jsdom measures everything as zero, so `canFly` refuses and the landing never runs. A real box
+   * is the only way to reach the branch under test. */
   function withLayout<T>(run: () => T): T {
     const real = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function () {
@@ -182,9 +158,8 @@ describe("while the deck is still landing", () => {
   it("holds the real card out of reach until the flight has landed", () => {
     const { container } = withLayout(() => renderStand({ enteringFrom: MEASURED }));
 
-    // The card is mounted — its art has to be decoding while the deck is in the
-    // air — but every tappable thing on screen is inside a hidden subtree, so
-    // neither a thumb nor Playwright's actionability check can reach it.
+    // Mounted so its art decodes in flight, but hidden from a thumb and from Playwright's
+    // actionability check.
     const tappable = container.querySelectorAll('[role="button"][aria-pressed]');
     expect(tappable.length).toBeGreaterThan(0);
     for (const el of tappable) {
@@ -194,20 +169,14 @@ describe("while the deck is still landing", () => {
 
   it("has not told the route it has landed yet", () => {
     const { onEntered } = withLayout(() => renderStand({ enteringFrom: MEASURED }));
-    // motion does not tick here, so the flight never completes — which is the
-    // point: `onEntered` must be driven by the animation finishing, not by the
-    // stand merely having mounted.
+    // Motion never ticks here, which is the point: `onEntered` waits for the flight, not the mount.
     expect(onEntered).not.toHaveBeenCalled();
   });
 
   it("puts the flying deck on screen, and hides it from the reader", () => {
     const { container } = withLayout(() => renderStand({ enteringFrom: MEASURED }));
-    // Three cards were handed over, so three fly. They are decoration — a screen
-    // reader being told about them is being told about a camera move.
-    // Scoped to the entrance itself. Counting every rounded card inside an
-    // aria-hidden wrapper also swept up the *resting* deck, which is a different
-    // component that is on screen at the same time — so the assertion passed
-    // whether or not anything was actually flying.
+    // Three cards fly, hidden from screen readers as a camera move. Scoped to the entrance: the
+    // resting deck is also aria-hidden and made this pass with nothing flying.
     const flight = container.querySelector('[data-testid="stand-entrance"]')!;
     expect(flight).not.toBeNull();
     expect(flight.children.length).toBe(MEASURED.cards.length);
@@ -216,22 +185,15 @@ describe("while the deck is still landing", () => {
 
 describe("landing with nothing to catch", () => {
   it("never leaves the route waiting for a landing that cannot happen", () => {
-    // A slot with no layout — jsdom, a skip, reduced motion — must still report
-    // in, or the route holds `entering` forever, "Reveal all" stays disabled for
-    // the rest of the pack and the deck of backs is pinned over the screen.
+    // A slot with no layout (jsdom, skip, reduced motion) must still report in, or the route sticks
+    // in `entering`.
     const { onEntered } = renderStand({ enteringFrom: MEASURED });
     expect(onEntered).toHaveBeenCalledTimes(1);
   });
 });
 
-/**
- * A secret in its slot.
- *
- * It used to be a fourth card with a fake ending in front of it, which only
- * worked because it was always last. Now it can be anywhere, so what is pinned
- * is that the stand steps onto it like any other card — same heading, same
- * dots — and that everything the card itself is owed still arrives.
- */
+/** A secret can sit in any slot now, so the stand steps onto it like any card, same heading and
+ * dots, and it still gets everything it is owed. */
 describe("a secret in its slot", () => {
   const withSecretSecond = (over: Partial<React.ComponentProps<typeof PackStand>> = {}) =>
     renderStand({ slots: [roster(0), secret(), roster(2)], cursor: 1, ...over });
@@ -323,9 +285,7 @@ describe("the peek line", () => {
 });
 
 describe("a tap the stand will not take", () => {
-  /**
-   * The card face-down on the stand, found the way the landing test finds it.
-   */
+  /** The face-down card, found as the landing test finds it. */
   const faceDown = (container: HTMLElement) =>
     container.querySelector('[role="button"][aria-pressed]') as HTMLElement;
 
@@ -341,10 +301,8 @@ describe("a tap the stand will not take", () => {
   });
 
   it("refuses it, and stops advertising it, while the card before is still revealing", async () => {
-    // The window the stand could not see until `revealing` was passed down:
-    // revealAt clears `peeking` before its celebration, so the step after a hold
-    // used to leave this card fully interactive while the latch was still held,
-    // and its first tap went on the floor.
+    // revealAt clears `peeking` before its celebration, so this card used to take, and drop, a tap
+    // while the latch was still held.
     const onReveal = vi.fn();
     const { container } = renderStand({ onReveal, revealing: true });
     const card = faceDown(container);
@@ -356,9 +314,7 @@ describe("a tap the stand will not take", () => {
   });
 
   it("does not quietly flip the card instead", async () => {
-    // Withholding onClick is not a refusal on its own: HoloCard falls through to
-    // its own flip, so a refused tap would turn a face-down card to its sealed
-    // back — answering, just not with the thing it offered.
+    // Withholding onClick is not enough: HoloCard would fall through to its own flip.
     const { container } = renderStand({ revealing: true });
     const card = faceDown(container);
 
@@ -376,9 +332,8 @@ describe("a tap the stand will not take", () => {
   });
 
   it("still takes the tap that turns a revealed card over", async () => {
-    // The refusal is about a card that cannot be revealed yet, not about every
-    // tap: once it is revealed, tapping it to read its back is the whole point,
-    // and that path stays live even while its own celebration runs.
+    // Only unrevealed cards refuse: reading a revealed card's back stays live during its
+    // celebration.
     const { container } = renderStand({ revealed: [0], revealing: true });
     const card = faceDown(container);
 
@@ -392,18 +347,15 @@ describe("the level on the stand", () => {
   const onSecret = { slots: [secret()], cursor: 0, revealed: [0] };
 
   it("announces the level beside the pips on a fresh pull", () => {
-    // The caption says it in words, so the pips only add the rank. Saying both
-    // would read "Mythic, 5 of 5" and then "Mythic · 0.5%" to a screen
-    // reader — the same word twice, one node apart.
+    // The caption already says the tier, so the pips add only the rank, or a screen reader hears it
+    // twice.
     renderStand(onSecret);
     expect(screen.getByRole("img", { name: /^Level \d of \d$/ })).toBeInTheDocument();
   });
 
   it("still names the level when a duplicate replaces the caption", () => {
-    // The regression this pins: on a duplicate the caption becomes "Already
-    // yours — this one's just showing off", which never says the level. With
-    // the pips announcing only a rank, the one moment the level is decided
-    // became the one place a screen reader could not hear it.
+    // The regression: a duplicate's caption never says the level, so the pips must, or it goes
+    // unheard.
     renderStand({
       slots: [secret({ outcome: "duplicate", copies: 2, slot: { duplicate: true } })],
       cursor: 0,
@@ -425,15 +377,8 @@ describe("the level on the stand", () => {
 });
 
 describe("the finish on the stand", () => {
-  /**
-   * The printed chip only, excluding HoloCard's own sr-only title.
-   *
-   * That title names the tier on a face-down card too, and always has — the
-   * stand mounts the real rarity before the turn so the art is decoded in time.
-   * Extending it to the finish keeps the two axes consistent rather than giving
-   * the edition a rule the tier does not follow; what is asserted here is the
-   * visible badge, which is the thing the ceremony is actually withholding.
-   */
+  /** The printed chip only. HoloCard's sr-only title names tier and finish before the turn too, so
+   * the art decodes in time; the visible badge is what the ceremony withholds. */
   const chips = (pattern: RegExp) =>
     screen.queryAllByText(pattern).filter((el) => !el.closest(".sr-only"));
 
@@ -467,17 +412,9 @@ describe("the finish on the stand", () => {
   });
 });
 
-/**
- * The beat between "it's Bob" and "…in Gold".
- *
- * A special pull lands on a face held at 60% for a quarter of a second before its
- * metal comes up, and a common one keeps the single beat it always had. What is
- * pinned here is which pulls earn the hold and when the finish's cue lands —
- * never the tuning, which belongs to the tokens and not to a test.
- *
- * Real timers: the hold is released by a timeout and let go by a motion exit,
- * and neither ticks under a fake clock.
- */
+/** A special pull holds its face at 60% for a beat before the metal comes up; a common keeps one
+ * beat. Pins which pulls earn the hold and when the cue lands, not the tuning. Real timers:
+ * neither ticks faked. */
 describe("the second beat", () => {
   const tick = (ms: number) =>
     act(async () => {
@@ -519,9 +456,8 @@ describe("the second beat", () => {
   });
 
   it("still holds a champion the mint has not reached", () => {
-    // The other half of that guard, and deliberately asymmetric: a champion is a
-    // champion the moment the pack was dealt, so its ceremony must not depend on
-    // how fast the network was.
+    // Deliberately asymmetric: a champion is one the moment the pack is dealt, whatever the network
+    // did.
     renderStand({ slots: [roster(0, { rarity: rarityStyle("champion") })], revealed: [0] });
     expect(held()).not.toBeNull();
   });
@@ -537,9 +473,8 @@ describe("the second beat", () => {
   });
 
   it("holds a Rare secret and leaves its bell where it was", async () => {
-    // The secret's second beat is the ring blooming out of the flash, and nothing
-    // else: its own chime rang at the top of the turn and its impact landed a beat
-    // ago, so a fifth sound here would be noise rather than a second beat.
+    // A secret's second beat is the ring alone: its chime and impact already sounded, so a fifth is
+    // noise.
     renderStand({
       slots: [secret({ slot: { card: { ...(secret().slot as PackSecretSlot).card, tier: "rare" } } })], // prettier-ignore
       cursor: 0,
@@ -551,20 +486,11 @@ describe("the second beat", () => {
   });
 });
 
-/**
- * Whether the pull is new, better than yours, or another one.
- *
- * `getByRole("img")` rather than the text: the glyph is aria-hidden and the label
- * is the thing a person standing in a garden with VoiceOver on actually gets.
- */
+/** New, better or another one. By role, since the glyph is aria-hidden and the label is what
+ * VoiceOver says. */
 describe("the NEW / ×N / ↑ ribbon", () => {
-  /**
-   * The stamp, once the card has finished turning.
-   *
-   * Async because it genuinely is: the ribbon waits for `settled`, which lands a
-   * flip after the tap (540ms for a roster card, 1140ms for a secret). The
-   * budget clears both with room to spare.
-   */
+  /** The stamp waits for `settled`, a flip after the tap (540ms roster, 1140ms secret); 3s clears
+   * both. */
   const ribbon = (name: string | RegExp) => screen.findByRole("img", { name }, { timeout: 3000 });
 
   /** Real timers, for the same reason the beat above uses them. */
@@ -581,9 +507,8 @@ describe("the NEW / ×N / ↑ ribbon", () => {
   });
 
   it("waits for the turn to finish rather than stamping a card edge-on", async () => {
-    // `isRevealed` goes true on the tap, half a second before there is a face to
-    // read. A ribbon that followed it announced the answer over a card still
-    // rotating — the same beat the badge deliberately waits out.
+    // `isRevealed` flips on the tap, half a second before there is a face to read, so the ribbon
+    // waits like the badge.
     renderStand({ slots: [roster(0, { copies: 3 })], revealed: [0] });
     expect(screen.queryByRole("img", { name: /you now hold/i })).toBeNull();
     expect(await ribbon("You now hold 3 of this card")).toBeInTheDocument();
@@ -653,11 +578,8 @@ describe("swiping the card away", () => {
   /** The column that reads the throw — the card's pointer events bubble to it. */
   const column = () => screen.getByTestId("stand-step").closest("div.touch-pan-y") as HTMLElement;
 
-  /**
-   * One drag across the stand from (100, 100). jsdom lays nothing out, so the
-   * coordinates are spelled out and the clock is faked: the stand reads the
-   * throw off `Date.now()`, and a real test run would measure ~0ms every time.
-   */
+  /** One drag from (100, 100). jsdom lays nothing out, and the clock is faked because the stand
+   * reads the throw off `Date.now()`. */
   function drag(to: { dx: number; dy?: number }, ms: number) {
     let now = 1_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);

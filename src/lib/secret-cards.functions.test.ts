@@ -1,10 +1,6 @@
-// Guards and leaks on the secret-card handlers.
-//
-// The pull itself lives in pack.functions.ts now. What is checked here is
-// everything around it: that the member comes from the token, that a response
-// never carries a card the caller has not pulled, and that the response shape
-// has no denominator in it — "3 of 12" anywhere gives the set size away just as
-// completely as a readable table would.
+// Guards and leaks around the secret-card handlers (the pull is in pack.functions.ts): the member
+// comes from the token, no unpulled card is returned, and no "3 of 12" denominator ever gives the
+// set size away.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
@@ -77,10 +73,8 @@ describe("getMySecrets", () => {
   };
   const vault = (headers: Headers = asMe()) => call<Vault>("getMySecrets", undefined, headers);
 
-  // Deliberately NOT an error. A device with no token yet — or one whose token has
-  // just expired — owns nothing, and throwing at it blanked the vault on its very
-  // first paint, before the member token had been attached. Same posture
-  // getSecretStatus takes. Do not "fix" this back to a rejection.
+  // Not an error, on purpose: throwing blanked the vault's first paint before the token attached.
+  // Same as getSecretStatus; do not "fix" it back.
   it("gives an unidentified device an empty vault, not an error", async () => {
     await expect(vault({})).resolves.toEqual({ cards: [], pulled: 0 });
   });
@@ -102,14 +96,8 @@ describe("getMySecrets", () => {
   });
 
   it("counts the people who have each card, asking only about yours, and never a set size", async () => {
-    // The `.in(...)` on the owner query is the leak guard: without it the handler
-    // reads the whole ledger and the size of the set is sitting in a local
-    // variable one careless `return` from the wire. `ownerCount` is a count of
-    // PEOPLE and is allowed; anything that counts CARDS is not, because the size
-    // of the set is the one thing the feature withholds.
-    //
-    // getMySecrets issues TWO secret_card_pulls.select calls and the mock
-    // ignores filters, so the queue form is what tells them apart.
+    // The owner query's `.in(...)` is the leak guard; `ownerCount` counts people, never cards. Two
+    // selects and a filter-blind mock, so the queue tells them apart.
     withDb({
       "secret_card_pulls.select": [
         { data: [pull()] },
@@ -131,11 +119,8 @@ describe("getMySecrets", () => {
   });
 
   it("returns, reads and signs only the cards this member pulled", async () => {
-    // A signed URL for a card they have not pulled in the response would defeat
-    // the whole feature even if the UI never rendered it.
-    // A path unique to this test: signPath caches by path at module scope, so a
-    // path another test already signed would be served from the cache and never
-    // reach the bucket at all.
+    // A signed URL for an unpulled card defeats the feature even unrendered. A unique path, because
+    // signPath caches by path.
     const ownedArt = "secrets/owned-only/art-1.webp";
     withDb({
       "secret_card_pulls.select": { data: [pull()] },
@@ -183,9 +168,7 @@ describe("getMySecrets", () => {
 
 describe("grantSecretCard", () => {
   it.each([
-    // The recipient is somewhere else in the garden holding their own phone, so
-    // this value cannot reach them from here — collection_trophies is published
-    // to realtime for exactly that reason. This is the admin's confirmation.
+    // The admin's confirmation; the recipient hears through realtime on their own phone.
     [
       "passes the finished set back for the commissioner's toast",
       { duplicate: false, completedCollection: { collection: "pets", label: "Pets", size: 9, completedOn: "2026-07-28" } }, // prettier-ignore
@@ -204,9 +187,8 @@ describe("grantSecretCard", () => {
       { duplicate: true, completedCollection: null },
     ],
   ])("%s", async (_, answer, expected) => {
-    // Unlike every member-facing handler in this file, the participant here IS a
-    // payload parameter — the commissioner is acting on somebody else by
-    // definition, and requireLeagueAdmin is what makes that safe.
+    // Unlike member handlers, the participant is a payload value: the commissioner acts on someone
+    // else, made safe by requireLeagueAdmin.
     withDb({ "rpc.grant_secret_card_once": { data: answer } });
     const res = await call(
       "grantSecretCard",
@@ -242,9 +224,7 @@ describe("getCollectionTrophies", () => {
       .trophies;
 
   it("answers anybody, because a finished set is public by design", async () => {
-    // Unguarded on purpose, the same as getSecretCollections. Other people's
-    // trophies on their player page are most of the point, and there is nothing
-    // here about a set still being collected.
+    // Unguarded on purpose, like getSecretCollections: trophies are meant to be seen.
     withDb({
       "collection_trophies.select": { data: [trophyRow] },
       "secret_collections.select": { data: [{ id: "pets", label: "Pets" }] },
@@ -262,10 +242,7 @@ describe("getCollectionTrophies", () => {
   });
 
   it("falls back to the id when the set has been hidden or renamed away", async () => {
-    // A trophy outlives its set — collection_trophies references
-    // secret_collections ON DELETE RESTRICT, but a hidden set is not returned by
-    // the label lookup. Rendering the id beats rendering nothing, which is the
-    // same fallback secretCollectionLabel makes.
+    // A hidden set is not in the label lookup; the id beats nothing, as in secretCollectionLabel.
     withDb({
       "collection_trophies.select": { data: [trophyRow] },
       "secret_collections.select": { data: [] },
@@ -367,10 +344,7 @@ describe("the admin catalogue", () => {
   });
 
   it("does not let guest pulls declare the set exhausted early", async () => {
-    // `exhausted` is measured against the claimed-member count, so it has to be
-    // counted in members. Two guests holding a card would otherwise clear the bar
-    // for two members while both members still had it to find, and the panel
-    // would tell the admin the drop had gone quiet while it had not.
+    // `exhausted` compares against claimed members, so guests must not count towards it.
     const res = await list(
       [card(CARD_ID)],
       [owns(CARD_ID, ME), owns(CARD_ID, null), owns(CARD_ID, null)],
@@ -382,14 +356,8 @@ describe("the admin catalogue", () => {
   });
 
   it("does not let a rotated player's old pulls declare the set exhausted", async () => {
-    // Re-issuing codes nulls `member_codes.claimed_at` and leaves every
-    // `secret_card_pulls` row standing, so the two halves of this comparison
-    // were drawn from different populations: "anyone who ever played" against
-    // "who is claimed right now". Between a rotation and everybody re-claiming
-    // their paper slip, the player who had NOT come back cleared the bar for the
-    // one who had — and the panel told the admin the drop had gone quiet while a
-    // member who is playing today still had a card to find.
-    // THEM was rotated out and has not re-claimed; only ME holds a live code.
+    // Re-issuing codes clears claimed_at but keeps pulls, so a lapsed holder cleared the bar for an
+    // active one. THEM is lapsed; only ME holds a live code.
     const res = await list([card(CARD_ID)], [owns(CARD_ID, THEM)], [ME]);
     // The historical pull still counts toward what the admin sees on the tile…
     expect(res.cards[0].ownerCount).toBe(1);
@@ -399,9 +367,8 @@ describe("the admin catalogue", () => {
   });
 
   it("creates a league-wide card without art rather than failing, and leaves it unpullable", async () => {
-    // pull_secret_card skips a row with no art_path, so a half-made card cannot
-    // burn somebody's once-a-day pull on a blank. The set is league-wide: an
-    // event_id here would quietly make it per-combine.
+    // A card with no art is skipped, so a half-made card burns no pull; no event_id, the set is
+    // league-wide.
     withDb({ "secret_cards.insert": { data: { id: CARD_ID } } });
     const res = await call<{ results: { hasArt: boolean }[] }>(
       "createSecretCards",

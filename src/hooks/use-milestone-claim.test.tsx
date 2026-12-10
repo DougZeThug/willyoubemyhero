@@ -1,10 +1,6 @@
-// Cashing a streak milestone.
-//
-// This moved out of players.pack.tsx because the reward is now claimable from
-// home as well, and two copies of it would be two ladders — one of which would
-// quietly start paying twice. Everything here was already load-bearing there:
-// the two latches, the highest-rung-first rule, and a reveal that belongs to
-// whoever was holding the phone when it was claimed.
+// Cashing a streak milestone, moved out of players.pack.tsx so home and pack share one ladder and
+// never pay twice. Kept: the two latches, highest rung first, and a reveal owned by whoever held
+// the phone.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
@@ -105,9 +101,7 @@ beforeEach(() => {
 describe("which rung is offered", () => {
   it.each([
     ["nothing before a streak has been answered for", null, null],
-    // Highest rather than lowest, so a 14-day streak claiming late collects the
-    // big one first and the rest follow on the next taps, instead of making
-    // somebody work up the ladder.
+    // Highest first, so a late 14-day claim collects the big one without climbing.
     ["the HIGHEST rung earned and not yet taken", streak({ current: 14 }), 14],
     [
       "the next rung down when the top one is already claimed",
@@ -148,10 +142,8 @@ describe("claiming", () => {
   });
 
   it("does not offer the rung again when the query refetches still showing it unclaimed", async () => {
-    // The real shape of the race: the claim lands, the status refetches on focus
-    // BEFORE the server's write is reflected in it, and the rung comes back
-    // earned-and-unclaimed. `claimedRef` is what stops the button re-arming and
-    // the ceremony firing a second time over the top of the first.
+    // The real race: a focus refetch reports the rung unclaimed before the write shows;
+    // `claimedRef` stops a second ceremony.
     const { result, rerender } = await claimed(3, paid(3, RUN));
     act(() => result.current.dismiss());
 
@@ -162,10 +154,7 @@ describe("claiming", () => {
   });
 
   it("offers the rung again once the run has been broken and rebuilt", async () => {
-    // A rebuilt run is a NEW run and every rung is earnable on it again — the
-    // claim is keyed on the day the run started, which is what keeps the ladder
-    // re-earnable. A latch keyed on days alone remembered the old run and
-    // suppressed a button the server was correctly offering.
+    // A rebuilt run is new and earnable again; a latch keyed on days alone hid a valid button.
     const { result, rerender } = await claimed(3, paid(3, RUN));
     expect(result.current.claimable).toBeNull();
 
@@ -174,14 +163,9 @@ describe("claiming", () => {
   });
 
   it("latches on the run the SERVER filed the claim against", async () => {
-    // The run turned over while the request was in the air. The server's answer
-    // is the one the claim is actually recorded under, so that is what the latch
-    // has to be keyed on — keyed on the render's run it would belong to a run
-    // nobody is standing on, and the rung would come straight back.
+    // The run turned over mid-request, so the latch keys on the server's run, not the render's.
     const { result, rerender } = await claimed(3, paid(3, "2026-09-01"));
-    // Before the status has caught up to the run the claim landed on — the
-    // refetch is still in the air, or has failed. The render is still standing on
-    // the old run, and the rung it just paid must not be offered again.
+    // Until the status catches up, the render's old run must not offer the paid rung again.
     expect(result.current.claimable).toBeNull();
     // The status catches up to the run the claim landed on.
     rerender({ a: "m:alice", s: streak({ current: 3, startedOn: "2026-09-01" }) });
@@ -189,20 +173,16 @@ describe("claiming", () => {
   });
 
   it("still latches when the response carries no run at all", async () => {
-    // An older server answering. Keyed on `res.startedOn` alone this would key
-    // the latch to `undefined`, which matches no run — so the latch would stop
-    // latching entirely and the ceremony would replay on the next refetch, which
-    // is the one thing it exists to prevent.
+    // An older server sends no startedOn; keying on `undefined` would stop the latch and replay the
+    // ceremony.
     const { result, rerender } = await claimed(3, paid(3));
     rerender({ a: "m:alice", s: streak({ current: 3 }) });
     expect(result.current.claimable).toBeNull();
   });
 
   it("does not carry a refused rung's error onto the next rung the refetch offers", async () => {
-    // "Already collected" refetches the ladder, and on a long streak that moves
-    // the button down a rung. The error belonged to the rung that was refused;
-    // left standing it sat under "Claim" for a rung nobody had collected, telling
-    // somebody to skip a card they had actually earned.
+    // "Already collected" refetches and may move the button down; the old error would tell them to
+    // skip it.
     const { result, rerender } = await claimed(14, { ok: false, reason: "claimed" });
     expect(result.current.claimError).toMatch(/already collected/i);
 
@@ -213,10 +193,8 @@ describe("claiming", () => {
   });
 
   it("does not carry a refusal onto the same rung of a rebuilt run", async () => {
-    // A broken-and-rebuilt run offers every rung again, and the button showing
-    // "3 days" on the new run is a different rung from the one refused on the
-    // old run — the same number, a different claim. Keyed on the number alone,
-    // the old refusal came back under a Claim button that would now succeed.
+    // Same number on a rebuilt run is a different rung; keyed on the number, the old refusal came
+    // back.
     const { result, rerender } = await claimed(3, { ok: false, reason: "not_earned" });
     expect(result.current.claimError).toMatch(/isn't there yet/i);
 
@@ -225,16 +203,8 @@ describe("claiming", () => {
     expect(result.current.claimError).toBeNull();
   });
 
-  // Every refusal is said on the button and never as a toast: a toast announces
-  // the reward to whoever is glancing at the phone over your shoulder.
-  //
-  // Whether it re-reads the caches is the other half. `claimed` is somebody else
-  // having banked it — another device took it, or the first attempt's response
-  // was lost. `unavailable` is overloaded: the server sends it for a paid claim
-  // whose card could not be read back, and as the fallback for an answer
-  // carrying no reason at all. Neither is a state this screen can trust what it
-  // is holding in, and the cost of asking is one refetch. The other two moved
-  // nothing, so nothing needs re-reading.
+  // Refusals show on the button, never as a toast an onlooker can read. `claimed` and `unavailable`
+  // (a lost answer, or none) leave the caches untrusted, so refetch; the others moved nothing.
   it.each([
     ["claimed", /already collected/i, true],
     ["account_required", /sign in first/i, false],
@@ -261,10 +231,8 @@ describe("claiming", () => {
   });
 
   it("asks again for every cache the claim moved, the history list included", async () => {
-    // The row this wrote is the newest one /you's history selects, and nothing
-    // else refreshes it — streak_milestone_claims is deliberately off the
-    // realtime publication. Miss it and StreakLadder contradicts itself: the rung
-    // reads "Claimed" while the list of what you claimed omits the card it paid.
+    // History is off realtime, so without this the rung reads Claimed while the list omits its
+    // card.
     const { invalidate } = await claimed(7, paid(7, RUN));
     expect(asked(invalidate)).toEqual(expect.arrayContaining(EVERY_CACHE));
   });

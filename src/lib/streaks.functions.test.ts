@@ -1,10 +1,5 @@
-// Streaks, above the database.
-//
-// The db suite proves the payout is atomic and happens once. What is checked
-// here is everything the guards decide: that the identity a claim is filed
-// against comes off a verified token and never off the payload, that a guest is
-// read but not silently paid, and that a read with no token is an empty streak
-// rather than a broken screen.
+// Streaks above the database (the db suite proves the payout is atomic): claims file against the
+// verified token, guests are read but not silently paid, and no token reads as an empty streak.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
@@ -37,13 +32,8 @@ function withDb(responses: SupabaseResponses = {}) {
 const asMe = () => memberHeaders(signMemberToken(ME).token);
 const asGuest = () => guestHeaders(signGuestToken(GUEST).token);
 
-/**
- * N consecutive league days ending today, as the rows pack_opens would hand back.
- *
- * Anchored on `leagueDay()` rather than the UTC date: between 00:00 and 05:00 UTC
- * New York is still on yesterday, so a UTC-built ladder ended a day in the future
- * and the streak read as broken — a real failure every night, only in CI.
- */
+/** N consecutive league days ending today, as pack_opens returns them. On `leagueDay()`, since a
+ * UTC ladder ran a day ahead every night until 05:00 UTC. */
 /** The first day of a fixture run, without asserting the array is non-empty. */
 function firstDay(days: { opened_on: string }[]): string {
   const first = days[0];
@@ -98,10 +88,8 @@ describe("getStreakStatus", () => {
     expect(res.current).toBe(0);
     expect(res.canClaim).toBe(false);
     expect(res.milestones.every((m) => !m.earned && !m.claimed)).toBe(true);
-    // Carried out to the phone even with no identity behind the request, so the
-    // pill can say what a rung pays before anybody has a streak. Compared against
-    // the ladder rather than restated: what the server actually PAYS at is pinned
-    // against the SQL CASE over in tests/db/streaks.test.ts.
+    // Sent even with no identity, so the pill can show what a rung pays; the SQL side is pinned in
+    // tests/db.
     expect(res.milestones.map((m) => m.tierFloor)).toEqual(
       STREAK_MILESTONES.map((m) => m.tierFloor),
     );
@@ -128,12 +116,8 @@ describe("getStreakStatus", () => {
   it.each([
     ["withholds the claim button until there is an account behind the actor", asGuest, [], false],
     ["hands the button over once one exists", asGuest, [{ user_id: "u" }], true],
-    // account_identities indexes participant_id and guest_id non-uniquely, so
-    // this is a state the schema permits — two people signing in on a shared
-    // handset, or one person with two emails. It used to read through
-    // maybeSingle(), which answers more than one row with an error and a null
-    // row, so canClaim went false and the button never appeared for someone
-    // claim_streak_milestone would have authorised.
+    // The schema allows two identities per player (shared handset, two emails). maybeSingle()
+    // errored on that, hiding a claim the RPC would have allowed.
     [
       "still hands it over when two accounts have adopted the same identity",
       asMe,
@@ -145,19 +129,15 @@ describe("getStreakStatus", () => {
     const res = await status(headers());
     expect(res.canClaim).toBe(canClaim);
     expect(rung(res, 3)?.earned).toBe(true);
-    // Pinned on the query shape, not just the answer: this double returns
-    // whatever `data` is declared as and does not emulate maybeSingle()'s
-    // multi-row error, so the assertion above alone would still pass against the
-    // bug. A bounded existence read is what makes the duplicate harmless.
+    // Pinned on the query shape too: this double does not emulate maybeSingle()'s multi-row error.
     const [read] = mock.callsFor("account_identities", "select");
     expect(read.terminal).toBe("await");
     expect(read.filters.map((f) => f.method)).toContain("limit");
   });
 
   it.each([
-    // The window, not the exact start date. A guest history merging in moves the
-    // run's first day backwards, and matching on equality would re-arm a
-    // milestone that has already been paid.
+    // The window, not the exact start: a merged guest history moves the start back, and must not
+    // re-arm.
     ["counts a claim inside the run, however far back the run now starts", 2, true],
     ["ignores a claim from a run that has since died", null, false],
   ])("%s", async (_, startIndex, claimed) => {
@@ -168,11 +148,8 @@ describe("getStreakStatus", () => {
   });
 
   it("keeps the run alive on the day the capstone was cashed at risk", async () => {
-    // claim_streak_milestone takes a run that ended YESTERDAY and stamps the
-    // claim today, so on a phone whose pack is still sealed the reset cut leaves
-    // nothing behind it. Read as a dead streak, that took the whole strip off
-    // the screen — flame, day line, ladder — and with it the one line asking
-    // them to open today's pack.
+    // The run ended yesterday and the claim stamps today; read as dead, the strip vanished along
+    // with its nudge to open today's pack.
     const today = leagueDay();
     // Sixty days ending yesterday: the run that bought the capstone.
     const days = daysEndingToday(61).slice(0, 60);
@@ -186,9 +163,8 @@ describe("getStreakStatus", () => {
   });
 
   it("is dead the day after a capstone claim nobody followed with a pack", async () => {
-    // The anchor above is today's nudge, not a day nobody opened. Once it is
-    // yesterday, the gap is a gap like any other.
-    // The walk's own step-back, rather than hand-rolled Date maths beside it.
+    // That anchor is today's nudge; once it is yesterday, the gap is real. Uses the walk's own
+    // step-back.
     const yesterday = previousDay(leagueDay());
     const days = daysEndingToday(61).slice(0, 59);
     statusDb(days, [{ milestone: 60, streak_started_on: firstDay(days), claimed_on: yesterday }]);
@@ -261,12 +237,8 @@ describe("claimStreakMilestone", () => {
   );
 
   it("reports a paid claim whose card cannot be read back as already collected", async () => {
-    // Not `unavailable`. The claim row and the bonus pull are committed by the
-    // time this read runs, so the rung is spent and the card is in the vault —
-    // only the picture is missing. `unavailable` is the RPC's word for an empty
-    // catalogue, checked BEFORE the insert, where nothing was paid; reusing it
-    // here told the ladder nothing had happened, so it went on offering a rung
-    // the next tap could only refuse.
+    // Not `unavailable`, which means an empty catalogue before payment: the rung is spent, only the
+    // picture is missing.
     withDb({
       "rpc.claim_streak_milestone": paid(7, 7, "2026-08-18", "epic"),
       "secret_cards.select": { data: null },
@@ -322,9 +294,7 @@ describe("getStreakHistory", () => {
     const [read] = mock.callsFor("streak_milestone_claims", "select");
     expect(mock.eqValue(read, "participant_id")).toBe(ME);
     expect(mock.eqValue(read, "guest_id")).toBeUndefined();
-    // The silence rule, asserted by exact keys rather than by reading the
-    // markup: a set size added here would reach the profile screen, and every
-    // other read in this app is pinned the same way.
+    // The silence rule by exact keys: a set size added here would reach the profile screen.
     const [first] = res;
     expect(Object.keys(first ?? {}).sort()).toEqual([
       "card",
@@ -361,9 +331,8 @@ describe("getStreakHistory", () => {
   });
 
   it("survives a payout whose pull has gone, rather than dropping the claim", async () => {
-    // reward_ref carries no foreign key on purpose — a pull moves between
-    // identities when a guest claims — so a dangling ref is a shape the schema
-    // allows. The rung was still cashed and still has to say so.
+    // reward_ref has no foreign key, since pulls move between identities; the rung still reads
+    // cashed.
     withHistory([claimRow(7, "2026-08-07", OTHER_PULL)]);
     const res = await history();
     expect(res).toHaveLength(1);
@@ -371,10 +340,7 @@ describe("getStreakHistory", () => {
   });
 
   it("keeps each rung's own level when one card paid two of them", async () => {
-    // Every copy of a secret rolls its own level, and a milestone payout is a
-    // copy — so two runs can be paid by the same card at two levels. The signed
-    // view carries the level, so a cache keyed on the card alone made the second
-    // rung wear the first one's word and pips.
+    // Each copy rolls its own level, so the signed-view cache must key on the pull, not the card.
     const OTHER = "00000000-0000-4000-8000-00000000ce04";
     withHistory(
       [
@@ -393,12 +359,8 @@ describe("getStreakHistory", () => {
   });
 
   it.each([
-    // reward_ref names a pull, and until 20261007120000 a pull's `tier` was a
-    // live value: a later duplicate that rolled better raised the owning copy in
-    // place. On a first acquisition reward_ref points at that owning row, so a
-    // mythic pulled months later rewrote what this rung was shown to have paid,
-    // against a claim toast that had said "common" on the day. Rows raised
-    // before then still carry the raised tier, which is what this pins.
+    // Until 20261007120000 a better duplicate raised the owning row in place, rewriting what a rung
+    // paid; rows raised before then keep the raised tier.
     [
       "says what the rung paid, not what the copy has since been upgraded to",
       "common",

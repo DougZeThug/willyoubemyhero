@@ -1,10 +1,5 @@
-// The Trading Post's handlers.
-//
-// One thing is worth testing here rather than against Postgres, because Postgres
-// cannot see it: the actor is always the token holder and never the payload.
-// Everything about what the RPCs then do with their arguments — including that a
-// finish travels with a traded copy and never reaches the public record — lives
-// in tests/db/trades.test.ts.
+// The Trading Post's handlers. Only one thing belongs here rather than in tests/db/trades.test.ts:
+// the actor is always the token holder, never the payload.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { callServerFn, memberHeaders } from "@/test/server-fn";
@@ -20,9 +15,8 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 
-// Only the send is faked. `tradeNudgeTopic` stays real, so the topic these handlers
-// hand a member is the one nudge.server.ts would actually broadcast to rather than
-// a string this file made up.
+// Only the send is faked; `tradeNudgeTopic` stays real so the topic is the one nudge.server.ts
+// broadcasts.
 const sendTradeNudge = vi.fn<(participantId: string) => Promise<void>>();
 vi.mock("./nudge.server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./nudge.server")>()),
@@ -122,11 +116,8 @@ it.each([
 
 describe("getTradeSpares", () => {
   it("lists every copy of a card you hold more than one of, and every copy in ownedRoster", async () => {
-    // A copy, not a count: which one you hand over is the choice per-copy trading
-    // exists to give you, so listing only "the ones beyond the first" would take
-    // it away again. `roster` is the tradeable subset and milling needs that same
-    // subset, but a re-roll has no spare rule — and the card most worth settling
-    // is the one you hold once, which `roster` omits by design.
+    // Copies, not a count: choosing which to hand over is the point. A re-roll has no spare rule,
+    // so the card held once, which `roster` omits, still lists.
     withDb(
       holding(
         copyRow(COPY_1, CARD_A, "platinum", "server"),
@@ -146,14 +137,8 @@ describe("getTradeSpares", () => {
   });
 
   it("shows a counterparty's finishes, but keeps ownedRoster and blocked to yourself", async () => {
-    // The finish is a widening, recorded here on purpose. This response is read by
-    // somebody who is not the copy's owner — but you cannot choose which copy to
-    // give, or judge which one you are offered, without seeing the finish on it.
-    // (It is no longer a client's claim either: 20260826120000 moved the
-    // derivation into Postgres.) What must still never carry a finish is the
-    // PUBLIC record; that is asserted in tests/db/trades.test.ts against the real
-    // jsonb. What somebody else holds one of is collection detail an offer screen
-    // has no reason to publish.
+    // The finish is a deliberate widening: you cannot choose or judge a copy without it. Only the
+    // public record must never carry one (asserted in tests/db/trades.test.ts).
     withDb(holding(copyRow(COPY_1, CARD_A, "platinum"), copyRow(COPY_2, CARD_A, "bronze")));
     const res = await spares(THEM);
     expect(res.roster.map((r) => r.edition)).toEqual(["platinum", "bronze"]);
@@ -162,9 +147,7 @@ describe("getTradeSpares", () => {
   });
 
   it("reports a copy with no server-decided finish as client-asserted", async () => {
-    // Dust pays by edition and only for a finish Postgres derived, so the burn
-    // affordance cannot quote an honest number without this. Anything that is not
-    // literally 'server' is untrusted — under-promising is the safe direction.
+    // Dust pays only for server-derived finishes; anything not literally 'server' under-promises.
     withDb(
       holding(
         copyRow(COPY_1, CARD_A, "platinum", "client"),
@@ -180,9 +163,8 @@ describe("getTradeSpares", () => {
   });
 
   it("marks the copy today's pack minted, on your own list only", async () => {
-    // The pack screen's "Sell for" burns exactly this copy, and nothing else, so a
-    // replayed slot cannot sell an older copy at the same finish. A traded copy
-    // (source 'trade') and yesterday's pull are not it.
+    // "Sell for" burns exactly today's pulled copy, never a traded one or yesterday's at the same
+    // finish.
     const copies = holding(
       copyRow(COPY_1, CARD_A, "gold", "server", { source: "pull", acquired_on: leagueDay() }),
       copyRow(COPY_2, CARD_A, "gold", "server", { source: "pull", acquired_on: OLD_DAY }),
@@ -239,9 +221,8 @@ describe("getTradeSpares", () => {
       ],
     ],
     [
-      // Mirrors trade_item_is_spare, which stopped refusing the day's pull once
-      // open_pack gated the daily deal on pack_opens. Hiding it here would keep a
-      // card off the table that the RPC now accepts.
+      // Mirrors trade_item_is_spare, which accepts the day's pull now that open_pack gates on
+      // pack_opens.
       "today's own pull the day it lands, blocking nothing for it",
       [pullRow(PULL_ID, SECRET_ID, "rare", false, leagueDay())],
       [[PULL_ID, true]],
@@ -287,10 +268,8 @@ describe("getTradeSpares", () => {
   });
 
   it("hides the art but not the name or tier of a counterparty's secret you have never pulled", async () => {
-    // The face stays concealed, but a member cannot judge an offer from
-    // "Secret card" alone — the name and rarity have to travel so the tile can
-    // render a face-down slot that still says something useful. The art is
-    // protected by only signing URLs for cards the viewer actually holds.
+    // Face concealed, but name and rarity travel so the slot says something; art URLs are signed
+    // only for holders.
     withDb({
       "event_participants.select": { data: [] },
       "card_copies.select": { data: [] },
@@ -316,18 +295,13 @@ describe("getTradeSpares", () => {
     expect((await spares(THEM)).secrets).toEqual([
       {
         pullId: PULL_ID,
-        // THE BOUNDARY, and the reason cardId is optional at all: a concealed
-        // card carries no id. A stable handle on a card whose name is being
-        // withheld would let somebody line the same unknown up across two
-        // people's lists and count the unknowns — a route to the set size.
+        // The boundary: a concealed card has no id, or one unknown could be matched across lists
+        // and counted.
         cardId: undefined,
         name: "Gary the Grill",
         artUrl: null,
         tier: "mythic",
-        // Withheld on the same side of that boundary, and for a weaker version of
-        // the same reason: a set on an unnamed card sorts the unknowns into piles,
-        // and a pile of unknowns is a step towards counting them. The row IS filed
-        // into "pets" — see the fixture above — and says so to nobody here.
+        // Withheld too: a set sorts the unknowns into piles, a step towards counting them.
         collection: null,
         lastCopy: true,
         viewerOwns: false,
@@ -418,10 +392,8 @@ describe("acceptTradeOffer", () => {
   const take = (data: unknown) => call("acceptTradeOffer", data);
 
   it("accepts as the token holder, and nudges the proposer it has to read back", async () => {
-    // The offer id alone proves nothing: the RPC raises unless the caller is the
-    // offer's recipient, and this is the line that decides who the caller is.
-    // The proposer is the one counterparty these handlers never receive: accept
-    // takes an offer id and a token, and the RPC re-derives the rest.
+    // The RPC raises unless the caller is the recipient, and this line decides the caller. The
+    // proposer is never sent; the RPC re-derives it.
     withDb({
       "rpc.accept_trade_offer": { data: { ok: true, tradeId: "t1" } },
       "trade_offers.select": { data: { proposer_id: THEM } },
@@ -460,10 +432,8 @@ describe("acceptTradeOffer", () => {
 });
 
 describe("declineTradeOffer and cancelTradeOffer", () => {
-  // These filters ARE the guard — there is no RPC behind either, so a missing
-  // `.eq` would let anybody resolve anybody's offer. The returning select names
-  // the counterparty as well as proving the row matched, so the nudge cannot
-  // disagree with the resolution that caused it.
+  // These filters are the only guard, with no RPC behind them. The returning select names the
+  // counterparty, so the nudge matches the resolution.
   it.each([
     ["declineTradeOffer", "recipient_id", "declined", "proposer_id"],
     ["cancelTradeOffer", "proposer_id", "cancelled", "recipient_id"],
@@ -484,9 +454,8 @@ describe("declineTradeOffer and cancelTradeOffer", () => {
   it.each(["declineTradeOffer", "cancelTradeOffer"] satisfies (keyof Mod)[])(
     "%s reports a no-op and nudges nobody when nothing matched",
     async (name) => {
-      // An UPDATE that matches no row is not an error, so without the returning
-      // select this would tell somebody they had declined an offer they had not —
-      // and a double-tap would poke somebody about a decline that already happened.
+      // An UPDATE matching no row is no error, so without the select a double-tap would report a
+      // false decline.
       withDb({ "trade_offers.update": { data: null } });
       expect(await call(name, { offerId: OFFER_ID })).toEqual({ ok: false, reason: "resolved" });
       expect(nudged()).toEqual([]);
@@ -498,12 +467,8 @@ describe("reopenTradeOffer", () => {
   const reopen = (data: unknown) => call("reopenTradeOffer", data);
 
   it("names the token holder as the actor, and nudges the counterparty the RPC names", async () => {
-    // The whole guard, as far as this handler is concerned: everything about WHO
-    // may undo WHAT is decided inside the RPC, and it decides it from this id.
-    // Passing anything from the request here would let somebody restore an offer
-    // that was declined at them. The counterparty's phone was told the offer had
-    // gone away, and is now the one screen in the league that disagrees with the
-    // database.
+    // Who may undo what is decided in the RPC from this id; passing a request value would let
+    // anyone restore an offer declined at them.
     withDb({ "rpc.reopen_trade_offer": { data: { ok: true, counterpartyId: THEM } } });
     expect(await reopen({ offerId: OFFER_ID, actorId: SOMEBODY_ELSE })).toEqual({
       ok: true,
@@ -524,9 +489,7 @@ describe("reopenTradeOffer", () => {
   });
 
   it("surfaces an RPC error as a thrown message", async () => {
-    // "Not your offer" is a raise on the SQL side — somebody hand-posting an id
-    // that was never theirs to answer — and the screen shows it as an error toast
-    // rather than as a soft outcome.
+    // "Not your offer" is a SQL raise from a hand-posted id, shown as an error toast.
     withDb({ "rpc.reopen_trade_offer": { error: { message: "Not your offer" } } });
     await expect(reopen({ offerId: OFFER_ID })).rejects.toThrow("Not your offer");
     expect(nudged()).toEqual([]);
@@ -552,9 +515,8 @@ describe("getMyTradeOffers", () => {
     resolved_at: null,
   };
   const pendingOut = { ...pendingIn, id: "o2", proposer_id: ME, recipient_id: THEM };
-  // Made FIRST and settled LAST, which is the pair the old created_at sort got
-  // backwards. Both carry a real resolved_at: a settled offer always has one, and
-  // inheriting pendingIn's null made the ordering here accidentally right.
+  // Made first and settled last, the pair the old created_at sort got backwards. Both carry a real
+  // resolved_at.
   const settled = {
     ...pendingIn,
     id: "o3",
@@ -570,14 +532,8 @@ describe("getMyTradeOffers", () => {
     resolved_at: "2026-08-17T12:00:00Z",
   };
 
-  /**
-   * The four reads, in Promise.all order: live out, live in, settled out,
-   * settled in.
-   *
-   * Spelled out because the mock repeats a queue's LAST entry once it drains — a
-   * two-entry queue under four calls does not fail, it quietly serves the same
-   * rows three times and lands one offer in two lists at once.
-   */
+  /** The four reads in Promise.all order. Spelled out because the mock repeats a drained queue's
+   * last entry, which would quietly put one offer in two lists. */
   const offerReads = (
     liveOut: object[],
     liveIn: object[],
@@ -599,11 +555,8 @@ describe("getMyTradeOffers", () => {
   const COPY_B_STD = { id: COPY_2, event_participant_id: CARD_B, edition: "standard" };
 
   it("comes back empty but with the caller's nudge topic, without looking for items", async () => {
-    // A member cannot derive the topic themselves — it is HMAC'd with
-    // SESSION_SECRET — so it rides the one response that is already
-    // member-guarded and no-store. Keyed on the TOKEN HOLDER, so it can never hand
-    // out somebody else's topic. A member with no offers at all is exactly the one
-    // who most needs the nudge, so the empty path cannot skip it.
+    // The topic is HMAC'd, so it rides this member-guarded, no-store response, keyed on the token
+    // holder. A member with no offers needs the nudge most, so the empty path keeps it.
     const { tradeNudgeTopic } = await import("./nudge.server");
     withDb({ "trade_offers.select": { data: [] } });
     expect(await offers()).toEqual({
@@ -616,12 +569,8 @@ describe("getMyTradeOffers", () => {
   });
 
   it("scopes every read to the caller, live lists newest first, settled by settling and capped", async () => {
-    // Live: split per side, nothing re-sorts these afterwards — and the carousel
-    // opens on index 0 and announces "1 of 3" about whatever it finds there.
-    // Settled: "recently settled" is a question about resolution and was answered
-    // with creation. The cap moved into SQL for the reason getMyStall's did: a
-    // resolved offer is never deleted, so reading the lot and slicing to ten
-    // afterwards expands every offer anybody ever made into the items `.in(...)`.
+    // Live is split per side, and the carousel announces whatever is at index 0. Settled sorts by
+    // resolution, capped in SQL because offers are never deleted.
     withDb({ "trade_offers.select": { data: [] } });
     await offers();
     const calls = mock.callsFor("trade_offers", "select");
@@ -658,10 +607,8 @@ describe("getMyTradeOffers", () => {
       "trade_offer_items.select": {
         data: [item("i1", OFFER_ID, "proposer", COPY_1), item("i2", OFFER_ID, "recipient", COPY_2)],
       },
-      // Which card each staked copy is of, and its finish — read off the copy
-      // rather than off the item, so it cannot drift from the row that will move.
-      // The reader holds neither card, so both sides come back flagged for a
-      // face-down render.
+      // Card and finish read off the copy, so they match the row that will move; both come back
+      // face-down.
       "card_copies.select": stakedCopies(COPY_A_GOLD, COPY_B_STD),
     });
     const res = await offers();
@@ -677,9 +624,7 @@ describe("getMyTradeOffers", () => {
   });
 
   it.each([
-    // o3 was proposed first and settled last. Sorted by created_at it filed
-    // itself under the older date, behind an offer that settled before it — and
-    // on a ten-row shelf that is how a decline goes unseen.
+    // Sorted by creation, o3 hid behind an offer that settled earlier, and a decline went unseen.
     ["by resolution rather than by creation", settledOut, ["o3", "o4"]],
     // Unreachable today — every path sets it. The column is nullable and the
     // fallback is one `??`, which is cheaper than finding out the hard way.
@@ -694,9 +639,8 @@ describe("getMyTradeOffers", () => {
   });
 
   it("files a row that settled between the two reads as a receipt, not a live offer", async () => {
-    // Four reads rather than two, so an offer answered mid-request comes back
-    // from both. The settled read is the later fact and wins: a live offer with a
-    // dead Accept on it is worse than a receipt one refetch early.
+    // Four reads, so an offer answered mid-request appears twice; the settled one wins over a dead
+    // Accept.
     const answered = { ...pendingIn, status: "declined", resolved_at: "2026-08-18T13:00:00Z" };
     withDb({
       "trade_offers.select": offerReads([], [pendingIn], [], [answered]),
@@ -715,9 +659,8 @@ describe("getMyTradeOffers", () => {
     withDb({
       "trade_offers.select": offerReads([], [pendingIn]),
       "trade_offer_items.select": stakedSecret,
-      // Three calls in order: the reader's own copies (they hold no Gary), the
-      // staked rows, then every row for those cards so the owner's copy count —
-      // and so `lastCopy` — can be worked out.
+      // The reader's copies, the staked rows, then every row for those cards to work out
+      // `lastCopy`.
       "secret_card_pulls.select": [
         { data: [] },
         {
@@ -758,18 +701,8 @@ describe("getMyTradeOffers", () => {
   });
 
   it("keeps the face of a card an accepted swap put in your hands, once it has moved on", async () => {
-    // The reported bug. `viewerOwns` asks what you hold NOW, so a card you have
-    // since traded on went face-down on the one screen whose whole job is to say
-    // what arrived — and it did so BESIDE the card that left, which the give side
-    // draws in full colour. Your own half lit, their half a deck back. Scoped
-    // exactly like withListedSecrets in market.functions.ts: the receiving side
-    // of an offer that was actually accepted, and nothing else.
-    //
-    // Traded on, NOT milled or sold: those DELETE the copy and the item row
-    // cascades away, so there is nothing left for this to un-conceal. The state
-    // below — the copy row alive, owned by somebody else — is the one accepting
-    // a second trade produces, because accept re-parents rather than deletes.
-    // tests/db/trades.test.ts pins both halves against the real schema.
+    // The reported bug: a card since traded on went face-down beside the give side in full colour.
+    // Scoped to accepted offers; milled or sold copies cascade away (both pinned in tests/db).
     withDb({
       "trade_offers.select": offerReads([], [], [], [{ ...settled, status: "accepted" }]),
       "trade_offer_items.select": {
@@ -787,9 +720,7 @@ describe("getMyTradeOffers", () => {
   });
 
   it("keeps a declined offer's cards face-down, because nothing moved", async () => {
-    // The half that proves the scope. Without it, composing an offer for a card
-    // you have never pulled and taking it straight back would be two taps to see
-    // anybody's art — offers hydrate with concealment off.
+    // Proves the scope: otherwise proposing and withdrawing an offer would reveal anybody's art.
     withDb({
       "trade_offers.select": offerReads([], [], [], [settled]),
       "trade_offer_items.select": { data: [item("i1", "o3", "proposer", COPY_1)] },

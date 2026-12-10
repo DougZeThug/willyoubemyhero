@@ -1,27 +1,8 @@
-// The marketplace, against real Postgres.
-//
-// Four properties live here and nowhere else.
-//
-// A SALE SUMS TO ZERO. There is no house cut, so the marketplace must move dust
-// without creating or destroying any — which keeps the economy's only faucets
-// the mill and the secret sale, and is the whole reason a marketplace cannot
-// inflate this economy. One INSERT writes both rows; these tests are what say it
-// stays that way.
-//
-// A SALE MAY NOT COST SOMEBODY THEIR LAST COPY. A bare `card_pulls` row count per
-// card IS the public "Packed by N", so a sale that took a seller to zero copies
-// would move a number no sale is allowed to move. Two listings of one pair is the
-// shape that gets there, and it is guarded twice — refused at listing time, and
-// re-validated under the participant lock at buy time.
-//
-// A BUY IS PAID FOR EXACTLY ONCE. The replay check keyed on the caller's request
-// id sits ABOVE the status check on purpose: a retry of a successful buy finds
-// its own listing already sold, and the wrong order would answer somebody's own
-// purchase with a refusal while keeping their dust.
-//
-// AND NO SALE MAY BUY BACK A DAILY PULL. list -> sell -> pull -> list is the one
-// sequence here that would print dust forever, and `trade_item_is_spare`'s secret
-// branch, called at both ends, is the only thing standing in front of it.
+// The marketplace against real Postgres, for four rules. A sale sums to zero (no house cut, so the
+// mill and secret sale stay the only faucets). A sale never takes a seller's last copy, checked at
+// listing and again under the lock. A buy is paid once: the replay check sits above the status
+// check, so a retry is not refused. No sale buys back a daily pull: `trade_item_is_spare` guards
+// both ends of list, sell, pull.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type Answer,
@@ -47,18 +28,12 @@ import { MARKET_MAX_ACTIVE } from "../../src/lib/market";
 afterAll(closeDb);
 beforeEach(async () => {
   await seedEvent();
-  // Dust ships switched OFF, so every test about what the market does once
-  // somebody turns it on has to turn it on. The "while the switch is off" block
-  // at the bottom is the other half.
+  // Dust ships off, so these tests turn it on; the block at the bottom covers it off.
   await sql("UPDATE public.events SET dust_enabled = true");
 });
 
-/**
- * The league day, as the RPCs see it. Copied from tests/db/dust.test.ts, which
- * explains why: every function here runs under SET timezone = 'America/New_York'
- * while this session is UTC, so a bare `current_date` is tomorrow's NY date for
- * five hours every evening.
- */
+/** The league day as the RPCs see it (see dust.test.ts): a bare `current_date` is tomorrow's New
+ * York date for five hours each evening. */
 const NY = "(now() AT TIME ZONE 'America/New_York')::date";
 
 const REQ = (n: string) => `aaaaaaaa-0000-4000-8000-00000000000${n}`;
@@ -76,13 +51,8 @@ async function credit(amount: number, participantId: string) {
   );
 }
 
-/**
- * `copies` copies of one roster card for one person, all dated yesterday.
- *
- * `source = 'trade'` rather than 'pull' so several can share a person and a card
- * without tripping card_copies_one_pull_per_day, which is partial on
- * source = 'pull'. Nothing here is about how the copies arrived.
- */
+/** `copies` copies of one roster card, dated yesterday. `source = 'trade'` so several dodge the
+ * pull-only once-a-day index. */
 async function holdCopies(
   participantId: string,
   cardId: string,
@@ -106,9 +76,7 @@ async function holdCopies(
 }
 
 async function seedSecret(name: string, collection: string | null = null) {
-  // award_collection_trophy looks the set up in secret_collections and returns
-  // NULL for one it cannot find or that is inactive — a set name on a card is not
-  // by itself a set.
+  // award_collection_trophy returns NULL for an unknown or inactive set: a name alone is not a set.
   if (collection) {
     await sql(
       `INSERT INTO public.secret_collections (id, label) VALUES ($1, $2)
@@ -228,9 +196,7 @@ describe("market_listings", () => {
   });
 
   it.each([
-    // Both ends of the CHECK, inserted directly: the rule is the schema's rather
-    // than the RPC's, and market_listings_price_ck is what makes a zero-price
-    // listing impossible to reach dust_ledger_delta_nonzero with.
+    // Inserted directly: the CHECK is the schema's rule, and keeps a zero price off the ledger.
     ["a zero price", "roster", "card_copy_id", 0],
     ["a negative price", "roster", "card_copy_id", -5],
     ["a price past the ceiling", "roster", "card_copy_id", 10000],
@@ -250,10 +216,8 @@ describe("market_listings", () => {
   });
 
   it("takes an ACTIVE listing with the copy when the copy is deleted", async () => {
-    // CASCADE rather than SET NULL plus a status: a live listing whose target is
-    // gone is a Buy button on nothing, and market_listings_identity_ck still
-    // refuses one. A SETTLED listing is the other case — it is the seller's only
-    // receipt — and "a sale's receipt" below keeps it.
+    // CASCADE, as a live listing on nothing is a Buy button on nothing; a settled one is the
+    // seller's receipt and stays (see below).
     const { listingId, copyId } = await shelf();
     await sql("DELETE FROM public.card_copies WHERE id = $1", [copyId]);
     expect(await count("FROM public.market_listings WHERE id = $1", [listingId])).toBe(0);
@@ -286,9 +250,7 @@ describe("list_card_for_dust", () => {
     ["a zero price, without raising", "bad_price", (c: string[]) => list(IDS.alice, { copyId: c[0], price: 0 })], // prettier-ignore
     ["a price past the ceiling, without raising", "bad_price", (c: string[]) => list(IDS.alice, { copyId: c[0], price: 10000 })], // prettier-ignore
     [
-      // THE MULTI-LISTING HOLE. trade_item_is_spare only asks "do you hold >= 2",
-      // which each listing of a pair passes on its own — it only ever sees the
-      // count before anything moved.
+      // The multi-listing hole: each listing of a pair passes "hold >= 2" alone.
       "both copies of a pair, so a sale can never take the last one",
       "last_copy",
       async (c: string[]) => {
@@ -333,9 +295,8 @@ describe("list_card_for_dust", () => {
 
   it.each([
     [
-      // Listing a trade-staked card is ALLOWED, deliberately: create_trade_offer
-      // lets one copy sit on several pending offers at once, and a listing
-      // promises rather than destroys. Whichever settles first voids the other.
+      // Allowed: a listing promises rather than destroys, like a copy on several offers. First to
+      // settle voids the other.
       "a staked copy while a copy remains uncommitted",
       async () => {
         const [cardId] = await cardIds();
@@ -347,9 +308,7 @@ describe("list_card_for_dust", () => {
     // The rule trading already keeps: no public count rides on holding a secret.
     ["any secret copy, including an only one", () => heldSecret(IDS.alice)],
     [
-      // Refused until 20260930120000, when the day stopped being read off this
-      // row. The sequence that refusal guarded is pinned below: "cannot hand the
-      // seller a second daily pull".
+      // Refused until 20260930120000; the sequence it guarded is pinned below.
       "today's un-granted pull the day it lands",
       async () => ({ pullId: await pullOf(IDS.alice, await seedSecret("fresh"), "rare", false) }),
     ],
@@ -516,10 +475,8 @@ describe("buy_market_listing", () => {
   });
 
   it("answers a retry of a successful buy with the sale it already made, and anybody else with resolved", async () => {
-    // THE REPLAY CHECK SITS ABOVE THE STATUS CHECK, and this is why. A retry finds
-    // the listing already 'sold' — sold to this very caller — so the wrong order
-    // would answer somebody's own purchase with a refusal and leave them looking
-    // for the dust they spent.
+    // Why the replay check comes first: a retry finds its own listing sold, and must not be refused
+    // after paying.
     const { listingId } = await shelf(120, 500);
     const first = await buy(IDS.bob, listingId, REQ("7"));
     expect(first.ok).toBe(true);
@@ -543,9 +500,7 @@ describe("buy_market_listing", () => {
 
 describe("buying a secret", () => {
   it.each([
-    // A row the pack dealt today is `pulled_on = today AND NOT granted`, and that
-    // is what sell_secret_card and the shop refuse to move. A bought card left
-    // un-granted would masquerade as one of the buyer's own pulls.
+    // A bought card left un-granted would pass for one of the buyer's own pulls.
     ["arrives granted and owned when the buyer had none", "mythic", null, false],
     // The buyer's own copy outranks the rare being bought, so ownership stays put.
     ["arrives as a duplicate when the buyer already owns a better one", "rare", "epic", true],
@@ -573,10 +528,8 @@ describe("buying a secret", () => {
   });
 
   it("cannot hand the seller a second daily pull", async () => {
-    // pull -> list -> sell -> pull. The buy sets granted = true on the row it
-    // moves and hands it to the buyer, so nothing un-granted of the seller's is
-    // left for today. That used to matter; open_pack now keys the day on
-    // pack_opens, so the second open replays the first pack and mints nothing.
+    // pull, list, sell, pull: the buy grants the moved row, and open_pack replays the first pack
+    // anyway.
     await seedSecret("a");
     await seedSecret("b");
     const secretsDealt = async () => {
@@ -643,9 +596,7 @@ describe("a listed card is spoken for", () => {
 });
 
 describe("a sale's receipt", () => {
-  // The seller's stall is the only place a sale is ever visible. These rows used
-  // to cascade away with the card, so a buyer milling what they bought erased
-  // the seller's only record that it sold.
+  // The stall is a sale's only record; these used to cascade away when a buyer milled the card.
   const listingRow = (listingId: string) =>
     one("SELECT to_jsonb(m) AS r FROM public.market_listings m WHERE id = $1", [listingId]);
 
@@ -716,9 +667,8 @@ describe("two people at once", () => {
   });
 
   it("never lets two sales take a seller's last copy", async () => {
-    // THE SELLER LOCK, and the reason it is not politeness. Two listings of one
-    // pair are refused at listing time, so this forces them in directly — which is
-    // the state a pre-guard race could produce — and proves the buy path holds.
+    // The seller lock: forcing in two listings of a pair, as an old race could, proves the buy
+    // holds.
     const [cardId] = await cardIds();
     const [a, b] = await holdCopies(IDS.alice, cardId, 2);
     await credit(500, IDS.bob);
@@ -742,9 +692,8 @@ describe("two people at once", () => {
   });
 
   it("does not deadlock against a trade between the same two people", async () => {
-    // buy takes market_listings then both participants sorted; accept_trade_offer
-    // takes trade_offers then the same sorted pair. Disjoint at the top, so one
-    // queues behind the other rather than cycling.
+    // buy and accept lock disjoint top rows, then the same sorted pair, so one queues rather than
+    // cycling.
     const [aliceCard, bobCard] = await cardIds();
     await claim(IDS.alice);
     await claim(IDS.bob);
@@ -786,9 +735,8 @@ describe("while the switch is off", () => {
 });
 
 describe("a bought card takes its stale offers with it", () => {
-  // 20261006130000. An offer names a copy, so once the copy is the buyer's it
-  // can never settle — and left pending it stopped the buyer milling, selling,
-  // re-rolling or listing what they paid for.
+  // 20261006130000: an offer on a bought copy can never settle, and used to block the buyer's
+  // actions.
   it("voids pending offers naming the copy, and the buyer can mill it", async () => {
     const { aliceCard, alice, offerCarol } = await aliceAndCarol();
     const [listed, other] = alice;
@@ -825,9 +773,8 @@ describe("a bought card takes its stale offers with it", () => {
   }
 
   it("does not deadlock when a buy and an accept race for the same copy", async () => {
-    // Each takes its own top row (listing / offer), then the sorted participant
-    // pair, then wants to void the other's row. Waiting there would be a cycle;
-    // SKIP LOCKED leaves it to the loser's own re-validation, which voids it.
+    // Each locks its own row then the pair, then wants the other's: SKIP LOCKED leaves it to the
+    // loser's re-validation.
     const { copyId, listing, offerId } = await contested();
     const answers = await together(
       [BUY, [IDS.bob, listing, REQ("f")]],
@@ -845,10 +792,8 @@ describe("a bought card takes its stale offers with it", () => {
   });
 
   describe("a stake somebody else holds is skipped, then settles itself", () => {
-    // The races above may or may not land on SKIP LOCKED. These hold the lock
-    // deliberately, so the skip is what is being tested: the settle path must not
-    // wait (statement_timeout turns a wait into a failure), must leave the held
-    // row alone, and the held row's own re-validation must void it after.
+    // Holds the lock on purpose so the skip is tested: the settle must not wait
+    // (statement_timeout), must leave the row, and its re-validation voids it.
     async function whileHeld(table: string, id: string, settle: string, params: unknown[]) {
       const holder = await newClient();
       const settler = await newClient();
@@ -907,9 +852,7 @@ describe("a sale that leaves the seller's other stakes on the card unable to set
   });
 
   it.each([
-    // Two listings of a pair cannot be made directly — list_card_for_dust counts
-    // commitments — but a burn after listing gets there: three copies, two
-    // listed, the third milled.
+    // Listing two of a pair is refused, but burning the third copy after listing gets there.
     ["voids the seller's other listing once it would take their last copy", 3, "voided"],
     ["leaves the seller's other listing while it is still a spare", 4, "active"],
   ])("%s", async (_, copies, status) => {

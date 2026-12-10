@@ -1,10 +1,6 @@
-// The player-card pull ledger, against real Postgres.
-//
-// One property lives here and nowhere else: a row count per card IS the number of
-// distinct people who have packed it. That only holds because the composite
-// primary key makes a second row for the same (person, card) impossible — so the
-// tests that matter most are the ones that hammer the same pair and prove the
-// count does not move.
+// The player-card pull ledger against real Postgres. A row per card IS its count of distinct
+// packers, held by the composite primary key, so the tests that matter hammer one pair and watch
+// the count stay put.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { cardIds, closeDb, count, isDenied, IDS, one, seedEvent, sql, together } from "./helpers";
 
@@ -23,25 +19,15 @@ const record = (participantId: string, ids: string[], editions: string[] | null 
     editions,
   ]);
 
-/**
- * Pretend the last pack was `days` ago.
- *
- * TWO columns, because the once-a-day rule moved. `card_pulls.last_pulled_at` is
- * the "when did we last hear about this" stamp and nothing more; the rule itself
- * is now the partial unique index on `card_copies.acquired_on`
- * (20260817115000_card_copies.sql), the same shape secret_card_pulls has always
- * used. Rewinding only the stamp — which is all this needed before copies
- * existed — leaves the copy dated today and mints nothing.
- */
+/** Pretend the last pack was `days` ago. The once-a-day rule lives on `card_copies.acquired_on`, so
+ * rewinding only the `last_pulled_at` stamp would leave the copy dated today and mint nothing. */
 async function rewindDay(days = 1) {
   await sql("UPDATE public.card_pulls SET last_pulled_at = last_pulled_at - make_interval(days => $1)", [days]); // prettier-ignore
   await sql(
     "UPDATE public.card_copies SET acquired_on = acquired_on - $1::int WHERE source = 'pull'",
     [days],
   );
-  // card_mints as well, or "a later day" never arrives: record_card_pulls asks
-  // that table whether this card was already minted today, so a rewind that left
-  // it alone would report every seeded copy as still being today's.
+  // card_mints too: record_card_pulls asks it whether the card was minted today.
   await sql("UPDATE public.card_mints SET minted_on = minted_on - $1::int", [days]);
 }
 
@@ -63,15 +49,8 @@ async function counts(): Promise<Record<string, number>> {
 
 const rowCount = () => count("FROM public.card_pulls");
 
-/**
- * The finish Postgres derives for a person and a card today.
- *
- * On the league day, as the RPC sees it: record_card_pulls runs under SET
- * timezone = 'America/New_York' while this session is UTC, so anything that
- * re-derives a finish has to ask for the same day the function used or it will
- * disagree for the five hours either side of midnight — the window that used to
- * fail card-pulls nightly and invisibly.
- */
+/** The finish Postgres derives today, on the league day: the RPC runs in New York time and this
+ * session in UTC, which used to fail nightly for five hours either side of midnight. */
 const derive = (participantId: string, eventParticipantId: string) =>
   one<string>(
     "SELECT public.roll_card_edition($1, $2, (now() AT TIME ZONE 'America/New_York')::date) AS r",
@@ -89,14 +68,8 @@ const bestHeld = (ep: string) =>
 
 describe("grants", () => {
   it.each([
-    // Without the REVOKE, anyone holding the key that ships to every browser can
-    // credit themselves the whole roster, now in any finish they like.
-    //
-    // The three-arg signature, deliberately. isDenied swallows every error alike,
-    // so pointing this at a signature that no longer exists would keep passing
-    // while guarding nothing — which is exactly what happened to the two-arg call
-    // when 20260813120000 dropped it. The positive control below is the other
-    // half: it separates "denied because revoked" from "denied because gone".
+    // Unrevoked, the browser key could credit itself the whole roster in any finish. isDenied
+    // swallows every error, so the control below proves this signature still exists.
     ["record_card_pulls", "SELECT public.record_card_pulls($1, $2, $3)", [IDS.alice, [], null]],
     ["roll_card_edition", "SELECT public.roll_card_edition($1, $2, current_date)", [IDS.alice, IDS.bob]], // prettier-ignore
     ["adopt_card_copies", "SELECT public.adopt_card_copies($1, $2, NULL)", [IDS.alice, []]],
@@ -111,9 +84,7 @@ describe("grants", () => {
   );
 
   it("lets service_role record, which is what makes the revoke meaningful", async () => {
-    // The positive control. `record` runs as the owning superuser, so a signature
-    // that vanished would surface here as a thrown error rather than as a test
-    // that quietly stopped testing anything. An empty pack records nothing.
+    // The positive control: run as owner, a vanished signature throws instead of silently passing.
     expect(await record(IDS.alice, [])).toEqual({ recorded: 0, editions: {} });
     expect(await rowCount()).toBe(0);
   });
@@ -138,26 +109,17 @@ describe("record_card_pulls", () => {
   });
 
   it("still resolves the two-argument call, for a client that predates editions", async () => {
-    // The DEFAULT NULL on `_editions` is there to keep it resolving: a phone
-    // holding a cached bundle from before editions still posts this shape
-    // mid-rollout. And it still gets a real finish, because the RPC derives its own.
+    // `_editions` DEFAULT NULL keeps old cached bundles resolving mid-rollout; the RPC derives the
+    // finish.
     const [ep] = await cardIds();
     expect(await one("SELECT public.record_card_pulls($1, $2) AS r", [IDS.alice, [ep]])).toMatchObject({ recorded: 1 }); // prettier-ignore
     expect((await pullRow(ep)).edition).toBe(await derive(IDS.alice, ep));
   });
 
   it("answers a replay with what it already stored, and counts nothing twice", async () => {
-    // THE ANTI-RATCHET TEST. The client records a pack up to three times per
-    // cycle and re-arms on 'online' and 'visibilitychange', so a replay is normal
-    // traffic. If a replay could re-draw and keep the better result, a member in
-    // a dead spot would ratchet themselves to platinum for free.
-    //
-    // And the property the entire UI rests on: fifty calls, one row each. A pack
-    // is once a day, so a second call today is a replay — the pack screen fires
-    // this once per mount for whatever pack is stored, so reopening an
-    // already-torn pack used to add a duplicate to the stats every time. A card
-    // already filed today also has to get through the cap on a retry, or the
-    // reveal would fall back to standard forever.
+    // Anti-ratchet: the client replays up to three times a cycle, so a re-draw would let a dead
+    // spot climb to platinum. Fifty calls, one row each, and a card filed today still gets past the
+    // cap on a retry.
     const ids = await cardIds();
     const first = await record(IDS.alice, ids);
     for (let i = 0; i < 50; i++) {
@@ -183,12 +145,8 @@ describe("record_card_pulls", () => {
     await record(IDS.alice, [ep]);
     await rewindDay(2);
     await record(IDS.alice, [ep]);
-    // Both sides of the comparison in the league's timezone. The RPCs run with
-    // SET timezone = 'America/New_York', so *their* current_date is the league
-    // day — but this session is on the cluster default (UTC in CI), where a
-    // bare current_date is tomorrow's date every night between midnight UTC
-    // and midnight New York. That mismatch failed this test nightly in that
-    // window, invisibly for as long as the db job was advisory.
+    // Both sides in league time: a bare current_date is tomorrow in UTC every night until New York
+    // midnight.
     expect(
       await one(
         `SELECT (last_pulled_at AT TIME ZONE 'America/New_York')::date
@@ -261,13 +219,8 @@ describe("record_card_pulls", () => {
   });
 
   it("mints nothing more once the day's mint is on file, even if the copy goes", async () => {
-    // This used to assert the opposite — that deleting the copy and recording
-    // again re-minted the SAME finish, which the derivation guaranteed. Deriving
-    // rather than rolling is still what makes the finish stable (pinned in the
-    // roll_card_edition describe below), but 20260827120000 stopped the re-mint
-    // happening at all: the mint is recorded in card_mints, which nothing that
-    // moves or destroys a copy can edit. That is what closes the trade-and-remint
-    // loop; tests/db/dust.test.ts drives it end to end.
+    // Once asserted the same finish re-minted; since 20260827120000 card_mints stops any re-mint,
+    // which closes the trade-and-remint loop (dust.test.ts drives it).
     const [ep] = await cardIds();
     await record(IDS.alice, [ep]);
     await sql("DELETE FROM public.card_copies WHERE participant_id = $1", [IDS.alice]);
@@ -277,10 +230,8 @@ describe("record_card_pulls", () => {
   });
 
   it("rations the day's minting rather than trusting the payload", async () => {
-    // The endpoint has always tolerated hand-posted roster ids on the argument
-    // that the worst anyone could manufacture was a phantom pack on a private
-    // stat. card_copies made that false — the once-a-day index is per CARD — and
-    // the dust migration turns every extra copy into currency.
+    // Hand-posted roster ids were once harmless; with card copies, and dust, every extra copy is
+    // currency.
     await sql(
       `INSERT INTO public.participants (id, name, active)
        SELECT gen_random_uuid(), 'Extra ' || g, true FROM generate_series(1, 8) g`,
@@ -328,9 +279,7 @@ describe("roll_card_edition", () => {
   });
 
   it("walks the same ladder card-edition.ts does", async () => {
-    // The TS side of the mirror. WEIGHT_BP is the source of the rung widths and
-    // this asserts Postgres lands on them, so the two cannot drift apart without
-    // one of these numbers moving.
+    // The TS mirror: WEIGHT_BP sets the rung widths and Postgres must land on them.
     const rows = await sql<{ edition: string; n: number }>(`
       SELECT public.roll_card_edition(gen_random_uuid(), gen_random_uuid(), current_date) AS edition,
              count(*)::int AS n
@@ -357,9 +306,8 @@ describe("roll_card_edition", () => {
 });
 
 describe("adopt_card_copies", () => {
-  // The guest-to-member handover. It was the one unrationed mint left once
-  // copies became currency: it took the finish from the phone, held no lock, and
-  // joined any event's roster. 20260902120000 closed all three.
+  // Guest-to-member handover, the last unrationed mint: it trusted the phone's finish, held no lock
+  // and joined any roster. 20260902120000 closed all three.
   const ADOPT = "SELECT public.adopt_card_copies($1, $2, $3) AS r";
   const adopt = (ids: string[], editions: string[] | null = null) =>
     one<number>(ADOPT, [IDS.alice, ids, editions]);
@@ -373,9 +321,8 @@ describe("adopt_card_copies", () => {
     );
 
   it("files one standard copy of each card not already held, ignoring the finish the phone claims", async () => {
-    // The finish on a guest's card is the phone's word alone, and card_pulls
-    // derives its edition from the copies — so a trusted 'platinum' here dressed
-    // the card as platinum on every screen and priced it that way on the shelf.
+    // The guest's finish is the phone's word, and card_pulls derives from copies, so 'platinum'
+    // stuck everywhere.
     const ids = await cardIds();
     expect(await adopt([ids[0], ids[1]], ["platinum", "gold"])).toBe(2);
     expect((await copies()).map((r) => [r.edition, r.source, r.edition_asserted_by])).toEqual([
@@ -409,13 +356,11 @@ describe("adopt_card_copies", () => {
   });
 
   it.each([
-    // The old guard was NOT EXISTS over card_copies, which is true again the
-    // moment the copy is milled or traded away — so every sign-in after that
-    // filed a fresh one, and the mill paid 5 dust for it each time round.
+    // The old NOT EXISTS guard went true again after a mill or trade, so every sign-in paid out 5
+    // dust.
     ["adopted", (ep: string) => adopt([ep]).then((n) => expect(n).toBe(1))],
-    // Noted anyway: the pair has been through adoption, whatever was held. And
-    // adoption already refuses a card the person holds a copy of, which is why
-    // recording the pack first is the safe order.
+    // Noted anyway, and adoption refuses a held card, which is why recording the pack first is
+    // safe.
     ["pulled", (ep: string) => record(IDS.alice, [ep]).then(({ recorded }) => expect(recorded).toBe(1))], // prettier-ignore
   ])("considers each card once, ever, once it was %s", async (_, first) => {
     const [ep] = await cardIds();
@@ -429,22 +374,9 @@ describe("adopt_card_copies", () => {
   });
 
   it("mints a SECOND, re-rolled copy when a pack is recorded after the same cards were adopted", async () => {
-    // B-07's load-bearing finding, and the reason the pack screen refuses to
-    // re-record a carried pack. The day's ration is card_mints, and an adopted
-    // copy writes no mint row — it is not a pull. So a guest's pack that the
-    // claim has just adopted, recorded again a moment later under the member,
-    // files a whole second copy of every card in it: three become six for one
-    // league day, in a game whose economy is scarcity.
-    //
-    // This is documenting the behaviour rather than asking for it to change. The
-    // RPC is right: adoption and pulling are different events and the once-a-day
-    // index is deliberately scoped to pulls. The client is what must not ask.
-    //
-    // And why the client's skip stays even if the count ever became one. An
-    // adopted copy is standard and client-asserted on purpose; the minted one is
-    // server-rolled, and card_pulls.edition is best-of-copies — so recording a
-    // carried pack does not merely duplicate it, it re-decides what the card is
-    // wearing.
+    // B-07: adoption writes no mint, so re-recording an adopted pack files a second copy of each
+    // card and re-decides its finish. The RPC is right; the client must not ask, which is why the
+    // pack screen refuses.
     const ids = await cardIds();
     expect(await adopt([ids[0], ids[1]])).toBe(2);
     expect((await record(IDS.alice, [ids[0], ids[1]])).recorded).toBe(2);
@@ -457,12 +389,8 @@ describe("adopt_card_copies", () => {
   });
 
   it("serialises two adoptions racing on one account", async () => {
-    // What this proves is the ledger's primary key: the second insert into
-    // card_adoptions waits on the first and lands on ON CONFLICT DO NOTHING, so
-    // it files no copies whether or not the row lock is held. The lock is for a
-    // different race — record_card_pulls and mill_card_copy hold the same
-    // participant row, and adoption's "no copy held yet" read has to queue
-    // behind them rather than interleave.
+    // Proves the primary key: the second insert waits and hits ON CONFLICT DO NOTHING. The row lock
+    // is for another race, queuing adoption behind record_card_pulls and mill_card_copy.
     const ids = await cardIds();
     const filed = await together<number>([ADOPT, [IDS.alice, ids, null]], [ADOPT, [IDS.alice, ids, null]]); // prettier-ignore
     expect(filed.reduce((a, b) => a + b, 0)).toBe(ids.length);

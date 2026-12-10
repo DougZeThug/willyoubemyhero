@@ -1,20 +1,6 @@
-// The trading RPCs, against real Postgres.
-//
-// Four properties live here and nowhere else, and each one is invisible to a
-// mocked test because each one is a fact about Postgres rather than about our
-// code:
-//
-//  1. A traded roster copy carries its FINISH. That is the whole reason
-//     card_copies exists — before it there was only a person-level "best finish
-//     ever pulled", so every traded card arrived standard.
-//  2. Re-parenting a secret pull marks it granted, so it never reads as the receiver's own pull,
-//     and re-parenting a card copy does not trip `card_copies_one_pull_per_day`.
-//     Both indexes are partial on a "did this come from a pack" flag, and the
-//     accept only survives because it clears that flag on the row it moves.
-//  3. The giver's card_pulls row survives every roster transfer, so the row count
-//     per card — the public "Packed by N" number — cannot move because of a trade.
-//  4. Two accepts racing over one spare produce one winner and one voided offer,
-//     rather than a deadlock or two winners.
+// Trading RPCs against real Postgres, for four facts no mock can see: a traded copy keeps its
+// finish, a moved pull clears its pack flag, the giver's card_pulls row survives, racing accepts
+// get one winner.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   cardIds,
@@ -52,13 +38,8 @@ const tradesMade = () => count("FROM public.trades");
 const addCard = (name: string) =>
   one<string>("INSERT INTO public.secret_cards (name, art_path) VALUES ($1, $2) RETURNING id AS r", [name, `secrets/${name}/art-1.webp`]); // prettier-ignore
 
-/**
- * One copy per entry, in order, then derive the card_pulls row from them.
- *
- * `source = 'backfill'` so `acquired_on` stays null and these never meet
- * card_copies_one_pull_per_day — seeding several copies of one card for one person
- * is the normal case here and would otherwise collide.
- */
+/** One copy per entry, then the card_pulls row. `backfill` keeps acquired_on null, so several
+ * copies of one card never trip card_copies_one_pull_per_day. */
 async function giveCopies(
   participantId: string,
   ep: string,
@@ -88,13 +69,8 @@ async function dropCopy(id: string, owner: string, ep: string) {
   await sql("SELECT public.resync_card_pull($1, $2)", [owner, ep]);
 }
 
-/**
- * One secret ledger row.
- *
- * `granted` defaults to true so seeding several rows for one person does not
- * collide on the one-per-day index — the same reason the real grant path sets it.
- * Tests that care about the day rule pass it explicitly.
- */
+/** One secret ledger row. `granted` defaults to true so several rows for one person dodge the
+ * one-per-day index, as the real grant does; tests about the day rule pass it. */
 const giveSecret = (
   participantId: string,
   cardId: string,
@@ -126,13 +102,8 @@ async function swap(give: Item[], want: Item[]) {
   return { offerId, ...(await accept(offerId, IDS.bob)) };
 }
 
-/**
- * Resolve an offer the way the handlers do — one guarded UPDATE, no RPC.
- *
- * Written out here rather than reached for through the server function, because
- * what these tests are about is the state those two writes leave behind for
- * `reopen_trade_offer` to find.
- */
+/** Resolve an offer as the handlers do, one guarded UPDATE: these tests are about the state it
+ * leaves for `reopen_trade_offer`. */
 async function settle(offerId: string, status: "declined" | "cancelled", agoSeconds = 0) {
   await sql(
     `UPDATE public.trade_offers
@@ -176,10 +147,8 @@ const secretsOf = (pid: string, card: string) =>
     [pid, card],
   );
 
-/**
- * Alice and Bob, both claimed: Alice holding one copy of her card per edition,
- * Bob two of his. The default is the smallest holding that gives each a spare.
- */
+/** Alice holds one copy of her card per edition, Bob two of his: the smallest deal giving each a
+ * spare. */
 async function deal(editions = ["standard", "standard"]) {
   const [aliceCard, bobCard] = await cardIds();
   await claim(IDS.alice);
@@ -204,12 +173,8 @@ async function secretSpare(over: { tier?: string; ownerTier?: string; day?: stri
 
 describe("the league day, in two languages", () => {
   it("pins leagueDay() to the zone trade_item_is_spare decides today with", async () => {
-    // `America/New_York` is written into the function body in SQL and into
-    // LEAGUE_TIME_ZONE in TS. The spare rule no longer reads the date, but the
-    // function keeps the zone every daily RPC carries, and client code that asks
-    // "which day is it" through leagueDay() has to agree with all of them. Same
-    // shape as the tests pinning card-edition.ts and secret-rarity.ts to their
-    // SQL ladders.
+    // The zone is written in SQL and in LEAGUE_TIME_ZONE; leagueDay() must agree with every daily
+    // RPC, as with the card-edition and secret-rarity ladders.
     const [row] = await sql<{ zone: string; today: string }>(`
       SELECT (SELECT cfg FROM unnest(p.proconfig) AS cfg
                WHERE cfg LIKE 'TimeZone=%' OR cfg LIKE 'timezone=%') AS zone,
@@ -250,9 +215,7 @@ describe("create_trade_offer", () => {
       /yourself/i,
     ],
     [
-      // Carol is on the roster but has no member_codes row, so no device holds a
-      // token for her: an offer would sit pending forever with nobody able to
-      // decline it.
+      // Carol has no member_codes row, so no device could ever decline the offer.
       "an offer to somebody who has not claimed their player",
       async () => {
         const { mine } = await deal();
@@ -289,9 +252,7 @@ describe("create_trade_offer", () => {
       /spare/i,
     ],
     [
-      // Alice naming one of Bob's copies on HER side of the table. The giver of each
-      // item is resolved from the side it sits on, so this is Alice claiming to hold
-      // a copy that is in Bob's collection.
+      // The giver is read from the side an item sits on, so this is Alice claiming Bob's copy.
       "a copy staked out of somebody else's collection",
       async () => {
         const { mine, theirs } = await deal();
@@ -319,10 +280,8 @@ describe("create_trade_offer", () => {
       /duplicate key/,
     ],
     [
-      // The per-item spare check cannot catch this: each copy passes on its own,
-      // because both see the count as it stands before anything has moved. Staking
-      // both copies of a two-copy holding would take the giver to zero, delete their
-      // card_pulls row, and drop the public "Packed by N" count for that card.
+      // Each copy passes the spare check alone; together they empty the holding and drop "Packed by
+      // N".
       "an offer that would empty a card out",
       async () => {
         const { mine, theirs } = await deal();
@@ -351,9 +310,8 @@ describe("create_trade_offer", () => {
 
   it.each([
     [
-      // An account follows a person between phones, so it is at least as good a
-      // proof of reachability as a paper code — and this was the real-world bug:
-      // a league member with an account and no claim could not be traded with.
+      // The real-world bug: an account proves reachability as well as a code, but could not be
+      // traded with.
       "to somebody who signed in but never redeemed a code",
       async () => {
         const { mine } = await deal();
@@ -367,10 +325,7 @@ describe("create_trade_offer", () => {
       },
     ],
     [
-      // This used to be refused as a daily-limit bypass: the old pull_secret_card
-      // read today's un-granted row as the spent slot, and the accept sets
-      // granted = true on the row it moves. open_pack keys the day on pack_opens
-      // instead — see "cannot deal a second pack" below.
+      // Once refused as a daily-limit bypass; open_pack now keys the day on pack_opens (see below).
       "today's own pull the day it lands",
       async () => {
         const { spare, theirs } = await secretSpare({ day: leagueDay() });
@@ -401,9 +356,8 @@ describe("create_trade_offer", () => {
   });
 
   it("cannot deal a second pack by trading today's pull away", async () => {
-    // THE BYPASS the old rule closed, as a test against the thing that closes it
-    // now: open, trade the dealt secret away, open again. The second open must
-    // replay the first pack rather than deal a new one.
+    // The bypass the old rule closed: open, trade the secret away, open again. The second open
+    // replays.
     const { theirs } = await deal();
     await sql(
       `INSERT INTO public.secret_cards (name, art_path, active)
@@ -425,9 +379,7 @@ describe("create_trade_offer", () => {
   });
 
   it("allows two different copies of one card, which is two of three", async () => {
-    // The reason the index is on the copy rather than the card: trading two of
-    // your three Alices is a real thing to want, and it is the "keep a copy"
-    // rule one card up.
+    // The index is on the copy, not the card, so trading two of three Alices is allowed.
     const { aliceCard, mine, theirs } = await deal(["gold", "bronze", "standard"]);
     expect((await swap([copy(mine[0]), copy(mine[1])], [copy(theirs[0])])).ok).toBe(true);
     expect(await pullCount(IDS.alice, aliceCard)).toBe(1);
@@ -455,9 +407,7 @@ describe("accept_trade_offer — roster cards", () => {
 
     expect((await swap([copy(mine[0])], [copy(theirs[0])])).ok).toBe(true);
 
-    // Both givers drop to one and KEEP their row. This is the whole reason the
-    // spares rule exists: card_pulls_count_positive would refuse to take a row
-    // to zero, and a deleted row would move the public "Packed by N" count.
+    // Both givers keep their row: a deleted one would move the public "Packed by N" count.
     expect(await pullCount(IDS.alice, aliceCard)).toBe(1);
     expect(await pullCount(IDS.bob, bobCard)).toBe(1);
     expect(await pullCount(IDS.bob, aliceCard)).toBe(1);
@@ -469,10 +419,8 @@ describe("accept_trade_offer — roster cards", () => {
   });
 
   it.each([
-    // THE POINT OF THE WHOLE card_copies TABLE. Before it there was no per-copy
-    // finish to move, so a traded platinum arrived standard. And the one place in
-    // the app where card_pulls.edition moves DOWNWARDS: you gave the platinum
-    // away, so standard is the honest answer.
+    // Why card_copies exists: a traded platinum used to arrive standard. The giver's edition moves
+    // down, the one place it does.
     ["hands over the finish on the copy, and demotes the giver", ["platinum", "standard"], [], "standard", "platinum", 1], // prettier-ignore
     // Choosing WHICH copy to keep is the point of per-copy. The spare rule only
     // asks that you keep one, not that you keep the good one.
@@ -493,9 +441,8 @@ describe("accept_trade_offer — roster cards", () => {
   });
 
   it("clears the copy's pull day, so it cannot collide with the receiver's own", async () => {
-    // The roster twin of `granted = true` on a secret. Both people pulled this
-    // card today; without clearing acquired_on the re-parent trips
-    // card_copies_one_pull_per_day and the whole accept aborts.
+    // The roster twin of a granted secret: without clearing acquired_on, both pulling today aborts
+    // the accept.
     const { aliceCard, theirs } = await deal([]);
     // Two real pulls of the same card, on the same league day, one each.
     await sql("SELECT public.record_card_pulls($1, $2::uuid[], $3::text[])", [IDS.alice, [aliceCard], ["gold"]]); // prettier-ignore
@@ -535,9 +482,7 @@ describe("accept_trade_offer — secret cards", () => {
     // secret_card_pulls_owned_once would refuse a second ownership row, so getting
     // this wrong is an aborted accept rather than a quiet miscount.
     ["arrives as a duplicate when the receiver already owns that card", "common", "common", true],
-    // The rule every way of adding a copy follows: the better copy owns the card
-    // and no level is rewritten. Before 20261007120000 this mythic sat as a
-    // duplicate under Bob's common.
+    // The better copy owns the card and no level is rewritten (a duplicate before 20261007120000).
     ["takes ownership when the copy arriving is better than theirs", "mythic", "common", false],
     ["arrives as the duplicate when it is worse than theirs", "rare", "epic", true],
   ] as const)("%s", async (_, tier, bobTier, arrivesDuplicate) => {
@@ -555,18 +500,14 @@ describe("accept_trade_offer — secret cards", () => {
       tier,
     });
     if (bobs) expect(await secretRow(bobs)).toMatchObject({ is_duplicate: !arrivesDuplicate });
-    // And Alice still owns hers — she gave away the duplicate, not the card. Her
-    // owning row is untouched, even when the copy she gave was the better one: a
-    // promotion here would breach secret_card_pulls_owned_once.
+    // Alice gave a duplicate, not the card; promoting her would breach
+    // secret_card_pulls_owned_once.
     expect(await secretsOf(IDS.alice, card)).toEqual([{ tier: "common", is_duplicate: false }]);
   });
 
   it("moves ownership off a worse legacy owner without touching the offers that stake either row", async () => {
-    // Before 20261007120000 a better copy that arrived by trade stayed a
-    // duplicate under a worse owner. The next copy added re-points ownership to
-    // the best row. That is a flag flip on an existing holding, so it must not
-    // change any level, and an offer is staked on a ROW rather than on the
-    // ownership flag — both offers stay standing and still settle.
+    // The next copy re-points ownership to the best row without changing a level, and offers are
+    // staked on rows, not the flag, so both still settle.
     const { theirs } = await deal();
     const [, bobCard] = await cardIds();
     const [third] = await giveCopies(IDS.bob, bobCard, ["standard"]);
@@ -615,12 +556,8 @@ describe("accept_trade_offer — secret cards", () => {
   });
 
   it("still works when both people already pulled on the day the copy was pulled", async () => {
-    // THE REGRESSION. secret_card_pulls used to be UNIQUE (participant_id,
-    // pulled_on) WHERE NOT granted. Alice's spare and Bob's own pull share a day,
-    // so re-parenting without setting granted = true violated it and the whole
-    // accept aborted — on every day both of them pulled. The index is gone now
-    // that a pack can hold several secrets, but a traded card is still not the
-    // receiver's own pull and the accept still says so.
+    // The regression: a moved pull sharing a day with the receiver's own used to abort the accept.
+    // The index is gone, but a traded card is still not the receiver's own pull.
     const { spare, theirs } = await secretSpare({ day: OTHER_DAY });
     // Bob's own daily pull, same league day, also un-granted.
     await giveSecret(IDS.bob, await addCard("The Dog"), { granted: false, day: OTHER_DAY });
@@ -630,9 +567,7 @@ describe("accept_trade_offer — secret cards", () => {
     expect(await secretRow(spare)).toMatchObject({ participant_id: IDS.bob, granted: true });
     // Bob now holds two rows on the same day, which only granted = true permits.
     expect(await count("FROM public.secret_card_pulls WHERE participant_id = $1 AND pulled_on = $2::date", [IDS.bob, OTHER_DAY])).toBe(2); // prettier-ignore
-    // The other side of the granted = true decision: the moved row leaves no
-    // un-granted row of Alice's behind. Nothing reads that as a free slot any
-    // more — open_pack asks pack_opens — but the row is still Bob's, granted.
+    // No un-granted row of Alice's is left behind; the moved row is Bob's, granted.
     expect(await count("FROM public.secret_card_pulls WHERE participant_id = $1 AND NOT granted", [IDS.alice])).toBe(0); // prettier-ignore
   });
 
@@ -655,11 +590,8 @@ describe("accept_trade_offer — secret cards", () => {
   });
 
   it("promotes a remaining duplicate when the owning row is the one traded", async () => {
-    // The reason this needed more than a relaxed condition. `is_duplicate = false`
-    // is the "you own this" marker that four different counts read; hand it over
-    // while keeping duplicates and the giver becomes an owner of nothing who still
-    // has rows — visible in the vault, absent from every count, and eligible to be
-    // dealt the same card again as new.
+    // Handing over `is_duplicate = false` would leave the giver owning nothing yet holding rows,
+    // missing from every count and dealt the card again as new.
     const { theirs } = await deal();
     const card = await addCard("Gary the Grill");
     const owning = await giveSecret(IDS.alice, card, { tier: "common" });
@@ -697,12 +629,8 @@ describe("accept_trade_offer — lifecycle", () => {
   });
 
   it("voids rather than turning a swap into a gift when one side is deleted out", async () => {
-    // An item can vanish from under a pending offer with nobody touching the
-    // offer: trade_offer_items cascades from card_copies, which cascades from
-    // event_participants — so removeParticipantFromEvent on a rostered player
-    // empties that side. The per-item re-validation iterates what REMAINS and an
-    // empty set passes it vacuously, so without trade_has_both_sides the
-    // recipient could accept, hand over their card, and receive nothing.
+    // Removing a player cascades their items away, and an empty side passes per-item checks
+    // vacuously: without trade_has_both_sides the recipient would give a card for nothing.
     const { aliceCard, bobCard, mine, theirs } = await deal();
     const { offerId } = await offer([copy(mine[0])], [copy(theirs[0])]);
 
@@ -718,18 +646,8 @@ describe("accept_trade_offer — lifecycle", () => {
   });
 
   it("keeps a settled receipt's item when the card is traded on, and loses it when it is milled", async () => {
-    // Which half of "you no longer hold it" a settled receipt can still draw.
-    //
-    // accept_trade_offer RE-PARENTS (UPDATE card_copies SET participant_id), so a
-    // card traded on again leaves its trade_offer_items row standing and the
-    // receipt can still name and draw it — which is what the `received` flag in
-    // toOfferViews exists to un-conceal.
-    //
-    // mill_card_copy DELETES the copy, and trade_offer_items.card_copy_id is
-    // ON DELETE CASCADE, so the item goes with it and the receipt has nothing
-    // left to render on that side at all. No flag can reach a row that is gone.
-    // Pinned here because the difference is invisible from the TS side and easy
-    // to describe wrongly.
+    // Accept re-parents, so a receipt can still draw a card traded on (the `received` flag); mill
+    // deletes, and the item cascades away. Invisible from TS, so pinned here.
     const { aliceCard, bobCard, mine, theirs } = await deal();
     const { offerId, ok } = await swap([copy(mine[0])], [copy(theirs[0])]);
     expect(ok).toBe(true);
@@ -743,15 +661,8 @@ describe("accept_trade_offer — lifecycle", () => {
     await sql("SELECT public.resync_card_pull($1, $2)", [IDS.bob, aliceCard]);
     expect(await itemsLeft()).toBe(2);
 
-    // Alice mills what she got instead, and that item is gone from the receipt
-    // for good — the strip renders "Nothing left on this side." for that half.
-    //
-    // Two things the mill needs first, both of which say something: dust ships
-    // switched OFF and the RPC answers `disabled` rather than deleting anything,
-    // and it refuses `last_copy`, so Alice has to hold a spare of Bob's card
-    // before she can destroy the one that arrived. Which sharpens the point —
-    // she still holds a copy of that card, `viewerOwns` is still true, and the
-    // receipt has lost the item anyway. No flag reaches a row that is gone.
+    // Milling needs dust on and a spare first (it refuses `last_copy`), so Alice still owns the
+    // card, yet the receipt has lost the item: no flag reaches a deleted row.
     await sql("UPDATE public.events SET dust_enabled = true");
     await giveCopies(IDS.alice, bobCard, ["standard"]);
     expect(await rpc("mill_card_copy", [IDS.alice, theirs[0]])).toMatchObject({ ok: true });
@@ -782,16 +693,8 @@ describe("accept_trade_offer — lifecycle", () => {
   });
 
   it("names the secret that moved, and still publishes no finish", async () => {
-    // THE ASSERTION WHOSE ABSENCE LET THE FEED REGRESS. 20260825000127 widened
-    // this deliberately — the league asked to read which secret changed hands —
-    // and 20260825120000 re-created accept_trade_offer from a copy that predated
-    // it, silently putting "a secret" back. This test asserted the pre-widening
-    // shape, so it went green against the revert and nobody noticed.
-    //
-    // What must still never appear: an edition. `trades` is anon-readable AND
-    // realtime-published, and what finish somebody handed over is between the two
-    // people in the trade. A name is the whole of the widening — no art path, no
-    // tier, and nothing at all about a card nobody has traded.
+    // The feed once regressed to "a secret" because this test pinned the old shape. A name only:
+    // `trades` is public and realtime, so never an edition, art path or tier.
     const { bobCard, card, spare, theirs } = await secretSpare();
     // Make the recipient's staked copy a conspicuous finish, so a leak would show.
     await sql("UPDATE public.card_copies SET edition = 'platinum' WHERE id = $1", [theirs[0]]);
@@ -824,13 +727,8 @@ describe("accept_trade_offer — lifecycle", () => {
 
 describe("two accepts racing over one spare", () => {
   it("produces one winner and one voided offer, and no deadlock", async () => {
-    // The mirror-image case the least()/greatest() lock order exists for: Alice
-    // accepting Bob's offer at the same instant Bob accepts Alice's. Locking
-    // "proposer then recipient" would take the same two participant rows in
-    // opposite orders in the two transactions, which is a deadlock.
-    //
-    // Both offers stake the same two copies, so only one can win on the merits
-    // too — the loser re-validates under the lock and voids itself.
+    // Mirror-image accepts: locking proposer-then-recipient would deadlock, hence
+    // least()/greatest(). Both stake the same copies, so the loser re-validates and voids.
     const { aliceCard, bobCard, mine, theirs } = await deal();
     const first = await offer([copy(mine[0])], [copy(theirs[0])]);
     const second = await createOffer(IDS.bob, IDS.alice, [copy(theirs[0])], [copy(mine[0])]);
@@ -840,9 +738,7 @@ describe("two accepts racing over one spare", () => {
       [ACCEPT, [first.offerId, IDS.bob]],
       [ACCEPT, [second.offerId, IDS.alice]],
     );
-    // Deterministic either way the race falls: the loser either voids itself
-    // on re-validation or finds the winner already voided it, and accept
-    // answers 'voided' for both since 20261006130000.
+    // Either way the race falls, the loser answers 'voided' (since 20261006130000).
     expect(outcomes.filter((o) => o.ok)).toHaveLength(1);
     expect(outcomes.filter((o) => !o.ok && o.reason === "voided")).toHaveLength(1);
 
@@ -870,9 +766,7 @@ describe("reopen_trade_offer", () => {
     const { offerId } = await settled();
 
     expect(await reopen(offerId, IDS.bob)).toEqual({ ok: true, counterpartyId: IDS.alice });
-    // A pending offer carries no resolution date, so the reopened one must not
-    // either — getMyTradeOffers sorts the recent shelf on it, and a pending offer
-    // with a resolved_at would file itself under settled.
+    // A pending offer has no resolved_at; with one it would sort under settled.
     expect(await sql("SELECT status, resolved_at FROM public.trade_offers")).toEqual([
       { status: "pending", resolved_at: null },
     ]);
@@ -887,9 +781,7 @@ describe("reopen_trade_offer", () => {
   });
 
   it("refuses the other side of the same offer, and anybody outside it", async () => {
-    // The direction is the point. Alice must not be able to un-decline an offer
-    // Bob declined — that would put her own offer back in his inbox after he had
-    // answered it, which is nagging with extra steps.
+    // Only the decliner may undo: Alice un-declining would push her offer back at Bob.
     const { offerId } = await settled();
     for (const who of [IDS.alice, IDS.carol]) {
       await expect(reopen(offerId, who)).rejects.toThrow(/not your offer/i);
@@ -912,25 +804,20 @@ describe("reopen_trade_offer", () => {
   it.each([
     ["once the window has closed", "expired", ({ offerId }) => settle(offerId, "declined", 61)],
     [
-      // A minute is long enough to go and burn a spare. Putting the offer back
-      // with a card that has gone would only queue up a void on the next tap, and
-      // spend the other person's attention on a swap that cannot happen.
+      // A reopened offer with a spent card would only queue a void and waste the other person's
+      // tap.
       "once a staked card has been spent",
       "stale",
       ({ mine, aliceCard }) => dropCopy(mine[1], IDS.alice, aliceCard),
     ],
     [
-      // The trade_has_both_sides case, which cascades rather than being anybody's
-      // decision: trade_offer_items follows card_copies, which follows
-      // event_participants. An offer put back with one side gone is a gift.
+      // A cascade emptied one side; reopening it would make a gift.
       "once one side has been emptied out from under it",
       "stale",
       ({ theirs }) => sql("DELETE FROM public.card_copies WHERE id = ANY($1::uuid[])", [theirs]),
     ],
     [
-      // What a row that predates the column looks like. Nothing can be recovered
-      // about what it was created with, so the undo declines rather than trusting
-      // whatever survived — which is the very thing the count exists to doubt.
+      // A row from before the column cannot be trusted, so the undo declines.
       "an offer old enough to have no baseline",
       "stale",
       ({ offerId }) => sql("UPDATE public.trade_offers SET staked_count = NULL WHERE id = $1", [offerId]), // prettier-ignore
@@ -941,21 +828,14 @@ describe("reopen_trade_offer", () => {
       const state = await settled();
       await change(state);
       expect(await reopen(state.offerId, IDS.bob)).toEqual({ ok: false, reason });
-      // Left settled rather than voided, which is where this parts company with
-      // accept: accept has to void because it is the last chance to stop a
-      // half-finished swap. Nothing here is half-finished.
+      // Left settled, not voided: unlike accept, nothing here is half-finished.
       expect(await offerStatus(state.offerId)).toBe("declined");
     },
   );
 
   it("refuses once ONE of several staked cards has gone, with both sides intact", async () => {
-    // The case the other three checks all miss, because all three ask about the
-    // items that remain. A two-for-two that loses one of Alice's cards still has
-    // an item on each side, and every surviving item is still a spare — so
-    // without the count it would reopen as a one-for-two, and the next tap would
-    // execute a trade neither of them agreed to.
-    //
-    // Three of each, so staking two still leaves a copy behind on both sides.
+    // Every surviving item is a spare on both sides, so only the count stops a two-for-two
+    // reopening as a one-for-two. Three of each leaves a copy behind.
     const { aliceCard, bobCard, mine, theirs } = await deal(Array<string>(3).fill("standard"));
     await giveCopies(IDS.bob, bobCard, ["standard"]);
     const { offerId } = await offer(mine.slice(0, 2).map(copy), theirs.map(copy));
@@ -974,9 +854,7 @@ describe("reopen_trade_offer", () => {
   });
 
   it("counts the stake at creation and never lets it drift downwards", async () => {
-    // The baseline the check above rests on, asserted directly: the column is
-    // written by a trigger on the items rather than by create_trade_offer, and a
-    // cascade must not quietly take it down with the row it deletes.
+    // The baseline comes from a trigger on the items, and a cascade must not take it down.
     const { mine, theirs } = await deal();
     const { offerId } = await offer([copy(mine[0])], [copy(theirs[0])]);
     const staked = () => one("SELECT staked_count AS r FROM public.trade_offers WHERE id = $1", [offerId]); // prettier-ignore
@@ -987,11 +865,8 @@ describe("reopen_trade_offer", () => {
 });
 
 describe("a card that changes hands takes its stale stakes with it", () => {
-  // Stakes name a copy, not a card. accept_trade_offer used to leave every other
-  // pending offer naming a moved copy standing, and the destructive RPCs refuse a
-  // copy staked on ANY pending offer or active listing — so whoever received the
-  // card could not mill, sell, re-roll or list it until somebody else acted.
-  // 20261006130000 voids those stakes as the copy moves.
+  // Stakes name a copy. Accept used to leave other offers on a moved copy standing, blocking the
+  // receiver's mill, sell, re-roll and list; 20261006130000 voids them.
   const REQ = "bbbbbbbb-0000-4000-8000-000000000001";
 
   async function dustOn() {
@@ -1010,11 +885,8 @@ describe("a card that changes hands takes its stale stakes with it", () => {
   const list = (who: string, c: string, price = 25) =>
     rpc("list_card_for_dust", [who, "roster", c, null, price]);
 
-  /**
-   * Alice holds `copies` of card A; Bob and Carol, claimed, each hold two of
-   * their own card so they have a spare to give back. Carol also holds one copy
-   * of A, so a copy of A she receives is a spare she is allowed to list or mill.
-   */
+  /** Alice holds `copies` of card A; Bob and Carol each hold two of their own to give back, and
+   * Carol one A, so an A she receives is a spare. */
   async function seedThree(copies = 3) {
     const [cardA, cardB, cardC] = await cardIds();
     for (const who of [IDS.alice, IDS.bob, IDS.carol]) await claim(who);
@@ -1124,9 +996,8 @@ describe("a card that changes hands takes its stale stakes with it", () => {
   });
 
   describe("an accepted Alice-for-Bob swap, and the other stakes it leaves behind", () => {
-    // Giving one copy away can make another copy of the same card the giver's
-    // last. A stake on it can never settle, so it goes with the settle too — and
-    // only it: a stake on a copy that is still a spare, or on another card, stays.
+    // Giving one copy can make another the giver's last; only stakes on that one go with the
+    // settle.
     type Seeded = Awaited<ReturnType<typeof seedThree>>;
     const aliceForBob = ({ alice, bob }: Seeded) =>
       createOffer(IDS.alice, IDS.bob, [copy(alice[0])], [copy(bob[0])]);
@@ -1168,9 +1039,8 @@ describe("a card that changes hands takes its stale stakes with it", () => {
         "pending",
       ],
       [
-        // Alice holds four; the accept gives one, leaving three. Each of the rest
-        // is still a spare on its own, but an offer giving all three leaves none:
-        // trade_leaves_a_copy says no.
+        // Each of the three is a spare alone, but together they leave none: trade_leaves_a_copy
+        // says no.
         "an offer of several still-spare copies that together would take the last",
         4,
         ({ alice, carol }) => createOffer(IDS.alice, IDS.carol, alice.slice(1).map(copy), [copy(carol[0])]), // prettier-ignore

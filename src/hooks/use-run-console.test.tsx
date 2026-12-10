@@ -1,7 +1,5 @@
-// The one place an admin drives the live timer. The dangerous state is the
-// selected participant id: a realtime roster update can remove that athlete
-// while the picker still holds their id, and starting a run against a ghost row
-// used to crash inside a silent catch and leave an orphaned local timer.
+// The one place an admin drives the live timer. A realtime update can remove the selected athlete,
+// and starting against that ghost row used to crash silently and orphan a local timer.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
@@ -149,9 +147,7 @@ describe("useRunConsole", () => {
   });
 
   it("starts the athlete it is handed, with nothing picked", async () => {
-    // Live's bar never writes its default to the selection — it shows whoever is
-    // next and hands that athlete over on the tap. Reading the selection alone
-    // meant the common case, one tap on Start, wrote no run at all.
+    // Live's bar hands its shown athlete over on the tap; reading only the selection wrote no run.
     const alice = athlete("Alice");
     const { result } = await mount([alice]);
     expect(result.current.selectedParticipantId).toBe("");
@@ -162,9 +158,7 @@ describe("useRunConsole", () => {
   });
 
   it("prefers the athlete it is handed over the one already picked", async () => {
-    // The bar passes whatever its picker is showing, which IS the selection once
-    // the commissioner has touched it — but if the two ever disagree, the one the
-    // person is looking at wins.
+    // If the picker and the selection disagree, the one on screen wins.
     const [alice, bob] = [athlete("Alice"), athlete("Bob")];
     const { result } = await mount([alice, bob]);
     await start(result, alice, bob);
@@ -172,9 +166,7 @@ describe("useRunConsole", () => {
   });
 
   it("drops the selection when its athlete leaves the roster, so Start does nothing", async () => {
-    // A realtime update removes Alice while the picker still holds her id.
-    // Starting a run against that ghost row used to crash inside a silent catch
-    // and leave an orphaned local timer.
+    // The ghost row: Alice is removed while the picker still holds her id.
     const [alice, bob] = [athlete("Alice"), athlete("Bob")];
     const { result, rerender } = await mount([alice, bob]);
     act(() => result.current.setSelected(alice.participant_id));
@@ -191,10 +183,7 @@ describe("useRunConsole", () => {
   });
 
   it("refuses to start an athlete who was scratched out from under the selection", async () => {
-    // A scratch keeps the roster row, so the effect above never fires and the
-    // selection stays pointing at them. Starting writes "running", which
-    // un-scratches them and puts them back on the crowd clock — from a button
-    // whose own card had already stopped listing them.
+    // A scratch keeps the row, so Start would write "running" and un-scratch them.
     const [alice, bob] = [athlete("Alice"), athlete("Bob")];
     const { result, rerender } = await mount([alice, bob]);
     act(() => result.current.setSelected(alice.participant_id));
@@ -225,19 +214,10 @@ describe("useRunConsole", () => {
   );
 
   it.each([
-    // The client check reads THIS device's last bundle, so another phone
-    // scratching the athlete in between gets past it and the server refuses. The
-    // timer is already running and saved by then — and a run left standing writes
-    // the athlete to "finished" when it is finished, undoing the scratch through
-    // a door the server guard does not cover.
+    // Another phone's scratch passes the local check; a run left standing would finish and undo it.
     ["out of the field", "That athlete is out of the field.", "That athlete is out of the field."],
-    // setParticipantStatus has two ways to refuse a start, and only one of them
-    // says "out of the field". Deleting the athlete off the roster makes its
-    // membership read come back empty, and that sentence used to fall through to
-    // the network branch below — leaving a timer running for somebody who no
-    // longer exists. The toast is startRun's own pre-flight sentence for the same
-    // condition, rather than the server's wording about events, which means
-    // nothing on this screen.
+    // An athlete deleted off the roster used to fall through to the network branch and keep timing.
+    // The toast is startRun's own sentence for it.
     ["no longer on the roster", "That athlete is not part of this event.", "That athlete is no longer on the roster."], // prettier-ignore
   ])("takes the local run back when the server refuses the start: %s", async (_, refusal, said) => {
     const alice = athlete("Alice");
@@ -251,9 +231,7 @@ describe("useRunConsole", () => {
   });
 
   it("keeps the local run when the start write only failed on the network", async () => {
-    // The other half of the same branch, and the reason it is a branch at all: a
-    // commissioner is standing in a garden with somebody already running, and a
-    // blip must not take the timer away.
+    // Why it is a branch: a network blip must not take away a running timer.
     const alice = athlete("Alice");
     setParticipantStatus.mockRejectedValue(new Error("Failed to fetch"));
     const { result } = await mount([alice]);
@@ -287,15 +265,8 @@ describe("useRunConsole", () => {
   });
 
   it("will not undo a split or add a penalty on a run that has already finished", async () => {
-    // A run stopped but not yet saved — the failed-save window, where the console
-    // shows Retry save and Discard and the Stations & Splits list stays on screen
-    // underneath them. Retry save re-sends the record as it stands, and the splits
-    // go up with `onConflict: "client_key"` — an upsert can add and update but
-    // cannot delete a row by absence. So an undo here, after a save that
-    // committed the splits and then failed, is dropped on the server while the
-    // retry reports "Run saved". The console's Undo button stayed live through
-    // that whole window. The penalty chip was disabled on the console and the
-    // hook trusted it, which left the guard living in one of the two callers.
+    // Stopped but unsaved: the retry upserts splits and cannot delete by absence, so an undo here
+    // was dropped while reporting saved. The guard was only in the console, not the hook.
     const alice = athlete("Alice");
     loadActiveRun.mockResolvedValue({
       v: ACTIVE_RUN_VERSION,
@@ -357,10 +328,7 @@ describe("useRunConsole", () => {
     expect(clearActiveRun).toHaveBeenCalled();
   });
 
-  // Cancel, Discard and Reset timer all land here, and used to write "waiting"
-  // through setParticipantStatus — the roster's un-scratch. An athlete scratched
-  // while their timer ran was put back in the field by the cancel, ready to be
-  // timed again. The only status this console may write is the start's.
+  // These used to write "waiting", the un-scratch; only the start's status may be written here.
   it("cancels the run and takes the athlete off the clock, never through the un-scratch", async () => {
     const alice = athlete("Alice");
     const { result, rerender } = await mount([alice]);
@@ -397,11 +365,8 @@ describe("useRunConsole", () => {
       athlete("Bob", { running_order: 2 }),
     ];
 
-    // Only one athlete is ever on the crowd's clock, and nothing below this hook
-    // enforces it: the column has no CHECK and setParticipantStatus writes the one
-    // row it is handed. setOnClock has always demoted before promoting; startRun
-    // did not, so staging one athlete and starting another left two rows "running"
-    // and the spectator screens reading the wrong one.
+    // Nothing below enforces one athlete on the clock; startRun did not demote first, leaving two
+    // running.
     it("takes them off it before starting somebody else", async () => {
       const [alice, bob] = pair();
       const { result } = await mount([alice, bob]);
@@ -413,10 +378,7 @@ describe("useRunConsole", () => {
       expect(setParticipantStatus).toHaveBeenCalledTimes(1);
     });
 
-    // The ordinary path: stage somebody, then start them. Demoting first would
-    // clear on_clock_since and re-stamp it at the Start tap, throwing away the
-    // moment they stepped up — which is the one thing setParticipantStatus goes
-    // out of its way to preserve.
+    // Demoting first would re-stamp on_clock_since at the Start tap, losing when they stepped up.
     it("leaves the clock alone when the athlete starting is the one already on it", async () => {
       const [alice] = pair();
       const { result } = await mount([alice]);
@@ -426,9 +388,7 @@ describe("useRunConsole", () => {
       expect(takeOffClock).not.toHaveBeenCalled();
     });
 
-    // The start is what the crowd is waiting on. A cleanup write that fails is a
-    // stale name on the spectator screens; a start that fails with it is a stopped
-    // clock for a run that is genuinely under way.
+    // A failed cleanup is a stale name; a failed start is a stopped clock on a real run.
     it("still starts the run when taking the previous athlete off the clock fails", async () => {
       const [alice, bob] = pair();
       // The promote lands, the demote after it does not.
@@ -442,10 +402,7 @@ describe("useRunConsole", () => {
       expect(toastError).not.toHaveBeenCalled();
     });
 
-    // The order is the point, not just that both writes happen. Demoting first
-    // meant a refused start -- another phone scratching this athlete in the gap --
-    // left the crowd's clock with NOBODY on it: the previous athlete already put
-    // back to waiting and no replacement to show.
+    // Order matters: demoting first left nobody on the crowd's clock when the start was refused.
     it("leaves them on it when the start is refused", async () => {
       const [alice, bob] = pair();
       setParticipantStatus.mockRejectedValue(new Error(OUT_OF_FIELD_MESSAGE));
@@ -458,9 +415,7 @@ describe("useRunConsole", () => {
       expect(result.current.run).toBeNull();
     });
 
-    // Put on the clock for the crowd without starting the timer. The demote is the
-    // same cleanup as startRun's and goes through the same door; the promote is a
-    // real status write, which the server refuses for anybody out of the field.
+    // Staging demotes like startRun; promoting is a real status write the server can refuse.
     it("swaps who is on it without a status write for the one going off it", async () => {
       const [alice, bob] = pair();
       const { result } = await mount([alice, bob]);
@@ -488,9 +443,7 @@ describe("useRunConsole", () => {
 
 describe("which stations the console offers", () => {
   it("skips a station with split recording switched off", async () => {
-    // "Record a split here" saved faithfully and changed nothing: the panel wrote
-    // split_enabled, the console filtered on `active` alone, and the switch was a
-    // control that confirmed and lied.
+    // The panel wrote split_enabled while the console filtered on `active`, so the switch lied.
     const { result } = await mount(
       [athlete("Alice")],
       [

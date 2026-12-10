@@ -1,8 +1,5 @@
-// Per-device card collection and daily pack state.
-//
-// The module caches its database handle at module scope, so every test takes
-// a fresh module against a fresh fake-indexeddb rather than leaking state
-// into the next one.
+// Per-device collection and daily pack state. The module caches its database handle, so every test
+// gets a fresh module and a fresh fake-indexeddb.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDB } from "idb";
 import { leagueDay } from "./league-day";
@@ -51,20 +48,9 @@ describe("collection", () => {
   });
 
   it("reads its keys and its values as one snapshot", async () => {
-    /**
-     * The keys and the values are zipped by index, so they have to come from the
-     * same transaction. Each `idb` shorthand call opens one of its own -- so
-     * `getAllKeys()` then `getAll()` was two snapshots, and a collectCard from
-     * another tab landing between them inserted a key the value list did not
-     * have. Every entry from there on took its neighbour's card and the last was
-     * dropped, which in adoptableIds -- reading ids back out of the VALUES -- is
-     * a card that never reaches the server, or an undefined that throws.
-     *
-     * Counted rather than raced: fake-indexeddb will not reliably schedule a
-     * write into that gap, and a test that only sometimes interleaves is a test
-     * that passes for the wrong reason. The property is "one transaction", so
-     * that is what this measures.
-     */
+    /** Keys and values are zipped by index, so they must share a transaction: another tab's write
+     * between two snapshots shifted every card by one and dropped the last. Counted, not raced,
+     * since fake-indexeddb will not reliably interleave. */
     const mod = await freshModule();
     await mod.collectCard(CARD_A, "champion");
     await mod.collectCard(CARD_B, "base");
@@ -82,10 +68,8 @@ describe("collection", () => {
   });
 
   it("counts a duplicate pull against the row as it is at write time", async () => {
-    // collectCard is a read-modify-write, and it used to `get` and `put` in two
-    // transactions. A second pull of the same card between them wrote back the
-    // count it had read before the first one landed -- the lost update
-    // addUnrecorded already documents for its own row.
+    // collectCard used to get and put in separate transactions, losing a same-card update between
+    // them.
     const mod = await freshModule();
     // Warm the database first: getDb's own upgrade opens a version-change
     // transaction, and counting that would measure the open rather than the write.
@@ -124,10 +108,8 @@ describe("collection", () => {
     ["defaults a pull with no finish named to standard", [undefined], "standard"],
     ["records the finish the pull came out as", ["gold"], "gold"],
     ["upgrades the finish on a better duplicate", ["bronze", "platinum"], "platinum"],
-    // The deliberate asymmetry with `tier` directly above: a tier is a fact about
-    // a moment and must not be rewritten, while a finish is a thing you own and a
-    // worse duplicate is a duplicate, not a demotion. Both rules are right; do not
-    // "fix" one to match the other.
+    // Deliberately unlike `tier`: a tier is a fact about a moment, a finish is owned. Don't "fix"
+    // either.
     ["does not downgrade the finish on a worse duplicate", ["platinum", "standard"], "platinum"],
   ] as const)("%s", async (_, finishes, kept) => {
     const mod = await freshModule();
@@ -140,10 +122,8 @@ describe("collection", () => {
     // that an old row loads with it undefined and the next pull fills it in.
     const mod = await freshModule();
     await mod.collectCard(CARD_A, "base");
-    // The name and version spelled out rather than imported, the same way
-    // e2e/journeys.spec.ts opens this database — and a reminder that opening it
-    // below a stored version raises VersionError, which is why the field is
-    // optional instead of versioned.
+    // Spelled out as e2e opens it. Opening below a stored version raises VersionError, so the field
+    // is optional rather than versioned.
     const db = await openDB("wwbh-cards", 2);
     const legacy = await db.get("collected", CARD_A);
     delete (legacy as Record<string, unknown>).edition;
@@ -207,14 +187,9 @@ describe("pack state", () => {
         revealed: [0, 1],
       },
     ],
-    // savePackState is a pure passthrough, so an old row simply has no `cards`
-    // key — it must not come back defaulted to anything, and the pack screen
-    // reads its absence as "not today's pack". Nor a ceremony owing.
+    // An old row has no `cards`, read as "not today's pack", and owes no ceremony.
     ["a row written before the server dealt packs, with no ceremony owing", { dayKey: "2026-07-28", ids: [CARD_A], revealed: [0] }], // prettier-ignore
-    // The ceremony fires late, after the card has been turned over, so there is a
-    // gap — and a reload in it used to swallow the most earned moment in the game.
-    // Which set it was comes back with the pack from the server; only the debt
-    // lives here.
+    // The ceremony fires late, so a reload in the gap used to swallow it; only the debt lives here.
     [
       "which slots still owe a set-complete ceremony, never the set itself",
       { dayKey: "2026-07-28", ids: [CARD_A], cards: [{ kind: "secret" as const, id: "secret-1" }], revealed: [], pendingCompletions: [0] }, // prettier-ignore
@@ -255,9 +230,8 @@ describe("unrecorded pulls", () => {
   });
 
   it("keeps an earlier day's pack when a later one is filed", async () => {
-    // The hole this closes: a pack that failed to record on Monday used to lose
-    // its protection the moment Tuesday's was dealt, and Monday's is never
-    // re-sent — so nothing would ever have vouched for those cards again.
+    // A failed Monday record used to lose its protection when Tuesday's pack was dealt, never
+    // resent.
     const mod = await freshModule();
     await mod.addUnrecorded({ dayKey: "2026-07-27", identity: "m:p-alice", ids: [CARD_A] });
     await mod.addUnrecorded({ dayKey: "2026-07-28", identity: "m:p-alice", ids: [CARD_B] });
@@ -274,9 +248,7 @@ describe("unrecorded pulls", () => {
   });
 
   it("gives the row to the next person when the handset changes hands", async () => {
-    // The one thing that replaces rather than merges. The previous member's
-    // unreported cards are not this one's to hold on to — and mergeCollection
-    // disowns their collected rows on this handset either way.
+    // The one replace: the last member's unreported cards are not this one's.
     const mod = await freshModule();
     await mod.addUnrecorded({ dayKey: "2026-07-28", identity: "m:p-alice", ids: [CARD_A] });
     await mod.addUnrecorded({ dayKey: "2026-07-28", identity: "m:p-bob", ids: [CARD_B] });
@@ -285,9 +257,8 @@ describe("unrecorded pulls", () => {
   });
 
   it("lives beside the pack row rather than inside it", async () => {
-    // Two rows in one store, because they retire at different moments: a pack
-    // row lasts the day, an unrecorded row lasts until the league takes it. One
-    // must never overwrite or shorten the other.
+    // Two rows that retire at different times (end of day, recorded); neither may overwrite the
+    // other.
     const mod = await freshModule();
     const pack = { dayKey: "2026-07-28", ids: [CARD_A], revealed: [0] };
     await mod.savePackState(pack);
@@ -300,16 +271,12 @@ describe("unrecorded pulls", () => {
   });
 
   it("leaves an existing collection alone", async () => {
-    // The new key shares a store with the pack row, not with the collection —
-    // and nothing here may bump the database version, because e2e/journeys.spec.ts
-    // opens it at a hardcoded 2. See the note at the top of card-collection.ts.
+    // The new key shares the pack row's store; e2e opens the database at a hardcoded version 2.
     const mod = await freshModule();
     await mod.collectCard(CARD_A, "champion", "gold");
     await mod.addUnrecorded(UNRECORDED);
     const collection = await mod.loadCollection();
-    // The exact key set, not just that CARD_A survived: loadCollection hands back
-    // every key in the store, so a row written into the wrong one would sail past
-    // an assertion that only looks at the card it already expects.
+    // The exact key set, since a row in the wrong store would pass a check on CARD_A alone.
     expect(Object.keys(collection)).toEqual([CARD_A]);
     expect(collection[CARD_A]).toMatchObject({ tier: "champion", count: 1 });
   });
@@ -333,9 +300,8 @@ describe("unrecorded pulls", () => {
 });
 
 describe("waking a vault in another tab", () => {
-  // `window` events never leave their tab and IndexedDB fires nothing across tabs,
-  // so a claim writing the row in tab A has to say so through localStorage or the
-  // vault in tab B reconciles against the row it read at mount.
+  // `window` events stay in their tab and IndexedDB fires nothing across tabs, so the claim speaks
+  // through localStorage.
   const ROW = { dayKey: "2026-07-28", identity: "m:p-alice", ids: [CARD_A] };
 
   it("bumps a storage key on every write that adds protection", async () => {
@@ -351,9 +317,7 @@ describe("waking a vault in another tab", () => {
   });
 
   it("wakes other tabs when protection is retired", async () => {
-    // An adoption hold covers the member's whole collection, so a vault that never
-    // hears it was released keeps passing a card through after it was traded away.
-    // Letting go early is safe: the vault asks the server again before it deletes.
+    // A vault never told of the release keeps holding a traded card; letting go early is safe.
     const mod = await freshModule();
     await mod.addUnrecorded(ROW);
     const before = window.localStorage.getItem(STORAGE_KEYS.packUnrecorded);
@@ -405,9 +369,8 @@ describe("deleting around a hold", () => {
   const HOLD = { dayKey: "2026-07-28", identity: "m:p-alice", ids: [CARD_A] };
 
   it("keeps a card the row holds for that identity, in the delete's own transaction", async () => {
-    // The caller's own read of the row can be stale by the time the delete runs: a
-    // hold written in between is pruned. Reading it inside the same transaction
-    // leaves no in-between.
+    // A hold written after the caller's read would be pruned; reading in the same transaction
+    // prevents it.
     const mod = await freshModule();
     await mod.collectCard(CARD_A, "champion");
     await mod.collectCard(CARD_B, "champion");
@@ -441,10 +404,8 @@ describe("deleting around a hold", () => {
 });
 
 describe("carrying a pack across a claim", () => {
-  // B-07. A guest tears today's pack, claims a player, and comes back — and the
-  // stored identity has moved from `d:<deviceId>` to `m:<participantId>`, which
-  // the resume effect reads as the handset changing hands. The league's answer is
-  // to carry the pack, so the same day never deals twice.
+  // B-07: claiming moves the identity from `d:` to `m:`, which looks like a new handset. The pack
+  // is carried so the day never deals twice.
   const DEVICE = "d:device-1";
   const MEMBER = "m:p-alice";
 
@@ -498,11 +459,8 @@ describe("carrying a pack across a claim", () => {
     expect(await mod.loadPackState()).toEqual(seeded);
   });
 
-  // The loss path a blanket skip opened. `collectCard` runs inside the reveal, so
-  // a guest who claims with cards still face-down has those in no snapshot —
-  // adoption never hears about them, and the pack's own record is the only thing
-  // that will ever file them. Noted in the pack's own order, because that is the
-  // order the record reads them in.
+  // Cards still face-down at claim are in no snapshot, so the pack's record is all that files them,
+  // noted in the order the record reads them.
   it.each([
     ["only the cards the adoption actually saw", [CARD_A, "some-older-card"], [CARD_A]],
     ["nothing when the guest claimed before turning a single card", [], []],
@@ -515,11 +473,8 @@ describe("carrying a pack across a claim", () => {
   });
 
   it("retires the ids the adoption took, and only those", async () => {
-    // adoptLocalCollection runs immediately before the carry against the whole
-    // local store, so every id it saw is vouched for and this row has nothing
-    // left to hold back. Everything else stays — a card still face-down was in no
-    // snapshot, and dropping its protection would leave it unowned the moment it
-    // is finally turned over.
+    // Adoption just vouched for every id it saw; face-down cards stay held or they would be
+    // unowned.
     const mod = await freshModule();
     await todaysPack(mod);
     await mod.addUnrecorded({ dayKey: "2026-07-27", identity: DEVICE, ids: [CARD_A] });
@@ -533,12 +488,8 @@ describe("carrying a pack across a claim", () => {
   });
 
   it("leaves the previous person's unreported pulls where they are", async () => {
-    // A handset that changed hands can still be holding the last member's
-    // unreported ids: `addUnrecorded` replaces the row on an identity change, but
-    // only once the new person's record loop has run, and a claim can beat it
-    // there. Moving that row would hand their cards to the claimer, and
-    // useMyCollection would then hold them out of the prune and show them in a
-    // vault they do not belong in.
+    // A handset can still hold the last member's ids if a claim beats the record loop; moving them
+    // would hand their cards to the claimer.
     const mod = await freshModule();
     await todaysPack(mod);
     await mod.addUnrecorded({ dayKey: leagueDay(), identity: "m:p-bob", ids: [CARD_A] });
@@ -579,9 +530,8 @@ describe("carrying a pack across a claim", () => {
   });
 
   it("moves the cross-tab mirror with the row", async () => {
-    // The mirror is what a second tab reads before dealing, and what wakes one
-    // sitting on a sealed wrapper. Left on the guest's name it would neither
-    // stop the member's tab dealing a second pack nor tell it to look again.
+    // Other tabs read the mirror before dealing; left on the guest it would let them deal a second
+    // pack.
     const mod = await freshModule();
     await todaysPack(mod);
     expect(mod.packDealtElsewhere(leagueDay(), DEVICE)).toBe(true);
@@ -592,9 +542,7 @@ describe("carrying a pack across a claim", () => {
 });
 
 describe("the pack-dealt mirror", () => {
-  // localStorage rather than the row itself, because IndexedDB can answer
-  // neither question the tear asks: it is asynchronous, and it says nothing
-  // across tabs.
+  // localStorage, because IndexedDB is async and silent across tabs.
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -618,9 +566,7 @@ describe("the pack-dealt mirror", () => {
   });
 
   it("is forgotten when the row it mirrors is", async () => {
-    // Cleared where the route decides the stored row is not this person's pack
-    // for today, which is what stops a mirror that outlived its row costing
-    // anything more than a single refused tap.
+    // Cleared once the row is not today's pack, so a stale mirror costs at most one refused tap.
     const mod = await freshModule();
     await mod.savePackState({
       dayKey: "2026-07-28",
@@ -633,11 +579,8 @@ describe("the pack-dealt mirror", () => {
   });
 
   it("leaves somebody else's mirror where it is", async () => {
-    // The hole a blind removeItem opened: a tab still holding the guest identity
-    // re-runs its resume the moment a claim in another tab carries the pack,
-    // finds a row that is now the member's, and would delete the mirror the
-    // member's own tabs are relying on — after which a tap in one of them deals a
-    // second pack.
+    // A guest tab re-resuming after another tab's claim would delete the member's mirror and deal
+    // again.
     const mod = await freshModule();
     await mod.savePackState({
       dayKey: "2026-07-28",
@@ -664,9 +607,7 @@ describe("when IndexedDB is unavailable", () => {
   }
 
   it("degrades to empty, swallowing every write, and protects nothing having collected nothing", async () => {
-    // A device with storage blocked can't be held to one pack a day, but it still
-    // gets to open one — a fresh pack rather than no pack at all. And a device
-    // that cannot write a collected row has none for the prune to delete either.
+    // Blocked storage cannot enforce one pack a day but still opens one, and has no rows to prune.
     const mod = await blockedModule();
     expect(await mod.loadCollection()).toEqual({});
     await expect(mod.collectCard(CARD_A, "base")).resolves.toBeUndefined();
@@ -688,9 +629,7 @@ describe("when IndexedDB is unavailable", () => {
   });
 
   it("opens the database again after a failed open, rather than caching the rejection", async () => {
-    // A real, asynchronous refusal: the database is already at a newer version
-    // than the module asks for, which raises VersionError. A synchronous throw
-    // would never reach the cached promise at all.
+    // A real async refusal (VersionError); a sync throw would never reach the cached promise.
     const mod = await freshModule();
     const newer = await openDB("wwbh-cards", 3);
     await expect(mod.loadCollectionOrThrow()).rejects.toThrow();
