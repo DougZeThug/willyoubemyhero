@@ -90,6 +90,42 @@ export async function sql<T = Record<string, unknown>>(
   return (await c.query(text, params)).rows as T[];
 }
 
+/** The one value a one-row query answers, read off a column aliased `r`. */
+export async function one<T>(text: string, params: unknown[] = []): Promise<T> {
+  const [{ r }] = await sql<{ r: T }>(text, params);
+  return r;
+}
+
+/** `count(*)` over whatever follows, as in `count("FROM public.trades")`. */
+export const count = (from: string, params: unknown[] = []) =>
+  one<number>(`SELECT count(*)::int AS r ${from}`, params);
+
+export type Answer = { ok: boolean; reason?: string; listingId?: string };
+
+/** Call `public.<name>` with positional arguments and return its answer. */
+export function rpc<T = Answer>(name: string, args: unknown[]): Promise<T> {
+  const marks = args.map((_, i) => `$${i + 1}`).join(", ");
+  return one<T>(`SELECT public.${name}(${marks}) AS r`, args);
+}
+
+/**
+ * Run each statement on a connection of its own, all at once, and return each
+ * one's `r`. A deadlock surfaces as a rejection here rather than as an answer.
+ */
+export async function together<T = Answer>(
+  ...calls: [text: string, params: unknown[]][]
+): Promise<T[]> {
+  const clients = await Promise.all(calls.map(() => newClient()));
+  try {
+    const results = await Promise.all(
+      calls.map(([text, params], i) => clients[i].query<{ r: T }>(text, params)),
+    );
+    return results.map((res) => res.rows[0].r);
+  } finally {
+    await Promise.all(clients.map((c) => c.end()));
+  }
+}
+
 export const IDS = {
   event: "00000000-0000-4000-8000-0000000000ff",
   alice: "00000000-0000-4000-8000-0000000000a1",
@@ -173,3 +209,38 @@ export async function withSecretRoll<T>(
     await sql(def);
   }
 }
+
+/** The roster cards, in running order: Alice's, Bob's, Carol's. */
+export async function cardIds(): Promise<string[]> {
+  const rows = await sql<{ id: string }>(
+    "SELECT id FROM public.event_participants ORDER BY running_order",
+  );
+  return rows.map((r) => r.id);
+}
+
+/** A claimed member. create_trade_offer refuses to send an offer to anyone else. */
+export async function claim(participantId: string) {
+  await sql(
+    `INSERT INTO public.member_codes (participant_id, code_salt, code_hash, claimed_at)
+     VALUES ($1, 'salt', 'hash', now())
+     ON CONFLICT (participant_id) DO UPDATE SET claimed_at = now()`,
+    [participantId],
+  );
+}
+
+export type Item =
+  { kind: "roster"; cardCopyId: string } | { kind: "secret"; secretPullId: string };
+export type OfferArgs = [proposer: string, recipient: string, give: Item[], want: Item[]];
+
+/** A roster item names a COPY, exactly as a secret item names a ledger row. */
+export const copy = (cardCopyId: string): Item => ({ kind: "roster", cardCopyId });
+export const secret = (secretPullId: string): Item => ({ kind: "secret", secretPullId });
+
+export const createOffer = (...[proposer, recipient, give, want]: OfferArgs) =>
+  one<{ ok: boolean; offerId: string }>(
+    "SELECT public.create_trade_offer($1, $2, $3, $4::jsonb, $5::jsonb) AS r",
+    [proposer, recipient, IDS.event, JSON.stringify(give), JSON.stringify(want)],
+  );
+
+export const offerStatus = (offerId: string) =>
+  one<string>("SELECT status AS r FROM public.trade_offers WHERE id = $1", [offerId]);

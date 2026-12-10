@@ -15,9 +15,26 @@
 //     per card — the public "Packed by N" number — cannot move because of a trade.
 //  4. Two accepts racing over one spare produce one winner and one voided offer,
 //     rather than a deadlock or two winners.
-import type { Client } from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { closeDb, IDS, newClient, seedEvent, sql, withSecretRoll } from "./helpers";
+import {
+  cardIds,
+  claim,
+  closeDb,
+  copy,
+  count,
+  createOffer,
+  IDS,
+  type Item,
+  type OfferArgs,
+  offerStatus,
+  one,
+  rpc,
+  secret,
+  seedEvent,
+  sql,
+  together,
+  withSecretRoll,
+} from "./helpers";
 import { leagueDay, LEAGUE_TIME_ZONE } from "@/lib/league-day";
 
 afterAll(closeDb);
@@ -27,50 +44,13 @@ beforeEach(seedEvent);
 const PAST_DAY = "2026-01-01";
 const OTHER_DAY = "2026-01-02";
 
-type OfferResult = { ok: boolean; offerId: string };
 type AcceptResult = { ok: boolean; reason?: string; tradeId?: string };
 type ReopenResult = { ok: boolean; reason?: string; counterpartyId?: string };
-type Item = { kind: "roster"; cardCopyId: string } | { kind: "secret"; secretPullId: string };
-type OfferArgs = [proposer: string, recipient: string, give: Item[], want: Item[]];
 
-/** A roster item names a COPY now, exactly as a secret item names a ledger row. */
-const copy = (cardCopyId: string): Item => ({ kind: "roster", cardCopyId });
-const secret = (secretPullId: string): Item => ({ kind: "secret", secretPullId });
-
-async function one<T>(text: string, params: unknown[] = []): Promise<T> {
-  const [{ r }] = await sql<{ r: T }>(text, params);
-  return r;
-}
-async function rpc<T = { ok: boolean; reason?: string; listingId?: string }>(
-  name: string,
-  args: unknown[],
-): Promise<T> {
-  const marks = args.map((_, i) => `$${i + 1}`).join(", ");
-  return one<T>(`SELECT public.${name}(${marks}) AS r`, args);
-}
-
-const count = (text: string, params: unknown[] = []) => one<number>(`SELECT count(*)::int AS r ${text}`, params); // prettier-ignore
 const tradesMade = () => count("FROM public.trades");
-
-async function cardIds(): Promise<string[]> {
-  const rows = await sql<{ id: string }>(
-    "SELECT id FROM public.event_participants ORDER BY running_order",
-  );
-  return rows.map((r) => r.id);
-}
 
 const addCard = (name: string) =>
   one<string>("INSERT INTO public.secret_cards (name, art_path) VALUES ($1, $2) RETURNING id AS r", [name, `secrets/${name}/art-1.webp`]); // prettier-ignore
-
-/** A claimed member. create_trade_offer refuses to send an offer to anyone else. */
-async function claim(participantId: string) {
-  await sql(
-    `INSERT INTO public.member_codes (participant_id, code_salt, code_hash, claimed_at)
-     VALUES ($1, 'salt', 'hash', now())
-     ON CONFLICT (participant_id) DO UPDATE SET claimed_at = now()`,
-    [participantId],
-  );
-}
 
 /**
  * One copy per entry, in order, then derive the card_pulls row from them.
@@ -135,14 +115,6 @@ const giveSecret = (
     ],
   );
 
-const createOffer = (...[proposer, recipient, give, want]: OfferArgs) =>
-  one<OfferResult>("SELECT public.create_trade_offer($1, $2, $3, $4::jsonb, $5::jsonb) AS r", [
-    proposer,
-    recipient,
-    IDS.event,
-    JSON.stringify(give),
-    JSON.stringify(want),
-  ]);
 const offer = (give: Item[], want: Item[]) => createOffer(IDS.alice, IDS.bob, give, want);
 
 const accept = (offerId: string, recipientId: string) =>
@@ -203,9 +175,6 @@ const secretsOf = (pid: string, card: string) =>
       WHERE participant_id = $1 AND secret_card_id = $2 ORDER BY is_duplicate, tier`,
     [pid, card],
   );
-
-const offerStatus = (offerId: string) =>
-  one<string>("SELECT status AS r FROM public.trade_offers WHERE id = $1", [offerId]);
 
 /**
  * Alice and Bob, both claimed: Alice holding one copy of her card per edition,
@@ -866,22 +835,16 @@ describe("two accepts racing over one spare", () => {
     const first = await offer([copy(mine[0])], [copy(theirs[0])]);
     const second = await createOffer(IDS.bob, IDS.alice, [copy(theirs[0])], [copy(mine[0])]);
 
-    const clients = [await newClient(), await newClient()];
-    const race = async (c: Client, offerId: string, who: string) =>
-      (await c.query<{ r: AcceptResult }>("SELECT public.accept_trade_offer($1, $2) AS r", [offerId, who])).rows[0].r; // prettier-ignore
-    try {
-      const outcomes = await Promise.all([
-        race(clients[0], first.offerId, IDS.bob),
-        race(clients[1], second.offerId, IDS.alice),
-      ]);
-      // Deterministic either way the race falls: the loser either voids itself
-      // on re-validation or finds the winner already voided it, and accept
-      // answers 'voided' for both since 20261006130000.
-      expect(outcomes.filter((o) => o.ok)).toHaveLength(1);
-      expect(outcomes.filter((o) => !o.ok && o.reason === "voided")).toHaveLength(1);
-    } finally {
-      await Promise.all(clients.map((c) => c.end()));
-    }
+    const ACCEPT = "SELECT public.accept_trade_offer($1, $2) AS r";
+    const outcomes = await together(
+      [ACCEPT, [first.offerId, IDS.bob]],
+      [ACCEPT, [second.offerId, IDS.alice]],
+    );
+    // Deterministic either way the race falls: the loser either voids itself
+    // on re-validation or finds the winner already voided it, and accept
+    // answers 'voided' for both since 20261006130000.
+    expect(outcomes.filter((o) => o.ok)).toHaveLength(1);
+    expect(outcomes.filter((o) => !o.ok && o.reason === "voided")).toHaveLength(1);
 
     // Exactly one trade happened, and the copies were spent once.
     expect(await tradesMade()).toBe(1);
@@ -1220,7 +1183,7 @@ describe("a card that changes hands takes its stale stakes with it", () => {
         ({ alice, carol }) => createOffer(IDS.alice, IDS.carol, alice.slice(1, 3).map(copy), [copy(carol[0])]), // prettier-ignore
         "pending",
       ],
-    ] satisfies [string, number, (s: Seeded) => Promise<OfferResult>, string][])(
+    ] satisfies [string, number, (s: Seeded) => ReturnType<typeof createOffer>, string][])(
       "settles %s (Alice holding %i)",
       async (_, copies, stake, status) => {
         const seeded = await seedThree(copies);
