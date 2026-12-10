@@ -37,329 +37,180 @@ beforeEach(() => {
   withDb();
 });
 
+type Mod = typeof import("./dust.functions");
+
+async function call<T = unknown>(
+  name: keyof Mod,
+  data?: unknown,
+  headers: Record<string, string> = asMe(),
+) {
+  const mod = await import("./dust.functions");
+  return callServerFn<T>(mod[name] as Parameters<typeof callServerFn>[0], { data, headers });
+}
+
+const MILL = { cardCopyId: COPY };
+const SELL = { secretPullId: PULL_ID };
+const BUY = { requestId: REQ };
+const REROLL = { cardCopyId: COPY, requestId: REQ };
+const BONUS_PULL = {
+  pullId: "p",
+  cardId: "c",
+  day: "2026-08-25",
+  duplicate: false,
+  tier: "rare",
+  granted: true,
+  completedCollection: null,
+};
+
+// Unlike recordCardPulls next door, these throw: there is nothing to show a
+// guest and a silent zero would read as "you have spent it all". dust_ledger is
+// keyed on a participant, so there is nothing for a guest to sell into either,
+// even though a guest can hold secrets.
+it.each([
+  ["getDustBalance", undefined],
+  ["millCardCopy", MILL],
+  ["sellSecretCard", SELL],
+  ["buyBonusSecretPull", BUY],
+  ["rerollCopyEdition", REROLL],
+] satisfies [keyof Mod, unknown][])("%s refuses a caller with no account", async (name, data) => {
+  await expect(call(name, data, {})).rejects.toThrow();
+});
+
+it.each([
+  ["millCardCopy", { cardCopyId: "../../etc" }],
+  ["sellSecretCard", { secretPullId: "../../etc" }],
+] satisfies [keyof Mod, unknown][])("%s rejects an id that is not a uuid", async (name, data) => {
+  await expect(call(name, data)).rejects.toThrow();
+});
+
 describe("getDustBalance", () => {
-  it("refuses a caller with no account", async () => {
-    // Unlike recordCardPulls next door, this one throws: there is nothing to show
-    // a guest and a silent zero would read as "you have spent it all".
-    const { getDustBalance } = await import("./dust.functions");
-    await expect(callServerFn(getDustBalance)).rejects.toThrow();
-  });
-
-  it("asks for the token holder's balance and nobody else's", async () => {
-    withDb({ "rpc.dust_balance": { data: 140 } });
-    const { getDustBalance } = await import("./dust.functions");
-    const res = await callServerFn<{ balance: number }>(getDustBalance, { headers: asMe() });
-    expect(res.balance).toBe(140);
+  it.each([
+    ["the token holder's balance and nobody else's", 140, 140],
+    ["an empty ledger as nought rather than null", null, 0],
+  ])("reads %s", async (_, answer, balance) => {
+    withDb({ "rpc.dust_balance": { data: answer } });
+    expect(await call("getDustBalance")).toEqual(expect.objectContaining({ balance }));
     expect(mock.client.rpc).toHaveBeenCalledWith("dust_balance", { _participant_id: ME });
-  });
-
-  it("reads an empty ledger as nought rather than null", async () => {
-    withDb({ "rpc.dust_balance": { data: null } });
-    const { getDustBalance } = await import("./dust.functions");
-    const res = await callServerFn<{ balance: number }>(getDustBalance, { headers: asMe() });
-    expect(res.balance).toBe(0);
   });
 });
 
-describe("millCardCopy", () => {
-  it("refuses a caller with no account", async () => {
-    const { millCardCopy } = await import("./dust.functions");
-    await expect(callServerFn(millCardCopy, { data: { cardCopyId: COPY } })).rejects.toThrow();
-  });
-
-  it("burns for the token holder, whatever the payload claims", async () => {
+describe("spending dust", () => {
+  it.each([
     // There is no participant parameter at all, which is the strongest version of
     // this rule — but a caller can still put one in the payload, and it must go
     // nowhere. Burning somebody else's spare would be the worst bug here.
-    withDb({
-      "rpc.mill_card_copy": {
-        data: { ok: true, awarded: 40, edition: "gold", eventParticipantId: "ep", balance: 40 },
-      },
-    });
-    const { millCardCopy } = await import("./dust.functions");
-    await callServerFn(millCardCopy, {
-      data: { cardCopyId: COPY, participantId: THEM },
-      headers: asMe(),
-    });
-    expect(mock.client.rpc).toHaveBeenCalledWith("mill_card_copy", {
-      _participant_id: ME,
-      _card_copy_id: COPY,
-    });
-  });
+    [
+      "millCardCopy burns",
+      "millCardCopy",
+      "mill_card_copy",
+      { ...MILL, participantId: THEM },
+      { ok: true, awarded: 40, edition: "gold", eventParticipantId: "ep", balance: 40 },
+      { _participant_id: ME, _card_copy_id: COPY },
+    ],
+    // The one that matters most: the RPC deletes the row it is handed, so a
+    // participant id read off a payload would let anybody destroy somebody
+    // else's mythic.
+    [
+      "sellSecretCard sells",
+      "sellSecretCard",
+      "sell_secret_card",
+      { ...SELL, participantId: THEM },
+      { ok: true, awarded: 120, tier: "legendary", secretCardId: "sc", balance: 120 },
+      { _participant_id: ME, _secret_pull_id: PULL_ID },
+    ],
+    // The caller's request id goes along, so a lost response cannot charge twice.
+    // The event is resolved server-side, the same reason recordCardPulls stopped
+    // passing one.
+    [
+      "buyBonusSecretPull buys",
+      "buyBonusSecretPull",
+      "buy_bonus_secret_pull",
+      BUY,
+      { ok: true, price: 150, balance: 0, pull: BONUS_PULL },
+      { _participant_id: ME, _event_id: null, _request_id: REQ },
+    ],
+    // Down, and reported as such. A re-roll is a gamble; a handler that only
+    // surfaced improvements would be lying about what the fifty dust bought.
+    [
+      "rerollCopyEdition rolls",
+      "rerollCopyEdition",
+      "reroll_copy_edition",
+      REROLL,
+      { ok: true, price: 50, from: "gold", to: "standard", eventParticipantId: "ep", balance: 0 },
+      { _participant_id: ME, _card_copy_id: COPY, _request_id: REQ },
+    ],
+  ] satisfies [string, keyof Mod, string, unknown, object, object][])(
+    "%s for the token holder, whatever the payload claims, and reports what happened",
+    async (_, name, rpc, data, answer, args) => {
+      withDb({ [`rpc.${rpc}`]: { data: answer } });
+      expect(await call(name, data)).toMatchObject(answer);
+      expect(mock.client.rpc).toHaveBeenCalledWith(rpc, args);
+    },
+  );
 
-  it("passes a refusal back as a reason rather than throwing", async () => {
-    // Every one of these is something to say on the button and none of them is
-    // something a retry would fix, so a throw would be an error nobody can act on.
-    withDb({ "rpc.mill_card_copy": { data: { ok: false, reason: "last_copy" } } });
-    const { millCardCopy } = await import("./dust.functions");
-    const res = await callServerFn<{ ok: boolean; reason: string }>(millCardCopy, {
-      data: { cardCopyId: COPY },
-      headers: asMe(),
-    });
-    expect(res).toEqual({ ok: false, reason: "last_copy" });
-  });
-
-  it("treats a missing answer as a refusal, not a payout", async () => {
-    withDb({ "rpc.mill_card_copy": { data: null } });
-    const { millCardCopy } = await import("./dust.functions");
-    const res = await callServerFn<{ ok: boolean; reason: string }>(millCardCopy, {
-      data: { cardCopyId: COPY },
-      headers: asMe(),
-    });
-    expect(res.ok).toBe(false);
-  });
-
-  it("rejects a copy id that is not a uuid", async () => {
-    const { millCardCopy } = await import("./dust.functions");
-    await expect(
-      callServerFn(millCardCopy, { data: { cardCopyId: "../../etc" }, headers: asMe() }),
-    ).rejects.toThrow();
-  });
-});
-
-describe("sellSecretCard", () => {
-  it("refuses a caller with no account", async () => {
-    // dust_ledger is keyed on a participant, so there is nothing for a guest to
-    // sell into even though a guest can hold secrets.
-    const { sellSecretCard } = await import("./dust.functions");
-    await expect(
-      callServerFn(sellSecretCard, { data: { secretPullId: PULL_ID } }),
-    ).rejects.toThrow();
-  });
-
-  it("sells for the token holder, whatever the payload claims", async () => {
-    // Same rule as the mill, and the one that matters most here: the RPC deletes
-    // the row it is handed, so a participant id read off a payload would let
-    // anybody destroy somebody else's mythic.
-    withDb({
-      "rpc.sell_secret_card": {
-        data: { ok: true, awarded: 120, tier: "legendary", secretCardId: "sc", balance: 120 },
-      },
-    });
-    const { sellSecretCard } = await import("./dust.functions");
-    await callServerFn(sellSecretCard, {
-      data: { secretPullId: PULL_ID, participantId: THEM },
-      headers: asMe(),
-    });
-    expect(mock.client.rpc).toHaveBeenCalledWith("sell_secret_card", {
-      _participant_id: ME,
-      _secret_pull_id: PULL_ID,
-    });
-  });
-
-  it("passes an older server's same-day refusal back as a reason rather than throwing", async () => {
-    // Nothing since 20260930120000 answers too_fresh — today's pull sells the day
-    // it lands — but a phone can reach a server that predates it.
-    withDb({ "rpc.sell_secret_card": { data: { ok: false, reason: "too_fresh" } } });
-    const { sellSecretCard } = await import("./dust.functions");
-    const res = await callServerFn<{ ok: boolean; reason: string }>(sellSecretCard, {
-      data: { secretPullId: PULL_ID },
-      headers: asMe(),
-    });
-    expect(res).toEqual({ ok: false, reason: "too_fresh" });
-  });
-
-  it("treats a missing answer as a refusal, not a payout", async () => {
-    withDb({ "rpc.sell_secret_card": { data: null } });
-    const { sellSecretCard } = await import("./dust.functions");
-    const res = await callServerFn<{ ok: boolean; reason: string }>(sellSecretCard, {
-      data: { secretPullId: PULL_ID },
-      headers: asMe(),
-    });
-    expect(res).toEqual({ ok: false, reason: "not_found" });
-  });
-
-  it("rejects a pull id that is not a uuid", async () => {
-    const { sellSecretCard } = await import("./dust.functions");
-    await expect(
-      callServerFn(sellSecretCard, { data: { secretPullId: "../../etc" }, headers: asMe() }),
-    ).rejects.toThrow();
-  });
-});
-
-describe("buyBonusSecretPull", () => {
-  const PULL = {
-    pullId: "p",
-    cardId: "c",
-    day: "2026-08-25",
-    duplicate: false,
-    tier: "rare",
-    granted: true,
-    completedCollection: null,
-  };
-
-  it("refuses a caller with no account", async () => {
-    const { buyBonusSecretPull } = await import("./dust.functions");
-    await expect(callServerFn(buyBonusSecretPull, { data: { requestId: REQ } })).rejects.toThrow();
-  });
-
-  it("sends the caller's request id, so a lost response cannot charge twice", async () => {
-    withDb({
-      "rpc.buy_bonus_secret_pull": { data: { ok: true, price: 150, balance: 0, pull: PULL } },
-    });
-    const { buyBonusSecretPull } = await import("./dust.functions");
-    await callServerFn(buyBonusSecretPull, { data: { requestId: REQ }, headers: asMe() });
-    expect(mock.client.rpc).toHaveBeenCalledWith("buy_bonus_secret_pull", {
-      _participant_id: ME,
-      // Resolved server-side, the same reason recordCardPulls stopped passing one.
-      _event_id: null,
-      _request_id: REQ,
-    });
-  });
-
-  it("passes an empty wallet back as a reason", async () => {
-    withDb({
-      "rpc.buy_bonus_secret_pull": { data: { ok: false, reason: "insufficient", balance: 20 } },
-    });
-    const { buyBonusSecretPull } = await import("./dust.functions");
-    const res = await callServerFn<{ ok: boolean; reason: string; balance: number }>(
-      buyBonusSecretPull,
-      { data: { requestId: REQ }, headers: asMe() },
-    );
-    expect(res).toMatchObject({ ok: false, reason: "insufficient", balance: 20 });
-  });
-
-  it("carries no total, so it cannot leak a set size", async () => {
+  it("carries no total on a bought pull, so it cannot leak a set size", async () => {
     // The one number this whole feature withholds. A bought pull is still a pull.
     withDb({
-      "rpc.buy_bonus_secret_pull": { data: { ok: true, price: 150, balance: 0, pull: PULL } },
+      "rpc.buy_bonus_secret_pull": { data: { ok: true, price: 150, balance: 0, pull: BONUS_PULL } },
     });
-    const { buyBonusSecretPull } = await import("./dust.functions");
-    const res = await callServerFn(buyBonusSecretPull, {
-      data: { requestId: REQ },
-      headers: asMe(),
-    });
-    const json = JSON.stringify(res);
+    const json = JSON.stringify(await call("buyBonusSecretPull", BUY));
     expect(json).not.toContain("total");
     expect(json).not.toContain("remaining");
     expect(json).not.toContain("participant_id");
   });
-});
 
-describe("rerollCopyEdition", () => {
-  it("refuses a caller with no account", async () => {
-    const { rerollCopyEdition } = await import("./dust.functions");
-    await expect(
-      callServerFn(rerollCopyEdition, { data: { cardCopyId: COPY, requestId: REQ } }),
-    ).rejects.toThrow();
-  });
-
-  it("rolls for the token holder and reports both ends of the swing", async () => {
-    withDb({
-      "rpc.reroll_copy_edition": {
-        data: {
-          ok: true,
-          price: 50,
-          from: "gold",
-          to: "standard",
-          eventParticipantId: "ep",
-          balance: 0,
-        },
-      },
-    });
-    const { rerollCopyEdition } = await import("./dust.functions");
-    const res = await callServerFn<{ from: string; to: string }>(rerollCopyEdition, {
-      data: { cardCopyId: COPY, requestId: REQ },
-      headers: asMe(),
-    });
-    // Down, and reported as such. A re-roll is a gamble; a handler that only
-    // surfaced improvements would be lying about what the fifty dust bought.
-    expect(res).toMatchObject({ from: "gold", to: "standard" });
-    expect(mock.client.rpc).toHaveBeenCalledWith("reroll_copy_edition", {
-      _participant_id: ME,
-      _card_copy_id: COPY,
-      _request_id: REQ,
-    });
-  });
-
-  it("passes a staked copy back as a reason", async () => {
-    withDb({ "rpc.reroll_copy_edition": { data: { ok: false, reason: "staked" } } });
-    const { rerollCopyEdition } = await import("./dust.functions");
-    const res = await callServerFn<{ ok: boolean; reason: string }>(rerollCopyEdition, {
-      data: { cardCopyId: COPY, requestId: REQ },
-      headers: asMe(),
-    });
-    expect(res).toEqual({ ok: false, reason: "staked", balance: undefined });
-  });
-});
-
-describe("the disabled reason", () => {
-  // The commissioner's switch is enforced in Postgres — every dust RPC checks
-  // dust_enabled() before it takes a lock — so what these handlers owe is
-  // passing the refusal through as something the sheet can say, rather than
-  // swallowing it into a generic failure.
-  it("comes back from a mill instead of a thrown error", async () => {
-    withDb({ "rpc.mill_card_copy": { data: { ok: false, reason: "disabled" } } });
-    const { millCardCopy } = await import("./dust.functions");
-    const res = await callServerFn<{ ok: boolean; reason: string }>(millCardCopy, {
-      data: { cardCopyId: COPY },
-      headers: asMe(),
-    });
-    expect(res).toEqual({ ok: false, reason: "disabled" });
-  });
-
-  it("comes back from a sale too", async () => {
-    withDb({ "rpc.sell_secret_card": { data: { ok: false, reason: "disabled" } } });
-    const { sellSecretCard } = await import("./dust.functions");
-    const res = await callServerFn<{ ok: boolean; reason: string }>(sellSecretCard, {
-      data: { secretPullId: PULL_ID },
-      headers: asMe(),
-    });
-    expect(res).toEqual({ ok: false, reason: "disabled" });
-  });
-
-  it("comes back from a purchase too", async () => {
-    withDb({ "rpc.buy_bonus_secret_pull": { data: { ok: false, reason: "disabled" } } });
-    const { buyBonusSecretPull } = await import("./dust.functions");
-    const res = await callServerFn<{ ok: boolean; reason: string }>(buyBonusSecretPull, {
-      data: { requestId: REQ },
-      headers: asMe(),
-    });
-    expect(res).toMatchObject({ ok: false, reason: "disabled" });
-  });
+  // Every one of these is something to say on the button and none of them is
+  // something a retry would fix, so a throw would be an error nobody can act on.
+  // `disabled` included: the commissioner's switch is enforced in Postgres —
+  // every dust RPC checks dust_enabled() before it takes a lock — so what these
+  // handlers owe is passing the refusal through as something the sheet can say.
+  it.each([
+    ["millCardCopy", MILL, "mill_card_copy", { ok: false, reason: "last_copy" }, { ok: false, reason: "last_copy" }, true], // prettier-ignore
+    ["millCardCopy", MILL, "mill_card_copy", { ok: false, reason: "disabled" }, { ok: false, reason: "disabled" }, true], // prettier-ignore
+    // A missing answer is a refusal, not a payout.
+    ["millCardCopy", MILL, "mill_card_copy", null, { ok: false }, false],
+    // Nothing since 20260930120000 answers too_fresh — today's pull sells the day
+    // it lands — but a phone can reach a server that predates it.
+    ["sellSecretCard", SELL, "sell_secret_card", { ok: false, reason: "too_fresh" }, { ok: false, reason: "too_fresh" }, true], // prettier-ignore
+    ["sellSecretCard", SELL, "sell_secret_card", { ok: false, reason: "disabled" }, { ok: false, reason: "disabled" }, true], // prettier-ignore
+    ["sellSecretCard", SELL, "sell_secret_card", null, { ok: false, reason: "not_found" }, true],
+    ["buyBonusSecretPull", BUY, "buy_bonus_secret_pull", { ok: false, reason: "insufficient", balance: 20 }, { ok: false, reason: "insufficient", balance: 20 }, false], // prettier-ignore
+    ["buyBonusSecretPull", BUY, "buy_bonus_secret_pull", { ok: false, reason: "disabled" }, { ok: false, reason: "disabled" }, false], // prettier-ignore
+    ["rerollCopyEdition", REROLL, "reroll_copy_edition", { ok: false, reason: "staked" }, { ok: false, reason: "staked", balance: undefined }, true], // prettier-ignore
+  ] satisfies [keyof Mod, unknown, string, object | null, object, boolean][])(
+    "%s passes a refusal back as a reason rather than throwing (%#)",
+    async (name, data, rpc, answer, expected, exact) => {
+      withDb({ [`rpc.${rpc}`]: { data: answer } });
+      const res = await call(name, data);
+      // Exact where the handler shapes the answer itself, partial where it
+      // passes the RPC's own fields along.
+      expect(res).toEqual(exact ? expected : expect.objectContaining(expected));
+    },
+  );
 });
 
 describe("setDustEnabled", () => {
-  const asAdmin = () => adminHeaders(signAdminToken(EVENT).token);
+  const toggle = (
+    enabled: boolean,
+    headers: Record<string, string> = adminHeaders(signAdminToken(EVENT).token),
+  ) => call("setDustEnabled", { eventId: EVENT, enabled }, headers);
 
-  it("refuses a member — this is the one dust call a player must never make", async () => {
-    const { setDustEnabled } = await import("./dust.functions");
-    await expect(
-      callServerFn(setDustEnabled, { data: { eventId: EVENT, enabled: true }, headers: asMe() }),
-    ).rejects.toThrow();
+  it.each([
+    // The one dust call a player must never make.
+    ["a member", asMe],
+    [
+      "an admin token for a different event",
+      () => adminHeaders(signAdminToken("66666666-6666-4666-8666-666666666666").token),
+    ],
+  ])("refuses %s", async (_, headers) => {
+    await expect(toggle(true, headers())).rejects.toThrow();
   });
 
-  it("refuses an admin token for a different event", async () => {
-    const other = "66666666-6666-4666-8666-666666666666";
-    const { setDustEnabled } = await import("./dust.functions");
-    await expect(
-      callServerFn(setDustEnabled, {
-        data: { eventId: EVENT, enabled: true },
-        headers: adminHeaders(signAdminToken(other).token),
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("flips the flag on the event the token is for", async () => {
+  it.each([true, false])("sets the flag to %s on the event the token is for", async (enabled) => {
     withDb({ "events.update": { data: null } });
-    const { setDustEnabled } = await import("./dust.functions");
-    const res = await callServerFn<{ ok: boolean; enabled: boolean }>(setDustEnabled, {
-      data: { eventId: EVENT, enabled: true },
-      headers: asAdmin(),
-    });
-    expect(res).toEqual({ ok: true, enabled: true });
-    const [call] = mock.callsFor("events", "update");
-    expect(call.payload).toEqual({ dust_enabled: true });
-    expect(mock.eqValue(call, "id")).toBe(EVENT);
-  });
-
-  it("turns it off again", async () => {
-    withDb({ "events.update": { data: null } });
-    const { setDustEnabled } = await import("./dust.functions");
-    await callServerFn(setDustEnabled, {
-      data: { eventId: EVENT, enabled: false },
-      headers: asAdmin(),
-    });
-    expect(mock.callsFor("events", "update")[0].payload).toEqual({ dust_enabled: false });
+    expect(await toggle(enabled)).toEqual({ ok: true, enabled });
+    const [update] = mock.callsFor("events", "update");
+    expect(update.payload).toEqual({ dust_enabled: enabled });
+    expect(mock.eqValue(update, "id")).toBe(EVENT);
   });
 });
