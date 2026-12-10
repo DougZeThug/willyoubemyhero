@@ -1,6 +1,5 @@
-// Streaks and milestones against real Postgres: a streak is recomputed from pack_opens in the RPC,
-// so a phone cannot lengthen it, and a milestone pays once per run whatever is tapped, lost or
-// merged.
+// Streaks against real Postgres: recomputed from pack_opens in the RPC, so a phone cannot lengthen
+// one, and a milestone pays once per run whatever is tapped, lost or merged.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, count, isDenied, IDS, one, seedEvent, sql, together } from "./helpers";
 import { STREAK_MILESTONES, walkStreak } from "../../src/lib/streaks";

@@ -1,6 +1,5 @@
-// The marketplace handlers against a fake PostgREST; whether a sale is allowed is pinned in
-// tests/db/market.test.ts. Here: the token is the participant, soft failures return a reason,
-// sellers are poked only on a real sale, and an unheld secret crosses with no name, art or card id.
+// Market handlers (rules are in tests/db/market.test.ts): token as participant, reasons not throws,
+// pokes only on real sales, and unheld secrets with no name, art or card id.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { callServerFn, memberHeaders } from "@/test/server-fn";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";

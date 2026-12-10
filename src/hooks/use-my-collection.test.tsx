@@ -1,6 +1,5 @@
-// Reconciling a member's collection against the server. The local store is distrusted (the old
-// collect-on-sight write inflated it), so this pins when it may reach a screen and what happens to
-// a card revealed before the server has heard of it.
+// Reconciling a member's collection. The local store is distrusted (collect-on-sight inflated it),
+// so this pins when it may show and what happens to a card the server has not heard of.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";

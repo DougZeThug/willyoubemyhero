@@ -1,6 +1,5 @@
-// The cluster was built by replaying every migration from empty, so reaching these tests proves
-// they apply. What is checked is the shape they leave: the tables, RPCs and constraints the app
-// needs.
+// The cluster replayed every migration from empty, so reaching these tests proves they apply.
+// Checked here is the shape they leave: the tables, RPCs and constraints the app needs.
 import { afterAll, describe, expect, it } from "vitest";
 import { closeDb, sql } from "./helpers";
 import { migrationFiles } from "./cluster";

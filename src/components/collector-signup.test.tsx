@@ -1,6 +1,5 @@
-// The name box for a signed-in non-roster player, unreachable from e2e (needs a real Supabase
-// user). The floor is pinned by class; card-social's identical box proves the 44px and 16px in a
-// browser (§23 F1, F2).
+// The name box for a signed-in non-roster player, which e2e cannot reach. Pinned by class;
+// card-social's identical box proves the 44px and 16px in a browser (§23 F1, F2).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

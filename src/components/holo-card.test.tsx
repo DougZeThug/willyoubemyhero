@@ -1,6 +1,5 @@
-// The flip's two constants: `.holo-face` swaps sides at `FLIP_EDGE_AT`, which must match
-// `FLIP_CURVE`'s edge-on moment, or the wrong face shows mirrored on WebKit, which Chromium-only
-// e2e never sees.
+// The flip's constants: `.holo-face` swaps at `FLIP_EDGE_AT`, which must match `FLIP_CURVE`'s
+// edge-on moment, or WebKit shows the wrong face mirrored, unseen by Chromium-only e2e.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";

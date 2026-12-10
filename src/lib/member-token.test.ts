@@ -1,6 +1,5 @@
-// Client-side handling of the league-member token. Mirrors admin-token, but the
-// shape is deliberately different — 4 segments behind an "m" prefix — so the two
-// can never be confused for one another.
+// The member token on the client: four segments behind "m", so it can never pass for an admin
+// token.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import {
@@ -119,9 +118,7 @@ describe("useMemberSession", () => {
   });
 
   it("ignores a storage event for a key this store does not read", () => {
-    // `storage` fires for every key the other tab writes, and this is a
-    // useSyncExternalStore subscribe — so an unrelated wwbh: write used to
-    // re-read and re-notify every component holding a member session.
+    // `storage` fires for any key, so unrelated writes re-notified every member session.
     const result = session();
     store(VALID());
     otherTab("wwbh:vault-favourites");

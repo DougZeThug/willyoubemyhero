@@ -1,6 +1,5 @@
-// Make `createServerFn` callable under Vitest, which skips the babel transform the runtime needs.
-// Ours stays real: the inputValidator runs, and the handler runs against `callServerFn`'s real
-// headers.
+// Make `createServerFn` callable under Vitest, which skips the runtime's babel transform. Ours
+// stays real: the validator runs, and the handler sees `callServerFn`'s real headers.
 import { vi } from "vitest";
 
 function testCreateServerFn() {

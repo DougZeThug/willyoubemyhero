@@ -55,9 +55,7 @@ describe("ResultCard", () => {
   });
 
   it("lists two splits that share a name, each on its own row", () => {
-    // Station names may repeat within an event, and every split whose station
-    // cannot be found is labelled "Split" — so the label cannot be what tells the
-    // rows apart. Duplicate keys make React's reconciliation undefined.
+    // Station names repeat and unknown ones read "Split", so labels cannot be keys.
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     render(
       <ResultCard

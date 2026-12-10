@@ -1,6 +1,5 @@
-// The vault's one exception to silence: a single mystery tile at the end of an open set, never two,
-// never a number, never on a finished set. Two of those rules live at the render site, so they are
-// held here.
+// The vault's one exception to silence: a single mystery tile ending an open set, never two, never
+// a number, never on a finished set. Two of those rules live at the render site.
 import { finishSheetExit } from "@/test/sheet";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";

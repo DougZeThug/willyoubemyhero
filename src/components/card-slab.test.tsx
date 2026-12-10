@@ -1,9 +1,5 @@
-// The acrylic case, and the one line on its plate that is not a number.
-//
-// The plate is a three-part row with a shrink-0 mark on one side and a shrink-0
-// serial on the other, so the event's own name gets whatever is left — about
-// 114px at 320, against the 135 "Draft Combine 2026" wants. It truncated, and an
-// event whose name did not fit was an event with no name (§23 F8).
+// The slab plate's event name gets what the mark and serial leave, ~114px at 320 against 135
+// wanted, so it truncated to nothing (§23 F8).
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { CardSlab } from "./card-slab";

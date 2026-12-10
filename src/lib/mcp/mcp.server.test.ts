@@ -1,6 +1,5 @@
-// The /mcp endpoint through the routes' own handlers. Nothing else touches it, so an mcp-js bump
-// breaking the wire format would pass every other job: this pins the tool list, result shape and
-// refusals.
+// The /mcp endpoint via the routes' handlers. Nothing else exercises it, so an mcp-js bump breaking
+// the wire would pass every job: this pins the tools, result shape and refusals.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createTanStackMcpHandler,

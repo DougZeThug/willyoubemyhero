@@ -22,10 +22,8 @@ describe("FavouriteButton", () => {
   });
 
   it("neither navigates nor reaches the card underneath it", () => {
-    // The whole reason this component owns its own event handling. On the roster
-    // tile it sits over a <Link> that wraps the entire card, and TanStack
-    // Router's Link navigates from a React onClick — so a star that let the
-    // click through would open the player page every time somebody pinned.
+    // The star sits on a card-wide <Link>, so letting the click through would navigate on every
+    // pin.
     const onToggle = vi.fn();
     const tile = vi.fn();
     render(

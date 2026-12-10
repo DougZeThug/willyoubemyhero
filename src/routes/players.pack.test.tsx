@@ -1,6 +1,5 @@
-// The pack screen must tell `useMyCollection` when no event is coming. It passed the read-failed
-// flag, which stays false out of season, so the Collected counter sat dashed. Pinned at the call
-// site.
+// The pack screen must tell `useMyCollection` when no event is coming; the read-failed flag stays
+// false out of season, so the counter sat dashed. Pinned at the call site.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";

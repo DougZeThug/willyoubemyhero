@@ -1,6 +1,5 @@
-// The dust shop's cache keys, which are spelled elsewhere and fail silently, as they once did here.
-// Not bookkeeping: the last-copy confirm, since SQL lets any secret sell and only it guards a
-// vanished mythic.
+// The dust shop's cache keys, spelled elsewhere and once wrong here. Also the last-copy confirm:
+// SQL lets any secret sell, so it alone guards a vanished mythic.
 import {
   collectionTrophiesKey,
   dustBalanceKey,

@@ -32,8 +32,8 @@ function withDb(responses: SupabaseResponses = {}) {
 const asMe = () => memberHeaders(signMemberToken(ME).token);
 const asGuest = () => guestHeaders(signGuestToken(GUEST).token);
 
-/** N consecutive league days ending today, as pack_opens returns them. On `leagueDay()`, since a
- * UTC ladder ran a day ahead every night until 05:00 UTC. */
+/** N consecutive league days ending today, as pack_opens returns them, on `leagueDay()`: a UTC
+ * ladder ran a day ahead each night. */
 /** The first day of a fixture run, without asserting the array is non-empty. */
 function firstDay(days: { opened_on: string }[]): string {
   const first = days[0];

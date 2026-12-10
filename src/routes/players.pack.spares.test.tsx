@@ -1,6 +1,5 @@
-// What a landed pack refreshes for the Shop: today's pull is sellable at once, but the cached
-// spares lists predate it, so the pack screen invalidates them for members (guests have none). Its
-// own file for an open that succeeds.
+// Today's pull is sellable at once, but cached spares predate it, so a landed pack invalidates them
+// for members (guests have none). Its own file, for an open that succeeds.
 import { dustSparesKey, tradeSparesKey } from "@/lib/query-keys";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";

@@ -1,6 +1,5 @@
-// Reactions, comments and award winners. Bare channels with no status or poll once lost the
-// winners, so /awards locked over "No votes cast." These pin which channel the hooks are on, which
-// is the fix.
+// Reactions, comments and award winners. Bare channels once lost the winners and /awards said "No
+// votes cast."; these pin which channel each hook is on, which is the fix.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";

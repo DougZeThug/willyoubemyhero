@@ -1,6 +1,5 @@
-// The in-progress timed run — the most safety-critical client state in the app.
-// If this drifts, somebody's combine time is wrong and there is no recovering it
-// after the fact.
+// The in-progress timed run, the most safety-critical client state: drift here is an unrecoverable
+// time.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ACTIVE_RUN_VERSION,
@@ -84,9 +83,7 @@ describe("computeElapsedMs", () => {
 
 describe("migrateActiveRun", () => {
   it("keeps a v1 run's elapsed time across a reload", () => {
-    // The bug this schema bump exists for: performance.now() restarts at zero
-    // on reload, so the old record read 00.00 sixty seconds into a live run and
-    // then recorded that as the official time.
+    // performance.now() restarts on reload, so the old record read 00.00 mid-run and saved it.
     const migrated = migrate();
     expect(migrated.v).toBe(ACTIVE_RUN_VERSION);
     expect(migrated.startedAt).toBe(START);

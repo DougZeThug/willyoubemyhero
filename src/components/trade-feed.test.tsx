@@ -1,7 +1,4 @@
-// The league's ledger, as its own tab.
-//
-// The interesting cases are the two that look identical from outside: a feed
-// with nothing in it, and a feed that could not be read.
+// The league's trade ledger: empty and unreadable look alike from outside, and are tested apart.
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { TradeFeedPanel } from "./trade-feed";
@@ -48,9 +45,7 @@ describe("TradeFeedPanel", () => {
   });
 
   it("does not report a failed read as an empty ledger", () => {
-    // Two states that look the same from outside and are not: "nothing has
-    // changed hands yet" is a claim about the league, and a request that fell
-    // over is no basis for making it.
+    // "Nothing has changed hands" is a claim about the league; a failed request cannot make it.
     render(<TradeFeedPanel entries={[]} nameOf={nameOf} failed />);
     expect(screen.queryByText("Nothing has changed hands yet.")).not.toBeInTheDocument();
     expect(screen.getByText(/couldn't read the ledger/i)).toBeInTheDocument();

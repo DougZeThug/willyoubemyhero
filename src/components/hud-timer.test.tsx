@@ -8,9 +8,7 @@ afterEach(() => {
 });
 
 describe("HudTimer", () => {
-  // The crowd's clock reads the same way as every other duration in the app.
-  // It used to print 12:34 for what the leaderboard calls 12.34, which reads as
-  // twelve minutes to anybody arriving from the board.
+  // It printed 12:34 for the board's 12.34, which reads as twelve minutes.
   it("shows SS.cc below a minute, the same as formatTime", () => {
     render(<HudTimer runningSinceMs={12_340} paused status="Standby" />);
     expect(screen.getByText(/^12\.34$/)).toBeInTheDocument();

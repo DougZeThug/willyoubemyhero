@@ -1,6 +1,5 @@
-// The dust constants and the function reading them; the numbers are pinned against Postgres in
-// tests/db/dust.test.ts. Here: untrusted finishes pay the floor, unknown levels pay common, ladders
-// keep proportion.
+// Dust constants (pinned against Postgres in tests/db/dust.test.ts): untrusted finishes pay the
+// floor, unknown levels pay common, and the ladders keep proportion.
 import { describe, expect, it } from "vitest";
 import { EDITION_ORDER, editionRank } from "./card-edition";
 import {

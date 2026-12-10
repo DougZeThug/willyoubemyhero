@@ -3,9 +3,8 @@ import { act, render, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { AppToaster } from "./app-toaster";
 
-// jsdom lacks sonner's stylesheet, so this pins the wiring: --normal-* reach the toaster, the
-// action has the primary fill and a 44px floor, the close disc its hit class. Chromium measured the
-// sizes; sonner mounts only once a toast exists.
+// No sonner stylesheet in jsdom, so this pins the wiring (variables, primary fill, 44px floors, hit
+// class); Chromium measured the sizes. Sonner mounts once a toast exists.
 async function showPinToast() {
   render(<AppToaster offset={{ bottom: "0px" }} />);
   act(() => {

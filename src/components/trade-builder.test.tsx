@@ -1,6 +1,5 @@
-// Building an offer as three screens, with no router or server function on purpose: `onSend` and
-// `onClose` are props. The QueryClient is only for the set-chip label; any other wrapper would be a
-// dependency too many.
+// Building an offer, with no router or server fn on purpose: `onSend` and `onClose` are props. The
+// QueryClient only serves the set-chip label; anything more is a dependency too many.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

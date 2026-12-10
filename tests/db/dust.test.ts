@@ -1,7 +1,5 @@
-// The dust economy against real Postgres. Balances never go negative (only the participant row lock
-// guards a sum), dust is minted no faster than the game deals it, and no sale buys back a daily
-// pull: open_pack keys the day on pack_opens and the mint cap counts card_mints, neither of which a
-// sale touches.
+// The dust economy against real Postgres: balances never go negative (the row lock guards a sum),
+// dust mints no faster than the game deals, and no sale buys back a daily pull.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type Answer,
@@ -771,9 +769,8 @@ describe("while the switch is off", () => {
   );
 
   it("pays nothing at all for a duplicate secret, and leaves the pull itself working", async () => {
-    // No ledger while off, or a balance would reward whoever pulled most while burning was
-    // unavailable. The game still runs: a dupe lands, takes ownership if better, counts, and pays
-    // nothing.
+    // No ledger while off, or balances reward whoever pulled most. A dupe still lands, owns if
+    // better, counts, and pays nothing.
     await seedSecret("only-card");
     await switchOff();
     const first = await pullSecret(IDS.alice);

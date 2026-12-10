@@ -23,9 +23,8 @@ describe("currentAthlete", () => {
   });
 
   it.each(["dq", "dnp", "absent"])("skips a %s athlete too", (status) => {
-    // Only finished and scratched used to count as done, so anybody in the rest
-    // of the out-of-contention family owned the Up Next slot indefinitely and
-    // the queue never moved past them.
+    // Only finished and scratched counted as done, so other out-of-contention athletes blocked Up
+    // Next.
     const parts = [ep(1, status), ep(2, "waiting")];
     expect(currentAthlete(parts).athlete).toBe(parts[1]);
   });
@@ -76,10 +75,8 @@ describe("idleFieldState", () => {
 });
 
 describe("awaitingRun", () => {
-  // The timing controls had their own narrower copy of this — "not finished and
-  // not scratched" — so a dq, dnp or absent athlete stayed at the head of the
-  // queue the Start card pointed at while currentAthlete beside it had already
-  // moved on. Same rule, one place.
+  // The timing controls had a narrower copy of this rule and disagreed with currentAthlete; one
+  // place now.
   it("says yes to anybody still due a turn", () => {
     for (const status of ["queued", "waiting", "up_next", "on_deck", "running", "delayed"]) {
       expect(awaitingRun(ep(1, status)), status).toBe(true);

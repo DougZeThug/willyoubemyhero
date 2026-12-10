@@ -1,6 +1,5 @@
-// A throwaway Postgres for the integration suite, not `supabase start`: no Docker, seconds in CI.
-// bootstrap.sql recreates the roles, publication and storage schema; it proves the database, not
-// the API.
+// A throwaway Postgres, not `supabase start`: no Docker, seconds in CI. bootstrap.sql recreates the
+// roles, publication and storage schema; it proves the database, not the API.
 import { execFile } from "node:child_process";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";

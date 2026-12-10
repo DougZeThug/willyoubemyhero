@@ -1,6 +1,5 @@
-// When the server refuses the member token, dropping it flips the actor, so a request left standing
-// re-ran the effect past its latch as the guest and could spend the day's pack. Own file: the actor
-// must change.
+// A refused member token is dropped, flipping the actor, and a standing request re-ran as the guest
+// past its latch, spending the pack. Its own file, since the actor must change.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { useSyncExternalStore, type ReactNode } from "react";

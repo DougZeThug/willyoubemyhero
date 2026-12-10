@@ -1,6 +1,5 @@
-// Trading RPCs against real Postgres, for four facts no mock can see: a traded copy keeps its
-// finish, a moved pull clears its pack flag, the giver's card_pulls row survives, racing accepts
-// get one winner.
+// Trading RPCs against real Postgres, for facts no mock sees: a traded copy keeps its finish, a
+// moved pull clears its pack flag, the giver's row survives, racing accepts get one winner.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   cardIds,

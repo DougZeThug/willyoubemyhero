@@ -1,6 +1,5 @@
-// The reveal stand's contract with the ceremony. Motion does not tick in jsdom, so this pins what
-// the flight must never do (offer a card before the stand owns it, strand the route) and that a
-// secret is a step like any other.
+// The reveal stand's contract. Motion does not tick in jsdom, so this pins what the flight must
+// never do (offer a card early, strand the route) and that a secret is a step like any other.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -412,9 +411,8 @@ describe("the finish on the stand", () => {
   });
 });
 
-/** A special pull holds its face at 60% for a beat before the metal comes up; a common keeps one
- * beat. Pins which pulls earn the hold and when the cue lands, not the tuning. Real timers:
- * neither ticks faked. */
+/** Special pulls hold their face at 60% before the metal comes up; commons keep one beat. Pins
+ * which earn it and when the cue lands, on real timers. */
 describe("the second beat", () => {
   const tick = (ms: number) =>
     act(async () => {

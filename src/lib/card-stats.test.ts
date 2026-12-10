@@ -29,10 +29,8 @@ describe("median", () => {
   });
 });
 
-/**
- * One station and a field that ran it in these segment times, the first
- * fastest overall. `ladder(i)` is the i-th runner's row for that station.
- */
+/** One station run in these segment times, the first fastest overall; `ladder(i)` is runner i's
+ * row. */
 function oneStation(segments: (number | null)[]) {
   const station = makeStation();
   const people = segments.map(() => makeParticipant());

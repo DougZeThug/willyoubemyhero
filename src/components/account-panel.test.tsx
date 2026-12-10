@@ -1,8 +1,5 @@
-// The account, moved out of the header dropdown.
-//
-// What is worth pinning is not the markup but the sign-out sequence, whose ORDER
-// is load-bearing, and the fact that this block renders something useful while
-// signed out — which the menu it replaced could not do at all.
+// The account, out of the header dropdown: the sign-out order is load-bearing, and it is useful
+// signed out.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -73,9 +70,8 @@ describe("AccountPanel", () => {
   });
 
   it("cancels and clears the cache before the session goes", async () => {
-    // In-flight queries land as errors if the session goes first, and a cache
-    // left behind lets Back restore a shell hydrated from the account that just
-    // left. Both were bugs the header's version had already been fixed for.
+    // Session first errors in-flight queries, and a leftover cache lets Back restore the last
+    // account's shell.
     useAuthUser.mockReturnValue({ user: { email: "bob@example.com" }, loading: false });
     render(<AccountPanel />);
     await userEvent.click(screen.getByRole("button", { name: /sign out/i }));

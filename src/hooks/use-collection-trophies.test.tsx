@@ -1,6 +1,5 @@
-// Ceremonies for sets that closed elsewhere: a new device must not fire for last summer's sets, a
-// known device must fire for last night's, and neither for one the pack or trade screen already
-// celebrated.
+// Ceremonies for sets closed elsewhere: none for a new device's old sets, one for last night's, and
+// none for a set the pack or trade screen already celebrated.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
@@ -178,9 +177,8 @@ describe("useCollectionTrophyWatcher", () => {
   });
 
   it("does not replay a set the guest already celebrated before claiming", async () => {
-    // carryTrophySeen moves the guest's seen key to the participant at claim, so it is not shown
-    // twice. `wags` must arrive, proving the watcher saw the data; a broken carry would show `pets`
-    // too.
+    // carryTrophySeen moves the guest's seen key at claim. `wags` must arrive, proving the watcher
+    // saw the data; a broken carry would show `pets` too.
     const DEVICE = "d:device-1";
     asGuest(DEVICE);
     const guest = watch([]);

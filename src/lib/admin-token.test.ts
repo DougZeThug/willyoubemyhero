@@ -1,6 +1,5 @@
-// Client-side handling of the commissioner token. This does not verify the
-// signature — only the server can — but it is what decides whether the admin
-// console renders, and it must never hold on to a token the server will reject.
+// The commissioner token on the client: it decides whether the console renders, and must never keep
+// a token the server will reject.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import {
@@ -103,9 +102,8 @@ describe("setAdminToken / clearAdminToken", () => {
 });
 
 describe("bindAdminTokenTo", () => {
-  // The token names no user and, since ADM-16, outlives a sign-out. This is
-  // what stops the next account signed in on the handset from holding the last
-  // one's console.
+  // The token names no user and outlives sign-out (ADM-16), so the next account must not inherit
+  // it.
   it("takes off a token another account earned", () => {
     setAdminToken(VALID(), "user-a");
     // The console on screen has to hear about it.

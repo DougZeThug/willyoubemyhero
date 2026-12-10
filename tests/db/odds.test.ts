@@ -1,6 +1,5 @@
-// Pull odds live in TS (shown on the card back) and as SQL thresholds (deciding the roll). Each
-// roll is checked by exact thresholds and by sampling within five standard deviations, so a rewrite
-// keeping the odds passes.
+// Odds live in TS (the card back) and as SQL thresholds (the roll). Checked by exact thresholds and
+// by sampling within five standard deviations, so a rewrite keeping the odds passes.
 import { afterAll, describe, expect, it } from "vitest";
 import { closeDb, sql } from "./helpers";
 import { EDITION_BP_TOTAL, EDITION_ORDER, EDITION_WEIGHTS_BP } from "../../src/lib/card-edition";

@@ -1,6 +1,5 @@
-// The devices the commissioner can see. A pack opened before claiming is filed against the device,
-// so those cards seem unowned; listing them is the only repair. Built from secrets alone, it missed
-// partial merges.
+// Pre-claim packs are filed against the device, so those cards seem unowned and listing devices is
+// the only repair. Built from secrets alone, the list missed partial merges.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, memberHeaders } from "@/test/server-fn";

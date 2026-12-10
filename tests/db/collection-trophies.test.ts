@@ -1,7 +1,5 @@
-// Completion trophies against real Postgres: the decision every trophy screen renders is made here.
-// Detection is atomic with the acquisition under the participant lock; it is idempotent by primary
-// key; and the set size crossing the wire is a deliberate product decision, the one number
-// otherwise withheld.
+// Completion trophies against real Postgres: detection is atomic with the acquisition, idempotent
+// by primary key, and the set size crossing the wire is a deliberate product decision.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   claim,

@@ -1,8 +1,5 @@
-// The result card's height budget.
-//
-// The canvas is fixed and its root clips, so overflow is not a layout wobble: it
-// is a shared image with the splits, then the footer, cut off the bottom on
-// exactly the long courses it was built for.
+// The result card's height budget: the root clips, so overflow cuts splits and footer off long
+// courses.
 import { describe, expect, it } from "vitest";
 import {
   FOOTER_H,

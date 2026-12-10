@@ -160,9 +160,8 @@ describe("useAccountSync", () => {
   });
 
   it("carries the guest's ceremonies and holds their cards before the member token lands", async () => {
-    // The hold must be down before the token lands, or another tab reconciles against an adoption
-    // still in flight, and the trophy carry must too, or the ceremony replays. Asserted as device
-    // state per call.
+    // Hold and trophy carry go down before the token, or another tab misreads the adoption and the
+    // ceremony replays. Asserted as device state at each call.
     window.localStorage.setItem("wwbh:device-id", "dev-1");
     const tokenNow = () => window.localStorage.getItem("wwbh:member-token");
     const tokenWhenCarried: (string | null)[] = [];

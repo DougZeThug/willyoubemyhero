@@ -1,6 +1,5 @@
-// The sound and haptic guards. jsdom has no Web Audio and the tuning is not behaviour, so this pins
-// that every cue is a safe no-op where a noise would be a bug, and that the two preferences mean
-// what they say.
+// Sound and haptic guards (no Web Audio in jsdom, and tuning is not behaviour): every cue is a safe
+// no-op where noise would be a bug, and both preferences mean what they say.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buzz,

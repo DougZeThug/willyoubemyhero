@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import { AWARD_CATEGORIES, awardCategory, isAwardCategory } from "./awards";
 
 describe("AWARD_CATEGORIES", () => {
-  // These ids are stored in award_votes.category and awards.award_type.
-  // Renaming one orphans every vote already cast for it, which is why the
-  // module header says to add a new category instead. This is that guardrail:
-  // if you are here because this test failed, add an id, don't rename one.
+  // Stored in award_votes and awards; renaming orphans votes. If this failed, add an id, don't
+  // rename.
   it("has a frozen set of ids", () => {
     expect(AWARD_CATEGORIES.map((c) => c.id)).toEqual([
       "mvp",

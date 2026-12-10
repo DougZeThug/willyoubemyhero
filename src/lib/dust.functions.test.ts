@@ -1,6 +1,5 @@
-// The dust handlers against a fake PostgREST; whether a spend is allowed is pinned in
-// tests/db/dust.test.ts. Here: the token is the participant, soft failures return a reason, and no
-// response carries a total.
+// Dust handlers (rules in tests/db/dust.test.ts): the token is the participant, soft failures
+// return a reason, and no response carries a total.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { callServerFn, memberHeaders } from "@/test/server-fn";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";

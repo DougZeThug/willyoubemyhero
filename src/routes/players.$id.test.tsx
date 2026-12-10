@@ -7,8 +7,7 @@ import { Route } from "./players.$id";
 import { EVENT_ID, makeBundle, makeParticipant, resetFixtureIds, uuid } from "@/test/fixtures";
 
 /** The page off the route, not a default export: a second export defeats code splitting and pulls
- * this large route into every screen's bundle. `createFileRoute` is mocked, so `component` is the
- * page. */
+ * this route into every bundle. `createFileRoute` is mocked, so this is the page. */
 const PlayerCardPage = (Route as unknown as { component: () => ReactNode }).component;
 
 const search = vi.hoisted(() => vi.fn(() => ({}) as Record<string, unknown>));

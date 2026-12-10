@@ -48,9 +48,9 @@ describe("collection", () => {
   });
 
   it("reads its keys and its values as one snapshot", async () => {
-    /** Keys and values are zipped by index, so they must share a transaction: another tab's write
-     * between two snapshots shifted every card by one and dropped the last. Counted, not raced,
-     * since fake-indexeddb will not reliably interleave. */
+    /** Keys and values are zipped by index, so they share a transaction: another tab's write
+     * between snapshots shifted cards by one. Counted, not raced: fake-indexeddb won't interleave.
+     */
     const mod = await freshModule();
     await mod.collectCard(CARD_A, "champion");
     await mod.collectCard(CARD_B, "base");

@@ -39,9 +39,7 @@ describe("the set chip", () => {
   });
 
   it("falls back to the shipped label for a set an admin has hidden", () => {
-    // getSecretCollections only returns ACTIVE sets, so hiding one takes it out of
-    // the live list while the cards filed into it stay in people's vaults. Reading
-    // the raw id off the card would look like a bug rather than a label.
+    // Hidden sets leave the live list while their cards stay; a raw id would look like a bug.
     live = [{ id: "wags", label: "WAGs", accent: null }];
     render(<SetChip collection="pets" />);
     expect(screen.getByText("Pets")).toBeInTheDocument();

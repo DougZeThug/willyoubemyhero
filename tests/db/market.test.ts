@@ -1,8 +1,5 @@
-// The marketplace against real Postgres, for four rules. A sale sums to zero (no house cut, so the
-// mill and secret sale stay the only faucets). A sale never takes a seller's last copy, checked at
-// listing and again under the lock. A buy is paid once: the replay check sits above the status
-// check, so a retry is not refused. No sale buys back a daily pull: `trade_item_is_spare` guards
-// both ends of list, sell, pull.
+// The marketplace against real Postgres: a sale sums to zero (no house cut), never takes a seller's
+// last copy, is paid once (replay check before status), and never buys back a daily pull.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type Answer,

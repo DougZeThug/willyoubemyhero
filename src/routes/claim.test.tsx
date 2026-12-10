@@ -1,6 +1,5 @@
-// The one screen where a paper code is typed. Its picker has three answers, since elsewhere a
-// failed `claim-roster` read just shows "Someone"; it once drew the same blank for failed and
-// empty.
+// The one screen for typing a paper code. Its picker distinguishes failed from empty, which once
+// drew the same blank; elsewhere a failed `claim-roster` read just shows "Someone".
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

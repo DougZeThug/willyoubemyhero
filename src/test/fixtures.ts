@@ -163,9 +163,8 @@ export function makeBundle(over: Partial<FixtureBundle> = {}): FixtureBundle {
   };
 }
 
-/** A five-player field covering every placing tier: alice 50s champion, bob 60s and erin 70s
- * podium, carol 90s fourth but fastest at station A (stationKing, since placing outranks a split),
- * dave dnf. */
+/** Five players, every placing tier: alice champion, bob and erin podium, carol fourth but fastest
+ * at station A (stationKing, as placing outranks a split), dave dnf. */
 export function makeFieldBundle() {
   const stationA = makeStation({ id: uuid(), name: "Sled Push", short_name: "SLED", station_order: 1 }); // prettier-ignore
   const stationB = makeStation({ id: uuid(), name: "Beer Mile", short_name: "BEER", station_order: 2 }); // prettier-ignore

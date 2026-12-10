@@ -1,6 +1,4 @@
-// A QueryClientProvider wrapper for hooks and components that read from
-// TanStack Query. Retries are off so a rejected query surfaces immediately
-// instead of stalling the test for three backoff rounds.
+// A QueryClientProvider wrapper; retries off so a rejected query surfaces at once.
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 

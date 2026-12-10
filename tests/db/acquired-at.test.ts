@@ -1,7 +1,5 @@
-// When a card became yours, for the "new since your last visit" strip. Neither existing column
-// means that: `acquired_on` is cleared on hand-over and `created_at` is the mint, kept because
-// accept re-parents the row. 20260905120000 adds the right one; pinned here is its trigger, above
-// all where it must NOT fire.
+// When a card became yours, for the "new since" strip: `created_at` is the mint, so 20260905120000
+// adds `acquired_on`, cleared on hand-over. Pinned: its trigger, and where it must not fire.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, IDS, seedEvent, sql } from "./helpers";
 

@@ -461,9 +461,8 @@ describe("the trading RPCs are service_role only", () => {
     expect(await isDenied("authenticated", call, params)).toBe(true);
   });
 
-  // The positive control over the same list: a mistyped name raises, which `isDenied` counts as
-  // denied. Every call returns rather than raises (reopen answers `resolved`; the rest are
-  // predicates).
+  // The positive control over the same list, since `isDenied` counts a mistyped name as denied.
+  // Every call returns: reopen answers `resolved`, the rest are predicates.
   it.each(TRADE_RPCS)(
     "service_role can %s, which is the point of the grant",
     async (_label, call, params) => {

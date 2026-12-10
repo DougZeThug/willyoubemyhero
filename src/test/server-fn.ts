@@ -1,6 +1,5 @@
-// Run server code in a test with a real Request behind it, so the auth guards read real signed
-// tokens off real headers via h3's AsyncLocalStorage. setup-server.ts makes the server functions
-// callable.
+// Run server code with a real Request behind it, so auth guards read real signed tokens off real
+// headers (h3's AsyncLocalStorage). setup-server.ts makes server fns callable.
 import { TOKEN_HEADERS } from "@/lib/token-format";
 import { createServerEntry } from "@tanstack/react-start/server";
 

@@ -1,6 +1,5 @@
-// The destination that survives leaving the origin, one-shot and sanitised at both ends: an
-// unconsumed stash redirects someone later, and a trusted read-back turns localStorage into an open
-// redirect.
+// The destination that survives leaving the origin, one-shot and sanitised both ways: a stale stash
+// redirects later, and trusting the read-back makes an open redirect.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sanitizeNext, stashAuthNext, takeAuthNext } from "./auth-next";
 

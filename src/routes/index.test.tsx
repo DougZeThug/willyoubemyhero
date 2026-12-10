@@ -1,6 +1,5 @@
-// What a link-preview crawler reads off "/". The route only redirects, but it is
-// the URL people paste, so its head is what the group chat's card is built from —
-// and a leaf route's meta wins over the root's for the same name.
+// What a link-preview crawler reads off "/", the URL people paste; a leaf's meta wins over the
+// root's.
 import { describe, expect, it } from "vitest";
 import { Route as IndexRoute } from "./index";
 import { Route as RootRoute } from "./__root";

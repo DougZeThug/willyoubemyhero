@@ -40,9 +40,7 @@ describe("hudStatus", () => {
   });
 
   it("lets the timed run outrank the crowd's clock", () => {
-    // The ring follows the run being measured, not the unofficial counter that
-    // started when the commissioner put somebody on the clock. Both are true at
-    // once for most of a run, and they are not the same number.
+    // The ring follows the measured run, not the unofficial on-clock counter; they differ.
     expect(hudStatus({ ...idle, timingStatus: "running", onClock: true })).toBe("running");
     expect(hudStatus({ ...idle, timingStatus: "paused", onClock: true, hasCurrent: true })).toBe(
       "paused",

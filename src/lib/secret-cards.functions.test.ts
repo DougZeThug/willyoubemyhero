@@ -1,6 +1,5 @@
-// Guards and leaks around the secret-card handlers (the pull is in pack.functions.ts): the member
-// comes from the token, no unpulled card is returned, and no "3 of 12" denominator ever gives the
-// set size away.
+// Leaks around the secret handlers (the pull is in pack.functions.ts): the member comes from the
+// token, no unpulled card returns, and no "3 of 12" ever gives the set size away.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";

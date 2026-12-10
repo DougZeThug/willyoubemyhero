@@ -611,9 +611,8 @@ describe("updateEvent", () => {
   });
 });
 
-/** The guard must be as narrow as the write: rows were matched by their own id, so last year's
- * admin token could edit this year's event. Only one active event and a shared PIN hold it shut
- * today. */
+/** The guard must be as narrow as the write: rows matched by their own id let last year's token
+ * edit this year's event. Only one active event and a shared PIN hold it shut. */
 describe("an admin token is only good for its own event", () => {
   it.each([
     ["setParticipantStatus", "event_participants", "update", {}, undefined],

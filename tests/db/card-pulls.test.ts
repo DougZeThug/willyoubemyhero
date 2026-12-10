@@ -1,6 +1,5 @@
-// The player-card pull ledger against real Postgres. A row per card IS its count of distinct
-// packers, held by the composite primary key, so the tests that matter hammer one pair and watch
-// the count stay put.
+// The pull ledger against real Postgres. A row per card IS its count of distinct packers, held by
+// the composite key, so the tests that matter hammer one pair and watch the count stay put.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { cardIds, closeDb, count, isDenied, IDS, one, seedEvent, sql, together } from "./helpers";
 
@@ -117,9 +116,8 @@ describe("record_card_pulls", () => {
   });
 
   it("answers a replay with what it already stored, and counts nothing twice", async () => {
-    // Anti-ratchet: the client replays up to three times a cycle, so a re-draw would let a dead
-    // spot climb to platinum. Fifty calls, one row each, and a card filed today still gets past the
-    // cap on a retry.
+    // Anti-ratchet: replays are normal, so a re-draw would climb to platinum. Fifty calls, one row
+    // each, and a card filed today still passes the cap on retry.
     const ids = await cardIds();
     const first = await record(IDS.alice, ids);
     for (let i = 0; i < 50; i++) {
@@ -374,9 +372,8 @@ describe("adopt_card_copies", () => {
   });
 
   it("mints a SECOND, re-rolled copy when a pack is recorded after the same cards were adopted", async () => {
-    // B-07: adoption writes no mint, so re-recording an adopted pack files a second copy of each
-    // card and re-decides its finish. The RPC is right; the client must not ask, which is why the
-    // pack screen refuses.
+    // B-07: adoption writes no mint, so re-recording an adopted pack duplicates its cards and
+    // re-decides their finish. The RPC is right; the pack screen must not ask.
     const ids = await cardIds();
     expect(await adopt([ids[0], ids[1]])).toBe(2);
     expect((await record(IDS.alice, [ids[0], ids[1]])).recorded).toBe(2);

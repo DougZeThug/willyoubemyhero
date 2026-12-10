@@ -1,6 +1,5 @@
-// Where sign-in lands you after leaving the origin. `?next=` survives the in-page path, but Google
-// and email links return to a bare /auth, so the destination is stashed on the device across the
-// trip.
+// Where sign-in lands you after leaving the origin: Google and email links return to a bare /auth,
+// so the destination is stashed on the device across the trip.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -109,8 +108,7 @@ describe("leaving for an auth round trip", () => {
     expect(takeAuthNext()).toBe("/players/pack");
   });
 
-  // Only leaving earns the stash: a stash outliving its trip bounces a signed-in person off their
-  // account screen on the next bare /auth.
+  // Only leaving earns the stash; one outliving its trip bounces a signed-in person off /auth.
   // prettier-ignore
   it.each([
     ["Google refuses", "google", () => signInWithOAuth.mockResolvedValue({ error: new Error("popup closed") })],

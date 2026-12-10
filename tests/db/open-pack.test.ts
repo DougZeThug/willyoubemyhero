@@ -1,6 +1,5 @@
-// The pack, dealt by Postgres: no stranger can deal one, an identity gets exactly one per league
-// day from any phone and replays it, and the deal draws from one pool, roster and active secrets
-// alike.
+// The pack, dealt by Postgres: no stranger can deal one, one per identity per league day from any
+// phone, replayed after, drawn from one pool of roster and active secrets.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   closeDb,

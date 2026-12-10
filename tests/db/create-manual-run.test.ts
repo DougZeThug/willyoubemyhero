@@ -1,6 +1,5 @@
-// Typing in a missed result, as one RPC rather than six requests that could leave a run with no
-// splits or audit. It checks the athlete and stations belong to the event, since a station is only
-// an FK away.
+// A missed result typed in as one RPC, not six requests that could orphan a run. It checks the
+// athlete and stations belong to the event, since a station is only an FK away.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, isDenied, IDS, seedEvent, sql } from "./helpers";
 

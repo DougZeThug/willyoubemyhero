@@ -1,6 +1,5 @@
-// Drives the finish celebration on /live and /tv. Firing on the initial load
-// would replay every finish of the day at once; not firing on a new result
-// means the room misses the moment.
+// Drives the finish celebration on /live and /tv: never replay the day on load, never miss a new
+// result.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useFinishWatcher } from "./use-finish-watcher";
@@ -98,9 +97,7 @@ describe("useFinishWatcher", () => {
   });
 
   describe("when the runs read has failed", () => {
-    // A failed read is an empty list in the bundle, with the table named in
-    // `failed`. Seeded from, it would leave "seen" empty and the next good bundle
-    // would celebrate every old finish at once.
+    // A failed read is an empty list; seeding from it would celebrate every old finish next time.
     const degraded = () => makeBundle({ participants: [alice, bob], runs: [], failed: ["runs"] });
 
     it("does not replay old finishes when the first bundle was degraded", () => {

@@ -1,6 +1,5 @@
-// The market panel's cache bookkeeping: the keys a sale invalidates, spelled elsewhere and failing
-// silently (as happened next door in dust-shop). Not bookkeeping: the shelf is keyed on the viewer,
-// since concealment depends on who reads, and each buy tap mints and rotates one request id.
+// The market panel's cache keys, spelled elsewhere and failing silently. Beyond bookkeeping: the
+// shelf keys on the viewer (concealment varies), and each buy tap mints and rotates a request id.
 import {
   cardPullCountsKey,
   collectionTrophiesKey,

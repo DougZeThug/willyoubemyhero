@@ -1,6 +1,5 @@
-// Cashing a streak milestone, moved out of players.pack.tsx so home and pack share one ladder and
-// never pay twice. Kept: the two latches, highest rung first, and a reveal owned by whoever held
-// the phone.
+// Cashing a milestone, shared by home and pack so one ladder never pays twice. Kept: both latches,
+// highest rung first, and a reveal for whoever held the phone.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";

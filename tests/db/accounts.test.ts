@@ -1,6 +1,5 @@
-// Accounts against real Postgres: `account_identities` is private from anon, and
-// `merge_guest_pulls` collapses duplicates, lets the better copy own, and never grants a second
-// daily pull.
+// Accounts: `account_identities` is private from anon, and `merge_guest_pulls` collapses
+// duplicates, lets the better copy own, and never grants a second daily pull.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, isDenied, IDS, seedEvent, sql } from "./helpers";
 

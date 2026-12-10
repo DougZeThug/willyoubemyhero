@@ -22,9 +22,7 @@ beforeEach(() => {
 
 describe("acquisitionWindow", () => {
   it("asks for exactly a day, whatever the device last saw", () => {
-    // §12's "the strip disappears after 24 h", and deliberately not anchored on
-    // the last visit: tapping the strip moves that instant, and the card page you
-    // land on needs the same rows a moment later.
+    // §12's 24 hours, not the last visit, which tapping the strip moves under the card page.
     expect(acquisitionWindow(NOW)).toBe(new Date(NOW - ACQUISITION_WINDOW_MS).toISOString());
   });
 });
@@ -34,9 +32,7 @@ describe("isNewSince", () => {
   const yesterday = new Date(NOW - 20 * 60 * 60_000).toISOString();
 
   it("says nothing is new to a device that has never stored a visit", () => {
-    // The `primed` problem trophy-seen.ts names. An absent value is "we do not
-    // know", and answering it with "everything" would hand somebody restoring on
-    // a new handset a strip celebrating a collection they built months ago.
+    // Absent means unknown; "everything" would celebrate an old collection on a new handset.
     expect(isNewSince(anHourAgo, null)).toBe(false);
   });
 
