@@ -1,9 +1,5 @@
-// The one thing this app is allowed to say about cards nobody has pulled.
-//
-// Everything asserted here is a NEGATIVE, and that is the point: the tile may not
-// count, may not link, and may not name what it is hiding. Those are easy rules to
-// keep by accident today and easy to break by accident later, which is exactly the
-// kind of rule that belongs in a test rather than in a comment.
+// The one thing said about unpulled cards, all negatives: no count, no link, no name. Easy to keep
+// by accident now and to break by accident later.
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { MysterySlot } from "./mystery-slot";

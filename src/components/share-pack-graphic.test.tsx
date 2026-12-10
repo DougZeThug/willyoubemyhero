@@ -1,6 +1,5 @@
-// The share image is the pack as it was dealt. A secret can land in any slot and
-// a pack can hold two or three, so a card the graphic quietly leaves out is a card
-// the person opened the pack to show.
+// The share image is the pack as dealt; secrets can be anywhere, two or three of them, and none
+// dropped.
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { SharePack, type SharePackCard } from "./share-pack-graphic";
@@ -45,9 +44,7 @@ describe("SharePack", () => {
     for (const name of ["Alpha", "Beta", "Gamma"]) expect(screen.getByText(name)).toBeTruthy();
   });
 
-  // jsdom cannot measure layout, so the height budget is pinned through the
-  // styles it is derived from: two lines of name, line-height 1 on the label
-  // and the counter. Change one and the caption constants no longer add up.
+  // jsdom cannot measure, so pin the styles the budget derives from: two-line names, line-height 1.
   it("clamps a long name to two lines so it cannot push the counter off the canvas", () => {
     draw([roster("Bartholomew-Featherstonehaugh"), secret("Alpha Beta Gamma Delta"), roster("C")]);
     const name = screen.getByText("Bartholomew-Featherstonehaugh");

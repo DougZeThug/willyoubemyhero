@@ -1,6 +1,5 @@
-// The focus rules the three reveals share. What they have to get right: the
-// surface takes focus, Tab cannot leave it while it is up, and whatever opened
-// it gets focus back — none of which role="dialog" does on its own.
+// The reveals' shared focus rules: take focus, trap Tab, return it to the opener; role="dialog"
+// does none.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { useModalSurface } from "./use-modal-surface";

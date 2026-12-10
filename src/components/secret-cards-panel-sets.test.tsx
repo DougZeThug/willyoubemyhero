@@ -1,9 +1,5 @@
-// Set-level behaviour of the secret cards panel: where a hidden set can still
-// leak into an upload, and what "saving" means when two whole-set looks overlap.
-//
-// Its own file because the sibling suite stubs the look pickers to empty divs and
-// files its fixtures without an `active` flag — which, here, means "every set is
-// hidden".
+// Set-level panel behaviour: hidden sets leaking into uploads, and overlapping whole-set saves. Its
+// own file, since the sibling stubs the pickers and its fixtures read as all hidden.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -116,15 +112,31 @@ function listing(active: boolean) {
   };
 }
 
-/** The list loads after the select is on screen, so wait for its option. */
 /** Sets are folded away by default; open the manager so the eye toggle is there. */
-async function openSetManager() {
+async function hideWildcards() {
+  listSecretCards.mockResolvedValue(listing(false));
   await userEvent.click(await screen.findByRole("button", { name: /^sets/i }));
+  await userEvent.click(await screen.findByRole("button", { name: "Hide Wildcards" }));
 }
 
-async function pickUploadSet(target: HTMLSelectElement) {
+/** The list loads after the select is on screen, so wait for its option. */
+async function pickUploadSet() {
+  const target = (await screen.findByLabelText("Set for new uploads")) as HTMLSelectElement;
   await within(target).findByRole("option", { name: "Wildcards" });
   await userEvent.selectOptions(target, "set-wild");
+  return target;
+}
+
+async function stageAlpha() {
+  const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+  await userEvent.upload(input, new File(["x"], "alpha.png", { type: "image/png" }));
+}
+
+/** Adds the staged batch and asserts it was filed under no set at all. */
+async function expectFiledUnsorted() {
+  await userEvent.click(await screen.findByRole("button", { name: /add 1 to the set/i }));
+  await waitFor(() => expect(createSecretCards).toHaveBeenCalledTimes(1));
+  expect(createSecretCards.mock.calls[0][0].data.cards[0].collection).toBeUndefined();
 }
 
 function mount() {
@@ -142,96 +154,48 @@ beforeEach(() => {
 });
 
 describe("a set hidden while it is the upload target", () => {
-  it("files the next drop under Unsorted, as every dropdown says", async () => {
-    // The sticky target kept the hidden set's id while each <select> fell back to
-    // showing "Unsorted" — so a batch was filed somewhere no control on screen
-    // admitted to.
+  it("files the next drop under Unsorted, as every dropdown says, and restores the choice when shown again", async () => {
+    // The sticky target kept a hidden set while every select showed "Unsorted".
     mount();
-    const target = (await screen.findByLabelText("Set for new uploads")) as HTMLSelectElement;
-    await pickUploadSet(target);
+    const target = await pickUploadSet();
     expect(target.value).toBe("set-wild");
 
-    listSecretCards.mockResolvedValue(listing(false));
-    await openSetManager();
-    await userEvent.click(await screen.findByRole("button", { name: "Hide Wildcards" }));
+    await hideWildcards();
     await waitFor(() => expect(target.value).toBe(""));
 
-    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
-    await userEvent.upload(input, new File(["x"], "alpha.png", { type: "image/png" }));
-    await userEvent.click(await screen.findByRole("button", { name: /add 1 to the set/i }));
+    // Clamped where it is read, not reset: un-hiding is not a different set.
+    listSecretCards.mockResolvedValue(listing(true));
+    await userEvent.click(await screen.findByRole("button", { name: "Show Wildcards" }));
+    await waitFor(() => expect(target.value).toBe("set-wild"));
 
-    await waitFor(() => expect(createSecretCards).toHaveBeenCalledTimes(1));
-    expect(createSecretCards.mock.calls[0][0].data.cards[0].collection).toBeUndefined();
+    listSecretCards.mockResolvedValue(listing(false));
+    await userEvent.click(await screen.findByRole("button", { name: "Hide Wildcards" }));
+    await waitFor(() => expect(target.value).toBe(""));
+    await stageAlpha();
+    await expectFiledUnsorted();
   });
 
   it("does not file an already-staged draft into it either", async () => {
     mount();
-    const target = (await screen.findByLabelText("Set for new uploads")) as HTMLSelectElement;
-    await pickUploadSet(target);
-    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
-    await userEvent.upload(input, new File(["x"], "alpha.png", { type: "image/png" }));
-    expect(((await screen.findByLabelText("Set for alpha.png")) as HTMLSelectElement).value).toBe(
-      "set-wild",
-    );
+    await pickUploadSet();
+    await stageAlpha();
+    const draft = () => screen.getByLabelText("Set for alpha.png") as HTMLSelectElement;
+    await waitFor(() => expect(draft().value).toBe("set-wild"));
 
-    listSecretCards.mockResolvedValue(listing(false));
-    await openSetManager();
-    await userEvent.click(await screen.findByRole("button", { name: "Hide Wildcards" }));
-    await waitFor(() =>
-      expect((screen.getByLabelText("Set for alpha.png") as HTMLSelectElement).value).toBe(""),
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: /add 1 to the set/i }));
-    await waitFor(() => expect(createSecretCards).toHaveBeenCalledTimes(1));
-    expect(createSecretCards.mock.calls[0][0].data.cards[0].collection).toBeUndefined();
-  });
-
-  it("restores the choice when the set is shown again", async () => {
-    // Clamped where it is read, not reset: un-hiding is not a different set.
-    mount();
-    const target = (await screen.findByLabelText("Set for new uploads")) as HTMLSelectElement;
-    await pickUploadSet(target);
-
-    listSecretCards.mockResolvedValue(listing(false));
-    await openSetManager();
-    await userEvent.click(await screen.findByRole("button", { name: "Hide Wildcards" }));
-    await waitFor(() => expect(target.value).toBe(""));
-
-    listSecretCards.mockResolvedValue(listing(true));
-    await userEvent.click(await screen.findByRole("button", { name: "Show Wildcards" }));
-    await waitFor(() => expect(target.value).toBe("set-wild"));
+    await hideWildcards();
+    await waitFor(() => expect(draft().value).toBe(""));
+    await expectFiledUnsorted();
   });
 });
 
 describe("two whole-set looks at once", () => {
-  it("still sends the second write when the first fails, and clears after it", async () => {
-    // The chain swallows a rejection so the writes queued behind it still run. A
-    // chain that broke on the first error would leave the second never sent and
-    // the strip saving forever.
-    const first = deferred();
-    const second = deferred();
-    updateSecretCollectionLook
-      .mockImplementationOnce(() => first.promise)
-      .mockImplementationOnce(() => second.promise);
-    mount();
-    await userEvent.click(await screen.findByRole("button", { name: /wildcards/i }));
-    const foil = await screen.findByRole("button", { name: "Foil for every card in Wildcards" });
-
-    foil.click();
-    foil.click();
-    await waitFor(() => expect(updateSecretCollectionLook).toHaveBeenCalledTimes(1));
-
-    first.reject(new Error("offline"));
-    await waitFor(() => expect(updateSecretCollectionLook).toHaveBeenCalledTimes(2));
-    expect(foil).toHaveAttribute("data-disabled", "true");
-
-    second.resolve({ updated: 1 });
-    await waitFor(() => expect(foil).toHaveAttribute("data-disabled", "false"));
-  });
-
-  it("keeps the set saving until the LAST write lands", async () => {
+  it.each([
     // Each call cleared the flag in its own `.finally`, so whichever write came
     // back first re-enabled the strip with the other still in the air.
+    ["keeps the set saving until the LAST write lands", "resolve"],
+    // The chain swallows a rejection so queued writes still run, rather than saving forever.
+    ["still sends the second write when the first fails, and clears after it", "reject"],
+  ] as const)("%s", async (_, firstEnds) => {
     const first = deferred();
     const second = deferred();
     updateSecretCollectionLook
@@ -247,7 +211,8 @@ describe("two whole-set looks at once", () => {
     await waitFor(() => expect(updateSecretCollectionLook).toHaveBeenCalledTimes(1));
     expect(foil).toHaveAttribute("data-disabled", "true");
 
-    first.resolve({ updated: 1 });
+    if (firstEnds === "resolve") first.resolve({ updated: 1 });
+    else first.reject(new Error("offline"));
     // The second write has not even been sent yet: it is chained behind the first.
     await waitFor(() => expect(updateSecretCollectionLook).toHaveBeenCalledTimes(2));
     expect(foil).toHaveAttribute("data-disabled", "true");

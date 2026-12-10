@@ -123,9 +123,8 @@ describe("TvPage standings", () => {
 
 describe("TvPage when a read has failed", () => {
   it("says the roster read failed rather than showing a wall of em dashes", () => {
-    // The big screen has the same blind spot the board had: `standings` ranks
-    // from the runs, so a failed roster read fills sixteen slots with correct
-    // places, correct times and no names at all.
+    // The board's blind spot: a failed roster read fills sixteen slots with places, times and no
+    // names.
     showBundle(
       { participants: [], runs: [makeRun({ participant_id: "p-a", official_time_ms: 50_000 })] },
       ["event_participants"],

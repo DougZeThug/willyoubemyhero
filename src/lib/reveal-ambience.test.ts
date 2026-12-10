@@ -1,8 +1,4 @@
-// How loud each tier makes the room.
-//
-// A taste scale, but not an arbitrary one: the order it puts the tiers in is a
-// deliberate disagreement with `rank`, and that disagreement is the thing worth
-// writing down.
+// How loud each tier makes the room: a taste scale whose order deliberately disagrees with `rank`.
 import { describe, expect, it } from "vitest";
 import { ambienceStrength, SECRET_GLOW } from "./reveal-ambience";
 import { rarityStyle, type RarityTier } from "./card-rarity";
@@ -26,14 +22,8 @@ describe("ambienceStrength", () => {
     }
   });
 
-  /**
-   * The deliberate disagreement with `rank`.
-   *
-   * Rank sorts the vault best-to-worst, which puts `base` above `penaltyBox`. On
-   * screen that is the wrong way round: taking the most penalty time in the
-   * league is a story, and being an unremarkable finisher is not. The scale is
-   * about how interesting a card is to pull, not how well somebody did.
-   */
+  /** Unlike `rank`, a penalty box is louder than base: the most penalty time is a story, a base
+   * finish is not. */
   it("is louder for a penalty box than for a base card, unlike rank", () => {
     expect(rarityStyle("penaltyBox").rank).toBeGreaterThan(rarityStyle("base").rank);
     expect(ambienceStrength("penaltyBox")).toBeGreaterThan(ambienceStrength("base"));
@@ -46,9 +36,7 @@ describe("ambienceStrength", () => {
   });
 
   it("gives the secret the top of the scale, without making it a tier", () => {
-    // SECRET_RARITY carries tier "base" so it satisfies the type, and nothing may
-    // branch on that — so the secret's level is named separately rather than
-    // looked up.
+    // SECRET_RARITY's "base" tier must not be branched on, so the secret's level is named here.
     expect(SECRET_GLOW).toBe(ambienceStrength("champion"));
   });
 });

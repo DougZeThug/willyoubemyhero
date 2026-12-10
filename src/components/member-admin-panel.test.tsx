@@ -1,7 +1,5 @@
-// The plaintext of a member code exists in exactly two places: the response that
-// carried it, and this panel. So the thing to protect is the panel's resting
-// state — the roster with its per-row Issue buttons — against being swapped out
-// for an amber code list that has no codes in it.
+// A member code's plaintext lives only in its response and this panel, so the roster's resting
+// state must not be swapped for an empty code list.
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,9 +14,7 @@ vi.mock("sonner", () => ({
 const generate = vi.hoisted(() => vi.fn());
 const listClaims = vi.hoisted(() => vi.fn());
 
-// The panel reaches for two server fns. Rather than tell them apart by identity
-// inside useServerFn, the module is mocked to hand over the spies themselves and
-// useServerFn passes through — the same shape use-run-console.test.tsx uses.
+// Mocked to hand over the spies, with useServerFn passing through, as in use-run-console.test.tsx.
 vi.mock("@/lib/member.functions", () => ({
   generateMemberCodes: generate,
   listMemberClaims: listClaims,
@@ -69,10 +65,8 @@ beforeEach(() => {
 
 describe("MemberCodesPanel issuing an empty batch", () => {
   it("keeps the roster and says there was nothing to issue", async () => {
-    // `{ ok: true, issued: [] }` is a successful "nobody to mint for" — no error
-    // and no write. Stored as state it was still truthy, so the roster and every
-    // per-row Issue button disappeared behind an amber list with nothing in it,
-    // under a success toast telling the commissioner to copy it.
+    // An empty success was still truthy, hiding the roster behind an empty list under a "copy it"
+    // toast.
     generate.mockResolvedValue({ ok: true, issued: [] });
     renderPanel();
     await waitFor(() => expect(rosterButtons()).toHaveLength(2));

@@ -1,9 +1,5 @@
-// The strip that moves you between cards, and the names on it.
-//
-// Only the no-art branch prints a name — a card with art is the card, and
-// HoloCard carries its name in an sr-only line. That branch is the one a locked
-// card page is made of, which is why every name in the render set clipped at
-// once (§23 F7): 11px in a 64px cell has 56px of room and "Carol Crush" wants 88.
+// The card strip's names, printed only without art, as on a locked page. All clipped at once (§23
+// F7): a 64px cell has 56px for 11px text, and "Carol Crush" wants 88.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { RosterFilmstrip, type FilmstripEntry } from "./roster-filmstrip";

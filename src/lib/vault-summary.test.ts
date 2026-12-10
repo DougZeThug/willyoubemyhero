@@ -1,10 +1,5 @@
-// The vault's summary line.
-//
-// Most of these are ordinary formatting cases. The last describe is the one this
-// file exists for: the line may never say how big a secret set is, and the e2e
-// suite enforces that over the whole rendered page with two regexes. Checking the
-// same two here, over every shape the line can take, is what stops somebody
-// adding a clause that only the browser catches.
+// The vault's summary line, which must never say how big a secret set is. e2e checks the rendered
+// page; this runs the same regexes over every shape the line can take.
 import { describe, expect, it } from "vitest";
 import { rosterKnown, summaryReady, vaultSummaryLine } from "./vault-summary";
 
@@ -112,9 +107,7 @@ describe("summaryReady", () => {
 });
 
 describe("the size of a secret set", () => {
-  // The two regexes e2e/secrets.spec.ts runs against the whole page body. Run
-  // here over every shape the line can take, because that spec can only catch a
-  // leak on the one fixture it happens to render.
+  // e2e/secrets.spec.ts's regexes, run here over every shape, not just its one fixture.
   const cases = [0, 1, 3, 12];
   for (const secrets of cases) {
     for (const sets of cases) {

@@ -1,9 +1,5 @@
-// The pack-open counter, against real Postgres.
-//
-// One property lives here: a person's row count IS the number of packs they have
-// opened. That holds only because the composite primary key is (person, league
-// day) and the app deals one pack a day — so the tests that matter are the ones
-// that call repeatedly and prove the number does not move.
+// The pack-open counter: rows are packs because the key is (person, league day) and one pack is
+// dealt a day.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, isDenied, IDS, seedEvent, sql } from "./helpers";
 
@@ -113,10 +109,8 @@ describe("record_pack_open", () => {
   it("refuses a second row for the same person and day, inserted directly", async () => {
     // The rule is the schema's, not the RPC's.
     await open(IDS.alice);
-    // The RPC writes the *league* day (America/New_York), while this session's
-    // current_date is the UTC date — a different day for the first hours after
-    // midnight UTC, which put the duplicate on its own row and let the insert
-    // through. Read the day back rather than recomputing it.
+    // The RPC writes the New York day; this session's UTC date differs after midnight, so read it
+    // back.
     const [{ opened_on }] = await sql<{ opened_on: string }>(
       "SELECT opened_on FROM public.pack_opens WHERE participant_id = $1",
       [IDS.alice],
@@ -141,9 +135,7 @@ describe("record_pack_open", () => {
 
 describe("the backfill", () => {
   it("turns a day of card_pulls into a pack, replayably", async () => {
-    // The migration's own statement, re-run. It is the only way an existing
-    // member's counter reads anything but zero on the day this ships, and it has
-    // to survive tests/db applying every migration from empty.
+    // The migration's backfill, re-run; it must survive replay from empty.
     const ids = (
       await sql<{ id: string }>("SELECT id FROM public.event_participants ORDER BY running_order")
     ).map((r) => r.id);

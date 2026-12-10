@@ -1,10 +1,5 @@
-// A chainable stand-in for the supabase-js client.
-//
-// Every server function in this app reaches the database through
-// `await import("@/integrations/supabase/client.server")`, so a single fake that
-// speaks the PostgREST builder dialect saves each handler test from hand-rolling
-// its own. Builders are thenables, exactly like the real ones, so both
-// `await sb.from("x").select()` and `.maybeSingle()` resolve.
+// A chainable stand-in for supabase-js, speaking the PostgREST builder dialect. Builders are
+// thenables like the real ones, so both `await sb.from("x").select()` and `.maybeSingle()` resolve.
 import { vi } from "vitest";
 
 export type SupabaseResult = { data?: unknown; error?: unknown; count?: number | null };
@@ -25,12 +20,8 @@ export type RecordedCall = {
   terminal: "maybeSingle" | "single" | "await";
 };
 
-/**
- * Keyed `"<table>.<op>"` for queries, `"rpc.<name>"` for RPCs, and
- * `"storage.<method>"` for storage. A bare object always answers; an array is a
- * queue consumed in call order, for a table hit more than once with different
- * results; a function computes the answer from the recorded call.
- */
+/** Keyed `"<table>.<op>"`, `"rpc.<name>"` or `"storage.<method>"`: an object always answers, an
+ * array is a queue in call order, a function computes from the recorded call. */
 export type SupabaseResponses = Record<
   string,
   SupabaseResult | SupabaseResult[] | ((call: RecordedCall) => SupabaseResult)
@@ -75,9 +66,7 @@ export function createSupabaseMock(responses: SupabaseResponses = {}) {
         (call.options as { head?: boolean } | undefined)?.head !== true &&
         (call.op === "select" || call.filters.some((f) => f.method === "select"));
       if (listRead && result.data === null && result.error === null) result.data = [];
-      // PostgREST answers `.range(from, to)` with just that slice. Honoured here
-      // so a paged read terminates against a declared fixture instead of being
-      // handed the whole fixture for every page.
+      // `.range()` returns just that slice, so paged reads terminate against a fixture.
       const range = call.filters.find((f) => f.method === "range");
       if (range && Array.isArray(result.data)) {
         const [from, to] = range.args as [number, number];
@@ -107,10 +96,8 @@ export function createSupabaseMock(responses: SupabaseResponses = {}) {
           call.op = op;
           opLocked = true;
           if (op === "select") {
-            // The column list, kept because a handler that maps a field it never
-            // asked for is a bug no mocked response can show: `resolve` returns
-            // whatever the test declared regardless of what was selected, so the
-            // round trip passes and only the real database disagrees.
+            // Recorded, since a mock answers whatever was declared regardless of the columns
+            // selected.
             if (typeof payload === "string") call.columns = payload;
             if (options !== undefined) call.options = options;
           } else {
@@ -143,9 +130,8 @@ export function createSupabaseMock(responses: SupabaseResponses = {}) {
       };
     }
 
-    // `.returns<T>()` and `.overrideTypes<T>()` only narrow the result type;
-    // postgrest-js returns `this` from both. Recorded like any other refinement
-    // so a test can still assert one was used, but they change nothing.
+    // Type-only narrowing that returns `this`; recorded so a test can assert it, but changes
+    // nothing.
     for (const method of ["returns", "overrideTypes"]) {
       chain[method] = () => {
         call.filters.push({ method, args: [] });

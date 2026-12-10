@@ -1,9 +1,5 @@
-// The finish ladder, as this module renders it.
-//
-// The roll itself is not here and cannot be: Postgres decides a finish now
-// (roll_card_edition), and tests/db/card-pulls.test.ts is where the distribution
-// is pinned. What lives here is everything the client still owns — the odds table
-// the card back prints, the ranking, and the styling.
+// The finish ladder as rendered; Postgres rolls it (distribution pinned in tests/db). Here: the
+// printed odds, the ranking and the styling.
 import { describe, expect, it } from "vitest";
 import {
   bestEdition,
@@ -21,9 +17,7 @@ import {
 
 describe("the odds table", () => {
   it("sums to exactly one", () => {
-    // The one property that makes the cumulative walk in roll_card_edition total,
-    // and the reason this table is the mirror the SQL ladder is pinned against.
-    // In basis points it is an integer sum, so this is exact rather than epsilon.
+    // An exact integer sum, which makes roll_card_edition's walk total; the SQL is pinned to this.
     const sum = EDITION_ORDER.reduce((n, e) => n + EDITION_WEIGHTS_BP[e], 0);
     expect(sum).toBe(EDITION_BP_TOTAL);
   });
@@ -35,9 +29,7 @@ describe("the odds table", () => {
   });
 
   it("orders rarest first, matching the array inside card_edition_rank()", () => {
-    // The only cross-check on the SQL, which applies the identical best-wins rule
-    // on conflict in another language where the compiler cannot help. If this
-    // literal changes, 20260813120000_card_pull_editions.sql changes with it.
+    // The SQL applies the same best-wins order; change both together.
     expect(EDITION_ORDER).toEqual(["platinum", "gold", "silver", "bronze", "standard"]);
   });
 });
@@ -66,9 +58,7 @@ describe("editionStyle", () => {
   });
 
   it("labels a finish with the bare metal", () => {
-    // "Parallel" is gone everywhere: the finish is the headline now, in its own
-    // metal colour, and the tier drops to the line beneath it — so the two can
-    // never collide on one line and the qualifier bought nothing.
+    // The finish is the headline and the tier the line beneath, so "Parallel" bought nothing.
     expect(editionStyle("gold").label).toBe("Gold");
     expect(editionStyle("platinum").label).toBe("Platinum");
   });

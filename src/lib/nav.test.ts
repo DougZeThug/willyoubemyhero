@@ -53,9 +53,7 @@ describe("activeTab", () => {
   });
 
   it("lights nothing when the row you are standing on is switched off", () => {
-    // /leaderboard has no shallower tab to fall back to, so the honest answer is
-    // that none of the tabs is the page you are on — the same answer /live and
-    // /admin already get. The route still answers; hiding a row is not a gate.
+    // /leaderboard has no shallower tab, so none lights, as for /live; hiding a row is not a gate.
     const tabs = navTabs({ hidden: ["board"] }).map((t) => t.to);
     expect(activeTab("/leaderboard", tabs)).toBeNull();
   });
@@ -103,9 +101,7 @@ describe("navTabs", () => {
   });
 
   it("falls back to the vault on the shop while the tab does not exist", () => {
-    // A bookmarked shop URL still renders with dust off, and the longest match
-    // left is /players — so the Vault lights. That is the right answer rather
-    // than a near miss: the vault is where that page's own way out goes.
+    // A bookmarked shop with dust off lights the Vault, which is where its way out goes.
     expect(
       activeTab(
         "/players/shop",
@@ -129,9 +125,7 @@ describe("navTabs, with rows switched off", () => {
   });
 
   it("keeps the vault whatever it is asked", () => {
-    // Pinned here rather than assumed of the caller: this list comes off a
-    // database column, and the worst version of getting it wrong is a bar with
-    // no way back to the cards.
+    // The list comes off a database column; losing the vault would leave no way back.
     expect(navTabs({ hidden: ["vault"] }).map((t) => t.id)).toContain("vault");
   });
 
@@ -157,9 +151,7 @@ describe("navTabs, with rows switched off", () => {
 
 describe("the row vocabulary", () => {
   it("gives every row an id, and every id a row", () => {
-    // NAV_ROW_IDS is what the validator and the admin console iterate; a row
-    // missing from it is a row nobody can switch, and an id with no row is a
-    // switch that does nothing.
+    // The validator and console iterate NAV_ROW_IDS, so rows and ids must match.
     expect(navTabs({ dustOn: true }).map((t) => t.id)).toEqual([...NAV_ROW_IDS]);
   });
 

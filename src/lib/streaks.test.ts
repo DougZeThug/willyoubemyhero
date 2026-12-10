@@ -20,18 +20,14 @@ function walkStreakOfLength(current: number): Streak {
 describe("STREAK_MILESTONES", () => {
   it("is ascending, unique and positive", () => {
     const days = STREAK_MILESTONES.map((m) => m.days);
-    // Ascending is load-bearing, not tidiness: players.pack.tsx picks the
-    // claimable rung with .at(-1) to hand out the best one first, and out of
-    // order that hands out the worst.
+    // Ascending matters: the pack screen hands out `.at(-1)`, the best rung first.
     expect(days).toEqual([...days].sort((a, b) => a - b));
     expect(new Set(days).size).toBe(days.length);
     expect(days.every((d) => d > 0)).toBe(true);
   });
 
   it("pays a rarer floor the longer the run, which is what makes farming day 3 bad", () => {
-    // The invariant the whole feature exists for. A typo putting `rare` on day 14
-    // would restore the exploit — three days on and one off would out-earn a
-    // month — and nothing else in the suite would notice.
+    // The invariant: `rare` on day 14 would let three on, one off out-earn a month.
     const ranks = STREAK_MILESTONES.map((m) =>
       m.tierFloor === null ? Number.POSITIVE_INFINITY : secretTierRank(m.tierFloor),
     );
@@ -111,10 +107,8 @@ describe("walkStreak after the capstone", () => {
   });
 
   it("starts the new run on the claim day when the capstone was cashed at risk", () => {
-    // The claim the server allows while a run is AT RISK: it ended yesterday,
-    // today's pack is still sealed, and the cut then leaves nothing. Read as a
-    // dead streak this took the whole strip down — flame, day line and the "open
-    // today's pack" nudge — at exactly the moment the nudge is the point.
+    // An at-risk run ended yesterday; read as dead, the strip and its "open today's pack" nudge
+    // vanished.
     const streak = walkStreak(["2026-08-22", "2026-08-23"], TODAY, TODAY);
     expect(streak.current).toBe(1);
     expect(streak.startedOn).toBe(TODAY);
@@ -168,10 +162,7 @@ describe("previousDay", () => {
   });
 
   it("is unmoved by DST, in both directions", () => {
-    // 2026-03-08 is the US spring-forward and 2026-11-01 the fall-back. A
-    // local-time subtraction of 24h lands on the same calendar day on one of
-    // these and skips one on the other; a `date` in Postgres does neither, and
-    // neither does this.
+    // DST days: local 24h subtraction repeats or skips a day; Postgres dates and this do neither.
     expect(previousDay("2026-03-09")).toBe("2026-03-08");
     expect(previousDay("2026-03-08")).toBe("2026-03-07");
     expect(previousDay("2026-11-02")).toBe("2026-11-01");

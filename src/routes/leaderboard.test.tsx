@@ -45,15 +45,8 @@ vi.mock("lucide-react", async (importOriginal) => {
   return stubs;
 });
 
-/**
- * The board as a spectator finds it, with whatever bundle and failure list the
- * case needs. Same shape as tv.test.tsx's `showBundle`, which covers the sibling
- * screen — the two hold the same claims and are easier to read side by side.
- *
- * `refetch` is a bare spy: nothing here renders the error card, so the Try again
- * button that would call it never exists, and a stub returning a promise nobody
- * awaits would only suggest otherwise.
- */
+/** The board as a spectator finds it, shaped like tv.test.tsx's `showBundle` for side-by-side
+ * reading. `refetch` is a bare spy: no error card renders here to call it. */
 function showBoard(over: Parameters<typeof makeBundle>[0], failedTables: string[] = []) {
   useEventBundle.mockReturnValue({
     event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
@@ -92,9 +85,7 @@ beforeEach(() => {
 
 describe("LeaderboardPage sharing", () => {
   it("disables every share button while one export is in flight", async () => {
-    // Only the clicked row used to go inert, so a second tap repointed the one
-    // offscreen ResultCard mid-export and A's PNG rasterised B — the wrong
-    // athlete, under the right filename, straight into the group chat.
+    // Only the clicked row went inert, so a second tap made A's PNG show B under A's filename.
     twoFinishers();
     exportCardPng.mockReturnValue(new Promise(() => {}));
 
@@ -112,9 +103,7 @@ describe("LeaderboardPage sharing", () => {
   });
 
   it("keeps the tapped card mounted and unchanged when the row leaves the board mid-export", async () => {
-    // The card was derived from the live rows on every render, so a realtime
-    // update that dropped the row (a re-time, a scratch) unmounted the offscreen
-    // node between the paint wait and the rasterise: a blank PNG in the group chat.
+    // Derived live, a realtime drop unmounted the offscreen card mid-export: a blank PNG.
     twoFinishers();
     let release: () => void = () => undefined;
     let exportedNode: HTMLElement | null = null;
@@ -167,12 +156,8 @@ describe("LeaderboardPage sharing", () => {
   });
 });
 
-/**
- * The bundle coalesces a failed table read to an empty array, so the only thing
- * that tells a broken read from an empty combine is `failedTables` — and this
- * screen used to consult it on exactly one branch, the one it cannot reach when
- * the read that failed was the roster.
- */
+/** Failed reads coalesce to empty, so only `failedTables` tells broken from empty, and it was read
+ * on one unreachable branch. */
 describe("LeaderboardPage when a read has failed", () => {
   /** The board as it comes back when `event_participants` is the table that broke. */
   const boardWithoutRoster = (failed: string[]) =>
@@ -190,10 +175,8 @@ describe("LeaderboardPage when a read has failed", () => {
   const emptyBoard = (failed: string[]) => showBoard({ participants: [], runs: [] }, failed);
 
   it("says the roster read failed over a board that still has rows on it", () => {
-    // `standings` ranks from the runs and drops its roster filter when the
-    // roster is empty, so this is a full board of correctly-placed em dashes.
-    // It is the case the signal most needed to cover and the only one it could
-    // not reach, because the screen is not empty.
+    // With no roster `standings` drops its filter: a full board of em dashes, not empty, so it was
+    // missed.
     boardWithoutRoster(["event_participants"]);
     render(<LeaderboardPage />);
 
@@ -211,10 +194,7 @@ describe("LeaderboardPage when a read has failed", () => {
   });
 
   it("keeps the empty board honest when the failure cannot have emptied it", () => {
-    // Splits, penalties, stations, draft picks and the event row are all in
-    // `failedTables` too, and none of them feeds a row. Claiming the results
-    // were unreadable over a combine nobody has run yet is the same lie in the
-    // other direction.
+    // Tables that feed no row must not claim the results are unreadable.
     emptyBoard(["splits"]);
     render(<LeaderboardPage />);
 
@@ -231,9 +211,8 @@ describe("LeaderboardPage when a read has failed", () => {
   });
 
   it("does not blame the results when only the roster failed on a board nobody has finished", () => {
-    // A failed roster read cannot empty the board — `standings` drops its filter
-    // — so an empty board here is a combine with no official times yet. The
-    // banner above already says the roster is the read that broke.
+    // A failed roster cannot empty the board, so empty means no times yet; the banner names the
+    // broken read.
     emptyBoard(["event_participants"]);
     render(<LeaderboardPage />);
 

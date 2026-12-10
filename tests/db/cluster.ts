@@ -1,14 +1,5 @@
-// Stand up a throwaway Postgres for the integration suite.
-//
-// Deliberately a local cluster rather than `supabase start`: these tests need
-// Postgres, not the whole Supabase stack, and dropping the Docker dependency
-// means they run in CI in seconds and on any machine with postgres installed.
-// The platform pieces the migrations actually touch — the three roles, the
-// realtime publication, the storage schema — are recreated by bootstrap.sql.
-//
-// The trade-off is honest: this is a faithful stand-in for the *database*, not
-// for PostgREST or GoTrue. It proves the grants, the policies and the RPCs;
-// it does not prove the API layer in front of them.
+// A throwaway Postgres, not `supabase start`: no Docker, seconds in CI. bootstrap.sql recreates the
+// roles, publication and storage schema; it proves the database, not the API.
 import { execFile } from "node:child_process";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
@@ -42,11 +33,8 @@ export function versionedBinDirs(root = "/usr/lib/postgresql"): string[] {
 export const DB_NAME = "wwbh_test";
 const OWNER = "wwbh_owner";
 
-/**
- * PG_BIN_DIR wins when it really holds initdb. A value pointing at a directory that
- * does not exist (CI's fallback guess for a runner without pg_ctl on PATH) falls
- * through to the search instead of failing the whole suite.
- */
+/** PG_BIN_DIR wins only if it holds initdb; CI's guess at a missing directory falls through to the
+ * search. */
 export function pickPgBinDir(opts: {
   fromEnv?: string;
   versioned: string[];
@@ -76,12 +64,7 @@ export type Cluster = {
   stop: () => Promise<void>;
 };
 
-/**
- * Postgres refuses to run as root, and container-based CI often does.
- *
- * When we are root, every postgres binary is invoked through `setpriv` as the
- * `postgres` system user instead. A normal developer machine and a GitHub
- * Actions runner both run unprivileged, so this branch is dead there.
+/** Postgres refuses root, which container CI often is, so binaries run via `setpriv` as `postgres`.
  */
 function privilegeDropper() {
   if (process.getuid?.() !== 0) {
@@ -98,10 +81,8 @@ function privilegeDropper() {
   };
 }
 
-/**
- * initdb + start + create database + apply bootstrap.sql and every migration in
- * filename order, which is the same order the Supabase CLI applies them in.
- */
+/** initdb, start, create, then bootstrap.sql and every migration in filename order, as the Supabase
+ * CLI does. */
 export async function startCluster(): Promise<Cluster> {
   const bin = pgBinDir();
   const dropper = privilegeDropper();
@@ -123,12 +104,8 @@ export async function startCluster(): Promise<Cluster> {
 
   await pg("initdb", ["-D", dataDir, "-U", OWNER, "--auth=trust", "--encoding=UTF8"]);
 
-  // A unix socket in a temp dir keeps the cluster off every TCP port, so
-  // concurrent runs and a developer's own postgres never collide.
-  //
-  // `-l` is not optional here: without it the server daemon inherits our stdout
-  // pipe and holds it open, and execFile waits forever for a stream that never
-  // closes even though pg_ctl itself exited.
+  // A unix socket keeps it off TCP ports. `-l` is required: without it the daemon holds our stdout
+  // and execFile never returns.
   await pg("pg_ctl", [
     "-D",
     dataDir,

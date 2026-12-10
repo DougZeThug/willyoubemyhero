@@ -1,9 +1,5 @@
-// The offer being built, before anybody has rendered it.
-//
-// Most of this used to live inside players.trade.tsx as closures over component
-// state, which is why none of it had a test — and `spareForIntent`'s rule is the
-// one worth having: staging the WRONG copy of a card into a real trade is not a
-// mistake anybody would spot until their mythic was gone.
+// The offer being built. Moved out of players.trade.tsx so `spareForIntent` is tested: staging the
+// wrong copy loses a mythic unnoticed.
 import { describe, expect, it } from "vitest";
 import {
   MAX_PER_SIDE,
@@ -52,9 +48,7 @@ const spares = (over: Partial<TradeSpares> = {}): TradeSpares => ({
 const rank = (id: string) => (id === "ep-alice" ? 0 : 5);
 
 describe("the payloads a staged card carries", () => {
-  // These two shapes ARE the create_trade_offer request body. The RPC validates
-  // them with its own zod schema, so a silent rename here would not be caught by
-  // typecheck on either side — only by the offer being refused at the door.
+  // These shapes are the request body; a rename passes typecheck and is only refused at the door.
   it("stakes a roster card by its copy", () => {
     expect(stagedRoster(roster({ copyId: "c9" }))).toMatchObject({
       key: "c:c9",

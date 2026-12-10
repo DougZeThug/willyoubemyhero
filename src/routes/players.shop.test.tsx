@@ -1,6 +1,4 @@
-// The shop's chrome: the header line and the unclaimed state. Every transaction
-// lives in the two panels, which have their own tests, so both are stubbed out
-// here along with every hook the page reads.
+// The shop's chrome: the header line and the unclaimed state. The panels have their own tests.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -101,9 +99,8 @@ describe("the unclaimed shop", () => {
 
 describe("the balance seam", () => {
   it("sticks under the site header, below it in the stack, so the balance follows the long lists", () => {
-    // jsdom has no layout: the class string is what can be pinned. z-20 sits
-    // under the header's and the bottom bar's z-30; the offset is the header's
-    // own 4rem + 1px + notch.
+    // No layout in jsdom, so the classes: z-20 under the header and bar's z-30, offset by the
+    // header.
     member.current = { participantId: "p-alice" };
     render(<Page />);
     const bar = screen.getByText("Spend & earn").parentElement!;

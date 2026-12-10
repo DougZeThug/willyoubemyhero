@@ -1,9 +1,5 @@
-// The ladder, and what it has paid.
-//
-// Its absence was the biggest single gap in the streak feature (§11): a person
-// learned a rung existed by landing on it, and nothing anywhere listed what the
-// ones behind them had handed over. Both halves are asserted here — the shape of
-// the ladder, and that a history row names its card.
+// The ladder and what it has paid, the streak feature's biggest gap (§11): its shape, and history
+// rows naming their cards.
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { StreakLadder } from "./streak-ladder";

@@ -31,10 +31,7 @@ const CARD: SecretCardView = {
   tier: "rare",
 };
 
-/**
- * Real timers, deliberately. Cycling useFakeTimers leaves motion's rAF loop
- * holding a handle from a dead clock, and every test after the first hangs.
- */
+/** Real timers: cycling fake ones leaves motion's rAF on a dead clock and hangs later tests. */
 const tick = (ms: number) =>
   act(async () => {
     await new Promise((r) => setTimeout(r, ms));

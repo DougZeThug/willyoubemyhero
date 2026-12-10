@@ -2,10 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ZoomPanFrame } from "./zoom-pan-frame";
 
-/**
- * The frame's touch-action is not styling: it decides whether the page can be
- * scrolled from the card, which is most of a phone screen. A hero card that
- * claimed both axes on a scrolling page left the page unscrollable through it.
+/** touch-action decides whether the page scrolls through the card; claiming both axes trapped it.
  */
 describe("ZoomPanFrame touch-action", () => {
   const frameOf = () => screen.getByTestId("child").parentElement!.parentElement!;

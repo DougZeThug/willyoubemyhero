@@ -1,19 +1,13 @@
-// The cluster this suite runs against was built by applying every migration in
-// order from an empty database, so reaching these assertions at all proves the
-// migrations still apply cleanly. What is checked here is the shape they leave
-// behind — the tables, RPCs and constraints the app depends on.
+// The cluster replayed every migration from empty, so reaching these tests proves they apply.
+// Checked here is the shape they leave: the tables, RPCs and constraints the app needs.
 import { afterAll, describe, expect, it } from "vitest";
 import { closeDb, sql } from "./helpers";
 import { migrationFiles } from "./cluster";
 
 afterAll(closeDb);
 
-/**
- * Whether `table` has a unique index covering at least `columns` (in any order,
- * under any name) and, when given, a partial predicate mentioning `predicate`.
- * Read from the catalogs so a rename or a reordered column list does not fail
- * a test whose real question is "can the database hold a duplicate".
- */
+/** Whether `table` has a unique index covering `columns` (any order or name), optionally partial on
+ * `predicate`. Read from the catalogs, so a rename cannot fail a test about duplicates. */
 async function hasUniqueIndex(
   table: string,
   columns: string[],
@@ -77,6 +71,34 @@ const EXPECTED_TABLES = [
   "trades",
 ];
 
+/** Which of `names` exist as public functions, sorted. */
+async function functions(names: string[]): Promise<string[]> {
+  const rows = await sql<{ proname: string }>(
+    `SELECT proname FROM pg_proc p
+       JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND proname = ANY($1)
+      ORDER BY proname`,
+    [names],
+  );
+  return rows.map((r) => r.proname);
+}
+
+async function columnsOf(table: string): Promise<string[]> {
+  const rows = await sql<{ column_name: string }>(
+    `SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = $1`,
+    [table],
+  );
+  return rows.map((r) => r.column_name);
+}
+
+async function published(): Promise<string[]> {
+  const rows = await sql<{ tablename: string }>(
+    "SELECT tablename FROM pg_publication_tables WHERE pubname = 'supabase_realtime'",
+  );
+  return rows.map((r) => r.tablename);
+}
+
 describe("migrations", () => {
   it("applies every file from an empty database", async () => {
     // Cheap, but it is the only thing that catches a broken migration before it
@@ -101,178 +123,123 @@ describe("migrations", () => {
     expect(rows.map((r) => r.relname)).toEqual([]);
   });
 
-  it("creates the three award RPCs the app calls", async () => {
-    const rows = await sql<{ proname: string }>(`
-      SELECT proname FROM pg_proc p
-      JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'public'
-        AND proname IN ('cast_award_vote', 'close_award_voting', 'reopen_award_voting')
-      ORDER BY proname
-    `);
-    expect(rows.map((r) => r.proname)).toEqual([
-      "cast_award_vote",
-      "close_award_voting",
-      "reopen_award_voting",
-    ]);
-  });
-
-  it("creates the run-result RPC the edit sheet calls", async () => {
-    // A wholesale replace deletes before it inserts, so from the server
-    // function a failed insert left the run with no splits and no penalties.
-    // Its existence here is what makes that one transaction.
-    const rows = await sql<{ proname: string }>(`
-      SELECT proname FROM pg_proc p
-      JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'public' AND proname = 'update_run_result'
-    `);
-    expect(rows.map((r) => r.proname)).toEqual(["update_run_result"]);
-  });
-
-  it("creates the pack RPCs the app calls", async () => {
-    const rows = await sql<{ proname: string }>(`
-      SELECT proname FROM pg_proc p
-      JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'public'
-        AND proname IN ('open_pack', 'pack_status')
-      ORDER BY proname
-    `);
-    expect(rows.map((r) => r.proname)).toEqual(["open_pack", "pack_status"]);
+  it.each([
+    ["the three award RPCs", ["cast_award_vote", "close_award_voting", "reopen_award_voting"]],
+    // A replace deletes before inserting; one RPC is what makes a failed insert leave the run
+    // intact.
+    ["the run-result RPC the edit sheet calls", ["update_run_result"]],
+    ["the pack RPCs", ["open_pack", "pack_status"]],
+    ["the two RPCs open_pack mints and counts through", ["record_card_pulls", "record_pack_open"]],
+    [
+      "the trading RPCs",
+      [
+        "accept_trade_offer",
+        "create_trade_offer",
+        "resync_card_pull",
+        "resync_secret_ownership",
+        "trade_has_both_sides",
+        "trade_item_is_spare",
+        "trade_leaves_a_copy",
+      ],
+    ],
+    ["the marketplace RPCs", ["buy_market_listing", "cancel_market_listing", "list_card_for_dust"]],
+  ] satisfies [string, string[]][])("creates %s", async (_, names) => {
+    expect(await functions(names)).toEqual(names);
   });
 
   it("drops the fourth-card RPCs the pack replaced", async () => {
-    // pull_secret_card's ON CONFLICT targeted the one-secret-a-day index, which
-    // 20260908120000 removes. Left standing it would fail at call time, with its
-    // grants intact; an overload nobody calls is a resolution hazard either way.
-    const rows = await sql<{ proname: string }>(`
-      SELECT proname FROM pg_proc p
-      JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'public'
-        AND proname IN ('pull_secret_card', 'secret_pull_status')
-    `);
-    expect(rows).toEqual([]);
+    // pull_secret_card's ON CONFLICT targeted an index 20260908120000 removed: it would fail at
+    // call time, grants intact, and an unused overload is a resolution hazard.
+    expect(await functions(["pull_secret_card", "secret_pull_status"])).toEqual([]);
   });
 
-  it("creates the trading RPCs the app calls", async () => {
-    const rows = await sql<{ proname: string }>(`
-      SELECT proname FROM pg_proc p
-      JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'public'
-        AND proname IN ('accept_trade_offer', 'create_trade_offer', 'trade_item_is_spare',
-                        'trade_leaves_a_copy', 'trade_has_both_sides',
-                        'resync_card_pull', 'resync_secret_ownership')
-      ORDER BY proname
-    `);
-    expect(rows.map((r) => r.proname)).toEqual([
-      "accept_trade_offer",
-      "create_trade_offer",
-      "resync_card_pull",
-      "resync_secret_ownership",
-      "trade_has_both_sides",
-      "trade_item_is_spare",
-      "trade_leaves_a_copy",
-    ]);
+  it.each([
+    [
+      // Two active listings of one copy could sell it twice. Status-scoped, so a buyer can re-list.
+      "one roster copy on the shelf at a time",
+      "market_listings",
+      ["card_copy_id"],
+      "active",
+    ],
+    ["one secret copy on the shelf at a time", "market_listings", ["secret_pull_id"], "active"],
+    [
+      // attach_device_to_player reads the guest's row with a bare SELECT INTO, so two rows would
+      // repair an arbitrary one. Partial: claimed accounts have no guest_id.
+      "one account per guest id",
+      "account_identities",
+      ["guest_id"],
+      "guest_id IS NOT NULL",
+    ],
+    [
+      // The rule that stops a replayed pack minting copies. An index rather than a
+      // timestamp comparison, the same shape secret_card_pulls has always used.
+      "one pulled copy per person per card per league day",
+      "card_copies",
+      ["participant_id", "event_participant_id", "acquired_on"],
+    ],
+    [
+      "one vote per member per category in the schema, not just in code",
+      "award_votes",
+      ["event_id", "category", "voter_participant_id"],
+    ],
+    ["one reaction per member per emoji per card", "card_reactions", ["emoji"]],
+    ["runs on client_key, which is what makes a retried save idempotent", "runs", ["client_key"]],
+    [
+      "one pack_opens row per person per league day, which is what makes a row count a pack count",
+      "pack_opens",
+      ["participant_id", "opened_on"],
+    ],
+    [
+      "one card_pulls row per person per card, which is what makes a row count a people count",
+      "card_pulls",
+      ["participant_id", "event_participant_id"],
+    ],
+    [
+      // Packs hold three secrets, so the one-a-day index is gone; owned-once keeps rows a people
+      // count.
+      "one ownership row per secret",
+      "secret_card_pulls",
+      ["participant_id", "secret_card_id"],
+      "is_duplicate",
+    ],
+  ] satisfies [string, string, string[], string?][])(
+    "enforces %s",
+    async (_, table, columns, predicate?: string) => {
+      expect(await hasUniqueIndex(table, columns, predicate)).toBe(true);
+    },
+  );
+
+  it("no longer limits secrets to one a day", async () => {
+    // Gone in both its member and guest forms.
+    expect(await hasUniqueIndex("secret_card_pulls", ["pulled_on"])).toBe(false);
   });
 
-  it("creates the marketplace RPCs the app calls", async () => {
-    const rows = await sql<{ proname: string }>(`
-      SELECT proname FROM pg_proc p
-      JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'public'
-        AND proname IN ('list_card_for_dust', 'cancel_market_listing', 'buy_market_listing')
-      ORDER BY proname
-    `);
-    expect(rows.map((r) => r.proname)).toEqual([
-      "buy_market_listing",
-      "cancel_market_listing",
-      "list_card_for_dust",
-    ]);
-  });
-
-  it("keeps one copy off the shelf twice", async () => {
-    // The listing is what a sale re-validates against, so two active listings of
-    // one copy would let the same card be sold twice — the second sale finding a
-    // copy that is no longer the seller's and voiding, but only after somebody
-    // tapped Buy on it. Partial and status-scoped, so a sold listing does not
-    // stop the buyer re-listing the copy they now own.
-    expect(await hasUniqueIndex("market_listings", ["card_copy_id"], "active")).toBe(true);
-    expect(await hasUniqueIndex("market_listings", ["secret_pull_id"], "active")).toBe(true);
-  });
-
-  it("enforces one account per guest id", async () => {
-    // attach_device_to_player reads the row for a guest with a singular SELECT
-    // INTO — no ORDER BY, no LIMIT — so two rows means plpgsql silently repairs
-    // an arbitrary one of them. Partial, because guest_id is NULL on every
-    // account that has claimed a player.
-    expect(await hasUniqueIndex("account_identities", ["guest_id"], "guest_id IS NOT NULL")).toBe(
-      true,
-    );
-  });
-
-  it("enforces one pulled copy per person per card per league day", async () => {
-    // The rule that stops a replayed pack minting copies. An index rather than a
-    // timestamp comparison, the same shape secret_card_pulls has always used.
-    expect(
-      await hasUniqueIndex("card_copies", [
-        "participant_id",
-        "event_participant_id",
-        "acquired_on",
-      ]),
-    ).toBe(true);
-  });
-
-  it("keeps the two RPCs open_pack mints and counts through", async () => {
-    const rows = await sql<{ proname: string }>(`
-      SELECT proname FROM pg_proc p
-      JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'public' AND proname IN ('record_card_pulls', 'record_pack_open')
-      ORDER BY proname
-    `);
-    expect(rows.map((r) => r.proname)).toEqual(["record_card_pulls", "record_pack_open"]);
-  });
-
-  it("leaves exactly one record_card_pulls, with the editions argument", async () => {
-    // CREATE OR REPLACE cannot change an argument list, so 20260813120000 has to
-    // DROP the two-arg version first. Forget that and Postgres keeps both as
-    // overloads — the old one still carrying its own grants, and a two-arg call
-    // now ambiguous. The list above would catch the duplicate; this says which
-    // signature is supposed to survive, and why there is only one.
-    const rows = await sql<{ args: string }>(`
-      SELECT pg_get_function_identity_arguments(p.oid) AS args
-        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-       WHERE n.nspname = 'public' AND proname = 'record_card_pulls'
-    `);
-    expect(rows.map((r) => r.args)).toEqual([
+  it.each([
+    [
+      // CREATE OR REPLACE cannot change arguments, so the two-arg version had to be dropped, or it
+      // lingers as an overload with its own grants and makes calls ambiguous.
+      "record_card_pulls",
       "_participant_id uuid, _event_participant_ids uuid[], _editions text[]",
-    ]);
-  });
-
-  it("leaves exactly one pull_bonus_secret_card, with the floor argument", async () => {
-    // The same trap record_card_pulls fell into, one migration later:
-    // 20260824190000 adds a rarity floor to the argument list, so it has to DROP
-    // the three-arg version first. Forget that and the new parameter's DEFAULT
-    // makes every three-argument call ambiguous — including the one inside
-    // claim_streak_milestone, which is a milestone nobody can cash.
-    const rows = await sql<{ args: string }>(`
-      SELECT pg_get_function_identity_arguments(p.oid) AS args
-        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-       WHERE n.nspname = 'public' AND proname = 'pull_bonus_secret_card'
-    `);
-    expect(rows.map((r) => r.args)).toEqual([
+    ],
+    [
+      // The same trap: the new rarity floor's DEFAULT would make three-arg calls ambiguous,
+      // including claim_streak_milestone's.
+      "pull_bonus_secret_card",
       "_participant_id uuid, _guest_id uuid, _event_id uuid, _floor_tier text",
-    ]);
+    ],
+  ])("leaves exactly one %s, with the newest argument list", async (name, args) => {
+    const rows = await sql<{ args: string }>(
+      `SELECT pg_get_function_identity_arguments(p.oid) AS args
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public' AND proname = $1`,
+      [name],
+    );
+    expect(rows.map((r) => r.args)).toEqual([args]);
   });
 
   it("keeps the search_path hardening a replay would otherwise drop", async () => {
-    // 20260825165117 hardens roll_card_edition and mill_value, and sorts BEFORE
-    // the two migrations that create them. A bare ALTER there raises on a replay
-    // from empty, which took out the cluster build and with it every test in
-    // tests/db — so that file now skips a signature it cannot find.
-    //
-    // Skipping alone would trade the loud failure for a silent one: neither
-    // function is created with a search_path of its own, so a replayed database
-    // would quietly differ from the live one. 20260829130000 re-asserts both
-    // after the CREATEs, and this is what proves it — the guard cannot be left
-    // in place with nothing behind it.
+    // 20260825165117 hardened two functions before they existed, so it skips them on replay;
+    // 20260829130000 re-asserts both, and this proves a replay matches production.
     const rows = await sql<{ sig: string; config: string[] | null }>(`
       SELECT p.oid::regprocedure::text AS sig, p.proconfig AS config
         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -285,70 +252,69 @@ describe("migrations", () => {
       "roll_card_edition(uuid,uuid,date)",
     ]);
     for (const row of rows) {
-      // `?? []` so a function with NO settings at all fails as "expected [] to
-      // contain", which is the actual complaint, rather than as a type error
-      // about null — proconfig is NULL rather than empty when nothing is set.
+      // `?? []` because proconfig is NULL when unset, so the failure reads "expected [] to
+      // contain".
       expect(row.config ?? [], row.sig).toContain("search_path=public");
     }
   });
 
-  it("gives every card_pulls row a finish, defaulting to standard", async () => {
-    // NOT NULL with a default is what backfills rows written before editions
-    // existed, rather than leaving a null the TS fallback would have to cover.
-    const [row] = await sql<{ is_nullable: string; column_default: string | null }>(`
-      SELECT is_nullable, column_default FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name = 'card_pulls' AND column_name = 'edition'
-    `);
-    expect(row.is_nullable).toBe("NO");
-    expect(row.column_default).toContain("standard");
-  });
+  it.each([
+    [
+      // NOT NULL with a default is what backfills rows written before editions
+      // existed, rather than leaving a null the TS fallback would have to cover.
+      "gives every card_pulls row a finish, defaulting to standard",
+      "card_pulls",
+      "edition",
+      { is_nullable: "NO", column_default: expect.stringContaining("standard") },
+    ],
+    [
+      // Runs are written only at the end, so /live counted from whenever the browser noticed.
+      // Null means nobody is on the clock.
+      "gives the crowd screens a timestamp for who is on the clock",
+      "event_participants",
+      "on_clock_since",
+      { data_type: "timestamp with time zone", is_nullable: "YES" },
+    ],
+    [
+      // Nullable: every row from before the server dealt packs has none.
+      "gives the pack row a place for its cards",
+      "pack_opens",
+      "cards",
+      { data_type: "jsonb", is_nullable: "YES" },
+    ],
+    [
+      // Empty means the whole bar, so every existing row — including the live one
+      // — comes through this migration with nothing hidden.
+      "ships the bottom bar whole, which is what makes deploying it a no-op",
+      "events",
+      "nav_hidden",
+      { data_type: "ARRAY", is_nullable: "NO", column_default: expect.stringContaining("{}") },
+    ],
+  ] satisfies [string, string, string, Record<string, unknown>][])(
+    "%s",
+    async (_, table, column, shape) => {
+      const [row] = await sql(
+        `SELECT data_type, is_nullable, column_default FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`,
+        [table, column],
+      );
+      expect(row).toMatchObject(shape);
+    },
+  );
 
-  it("gives the crowd screens a timestamp for who is on the clock", async () => {
-    // Between "on the clock" and "finished" the database held no timestamp at
-    // all — the runs row is only written when the run ends — so /live counted
-    // up from whenever the browser noticed rather than from anything real.
-    const [row] = await sql<{ data_type: string; is_nullable: string }>(`
-      SELECT data_type, is_nullable FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name = 'event_participants'
-         AND column_name = 'on_clock_since'
-    `);
-    expect(row.data_type).toBe("timestamp with time zone");
-    // Nullable is the point: null means nobody is on the clock.
-    expect(row.is_nullable).toBe("YES");
-  });
-
-  it("exposes events through a public view", async () => {
+  it("exposes events through a public view, with the PIN left out and the hidden rows carried", async () => {
     const rows = await sql<{ viewname: string }>(
       "SELECT viewname FROM pg_views WHERE schemaname = 'public'",
     );
     expect(rows.map((r) => r.viewname)).toContain("events_public");
-  });
 
-  it("keeps the PIN out of the public events view", async () => {
+    const columns = await columnsOf("events_public");
     // The whole reason event_secrets exists is that these columns used to live
     // on events, where a public read could reach them.
-    const rows = await sql<{ column_name: string }>(
-      `SELECT column_name FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name = 'events_public'`,
-    );
-    const columns = rows.map((r) => r.column_name);
     expect(columns).not.toContain("pin_hash");
     expect(columns).not.toContain("pin_salt");
-    expect(columns.length).toBeGreaterThan(0);
-  });
-
-  it("enforces one vote per member per category in the schema, not just in code", async () => {
-    expect(
-      await hasUniqueIndex("award_votes", ["event_id", "category", "voter_participant_id"]),
-    ).toBe(true);
-  });
-
-  it("enforces one reaction per member per emoji per card", async () => {
-    expect(await hasUniqueIndex("card_reactions", ["emoji"])).toBe(true);
-  });
-
-  it("keeps runs unique on client_key, which is what makes a retried save idempotent", async () => {
-    expect(await hasUniqueIndex("runs", ["client_key"])).toBe(true);
+    // Three places, not one: getActiveEvent reads events_public, and dust_enabled once missed it.
+    expect(columns).toContain("nav_hidden");
   });
 
   it("indexes prompt history by event and newest first", async () => {
@@ -365,152 +331,79 @@ describe("migrations", () => {
   it("publishes the live tables for realtime", async () => {
     // useEventBundle subscribes to these; a table missing here means cards stop
     // upgrading themselves mid-event.
-    const rows = await sql<{ tablename: string }>(
-      "SELECT tablename FROM pg_publication_tables WHERE pubname = 'supabase_realtime'",
+    expect(await published()).toEqual(
+      expect.arrayContaining([
+        "runs",
+        "splits",
+        "penalties",
+        "event_participants",
+        "draft_selections",
+        // Read by the bundle and edited mid-event: the run console on another phone
+        // keeps a switched-off station live until the poll if this is missing.
+        "stations",
+        // Accepts refetch both vaults and the feed off this insert; unpublished, nothing moves
+        // until reload.
+        "trades",
+        // The only channel to someone just granted their last card; unpublished, the trophy is
+        // silent.
+        "collection_trophies",
+        // The commissioner's switches live on the event row; unpublished, other phones lag for
+        // minutes.
+        "events",
+      ]),
     );
-    const published = rows.map((r) => r.tablename);
-    for (const table of [
-      "runs",
-      "splits",
-      "penalties",
-      "event_participants",
-      "draft_selections",
-      // Read by the bundle and edited mid-event: the run console on another phone
-      // keeps a switched-off station live until the poll if this is missing.
-      "stations",
-    ]) {
-      expect(published).toContain(table);
-    }
-    // A completed trade is the app's only live signal that anything traded at
-    // all: both parties' vaults refetch off this insert, and the feed updates on
-    // everyone else's phone. Unpublished, the feature works but never moves until
-    // somebody reloads.
-    expect(published).toContain("trades");
-    // The only channel that reaches somebody an admin just granted their last
-    // card to: grant_secret_card runs on the commissioner's phone, and
-    // grantSecretCard can invalidate nothing but the commissioner's own query
-    // key. Unpublished, the trophy is real but silent until a reload.
-    expect(published).toContain("collection_trophies");
-    // The commissioner's switches — dust, and which rows the bar holds — live on
-    // the event row, and only the phone that flipped them invalidates its own
-    // cache. Unpublished, every other phone keeps the old bar until a focus
-    // refetch, which in a garden is minutes.
-    expect(published).toContain("events");
   });
 
   it("keeps the secret tables out of realtime", async () => {
-    // Publishing either one broadcasts every pull to every connected phone,
-    // which leaks the card ids, who owns what, and — from a row count against
-    // the roster — the size of the set. The assertion above is one-directional,
-    // so without this a "enable realtime" checkbox in the dashboard is all it
-    // takes to undo the feature.
-    const rows = await sql<{ tablename: string }>(
-      "SELECT tablename FROM pg_publication_tables WHERE pubname = 'supabase_realtime'",
-    );
-    const published = rows.map((r) => r.tablename);
-    expect(published).not.toContain("secret_cards");
-    expect(published).not.toContain("secret_card_pulls");
-    // Different rationale, same failure mode: publishing card_pulls broadcasts
-    // every pull with the puller's id attached to every connected phone.
-    expect(published).not.toContain("card_pulls");
-    expect(published).not.toContain("pack_opens");
-    expect(published).not.toContain("card_prompt_templates");
-    expect(published).not.toContain("card_prompt_runs");
-    // Same rationale again, and the reason `trades` above is a separate table
-    // rather than a status on the offer: an offer names cards its two parties
-    // hold, so publishing either of these broadcasts private collection data —
-    // and a pending offer — to every phone in the garden.
-    expect(published).not.toContain("trade_offers");
-    expect(published).not.toContain("trade_offer_items");
-    // `events` is published (above) and is the exception that proves the rule:
-    // it carries no PIN, no code and nobody's holdings. Its neighbours do.
-    expect(published).not.toContain("event_secrets");
-    expect(published).not.toContain("member_codes");
-    // Everything the card_pulls line above says, per copy and with the finish on
-    // each — strictly the worse leak of the two.
-    expect(published).not.toContain("card_copies");
-    // A dust balance is a proxy for how deep somebody's collection is, and every
-    // row's ref points at a secret_card_pulls or card_copies id — so publishing
-    // this leaks the secret ledger sideways AND gives every phone a live feed of
-    // who is about to buy a pull.
-    expect(published).not.toContain("dust_ledger");
-    // Everything the card_pulls line says, with a date attached: this is a feed
-    // of who packed whom and when.
-    expect(published).not.toContain("card_mints");
-    // A listing names a card somebody holds and what they will part with it for,
-    // which is trade_offers' leak with a price on it. The seller hears about a
-    // sale through the payload-free broadcast instead, which publishes nothing.
-    expect(published).not.toContain("market_listings");
+    // Publishing pulls would broadcast card ids, owners and set size. The check above is one-way,
+    // so this stops a dashboard checkbox undoing it.
+    const live = await published();
+    for (const table of [
+      "secret_cards",
+      "secret_card_pulls",
+      // Different rationale, same failure mode: publishing card_pulls broadcasts
+      // every pull with the puller's id attached to every connected phone.
+      "card_pulls",
+      "pack_opens",
+      "card_prompt_templates",
+      "card_prompt_runs",
+      // Offers name privately held cards, which is why `trades` is a separate table.
+      "trade_offers",
+      "trade_offer_items",
+      // `events` is published (above) and is the exception that proves the rule:
+      // it carries no PIN, no code and nobody's holdings. Its neighbours do.
+      "event_secrets",
+      "member_codes",
+      // Everything the card_pulls line above says, per copy and with the finish on
+      // each — strictly the worse leak of the two.
+      "card_copies",
+      // A balance shows collection depth, and refs leak the secret ledger and who is about to buy.
+      "dust_ledger",
+      // Everything the card_pulls line says, with a date attached: this is a feed
+      // of who packed whom and when.
+      "card_mints",
+      // trade_offers' leak with a price on it; sellers hear of sales via a payload-free broadcast.
+      "market_listings",
+    ]) {
+      expect(live).not.toContain(table);
+    }
   });
 
-  it("enforces one pack_opens row per person per league day, which is what makes a row count a pack count", async () => {
-    expect(await hasUniqueIndex("pack_opens", ["participant_id", "opened_on"])).toBe(true);
-  });
-
-  it("enforces one card_pulls row per person per card, which is what makes a row count a people count", async () => {
-    expect(await hasUniqueIndex("card_pulls", ["participant_id", "event_participant_id"])).toBe(
-      true,
-    );
-  });
-
-  it("no longer limits secrets to one a day, but still to one ownership row", async () => {
-    // A pack can hold three secrets now. The one-a-day unique index is gone in
-    // both its member and guest forms; the owned-once rule is what still makes a
-    // row count a people count.
-    expect(await hasUniqueIndex("secret_card_pulls", ["pulled_on"])).toBe(false);
-    expect(
-      await hasUniqueIndex(
-        "secret_card_pulls",
-        ["participant_id", "secret_card_id"],
-        "is_duplicate",
+  it.each(["vault", "shop"])("will not let the %s off the bar", async (row) => {
+    // The pin, where a client cannot route around it. Matched on the constraint name, since a bare
+    // toThrow() passes for unrelated failures.
+    await expect(
+      sql(
+        `INSERT INTO public.events (name, year, active, nav_hidden)
+         VALUES ('Pinned', 2029, false, ARRAY[$1])`,
+        [row],
       ),
-    ).toBe(true);
-  });
-
-  it("gives the pack row a place for its cards", async () => {
-    const [row] = await sql<{ data_type: string; is_nullable: string }>(`
-      SELECT data_type, is_nullable FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name = 'pack_opens' AND column_name = 'cards'
-    `);
-    // Nullable: every row from before the server dealt packs has none.
-    expect(row).toEqual({ data_type: "jsonb", is_nullable: "YES" });
-  });
-
-  it("ships the bottom bar whole, which is what makes deploying it a no-op", async () => {
-    const [row] = await sql<{ data_type: string; is_nullable: string; column_default: string }>(`
-      SELECT data_type, is_nullable, column_default FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name = 'events' AND column_name = 'nav_hidden'
-    `);
-    expect(row.data_type).toBe("ARRAY");
-    expect(row.is_nullable).toBe("NO");
-    // Empty means the whole bar, so every existing row — including the live one
-    // — comes through this migration with nothing hidden.
-    expect(row.column_default).toContain("{}");
-  });
-
-  it("will not let the vault or the shop off the bar", async () => {
-    // The pin, in the one place a client cannot route around. setNavHidden
-    // refuses both by name too; this is the rule about the data rather than
-    // about one request.
-    //
-    // Matched on the constraint name rather than on "it threw": a bare
-    // rejects.toThrow() passes just as happily if the CHECK is dropped and the
-    // INSERT fails for some unrelated reason, which is the failure this test is
-    // least able to notice.
-    await expect(
-      sql(`INSERT INTO public.events (name, year, active, nav_hidden)
-           VALUES ('Pinned', 2029, false, ARRAY['vault'])`),
-    ).rejects.toThrow(/events_nav_hidden_hideable/);
-    await expect(
-      sql(`INSERT INTO public.events (name, year, active, nav_hidden)
-           VALUES ('Pinned', 2029, false, ARRAY['shop'])`),
     ).rejects.toThrow(/events_nav_hidden_hideable/);
   });
 
   it("stores a toggleable row and hands it back through the public view", async () => {
-    // The control the rejections above need: without it they would still pass
-    // against a constraint that refused everything, and nothing would prove a
-    // hidden row actually survives the trip the app reads it over.
+    // The control: proves a hidden row survives the trip the app reads, not a constraint refusing
+    // all.
     const [row] = await sql<{ id: string }>(
       `INSERT INTO public.events (name, year, active, nav_hidden)
          VALUES ('Bar', 2029, false, ARRAY['board', 'league'])
@@ -527,21 +420,8 @@ describe("migrations", () => {
     }
   });
 
-  it("carries the hidden rows through the public view", async () => {
-    // THREE PLACES, NOT ONE: a column on the table alone is invisible to
-    // getActiveEvent, which reads events_public — and the bar could never hide
-    // anything. Nothing caught that for dust_enabled; this is that check.
-    const rows = await sql<{ column_name: string }>(
-      `SELECT column_name FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = 'events_public'`,
-    );
-    expect(rows.map((r) => r.column_name)).toContain("nav_hidden");
-  });
-
   it("reads the public event view as the caller, not as its owner", async () => {
-    // security_invoker went missing in 20260828120000's rebuild and came back in
-    // the nav one. Nothing caught it going, which is the whole argument for
-    // asserting it now.
+    // security_invoker silently went missing in one rebuild, so it is asserted now.
     const [row] = await sql<{ reloptions: string[] | null }>(
       "SELECT reloptions FROM pg_class WHERE relname = 'events_public'",
     );

@@ -1,15 +1,5 @@
-// Reactions, comments and published award winners.
-//
-// Both hooks here used to open a bare Supabase channel of their own — no status
-// callback, so a dead socket went unnoticed, and no poll, so nothing ever caught
-// up on what the socket missed. That cost the awards reveal its answer:
-// `close_award_voting` writes the winners and flips `awards_locked` in one
-// transaction, the lock rides the event row that IS polled, and the winners rode
-// a channel that had gone quiet. The page locked itself over an empty list and
-// said "No votes cast." about a vote that had them.
-//
-// So what these tests pin is not the render — it is which channel the hooks are
-// on, because that is the whole fix.
+// Reactions, comments and award winners. Bare channels once lost the winners and /awards said "No
+// votes cast."; these pin which channel each hook is on, which is the fix.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
@@ -38,9 +28,7 @@ vi.mock("@/lib/event-channel", () => ({
   },
 }));
 
-// Who the device is signed as. The real hooks read localStorage through a
-// store subscription; what matters here is only that the value can change
-// between renders the way a claim or a sign-out changes it.
+// Signed-in identity, changeable between renders like a claim or sign-out.
 const memberSession = vi.fn();
 const guestSession = vi.fn();
 
@@ -103,9 +91,8 @@ describe("useEventAwards", () => {
   });
 
   it("passes on whether the list it read was read under the lock", async () => {
-    // The whole reason getAwards returns more than an array: an empty list means
-    // "nobody voted" only if the vote was already closed when it was read, and
-    // /awards cannot tell from the event row it reads on a separate timer.
+    // An empty list means "nobody voted" only if voting was closed when read, which /awards cannot
+    // tell.
     const { result } = await mount();
     await waitFor(() => expect(result.current.lockedAtRead).toBe(true));
   });
@@ -178,10 +165,7 @@ describe("useEventSocial when the device changes hands", () => {
   }
 
   it("does not hand the next identity the last one's answer", async () => {
-    // `mine` is resolved server-side against the token on the request, and the
-    // token rides a header the cache key cannot see. Keyed on the event alone,
-    // a claim or a sign-out went on serving the previous identity's rows: their
-    // chips lit as yours, and a trash icon on trash talk that is not yours.
+    // `mine` resolves against the token, unseen by the cache key, so the key carries the identity.
     guestSession.mockReturnValue({ guestId: "guest-1", expiresAt: 0, token: "g" });
     getEventSocial.mockResolvedValue(reactionsOf("someone-else"));
 

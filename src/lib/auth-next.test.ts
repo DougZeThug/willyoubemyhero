@@ -1,10 +1,5 @@
-// The destination that has to survive leaving the origin.
-//
-// Everything here is one-shot and sanitised on BOTH ends, and both of those are
-// invisible when they work: a stash that is not consumed redirects somebody off
-// their own account screen a week later, and one that trusts what it reads back
-// turns a same-origin-only rule into an open redirect the moment localStorage is
-// the input rather than the URL.
+// The destination that survives leaving the origin, one-shot and sanitised both ways: a stale stash
+// redirects later, and trusting the read-back makes an open redirect.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sanitizeNext, stashAuthNext, takeAuthNext } from "./auth-next";
 
@@ -42,9 +37,7 @@ describe("the auth-next stash", () => {
   });
 
   it("gives it back exactly once", () => {
-    // Otherwise opening /auth from the header menu later bounces a signed-in
-    // person straight off their own account screen — the same complaint the
-    // `wasSignedOut` guard on that page exists to answer.
+    // Otherwise opening /auth later bounces a signed-in person off their account screen.
     stashAuthNext("/players/pack");
     expect(takeAuthNext()).toBe("/players/pack");
     expect(takeAuthNext()).toBeUndefined();
@@ -55,9 +48,7 @@ describe("the auth-next stash", () => {
   });
 
   it("clears the last destination rather than keeping it", () => {
-    // `stashAuthNext(goTo)` is called on every round trip, including the ones
-    // with no destination. Leaving the previous one standing would send somebody
-    // who just wanted an account to wherever the last person was headed.
+    // Called on every round trip, so a stale destination would send the next person after the last.
     stashAuthNext("/players/pack");
     stashAuthNext(undefined);
     expect(takeAuthNext()).toBeUndefined();

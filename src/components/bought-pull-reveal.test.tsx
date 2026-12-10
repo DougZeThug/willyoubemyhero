@@ -1,6 +1,5 @@
-// The reveal is a user-dismissed full-screen dialog: it must announce itself
-// as modal and own focus, or Tab falls through the overlay to the nav behind
-// it — the same bug the finish-celebration accessibility sweep fixed.
+// A full-screen dialog must announce itself as modal and own focus, or Tab falls through to the
+// nav.
 import { createElement, type ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";

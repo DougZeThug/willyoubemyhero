@@ -19,10 +19,7 @@ const trophy = (over: Partial<CollectionTrophy> = {}): CollectionTrophy => ({
 
 describe("TROPHY_VIA", () => {
   it("matches the CHECK constraint the column is stored against", () => {
-    // The value lives in collection_trophies.via, so this list is append-only for
-    // the same reason award category ids are: renaming one orphans every row
-    // carrying it. If a migration adds a fifth source, it is added here too —
-    // never renamed.
+    // Stored in collection_trophies.via: append-only, like award ids; a rename orphans rows.
     expect([...TROPHY_VIA]).toEqual(["pull", "trade", "grant", "claim", "backfill"]);
   });
 });
@@ -47,9 +44,7 @@ describe("trophiesFor", () => {
   });
 
   it("breaks a same-day tie on the label, so the shelf does not reshuffle itself", () => {
-    // Two sets finished by the same trade land on the same date. Without a second
-    // key the order is whatever Postgres returned, which changes between refetches
-    // and makes a shelf that visibly jumps.
+    // Same-date trophies need a second key, or the shelf reorders between refetches.
     const a = trophy({ collection: "wags", label: "WAGs" });
     const b = trophy({ collection: "pets", label: "Pets" });
     expect(trophiesFor([a, b], "alice").map((t) => t.label)).toEqual(["Pets", "WAGs"]);

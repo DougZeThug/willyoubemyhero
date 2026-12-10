@@ -1,8 +1,5 @@
-// The sheet that replaced six controls above the first card.
-//
-// Everything here is a choice about how to READ the binder, so the assertions are
-// about state being said out loud — `aria-pressed`, not colour, which is what the
-// four sort chips got wrong before they moved in here.
+// The sheet that replaced six controls: state is said out loud with `aria-pressed`, not colour,
+// which the old sort chips got wrong.
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

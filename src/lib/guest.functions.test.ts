@@ -1,9 +1,5 @@
-// Minting an anonymous identity.
-//
-// One property matters here: the guest id is generated on the server and never
-// taken from the caller. A handler that signed whatever id it was handed would
-// let anyone mint a token for somebody else's guest id and spend their daily
-// pull, which is the exact attack signing the token is meant to prevent.
+// Minting a guest: the id is made on the server, never taken from the caller, or anyone could mint
+// a token for someone else's guest and spend their pull.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { callServerFn, guestHeaders } from "@/test/server-fn";
 import { signGuestToken, verifyGuestToken, verifyMemberToken } from "./session.server";

@@ -36,9 +36,7 @@ describe("LockedCard", () => {
   });
 
   it("wears the neutral bezel rather than the tier it is hiding", () => {
-    // Owned by the component, not passed in: the tier is the thing being
-    // withheld, so there is no prop through which a champion's gold could reach
-    // the bezel of the card hiding one.
+    // Owned by the component, so no prop can put a champion's gold on a card hiding one.
     expect(LOCKED_RARITY.tier).toBe("base");
     renderLocked({ back: BACK });
     const slot = screen.getByRole("img", { name: /not packed yet/i });
@@ -46,13 +44,8 @@ describe("LockedCard", () => {
   });
 
   it("wears no finish either, and has no prop to be given one", () => {
-    // Stronger than the tier case above: a tier can at least be reasoned about
-    // from the leaderboard, so leaking one spoils a card. A finish is pure luck
-    // and knowable from nowhere else, so a platinum frame on a slot would give
-    // away the best thing about a pull before the pack is even torn.
-    // There is no edition prop on LockedCard to override — that half is the
-    // compiler's job, and this constant is what the *other* surfaces dressing a
-    // locked card have to reach for instead.
+    // A finish is pure luck and knowable nowhere else, so leaking it spoils the pull. No prop
+    // exists; this constant is what other surfaces must use.
     expect(LOCKED_EDITION).toBe("standard");
     const { container } = renderLocked({ back: BACK });
     expect(container.querySelector('[class*="card-edition"]')).toBeNull();

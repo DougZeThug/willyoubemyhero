@@ -5,10 +5,8 @@ import { CardViewer, type ViewerCard } from "./card-viewer";
 import { rarityStyle } from "@/lib/card-rarity";
 import { secretFoil } from "@/lib/secret-cards";
 
-// The viewer must never reach for the router: a secret opened from the vault has
-// no URL, and that is the one thing about a secret card that must not change.
-// Only `Link` is used (the locked card's "Rip a pack"), so the spy on everything
-// else is the assertion, not scaffolding.
+// A secret opened from the vault has no URL, so the viewer must never navigate; only `Link` is
+// real.
 const navigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
   // `to` is not an anchor attribute, so it is turned into the href the link
@@ -28,10 +26,8 @@ vi.mock("@/lib/card-sfx", () => ({ playFlip: vi.fn() }));
 import { playFlip } from "@/lib/card-sfx";
 import { createQueryWrapper } from "@/test/query";
 
-// A provider, because the tiles below now ask for the set list to print the set
-// chip. Nothing in this file asserts on that query — it is the same shared key
-// the vault already holds — but a component that reads TanStack Query cannot be
-// rendered bare, and in the app these never are.
+// A provider for the set list the tiles read (shared, unasserted); Query components cannot render
+// bare.
 const { wrapper } = createQueryWrapper();
 
 function roster(over: Partial<Extract<ViewerCard, { kind: "roster" }>> = {}) {
@@ -86,10 +82,8 @@ function renderViewer(over: Partial<React.ComponentProps<typeof CardViewer>> = {
   return { props, ...render(<CardViewer {...props} />, { wrapper }) };
 }
 
-/**
- * A throw across the card, in the units `useCardZoom` reads: over `SWIPE.dist`
- * (48px), beating the other axis by `SWIPE.bias`, and inside `SWIPE.ms`.
- */
+/** A throw in `useCardZoom`'s units: past 48px, beating the other axis by the bias, inside the
+ * time. */
 function throwCard(dx: number, dy: number) {
   const frame = screen.getByTestId("card-viewer-card").parentElement!.parentElement!;
   fireEvent.pointerDown(frame, { pointerId: 1, clientX: 200, clientY: 200 });
@@ -235,9 +229,7 @@ describe("CardViewer, turning the card over", () => {
     vi.useFakeTimers();
     const onDetails = vi.fn();
     const { props } = renderViewer({ onDetails });
-    // A tap holds its flip back for TAP.gap, so a double tap can zoom instead.
-    // A throw landing inside that window has to cancel it, or the card turns
-    // 300ms after somebody has already swiped or dismissed it.
+    // A throw inside the double-tap window must cancel the pending flip.
     try {
       throwCard(0, 0);
       throwCard(0, -90);

@@ -1,27 +1,13 @@
-// The share link, and whether it actually opens anything.
-//
-// `?vs=` is a link dropped in the group chat: the recipient is meant to land on
-// the left card with the head-to-head already up. Everything about that lives in
-// one `comparing` flag, and the flag is seeded once at mount — which is not
-// enough, because the card is locked on the first frame of every load while the
-// collection is still being read. This pins the sheet across that settling.
+// The `?vs=` share link must land on the head-to-head. The `comparing` flag is seeded once at
+// mount, while the card is still locked loading the collection, so this pins the sheet across that.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Route } from "./players.$id";
 import { EVENT_ID, makeBundle, makeParticipant, resetFixtureIds, uuid } from "@/test/fixtures";
 
-/**
- * The page off the route rather than off a default export.
- *
- * Every other route test in this folder imports its page as the module default,
- * and this one did too until the build objected: TanStack Router cannot
- * code-split an export it does not own, so a second export here pulled this
- * page — the second-largest route in the app — and everything it imports into
- * the entry bundle for every screen. On a phone-first app that is the wrong
- * trade for a test convenience. `createFileRoute` is mocked below, so `Route`
- * is the plain options object and `component` is the page itself.
- */
+/** The page off the route, not a default export: a second export defeats code splitting and pulls
+ * this route into every bundle. `createFileRoute` is mocked, so this is the page. */
 const PlayerCardPage = (Route as unknown as { component: () => ReactNode }).component;
 
 const search = vi.hoisted(() => vi.fn(() => ({}) as Record<string, unknown>));
@@ -158,11 +144,8 @@ describe("a card opened from a ?vs= link", () => {
   });
 
   it("has the head-to-head up once the collection has settled", () => {
-    // The bug: `locked` is true on the first committed frame of every load,
-    // because useMyCollection reports nothing ready until its IndexedDB reads
-    // come back. The lock-fallback effect fired on that frame and threw the
-    // seed away, and nothing re-opened the sheet when the card unlocked — so
-    // the recipient got an unlit chip and had to tap Compare themselves.
+    // The card is locked on every load's first frame; the lock fallback threw the seed away for
+    // good.
     const { alice, bob } = setupRoster();
     params.mockReturnValue({ id: alice.id });
     search.mockReturnValue({ vs: bob.id });

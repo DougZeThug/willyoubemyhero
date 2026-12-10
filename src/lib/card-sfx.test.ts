@@ -1,10 +1,5 @@
-// The sound and haptic grammar's guards.
-//
-// The synthesis itself is not testable and is not worth testing — jsdom has no
-// Web Audio, and asserting oscillator frequencies would pin the tuning rather
-// than the behaviour. What is worth pinning is that every cue is a safe no-op in
-// the three situations where making a noise would be a bug, and that the two
-// preferences mean what they say.
+// Sound and haptic guards (no Web Audio in jsdom, and tuning is not behaviour): every cue is a safe
+// no-op where noise would be a bug, and both preferences mean what they say.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buzz,
@@ -19,9 +14,7 @@ import {
 } from "./card-sfx";
 import { setMatchMedia } from "@/test/setup";
 
-// Read off the registry rather than hand-listed. The hand-listed version stopped
-// covering the whole table the first time a cue was added, and the guards below
-// are worth nothing if they only cover the cues somebody remembered.
+// Read off the registry: the hand-listed version fell behind the first time a cue was added.
 const CUES = SFX_CUES;
 
 let vibrate: ReturnType<typeof vi.fn>;
@@ -39,11 +32,7 @@ afterEach(() => {
 });
 
 describe("every cue", () => {
-  /**
-   * jsdom has no AudioContext at all, which is the same shape as an old browser
-   * that has none — so this doubles as the "Web Audio is unavailable" case. A cue
-   * that threw here would take the whole ceremony's timer chain with it.
-   */
+  /** No AudioContext, like an old browser; a throwing cue would kill the ceremony's timer chain. */
   it("is silent rather than fatal when there is no audio to be had", () => {
     for (const name of CUES) {
       expect(() => cue(name)).not.toThrow();
@@ -51,9 +40,7 @@ describe("every cue", () => {
   });
 
   it("stops buzzing when the user has asked for less motion", () => {
-    // Haptics are motion, so this setting governs them. Sound is NOT — gating
-    // audio on it too made "a still screen that still makes a noise"
-    // inexpressible, and the mute toggle could not give the sound back.
+    // Reduced motion governs haptics, not sound, or the mute toggle could never give sound back.
     setMatchMedia((q) => q.includes("reduce"));
     for (const name of CUES) cue(name);
     expect(vibrate).not.toHaveBeenCalled();
@@ -69,10 +56,7 @@ describe("every cue", () => {
     }
   });
 
-  /**
-   * The secret has to be the heaviest thing the phone does, in exactly the same
-   * way it is the loudest and the brightest.
-   */
+  /** The secret is the heaviest buzz, as it is the loudest and brightest. */
   it("hits hardest for the secret", () => {
     const total = (name: (typeof CUES)[number]) => {
       vibrate.mockClear();
@@ -86,11 +70,7 @@ describe("every cue", () => {
 });
 
 describe("the mute toggle", () => {
-  /**
-   * It is the *sound* toggle. The commonest reason to reach for it here is
-   * standing in a garden next to somebody else's phone, which is a reason to
-   * silence the chimes and no reason at all to stop the handset tapping back.
-   */
+  /** The sound toggle silences chimes next to someone else's phone, not the handset's taps. */
   it("does not take the haptics with it", () => {
     setCardSfxMuted(true);
     cue("secretImpact");
@@ -105,12 +85,8 @@ describe("the mute toggle", () => {
 });
 
 describe("the edition shine", () => {
-  /**
-   * Same reasoning as the cue tests above: the synthesis is not testable here and
-   * the tuning is not worth pinning. What is worth pinning is that the reveal's
-   * second cue can never be the thing that takes the ceremony's timer chain down
-   * — it fires from the same tick as playReveal, on every card in every pack.
-   */
+  /** The second cue fires with playReveal on every card, so it must never take down the timer
+   * chain. */
   it("is a safe no-op with no Web Audio, on every rung and on nonsense", () => {
     for (const edition of ["standard", "bronze", "silver", "gold", "platinum", "legendary", ""]) {
       expect(() => playEditionShine(edition)).not.toThrow();
@@ -124,12 +100,7 @@ describe("the edition shine", () => {
 });
 
 describe("the haptics toggle", () => {
-  /**
-   * The switch the mute toggle above is deliberately not. It exists because the
-   * two are separate wants — a phone silenced in a garden should still tap back,
-   * and a phone in a pocket during a meeting should do neither — and until /you
-   * there was nowhere at all to say the second one.
-   */
+  /** Separate from mute: a garden phone should still tap, a pocketed one should do neither. */
   it("stops every cue buzzing", () => {
     setHapticsOff(true);
     for (const name of CUES) cue(name);
@@ -145,9 +116,8 @@ describe("the haptics toggle", () => {
   });
 
   it("gates the one haptic that lives outside this file", () => {
-    // card-social's reaction tap used to call navigator.vibrate directly, so it
-    // obeyed neither this switch nor the reduced-motion one. It goes through
-    // `buzz` now, which is what this asserts.
+    // card-social used to call navigator.vibrate directly, obeying neither switch; now it uses
+    // `buzz`.
     buzz([8]);
     expect(vibrate).toHaveBeenCalledWith([8]);
     vibrate.mockClear();

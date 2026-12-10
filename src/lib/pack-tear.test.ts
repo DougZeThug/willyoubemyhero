@@ -1,10 +1,5 @@
-// The rip, checked as arithmetic.
-//
-// The property this file exists for: before the tear front reaches a column, the
-// wrapper at that column is *intact* — the body clip covers it and the strip clip
-// has no area there. That is what makes the pack look like one continuous image
-// right up to the moment it comes apart, and it is far easier to prove here than
-// to spot in a filmstrip.
+// The rip as arithmetic: ahead of the tear front the wrapper is intact (body clip covers it, strip
+// has no area), so the pack is one image until it comes apart.
 import { describe, expect, it } from "vitest";
 import {
   bodyClipAt,
@@ -45,11 +40,7 @@ describe("the ragged edge", () => {
     for (let i = 1; i < edge.length; i++) expect(edge[i].x).toBeGreaterThan(edge[i - 1].x);
   });
 
-  /**
-   * A deep jitter at any one column used to clip the strip away to nothing
-   * there, and a rip with a hole punched through it reads as damage rather than
-   * as a tear.
-   */
+  /** A deep jitter used to clip the strip to nothing, which reads as damage, not a tear. */
   it("never wanders off the top of the pack, or so far down it is a flap", () => {
     for (const p of edge) {
       expect(p.y).toBeGreaterThanOrEqual(1.5);
@@ -72,11 +63,8 @@ describe("the tear front", () => {
     for (const p of edge) expect(seamOpen(p.x, 1)).toBe(1);
   });
 
-  /**
-   * The far corner is the one that catches this. Quoted over 1 rather than over
-   * 1 + RAMP, the last column is still mid-shoulder at full travel and the rip
-   * ends with a few pixels of wrapper still attached.
-   */
+  /** Quoted over 1 rather than 1 + RAMP, the last column stopped mid-shoulder, a few pixels
+   * attached. */
   it("finishes at the far edge, not a shoulder short of it", () => {
     expect(seamOpen(100, 1)).toBe(1);
     expect(seamOpen(100, 0.98)).toBeLessThan(1);
@@ -93,10 +81,7 @@ describe("the tear front", () => {
     }
   });
 
-  /**
-   * The thing that makes the tear progressive rather than instant: at any front
-   * short of the end there is a column to the right of it that has not moved.
-   */
+  /** Progressive, not instant: short of the end, some column ahead has not moved. */
   it("leaves the wrapper ahead of it untouched", () => {
     for (const f of [0.2, 0.5, 0.8]) {
       const ahead = edge.filter((p) => p.x / 100 > f * (1 + 0.08));
@@ -112,14 +97,8 @@ describe("the tear front", () => {
 });
 
 describe("the rip finishing on its own", () => {
-  /**
-   * The one that matters. A fast swipe crosses the 60% commit threshold inside a
-   * single pointermove and `tearProgress` clamps at 1, so the rip can commit
-   * anywhere up to the far edge. An earlier version quoted its middle waypoints
-   * as absolute positions, so committing past one of them sent the tear
-   * *backwards* — the wrapper visibly rejoined and the pieces settled again
-   * before it reopened.
-   */
+  /** The one that matters: a fast swipe can commit anywhere, and absolute waypoints once sent the
+   * tear backwards, rejoining the wrapper. */
   it("never travels backwards, from any commit point", () => {
     for (let start = 0; start <= 1.0001; start += 0.02) {
       const points = ripWaypoints(start);
@@ -137,13 +116,8 @@ describe("the rip finishing on its own", () => {
     }
   });
 
-  /**
-   * The shaping, stated as the thing it is for rather than as a curve. Material
-   * under tension resists and then goes, so the opening stretch has to be the
-   * slowest of them by a margin somebody can see — a rip that travels evenly is
-   * a wipe. What happens after the fast stretch is not pinned: the tail easing
-   * off as the tear completes is fine, and is what the current numbers do.
-   */
+  /** Material resists then goes, so the opening stretch is visibly slowest; an even rip is a wipe.
+   * The tail is not pinned. */
   it("resists before it runs, rather than travelling evenly", () => {
     const points = ripWaypoints(0);
     const rates = points
@@ -166,12 +140,8 @@ describe("the rip finishing on its own", () => {
 });
 
 describe("body and strip, as one image", () => {
-  /**
-   * The artwork-continuity guarantee, as arithmetic. At rest the strip layer
-   * contributes nothing and the body layer is the whole pack, so what is on
-   * screen is a single uninterrupted picture — there is no frame at which the
-   * viewer could notice it has become two elements.
-   */
+  /** At rest the strip contributes nothing, so there is no frame where the pack is visibly two
+   * elements. */
   it("is the whole pack and nothing else before the rip starts", () => {
     for (const [, y] of vertices(bodyClipAt(edge, 0)).slice(0, edge.length)) {
       expect(y).toBe(0);
@@ -196,11 +166,8 @@ describe("the exposed fibre", () => {
 });
 
 describe("the mouth", () => {
-  /**
-   * motion interpolates between two polygon strings and can only do it when they
-   * agree on how many corners they have. This is the invariant that makes the
-   * cards read as emerging rather than as appearing.
-   */
+  /** motion can only interpolate polygons with the same corner count; that makes cards emerge, not
+   * appear. */
   it("has the same corners open as it does shut", () => {
     expect(vertices(mouthClip(edge, 0)).length).toBe(vertices(mouthClip(edge, 1)).length);
   });
@@ -229,10 +196,7 @@ describe("the segments", () => {
     }
   });
 
-  /**
-   * Sharing the boundary vertex is what stops the strip looking like four pieces
-   * that were always there — while they are still together there is no seam.
-   */
+  /** Shared vertices mean no seam while the pieces are together. */
   it("share their boundary vertices with their neighbours", () => {
     for (let k = 1; k < TEAR_SEGMENTS.length; k++) {
       const left = vertices(segmentClipAt(edge, 1, ...TEAR_SEGMENTS[k - 1]));
@@ -273,10 +237,7 @@ describe("how the segments let go", () => {
     for (let k = 0; k < TEAR_SEGMENTS.length; k++) expect(segmentLift(1, k)).toBe(1);
   });
 
-  /**
-   * The lag is the flexibility. If every piece lifted together the strip would
-   * be a rigid panel again, whatever it is clipped into.
-   */
+  /** The lag is the flexibility; lifting together makes a rigid panel. */
   it("frees them left to right rather than all at once", () => {
     for (const f of [0.3, 0.5, 0.7]) {
       const lifts = TEAR_SEGMENTS.map((_, k) => segmentLift(f, k));
@@ -329,11 +290,8 @@ describe("the deformation", () => {
     }
   });
 
-  /**
-   * Handled rather than broken. Past about 30 degrees of curl the strip folds
-   * through itself, and a squeeze past a few percent reads as the artwork
-   * stretching rather than as the material flexing.
-   */
+  /** Past ~30 degrees the strip folds through itself, and a squeeze past a few percent stretches
+   * the art. */
   it("stays inside the range where it reads as material rather than as a glitch", () => {
     for (let k = 0; k < TEAR_SEGMENTS.length; k++) {
       const pose = segmentPose("pack-a", k);

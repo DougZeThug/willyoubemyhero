@@ -1,6 +1,5 @@
-// The celebration mounts once on /live and stays mounted for the whole
-// combine, so the failure modes worth pinning are all about the second
-// finisher and the re-renders between finishes — not the first happy path.
+// The celebration stays mounted all combine, so the risks are the second finisher and the
+// re-renders.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { FinishCelebration } from "./finish-celebration";
@@ -36,9 +35,7 @@ describe("FinishCelebration", () => {
     act(() => vi.advanceTimersByTime(4_200));
     expect(onDone).toHaveBeenCalledTimes(1);
 
-    // A null render between finishers. /live does NOT do this — it advances
-    // with slice(1), which promotes the next payload in the same commit — so
-    // the no-gap cases below are the ones that match the real screen.
+    // /live never renders null between finishers; the no-gap cases below match it.
     rerender(
       <FinishCelebration runId={null} name={null} timeMs={null} deltaMs={null} onDone={onDone} />,
     );
@@ -57,9 +54,7 @@ describe("FinishCelebration", () => {
   });
 
   it("keeps one auto-dismiss timer across parent re-renders", () => {
-    // /live hands down a fresh inline onDone every render, and the bundle
-    // re-fetches on realtime — so re-renders mid-celebration are the normal
-    // case. A new callback identity must neither reset the timer nor re-fire.
+    // A fresh onDone every render is normal; it must neither reset the timer nor re-fire.
     const first = vi.fn();
     const second = vi.fn();
     const { rerender } = render(
@@ -127,12 +122,7 @@ describe("FinishCelebration", () => {
 
 describe("FinishCelebration when two finishes look identical", () => {
   it("celebrates the second of two runs sharing a name and a time", () => {
-    // /live advances its queue with slice(1), so the next payload replaces the
-    // last one in the same commit with no null render between. Keyed on name
-    // and time alone, two official runs for one athlete carrying the same time
-    // — which the concurrent-admin path can produce — left the deps unchanged:
-    // no confetti, no re-armed timer, and an overlay that sat over the
-    // broadcast until somebody in the garden tapped it.
+    // Keyed on name and time, two runs with one time (concurrent admins) left the overlay stuck.
     const onDone = vi.fn();
     const { rerender } = render(
       <FinishCelebration runId="run-1" name="AJ" timeMs={60_810} deltaMs={0} onDone={onDone} />,

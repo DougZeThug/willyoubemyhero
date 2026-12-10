@@ -1,14 +1,5 @@
-// What a landed pack refreshes, for the Shop's sake.
-//
-// Today's pull is a spare the moment it lands: the Shop burns and sells it the
-// same day. But the Shop's list is getTradeSpares, cached under dustSparesKey
-// (and the Trading Post's under tradeSparesKey), and a list cached before the
-// pack opened does not have today's cards on it. The pack screen is the one
-// place that knows they arrived, so it has to say so — for a member, who has
-// spares, and not for a guest, who has none.
-//
-// Its own file because it needs the open to SUCCEED and an identity that can be
-// either, where players.pack.claim-reject.test.tsx needs it refused.
+// Today's pull is sellable at once, but cached spares predate it, so a landed pack invalidates them
+// for members (guests have none). Its own file, for an open that succeeds.
 import { dustSparesKey, tradeSparesKey } from "@/lib/query-keys";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";

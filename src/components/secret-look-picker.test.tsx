@@ -62,10 +62,7 @@ describe("FoilPicker", () => {
   });
 
   it("never disables a chip, so a save cannot steal the keyboard's place", async () => {
-    // Disabling a focused radio hands focus straight to <body>. The panel used
-    // to grey this strip out while a save was in flight, which cost a keyboard
-    // user their position after a single arrow press; it serialises saves
-    // instead — see saveLook — so the strip has to stay live.
+    // Disabling a focused radio drops focus to <body>, so saves serialise and the strip stays live.
     const onChange = vi.fn();
     render(<FoilPicker value="rosette" onChange={onChange} cardName="Zucchini" />);
     const aurora = screen.getByRole("radio", { name: "Aurora" });
@@ -124,11 +121,8 @@ describe("BorderFxPicker", () => {
   });
 });
 
-// jsdom does not implement the browser's radio-group key handling, so these pin
-// the structure that delegates it rather than the keystrokes themselves — the
-// arrow keys are exercised against Chromium instead. Buttons wearing
-// role="radio" satisfied every assertion above while leaving thirteen Tab stops
-// and dead arrow keys, which is what these exist to stop coming back.
+// jsdom lacks radio-group keys, so this pins the structure delegating them (arrows run in
+// Chromium). role="radio" buttons passed everything with thirteen Tab stops.
 describe("keyboard navigation is the browser's, not ours", () => {
   it.each([
     [

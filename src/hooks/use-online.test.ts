@@ -1,11 +1,5 @@
-// Whether the app thinks it can reach anything, and what it says when it cannot.
-//
-// Small enough to read in one go and worth pinning anyway: the two that bite on
-// a phone rather than at a desk are a device that was already offline before the
-// page loaded — neither event ever fires for it — and a signal that comes back.
-// The SSR pass, where `navigator` does not exist at all, is covered by the
-// initial state being a constant and not by anything here: jsdom cannot be made
-// to un-define its own navigator.
+// Whether the app thinks it can reach anything: the phone cases are a device offline before load
+// (no event fires) and a signal that returns. SSR is covered by a constant initial state.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { OFFLINE_MESSAGE, offlineReason, useIsOnline } from "./use-online";
@@ -33,9 +27,7 @@ afterEach(() => {
 
 describe("useIsOnline", () => {
   it("reads a device that was already offline when the page loaded", () => {
-    // The case the event listeners alone cannot catch: neither `online` nor
-    // `offline` fires for a state that was already true, so the first effect has
-    // to go and ask.
+    // Neither event fires for a state already true, so the first effect asks.
     stubNetwork(false);
     const { result } = renderHook(() => useIsOnline());
     expect(result.current).toBe(false);
@@ -72,9 +64,8 @@ describe("offlineReason", () => {
   });
 
   it("gives a disabled control both a tooltip and a description", () => {
-    // Both, deliberately: `title` is what a pointer gets and `aria-description`
-    // is what a screen reader reads. One sentence either way — a button that is
-    // grey for no stated reason is the state this whole thing replaces.
+    // `title` for pointers, `aria-description` for screen readers: never a grey button with no
+    // reason.
     expect(offlineReason(true)).toEqual({
       title: OFFLINE_MESSAGE,
       "aria-description": OFFLINE_MESSAGE,
@@ -82,9 +73,7 @@ describe("offlineReason", () => {
   });
 
   it("leads with what still works", () => {
-    // The vault is IndexedDB and a query cache, and a pack opened in a dead spot
-    // is dealt locally and recorded later. Saying "you are offline" and stopping
-    // would be true and useless.
+    // The vault and packs work offline, so the message says so.
     expect(OFFLINE_MESSAGE).toMatch(/vault still works/i);
   });
 });

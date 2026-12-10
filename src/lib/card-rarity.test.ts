@@ -11,18 +11,36 @@ import {
   makeSplit,
   makeStation,
   resetFixtureIds,
+  type FixtureBundle,
+  type FixtureParticipant,
+  type FixtureRun,
 } from "@/test/fixtures";
 
 const ALL_TIERS: RarityTier[] = ["champion", "podium", "stationKing", "penaltyBox", "dnf", "base"];
 
 beforeEach(resetFixtureIds);
 
+/** A participant per entry, each with one official run shaped by that entry. */
+function race(...runs: Partial<FixtureRun>[]) {
+  const parts = runs.map(() => makeParticipant());
+  return {
+    parts,
+    runs: runs.map((run, i) => makeRun({ participant_id: parts[i].participant_id, ...run })),
+  };
+}
+
+/** One official run per participant, at these seconds, in roster order. */
+const atSeconds = (...seconds: number[]) =>
+  race(...seconds.map((s) => ({ official_time_ms: s * 1_000 })));
+
+const tiersOf = (bundle: FixtureBundle, parts: FixtureParticipant[]) => {
+  const map = rarityMap(bundle);
+  return parts.map((p) => map.get(p.id)?.tier);
+};
+
 describe("rarityStyle", () => {
   it("still knows exactly the six persisted tier ids", () => {
-    // Written out rather than derived from ALL_TIERS: these strings live in
-    // event_participants.card_rarity, so a rename orphans every row holding the
-    // old one — and an expectation built from the same constant a rename would
-    // move pins nothing. Colours and labels are free to change; the ids are not.
+    // Written out: these ids are persisted, and an expectation from the same constant pins nothing.
     for (const id of ["base", "champion", "dnf", "penaltyBox", "podium", "stationKing"]) {
       expect(rarityStyle(id as RarityTier).tier).toBe(id);
     }
@@ -37,9 +55,7 @@ describe("rarityStyle", () => {
   });
 
   it("keeps the base tier off the house cyan", () => {
-    // --primary is oklch(0.82 0.14 210) and base's foil and accent used to be
-    // exactly that, so a base card and a button were the same object on screen.
-    // The regression is somebody re-syncing them "back" to the brand colour.
+    // Base matched --primary, so cards looked like buttons; do not re-sync them.
     const base = rarityStyle("base");
     expect(base.holoA).not.toBe("oklch(0.82 0.14 210)");
     expect(base.accent).not.toBe("oklch(0.82 0.14 210)");
@@ -82,21 +98,17 @@ describe("rarityStyle", () => {
 });
 
 describe("rarityMap", () => {
-  it("returns an empty map for a missing bundle", () => {
-    expect(rarityMap(null).size).toBe(0);
-    expect(rarityMap(undefined).size).toBe(0);
-  });
-
-  it("returns an empty map when the event has no participants", () => {
-    expect(rarityMap(makeBundle()).size).toBe(0);
+  it.each([
+    ["a missing bundle", null],
+    ["a missing bundle", undefined],
+    ["an event with no participants", makeBundle()],
+  ])("returns an empty map for %s", (_, bundle) => {
+    expect(rarityMap(bundle).size).toBe(0);
   });
 
   it("assigns base to everyone before any official run exists", () => {
-    const a = makeParticipant();
-    const b = makeParticipant();
-    const map = rarityMap(makeBundle({ participants: [a, b] }));
-    expect(map.get(a.id)?.tier).toBe("base");
-    expect(map.get(b.id)?.tier).toBe("base");
+    const parts = [makeParticipant(), makeParticipant()];
+    expect(tiersOf(makeBundle({ participants: parts }), parts)).toEqual(["base", "base"]);
   });
 
   it("keys the map by event_participant id, not participant id", () => {
@@ -114,37 +126,29 @@ describe("rarityMap", () => {
     expect(map.get(carol.id)?.tier).toBe("stationKing");
   });
 
-  it("gives third place podium too", () => {
-    const first = makeParticipant();
-    const second = makeParticipant();
-    const third = makeParticipant();
-    const bundle = makeBundle({
-      participants: [first, second, third],
-      runs: [
-        makeRun({ participant_id: first.participant_id, official_time_ms: 10_000 }),
-        makeRun({ participant_id: second.participant_id, official_time_ms: 20_000 }),
-        makeRun({ participant_id: third.participant_id, official_time_ms: 30_000 }),
-      ],
-    });
-    const map = rarityMap(bundle);
-    expect(map.get(second.id)?.tier).toBe("podium");
-    expect(map.get(third.id)?.tier).toBe("podium");
-  });
-
-  it("drops fourth place back to base", () => {
-    const parts = [0, 1, 2, 3].map(() => makeParticipant());
-    const bundle = makeBundle({
-      participants: parts,
-      runs: parts.map((p, i) =>
-        makeRun({ participant_id: p.participant_id, official_time_ms: (i + 1) * 10_000 }),
-      ),
-    });
-    expect(rarityMap(bundle).get(parts[3].id)?.tier).toBe("base");
+  it.each([
+    ["gives third place podium too", [10, 20, 30], ["champion", "podium", "podium"]],
+    ["drops fourth place back to base", [10, 20, 30, 40], ["champion", "podium", "podium", "base"]],
+    // Rank is strictly-faster count + 1, so a tie is two champions; the third place is still
+    // podium.
+    [
+      "makes both cards champion on a dead heat for first",
+      [10, 10, 20],
+      ["champion", "champion", "podium"],
+    ],
+    // The tie at third pushes the next clock to place 5 — off the podium.
+    [
+      "puts both on the podium on a dead heat for third",
+      [10, 20, 30, 30, 40],
+      ["champion", "podium", "podium", "podium", "base"],
+    ],
+  ] satisfies [string, number[], RarityTier[]][])("%s", (_, seconds, expected) => {
+    const { parts, runs } = atSeconds(...seconds);
+    expect(tiersOf(makeBundle({ participants: parts, runs }), parts)).toEqual(expected);
   });
 
   it("ignores unofficial runs and runs with no recorded time", () => {
-    const ghost = makeParticipant();
-    const real = makeParticipant();
+    const [ghost, real] = [makeParticipant(), makeParticipant()];
     const bundle = makeBundle({
       participants: [ghost, real],
       runs: [
@@ -154,26 +158,17 @@ describe("rarityMap", () => {
         makeRun({ participant_id: real.participant_id, official_time_ms: 50_000 }),
       ],
     });
-    const map = rarityMap(bundle);
-    expect(map.get(real.id)?.tier).toBe("champion");
-    expect(map.get(ghost.id)?.tier).toBe("base");
+    expect(tiersOf(bundle, [real, ghost])).toEqual(["champion", "base"]);
   });
 
   it("uses a participant's best run, so a slower re-run cannot demote them", () => {
-    const alice = makeParticipant();
-    const bob = makeParticipant();
-    const bundle = makeBundle({
-      participants: [alice, bob],
-      runs: [
-        makeRun({ participant_id: alice.participant_id, official_time_ms: 10_000 }),
-        // Alice runs again and blows up. Her best is still the fastest.
-        makeRun({ participant_id: alice.participant_id, official_time_ms: 99_000 }),
-        makeRun({ participant_id: bob.participant_id, official_time_ms: 20_000 }),
-      ],
-    });
-    const map = rarityMap(bundle);
-    expect(map.get(alice.id)?.tier).toBe("champion");
-    expect(map.get(bob.id)?.tier).toBe("podium");
+    const { parts, runs } = atSeconds(10, 20);
+    // Alice runs again and blows up. Her best is still the fastest.
+    runs.push(makeRun({ participant_id: parts[0].participant_id, official_time_ms: 99_000 }));
+    expect(tiersOf(makeBundle({ participants: parts, runs }), parts)).toEqual([
+      "champion",
+      "podium",
+    ]);
   });
 
   describe("dnf", () => {
@@ -185,113 +180,40 @@ describe("rarityMap", () => {
       },
     );
 
-    it("does not mark queued, running or finished as dnf", () => {
-      for (const status of ["queued", "running", "finished"]) {
-        const p = makeParticipant({ participation_status: status });
-        expect(rarityMap(makeBundle({ participants: [p] })).get(p.id)?.tier).toBe("base");
-      }
+    it.each(["queued", "running", "finished"])("does not mark %s as dnf", (status) => {
+      const runner = makeParticipant({ participation_status: status });
+      expect(rarityMap(makeBundle({ participants: [runner] })).get(runner.id)?.tier).toBe("base");
     });
 
     it("marks a participant with a disqualified run as dnf", () => {
-      const p = makeParticipant();
-      const bundle = makeBundle({
-        participants: [p],
-        runs: [makeRun({ participant_id: p.participant_id, status: "dq" })],
-      });
-      expect(rarityMap(bundle).get(p.id)?.tier).toBe("dnf");
+      const { parts, runs } = race({ status: "dq" });
+      expect(tiersOf(makeBundle({ participants: parts, runs }), parts)).toEqual(["dnf"]);
     });
 
-    it("beats a winning time — a dq is a dq even if the clock said otherwise", () => {
-      const cheat = makeParticipant();
-      const honest = makeParticipant();
-      const bundle = makeBundle({
-        participants: [cheat, honest],
-        runs: [
-          makeRun({
-            participant_id: cheat.participant_id,
-            official_time_ms: 10_000,
-            status: "dq",
-          }),
-          makeRun({ participant_id: honest.participant_id, official_time_ms: 20_000 }),
-        ],
-      });
-      expect(rarityMap(bundle).get(cheat.id)?.tier).toBe("dnf");
-    });
-
-    it("hands champion to the fastest legal runner, not just dnf to the cheat", () => {
-      // The other half of the test above: the dq'd clock must not keep
-      // consuming place 1, or the event ends with no champion at all.
-      const cheat = makeParticipant();
-      const honest = makeParticipant();
-      const third = makeParticipant();
-      const bundle = makeBundle({
-        participants: [cheat, honest, third],
-        runs: [
-          makeRun({ participant_id: cheat.participant_id, official_time_ms: 10_000, status: "dq" }), // prettier-ignore
-          makeRun({ participant_id: honest.participant_id, official_time_ms: 20_000 }),
-          makeRun({ participant_id: third.participant_id, official_time_ms: 30_000 }),
-        ],
-      });
-      const map = rarityMap(bundle);
-      expect(map.get(honest.id)?.tier).toBe("champion");
-      expect(map.get(third.id)?.tier).toBe("podium");
+    it("beats a winning time, and hands champion to the fastest legal runner", () => {
+      // A dq is a dq even if the clock said otherwise. And the dq'd clock must
+      // not keep consuming place 1, or the event ends with no champion at all.
+      const { parts, runs } = race(
+        { official_time_ms: 10_000, status: "dq" },
+        { official_time_ms: 20_000 },
+        { official_time_ms: 30_000 },
+      );
+      expect(tiersOf(makeBundle({ participants: parts, runs }), parts)).toEqual([
+        "dnf",
+        "champion",
+        "podium",
+      ]);
     });
 
     it("a scratched roster status gives up its placement slot too", () => {
       // Scratched after posting a time: the override tier was always dnf, but
       // the stale time used to hold a podium place nobody could see.
-      const scratched = makeParticipant({ participation_status: "scratched" });
-      const runner = makeParticipant();
-      const bundle = makeBundle({
-        participants: [scratched, runner],
-        runs: [
-          makeRun({ participant_id: scratched.participant_id, official_time_ms: 10_000 }),
-          makeRun({ participant_id: runner.participant_id, official_time_ms: 20_000 }),
-        ],
-      });
-      const map = rarityMap(bundle);
-      expect(map.get(scratched.id)?.tier).toBe("dnf");
-      expect(map.get(runner.id)?.tier).toBe("champion");
-    });
-  });
-
-  describe("ties", () => {
-    it("a dead heat for first makes both cards champion", () => {
-      // Same rule as cardStats' rank: strictly-faster count + 1. Both card
-      // backs read "Rank 1", so both bezels must read champion — the old
-      // sort-index placing gave one of them podium by sort stability.
-      const a = makeParticipant();
-      const b = makeParticipant();
-      const c = makeParticipant();
-      const bundle = makeBundle({
-        participants: [a, b, c],
-        runs: [
-          makeRun({ participant_id: a.participant_id, official_time_ms: 10_000 }),
-          makeRun({ participant_id: b.participant_id, official_time_ms: 10_000 }),
-          makeRun({ participant_id: c.participant_id, official_time_ms: 20_000 }),
-        ],
-      });
-      const map = rarityMap(bundle);
-      expect(map.get(a.id)?.tier).toBe("champion");
-      expect(map.get(b.id)?.tier).toBe("champion");
-      // c is the second-fastest clock but the third place — still a podium.
-      expect(map.get(c.id)?.tier).toBe("podium");
-    });
-
-    it("a dead heat for third puts both on the podium", () => {
-      const parts = [0, 1, 2, 3, 4].map(() => makeParticipant());
-      const times = [10_000, 20_000, 30_000, 30_000, 40_000];
-      const bundle = makeBundle({
-        participants: parts,
-        runs: parts.map((p, i) =>
-          makeRun({ participant_id: p.participant_id, official_time_ms: times[i] }),
-        ),
-      });
-      const map = rarityMap(bundle);
-      expect(map.get(parts[2].id)?.tier).toBe("podium");
-      expect(map.get(parts[3].id)?.tier).toBe("podium");
-      // The tie at third pushes the next clock to place 5 — off the podium.
-      expect(map.get(parts[4].id)?.tier).toBe("base");
+      const { parts, runs } = atSeconds(10, 20);
+      parts[0].participation_status = "scratched";
+      expect(tiersOf(makeBundle({ participants: parts, runs }), parts)).toEqual([
+        "dnf",
+        "champion",
+      ]);
     });
   });
 
@@ -387,10 +309,7 @@ describe("rarityMap", () => {
 
   describe("penaltyBox", () => {
     it("goes to whoever took the most penalty time", () => {
-      const parts = [0, 1, 2, 3, 4].map(() => makeParticipant());
-      const runs = parts.map((p, i) =>
-        makeRun({ participant_id: p.participant_id, official_time_ms: (i + 1) * 10_000 }),
-      );
+      const { parts, runs } = atSeconds(10, 20, 30, 40, 50);
       const bundle = makeBundle({
         participants: parts,
         runs,
@@ -407,10 +326,7 @@ describe("rarityMap", () => {
     });
 
     it("is not awarded when every penalty total is zero", () => {
-      const parts = [0, 1, 2, 3].map(() => makeParticipant());
-      const runs = parts.map((p, i) =>
-        makeRun({ participant_id: p.participant_id, official_time_ms: (i + 1) * 10_000 }),
-      );
+      const { parts, runs } = atSeconds(10, 20, 30, 40);
       const bundle = makeBundle({
         participants: parts,
         runs,
@@ -448,67 +364,42 @@ describe("rarityMap", () => {
     it("skips a dq'd runner's penalties so the box goes to the worst eligible offender", () => {
       // A dq'd athlete is already wearing dnf; letting their penalty total win
       // the scan just meant nobody wore the penalty box at all.
-      const cheat = makeParticipant();
-      const parts = [0, 1, 2, 3].map(() => makeParticipant());
-      const cheatRun = makeRun({
-        participant_id: cheat.participant_id,
-        official_time_ms: 5_000,
-        status: "dq",
-      });
-      const runs = parts.map((p, i) =>
-        makeRun({ participant_id: p.participant_id, official_time_ms: (i + 1) * 10_000 }),
+      const { parts, runs } = race(
+        { official_time_ms: 5_000, status: "dq" },
+        ...[10, 20, 30, 40].map((s) => ({ official_time_ms: s * 1_000 })),
       );
       const bundle = makeBundle({
-        participants: [cheat, ...parts],
-        runs: [cheatRun, ...runs],
+        participants: parts,
+        runs,
         penalties: [
-          makePenalty({ run_id: cheatRun.id, penalty_ms: 9_000 }),
-          makePenalty({ run_id: runs[3].id, penalty_ms: 5_000 }),
+          makePenalty({ run_id: runs[0].id, penalty_ms: 9_000 }),
+          makePenalty({ run_id: runs[4].id, penalty_ms: 5_000 }),
         ],
       });
       const map = rarityMap(bundle);
-      expect(map.get(cheat.id)?.tier).toBe("dnf");
-      expect(map.get(parts[3].id)?.tier).toBe("penaltyBox");
+      expect(map.get(parts[0].id)?.tier).toBe("dnf");
+      expect(map.get(parts[4].id)?.tier).toBe("penaltyBox");
     });
   });
 
   describe("admin override", () => {
-    it("beats a computed base tier", () => {
-      const p = makeParticipant({ card_rarity: "champion" });
-      expect(rarityMap(makeBundle({ participants: [p] })).get(p.id)?.tier).toBe("champion");
-    });
-
-    it("beats dnf", () => {
-      const p = makeParticipant({ participation_status: "scratched", card_rarity: "podium" });
-      expect(rarityMap(makeBundle({ participants: [p] })).get(p.id)?.tier).toBe("podium");
+    it.each([
+      ["beats a computed base tier", { card_rarity: "champion" }, "champion"],
+      ["beats dnf", { participation_status: "scratched", card_rarity: "podium" }, "podium"],
+      ["is ignored when it names a tier that does not exist", { card_rarity: "legendary" }, "base"],
+      // Secrets live outside RARITY: a persisted seventh tier could be handed out unearned.
+      ["is ignored when it names the secret look", { card_rarity: "secret" }, "base"],
+      ["is ignored when empty", { card_rarity: "" }, "base"],
+      ["is ignored when null", { card_rarity: null }, "base"],
+    ] satisfies [string, Partial<FixtureParticipant>, RarityTier][])("%s", (_, over, tier) => {
+      const runner = makeParticipant(over);
+      expect(rarityMap(makeBundle({ participants: [runner] })).get(runner.id)?.tier).toBe(tier);
     });
 
     it("can demote a champion", () => {
       const { bundle, alice } = makeFieldBundle();
       alice.card_rarity = "dnf";
       expect(rarityMap(bundle).get(alice.id)?.tier).toBe("dnf");
-    });
-
-    it("is ignored when it names a tier that does not exist", () => {
-      const p = makeParticipant({ card_rarity: "legendary" });
-      expect(rarityMap(makeBundle({ participants: [p] })).get(p.id)?.tier).toBe("base");
-    });
-
-    it("is ignored when it names the secret look", () => {
-      // Secret cards live outside RARITY on purpose: those six strings are
-      // persisted in card_rarity, and a seventh would be a tier the commissioner
-      // could hand to a player who never earned it. "secret" is not a tier, so it
-      // falls through like any other unknown string.
-      const p = makeParticipant({ card_rarity: "secret" });
-      expect(rarityMap(makeBundle({ participants: [p] })).get(p.id)?.tier).toBe("base");
-    });
-
-    it("is ignored when empty or null", () => {
-      const empty = makeParticipant({ card_rarity: "" });
-      const missing = makeParticipant({ card_rarity: null });
-      const map = rarityMap(makeBundle({ participants: [empty, missing] }));
-      expect(map.get(empty.id)?.tier).toBe("base");
-      expect(map.get(missing.id)?.tier).toBe("base");
     });
   });
 });

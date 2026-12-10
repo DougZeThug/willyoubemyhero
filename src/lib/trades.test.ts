@@ -130,9 +130,7 @@ const nameOfCard = (id: string) => names[id] ?? "—";
 
 describe("tradeItemName", () => {
   it("prints the finish on EVERY copy, standard included", () => {
-    // editionLabel deliberately returns null for standard, because a chip
-    // reading "Standard" on seven cards in ten is noise. Here it is the whole
-    // point: it is what says which of your two Alices is the one going.
+    // editionLabel hides "Standard" as noise, but here it says which of two Alices is going.
     expect(tradeItemName(rosterView(), nameOfCard)).toBe("Standard Alice Ace");
     expect(tradeItemName(rosterView({ edition: "gold" }), nameOfCard)).toBe("Gold Alice Ace");
   });

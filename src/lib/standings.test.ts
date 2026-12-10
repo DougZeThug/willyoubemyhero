@@ -104,11 +104,7 @@ describe("standings", () => {
   });
 
   it("does not place a run whose athlete is not on the roster", () => {
-    // A run can outlive its roster row -- there is no foreign key from runs to
-    // event_participants, and a start refused after the timer was already running
-    // used to commit one. Left in, it does not just render as a ghost row the
-    // screens could each drop: `place` counts strictly faster runs, so the orphan
-    // takes first and every real athlete reads one lower than they finished.
+    // A run can outlive its roster row; left in, the orphan takes first and everyone drops a place.
     const rows = standings({
       participants: [{ participant_id: "p1" }, { participant_id: "p2" }],
       runs: [
@@ -122,10 +118,8 @@ describe("standings", () => {
   });
 
   it("places an archived snapshot that carries runs and no roster at all", () => {
-    // The escape hatch for the guard above, and the same argument outOfContention
-    // makes about absent statuses: a snapshot /recap reads may have no
-    // participants array worth the name, and reading empty as "nobody is on the
-    // roster" would blank its board rather than degrade it.
+    // The escape hatch: an archived snapshot may lack participants, and must degrade rather than
+    // blank.
     const rows = standings({
       participants: [],
       runs: [
@@ -142,9 +136,8 @@ describe("standings", () => {
   });
 
   it("places the finishers in an archived snapshot that carries no statuses", () => {
-    // /recap reads a snapshot written years ago, and the two status columns this
-    // leans on may simply not be in it. Absent has to read as in contention:
-    // treating it as out would empty an old recap's board rather than degrade it.
+    // Old snapshots may lack these status columns; absent means in contention, or the recap
+    // empties.
     const rows = standings({
       participants: [{ participant_id: "p1" }, { participant_id: "p2" }],
       runs: [

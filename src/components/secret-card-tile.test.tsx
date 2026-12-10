@@ -69,9 +69,7 @@ beforeEach(() => {
 
 describe("the weight the box is showing", () => {
   it("follows the saved weight when it changes underneath", () => {
-    // The panel refetches ["secret-cards"] after every save and the tile is
-    // never remounted — key={card.id} is stable — so a box seeded once at mount
-    // went on showing the old number while the prop moved on without it.
+    // The tile is never remounted, so a box seeded at mount kept showing the old weight.
     const { rerender } = render(tile(100));
     expect(weightBox().value).toBe("100");
     rerender(tile(300));
@@ -79,10 +77,8 @@ describe("the weight the box is showing", () => {
   });
 
   it("does not re-save a stale number when the box is only focused and left", async () => {
-    // The data-integrity half. The "Weight" label wraps the box, so clicking the
-    // label text focuses it and clicking away blurs it — no typing at all — and
-    // against a stale box that blur wrote the old weight straight back over
-    // whatever the other commissioner had just changed it to.
+    // Clicking the label and away blurs with no typing, writing the stale weight over a
+    // colleague's.
     const { rerender } = render(tile(100));
     rerender(tile(300));
 
@@ -102,10 +98,7 @@ describe("the weight the box is showing", () => {
   });
 
   it("holds an emptied box open until the baseline it means comes back", async () => {
-    // Clearing the box is how an admin asks for the 100 baseline. The box has to
-    // keep showing empty until that lands, and then show the 100 — this is the
-    // case where the saved weight may not change at all, which is why letting go
-    // of the local edit watches savingWeight and not just card.weight.
+    // Empty asks for 100, which may equal the saved weight, so release watches savingWeight.
     const { rerender } = render(tile(250));
     await userEvent.clear(weightBox());
     expect(weightBox().value).toBe("");

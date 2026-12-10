@@ -1,8 +1,5 @@
-// The share graphic's height budget.
-//
-// The canvas is fixed and its root clips, so overflow is not a layout wobble —
-// it is a shared image with the collection counter cut off the bottom, on
-// exactly the packs somebody wanted to show off.
+// The share graphic's height budget: the root clips, so overflow cuts the counter off the best
+// packs.
 import { describe, expect, it } from "vitest";
 import {
   FOOTER,
@@ -52,9 +49,7 @@ describe("sharePackLayout", () => {
   });
 
   it("keeps every pack shape inside the canvas vertically", () => {
-    // The same budget the layout solves. The caption and footer heights are the
-    // layout's own exports, so the figures measured from the graphic's styles
-    // (roster 91.8, secret 107.4 for two-line names; footer 68) live in one place.
+    // The layout's own caption and footer exports, so the measured figures live in one place.
     const HEADER = 94;
     for (const [rosterCount, secretCount] of PACKS) {
       const { roster, secret } = sharePackLayout(rosterCount, secretCount);

@@ -1,8 +1,5 @@
-// Whether a device can actually lean a card, and whether it will.
-//
-// The old answer was a boolean that returned true whenever the orientation
-// event TYPE existed but exposed no permission request — which is desktop
-// Chrome and Firefox. The chip lit, nothing moved, and nothing said why.
+// Whether a device can lean a card, and will. The old check said yes on desktop browsers with the
+// event type but no permission API: the chip lit and nothing moved.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { hasLiveGyro, isTiltWanted, requestGyroAccess, setTiltWanted, useTiltWanted } from "./gyro";
@@ -71,10 +68,8 @@ describe("requestGyroAccess", () => {
 });
 
 describe("hasLiveGyro", () => {
-  // The question a stored preference cannot answer. A grant does not outlive a
-  // browsing session on iOS and there is no way to query one, so a remembered
-  // "tilt wanted" restored straight into an active tilt is a chip lit over a
-  // card that never moves — which is the failure the top of gyro.ts describes.
+  // iOS grants do not outlive a session and cannot be queried, so a remembered "wanted" is not
+  // active tilt.
 
   it("is false when the event type does not exist at all", async () => {
     Reflect.deleteProperty(window as unknown as Record<string, unknown>, "DeviceOrientationEvent");
@@ -134,9 +129,7 @@ describe("the tilt preference", () => {
   });
 
   it("follows the switch without a reload", () => {
-    // Two surfaces set this — /you and the player page's own chip — and a
-    // `storage` event only fires in OTHER tabs, which is what the custom event
-    // below is for.
+    // Two surfaces set this, and `storage` fires only in other tabs, hence the custom event.
     const { result } = renderHook(() => useTiltWanted());
     expect(result.current).toBe(false);
     act(() => setTiltWanted(true));

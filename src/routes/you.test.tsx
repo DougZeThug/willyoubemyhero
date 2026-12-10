@@ -1,8 +1,5 @@
-// The profile screen: one home for everything that used to be four places.
-//
-// What is worth pinning here is the branching, not the layout — who this phone
-// is, whether the dust section exists at all, and the three device settings,
-// which are the ones with no other home in the app.
+// The profile screen, home to what used to be four places. Pinned: who the phone is, whether dust
+// shows, and the three device settings with no other home.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -66,9 +63,8 @@ vi.mock("@/hooks/use-secret-collections", () => ({ useSecretCollections: () => u
 vi.mock("@/hooks/use-collection-trophies", () => ({
   useCollectionTrophies: () => ({ data: { trophies: [] } }),
 }));
-// Only the hook is stubbed. streakHistoryKey is a pure key factory, and a mock
-// that replaced it would hand this screen a different cache key than the claim
-// invalidates — which is the drift the shared factory exists to stop.
+// Only the hook is stubbed; streakHistoryKey stays real so this key matches the one the claim
+// invalidates.
 vi.mock("@/hooks/use-streak", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-streak")>()),
   useStreakStatus: () => useStreakStatus(),
@@ -113,12 +109,12 @@ const streak = {
   openedToday: true,
   today: "2026-08-24",
   canClaim: true,
-  milestones: STREAK_MILESTONES.map((m) => ({
-    days: m.days,
-    label: m.label,
-    blurb: m.blurb,
-    tierFloor: m.tierFloor,
-    earned: m.days <= 4,
+  milestones: STREAK_MILESTONES.map((rung) => ({
+    days: rung.days,
+    label: rung.label,
+    blurb: rung.blurb,
+    tierFloor: rung.tierFloor,
+    earned: rung.days <= 4,
     claimed: false,
   })),
 };
@@ -153,133 +149,156 @@ beforeEach(() => {
   setTiltWanted(false);
 });
 
-describe("/you collection line", () => {
-  // `ready` is the collection's flag and the roster is a second request, so the
-  // line used to say "Roster 3 / 0" over a bundle that simply had not answered.
-  it("states the roster once the bundle has landed", () => {
-    render(<YouPage />);
-    expect(screen.getByText(/Roster 3 \/ 5/)).toBeInTheDocument();
-  });
+/** A phone with nobody claimed on it, signed in on before when `breadcrumb` says so. */
+function signedOut(breadcrumb: boolean) {
+  useMemberSession.mockReturnValue(null);
+  if (breadcrumb) localStorage.setItem(WAS_MEMBER_KEY, "1");
+}
 
-  it("holds on 'Counting your cards…' while the bundle is still loading", () => {
-    useEventBundle.mockReturnValue(settledBundle({ bundle: undefined, loading: true }));
-    render(<YouPage />);
-    expect(screen.queryByText(/Roster \d+ \/ \d+/)).toBeNull();
-    expect(screen.getByText("Counting your cards…")).toBeInTheDocument();
-  });
-
-  it("holds on 'Counting your cards…' when the roster table failed to read", () => {
-    useEventBundle.mockReturnValue(
-      settledBundle({
-        bundle: makeBundle({ participants: [], failed: ["event_participants"] }),
-        failedTables: ["event_participants"],
-      }),
-    );
-    render(<YouPage />);
-    expect(screen.queryByText(/Roster \d+ \/ \d+/)).toBeNull();
-    expect(screen.getByText("Counting your cards…")).toBeInTheDocument();
-  });
-});
+const MEMBER =
+  "Your player code is claimed on this phone. Your cards are filed under your name, so they follow you to another one.";
+const RETURNING =
+  "This phone has been signed in before. Your cards are on your name, not on the handset — put the code back in to see them.";
+const FRESH = "Nothing is claimed here yet. A player code turns this phone into your collection.";
 
 describe("/you", () => {
-  it("names the player this phone is holding", () => {
+  it("shows a member phone everything that is theirs, and nothing that is not", () => {
     render(<YouPage />);
     expect(screen.getByText("Bob Blitz")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /switch player/i })).toHaveAttribute("href", "/claim");
+    expect(screen.getByText(MEMBER)).toBeInTheDocument();
+    // The collection numbers PR 5 took off the vault's header.
+    expect(screen.getByText(/Roster 3 \/ 5/)).toBeInTheDocument();
+    expect(screen.getByText(/7 packs opened/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 spares to trade/i)).toBeInTheDocument();
+    // The one rule this whole feature keeps. "across N sets" is a fact about
+    // your collection; "of N" would be a fact about the catalogue.
+    expect(screen.queryByText(/of \d+ secrets/i)).not.toBeInTheDocument();
+    // No dust section while the commissioner has dust switched off.
+    expect(screen.queryByText(/burn spares into dust/i)).not.toBeInTheDocument();
+    for (const rung of STREAK_MILESTONES) expect(screen.getByText(rung.label)).toBeInTheDocument();
+    // The admin door, where the League hub keeps it.
+    expect(screen.getByRole("link", { name: /admin/i })).toHaveAttribute("href", "/admin");
   });
 
   it("offers the code to a phone with nothing claimed on it", () => {
-    useMemberSession.mockReturnValue(null);
+    signedOut(false);
     render(<YouPage />);
     expect(screen.getByText(/no player claimed/i)).toBeInTheDocument();
+    expect(screen.getByText(FRESH)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /claim your player/i })).toHaveAttribute(
       "href",
       "/claim",
     );
   });
 
-  it("repeats the collection numbers PR 5 took off the vault's header", () => {
-    render(<YouPage />);
-    expect(screen.getByText(/roster 3 \/ 5/i)).toBeInTheDocument();
-    expect(screen.getByText(/7 packs opened/i)).toBeInTheDocument();
-    expect(screen.getByText(/2 spares to trade/i)).toBeInTheDocument();
-  });
+  // Who this phone is, in one sentence. The order is the point: a member who also
+  // has the breadcrumb is a member, not a returning visitor.
+  it.each([
+    ["a signed-out phone that has been signed in before", () => signedOut(true), RETURNING, MEMBER],
+    [
+      "a member, even with the breadcrumb",
+      () => localStorage.setItem(WAS_MEMBER_KEY, "1"),
+      MEMBER,
+      RETURNING,
+    ],
+  ] satisfies [string, () => void, string, string][])(
+    "tells %s who they are",
+    (_, setup, says, not) => {
+      // prettier-ignore
+      setup();
+      render(<YouPage />);
+      expect(screen.getByText(says)).toBeInTheDocument();
+      expect(screen.queryByText(not)).toBeNull();
+    },
+  );
 
-  // The vault's gate, which this screen was written without. `useMyCollection`
-  // settles off the local store while an account is still being linked, and that
-  // store belongs to the HANDSET — so on a phone the league passes around, the
-  // held count printed here is the last person's, stated as this one's.
-  it("states no collection number while the account is still being linked", () => {
-    setAccountSyncState({ status: "syncing", userId: "auth-2", message: null });
-    render(<YouPage />);
-    expect(screen.getByText(/counting your cards/i)).toBeInTheDocument();
-    expect(screen.queryByText(/roster 3 \/ 5/i)).not.toBeInTheDocument();
-    // Nor the quieter version of the same mistake underneath it.
-    expect(screen.queryByText(/packs opened/i)).not.toBeInTheDocument();
-  });
+  it.each([
+    // `ready` is the collection's flag and the roster is a second request, so the
+    // line used to say "Roster 3 / 0" over a bundle that simply had not answered.
+    [
+      "the bundle is still loading",
+      false,
+      () => useEventBundle.mockReturnValue(settledBundle({ bundle: undefined, loading: true })),
+    ],
+    [
+      "the roster table failed to read",
+      false,
+      () =>
+        useEventBundle.mockReturnValue(
+          settledBundle({
+            bundle: makeBundle({ participants: [], failed: ["event_participants"] }),
+            failedTables: ["event_participants"],
+          }),
+        ),
+    ],
+    // The vault's gate: the local store belongs to the handset, so mid-link it shows the last
+    // person's count.
+    [
+      "the account is still being linked",
+      true,
+      () => setAccountSyncState({ status: "syncing", userId: "auth-2", message: null }),
+    ],
+    // Between one sign-out and the next claim there is no stats query and nothing clears the local
+    // store.
+    [
+      "a signed-out phone has been signed in",
+      true,
+      () => {
+        signedOut(true);
+        useMyCollection.mockReturnValue({ ...COLLECTION, isMember: false });
+      },
+    ],
+    [
+      "the collection itself is unsettled",
+      false,
+      () => useMyCollection.mockReturnValue({ ...COLLECTION, ready: false }),
+    ],
+  ] satisfies [string, boolean, () => void][])(
+    "states no collection number while %s",
+    (_, packsToo, setup) => {
+      // prettier-ignore
+      setup();
+      render(<YouPage />);
+      expect(screen.getByText("Counting your cards…")).toBeInTheDocument();
+      expect(screen.queryByText(/Roster \d+ \/ \d+/)).toBeNull();
+      if (packsToo) expect(screen.queryByText(/packs opened/i)).not.toBeInTheDocument();
+    },
+  );
 
-  it("prints them again the moment the link lands", () => {
-    setAccountSyncState({ status: "ready", userId: "auth-2", message: null });
-    render(<YouPage />);
-    expect(screen.getByText(/roster 3 \/ 5/i)).toBeInTheDocument();
-  });
-
-  // The same handset, one window later. `syncing` covers the minute an account
-  // takes to link; this covers every minute between one player signing out and
-  // the next one claiming, which at a party is most of the evening.
-  it("states no collection number on a signed-out phone that has been signed in", () => {
-    useMemberSession.mockReturnValue(null);
-    localStorage.setItem(WAS_MEMBER_KEY, "1");
-    // No member token means no stats query, so the local store is all the hook
-    // has — and nothing clears it on sign-out. This is the last person's 3.
-    useMyCollection.mockReturnValue({ ...COLLECTION, isMember: false });
-    render(<YouPage />);
-    expect(screen.getByText(/counting your cards/i)).toBeInTheDocument();
-    expect(screen.queryByText(/roster 3 \/ 5/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/packs opened/i)).not.toBeInTheDocument();
-  });
-
-  it("still counts a guest's own cards on a phone nobody has claimed on", () => {
+  it.each([
+    [
+      "the moment the account link lands",
+      () => setAccountSyncState({ status: "ready", userId: "auth-2", message: null }),
+    ],
     // No breadcrumb, so there is no earlier person for the store to belong to.
     // A guest's cards are a guest's cards.
-    useMemberSession.mockReturnValue(null);
-    useMyCollection.mockReturnValue({ ...COLLECTION, isMember: false });
+    [
+      "a guest's own cards on a phone nobody has claimed on",
+      () => {
+        signedOut(false);
+        useMyCollection.mockReturnValue({ ...COLLECTION, isMember: false });
+      },
+    ],
+  ] satisfies [string, () => void][])("counts %s", (_, setup) => {
+    // prettier-ignore
+    setup();
     render(<YouPage />);
     expect(screen.getByText(/roster 3 \/ 5/i)).toBeInTheDocument();
   });
 
   it("does not claim no packs were opened when the stats never answered", () => {
-    // `ready` settles on a failed stats read, where packsOpened is 0 because it
-    // is unknown. Saying "No packs opened yet." would be a statement of fact
-    // the app does not have.
+    // `ready` settles on a failed read where 0 is unknown, so it must not say "No packs opened
+    // yet."
     useMyCollection.mockReturnValue({ ...COLLECTION, packsOpened: 0, dupes: 0, statsKnown: false });
-    render(<YouPage />);
+    const { rerender } = render(<YouPage />);
     expect(screen.getByText(/roster 3 \/ 5/i)).toBeInTheDocument();
     expect(screen.queryByText(/no packs opened yet/i)).not.toBeInTheDocument();
-  });
 
-  it("says no packs were opened once the stats have answered with none", () => {
+    // Once the stats have answered with none, it says so.
     useMyCollection.mockReturnValue({ ...COLLECTION, packsOpened: 0, dupes: 0, statsKnown: true });
-    render(<YouPage />);
+    rerender(<YouPage />);
     expect(screen.getByText(/no packs opened yet/i)).toBeInTheDocument();
-  });
-
-  it("keeps counting while the collection itself is unsettled", () => {
-    useMyCollection.mockReturnValue({ ...COLLECTION, ready: false });
-    render(<YouPage />);
-    expect(screen.getByText(/counting your cards/i)).toBeInTheDocument();
-  });
-
-  it("never prints how many secrets exist", () => {
-    // The one rule this whole feature keeps. "across N sets" is a fact about
-    // your collection; "of N" would be a fact about the catalogue.
-    render(<YouPage />);
-    expect(screen.queryByText(/of \d+ secrets/i)).not.toBeInTheDocument();
-  });
-
-  it("has no dust section while the commissioner has dust switched off", () => {
-    render(<YouPage />);
-    expect(screen.queryByText(/burn spares into dust/i)).not.toBeInTheDocument();
   });
 
   it("points the dust chip at the shop once the switch is on", () => {
@@ -293,13 +312,6 @@ describe("/you", () => {
       "href",
       "/players/shop",
     );
-  });
-
-  it("carries the streak ladder", () => {
-    render(<YouPage />);
-    for (const m of STREAK_MILESTONES) {
-      expect(screen.getByText(m.label)).toBeInTheDocument();
-    }
   });
 
   it("waits for the streak status instead of reporting an empty streak", () => {
@@ -330,74 +342,26 @@ describe("/you", () => {
     expect(screen.queryByText("Reading your streak…")).not.toBeInTheDocument();
   });
 
-  it("mutes the sound from here", async () => {
+  it("mutes the sound, and gives haptics the switch they have never had anywhere", async () => {
     render(<YouPage />);
     const sound = screen.getByRole("button", { name: /sound/i });
     expect(sound).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(sound);
     expect(sound).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("gives haptics the switch they have never had anywhere", async () => {
-    render(<YouPage />);
-    const haptics = screen.getByRole("button", { name: /haptics/i });
-    await userEvent.click(haptics);
+    await userEvent.click(screen.getByRole("button", { name: /haptics/i }));
     expect(isHapticsOff()).toBe(true);
   });
 
-  it("asks for motion access from the tap, and remembers a yes", async () => {
+  it.each([
     // iOS only grants orientation from a gesture, and this is the only gesture
     // there is going to be.
+    ["remembers a yes", "granted", true],
+    ["does not remember a tilt the device refused", "denied", false],
+  ] as const)("asks for motion access from the tap, and %s", async (_, answer, wanted) => {
+    requestGyroAccess.mockResolvedValue(answer);
     render(<YouPage />);
     await userEvent.click(screen.getByRole("button", { name: /tilt/i }));
     expect(requestGyroAccess).toHaveBeenCalled();
-    expect(isTiltWanted()).toBe(true);
-  });
-
-  it("does not remember a tilt the device refused", async () => {
-    requestGyroAccess.mockResolvedValue("denied");
-    render(<YouPage />);
-    await userEvent.click(screen.getByRole("button", { name: /tilt/i }));
-    expect(isTiltWanted()).toBe(false);
-  });
-
-  it("keeps the admin door where the League hub keeps it", () => {
-    render(<YouPage />);
-    expect(screen.getByRole("link", { name: /admin/i })).toHaveAttribute("href", "/admin");
-  });
-});
-
-// Who this phone is, in one sentence. The order is the point: a member who also
-// has the breadcrumb is a member, not a returning visitor.
-describe("/you player blurb", () => {
-  const MEMBER =
-    "Your player code is claimed on this phone. Your cards are filed under your name, so they follow you to another one.";
-  const RETURNING =
-    "This phone has been signed in before. Your cards are on your name, not on the handset — put the code back in to see them.";
-  const FRESH = "Nothing is claimed here yet. A player code turns this phone into your collection.";
-
-  it("tells a member their code is claimed", () => {
-    render(<YouPage />);
-    expect(screen.getByText(MEMBER)).toBeInTheDocument();
-  });
-
-  it("tells a signed-out phone that has been signed in before", () => {
-    useMemberSession.mockReturnValue(null);
-    localStorage.setItem(WAS_MEMBER_KEY, "1");
-    render(<YouPage />);
-    expect(screen.getByText(RETURNING)).toBeInTheDocument();
-  });
-
-  it("tells a phone nobody has claimed that nothing is claimed", () => {
-    useMemberSession.mockReturnValue(null);
-    render(<YouPage />);
-    expect(screen.getByText(FRESH)).toBeInTheDocument();
-  });
-
-  it("lets the member sentence win over the breadcrumb", () => {
-    localStorage.setItem(WAS_MEMBER_KEY, "1");
-    render(<YouPage />);
-    expect(screen.getByText(MEMBER)).toBeInTheDocument();
-    expect(screen.queryByText(RETURNING)).toBeNull();
+    expect(isTiltWanted()).toBe(wanted);
   });
 });

@@ -1,9 +1,4 @@
-// Presentation mode's contract with the app shell.
-//
-// The animation is not the point and is not testable here — motion does not tick
-// in jsdom. What is worth pinning is the flag itself, because every failure mode
-// is the same shape and all of them are stranding: chrome that fades out and
-// never comes back leaves a phone with no navigation on it at all.
+// Presentation mode's flag, not its animation: every failure strands a phone with no navigation.
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PresentationMode, PresentationProvider, PresentationStage } from "./presentation-mode";
@@ -48,12 +43,8 @@ describe("presentation mode", () => {
     expect(chrome()).toBe("shown");
   });
 
-  /**
-   * The failure this exists for: a back gesture out of the pack mid-ceremony.
-   * The route unmounts with the flag still set, and without the cleanup every
-   * screen after it renders with no header and no bottom nav — on a phone, with
-   * no way to navigate anywhere.
-   */
+  /** A back gesture mid-ceremony unmounts with the flag set; without cleanup, no header or nav ever
+   * returns. */
   it("gives the screen back when the presenting route simply leaves", () => {
     function Shell({ present }: { present: boolean }) {
       return (

@@ -1,11 +1,5 @@
-// Guards and leaks on the pack handlers.
-//
-// The database suite proves one pack per league day and that the deal draws
-// from roster and secrets alike. What is checked here is everything above it:
-// that the identity comes from the token and never from a payload, that the
-// only secret rows ever looked up are the ones the RPC dealt, that a finish is
-// passed through the vocabulary rather than trusted, and that the response has
-// no denominator in it anywhere.
+// The pack handlers above the database: identity from the token, only dealt secret rows looked up,
+// finishes passed through the vocabulary, and no denominator in the response.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
@@ -82,39 +76,41 @@ beforeEach(() => {
   withDb();
 });
 
+async function open(headers: Record<string, string> = asMe(), data?: unknown) {
+  const { openPack } = await import("./pack.functions");
+  return callServerFn<OpenPackResponse>(openPack, { data, headers });
+}
+
 describe("openPack", () => {
-  it("requires an identity of some kind", async () => {
+  it.each([
     // No member token and no guest token: a device that has never been through
     // the pack screen has nothing to deal a pack to.
-    const { openPack } = await import("./pack.functions");
-    await expect(callServerFn(openPack)).rejects.toThrow("Claim your player first");
+    ["a device with no identity of any kind", () => ({})],
+    ["an admin token", asAdmin],
+  ])("refuses %s", async (_, headers) => {
+    await expect(open(headers())).rejects.toThrow("Claim your player first");
     expect(mock.client.rpc).not.toHaveBeenCalled();
   });
 
-  it("is not satisfied by an admin token", async () => {
-    const { openPack } = await import("./pack.functions");
-    await expect(callServerFn(openPack, { headers: asAdmin() })).rejects.toThrow(
-      "Claim your player first",
-    );
-  });
-
-  it("deals for the token holder, never for a caller-supplied id", async () => {
-    withDb({ "rpc.open_pack": dealt([roster(EP_A), roster(EP_B)]) });
-    const { openPack } = await import("./pack.functions");
+  it("deals for the token holder, never for a caller-supplied id, and adds nothing", async () => {
+    withDb({ "rpc.open_pack": dealt([roster(EP_A), roster(EP_B)], { fresh: false, packsOpened: 12 }) }); // prettier-ignore
     // The handler takes no input at all, so there is nothing to smuggle — this
     // asserts the arg the RPC actually received.
-    await callServerFn(openPack, { data: { participantId: THEM }, headers: asMe() });
+    const res = await open(asMe(), { participantId: THEM });
     expect(mock.client.rpc).toHaveBeenCalledWith("open_pack", {
       _participant_id: ME,
       _guest_id: null,
       _event_id: EVENT_ID,
     });
+    // The day, freshness and running total pass straight through…
+    expect(res).toMatchObject({ ok: true, day: "2026-09-08", fresh: false, packsOpened: 12 });
+    // …in exactly these keys — nothing that could carry a catalogue size.
+    expect(Object.keys(res).sort()).toEqual(["cards", "day", "fresh", "ok", "packsOpened"]);
   });
 
   it("deals for a guest against their guest id", async () => {
     withDb({ "rpc.open_pack": dealt([{ kind: "roster", id: EP_A }]) });
-    const { openPack } = await import("./pack.functions");
-    const res = await callServerFn<OpenPackResponse>(openPack, { headers: asGuest() });
+    const res = await open(asGuest());
     expect(mock.client.rpc).toHaveBeenCalledWith(
       "open_pack",
       expect.objectContaining({ _participant_id: null, _guest_id: GUEST }),
@@ -128,8 +124,7 @@ describe("openPack", () => {
 
   it("deals out of season, with no event behind the pack", async () => {
     withDb({ "events.select": { data: null }, "rpc.open_pack": dealt([secret()]), "secret_cards.select": { data: [card()] } }); // prettier-ignore
-    const { openPack } = await import("./pack.functions");
-    await callServerFn(openPack, { headers: asMe() });
+    await open();
     expect(mock.client.rpc).toHaveBeenCalledWith(
       "open_pack",
       expect.objectContaining({ _event_id: null }),
@@ -138,79 +133,54 @@ describe("openPack", () => {
 
   it("soft-fails when there is nothing to deal, without a round trip for cards", async () => {
     withDb({ "rpc.open_pack": { data: null } });
-    const { openPack } = await import("./pack.functions");
-    const res = await callServerFn<OpenPackResponse>(openPack, { headers: asMe() });
-    expect(res).toEqual({ ok: false, reason: "unavailable" });
+    expect(await open()).toEqual({ ok: false, reason: "unavailable" });
     expect(mock.callsFor("secret_cards")).toEqual([]);
   });
 
-  it("passes a roster finish through the vocabulary rather than trusting it", async () => {
+  it("passes a roster finish through the vocabulary, and keeps a missing one null", async () => {
+    // Null means a rationed mint; defaulting it would celebrate and price a finish nobody decided.
+    const EP_C = "00000000-0000-4000-8000-00000000ca03";
     withDb({
       "rpc.open_pack": dealt([
         roster(EP_A, { edition: "gold", heldBefore: 2, editionBefore: "from-the-future" }),
         roster(EP_B, { edition: "from-the-future" }),
+        roster(EP_C, { edition: null }),
       ]),
     });
-    const { openPack } = await import("./pack.functions");
-    const res = await callServerFn<OpenPackResponse>(openPack, { headers: asMe() });
-    expect(res).toMatchObject({
+    expect(await open()).toMatchObject({
       cards: [
         { id: EP_A, edition: "gold", heldBefore: 2, editionBefore: "standard" },
         { id: EP_B, edition: "standard" },
+        { id: EP_C, edition: null },
       ],
     });
   });
 
-  it("keeps a missing finish null rather than calling it standard", async () => {
-    // Null means the mint was rationed. The reveal must not celebrate, or price,
-    // a finish nobody decided — which it would if this defaulted the way
-    // toEdition does.
-    withDb({ "rpc.open_pack": dealt([roster(EP_A, { edition: null })]) });
-    const { openPack } = await import("./pack.functions");
-    const res = await callServerFn<OpenPackResponse>(openPack, { headers: asMe() });
-    expect(res).toMatchObject({ cards: [{ id: EP_A, edition: null }] });
-  });
-
-  it("signs art only for the secrets the RPC dealt", async () => {
+  it("signs art only for the secrets the RPC dealt, carrying each pull id", async () => {
+    // The pull id is what lets the pack screen sell the copy it just dealt.
     withDb({
       "rpc.open_pack": dealt([roster(EP_A), secret(CARD_ID), secret(OTHER_CARD, { pullId: "p2" })]),
       "secret_cards.select": { data: [card(CARD_ID), card(OTHER_CARD)] },
       "storage.createSignedUrl": { data: { signedUrl: "https://signed/art" } },
     });
-    const { openPack } = await import("./pack.functions");
-    const res = await callServerFn<OpenPackResponse>(openPack, { headers: asMe() });
-    const [lookup] = mock.callsFor("secret_cards");
+    const res = await open();
     // The lookup is constrained to exactly the dealt ids — never the catalogue.
-    expect(lookup.filters).toContainEqual({ method: "in", args: ["id", [CARD_ID, OTHER_CARD]] });
+    expect(mock.callsFor("secret_cards")[0].filters).toContainEqual({
+      method: "in",
+      args: ["id", [CARD_ID, OTHER_CARD]],
+    });
     expect(res).toMatchObject({
       ok: true,
       cards: [
         { kind: "roster", id: EP_A },
-        { kind: "secret", id: CARD_ID, card: { id: CARD_ID, artUrl: "https://signed/art", tier: "rare" } }, // prettier-ignore
-        { kind: "secret", id: OTHER_CARD },
-      ],
-    });
-  });
-
-  it("carries the pull id, so the pack screen can sell the copy it just dealt", async () => {
-    withDb({
-      "rpc.open_pack": dealt([secret(CARD_ID), secret(OTHER_CARD, { pullId: "p2" })]),
-      "secret_cards.select": { data: [card(CARD_ID), card(OTHER_CARD)] },
-    });
-    const { openPack } = await import("./pack.functions");
-    const res = await callServerFn<OpenPackResponse>(openPack, { headers: asMe() });
-    expect(res).toMatchObject({
-      cards: [
-        { id: CARD_ID, pullId: "p1" },
-        { id: OTHER_CARD, pullId: "p2" },
+        { kind: "secret", id: CARD_ID, pullId: "p1", card: { id: CARD_ID, artUrl: "https://signed/art", tier: "rare" } }, // prettier-ignore
+        { kind: "secret", id: OTHER_CARD, pullId: "p2" },
       ],
     });
   });
 
   it("carries a secret's duplicate flag, the level it beat, and the set it finished", async () => {
-    // The set size is the designed exception to the silence rule and the only
-    // number in this response that ever describes the catalogue. It arrives
-    // untouched from the slot rather than being recomputed here.
+    // The set size, the one designed exception to silence, passes through untouched.
     const finished = { collection: "pets", label: "Pets", size: 9, completedOn: "2026-09-08" };
     withDb({
       "rpc.open_pack": dealt([
@@ -219,9 +189,7 @@ describe("openPack", () => {
       ]),
       "secret_cards.select": { data: [card(CARD_ID), card(OTHER_CARD)] },
     });
-    const { openPack } = await import("./pack.functions");
-    const res = await callServerFn<OpenPackResponse>(openPack, { headers: asMe() });
-    expect(res).toMatchObject({
+    expect(await open()).toMatchObject({
       cards: [
         { id: CARD_ID, duplicate: true, tierBefore: "common", card: { tier: "epic" }, completedCollection: null }, // prettier-ignore
         { id: OTHER_CARD, duplicate: false, tierBefore: null, completedCollection: finished },
@@ -234,8 +202,7 @@ describe("openPack", () => {
       "rpc.open_pack": dealt([{ ...secret(), completedCollection: undefined }]),
       "secret_cards.select": { data: [card()] },
     });
-    const { openPack } = await import("./pack.functions");
-    const res = await callServerFn<OpenPackResponse>(openPack, { headers: asMe() });
+    const res = await open();
     if (!res.ok || res.cards[0].kind !== "secret") throw new Error("expected a secret slot");
     expect(res.cards[0].completedCollection).toBeNull();
   });
@@ -245,32 +212,23 @@ describe("openPack", () => {
       "rpc.open_pack": dealt([roster(EP_A), secret(CARD_ID)]),
       "secret_cards.select": { data: [] },
     });
-    const { openPack } = await import("./pack.functions");
-    const res = await callServerFn<OpenPackResponse>(openPack, { headers: asMe() });
-    expect(res).toMatchObject({ ok: true, cards: [{ kind: "roster", id: EP_A }] });
-  });
-
-  it("passes the day, freshness and running total straight through", async () => {
-    withDb({ "rpc.open_pack": dealt([roster(EP_A)], { fresh: false, packsOpened: 12 }) });
-    const { openPack } = await import("./pack.functions");
-    const res = await callServerFn<OpenPackResponse>(openPack, { headers: asMe() });
-    expect(res).toMatchObject({ ok: true, day: "2026-09-08", fresh: false, packsOpened: 12 });
-    // Exactly these keys — nothing that could carry a catalogue size.
-    expect(Object.keys(res).sort()).toEqual(["cards", "day", "fresh", "ok", "packsOpened"]);
+    expect(await open()).toMatchObject({ ok: true, cards: [{ kind: "roster", id: EP_A }] });
   });
 
   it("rethrows a database error rather than dealing an empty pack", async () => {
     withDb({ "rpc.open_pack": { error: { message: "boom" } } });
-    const { openPack } = await import("./pack.functions");
-    await expect(callServerFn(openPack, { headers: asMe() })).rejects.toThrow("boom");
+    await expect(open()).rejects.toThrow("boom");
   });
 });
 
 describe("getPackStatus", () => {
-  it("tells a visitor with no identity at all nothing, and does not throw at them", async () => {
+  const status = async (headers: Record<string, string>) => {
     const { getPackStatus } = await import("./pack.functions");
-    const res = await callServerFn<PackStatus>(getPackStatus);
-    expect(res).toEqual({
+    return callServerFn<PackStatus>(getPackStatus, { headers });
+  };
+
+  it("tells a visitor with no identity at all nothing, and does not throw at them", async () => {
+    expect(await status({})).toEqual({
       claimed: false,
       day: null,
       openedToday: false,
@@ -288,8 +246,7 @@ describe("getPackStatus", () => {
         data: { day: "2026-09-08", openedToday: true, dealable: true, secretsOwned: 2, resetsAt: "2026-09-09T04:00:00Z" }, // prettier-ignore
       },
     });
-    const { getPackStatus } = await import("./pack.functions");
-    const res = await callServerFn<PackStatus>(getPackStatus, { headers: asMe() });
+    const res = await status(asMe());
     expect(mock.client.rpc).toHaveBeenCalledWith("pack_status", {
       _participant_id: ME,
       _guest_id: null,
@@ -306,8 +263,7 @@ describe("getPackStatus", () => {
 
   it("asks about a guest by their guest id", async () => {
     withDb({ "rpc.pack_status": { data: { day: "2026-09-08", openedToday: false, dealable: true, secretsOwned: 0, resetsAt: "x" } } }); // prettier-ignore
-    const { getPackStatus } = await import("./pack.functions");
-    await callServerFn(getPackStatus, { headers: asGuest() });
+    await status(asGuest());
     expect(mock.client.rpc).toHaveBeenCalledWith("pack_status", {
       _participant_id: null,
       _guest_id: GUEST,

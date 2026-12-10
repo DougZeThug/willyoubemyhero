@@ -1,11 +1,5 @@
-// The flip's two constants, and the relationship between them.
-//
-// This is not a test of how the card looks. It is a test of the one thing about
-// the flip that breaks silently: `.holo-face` swaps which side is visible at
-// `FLIP_EDGE_AT` through the turn, and that moment is a property of `FLIP_CURVE`,
-// not a round number. Get it wrong and the wrong face shows, mirrored, for a
-// couple of frames — on WebKit only, which the Chromium-only e2e suite will never
-// catch.
+// The flip's constants: `.holo-face` swaps at `FLIP_EDGE_AT`, which must match `FLIP_CURVE`'s
+// edge-on moment, or WebKit shows the wrong face mirrored, unseen by Chromium-only e2e.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -25,10 +19,7 @@ function parseCurve(css: string): [number, number, number, number] {
   return [nums[0], nums[1], nums[2], nums[3]];
 }
 
-/**
- * The fraction of the duration at which the curve's output first reaches
- * `target` — for a 180° turn, 0.5 is the card standing edge-on to the camera.
- */
+/** When the curve first reaches `target`; for a 180° turn, 0.5 is edge-on. */
 function timeAtOutput(css: string, target: number): number {
   const [x1, y1, x2, y2] = parseCurve(css);
   let lo = 0;
@@ -183,11 +174,8 @@ describe("the edition frame", () => {
   });
 
   it("gives a generated back its own frame", () => {
-    // The trap this test exists for. Both faces are in the DOM at once, so each
-    // needs exactly one frame — but `Overlays` covers the front and an *uploaded*
-    // back, while a generated back re-renders a hand-picked subset. Left out of
-    // that subset the frame vanishes the moment the card turns over, and only on
-    // cards whose back art was never uploaded.
+    // Each face needs exactly one frame, and a generated back renders only a subset of `Overlays`:
+    // left out, the frame vanishes on turning.
     const { container } = card({ edition: "gold", backContent: <div />, flipped: true });
     const faces = container.querySelectorAll(".holo-face");
     expect(faces).toHaveLength(2);
@@ -197,9 +185,7 @@ describe("the edition frame", () => {
   });
 
   it("gives an uploaded back exactly one frame, not two", () => {
-    // The mirror, and the reason the frame is a named variable rather than
-    // inlined into `Overlays` — prismEdge was moved out for exactly this: an
-    // uploaded back renders `Overlays` itself, so an inlined copy would stack.
+    // The mirror: an uploaded back renders `Overlays` itself, so an inlined frame would stack.
     const { container } = card({ edition: "gold", backUrl: "/back.png", flipped: true });
     for (const face of container.querySelectorAll(".holo-face")) {
       expect(face.querySelectorAll(".card-edition")).toHaveLength(1);

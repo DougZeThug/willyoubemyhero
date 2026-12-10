@@ -1,10 +1,5 @@
-// Typing in a result the clock missed.
-//
-// createManualRun used to be six requests and six implicit transactions, so a
-// failure after the run insert left a run on the ladder with no splits, an
-// athlete still waiting, and no audit row. It is one RPC now, and it checks for
-// itself that the athlete and every station named belong to the event — a
-// station id is only an FK away from any event's course.
+// A missed result typed in as one RPC, not six requests that could orphan a run. It checks the
+// athlete and stations belong to the event, since a station is only an FK away.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, isDenied, IDS, seedEvent, sql } from "./helpers";
 
@@ -241,9 +236,8 @@ describe("create_manual_run", () => {
   });
 
   it("rolls the whole result back when a later write fails", async () => {
-    // A station that does not exist at all is caught by the scoping check; a
-    // duplicate client key is not, and fails only at the splits insert, after the
-    // run row and the numbering have been written. None of it may survive.
+    // A duplicate client key fails at the splits insert, after the run and numbering; none may
+    // survive.
     await expect(
       create([
         { station: STATION_A, at: 20000, seg: 20000 },

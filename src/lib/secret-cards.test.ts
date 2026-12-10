@@ -91,9 +91,8 @@ describe("SECRET_RARITY", () => {
   });
 
   it("does not print a tier reason on the back", () => {
-    // SECRET_RARITY carries tier "base" purely to satisfy the type. A card back
-    // that looked the reason up would print "Combine athlete" on a card that has
-    // never been near a combine, which is why SecretBackPanel hardcodes this.
+    // SECRET_RARITY's "base" tier only satisfies the type; looking up its reason would say "Combine
+    // athlete".
     expect(SECRET_REASON).toBe("Not on the roster");
   });
 });
@@ -110,9 +109,8 @@ describe("secretFoil", () => {
   it.each(["__proto__", "constructor", "toString", "hasOwnProperty"])(
     "falls back for %s rather than resolving an inherited property",
     (id) => {
-      // The registry is a plain object literal. Without an own-key check these
-      // stored values would return Object.prototype (or a function) as the
-      // Rarity, and HoloCard would render with every field undefined.
+      // Without an own-key check, stored names like these would return Object.prototype as the
+      // Rarity.
       expect(secretFoil(id)).toBe(SECRET_RARITY);
       expect(secretFoil(id, "pulse").holoA).toBe(SECRET_RARITY.holoA);
     },
@@ -125,9 +123,8 @@ describe("secretFoil", () => {
   it.each(SECRET_FOIL_OPTIONS.filter((o) => o.id !== "rosette"))(
     "has a treatment registered for $id, not just a label",
     ({ id }) => {
-      // An option added to the list but not to the registry falls back silently
-      // to the default green. The distinctness check below catches it too, but
-      // only as a baffling "two foils are identical" failure — this names it.
+      // An option missing from the registry falls back silently; this names it, unlike the
+      // distinctness check.
       expect(secretFoil(id)).not.toBe(SECRET_RARITY);
     },
   );
@@ -156,9 +153,8 @@ describe("secretFoil", () => {
   });
 
   it("forces the shimmer on a mythic, over whatever the admin picked", () => {
-    // The rarest pull in the app gets the loudest ring, and it is not the set
-    // author's call. Hero-only comes for free: holo-card only applies
-    // BORDER_FX_CLASS at hero size, so a vault grid never starts shimmering.
+    // The rarest pull gets the loudest ring, not the author's call; holo-card applies it at hero
+    // size only.
     expect(secretFoil("rosette", "pulse", "mythic").borderFx).toBe("shimmer");
     expect(secretFoil("aurora", "steady", "mythic").borderFx).toBe("shimmer");
     expect(secretFoil("rosette", null, "mythic").borderFx).toBe("shimmer");
@@ -197,11 +193,8 @@ describe("secretFoil", () => {
 });
 
 describe("every foil pattern has a rule to render it", () => {
-  // The class name is assembled at runtime from `rarity.pattern`, so a pattern
-  // with no matching CSS rule is invisible until somebody pulls that card in a
-  // garden — and a rule with no pattern is dead weight the scanner cannot see.
-  // Resolved from the project root rather than import.meta.url: this file runs in
-  // the jsdom project, where import.meta.url is an http URL and not a path.
+  // Classes are built from `rarity.pattern` at runtime, so a missing rule hides until pulled, and
+  // an unused one is invisible. Resolved from cwd, since import.meta.url is http under jsdom.
   const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
   const declared = [...css.matchAll(/\.holo-pattern-([a-z-]+)\s*\{/g)].map((m) => m[1]).sort();
   const used: FoilPattern[] = ["refractor", "prismatic", "scanline", "hazard", "matte", "rosette"];
@@ -229,9 +222,8 @@ describe("every foil pattern has a rule to render it", () => {
 });
 
 describe("every border animation has a rule to render it", () => {
-  // Same runtime-assembly story as the patterns: holo-card maps a BorderFx id to
-  // an is-* class, so an id with no plain rule is a picker option that does
-  // nothing, silently, on a phone, in a garden.
+  // BorderFx ids become is-* classes at runtime; one with no rule is a picker option that does
+  // nothing.
   const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
   const animated: Exclude<BorderFx, "steady">[] = ["spin", "pulse", "shimmer"];
   const CLASS: Record<Exclude<BorderFx, "steady">, string> = {
@@ -302,10 +294,7 @@ describe("groupBySecretCollection", () => {
   });
 
   it("files an empty-string collection with the unsorted pile, not beside it", () => {
-    // secret_cards.collection is unconstrained text, so a row can hold "" as well
-    // as NULL. Split, they became two shelves both labelled Unsorted — and the
-    // vault derives a section id from the group, so the two collided on one id
-    // and the second pile's cards disappeared off the page entirely.
+    // "" and NULL made two Unsorted shelves sharing one section id, so the second pile vanished.
     const groups = groupBySecretCollection([
       card("", "Blank"),
       card(null, "Unfiled"),
@@ -333,11 +322,8 @@ describe("groupBySecretCollection", () => {
   });
 
   it("names a shipped set an admin has hidden, rather than printing its id", () => {
-    // The vault passes the LIVE list, and getSecretCollections returns active
-    // sets only — so hiding a set while cards are still filed under it dropped
-    // its id out of `sets` and the shelf heading fell through to `legacyPets`,
-    // over cards whose own chip still read "Legacy Pets". SetChip already
-    // downgrades to the shipped list for this; the shelf now does too.
+    // Hiding a set dropped it from the live list and the heading fell back wrongly; it now degrades
+    // like SetChip.
     const live = [
       { id: "cornhole", label: "Cornhole Collection" },
       { id: "wags", label: "WAGs" },

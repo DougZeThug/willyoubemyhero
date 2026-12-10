@@ -1,10 +1,5 @@
-// A guest's reactions and comments, carried onto the player they claim.
-//
-// The two identity columns dedup independently — one unique for members, a
-// partial one for guest keys — so a 🔥 left as a guest and a 🔥 tapped after
-// claiming were two rows the database was happy to hold. toggleReaction only
-// looks under the identity of the request, and a member session always wins, so
-// the guest one could never be taken back off. These pin the claim moving them.
+// A guest's reactions and comments carried onto the claimed player. Member and guest columns dedup
+// separately, so a guest 🔥 and a member 🔥 could coexist, and the guest one could never be undone.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, IDS, newClient, seedEvent, sql } from "./helpers";
 
@@ -17,12 +12,8 @@ beforeEach(seedEvent);
 
 const REFUSED = /belongs to a player now/;
 
-/**
- * Resolves once another connection is parked on a lock, which is the state the
- * race needs before the holder lets go. Without the fix nothing ever blocks, so
- * the poll gives up after a couple of seconds and the assertions fail on the
- * unfixed behaviour instead of hanging.
- */
+/** Resolves once another connection is parked on a lock; unfixed, nothing blocks, so it gives up
+ * and fails. */
 async function settle(): Promise<void> {
   const deadline = Date.now() + 3_000;
   while (Date.now() < deadline) {
@@ -44,21 +35,27 @@ async function card(): Promise<string> {
   return row.id;
 }
 
-async function guestReacts(ep: string, emoji: string, guest = GUEST) {
-  await sql(
-    `INSERT INTO public.card_reactions (event_participant_id, guest_key, guest_name, emoji)
-     VALUES ($1, $2, 'Guest', $3)`,
-    [ep, guest, emoji],
-  );
-}
+type Statement = [text: string, params: unknown[]];
 
-async function memberReacts(ep: string, emoji: string, participant = IDS.alice) {
-  await sql(
-    `INSERT INTO public.card_reactions (event_participant_id, participant_id, emoji)
-     VALUES ($1, $2, $3)`,
-    [ep, participant, emoji],
-  );
-}
+const CLAIM = "SELECT public.claim_guest_social($1, $2)";
+const claimSocial = (participant: string | null, guest: string | null): Statement => [
+  CLAIM,
+  [participant, guest],
+];
+const guestReaction = (ep: string, emoji: string, guest = GUEST): Statement => [
+  `INSERT INTO public.card_reactions (event_participant_id, guest_key, guest_name, emoji)
+   VALUES ($1, $2, 'Guest', $3)`,
+  [ep, guest, emoji],
+];
+const memberReaction = (ep: string, emoji: string, participant = IDS.alice): Statement => [
+  `INSERT INTO public.card_reactions (event_participant_id, participant_id, emoji)
+   VALUES ($1, $2, $3)`,
+  [ep, participant, emoji],
+];
+
+const guestReacts = (...args: Parameters<typeof guestReaction>) => sql(...guestReaction(...args));
+const memberReacts = (...args: Parameters<typeof memberReaction>) =>
+  sql(...memberReaction(...args));
 
 async function guestComments(ep: string, body: string, guest = GUEST) {
   await sql(
@@ -68,7 +65,31 @@ async function guestComments(ep: string, body: string, guest = GUEST) {
   );
 }
 
+/** Hold `holder` open in one transaction while `waiter` runs on another, then commit; report the
+ * waiter. */
+async function race(holder: Statement, waiter: Statement): Promise<Error | null> {
+  const first = await newClient();
+  const second = await newClient();
+  try {
+    await first.query("BEGIN");
+    await first.query(...holder);
+    // Attached now so the rejection is never briefly unhandled.
+    const outcome = second.query(...waiter).then(
+      () => null,
+      (e: Error) => e,
+    );
+    await settle();
+    await first.query("COMMIT");
+    return await outcome;
+  } finally {
+    await first.end();
+    await second.end();
+  }
+}
+
 type Row = { participant_id: string | null; guest_key: string | null; guest_name: string | null };
+
+const ALICES = { participant_id: IDS.alice, guest_key: null, guest_name: null };
 
 function reactions() {
   return sql<Row & { emoji: string }>(
@@ -90,18 +111,11 @@ describe("claim_guest_social", () => {
     await guestReacts(ep, "🔥");
     await guestComments(ep, "slow");
 
-    const [res] = await sql<{ claim_guest_social: number }>(
-      "SELECT public.claim_guest_social($1, $2)",
-      [IDS.alice, GUEST],
-    );
+    const [res] = await sql<{ claim_guest_social: number }>(...claimSocial(IDS.alice, GUEST));
     expect(res.claim_guest_social).toBe(2);
 
-    expect(await reactions()).toEqual([
-      { participant_id: IDS.alice, guest_key: null, guest_name: null, emoji: "🔥" },
-    ]);
-    expect(await comments()).toEqual([
-      { participant_id: IDS.alice, guest_key: null, guest_name: null, body: "slow" },
-    ]);
+    expect(await reactions()).toEqual([{ ...ALICES, emoji: "🔥" }]);
+    expect(await comments()).toEqual([{ ...ALICES, body: "slow" }]);
   });
 
   it("keeps one reaction when the player already made the same one", async () => {
@@ -112,22 +126,21 @@ describe("claim_guest_social", () => {
     await guestReacts(ep, "💀");
     await memberReacts(ep, "🔥");
 
-    await sql("SELECT public.claim_guest_social($1, $2)", [IDS.alice, GUEST]);
+    await sql(...claimSocial(IDS.alice, GUEST));
 
     expect(await reactions()).toEqual([
-      { participant_id: IDS.alice, guest_key: null, guest_name: null, emoji: "💀" },
-      { participant_id: IDS.alice, guest_key: null, guest_name: null, emoji: "🔥" },
+      { ...ALICES, emoji: "💀" },
+      { ...ALICES, emoji: "🔥" },
     ]);
   });
 
   it("leaves the reaction where toggleReaction will find it", async () => {
-    // The reported sequence: react as a guest, claim, tap the same emoji. The
-    // member's toggle looks under participant_id only, so the row has to be
-    // there — and a second one can no longer be inserted beside it.
+    // The reported sequence: react as a guest, claim, tap again. The row must have moved, and no
+    // twin fits.
     const ep = await card();
     await guestReacts(ep, "🔥");
 
-    await sql("SELECT public.claim_guest_social($1, $2)", [IDS.alice, GUEST]);
+    await sql(...claimSocial(IDS.alice, GUEST));
 
     const found = await sql(
       `SELECT id FROM public.card_reactions
@@ -144,30 +157,26 @@ describe("claim_guest_social", () => {
     await guestComments(ep, "not mine", OTHER_GUEST);
     await memberReacts(ep, "🐐", IDS.carol);
 
-    await sql("SELECT public.claim_guest_social($1, $2)", [IDS.alice, GUEST]);
+    await sql(...claimSocial(IDS.alice, GUEST));
 
+    const theirs = { participant_id: null, guest_key: OTHER_GUEST, guest_name: "Guest" };
     expect(await reactions()).toEqual([
       { participant_id: IDS.carol, guest_key: null, guest_name: null, emoji: "🐐" },
-      { participant_id: null, guest_key: OTHER_GUEST, guest_name: "Guest", emoji: "🔥" },
+      { ...theirs, emoji: "🔥" },
     ]);
-    expect(await comments()).toEqual([
-      { participant_id: null, guest_key: OTHER_GUEST, guest_name: "Guest", body: "not mine" },
-    ]);
+    expect(await comments()).toEqual([{ ...theirs, body: "not mine" }]);
   });
 
   it("moves nothing for a player the league has never heard of, or a missing id", async () => {
     const ep = await card();
     await guestReacts(ep, "🔥");
 
-    for (const args of [
+    for (const [participant, guest] of [
       ["00000000-0000-4000-8000-00000000dead", GUEST],
       [null, GUEST],
       [IDS.alice, null],
     ]) {
-      const [res] = await sql<{ claim_guest_social: number }>(
-        "SELECT public.claim_guest_social($1, $2)",
-        args,
-      );
+      const [res] = await sql<{ claim_guest_social: number }>(...claimSocial(participant, guest));
       expect(res.claim_guest_social).toBe(0);
     }
     const [row] = await reactions();
@@ -209,32 +218,24 @@ describe("every way a guest becomes a player", () => {
     await run();
 
     expect(await reactions()).toEqual([
-      { participant_id: IDS.alice, guest_key: null, guest_name: null, emoji: "🔥" },
-      { participant_id: IDS.alice, guest_key: null, guest_name: null, emoji: "😂" },
+      { ...ALICES, emoji: "🔥" },
+      { ...ALICES, emoji: "😂" },
     ]);
-    expect(await comments()).toEqual([
-      { participant_id: IDS.alice, guest_key: null, guest_name: null, body: "slow" },
-    ]);
+    expect(await comments()).toEqual([{ ...ALICES, body: "slow" }]);
   });
 });
 
 describe("after the claim", () => {
-  it("refuses a guest reaction or comment from a guest id that has been claimed", async () => {
-    // Refused rather than refiled: a rescued phone can still be acting as a
-    // guest, and filing its writes under the player would let a guest token
-    // post in the player's name.
+  it("refuses a guest id that has been claimed, but still lets one nobody has claimed join in", async () => {
+    // Refused, not refiled: a rescued phone may still act as a guest and would post in the player's
+    // name.
     const ep = await card();
-    await sql("SELECT public.claim_guest_social($1, $2)", [IDS.alice, GUEST]);
+    await sql(...claimSocial(IDS.alice, GUEST));
 
     await expect(guestReacts(ep, "🔥")).rejects.toThrow(REFUSED);
     await expect(guestComments(ep, "slow")).rejects.toThrow(REFUSED);
     expect(await reactions()).toEqual([]);
     expect(await comments()).toEqual([]);
-  });
-
-  it("still lets a guest nobody has claimed join in", async () => {
-    const ep = await card();
-    await sql("SELECT public.claim_guest_social($1, $2)", [IDS.alice, GUEST]);
 
     await guestReacts(ep, "🔥", OTHER_GUEST);
     await guestComments(ep, "fresh", OTHER_GUEST);
@@ -243,8 +244,8 @@ describe("after the claim", () => {
   });
 
   it("files a guest claimed twice under whoever claimed it last", async () => {
-    await sql("SELECT public.claim_guest_social($1, $2)", [IDS.alice, GUEST]);
-    await sql("SELECT public.claim_guest_social($1, $2)", [IDS.carol, GUEST]);
+    await sql(...claimSocial(IDS.alice, GUEST));
+    await sql(...claimSocial(IDS.carol, GUEST));
 
     expect(
       await sql("SELECT guest_id::text, participant_id::text FROM public.claimed_guests"),
@@ -257,57 +258,17 @@ describe("racing the claim", () => {
     // Its insert had not committed when the claim's UPDATE took its snapshot,
     // so the claim missed it and it committed under the guest key — orphaned.
     const ep = await card();
-    const guest = await newClient();
-    const claimer = await newClient();
-    try {
-      await guest.query("BEGIN");
-      await guest.query(
-        `INSERT INTO public.card_reactions (event_participant_id, guest_key, guest_name, emoji)
-         VALUES ($1, $2, 'Guest', '🔥')`,
-        [ep, GUEST],
-      );
-      const claim = claimer.query("SELECT public.claim_guest_social($1, $2)", [IDS.alice, GUEST]);
-      await settle();
-      await guest.query("COMMIT");
-      await claim;
-    } finally {
-      await guest.end();
-      await claimer.end();
-    }
-
-    expect(await reactions()).toEqual([
-      { participant_id: IDS.alice, guest_key: null, guest_name: null, emoji: "🔥" },
-    ]);
+    expect(await race(guestReaction(ep, "🔥"), claimSocial(IDS.alice, GUEST))).toBeNull();
+    expect(await reactions()).toEqual([{ ...ALICES, emoji: "🔥" }]);
   });
 
   it("refuses a guest write that queued behind the claim", async () => {
     // The other ordering. Waiting on the lock alone would let it commit under
     // the guest key the moment the claim let go.
     const ep = await card();
-    const claimer = await newClient();
-    const guest = await newClient();
-    try {
-      await claimer.query("BEGIN");
-      await claimer.query("SELECT public.claim_guest_social($1, $2)", [IDS.alice, GUEST]);
-      const write = guest.query(
-        `INSERT INTO public.card_reactions (event_participant_id, guest_key, guest_name, emoji)
-         VALUES ($1, $2, 'Guest', '🔥')`,
-        [ep, GUEST],
-      );
-      // Attached now so the rejection is never briefly unhandled.
-      const outcome = write.then(
-        () => null,
-        (e: Error) => e,
-      );
-      await settle();
-      await claimer.query("COMMIT");
-      expect(await outcome).toBeInstanceOf(Error);
-      expect((await outcome)?.message).toMatch(REFUSED);
-    } finally {
-      await claimer.end();
-      await guest.end();
-    }
-
+    const outcome = await race(claimSocial(IDS.alice, GUEST), guestReaction(ep, "🔥"));
+    expect(outcome).toBeInstanceOf(Error);
+    expect(outcome?.message).toMatch(REFUSED);
     expect(await reactions()).toEqual([]);
   });
 
@@ -316,30 +277,7 @@ describe("racing the claim", () => {
     // its move, and the member unique rolled the whole claim back.
     const ep = await card();
     await guestReacts(ep, "🔥");
-    const phone = await newClient();
-    const claimer = await newClient();
-    try {
-      await phone.query("BEGIN");
-      await phone.query(
-        `INSERT INTO public.card_reactions (event_participant_id, participant_id, emoji)
-         VALUES ($1, $2, '🔥')`,
-        [ep, IDS.alice],
-      );
-      const claim = claimer.query("SELECT public.claim_guest_social($1, $2)", [IDS.alice, GUEST]);
-      const outcome = claim.then(
-        () => null,
-        (e: Error) => e,
-      );
-      await settle();
-      await phone.query("COMMIT");
-      expect(await outcome).toBeNull();
-    } finally {
-      await phone.end();
-      await claimer.end();
-    }
-
-    expect(await reactions()).toEqual([
-      { participant_id: IDS.alice, guest_key: null, guest_name: null, emoji: "🔥" },
-    ]);
+    expect(await race(memberReaction(ep, "🔥"), claimSocial(IDS.alice, GUEST))).toBeNull();
+    expect(await reactions()).toEqual([{ ...ALICES, emoji: "🔥" }]);
   });
 });

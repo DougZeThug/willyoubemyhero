@@ -1,8 +1,4 @@
-// A collector is a participant row that never ran the course.
-//
-// The properties that matter: exactly one per account (an overwrite would
-// strand the first collection), and the pulls made before naming themselves
-// come along.
+// A collector is a participant who never ran: one per account, bringing their earlier pulls along.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { verifyMemberToken } from "./session.server";
@@ -66,9 +62,7 @@ describe("createCollector", () => {
   });
 
   it("folds the account's own guest and the handset's in ONE call", async () => {
-    // Two transactions is the bug: the first commits, the second raises, and the
-    // catch block retires the participant the first one's rows are now sitting
-    // on — with guest_id nulled, so nothing can ever name them again.
+    // Two transactions: the first commits, the second raises, and the catch strands its rows.
     withDb({
       "account_identities.select": {
         data: { user_id: USER, participant_id: null, guest_id: PRIOR_GUEST },
@@ -103,9 +97,7 @@ describe("createCollector", () => {
     });
     await expect(create("Jane Doe")).rejects.toThrow();
 
-    // The binding write cleared guest_id before the merge could consume it; a
-    // failed merge must put the account row back, or a retry with no local
-    // guest token can never name that guest again.
+    // The bind cleared guest_id first, so a failed merge must restore the account row.
     const restore = mock
       .callsFor("account_identities", "update")
       .find((c) => (c.payload as { guest_id?: string | null }).guest_id === GUEST);

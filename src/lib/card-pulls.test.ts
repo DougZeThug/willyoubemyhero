@@ -18,10 +18,8 @@ describe("packedByLabel", () => {
   });
 
   it("never carries a denominator", () => {
-    // A denominator over the roster would be a promise the numerator cannot keep
-    // — only claimed members are counted — and one over claimed members quietly
-    // announces how many of the group have signed in. It also keeps this app free
-    // of any total anywhere, which is what protects the secret set's size.
+    // No denominator: only claimed members count, and one would reveal who has signed in and hint
+    // at set size.
     expect(packedByLabel(7)).not.toMatch(/\bof\b|\//);
   });
 });

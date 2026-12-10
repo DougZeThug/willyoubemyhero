@@ -1,10 +1,5 @@
-// What a trade landing refreshes.
-//
-// The `trades` insert is the only live signal that two collections moved, and
-// the handler is a list of keys to invalidate. What is pinned is that the list
-// names BOTH caches of getTradeSpares: the Trading Post's and the shop's. The
-// shop's was missing, and a card traded away from the phone sat on the burn and
-// sell counters until the cache happened to age out.
+// What a landed trade refreshes: both getTradeSpares caches, the Trading Post's and the shop's
+// (once missing, so traded cards lingered on the counters).
 import { dustSparesKey, tradeSparesKey } from "@/lib/query-keys";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";

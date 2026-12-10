@@ -1,9 +1,5 @@
-// Getting the shared card right before it is rasterised.
-//
-// The exporter used to cache-bust the artwork URL — appending a query parameter
-// to a SIGNED Supabase URL, whose signature covers the query string — and every
-// caller slept a fixed 100ms or 350ms and hoped. Both produce the same visible
-// failure: a card in the group chat showing initials where a face should be.
+// The shared card before rasterising. Cache-busting a signed URL broke its signature and fixed
+// sleeps hoped for the best; both put initials where a face should be.
 import { describe, expect, it, vi } from "vitest";
 import { waitForPaint } from "./share-card";
 

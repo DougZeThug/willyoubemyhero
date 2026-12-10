@@ -1,7 +1,5 @@
-// The public read every screen depends on. Each table is fetched behind a
-// `safe()` wrapper so one broken read cannot blank the whole page — which is
-// right, but it used to coalesce a failure to `[]` with nothing to distinguish
-// it from a genuinely empty combine.
+// The public read every screen uses. `safe()` keeps one broken table from blanking a page, but once
+// made a failure look like an empty combine.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { EVENT_ID } from "@/test/fixtures";

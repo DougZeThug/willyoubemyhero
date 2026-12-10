@@ -1,10 +1,5 @@
-// The secret-card catalogue and the guest merge, against real Postgres.
-//
-// The pull itself moved into open_pack (tests/db/open-pack.test.ts) when a
-// secret became an ordinary slot in the pack. What stays here is the catalogue's
-// own rules, the guarantee that `anon` cannot execute any function this feature
-// wrote — the publishable key ships to every browser — and claim_guest_secrets,
-// which grafts a guest's pulls onto the player they claim.
+// The secret catalogue and guest merge against real Postgres (the pull is in open-pack.test.ts):
+// the catalogue's rules, no function executable by `anon`, and claim_guest_secrets.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, isDenied, IDS, seedEvent, sql, withSecretRoll } from "./helpers";
 
@@ -26,11 +21,7 @@ type Pack = {
   cards: { kind: string; id: string; pullId?: string; duplicate?: boolean }[];
 } | null;
 
-/**
- * Open a pack with no event behind it, so the pool is the secrets alone, and
- * hand back its first secret slot. With a one-card catalogue that is the one
- * card, which is what every test below seeds.
- */
+/** Open a secrets-only pack and return its first secret slot: the one card every test seeds. */
 function firstSecret(pack: Pack): Pull {
   const slot = pack?.cards.find((c) => c.kind === "secret");
   if (!pack || !slot) return null;
@@ -46,19 +37,9 @@ async function addCard(name: string, over: { active?: boolean; artPath?: string 
   return row.id;
 }
 
-async function pull(participantId = IDS.alice): Promise<Pull> {
+async function open(participantId: string | null, guestId: string | null): Promise<Pull> {
   const [row] = await sql<{ open_pack: Pack }>("SELECT public.open_pack($1, $2, $3)", [
     participantId,
-    null,
-    null,
-  ]);
-  return firstSecret(row.open_pack);
-}
-
-/** The same pull, as a guest. Guests carry a server-minted id, not a participant. */
-async function pullAsGuest(guestId = GUEST_A): Promise<Pull> {
-  const [row] = await sql<{ open_pack: Pack }>("SELECT public.open_pack($1, $2, $3)", [
-    null,
     guestId,
     null,
   ]);
@@ -67,6 +48,33 @@ async function pullAsGuest(guestId = GUEST_A): Promise<Pull> {
 
 const GUEST_A = "00000000-0000-4000-8000-0000000000e1";
 const GUEST_B = "00000000-0000-4000-8000-0000000000e2";
+
+const pull = (participantId = IDS.alice) => open(participantId, null);
+/** The same pull, as a guest. Guests carry a server-minted id, not a participant. */
+const pullAsGuest = (guestId = GUEST_A) => open(null, guestId);
+
+/** Claims a guest's pulls for a player and hands back how many came across. */
+async function claimGuest(participantId = IDS.alice, guestId = GUEST_A) {
+  const [row] = await sql<{ claim_guest_secrets: number }>(
+    "SELECT public.claim_guest_secrets($1, $2)",
+    [participantId, guestId],
+  );
+  return row.claim_guest_secrets;
+}
+
+/** Moves the guest's rows off the member's day, so only the ownership rule bites. */
+const offTheMembersDay = () =>
+  sql("UPDATE public.secret_card_pulls SET pulled_on = pulled_on - 1 WHERE guest_id = $1", [
+    GUEST_A,
+  ]);
+
+const look = async (id: string) =>
+  (
+    await sql<{ foil: string; border_fx: string }>(
+      "SELECT foil, border_fx FROM public.secret_cards WHERE id = $1",
+      [id],
+    )
+  )[0];
 
 async function status(participantId: string | null = IDS.alice, guestId: string | null = null) {
   const [row] = await sql<{
@@ -92,10 +100,8 @@ describe("the RPCs are unreachable with the publishable key", () => {
   );
 
   it("grants anon EXECUTE on none of the functions this app wrote", async () => {
-    // A general guard rather than an allowlist: this catches the next RPC too,
-    // and every overload created by a signature change that the old REVOKE no
-    // longer covers. Extension functions (pgcrypto lives in public here) and
-    // trigger functions are excluded — neither is reachable over PostgREST.
+    // A general guard, catching new RPCs and stray overloads; extension and trigger functions are
+    // unreachable.
     const rows = await sql<{ sig: string }>(`
       SELECT p.oid::regprocedure::text AS sig
         FROM pg_proc p
@@ -116,11 +122,7 @@ describe("the RPCs are unreachable with the publishable key", () => {
 describe("the look columns", () => {
   it("defaults a bare insert to the rosette spinner", async () => {
     const id = await addCard("Gary the Grill");
-    const [row] = await sql<{ foil: string; border_fx: string }>(
-      "SELECT foil, border_fx FROM public.secret_cards WHERE id = $1",
-      [id],
-    );
-    expect(row).toEqual({ foil: "rosette", border_fx: "spin" });
+    expect(await look(id)).toEqual({ foil: "rosette", border_fx: "spin" });
   });
 
   it("rejects NULL, which no fallback in TS would catch", async () => {
@@ -131,32 +133,24 @@ describe("the look columns", () => {
   });
 
   it("accepts an arbitrary string — the vocabulary lives in TS, not a CHECK", async () => {
-    // Deliberate, and worth pinning: an unknown value falls back in secretFoil
-    // the way an unrecognised card_rarity falls back to base, so a vocabulary
-    // change never needs a data migration.
+    // Unknown values fall back in secretFoil, like card_rarity, so vocabulary changes need no
+    // migration.
     const id = await addCard("Gary the Grill");
     await sql("UPDATE public.secret_cards SET foil = 'from-the-future', border_fx = 'wobble' WHERE id = $1", [id]); // prettier-ignore
-    const [row] = await sql<{ foil: string; border_fx: string }>(
-      "SELECT foil, border_fx FROM public.secret_cards WHERE id = $1",
-      [id],
-    );
-    expect(row).toEqual({ foil: "from-the-future", border_fx: "wobble" });
+    expect(await look(id)).toEqual({ foil: "from-the-future", border_fx: "wobble" });
   });
 });
 
 describe("claim_guest_secrets", () => {
   it("carries a guest's cards onto the player they claim", async () => {
-    const id = await addCard("Gary the Grill");
+    await addCard("Gary the Grill");
     await pullAsGuest(GUEST_A);
-    expect(await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST_A])).toEqual([
-      { claim_guest_secrets: 1 },
-    ]);
+    expect(await claimGuest()).toBe(1);
     const rows = await sql<{ participant_id: string | null; guest_id: string | null }>(
       "SELECT participant_id, guest_id FROM public.secret_card_pulls",
     );
     expect(rows).toEqual([{ participant_id: IDS.alice, guest_id: null }]);
     expect(await status(IDS.alice)).toMatchObject({ secretsOwned: 1 });
-    expect(id).toBeTruthy();
   });
 
   describe("who owns the card afterwards, decided once", () => {
@@ -186,28 +180,17 @@ describe("claim_guest_secrets", () => {
         )
       ).map((r) => r.id);
 
-    it("keeps the member's own row on a tie of level and day", async () => {
+    // prettier-ignore
+    it.each([
+      ["keeps the member's own row on a tie of level and day", ["rare", false], ["rare", false], "mine"],
+      ["hands ownership to a better guest copy", ["common", false], ["epic", false], "theirs"],
+      ["gives an owner to a card the member held only as duplicates", ["epic", true], ["common", false], "mine"],
+    ] as const)("%s", async (_, [myTier, myDuplicate], [theirTier, theirDuplicate], winner) => {
       const card = await addCard("Gary the Grill");
-      const mine = await row({ participant: IDS.alice, card, tier: "rare", duplicate: false });
-      await row({ guest: GUEST_A, card, tier: "rare", duplicate: false });
-      await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST_A]);
-      expect(await owner(card)).toEqual([mine]);
-    });
-
-    it("hands ownership to a better guest copy", async () => {
-      const card = await addCard("Gary the Grill");
-      await row({ participant: IDS.alice, card, tier: "common", duplicate: false });
-      const theirs = await row({ guest: GUEST_A, card, tier: "epic", duplicate: false });
-      await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST_A]);
-      expect(await owner(card)).toEqual([theirs]);
-    });
-
-    it("gives an owner to a card the member held only as duplicates", async () => {
-      const card = await addCard("Gary the Grill");
-      const mine = await row({ participant: IDS.alice, card, tier: "epic", duplicate: true });
-      await row({ guest: GUEST_A, card, tier: "common", duplicate: false });
-      await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST_A]);
-      expect(await owner(card)).toEqual([mine]);
+      const mine = await row({ participant: IDS.alice, card, tier: myTier, duplicate: myDuplicate });
+      const theirs = await row({ guest: GUEST_A, card, tier: theirTier, duplicate: theirDuplicate });
+      await claimGuest();
+      expect(await owner(card)).toEqual([winner === "mine" ? mine : theirs]);
     });
   });
 
@@ -217,7 +200,7 @@ describe("claim_guest_secrets", () => {
     await addCard("Gary the Grill");
     await pull(IDS.alice);
     await pullAsGuest(GUEST_A);
-    await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST_A]);
+    await claimGuest();
     const rows = await ledger();
     expect(rows).toHaveLength(1);
     expect(await status(IDS.alice)).toMatchObject({ secretsOwned: 1 });
@@ -227,11 +210,8 @@ describe("claim_guest_secrets", () => {
     await addCard("Gary the Grill");
     await pull(IDS.alice);
     await pullAsGuest(GUEST_A);
-    // Move the guest's row off the member's day so only the ownership rule bites.
-    await sql("UPDATE public.secret_card_pulls SET pulled_on = pulled_on - 1 WHERE guest_id = $1", [
-      GUEST_A,
-    ]);
-    await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST_A]);
+    await offTheMembersDay();
+    await claimGuest();
     const rows = await ledger();
     expect(rows).toHaveLength(2);
     expect(rows.filter((r) => !r.is_duplicate)).toHaveLength(1);
@@ -244,20 +224,17 @@ describe("claim_guest_secrets", () => {
     const id = await addCard("Gary the Grill");
     const mine = await withSecretRoll("rare", () => pull(IDS.alice));
     const theirs = await withSecretRoll("legendary", () => pullAsGuest(GUEST_A));
-    // Off the member's day, so only the ownership rule bites.
-    await sql("UPDATE public.secret_card_pulls SET pulled_on = pulled_on - 1 WHERE guest_id = $1", [
-      GUEST_A,
-    ]);
+    await offTheMembersDay();
 
-    await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST_A]);
+    await claimGuest();
     const rows = await sql<{ id: string; tier: string; is_duplicate: boolean }>(
       `SELECT id, tier, is_duplicate FROM public.secret_card_pulls
         WHERE participant_id = $1 AND secret_card_id = $2 ORDER BY created_at`,
       [IDS.alice, id],
     );
     expect(rows).toEqual([
-      { id: mine!.pullId, tier: "rare", is_duplicate: true },
-      { id: theirs!.pullId, tier: "legendary", is_duplicate: false },
+      { id: mine?.pullId, tier: "rare", is_duplicate: true },
+      { id: theirs?.pullId, tier: "legendary", is_duplicate: false },
     ]);
     expect(await status(IDS.alice)).toMatchObject({ secretsOwned: 1 });
   });
@@ -266,41 +243,27 @@ describe("claim_guest_secrets", () => {
     await addCard("Gary the Grill");
     const mine = await withSecretRoll("epic", () => pull(IDS.alice));
     await withSecretRoll("epic", () => pullAsGuest(GUEST_A));
-    await sql("UPDATE public.secret_card_pulls SET pulled_on = pulled_on - 1 WHERE guest_id = $1", [
-      GUEST_A,
-    ]);
+    await offTheMembersDay();
 
-    await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST_A]);
+    await claimGuest();
     const [owner] = await sql<{ id: string }>(
       "SELECT id FROM public.secret_card_pulls WHERE participant_id = $1 AND NOT is_duplicate",
       [IDS.alice],
     );
-    expect(owner.id).toBe(mine!.pullId);
+    expect(owner.id).toBe(mine?.pullId);
   });
 
-  it("does nothing, and does not raise, for a participant who no longer exists", async () => {
+  it("does nothing, and does not raise, for a participant who no longer exists or a guest with no cards", async () => {
     await addCard("Gary the Grill");
     await pullAsGuest(GUEST_A);
-    expect(
-      await sql("SELECT public.claim_guest_secrets($1, $2)", [
-        "00000000-0000-4000-8000-0000000000ee",
-        GUEST_A,
-      ]),
-    ).toEqual([{ claim_guest_secrets: 0 }]);
-  });
-
-  it("does nothing for a guest with no cards", async () => {
-    expect(await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST_B])).toEqual([
-      { claim_guest_secrets: 0 },
-    ]);
+    expect(await claimGuest("00000000-0000-4000-8000-0000000000ee", GUEST_A)).toBe(0);
+    expect(await claimGuest(IDS.alice, GUEST_B)).toBe(0);
   });
 });
 
 describe("claim_guest_secrets and a guest's granted rows", () => {
   it("keeps a guest's granted secret on a day the member also pulled", async () => {
-    // A streak milestone pays out as a granted row on the day it is claimed, and
-    // a daily player has an ordinary pull that day too. The collision rule is
-    // about daily slots; it used to take the reward with it.
+    // A milestone grant and a daily pull share a day; the slot rule used to take the reward too.
     const daily = await addCard("Gary the Grill");
     const reward = await addCard("Tucker");
     // Out of the pool, so both daily pulls land on Gary and the reward row below
@@ -313,7 +276,7 @@ describe("claim_guest_secrets and a guest's granted rows", () => {
        VALUES ($1, $2, current_date, true, 'rare')`,
       [GUEST_A, reward],
     );
-    await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST_A]);
+    await claimGuest();
     const rows = await sql<{ secret_card_id: string; granted: boolean; guest_id: string | null }>(
       "SELECT secret_card_id, granted, guest_id FROM public.secret_card_pulls ORDER BY granted",
     );
@@ -328,10 +291,7 @@ describe("claim_guest_secrets and a guest's granted rows", () => {
 
 describe("claim_guest_secrets promotes a preserved reward", () => {
   it("leaves the member owning a card the guest now holds only as a reward", async () => {
-    // The guest pulled X as their daily, then a milestone dealt them a second X
-    // the same day — a granted duplicate. The member pulled Y that day. The
-    // daily X loses the day, the reward stays; it has to become the owning row
-    // or every count says the member does not hold X.
+    // The daily X loses the day but the granted X stays, and must become the owning row.
     const x = await addCard("Gary the Grill");
     const y = await addCard("Tucker");
     await sql("UPDATE public.secret_cards SET weight = 0 WHERE id = $1", [y]);
@@ -347,7 +307,7 @@ describe("claim_guest_secrets promotes a preserved reward", () => {
     await sql("UPDATE public.secret_cards SET weight = 100 WHERE id = $1", [y]);
     await pull(IDS.alice);
 
-    await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST_A]);
+    await claimGuest();
     const rows = await sql<{ secret_card_id: string; is_duplicate: boolean; granted: boolean }>(
       `SELECT secret_card_id, is_duplicate, granted FROM public.secret_card_pulls
         WHERE participant_id = $1 ORDER BY granted`,

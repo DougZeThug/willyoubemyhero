@@ -16,11 +16,7 @@ vi.mock("@/lib/card-sfx", () => ({
 import { celebrateCollection } from "@/lib/card-confetti";
 import { cue, playReveal } from "@/lib/card-sfx";
 
-/**
- * Real timers, deliberately. Cycling useFakeTimers leaves motion's rAF loop
- * holding a handle from a dead clock, and every test after the first hangs — the
- * same reason milestone-reveal.test.tsx does this.
- */
+/** Real timers: cycling fake ones leaves motion's rAF on a dead clock and hangs later tests. */
 const tick = (ms: number) =>
   act(async () => {
     await new Promise((r) => setTimeout(r, ms));
@@ -40,9 +36,7 @@ describe("CollectionComplete", () => {
   });
 
   it("holds the number back until the seal has landed", async () => {
-    // The whole shape of this ceremony. The size is the one thing the rest of the
-    // feature refuses to say, so it does not get to appear alongside the label —
-    // it arrives after, and it climbs.
+    // The size is withheld everywhere else, so it arrives after the label, and climbs.
     renderCeremony();
     expect(screen.queryByText("9 cards, all of them")).not.toBeInTheDocument();
 
@@ -57,9 +51,7 @@ describe("CollectionComplete", () => {
   });
 
   it("fires the confetti and the chime exactly once", async () => {
-    // The celebratedRef latch. This mounts inside a route that re-renders on
-    // every realtime tick, and a cannon that re-fires on each one is the bug
-    // FinishCelebration's own comment was written about.
+    // The latch: the route re-renders every realtime tick, and a cannon must not re-fire.
     const { rerender } = renderCeremony();
     rerender(<CollectionComplete label="Pets" size={9} onDone={vi.fn()} />);
     await tick(1000);
@@ -81,9 +73,7 @@ describe("CollectionComplete", () => {
   });
 
   it("dismisses on the button rather than on a timer", async () => {
-    // Unlike FinishCelebration, which auto-dismisses after 4.2s: that one fires
-    // unprompted on a shared screen. This one is the payoff for a season of
-    // pulls and waits to be closed.
+    // Unlike FinishCelebration's auto-dismiss on a shared screen, this payoff waits to be closed.
     const { onDone } = renderCeremony();
     await tick(1000);
     expect(onDone).not.toHaveBeenCalled();

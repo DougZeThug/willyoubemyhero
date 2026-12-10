@@ -4,9 +4,8 @@ import "fake-indexeddb/auto";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 
-// React reports the failing component through console.error("The above error
-// occurred in the <%s> component:"). Vitest flattens extra args, so relay every
-// console.error verbatim with a prefix, keeping the format string intact.
+// Relay console.error verbatim with a prefix, since Vitest flattens React's "%s" component-error
+// args.
 
 const realConsoleError = console.error.bind(console);
 
@@ -17,9 +16,7 @@ console.error = (...args: unknown[]) => {
   );
 };
 
-// jsdom has no matchMedia. use-count-up.ts, card-sfx.ts and use-mobile.tsx all
-// call it, and the first two branch on prefers-reduced-motion — so the stub has
-// to be a real object with listeners, not a bare `{ matches: false }`.
+// jsdom has no matchMedia, and callers branch on reduced motion, so the stub needs real listeners.
 type MediaListener = (e: MediaQueryListEvent) => void;
 
 export function setMatchMedia(matcher: (query: string) => boolean) {

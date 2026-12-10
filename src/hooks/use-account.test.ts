@@ -26,9 +26,8 @@ vi.mock("@/lib/account.functions", () => ({
 }));
 
 vi.mock("@/lib/adopt-collection", async (importOriginal) => ({
-  // The two round trips are stubbed; `adoptableIds` is left real, because it is
-  // a pure read of the snapshot and the sync passes its answer straight to the
-  // pack carry. A vi.fn() here would let a signature change through unnoticed.
+  // Only the round trips are stubbed: `adoptableIds` is a pure read fed straight to the pack carry,
+  // and a mock would hide a signature change.
   ...(await importOriginal<typeof import("@/lib/adopt-collection")>()),
   adoptLocalCollection: vi.fn(),
   snapshotLocalCollection: vi.fn(),
@@ -82,52 +81,30 @@ describe("signOutAccount", () => {
     vi.mocked(supabase.auth.signOut).mockResolvedValue({ error: null });
   });
 
-  it("clears the member token but leaves the admin token in place (ADM-16)", async () => {
-    // The console is a separate door with its own twelve hours and its own Lock
-    // button. Taking the token off here sent a commissioner who signed out of
-    // their account mid-combine back to the PIN gate.
+  it("clears the member token, the handoff and a stale destination, keeping the admin and guest tokens", async () => {
+    // The console is a separate door with its own clock and Lock (ADM-16); signing out of the
+    // account used to send a commissioner back to the PIN gate.
     window.localStorage.setItem("wwbh:admin-token", "event.9999999999999.signature");
     window.localStorage.setItem("wwbh:member-token", "m.participant.9999999999999.signature");
+    // Only a successful sync clears this, and a stale one is sent on every call as the player to
+    // bind a first-time account to.
+    window.localStorage.setItem("wwbh:account-handoff-token", MEMBER_TOKEN);
+    // A destination nobody came back for.
+    window.localStorage.setItem(
+      "wwbh:auth-next",
+      JSON.stringify({ next: "/players/pack", at: Date.now() }),
+    );
+    // Kept on purpose (see signOutAccount): it points at a guest's cards, and clearing it orphans
+    // them.
+    window.localStorage.setItem("wwbh:guest-token", GUEST_TOKEN);
 
     await signOutAccount();
 
     expect(supabase.auth.signOut).toHaveBeenCalled();
     expect(window.localStorage.getItem("wwbh:admin-token")).toBe("event.9999999999999.signature");
     expect(window.localStorage.getItem("wwbh:member-token")).toBeNull();
-  });
-
-  it("takes the handoff token off, so the next account cannot inherit this player", async () => {
-    // preserveAccountHandoff writes this before every auth round trip, and only
-    // a SUCCESSFUL sync clears it. A sync that gave up leaves a verified member
-    // token sitting in local storage with 90 days on it — and attachAccountHandoff
-    // puts it on every server-function call, where syncAccount takes it as the
-    // player to bind a first-time account to.
-    window.localStorage.setItem("wwbh:account-handoff-token", MEMBER_TOKEN);
-
-    await signOutAccount();
-
     expect(window.localStorage.getItem("wwbh:account-handoff-token")).toBeNull();
-  });
-
-  it("drops a destination nobody came back for", async () => {
-    window.localStorage.setItem(
-      "wwbh:auth-next",
-      JSON.stringify({ next: "/players/pack", at: Date.now() }),
-    );
-
-    await signOutAccount();
-
     expect(window.localStorage.getItem("wwbh:auth-next")).toBeNull();
-  });
-
-  it("leaves the guest token alone", async () => {
-    // Deliberate, and documented on signOutAccount: it points at a collection
-    // rather than authorising anybody, and clearing it orphans the cards an
-    // unnamed visitor pulled on this handset.
-    window.localStorage.setItem("wwbh:guest-token", GUEST_TOKEN);
-
-    await signOutAccount();
-
     expect(window.localStorage.getItem("wwbh:guest-token")).toBe(GUEST_TOKEN);
   });
 });
@@ -182,20 +159,17 @@ describe("useAccountSync", () => {
     expect(lastState).toMatchObject({ status: "ready", userId: "user-1" });
   });
 
-  it("carries the guest's ceremonies across before the member token lands", async () => {
-    // The token is what gives the root ceremony host a participant id, and the
-    // trophy row is already banked by the time this runs — so a carry that waits
-    // for the adoption leaves a window where the realtime refetch finds the set
-    // unmarked under the member key and replays a ceremony this device already
-    // threw as a guest. It marks it celebrated on the way, so the duplicate is
-    // not retractable.
-    //
-    // Asserted as "what was on the device when the carry ran" rather than as a
-    // call order, because the token landing is the event that opens the window.
+  it("carries the guest's ceremonies and holds their cards before the member token lands", async () => {
+    // Hold and trophy carry go down before the token, or another tab misreads the adoption and the
+    // ceremony replays. Asserted as device state at each call.
     window.localStorage.setItem("wwbh:device-id", "dev-1");
+    const tokenNow = () => window.localStorage.getItem("wwbh:member-token");
     const tokenWhenCarried: (string | null)[] = [];
-    carryTrophySeen.mockImplementation(() => {
-      tokenWhenCarried.push(window.localStorage.getItem("wwbh:member-token"));
+    const tokenWhenHeld: (string | null)[] = [];
+    carryTrophySeen.mockImplementation(() => tokenWhenCarried.push(tokenNow()));
+    vi.mocked(holdForAdoption).mockImplementation(() => {
+      tokenWhenHeld.push(tokenNow());
+      return Promise.resolve();
     });
     vi.mocked(syncAccountSession).mockResolvedValue({
       kind: "member",
@@ -210,34 +184,11 @@ describe("useAccountSync", () => {
 
     expect(carryTrophySeen).toHaveBeenCalledWith("d:dev-1", "p-alice");
     expect(tokenWhenCarried).toEqual([null]);
-    // And the sync still finished, so this is an ordering change and nothing else.
-    expect(window.localStorage.getItem("wwbh:member-token")).toBe(MEMBER_TOKEN);
-  });
-
-  it("holds the guest's cards before the member token lands, and lets go after", async () => {
-    // A vault open in another tab reconciles the moment it hears the token, and
-    // an adoption still in the air answers "you own nothing". The hold is what it
-    // reads to know better — so it has to be down BEFORE the token, and only
-    // lifted once the stats refetch has the adopted cards in it.
-    const tokenWhenHeld: (string | null)[] = [];
-    vi.mocked(holdForAdoption).mockImplementation(() => {
-      tokenWhenHeld.push(window.localStorage.getItem("wwbh:member-token"));
-      return Promise.resolve();
-    });
-    vi.mocked(syncAccountSession).mockResolvedValue({
-      kind: "member",
-      token: MEMBER_TOKEN,
-      name: "Alice",
-      id: "p-alice",
-    } as never);
-    vi.mocked(adoptLocalCollection).mockResolvedValue(1);
-
-    renderHook(() => useAccountSync(user));
-    await settle();
-
     expect(holdForAdoption).toHaveBeenCalledWith("p-alice", held);
     expect(tokenWhenHeld).toEqual([null]);
     expect(releaseAdoptionHold).toHaveBeenCalledWith("p-alice", held, queryClient);
+    // And the sync still finished, so this is an ordering change and nothing else.
+    expect(tokenNow()).toBe(MEMBER_TOKEN);
   });
 
   it("does not publish the token when the hold could not be written", async () => {
@@ -269,9 +220,8 @@ describe("useAccountSync", () => {
         }),
     );
     const { unmount } = renderHook(() => useAccountSync(user));
-    // A beat, not `settle()`: running the retry loop's whole backoff would give up
-    // on the pending adoption and start a second sync, and `landed` would then
-    // resolve the wrong one.
+    // A beat, not `settle()`: the full backoff would start a second sync and `landed` resolve the
+    // wrong one.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(100);
     });
@@ -287,27 +237,8 @@ describe("useAccountSync", () => {
     unmount();
   });
 
-  it("lets the hold go at once when the cards cannot be filed", async () => {
-    // The token comes straight back off, so there is no member to reconcile and
-    // nothing left to hold. No query client: there is no refetch to wait for.
-    vi.mocked(adoptLocalCollection).mockRejectedValue(new Error("offline"));
-    renderHook(() => useAccountSync(user));
-    await settle();
-
-    // Two arguments: the snapshot and no query client, because there is no
-    // refetch to wait for. (The sync's id is not what this test is about.)
-    // Every attempt: the retry loop runs the whole step again each time.
-    expect(releaseAdoptionHold).toHaveBeenCalled();
-    for (const [, snapshot, client] of vi.mocked(releaseAdoptionHold).mock.calls) {
-      expect(snapshot).toBe(held);
-      expect(client).toBeUndefined();
-    }
-  });
-
-  it("takes the member token back off when the cards cannot be filed", async () => {
-    // The claim screen's rule, which this path used to skip: a member token
-    // with no upload behind it makes the collection hook prune the guest's
-    // cards against a server that has never heard of them.
+  it("takes the member token back off and lets the hold go when the cards cannot be filed", async () => {
+    // The claim screen's rule: a member token with no upload behind it prunes the guest's cards.
     vi.mocked(adoptLocalCollection).mockRejectedValue(new Error("offline"));
     renderHook(() => useAccountSync(user));
     await settle();
@@ -316,12 +247,18 @@ describe("useAccountSync", () => {
     // The guest identity the cards live under survives, so nothing is orphaned.
     expect(window.localStorage.getItem("wwbh:guest-token")).toBe(GUEST_TOKEN);
     expect(lastState).toMatchObject({ status: "error", userId: "user-1" });
+    // With no token there is nothing to hold, and no refetch to wait for; released on every
+    // attempt.
+    expect(releaseAdoptionHold).toHaveBeenCalled();
+    for (const [, snapshot, client] of vi.mocked(releaseAdoptionHold).mock.calls) {
+      expect(snapshot).toBe(held);
+      expect(client).toBeUndefined();
+    }
   });
 
   it("leaves a newer account's tokens alone when a stale adoption settles late", async () => {
-    // Sign in as one account, switch to another while the first upload is still
-    // in flight, then let the first one fail: the cleanup set `cancelled`, and
-    // the stale run must not take the second account's member token with it.
+    // Switch accounts mid-upload, then fail the first: the stale run must not take the second's
+    // token.
     let rejectFirst: (e: Error) => void = () => {};
     vi.mocked(adoptLocalCollection)
       .mockImplementationOnce(
@@ -344,9 +281,7 @@ describe("useAccountSync", () => {
     await settle();
     expect(window.localStorage.getItem("wwbh:member-token")).toBe(SECOND_TOKEN);
 
-    // The stale run's retry has to fail too, or the guard inside the catch is
-    // never the thing keeping the token: a retry that succeeded would exit
-    // through the guard after it.
+    // The stale retry fails too, so the guard inside the catch is what keeps the token.
     vi.mocked(adoptLocalCollection).mockRejectedValue(new Error("late again"));
     rejectFirst(new Error("late"));
     await settle();
@@ -355,9 +290,8 @@ describe("useAccountSync", () => {
   });
 
   it("does not treat a refreshed User object for the same id as a new sign-in", async () => {
-    // Supabase hands out a fresh object on every token refresh. Keyed on the
-    // object, the effect cancelled a sync mid-adoption and then skipped the
-    // re-run, so the account screen sat on "syncing" until a reload.
+    // Supabase hands out a new session object per refresh; keyed on the object, a sync was
+    // cancelled and never re-run.
     let resolveAdopt: (n: number) => void = () => {};
     vi.mocked(adoptLocalCollection).mockImplementationOnce(
       () =>
@@ -380,10 +314,8 @@ describe("useAccountSync", () => {
   });
 
   it("re-runs none of the sign-in work when the member token is renewed", async () => {
-    // member-renewal.ts swaps a re-signed token in for the same participant.
-    // The trophy carry, the adoption hold and upload, the pack carry and the sync
-    // itself all belong to an identity ARRIVING; replaying any of them for a
-    // person who never changed would re-file seen-keys and re-hold cards.
+    // A renewal re-signs the same participant; the arrival steps must not replay for someone who
+    // never changed.
     window.localStorage.setItem("wwbh:device-id", "dev-1");
     vi.mocked(syncAccountSession).mockResolvedValue({
       kind: "member",
@@ -419,10 +351,7 @@ describe("useAccountSync", () => {
   });
 
   it("still carries the pack when a renewal lands in the middle of the sync", async () => {
-    // The carry is gated on this run's token still being on the device. A
-    // renewal swaps the string for the same participant; compared as strings,
-    // the gate read that as an account switch and the guest's pack stayed
-    // behind, so the next run would deal a second one.
+    // Compared as strings, a renewal looked like a switch and the guest's pack was left behind.
     window.localStorage.setItem("wwbh:device-id", "dev-1");
     vi.mocked(syncAccountSession).mockResolvedValue({
       kind: "member",
@@ -459,9 +388,7 @@ describe("useAccountSync", () => {
   });
 
   it("still takes a renewed token off when the account goes away", async () => {
-    // The cleanup compares what it wrote with what is on the device. Compared
-    // as strings, a renewal made them differ and a lapsed account's player
-    // stayed on the handset for whoever signed in next.
+    // Compared as strings, a renewal left a lapsed account's player on the handset.
     vi.mocked(adoptLocalCollection).mockResolvedValue(1);
     const { rerender } = renderHook(({ u }) => useAccountSync(u), {
       initialProps: { u: user as User | null },
@@ -497,9 +424,7 @@ describe("useAccountSync", () => {
   });
 
   it("takes the previous account's handoff token off too", async () => {
-    // The same identity by another door: attachAccountHandoff sends it on every
-    // call, and syncAccount falls back to it when no member token is there — so
-    // clearing only the member token moves the hole rather than closing it.
+    // The same identity by another door: clearing only the member token moves the hole.
     window.localStorage.setItem("wwbh:account-handoff-token", MEMBER_TOKEN);
     vi.mocked(adoptLocalCollection).mockResolvedValue(1);
     const { rerender } = renderHook(({ u }) => useAccountSync(u), { initialProps: { u: user } });
@@ -518,9 +443,7 @@ describe("useAccountSync", () => {
   });
 
   it("takes a previous account's token off even when the switch lands mid-sync", async () => {
-    // The token on the device came from an earlier visit, so this run never
-    // wrote it — and a switch before the first request returns must still not
-    // let the next account's sync read it.
+    // An earlier visit's token was never written by this run, but a switch must still not leak it.
     const OLD_TOKEN = "m.00000000-0000-4000-8000-0000000000cc.9999999999999.sig";
     window.localStorage.setItem("wwbh:member-token", OLD_TOKEN);
     let seenAtSync: string | null = "unread";
@@ -562,14 +485,17 @@ describe("useAccountSync", () => {
 
   const ADMIN_TOKEN = "00000000-0000-4000-8000-0000000000ff.9999999999999.signature";
 
-  it("takes off an admin token another account earned, even on a fresh page", async () => {
-    // ADM-16 leaves the console on the handset after sign-out, for the
-    // commissioner who earned it. The token names no user, so requireAdmin
-    // would wave through whoever signs in next. A fresh hook stands in for the
-    // reload or OAuth redirect between the two sign-ins, which leaves the
-    // in-memory switch check above with nothing to compare against.
+  it.each([
+    // The console outlives sign-out (ADM-16), but the token names no user. A fresh hook stands in
+    // for the reload between sign-ins.
+    ["takes off an admin token another account earned, even on a fresh page", "user-0", null, null],
+    // ADM-16 itself: the commissioner signing back in keeps the console.
+    ["keeps the admin token for the account that earned it", user.id, ADMIN_TOKEN, user.id],
+    // A PIN unlock then a sign-in: left unowned, the next sign-out would hand the console on.
+    ["binds an admin token nobody owned to the account that signs in", null, ADMIN_TOKEN, user.id],
+  ])("%s", async (_, owner, token, ownerAfter) => {
     window.localStorage.setItem("wwbh:admin-token", ADMIN_TOKEN);
-    window.localStorage.setItem("wwbh:admin-token-owner", "user-0");
+    if (owner) window.localStorage.setItem("wwbh:admin-token-owner", owner);
     let seenAtSync: string | null = "unread";
     vi.mocked(syncAccountSession).mockImplementation(async () => {
       seenAtSync = window.localStorage.getItem("wwbh:admin-token");
@@ -580,35 +506,9 @@ describe("useAccountSync", () => {
     renderHook(() => useAccountSync(user));
     await settle();
 
-    expect(seenAtSync).toBeNull();
-    expect(window.localStorage.getItem("wwbh:admin-token")).toBeNull();
-    expect(window.localStorage.getItem("wwbh:admin-token-owner")).toBeNull();
-  });
-
-  it("keeps the admin token for the account that earned it", async () => {
-    // ADM-16 itself: the commissioner signing back in keeps the console.
-    window.localStorage.setItem("wwbh:admin-token", ADMIN_TOKEN);
-    window.localStorage.setItem("wwbh:admin-token-owner", user.id);
-    vi.mocked(adoptLocalCollection).mockResolvedValue(1);
-
-    renderHook(() => useAccountSync(user));
-    await settle();
-
-    expect(window.localStorage.getItem("wwbh:admin-token")).toBe(ADMIN_TOKEN);
-  });
-
-  it("binds an admin token nobody owned to the account that signs in", async () => {
-    // A PIN unlock while signed out, then a sign-in — the admin twin of the
-    // paper-code path. Left unowned, the commissioner's next sign-out would
-    // hand the console to whoever signed in after them.
-    window.localStorage.setItem("wwbh:admin-token", ADMIN_TOKEN);
-    vi.mocked(adoptLocalCollection).mockResolvedValue(1);
-
-    renderHook(() => useAccountSync(user));
-    await settle();
-
-    expect(window.localStorage.getItem("wwbh:admin-token")).toBe(ADMIN_TOKEN);
-    expect(window.localStorage.getItem("wwbh:admin-token-owner")).toBe(user.id);
+    expect(seenAtSync).toBe(token);
+    expect(window.localStorage.getItem("wwbh:admin-token")).toBe(token);
+    expect(window.localStorage.getItem("wwbh:admin-token-owner")).toBe(ownerAfter);
   });
 
   it("tries again a minute after giving up, without the user changing", async () => {
@@ -621,9 +521,8 @@ describe("useAccountSync", () => {
     const attempts = vi.mocked(syncAccountSession).mock.calls.length;
     expect(attempts).toBe(4);
 
-    // Between attempts the token was briefly on the device, and the collection
-    // hook may have pruned the store in that window. The retry has to file the
-    // cards as they stood before the first attempt, not as they stand now.
+    // The token was briefly on the device and the store may have been pruned, so the retry files
+    // the original snapshot.
     vi.mocked(snapshotLocalCollection).mockResolvedValue({});
     await act(async () => {
       await vi.advanceTimersByTimeAsync(61_000);
@@ -655,9 +554,8 @@ describe("useAccountSync", () => {
   it("backs off between wakes and stops polling after a handful", async () => {
     vi.mocked(adoptLocalCollection).mockRejectedValue(new Error("offline"));
     renderHook(() => useAccountSync(user));
-    // Six wakes at 1, 2, 4, 8, 15, 15 minutes. Advanced in slices, because each
-    // wake is a state change React only acts on between them, and the next
-    // timer is armed by the effect that runs after that.
+    // Wakes at 1, 2, 4, 8, 15, 15 minutes, in slices: React acts on each between them and arms the
+    // next.
     async function hours(n: number) {
       for (let i = 0; i < n * 12; i++) {
         await act(async () => {
@@ -700,9 +598,8 @@ describe("useAccountSync", () => {
   });
 
   it("does not let a stale run's late snapshot displace the next account's", async () => {
-    // The first account's read of the store resolves after the switch. If it
-    // landed in the shared slot, the second account's wake re-run would find an
-    // entry for somebody else and read the store again — after the prune.
+    // The first account's late read must not land in the shared slot, or the second rereads
+    // post-prune.
     let resolveFirst: (c: Record<string, (typeof held)["ep-1"]>) => void = () => {};
     const first = { "ep-9": { ...held["ep-1"], eventParticipantId: "ep-9" } };
     vi.mocked(snapshotLocalCollection)

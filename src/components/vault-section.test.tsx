@@ -81,11 +81,8 @@ describe("VaultSection", () => {
     expect(props.onMove).not.toHaveBeenCalled();
   });
 
-  it("keeps a dead move button reachable", async () => {
-    // aria-disabled rather than disabled. A real disabled lands on the button
-    // that was just pressed — the one that took the shelf to the top — and a
-    // disabled button hands focus back to <body>, so a keyboard user loses their
-    // place halfway through rearranging.
+  it("keeps a dead move button reachable", () => {
+    // aria-disabled: disabling the just-pressed button sends focus to <body> mid-rearrange.
     renderSection({ canMoveUp: false });
     const up = screen.getByRole("button", { name: "Move Cornhole Collection up" });
     expect(up).not.toBeDisabled();

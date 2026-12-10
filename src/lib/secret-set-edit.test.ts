@@ -1,20 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { setEditRefusal } from "./secret-set-edit";
 
-// A refused set edit resolves rather than throws, so it arrives down the success
-// arm of the panel's toast with only a reason code to explain itself from. Two
-// of those codes used to land on the name line — which a delete never sends —
-// and sent the commissioner hunting for a typo instead of the Hide button one
-// icon along the same row.
+// Refusals resolve, so they reach the toast's success arm as a bare code. Two codes pointed at the
+// name line, which a delete never sends, instead of the Hide button beside it.
 describe("setEditRefusal", () => {
   it("points a set that still has cards at Hide", () => {
     expect(setEditRefusal("in_use")).toBe("That set still has cards in it — hide it instead");
   });
 
   it("points a set somebody has finished at Hide too", () => {
-    // deleteSecretCollection refuses an EMPTY set that already has trophies
-    // against it. Nothing about the name is wrong, and nothing the commissioner
-    // types will make the delete work — hiding is the whole answer.
+    // An empty set with trophies cannot be deleted whatever is typed; hiding is the answer.
     expect(setEditRefusal("has_trophies")).toBe(
       "Somebody has already finished that set — hide it instead",
     );

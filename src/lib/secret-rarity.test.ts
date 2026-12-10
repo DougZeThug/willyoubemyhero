@@ -27,9 +27,7 @@ describe("secret rarity ladder", () => {
   });
 
   it("counts pips from the bottom, so five is the top of the ladder", () => {
-    // The inverse of the rank, and what LevelPips draws. Five and one are read
-    // off the ladder's own length rather than written out, so a sixth rung moves
-    // the count instead of quietly leaving mythic at five.
+    // What LevelPips draws, read off the ladder's length so a sixth rung moves the count.
     expect(secretTierLevel("mythic")).toBe(SECRET_TIER_ORDER.length);
     expect(secretTierLevel("legendary")).toBe(4);
     expect(secretTierLevel("epic")).toBe(3);
@@ -38,9 +36,7 @@ describe("secret rarity ladder", () => {
   });
 
   it("lights one pip for a level it does not recognise, never zero", () => {
-    // secretTierRank answers out of band for these so bestSecretTier can upgrade
-    // them; taking that answer straight would draw an empty row of diamonds,
-    // which reads as a card that failed to render rather than as a common.
+    // The rank's out-of-band answer would draw no diamonds, which looks like a render failure.
     expect(secretTierLevel("__proto__")).toBe(1);
     expect(secretTierLevel(null)).toBe(1);
     expect(secretTierLevel(undefined)).toBe(1);
@@ -62,9 +58,7 @@ describe("secret rarity ladder", () => {
   });
 
   it("prints a floor as a promise, not as a rate", () => {
-    // Deliberately NOT the caption. A milestone that guaranteed a legendary
-    // would otherwise print "3.5%" under it — the odds of the thing that
-    // did not happen.
+    // Not the caption, which would print the odds of what did not happen.
     expect(secretTierFloorLabel("legendary")).toBe("Legendary or better");
     expect(secretTierFloorLabel("rare")).toBe("Rare or better");
   });

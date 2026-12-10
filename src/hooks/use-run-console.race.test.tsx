@@ -1,11 +1,5 @@
-// What happens when a save is still out and the commissioner moves on.
-//
-// Separate from use-run-console.test.tsx on purpose: that file mocks
-// useFinishSave away entirely — `state` is a hardcoded "idle" and finish/reset
-// are bare vi.fn()s — so it structurally cannot see anything about a save that
-// is still in flight. Here the real hook runs against the real IndexedDB
-// record, and only the network call is stubbed, because the whole defect lives
-// in the seam between the two.
+// A save still out when the commissioner moves on. Separate from use-run-console.test.tsx, which
+// mocks useFinishSave away; here the real hook and IndexedDB run, with only the network stubbed.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
@@ -44,15 +38,8 @@ function deferred<T>() {
 }
 
 describe("cancelling a run while its save is still out", () => {
-  /**
-   * A fresh module graph per test.
-   *
-   * active-run caches the opened database in a module-level promise, so the
-   * registry has to be reset and the factory swapped underneath it — the same
-   * dance active-run.test.ts does. Everything downstream of that (the console,
-   * the finish hook) has to be re-imported after the reset or it closes over
-   * the old database.
-   */
+  /** A fresh module graph per test: active-run caches its database, so reset, swap the factory and
+   * re-import everything downstream (as active-run.test.ts does). */
   async function freshConsole(participants: ReturnType<typeof makeParticipant>[]) {
     vi.resetModules();
     const { resetIndexedDB } = await import("@/test/idb");
@@ -96,10 +83,8 @@ describe("cancelling a run while its save is still out", () => {
   });
 
   it("does not let the abandoned save wipe the athlete who replaced them", async () => {
-    // The whole bug: reset() cleared the visible state but left the request
-    // running, and when it came back it called onSaved — which clears the
-    // ACTIVE run. The timer for the athlete now on the course vanished
-    // mid-count, under a "Run saved" toast belonging to somebody else.
+    // The bug: reset() left the request running, and its onSaved cleared the next athlete's live
+    // timer.
     const alice = athlete("Alice");
     const bob = athlete("Bob");
     const save = deferred<{ runId: string }>();
@@ -139,9 +124,7 @@ describe("cancelling a run while its save is still out", () => {
   });
 
   it("lets the next athlete's Finish reach the server", async () => {
-    // The second symptom, and the one visible before any data is lost: reset()
-    // left the in-flight latch set, so Finish on the new run was an enabled
-    // button that early-returned and did nothing.
+    // reset() left the in-flight latch set, so the next Finish did nothing.
     const alice = athlete("Alice");
     const bob = athlete("Bob");
     const save = deferred<{ runId: string }>();

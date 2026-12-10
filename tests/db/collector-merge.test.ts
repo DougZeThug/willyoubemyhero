@@ -1,9 +1,5 @@
-// The collector handoff, in one transaction.
-//
-// The signup flow retires the fresh participant when the merge fails. Done as
-// three separate claim_guest_* calls, a failure between two of them left rows
-// committed on that retired id with guest_id already nulled — unreachable on
-// retry. These tests pin all-or-nothing.
+// The collector handoff in one transaction: as three calls, a failure stranded rows on a retired
+// participant.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, IDS, isDenied, seedEvent, sql } from "./helpers";
 
@@ -120,10 +116,8 @@ describe("merge_guests_into_collector", () => {
   });
 
   it("moves NEITHER guest when the participant does not exist", async () => {
-    // The whole point. Looped a guest at a time, each call was its own
-    // transaction: the first committed with guest_id nulled, the second raised,
-    // and createCollector's catch block retired the participant the first one's
-    // rows had just landed on. Nothing could name them again.
+    // Looped per guest, the first committed and the catch retired the participant its rows landed
+    // on.
     await seedSecondGuest();
     await expect(
       sql("SELECT public.merge_guests_into_collector($1, $2)", [
@@ -146,9 +140,7 @@ describe("merge_guests_into_collector", () => {
       expect(await owner(table)).toEqual([{ participant_id: null, guest_id: GUEST }]);
     }
 
-    // A NULL slot is the shape `[priorGuestId ?? null, ...deviceGuestIds]` hands
-    // over when the account had no guest of its own, and the same id can arrive
-    // from both the account row and the handset.
+    // NULL slots and an id from both account and handset are real inputs.
     await sql("SELECT public.merge_guests_into_collector($1, $2)", [
       COLLECTOR,
       [null, GUEST, GUEST],

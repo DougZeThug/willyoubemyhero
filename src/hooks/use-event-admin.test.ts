@@ -1,7 +1,5 @@
-// Who a stored admin token belongs to, and the one race that could plant it for
-// the wrong account. The token names no user and the server checks the event
-// alone, so these two hooks and the owner stored beside the token are the whole
-// of the account binding.
+// Who a stored admin token belongs to. The token names no user and the server checks only the
+// event, so these hooks and the stored owner are the whole account binding.
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
@@ -31,10 +29,16 @@ const userOf = (id: string) => ({ id }) as User;
 /** A request the test settles by hand, so the account can change while it is in the air. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
   });
-  return { promise, resolve };
+  /** Answers it, and lets whatever was waiting on the answer run. */
+  const settle = (value: T) =>
+    act(async () => {
+      resolve(value);
+      await promise;
+    });
+  return { promise, settle };
 }
 
 beforeEach(() => {
@@ -62,27 +66,23 @@ describe("isHeldByAnotherAccount", () => {
 });
 
 describe("useEventAdmin", () => {
-  it("is the console for the event the token names", () => {
+  const consoleFor = (eventId: string | null, user: User | null, loading = false) => {
     adminSession.mockReturnValue({ eventId: EVENT_ID, owner: "a" });
-    authUser.mockReturnValue({ user: userOf("a"), loading: false });
-    expect(renderHook(() => useEventAdmin(EVENT_ID)).result.current).toBe(true);
-    expect(renderHook(() => useEventAdmin("other")).result.current).toBe(false);
-    expect(renderHook(() => useEventAdmin(null)).result.current).toBe(false);
+    authUser.mockReturnValue({ user, loading });
+    return renderHook(() => useEventAdmin(eventId)).result.current;
+  };
+
+  it("is the console for the event the token names, and no other", () => {
+    expect(consoleFor(EVENT_ID, userOf("a"))).toBe(true);
+    expect(consoleFor("other", userOf("a"))).toBe(false);
+    expect(consoleFor(null, userOf("a"))).toBe(false);
+    // Not for a different account on the same handset.
+    expect(consoleFor(EVENT_ID, userOf("b"))).toBe(false);
   });
 
   it("is nobody's console until the session has been read", () => {
-    // useAuthUser starts at "nobody", and nobody is not "held by another": without
-    // this, a cold load paints the previous account's console for the renders before
-    // getSession() says who is really signed in.
-    adminSession.mockReturnValue({ eventId: EVENT_ID, owner: "a" });
-    authUser.mockReturnValue({ user: null, loading: true });
-    expect(renderHook(() => useEventAdmin(EVENT_ID)).result.current).toBe(false);
-  });
-
-  it("is not the console for a different account on the same handset", () => {
-    adminSession.mockReturnValue({ eventId: EVENT_ID, owner: "a" });
-    authUser.mockReturnValue({ user: userOf("b"), loading: false });
-    expect(renderHook(() => useEventAdmin(EVENT_ID)).result.current).toBe(false);
+    // "Nobody" at first is not "held by another", or a cold load shows the last account's console.
+    expect(consoleFor(EVENT_ID, null, true)).toBe(false);
   });
 });
 
@@ -93,7 +93,9 @@ describe("useAdminAutoUnlock", () => {
     loading,
   });
   const mount = (initial: ReturnType<typeof props>) =>
-    renderHook((p) => useAdminAutoUnlock(p.isAdmin, p.user, p.loading), { initialProps: initial });
+    renderHook((now) => useAdminAutoUnlock(now.isAdmin, now.user, now.loading), {
+      initialProps: initial,
+    });
 
   it("plants the token, owned by the account that asked", async () => {
     startAdminSessionFromAccount.mockResolvedValue({ ok: true, token: "tok" });
@@ -111,10 +113,7 @@ describe("useAdminAutoUnlock", () => {
     // A signs out and B signs in while A's request is still in flight.
     rerender(props(null));
     rerender(props(userOf("b")));
-    await act(async () => {
-      slow.resolve({ ok: true, token: "a-token" });
-      await slow.promise;
-    });
+    await slow.settle({ ok: true, token: "a-token" });
 
     expect(setAdminToken).not.toHaveBeenCalled();
     // B has a check of their own to finish; A's late answer must not mark it done.
@@ -130,32 +129,22 @@ describe("useAdminAutoUnlock", () => {
     const { result, rerender } = mount(props(userOf("a")));
     rerender(props(userOf("b")));
 
-    await act(async () => {
-      slowA.resolve({ ok: false });
-      await slowA.promise;
-    });
+    await slowA.settle({ ok: false });
     // B is still being asked, so the PIN gate stays held back.
     expect(result.current).toBe(false);
 
-    await act(async () => {
-      slowB.resolve({ ok: false });
-      await slowB.promise;
-    });
+    await slowB.settle({ ok: false });
     expect(result.current).toBe(true);
   });
 
   it("still plants when only the user object changed, as on a token refresh", async () => {
-    // Supabase hands out a fresh User for the SAME account on every refresh, and the
-    // effect re-runs without asking again. Discarding the one request's answer on
-    // that re-run would strand the page on "Checking access…".
+    // A fresh User per refresh re-runs the effect; dropping the one answer would hang on "Checking
+    // access…".
     const slow = deferred<{ ok: true; token: string }>();
     startAdminSessionFromAccount.mockReturnValue(slow.promise);
     const { result, rerender } = mount(props(userOf("a")));
     rerender(props(userOf("a")));
-    await act(async () => {
-      slow.resolve({ ok: true, token: "tok" });
-      await slow.promise;
-    });
+    await slow.settle({ ok: true, token: "tok" });
     expect(startAdminSessionFromAccount).toHaveBeenCalledOnce();
     expect(setAdminToken).toHaveBeenCalledWith("tok", "a");
     expect(result.current).toBe(true);
@@ -170,10 +159,7 @@ describe("useAdminAutoUnlock", () => {
       .mockResolvedValue({ ok: true, token: "tok" });
     const { result, rerender } = mount(props(userOf("a")));
     rerender(props(null));
-    await act(async () => {
-      slow.resolve({ ok: false });
-      await slow.promise;
-    });
+    await slow.settle({ ok: false });
     rerender(props(userOf("a")));
     await vi.waitFor(() => expect(setAdminToken).toHaveBeenCalledWith("tok", "a"));
     await vi.waitFor(() => expect(result.current).toBe(true));
@@ -181,9 +167,7 @@ describe("useAdminAutoUnlock", () => {
   });
 
   it("asks again on the next auth event after a call that threw", async () => {
-    // A dropped connection says nothing about whether this account is an admin, so
-    // the next token refresh gets another go instead of leaving the PIN as the
-    // only way in.
+    // A dropped connection says nothing about admin, so the next refresh tries again.
     startAdminSessionFromAccount
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue({ ok: true, token: "tok" });
@@ -231,10 +215,7 @@ describe("useAdminAutoUnlock", () => {
     await vi.waitFor(() => expect(startAdminSessionFromAccount).toHaveBeenCalledTimes(2));
     expect(result.current).toBe(true);
 
-    await act(async () => {
-      retry.resolve({ ok: false, reason: "not_admin" });
-      await retry.promise;
-    });
+    await retry.settle({ ok: false, reason: "not_admin" });
     expect(result.current).toBe(true);
   });
 
@@ -245,9 +226,7 @@ describe("useAdminAutoUnlock", () => {
   });
 
   describe("Lock", () => {
-    // A stored token makes `isAdmin` true on the first settled render, so the hook
-    // never gets as far as asking. Lock clears the token; that must read as the
-    // commissioner's choice, not as a first visit to be answered with a new token.
+    // Lock clears the token by choice; it must not read as a first visit and be re-granted.
     it("does not hand the console back to an account that arrived already unlocked", async () => {
       startAdminSessionFromAccount.mockResolvedValue({ ok: true, token: "fresh" });
       const { result, rerender } = mount(props(userOf("a"), true));
@@ -275,19 +254,15 @@ describe("useAdminAutoUnlock", () => {
     });
 
     it("does not let a request made before the console was held reopen it after Lock", async () => {
-      // A cold load asks while `isAdmin` is still false; the console is then held
-      // (a PIN, another tab) and Locked while that answer is still in the air. Same
-      // account, same latch: only voiding the request stops it re-planting the token.
+      // Locked while a cold-load request is in the air: only voiding it stops it re-planting the
+      // token.
       const slow = deferred<{ ok: true; token: string }>();
       startAdminSessionFromAccount.mockReturnValueOnce(slow.promise);
       const { rerender } = mount(props(userOf("a")));
 
       rerender(props(userOf("a"), true));
       rerender(props(userOf("a"), false));
-      await act(async () => {
-        slow.resolve({ ok: true, token: "late-token" });
-        await slow.promise;
-      });
+      await slow.settle({ ok: true, token: "late-token" });
 
       expect(setAdminToken).not.toHaveBeenCalled();
       expect(startAdminSessionFromAccount).toHaveBeenCalledOnce();
@@ -309,17 +284,14 @@ describe("useAdminAutoUnlock", () => {
       await vi.waitFor(() => expect(startAdminSessionFromAccount).toHaveBeenCalledOnce());
       unmount();
 
-      await act(async () => {
-        late.resolve({ ok: true, token: "late-token" });
-        await late.promise;
-      });
+      await late.settle({ ok: true, token: "late-token" });
 
       expect(setAdminToken).not.toHaveBeenCalled();
     });
 
     it("still unlocks under StrictMode's fake unmount and remount", async () => {
       startAdminSessionFromAccount.mockResolvedValue({ ok: true, token: "tok" });
-      renderHook((p) => useAdminAutoUnlock(p.isAdmin, p.user, p.loading), {
+      renderHook((now) => useAdminAutoUnlock(now.isAdmin, now.user, now.loading), {
         initialProps: props(userOf("a")),
         wrapper: StrictMode,
       });
@@ -328,9 +300,8 @@ describe("useAdminAutoUnlock", () => {
   });
 
   describe("a request that outlived a sign-out", () => {
-    // Signing out resets the latch so the same account is asked again, but the first
-    // request is still in the air. When it lands, the account is "current" again and
-    // an id-only check lets it through over the answer the second one gave.
+    // After sign-out and back, the first request lands last; an id-only check lets the stale ok
+    // through.
     it("does not plant a stale ok over the fresh answer for the same account", async () => {
       const stale = deferred<{ ok: true; token: string }>();
       startAdminSessionFromAccount
@@ -342,10 +313,7 @@ describe("useAdminAutoUnlock", () => {
       await vi.waitFor(() => expect(startAdminSessionFromAccount).toHaveBeenCalledTimes(2));
       await vi.waitFor(() => expect(result.current).toBe(true));
 
-      await act(async () => {
-        stale.resolve({ ok: true, token: "stale-token" });
-        await stale.promise;
-      });
+      await stale.settle({ ok: true, token: "stale-token" });
 
       expect(setAdminToken).not.toHaveBeenCalled();
     });
@@ -362,17 +330,11 @@ describe("useAdminAutoUnlock", () => {
       rerender(props(userOf("a")));
       await vi.waitFor(() => expect(result.current).toBe(false));
 
-      await act(async () => {
-        stale.resolve({ ok: false, reason: "not_admin" });
-        await stale.promise;
-      });
+      await stale.settle({ ok: false, reason: "not_admin" });
       // The PIN gate stays held back: the answer that counts is still on its way.
       expect(result.current).toBe(false);
 
-      await act(async () => {
-        fresh.resolve({ ok: false, reason: "not_admin" });
-        await fresh.promise;
-      });
+      await fresh.settle({ ok: false, reason: "not_admin" });
       expect(result.current).toBe(true);
     });
 
@@ -386,10 +348,7 @@ describe("useAdminAutoUnlock", () => {
       rerender(props(userOf("a")));
       await vi.waitFor(() => expect(startAdminSessionFromAccount).toHaveBeenCalledTimes(3));
 
-      await act(async () => {
-        first.resolve({ ok: true, token: "stale-token" });
-        await first.promise;
-      });
+      await first.settle({ ok: true, token: "stale-token" });
 
       expect(setAdminToken).not.toHaveBeenCalled();
     });

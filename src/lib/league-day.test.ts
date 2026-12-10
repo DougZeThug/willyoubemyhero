@@ -7,9 +7,7 @@ describe("leagueDay", () => {
   });
 
   it("uses the league's zone rather than the phone's", () => {
-    // 03:00 UTC on the 18th is still the evening of the 17th in New York, which is
-    // the whole reason the zone is pinned: somebody standing in the garden at
-    // 11pm must not have their spares recomputed against tomorrow.
+    // 03:00 UTC is still the 17th in New York, so 11pm spares are not recomputed against tomorrow.
     expect(leagueDay(new Date("2026-08-18T03:00:00Z"))).toBe("2026-08-17");
   });
 

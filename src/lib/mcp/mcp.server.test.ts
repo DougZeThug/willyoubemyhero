@@ -1,12 +1,5 @@
-// The /mcp endpoint, driven through the same request handlers the generated
-// routes mount.
-//
-// Nothing else in the suite touches this server: the SPA never calls it, e2e
-// stubs server functions rather than routes, and the generated route files are
-// excluded from lint. A bump of @lovable.dev/mcp-js that broke the wire format
-// would have left every other job green, so this pins the parts a connected
-// client depends on — the tool list, the shape of a result, and what the
-// endpoint refuses.
+// The /mcp endpoint via the routes' handlers. Nothing else exercises it, so an mcp-js bump breaking
+// the wire would pass every job: this pins the tools, result shape and refusals.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createTanStackMcpHandler,

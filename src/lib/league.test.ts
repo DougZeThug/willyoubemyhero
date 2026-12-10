@@ -1,7 +1,4 @@
-// The hub is the only door left to the combine screens: the nav gave their tabs
-// to the cards. A tile quietly dropped here strands a whole page at a URL nobody
-// can reach from inside the app, which is exactly the failure a link hub is worst
-// at showing you.
+// The hub is the only door to the combine screens now; a dropped tile strands a page unreachably.
 import { describe, expect, it } from "vitest";
 import { LEAGUE_LINKS } from "./league";
 

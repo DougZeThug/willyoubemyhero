@@ -1,9 +1,5 @@
-// Cards pinned to the top of the vault.
-//
-// The interesting behaviour is not "does a set remember things" — it is that the
-// shelf reads in the order you built it, that a browser refusing to store still
-// lets you pin for the page load, and that the id space can never confuse a
-// roster card with a secret.
+// Pinned cards: the shelf keeps the order you built, refused storage still pins for the page, and
+// roster and secret ids never collide.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import {
@@ -21,10 +17,7 @@ const GARY = secretFavouriteId("gary");
 
 const stored = () => JSON.parse(window.localStorage.getItem(KEY)!).ids;
 
-// Two tests here block setItem to stand in for private mode, and a trailing
-// restore inside the test body does not run when an assertion throws before it —
-// which leaks a throwing Storage into every test after it and reads as three
-// failures for one bug. Here instead, so a failure stays one failure.
+// Restored here, not at the end of a test, so a failed assertion cannot leak a throwing Storage.
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -121,12 +114,8 @@ describe("useVaultFavourites", () => {
   });
 
   it("ignores a storage event for a key that is not this one", () => {
-    // `storage` fires for every key the OTHER tab writes, and this listener used
-    // to re-read its own regardless. Combined with the refused write above that
-    // is a real regression, not just wasted work: the in-memory hold is the only
-    // place the pin exists, and `current = read()` replaces it with the stale
-    // list storage kept -- so an unrelated write in another tab, a sign-out
-    // dropping a token or a photo snapshot, un-filled the star under the thumb.
+    // `storage` fires for any key; re-reading on each replaced the in-memory pin with stale storage
+    // and un-filled the star.
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("QuotaExceededError");
     });

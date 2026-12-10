@@ -1,15 +1,5 @@
-// Run server-side code from a test with a real Request behind it.
-//
-// Everything in require-auth.server.ts reads its token through
-// `getRequestHeader`, which resolves out of h3's AsyncLocalStorage. Establishing
-// that store — which is exactly what the Start request entry does in production — means
-// the auth guards run for real: a test that passes an admin token passes an
-// actual HMAC-signed string through an actual header, and `requireAdmin`
-// verifies it the same way production does.
-//
-// Server functions themselves are made directly callable by
-// src/test/setup-server.ts, which replaces the babel-transformed
-// `createServerFn` with a builder that still runs the validator and the handler.
+// Run server code with a real Request behind it, so auth guards read real signed tokens off real
+// headers (h3's AsyncLocalStorage). setup-server.ts makes server fns callable.
 import { TOKEN_HEADERS } from "@/lib/token-format";
 import { createServerEntry } from "@tanstack/react-start/server";
 
@@ -27,10 +17,8 @@ async function withRequestHeaders<T>(
   let failure: unknown;
   let threw = false;
 
-  // `createServerEntry().fetch` runs its callback inside the same request scope
-  // production uses, and awaits it. It turns anything the callback throws into a
-  // 500 Response, so the callback captures its own error and we rethrow it
-  // below; the caller still sees the original error, not a Response.
+  // `createServerEntry().fetch` scopes the request as production does but turns throws into a 500,
+  // so the callback captures its error and we rethrow it.
   const entry = createServerEntry({
     fetch: async () => {
       try {
@@ -58,12 +46,8 @@ type CallOptions = {
   context?: Record<string, unknown>;
 };
 
-/**
- * Loose on purpose. A server function with no validator is typed to accept
- * `data: undefined`, so a shared `{ data?: unknown }` parameter is not
- * assignable to it. `never[]` is contravariantly compatible with every server
- * function shape, and the cast inside is where the looseness is paid for.
- */
+/** Loose on purpose: a validator-less server fn takes `data: undefined`, and `never[]` fits every
+ * shape; the cast inside pays for it. */
 type AnyServerFn = (...args: never[]) => unknown;
 
 export function callServerFn<T = unknown>(

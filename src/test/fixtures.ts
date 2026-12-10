@@ -1,10 +1,5 @@
-// Builders for the event bundle that card-rarity, card-stats and the live views
-// all read from. The shapes here are the structural types those modules already
-// declare (RarityBundle, StatsBundle) plus the participant join that
-// getEventBundle actually returns, so one fixture feeds every consumer.
-//
-// Ids are deterministic and sequential. Call `resetFixtureIds()` in a beforeEach
-// so a failing test reports the same ids every run.
+// Builders for the event bundle that rarity, stats and live views read: their declared bundle types
+// plus getEventBundle's participant join. Call `resetFixtureIds()` in beforeEach for stable ids.
 
 let counter = 0;
 
@@ -168,19 +163,8 @@ export function makeBundle(over: Partial<FixtureBundle> = {}): FixtureBundle {
   };
 }
 
-/**
- * A five-player field that exercises the placing tiers at once.
- *
- * - alice  50s, fastest overall              → champion
- * - bob    60s, second                       → podium
- * - erin   70s, third                        → podium
- * - carol  90s, fourth, owns the fastest split at station A → stationKing
- * - dave   scratched, never ran              → dnf
- *
- * Carol has to finish off the podium for her station win to be the tier that
- * shows: placing outranks a station split. penaltyBox is asserted separately,
- * since any placing at all outranks it too.
- */
+/** Five players, every placing tier: alice champion, bob and erin podium, carol fourth but fastest
+ * at station A (stationKing, as placing outranks a split), dave dnf. */
 export function makeFieldBundle() {
   const stationA = makeStation({ id: uuid(), name: "Sled Push", short_name: "SLED", station_order: 1 }); // prettier-ignore
   const stationB = makeStation({ id: uuid(), name: "Beer Mile", short_name: "BEER", station_order: 2 }); // prettier-ignore

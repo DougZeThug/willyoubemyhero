@@ -1,9 +1,5 @@
-// The bottom bar's switch, against a fake PostgREST.
-//
-// What matters here is the guard and the vocabulary: this is a commissioner call
-// that changes the chrome on every phone in the league, so a member must not
-// reach it, an admin token for another combine must not reach it, and the two
-// rows the bar cannot lose must be refused by name rather than quietly dropped.
+// The bottom bar's switch changes every phone's chrome: no members, no other combine's admin, and
+// the two fixed rows refused by name.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { adminHeaders, callServerFn, memberHeaders } from "@/test/server-fn";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
@@ -91,9 +87,7 @@ describe("setNavHidden", () => {
   });
 
   it("refuses to hide the vault", async () => {
-    // The pin is a server rule, not a disabled button: the vault is the
-    // wordmark's target, the shop's way back and activeTab's fallback for every
-    // /players/* screen, so a bar without it has holes rather than fewer rows.
+    // A server rule: the vault is every way back, so a bar without it has holes.
     const { setNavHidden } = await import("./nav.functions");
     await expect(
       callServerFn(setNavHidden, {

@@ -3,14 +3,8 @@ import { act, render, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { AppToaster } from "./app-toaster";
 
-// jsdom does not load sonner's stylesheet, so this cannot show a colour. It pins
-// the wiring that produces one: the --normal-* variables reach the toaster
-// element (where they override the dark theme's black) and the action button
-// carries the primary fill and a 44px floor inline, and the close disc has the
-// class that extends its hit area. It cannot measure either: the real 44px Undo
-// and 44px close hit box were measured in Chromium through the capture spec.
-// The primary fill is global, success toasts included (see the commit message). Whether it looks right is the screenshot's job.
-// Sonner mounts its list only once a toast exists, hence the toast in each test.
+// No sonner stylesheet in jsdom, so this pins the wiring (variables, primary fill, 44px floors, hit
+// class); Chromium measured the sizes. Sonner mounts once a toast exists.
 async function showPinToast() {
   render(<AppToaster offset={{ bottom: "0px" }} />);
   act(() => {
