@@ -116,36 +116,32 @@ vi.mock("lucide-react", async (importOriginal) => {
 
 const ME = "p-me";
 
+/** A card from the shipped Pets set; only what tells the two apart varies. */
+const pet = (
+  id: string,
+  name: string,
+  tier: string,
+  firstPulledOn: string,
+  ownerCount: number,
+) => ({
+  id,
+  name,
+  flavour: null,
+  foil: "rosette",
+  borderFx: "spin",
+  collection: "pets",
+  artUrl: null,
+  backUrl: null,
+  tier,
+  firstPulledOn,
+  count: 1,
+  ownerCount,
+});
+
 /** Two cards from one shipped set, so the shelf is "Pets" rather than the pile. */
 const PETS = [
-  {
-    id: "sec-gary",
-    name: "Gary The Grill",
-    flavour: null,
-    foil: "rosette",
-    borderFx: "spin",
-    collection: "pets",
-    artUrl: null,
-    backUrl: null,
-    tier: "rare",
-    firstPulledOn: "2026-07-28",
-    count: 1,
-    ownerCount: 2,
-  },
-  {
-    id: "sec-gazebo",
-    name: "The Gazebo",
-    flavour: null,
-    foil: "rosette",
-    borderFx: "spin",
-    collection: "pets",
-    artUrl: null,
-    backUrl: null,
-    tier: "common",
-    firstPulledOn: "2026-07-27",
-    count: 1,
-    ownerCount: 1,
-  },
+  pet("sec-gary", "Gary The Grill", "rare", "2026-07-28", 2),
+  pet("sec-gazebo", "The Gazebo", "common", "2026-07-27", 1),
 ];
 
 /** The Pets shelf, found by its heading and read as a whole. */
@@ -197,8 +193,11 @@ describe("the vault's summary line", () => {
     expect(screen.getByText(/Roster 0 \/ 2/)).toBeInTheDocument();
   });
 
-  it("stays blank while the bundle is still loading", () => {
-    useEventBundle.mockReturnValue(settledBundle({ bundle: undefined, loading: true }));
+  it.each([
+    ["while the bundle is still loading", { bundle: undefined, loading: true }],
+    ["when the whole bundle failed", { bundle: undefined, error: new Error("offline") }],
+  ])("stays blank %s", (_, over) => {
+    useEventBundle.mockReturnValue(settledBundle(over));
     render(<PlayersPage />);
     expect(screen.queryByText(/Roster \d+ \/ \d+/)).toBeNull();
   });
@@ -239,18 +238,10 @@ describe("the vault's summary line", () => {
       expect(within(shelf).getByText("0")).toBeInTheDocument();
     },
   );
-
-  it("stays blank when the whole bundle failed", () => {
-    useEventBundle.mockReturnValue(
-      settledBundle({ bundle: undefined, error: new Error("offline") }),
-    );
-    render(<PlayersPage />);
-    expect(screen.queryByText(/Roster \d+ \/ \d+/)).toBeNull();
-  });
 });
 
 describe("the mystery slot on a set shelf", () => {
-  it("ends an open set with one tile, and only one", () => {
+  it("ends an open set with one tile, and only one, outside the count", () => {
     render(<PlayersPage />);
     const shelf = petsShelf();
 
@@ -258,6 +249,14 @@ describe("the mystery slot on a set shelf", () => {
     // The rule this exists to keep. One tile whether one card is left or twenty,
     // so a count of them can never be a count of what is missing.
     expect(within(shelf).getAllByText("More in this set")).toHaveLength(1);
+    // The header says how many of this set you HOLD. The slot is not one of them,
+    // and a shelf reading 3 over two cards would be a denominator by accident.
+    expect(within(shelf).getByText("2")).toBeInTheDocument();
+    expect(within(shelf).queryByText("3")).toBeNull();
+    // A favourite leaves its set's panel for the pinned shelf, and the viewer and
+    // the trade screen have no panels at all — so the card has to carry its set
+    // as well as the shelf.
+    expect(setChips()).toHaveLength(PETS.length);
   });
 
   it("says nothing at the end of a set you have finished", () => {
@@ -281,21 +280,6 @@ describe("the mystery slot on a set shelf", () => {
 
     expect(screen.queryByRole("img", { name: "Unknown cards remain" })).toBeNull();
     expect(screen.queryByText("More in this set")).toBeNull();
-  });
-
-  it("keeps out of the shelf's count", () => {
-    // The header says how many of this set you HOLD. The slot is not one of them,
-    // and a shelf reading 3 over two cards would be a denominator by accident.
-    render(<PlayersPage />);
-    expect(within(petsShelf()).getByText("2")).toBeInTheDocument();
-    expect(within(petsShelf()).queryByText("3")).toBeNull();
-  });
-
-  it("prints the set on the card as well as over the shelf", () => {
-    // A favourite leaves its set's panel for the pinned shelf, and the viewer and
-    // the trade screen have no panels at all — so the card has to carry it.
-    render(<PlayersPage />);
-    expect(setChips()).toHaveLength(PETS.length);
   });
 
   it("says nothing to a guest, who has no way of knowing a set is done", () => {
@@ -402,42 +386,34 @@ describe("why the roster shelf is empty", () => {
     setVaultFavourites([]);
   });
 
-  it("says every card is pinned when nothing is left below Favourites", () => {
-    showRoster(
-      "all",
-      { [firstCard.id]: held(firstCard.id), [secondCard.id]: held(secondCard.id) },
-      [firstCard.id, secondCard.id],
-    );
-    expect(screen.getByText("Every card is pinned to Favourites.")).toBeInTheDocument();
-  });
-
-  it("says every matching card is pinned when the filter's cards are all upstairs", () => {
-    // firstCard is owned and pinned, secondCard is locked: the "owned" filter matches firstCard, which is
-    // not on this shelf, so "Nothing packed yet" would be a lie.
-    showRoster("owned", { [firstCard.id]: held(firstCard.id) }, [firstCard.id]);
-    expect(screen.getByText("Every matching card is pinned to Favourites.")).toBeInTheDocument();
-  });
-
-  it("says no spares yet when nothing has a second copy", () => {
-    showRoster("spares", { [firstCard.id]: held(firstCard.id) }, []);
-    expect(
-      screen.getByText("No spares yet. A second copy of a card turns up here."),
-    ).toBeInTheDocument();
-  });
-
-  it("says nothing is missing when every card is collected", () => {
-    showRoster(
-      "missing",
-      { [firstCard.id]: held(firstCard.id), [secondCard.id]: held(secondCard.id) },
+  const both = [firstCard.id, secondCard.id];
+  it.each([
+    ["every card is pinned", "all", both, both, "Every card is pinned to Favourites."],
+    // firstCard is owned and pinned, secondCard is locked: the "owned" filter matches
+    // firstCard, which is not on this shelf, so "Nothing packed yet" would be a lie.
+    [
+      "every matching card is pinned",
+      "owned",
+      [firstCard.id],
+      [firstCard.id],
+      "Every matching card is pinned to Favourites.",
+    ],
+    [
+      "no spares yet",
+      "spares",
+      [firstCard.id],
       [],
-    );
-    expect(screen.getByText("Nothing missing — you have packed every card.")).toBeInTheDocument();
-  });
-
-  it("points at today's pack when nothing is collected yet", () => {
-    showRoster("owned", {}, []);
-    expect(screen.getByText("Nothing packed yet. Open today's pack.")).toBeInTheDocument();
-  });
+      "No spares yet. A second copy of a card turns up here.",
+    ],
+    ["nothing is missing", "missing", both, [], "Nothing missing — you have packed every card."],
+    ["to open today's pack", "owned", [], [], "Nothing packed yet. Open today's pack."],
+  ] satisfies [string, VaultFilter, string[], string[], string][])(
+    "says %s",
+    (_, filter, owned, pinned, message) => {
+      showRoster(filter, Object.fromEntries(owned.map((id) => [id, held(id)])), pinned);
+      expect(screen.getByText(message)).toBeInTheDocument();
+    },
+  );
 });
 
 // The same banner five other screens show. It stays quiet while a reveal has the
@@ -445,21 +421,14 @@ describe("why the roster shelf is empty", () => {
 describe("the degraded-feed banner", () => {
   const BANNER = "Live feed down — refreshing every few seconds";
 
-  it("shows when the live channel is down", () => {
-    useEventBundle.mockReturnValue(settledBundle({ realtimeDegraded: true }));
+  it.each([
+    ["shows when the live channel is down", { realtimeDegraded: true }, true],
+    ["shows when the bundle failed to load", { error: new Error("offline") }, true],
+    ["stays away on a healthy feed", {}, false],
+  ])("%s", (_, over, shown) => {
+    useEventBundle.mockReturnValue(settledBundle(over));
     render(<PlayersPage />);
-    expect(screen.getByText(BANNER)).toBeInTheDocument();
-  });
-
-  it("shows when the bundle failed to load", () => {
-    useEventBundle.mockReturnValue(settledBundle({ error: new Error("offline") }));
-    render(<PlayersPage />);
-    expect(screen.getByText(BANNER)).toBeInTheDocument();
-  });
-
-  it("stays away on a healthy feed", () => {
-    render(<PlayersPage />);
-    expect(screen.queryByText(BANNER)).toBeNull();
+    expect(screen.queryByText(BANNER) !== null).toBe(shown);
   });
 
   it("stays silent while a milestone reveal has the screen, even when degraded", () => {
@@ -502,11 +471,6 @@ describe("vault mobile polish", () => {
     expect(shelf?.className).not.toContain("scroll-mt-4");
   });
 
-  it("shows no secrets panel when the secrets read is healthy", () => {
-    render(<PlayersPage />);
-    expect(screen.queryByText(/couldn.t read your secrets/i)).toBeNull();
-  });
-
   it("says the secrets read failed, and retries it", async () => {
     const refetch = vi.fn().mockResolvedValue(null);
     useMySecrets.mockReturnValue({ data: undefined, isError: true, refetch });
@@ -520,12 +484,14 @@ describe("vault mobile polish", () => {
     expect(refetch).toHaveBeenCalledOnce();
   });
 
-  it("stays quiet when a refetch fails but the last good secrets are still on screen", () => {
-    useMySecrets.mockReturnValue({
-      data: { cards: PETS, pulled: PETS.length },
-      isError: true,
-      refetch: vi.fn(),
-    });
+  it.each([
+    ["when the secrets read is healthy", { data: { cards: PETS, pulled: PETS.length } }],
+    [
+      "when a refetch fails but the last good secrets are still on screen",
+      { data: { cards: PETS, pulled: PETS.length }, isError: true, refetch: vi.fn() },
+    ],
+  ])("shows no secrets panel %s", (_, secrets) => {
+    useMySecrets.mockReturnValue(secrets);
     render(<PlayersPage />);
     expect(screen.queryByText(/couldn.t read your secrets/i)).toBeNull();
   });
@@ -567,10 +533,13 @@ describe("the toast on pinning a card", () => {
 
   type PinToast = [string, { id: string; action: { label: string; onClick: () => void } }];
   const lastToast = () => toast.mock.calls.at(-1) as PinToast;
+  const pin = (name: string) => screen.getByRole("button", { name: new RegExp(`^Pin ${name}`) });
+  const unpin = (name: string) =>
+    screen.getByRole("button", { name: new RegExp(`^Unpin ${name}`) });
 
   it("says where the card went and offers Undo", async () => {
     render(<PlayersPage />);
-    await userEvent.click(screen.getByRole("button", { name: "Pin The Gazebo to the top" }));
+    await userEvent.click(pin("The Gazebo"));
 
     expect(toast).toHaveBeenCalledTimes(1);
     const [text, opts] = lastToast();
@@ -580,32 +549,32 @@ describe("the toast on pinning a card", () => {
 
   it("unpins that card when Undo is tapped", async () => {
     render(<PlayersPage />);
-    await userEvent.click(screen.getByRole("button", { name: "Pin The Gazebo to the top" }));
-    expect(screen.getByRole("button", { name: "Unpin The Gazebo from the top" })).toBeVisible();
+    await userEvent.click(pin("The Gazebo"));
+    expect(unpin("The Gazebo")).toBeVisible();
 
     act(() => lastToast()[1].action.onClick());
 
-    expect(screen.getByRole("button", { name: "Pin The Gazebo to the top" })).toBeVisible();
+    expect(pin("The Gazebo")).toBeVisible();
   });
 
   it("stays silent on unpin", async () => {
     render(<PlayersPage />);
-    await userEvent.click(screen.getByRole("button", { name: "Pin The Gazebo to the top" }));
+    await userEvent.click(pin("The Gazebo"));
     toast.mockClear();
-    await userEvent.click(screen.getByRole("button", { name: "Unpin The Gazebo from the top" }));
+    await userEvent.click(unpin("The Gazebo"));
 
     expect(toast).not.toHaveBeenCalled();
   });
 
   it("never re-pins on Undo after the card was unpinned by hand", async () => {
     render(<PlayersPage />);
-    await userEvent.click(screen.getByRole("button", { name: "Pin The Gazebo to the top" }));
+    await userEvent.click(pin("The Gazebo"));
     const { action } = lastToast()[1];
-    await userEvent.click(screen.getByRole("button", { name: "Unpin The Gazebo from the top" }));
+    await userEvent.click(unpin("The Gazebo"));
 
     act(() => action.onClick());
 
-    expect(screen.getByRole("button", { name: "Pin The Gazebo to the top" })).toBeVisible();
+    expect(pin("The Gazebo")).toBeVisible();
   });
 
   it("lets an older Undo remove only its own card, never a pin made after it", async () => {
@@ -613,20 +582,20 @@ describe("the toast on pinning a card", () => {
     // the list from the moment it was created would put that old list back and
     // quietly unpin everything pinned since.
     render(<PlayersPage />);
-    await userEvent.click(screen.getByRole("button", { name: "Pin The Gazebo to the top" }));
+    await userEvent.click(pin("The Gazebo"));
     const undoGazebo = lastToast()[1].action;
-    await userEvent.click(screen.getByRole("button", { name: /^Pin Gary The Grill/ }));
+    await userEvent.click(pin("Gary The Grill"));
 
     act(() => undoGazebo.onClick());
 
-    expect(screen.getByRole("button", { name: "Pin The Gazebo to the top" })).toBeVisible();
-    expect(screen.getByRole("button", { name: /^Unpin Gary The Grill/ })).toBeVisible();
+    expect(pin("The Gazebo")).toBeVisible();
+    expect(unpin("Gary The Grill")).toBeVisible();
   });
 
   it("reuses one toast id so rapid pins replace rather than stack", async () => {
     render(<PlayersPage />);
-    await userEvent.click(screen.getByRole("button", { name: "Pin The Gazebo to the top" }));
-    await userEvent.click(screen.getByRole("button", { name: /^Pin Gary The Grill/ }));
+    await userEvent.click(pin("The Gazebo"));
+    await userEvent.click(pin("Gary The Grill"));
 
     expect(toast).toHaveBeenCalledTimes(2);
     expect(toast.mock.calls[0][1].id).toBe(toast.mock.calls[1][1].id);

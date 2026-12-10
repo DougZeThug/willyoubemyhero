@@ -116,6 +116,47 @@ const rosterListing = {
   },
 };
 
+const myListing = {
+  ...rosterListing,
+  sellerId: ME,
+  status: "active" as const,
+  buyerId: null,
+  resolvedAt: null,
+};
+
+/** A listing of mine that Bob bought, for the settled half of the stall. */
+const soldToBob = {
+  ...rosterListing,
+  sellerId: ME,
+  status: "sold" as const,
+  buyerId: THEM,
+  resolvedAt: "2026-08-30T01:00:00Z",
+};
+
+const boughtRoster = {
+  ok: true,
+  price: 120,
+  kind: "roster",
+  eventParticipantId: "ep-1",
+  edition: "gold",
+  duplicate: false,
+  completedCollection: null,
+  balance: 380,
+};
+
+/** One spare roster copy of mine, in the given finish, to list. */
+function spareOf(edition: string) {
+  sparesFn.mockResolvedValue({
+    participantId: ME,
+    ownedRoster: [],
+    roster: [
+      { copyId: COPY, eventParticipantId: "ep-1", edition, viewerOwns: true, assertedBy: "server" },
+    ],
+    secrets: [],
+    blocked: [],
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   // The picker is a vaul Drawer, which claims the pointer on press. jsdom has no
@@ -156,21 +197,12 @@ describe("the shelf query", () => {
 });
 
 describe("buying", () => {
-  it("refreshes everything a sale moves, with the secrets keyed on the actor", async () => {
+  it("refreshes everything a sale moves, with the secrets keyed on the actor, and writes the balance in", async () => {
     // The trap dust-shop.tsx carries a live comment about: the secret queries
     // register as ["daily-secret", "m:<uuid>"], so a bare participant id here
     // matches nothing and fails silently.
-    buyFn.mockResolvedValue({
-      ok: true,
-      price: 120,
-      kind: "roster",
-      eventParticipantId: "ep-1",
-      edition: "gold",
-      duplicate: false,
-      completedCollection: null,
-      balance: 380,
-    });
-    const { invalidate } = renderPanel();
+    buyFn.mockResolvedValue(boughtRoster);
+    const { client, invalidate } = renderPanel();
     await userEvent.click(await screen.findByRole("button", { name: /buy/i }));
 
     await waitFor(() => expect(buyFn).toHaveBeenCalled());
@@ -189,38 +221,19 @@ describe("buying", () => {
     ]) {
       expect(refreshed).toContain(JSON.stringify(key));
     }
-  });
 
-  it("writes the new balance in rather than refetching it", async () => {
-    // The response already carries it, and a refetch would race the
-    // invalidations above.
-    buyFn.mockResolvedValue({
-      ok: true,
-      price: 120,
-      kind: "roster",
-      eventParticipantId: "ep-1",
-      edition: "gold",
-      duplicate: false,
-      completedCollection: null,
-      balance: 380,
-    });
-    const { client, invalidate } = renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: /buy/i }));
-
+    // The new balance is written in rather than refetched: the response already
+    // carries it, and a refetch would race the invalidations above.
     await waitFor(() => expect(client.getQueryData(dustBalanceKey(ME))).toEqual({ balance: 380 }));
     expect(keys(invalidate)).not.toContain(JSON.stringify(dustBalanceKey(ME)));
   });
 
   it("refreshes the trophies only when a set actually closed", async () => {
     buyFn.mockResolvedValue({
-      ok: true,
-      price: 120,
+      ...boughtRoster,
       kind: "secret",
       eventParticipantId: null,
       edition: null,
-      duplicate: false,
-      completedCollection: null,
-      balance: 380,
     });
     const { invalidate } = renderPanel();
     await userEvent.click(await screen.findByRole("button", { name: /buy/i }));
@@ -278,31 +291,21 @@ describe("buying", () => {
     expect(keys(invalidate)).not.toContain(JSON.stringify(myCardStatsKey(EVENT, ME)));
   });
 
-  it("says the price instead of offering a button you cannot press", async () => {
+  it.each([
     // Being told the number you cannot meet is more use than a toast that says no,
     // and the RPC would refuse it anyway.
-    renderPanel(10);
-    const button = await screen.findByRole("button", { name: "Need 120" });
-    expect(button).toBeDisabled();
-  });
-
-  it("keeps Buy · N for a price you can meet", async () => {
-    renderPanel(500);
-    expect(await screen.findByRole("button", { name: "Buy · 120" })).toBeEnabled();
+    ["says the price instead of offering a button you cannot press", 10, "Need 120", false],
+    ["keeps Buy · N for a price you can meet", 500, "Buy · 120", true],
+  ] satisfies [string, number, string, boolean][])("%s", async (_, balance, name, enabled) => {
+    renderPanel(balance);
+    const button = await screen.findByRole("button", { name });
+    expect(button).toHaveProperty("disabled", !enabled);
   });
 });
 
 describe("listing and taking down", () => {
   it("refreshes the stall and the spares after a listing", async () => {
-    sparesFn.mockResolvedValue({
-      participantId: ME,
-      ownedRoster: [],
-      roster: [
-        { copyId: COPY, eventParticipantId: "ep-1", edition: "gold", viewerOwns: true, assertedBy: "server" }, // prettier-ignore
-      ],
-      secrets: [],
-      blocked: [],
-    });
+    spareOf("gold");
     listFn.mockResolvedValue({ ok: true, listingId: LISTING, price: 40 });
     const { invalidate } = renderPanel();
 
@@ -320,15 +323,7 @@ describe("listing and taking down", () => {
     // Nobody should shelve a platinum for three by accident, which is the one
     // mistake a free-text price field invites. A hint, never a rule — the field
     // stays editable in both directions.
-    sparesFn.mockResolvedValue({
-      participantId: ME,
-      ownedRoster: [],
-      roster: [
-        { copyId: COPY, eventParticipantId: "ep-1", edition: "platinum", viewerOwns: true, assertedBy: "server" }, // prettier-ignore
-      ],
-      secrets: [],
-      blocked: [],
-    });
+    spareOf("platinum");
     renderPanel();
     await userEvent.click(await screen.findByRole("button", { name: /list a card/i }));
     await userEvent.click(await screen.findByRole("button", { name: /alice ace/i }));
@@ -336,10 +331,7 @@ describe("listing and taking down", () => {
   });
 
   it("refreshes the stall after taking a listing down", async () => {
-    stallFn.mockResolvedValue({
-      active: [{ ...rosterListing, sellerId: ME, status: "active", buyerId: null, resolvedAt: null }], // prettier-ignore
-      recent: [],
-    });
+    stallFn.mockResolvedValue({ active: [myListing], recent: [] });
     cancelFn.mockResolvedValue({ ok: true });
     const { invalidate } = renderPanel();
     await userEvent.click(await screen.findByRole("button", { name: /take down/i }));
@@ -352,18 +344,7 @@ describe("the settled half of a stall", () => {
   it("is where a quiet sale is visible at all", async () => {
     // A sale writes no row into `trades` and reaches no public feed, so without
     // this list a seller learns about it as "huh, I have more dust".
-    stallFn.mockResolvedValue({
-      active: [],
-      recent: [
-        {
-          ...rosterListing,
-          sellerId: ME,
-          status: "sold",
-          buyerId: THEM,
-          resolvedAt: "2026-08-30T01:00:00Z",
-        },
-      ],
-    });
+    stallFn.mockResolvedValue({ active: [], recent: [soldToBob] });
     renderPanel();
     // Exact, because the shelf above also names Bob — as the SELLER of the
     // listing this panel is browsing. The stall line is the one that says who
@@ -374,15 +355,7 @@ describe("the settled half of a stall", () => {
 });
 
 describe("while the commissioner has dust switched off", () => {
-  const myListing = {
-    ...rosterListing,
-    sellerId: ME,
-    status: "active" as const,
-    buyerId: null,
-    resolvedAt: null,
-  };
-
-  it("still offers the way to take a listing back down", async () => {
+  it("still offers the way to take a listing back down, and nothing else", async () => {
     // THE AFFORDANCE cancel_market_listing's design depends on. It is the one RPC
     // in the feature deliberately built without a dust_enabled() gate, so that
     // switching the economy off mid-party cannot strand somebody's cards on a
@@ -391,28 +364,18 @@ describe("while the commissioner has dust switched off", () => {
     stallFn.mockResolvedValue({ active: [myListing], recent: [] });
     cancelFn.mockResolvedValue({ ok: true });
     renderPanel(500, false);
+    const takeDown = await screen.findByRole("button", { name: /take down/i });
 
-    await userEvent.click(await screen.findByRole("button", { name: /take down/i }));
-    await waitFor(() => expect(cancelFn).toHaveBeenCalledWith({ data: { listingId: LISTING } }));
-  });
-
-  it("shows no shelf and no way to list something new", async () => {
-    // Both would answer `disabled` from Postgres, so offering either is a button
-    // that exists only to say no.
-    stallFn.mockResolvedValue({ active: [myListing], recent: [] });
-    renderPanel(500, false);
-
-    await screen.findByRole("button", { name: /take down/i });
+    // No shelf and no way to list something new: both would answer `disabled`
+    // from Postgres, so offering either is a button that exists only to say no.
+    // Nor does it ask for the shelf or the spares.
     expect(screen.queryByRole("button", { name: /buy/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /list a card/i })).not.toBeInTheDocument();
-  });
-
-  it("asks for neither the shelf nor the spares", async () => {
-    stallFn.mockResolvedValue({ active: [myListing], recent: [] });
-    renderPanel(500, false);
-    await screen.findByRole("button", { name: /take down/i });
     expect(browseFn).not.toHaveBeenCalled();
     expect(sparesFn).not.toHaveBeenCalled();
+
+    await userEvent.click(takeDown);
+    await waitFor(() => expect(cancelFn).toHaveBeenCalledWith({ data: { listingId: LISTING } }));
   });
 
   it("renders nothing at all once the stall comes back empty on both halves", async () => {
@@ -429,42 +392,13 @@ describe("while the commissioner has dust switched off", () => {
     // was dropping the whole panel on `active` alone. Somebody whose card sold
     // while their phone was in their pocket, opening the shop after dust went
     // off, had no screen anywhere that said it had happened.
-    stallFn.mockResolvedValue({
-      active: [],
-      recent: [
-        {
-          ...rosterListing,
-          sellerId: ME,
-          status: "sold" as const,
-          buyerId: THEM,
-          resolvedAt: "2026-08-30T01:00:00Z",
-        },
-      ],
-    });
+    stallFn.mockResolvedValue({ active: [], recent: [soldToBob] });
     renderPanel(500, false);
 
     expect(await screen.findByText("to Bob Bison")).toBeInTheDocument();
     expect(await screen.findByText(/^sold$/i)).toBeInTheDocument();
-  });
-
-  it("does not offer to take back rows that are not there", async () => {
     // "these are still yours to take back" describing an empty shelf is the copy
     // half of the same bug — the guard alone would have left it standing.
-    stallFn.mockResolvedValue({
-      active: [],
-      recent: [
-        {
-          ...rosterListing,
-          sellerId: ME,
-          status: "sold" as const,
-          buyerId: THEM,
-          resolvedAt: "2026-08-30T01:00:00Z",
-        },
-      ],
-    });
-    renderPanel(500, false);
-
-    await screen.findByText("to Bob Bison");
     expect(screen.queryByText(/still yours to take back/i)).not.toBeInTheDocument();
     expect(screen.getByText("Nothing up at the moment.")).toBeInTheDocument();
   });
@@ -481,10 +415,7 @@ describe("while the commissioner has dust switched off", () => {
   });
 
   it("keeps the intro when listings are up", async () => {
-    stallFn.mockResolvedValue({
-      active: [{ ...rosterListing, sellerId: ME, status: "active", buyerId: null, resolvedAt: null }], // prettier-ignore
-      recent: [],
-    });
+    stallFn.mockResolvedValue({ active: [myListing], recent: [] });
     renderPanel();
     await screen.findByRole("button", { name: /take down/i });
     expect(screen.getByText(/Sales are between you and the buyer/)).toBeInTheDocument();
@@ -510,16 +441,13 @@ describe("the finish, wherever it has to be read", () => {
   // itemMeta took it off the stall too, and StallLine draws no tile, so a
   // seller's own row went down to a name and a price.
   it("keeps a settled finish on a stall row, which has no tile to carry it", async () => {
-    stallFn.mockResolvedValue({
-      active: [{ ...rosterListing, sellerId: ME, status: "active", buyerId: null, resolvedAt: null }], // prettier-ignore
-      recent: [],
-    });
+    stallFn.mockResolvedValue({ active: [myListing], recent: [] });
     renderPanel();
     // Wait for the row itself — the heading is painted before the query lands,
     // so scoping to it any earlier reads "Counting your stall…".
     const takeDown = await screen.findByRole("button", { name: /take down/i });
     const stall = takeDown.closest("li");
-    expect(within(stall!).getByText("Gold")).toBeInTheDocument();
+    expect(within(stall as HTMLElement).getByText("Gold")).toBeInTheDocument();
   });
 
   it("does not repeat a settled finish on the shelf, where the tile prints it", async () => {
@@ -528,41 +456,33 @@ describe("the finish, wherever it has to be read", () => {
     renderPanel();
     const buy = await screen.findByRole("button", { name: /buy/i });
     const cell = buy.closest("li");
-    expect(within(cell!).getAllByText("Gold")).toHaveLength(1);
+    expect(within(cell as HTMLElement).getAllByText("Gold")).toHaveLength(1);
   });
 });
 
 describe("provenance on the shelf", () => {
-  it("labels a client-asserted standard copy 'unsettled' and nothing else", async () => {
+  it.each([
     // editionLabel is null for standard — which every adopted copy is — so the
     // first draft of this badge read "null · unsettled".
+    [
+      "labels a client-asserted standard copy 'unsettled' and nothing else",
+      "standard",
+      "unsettled",
+    ],
+    ["keeps the finish beside the word when there is one", "gold", "Gold · unsettled"],
+  ] as const)("%s", async (_, edition, label) => {
     browseFn.mockResolvedValue({
       listings: [
         {
           ...rosterListing,
-          item: {
-            ...rosterListing.item,
-            edition: "standard" as const,
-            assertedBy: "client" as const,
-          },
+          item: { ...rosterListing.item, edition, assertedBy: "client" as const },
         },
       ],
       nudgeTopic: null,
     });
     renderPanel();
-    expect(await screen.findByText("unsettled")).toBeInTheDocument();
+    expect(await screen.findByText(label)).toBeInTheDocument();
     expect(screen.queryByText(/null/)).toBeNull();
-  });
-
-  it("keeps the finish beside the word when there is one", async () => {
-    browseFn.mockResolvedValue({
-      listings: [
-        { ...rosterListing, item: { ...rosterListing.item, assertedBy: "client" as const } },
-      ],
-      nudgeTopic: null,
-    });
-    renderPanel();
-    expect(await screen.findByText("Gold · unsettled")).toBeInTheDocument();
   });
 });
 
@@ -618,15 +538,7 @@ describe("failed reads", () => {
 
 describe("staging a card", () => {
   it("scrolls the price form into view, nearest, without focusing it", async () => {
-    sparesFn.mockResolvedValue({
-      participantId: ME,
-      ownedRoster: [],
-      roster: [
-        { copyId: COPY, eventParticipantId: "ep-1", edition: "gold", viewerOwns: true, assertedBy: "server" }, // prettier-ignore
-      ],
-      secrets: [],
-      blocked: [],
-    });
+    spareOf("gold");
     renderPanel();
     await userEvent.click(await screen.findByRole("button", { name: /list a card/i }));
     const scroll = HTMLElement.prototype.scrollIntoView as ReturnType<typeof vi.fn>;
