@@ -15,8 +15,19 @@
 //  3. The SIZE crossing the wire is the whole point, and it is the ONE number
 //     this feature is otherwise built to withhold. A test that asserts it comes
 //     back is asserting a product decision, not an implementation detail.
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { closeDb, IDS, isDenied, seedEvent, sql } from "./helpers";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  claim,
+  closeDb,
+  createOffer,
+  IDS,
+  isDenied,
+  one,
+  rpc,
+  secret,
+  seedEvent,
+  sql,
+} from "./helpers";
 // Imported rather than redeclared, so these tests pin the TypeScript shapes the
 // client renders against what Postgres actually returns. A drift here is a
 // ceremony that fires on a field the RPC stopped sending.
@@ -24,8 +35,13 @@ import type { CompletedCollection, CompletedCollectionFor } from "@/lib/collecti
 
 afterAll(closeDb);
 beforeEach(seedEvent);
+// secret_collections is seeded by the baseline and never truncated, so a test
+// that hides a set has to put it back or every later suite inherits the gap.
+afterEach(() =>
+  sql("UPDATE public.secret_collections SET active = true WHERE id = ANY($1)", [[SET, OTHER_SET]]),
+);
 
-/** Seeded by 20260819222006 and never truncated, so it is here in every suite. */
+/** Seeded by the baseline migration and never truncated, so it is here in every suite. */
 const SET = "pets";
 const OTHER_SET = "wags";
 
@@ -47,9 +63,9 @@ async function addCard(
     weight?: number;
   } = {},
 ): Promise<string> {
-  const [row] = await sql<{ id: string }>(
+  return one<string>(
     `INSERT INTO public.secret_cards (name, art_path, active, collection, weight)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+     VALUES ($1, $2, $3, $4, $5) RETURNING id AS r`,
     [
       name,
       over.artPath === undefined ? `secrets/${name}/art-1.webp` : over.artPath,
@@ -58,40 +74,31 @@ async function addCard(
       over.weight ?? 100,
     ],
   );
-  return row.id;
 }
 
 /**
- * One secret ledger row.
+ * One secret ledger row, held by a member or, with `guest`, by a guest token.
  *
- * `granted` defaults to true, the way the real grant path sets it: a seeded
- * card is not the day's pull.
+ * `granted` is true, the way the real grant path sets it: a seeded card is not
+ * the day's pull.
  */
-async function own(
-  participantId: string,
+function own(
+  participantId: string | null,
   cardId: string,
-  over: { duplicate?: boolean; day?: string } = {},
+  over: { duplicate?: boolean; guest?: string } = {},
 ) {
-  const [row] = await sql<{ id: string }>(
+  return one<string>(
     `INSERT INTO public.secret_card_pulls
-       (participant_id, secret_card_id, pulled_on, event_id, is_duplicate, granted, tier)
-     VALUES ($1, $2, $3::date, $4, $5, true, 'common') RETURNING id`,
-    [participantId, cardId, over.day ?? PAST_DAY, IDS.event, over.duplicate ?? false],
+       (participant_id, guest_id, secret_card_id, pulled_on, event_id, is_duplicate, granted, tier)
+     VALUES ($1, $2, $3, $4::date, $5, $6, true, 'common') RETURNING id AS r`,
+    [participantId, over.guest ?? null, cardId, PAST_DAY, IDS.event, over.duplicate ?? false],
   );
-  return row.id;
 }
 
-async function award(
-  participantId: string | null,
-  collection: string | null,
-  via = "pull",
-): Promise<Trophy> {
-  const [row] = await sql<{ award_collection_trophy: Trophy }>(
-    "SELECT public.award_collection_trophy($1, $2, $3, $4)",
-    [participantId, collection, via, IDS.event],
-  );
-  return row.award_collection_trophy;
-}
+const asGuest = (cardId: string) => own(null, cardId, { guest: GUEST });
+
+const award = (participantId: string | null, collection: string | null, via = "pull") =>
+  rpc<Trophy>("award_collection_trophy", [participantId, collection, via, IDS.event]);
 
 async function trophies() {
   return sql<{
@@ -124,13 +131,8 @@ async function pull(participantId: string | null, guestId: string | null = null)
   return { ...closer, fresh: pack.fresh } as unknown as Pull;
 }
 
-async function grant(participantId: string, cardId: string): Promise<Grant> {
-  const [row] = await sql<{ grant_secret_card: Grant }>(
-    "SELECT public.grant_secret_card($1, $2, $3)",
-    [participantId, cardId, IDS.event],
-  );
-  return row.grant_secret_card;
-}
+const grant = (participantId: string, cardId: string) =>
+  rpc<Grant>("grant_secret_card", [participantId, cardId, IDS.event]);
 
 describe("award_collection_trophy", () => {
   it("mints a trophy once every active card in the set is owned, and says how big it was", async () => {
@@ -169,22 +171,63 @@ describe("award_collection_trophy", () => {
     expect(row.completed_on).toEqual(new Date(`${PAST_DAY}T00:00:00`));
   });
 
-  it("does not count a duplicate as owning the card", async () => {
-    // `NOT is_duplicate` is the ownership marker across this whole schema, and a
-    // dupe of card A is not card B. Reading it wrong would hand out a trophy for
-    // a set somebody holds two of one card from.
-    const a = await addCard("Gary the Grill");
-    await addCard("The Gazebo");
-    await own(IDS.alice, a);
-    await own(IDS.alice, a, { duplicate: true });
-    expect(await award(IDS.alice, SET)).toBeNull();
-  });
-
-  it("never completes an empty set", async () => {
-    // Zero of zero is arithmetically complete, which without the guard hands
-    // every person in the league a trophy for a set with nothing in it — on
-    // whatever they happen to pull next.
-    expect(await award(IDS.alice, SET)).toBeNull();
+  it.each([
+    [
+      // `NOT is_duplicate` is the ownership marker across this whole schema, and a
+      // dupe of card A is not card B. Reading it wrong would hand out a trophy for
+      // a set somebody holds two of one card from.
+      "does not count a duplicate as owning the card",
+      async () => {
+        const a = await addCard("Gary the Grill");
+        await addCard("The Gazebo");
+        await own(IDS.alice, a);
+        await own(IDS.alice, a, { duplicate: true });
+        return [SET];
+      },
+    ],
+    [
+      // Zero of zero is arithmetically complete, which without the guard hands
+      // every person in the league a trophy for a set with nothing in it — on
+      // whatever they happen to pull next.
+      "never completes an empty set",
+      () => Promise.resolve([SET]),
+    ],
+    [
+      // The column is unconstrained text and holds "" as well as NULL —
+      // groupBySecretCollection uses `||` rather than `??` for exactly this. A
+      // trophy for "" is a trophy for a shelf with no name.
+      "refuses unsorted, in both spellings the column allows",
+      async () => {
+        await own(IDS.alice, await addCard("Loose card", { collection: null }));
+        return [null, ""];
+      },
+    ],
+    [
+      // secret_cards.collection has no foreign key, so a typo'd id genuinely
+      // reaches here. collection_trophies DOES have one — an unchecked insert would
+      // raise, and the raise would roll back the PULL that called this. Somebody
+      // loses their card because an admin misspelled a set name.
+      "refuses a set id nobody authored, rather than aborting the caller",
+      async () => {
+        await own(IDS.alice, await addCard("Filed wrong", { collection: "nosuchset" }));
+        return ["nosuchset"];
+      },
+    ],
+    [
+      // getSecretCollections filters on `active`, so a hidden set has no name on
+      // any member surface. A public trophy pointing at one would be a row nothing
+      // can render.
+      "refuses a hidden set",
+      async () => {
+        await sql("UPDATE public.secret_collections SET active = false WHERE id = $1", [SET]);
+        await own(IDS.alice, await addCard("Gary the Grill"));
+        return [SET];
+      },
+    ],
+  ] satisfies [string, () => Promise<(string | null)[]>][])("%s", async (_, setup) => {
+    for (const collection of await setup()) {
+      expect(await award(IDS.alice, collection)).toBeNull();
+    }
     expect(await trophies()).toEqual([]);
   });
 
@@ -209,36 +252,6 @@ describe("award_collection_trophy", () => {
 
     await own(IDS.alice, retired);
     expect(await award(IDS.alice, SET)).toMatchObject({ size: 2 });
-  });
-
-  it("refuses unsorted, in both spellings the column allows", async () => {
-    // The column is unconstrained text and holds "" as well as NULL —
-    // groupBySecretCollection uses `||` rather than `??` for exactly this. A
-    // trophy for "" is a trophy for a shelf with no name.
-    await own(IDS.alice, await addCard("Loose card", { collection: null }));
-    expect(await award(IDS.alice, null)).toBeNull();
-    expect(await award(IDS.alice, "")).toBeNull();
-    expect(await trophies()).toEqual([]);
-  });
-
-  it("refuses a set id nobody authored, rather than aborting the caller", async () => {
-    // secret_cards.collection has no foreign key, so a typo'd id genuinely
-    // reaches here. collection_trophies DOES have one — an unchecked insert would
-    // raise, and the raise would roll back the PULL that called this. Somebody
-    // loses their card because an admin misspelled a set name.
-    await own(IDS.alice, await addCard("Filed wrong", { collection: "nosuchset" }));
-    expect(await award(IDS.alice, "nosuchset")).toBeNull();
-    expect(await trophies()).toEqual([]);
-  });
-
-  it("refuses a hidden set", async () => {
-    // getSecretCollections filters on `active`, so a hidden set has no name on
-    // any member surface. A public trophy pointing at one would be a row nothing
-    // can render.
-    await sql("UPDATE public.secret_collections SET active = false WHERE id = $1", [SET]);
-    await own(IDS.alice, await addCard("Gary the Grill"));
-    expect(await award(IDS.alice, SET)).toBeNull();
-    await sql("UPDATE public.secret_collections SET active = true WHERE id = $1", [SET]);
   });
 
   it("keeps a trophy when the set grows afterwards", async () => {
@@ -338,35 +351,9 @@ describe("grant_secret_card", () => {
 });
 
 describe("accept_trade_offer", () => {
-  async function claim(participantId: string) {
-    await sql(
-      `INSERT INTO public.member_codes (participant_id, code_salt, code_hash, claimed_at)
-       VALUES ($1, 'salt', 'hash', now())
-       ON CONFLICT (participant_id) DO UPDATE SET claimed_at = now()`,
-      [participantId],
-    );
-  }
-
-  async function offer(give: string[], want: string[]) {
-    const [row] = await sql<{ create_trade_offer: { ok: boolean; offerId: string } }>(
-      "SELECT public.create_trade_offer($1, $2, $3, $4::jsonb, $5::jsonb)",
-      [
-        IDS.alice,
-        IDS.bob,
-        IDS.event,
-        JSON.stringify(give.map((id) => ({ kind: "secret", secretPullId: id }))),
-        JSON.stringify(want.map((id) => ({ kind: "secret", secretPullId: id }))),
-      ],
-    );
-    return row.create_trade_offer.offerId;
-  }
-
-  async function accept(offerId: string): Promise<Accept> {
-    const [row] = await sql<{ accept_trade_offer: Accept }>(
-      "SELECT public.accept_trade_offer($1, $2)",
-      [offerId, IDS.bob],
-    );
-    return row.accept_trade_offer;
+  async function trade(give: string, want: string) {
+    const { offerId } = await createOffer(IDS.alice, IDS.bob, [secret(give)], [secret(want)]);
+    return rpc<Accept>("accept_trade_offer", [offerId, IDS.bob]);
   }
 
   beforeEach(async () => {
@@ -390,7 +377,7 @@ describe("accept_trade_offer", () => {
     await own(IDS.bob, wag);
     const bobSpare = await own(IDS.bob, wag, { duplicate: true });
 
-    const res = await accept(await offer([spare], [bobSpare]));
+    const res = await trade(spare, bobSpare);
     expect(res.ok).toBe(true);
     expect(res.completedCollections).toMatchObject([
       { collection: SET, label: "Pets", size: 2, participantId: IDS.bob },
@@ -408,11 +395,10 @@ describe("accept_trade_offer", () => {
     await own(IDS.bob, b);
     const bobSpare = await own(IDS.bob, b, { duplicate: true });
 
-    const res = await accept(await offer([aliceSpare], [bobSpare]));
+    const res = await trade(aliceSpare, bobSpare);
     expect(res.ok).toBe(true);
     // Both people finished `pets` on the same accept, in the same transaction.
-    expect(res.completedCollections).toHaveLength(2);
-    expect(res.completedCollections!.map((t) => t.participantId).sort()).toEqual(
+    expect(res.completedCollections?.map((t) => t.participantId).sort()).toEqual(
       [IDS.alice, IDS.bob].sort(),
     );
     expect(await trophies()).toHaveLength(2);
@@ -426,19 +412,14 @@ describe("accept_trade_offer", () => {
     await own(IDS.bob, a);
     const bobSpare = await own(IDS.bob, a, { duplicate: true });
 
-    const res = await accept(await offer([spare], [bobSpare]));
+    const res = await trade(spare, bobSpare);
     expect(res.ok).toBe(true);
     expect(res.completedCollections).toEqual([]);
   });
 });
 
 describe("backfill_collection_trophies", () => {
-  async function backfill(): Promise<number> {
-    const [row] = await sql<{ backfill_collection_trophies: number }>(
-      "SELECT public.backfill_collection_trophies()",
-    );
-    return row.backfill_collection_trophies;
-  }
+  const backfill = () => rpc<number>("backfill_collection_trophies", []);
 
   it("catches a set somebody finished before this table existed", async () => {
     // The reason this function has to exist. Every call site above only looks at
@@ -507,7 +488,6 @@ describe("backfill_collection_trophies", () => {
 
     expect(await backfill()).toBe(0);
     expect(await trophies()).toEqual([]);
-    await sql("UPDATE public.secret_collections SET active = true WHERE id = $1", [OTHER_SET]);
   });
 
   it("repairs a set that grew back under its owner", async () => {
@@ -534,10 +514,9 @@ describe("backfill_collection_trophies", () => {
   it("is unreachable by anon and authenticated", async () => {
     // Blanket-tested in secret-cards.test.ts, said out loud here because this one
     // writes public rows about other people from nothing but a table scan.
-    expect(await isDenied("anon", "SELECT public.backfill_collection_trophies()")).toBe(true);
-    expect(await isDenied("authenticated", "SELECT public.backfill_collection_trophies()")).toBe(
-      true,
-    );
+    for (const role of ["anon", "authenticated"] as const) {
+      expect(await isDenied(role, "SELECT public.backfill_collection_trophies()")).toBe(true);
+    }
   });
 });
 
@@ -548,33 +527,20 @@ describe("claim_guest_secrets", () => {
     // somebody's, and the trophy with it.
     const a = await addCard("Gary the Grill");
     const b = await addCard("The Gazebo");
-    for (const card of [a, b]) {
-      await sql(
-        `INSERT INTO public.secret_card_pulls
-           (guest_id, secret_card_id, pulled_on, event_id, is_duplicate, granted, tier)
-         VALUES ($1, $2, $3::date, $4, false, true, 'common')`,
-        [GUEST, card, PAST_DAY, IDS.event],
-      );
-    }
+    await asGuest(a);
+    await asGuest(b);
     expect(await trophies()).toEqual([]);
 
-    await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST]);
+    await rpc("claim_guest_secrets", [IDS.alice, GUEST]);
     expect(await trophies()).toMatchObject([
       { participant_id: IDS.alice, collection_id: SET, size_at_completion: 2, via: "claim" },
     ]);
   });
 
   it("banks nothing for a guest who was still collecting", async () => {
-    await addCard("Gary the Grill");
+    await asGuest(await addCard("Gary the Grill"));
     await addCard("The Gazebo");
-    await sql(
-      `INSERT INTO public.secret_card_pulls
-         (guest_id, secret_card_id, pulled_on, event_id, is_duplicate, granted, tier)
-       SELECT $1, id, $2::date, $3, false, true, 'common'
-         FROM public.secret_cards ORDER BY name LIMIT 1`,
-      [GUEST, PAST_DAY, IDS.event],
-    );
-    await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST]);
+    await rpc("claim_guest_secrets", [IDS.alice, GUEST]);
     expect(await trophies()).toEqual([]);
   });
 
@@ -585,14 +551,9 @@ describe("claim_guest_secrets", () => {
     const a = await addCard("Gary the Grill");
     const b = await addCard("The Gazebo");
     await own(IDS.alice, a);
-    await sql(
-      `INSERT INTO public.secret_card_pulls
-         (guest_id, secret_card_id, pulled_on, event_id, is_duplicate, granted, tier)
-       VALUES ($1, $2, $3::date, $4, false, true, 'common')`,
-      [GUEST, b, PAST_DAY, IDS.event],
-    );
+    await asGuest(b);
 
-    await sql("SELECT public.claim_guest_secrets($1, $2)", [IDS.alice, GUEST]);
+    await rpc("claim_guest_secrets", [IDS.alice, GUEST]);
     expect(await trophies()).toMatchObject([{ participant_id: IDS.alice, via: "claim" }]);
   });
 });
