@@ -1,14 +1,6 @@
-// The dust shop's cache bookkeeping.
-//
-// Not the panel's looks — the keys it invalidates. Every query this component
-// has to refresh after a purchase is registered somewhere else, on a key spelled
-// somewhere else, and getting that string wrong fails silently: the mutation
-// succeeds, the toast fires, and the screen keeps showing the old world. That is
-// exactly what happened here, so the keys are pinned rather than the prose.
-//
-// One thing here is NOT bookkeeping: the confirm before a last-copy sale. There
-// is no last-copy rule in SQL — any secret sells, which is the feature — so that
-// dialog is the only thing between a thumb and a vanished mythic.
+// The dust shop's cache keys, which are spelled elsewhere and fail silently, as they once did here.
+// Not bookkeeping: the last-copy confirm, since SQL lets any secret sell and only it guards a
+// vanished mythic.
 import {
   collectionTrophiesKey,
   dustBalanceKey,
@@ -34,9 +26,8 @@ const rerollFn = vi.hoisted(() => vi.fn());
 const sparesFn = vi.hoisted(() => vi.fn());
 const sellFn = vi.hoisted(() => vi.fn());
 
-// The server functions are replaced by sentinels so useServerFn can tell which
-// one it was handed. The component binds all of them at render, and a real
-// createServerFn would try to reach the network.
+// Sentinels let useServerFn tell the functions apart; a real createServerFn would reach the
+// network.
 vi.mock("@/lib/dust.functions", () => ({
   buyBonusSecretPull: "fn:buy",
   millCardCopy: "fn:mill",
@@ -130,15 +121,8 @@ describe("buying a pull", () => {
   });
 
   it("refreshes the secret queries on the actor and both spares lists, and writes the balance in", async () => {
-    // The bug this file exists for: these are registered as
-    // ["daily-secret", "m:<uuid>"], so invalidating on the bare uuid matched
-    // nothing and the bought card stayed missing behind a "check your secrets".
-    //
-    // buy_bonus_secret_pull mints the row `granted`, and getTradeSpares stakes a
-    // granted row the day it arrives — so the card is sellable and offerable
-    // immediately, and both lists are cached. Buying was the one mutation here
-    // that moved them without saying so, and neither list has a realtime channel
-    // to notice on its own.
+    // Keys are ["daily-secret", "m:<uuid>"], so a bare uuid matched nothing. The bought row is
+    // granted, so sellable and offerable at once, and neither list has realtime.
     const { invalidate, client } = await buy(bought({ duplicate: true, cardId: "sc-new" }, 25));
     const seen = keys(invalidate);
     expect(seen).toContain(key(packStatusKey(ACTOR)));
@@ -212,10 +196,8 @@ describe("selling a secret", () => {
   };
 
   it("quotes the copy's own level, sells the pull row, and refreshes the vault on the actor", async () => {
-    // A mythic duplicate and a common one used to pay the same 25. The keys:
-    // mySecrets and daily-secret are registered as ["my-secrets", "m:<uuid>"] and
-    // ["daily-secret", "m:<uuid>"], so a bare participant id matches neither and
-    // the sold card would sit in the vault until the staleTime ran out.
+    // Mythic and common dupes once both paid 25. Keys need the "m:" prefix, or the sold card
+    // lingers.
     withSecret();
     sellFn.mockResolvedValue(sold);
     const { invalidate, client } = renderShop();
@@ -274,9 +256,8 @@ describe("toasts", () => {
     });
   });
 
-  // Production ran a server that still answered `too_fresh` for today's pull
-  // while the app already listed it, and the Shop said "Could not burn that one"
-  // — which reads as a bug. Nothing from 20260930120000 on returns it.
+  // An old server answered `too_fresh` for listed pulls, which read as a bug; none since
+  // 20260930120000.
   it.each([
     ["burn", millFn, /burn \+/i],
     ["sale", sellFn, /sell \+/i],

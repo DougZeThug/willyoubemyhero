@@ -1,7 +1,5 @@
-// Reactions and trash talk. A claimed member acts as themselves and a guest acts
-// under a name they give this device, so every action has two identity paths —
-// and the reaction count is optimistic on top of that. Both are easy to get
-// subtly wrong.
+// Reactions and trash talk: members and guests are two identity paths, with an optimistic count on
+// top.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -67,11 +65,8 @@ function signIn() {
   setMemberToken(`m.${ME}.${Date.now() + 60_000}.signature`, "Doug");
 }
 
-/**
- * Let the oldest request still in flight answer, and let the state it settles
- * land. Throws rather than quietly doing nothing, so a test that has miscounted
- * its own requests fails where the mistake is instead of two assertions later.
- */
+/** Let the oldest in-flight request answer and settle. Throws on an empty queue, so a miscount
+ * fails here. */
 async function releaseOldest(queue: (() => void)[]) {
   const next = queue.shift();
   if (!next) throw new Error("nothing in flight to release");
@@ -90,10 +85,7 @@ function hold(fn: typeof toggleReaction, answer: unknown = { ok: true }) {
 
 type Rows = Partial<{ reactions: ReactionRow[]; comments: CommentRow[] }>;
 
-/**
- * Render on CARD_ID. `go` hands the same instance another card, or the same
- * card with new rows, exactly as the parent passes them down.
- */
+/** Render on CARD_ID; `go` passes another card, or new rows, as the parent would. */
 async function renderSocial(rows: Rows = {}) {
   const { CardSocial } = await import("./card-social");
   const { wrapper } = createQueryWrapper();
@@ -143,11 +135,8 @@ it.each([
 });
 
 describe("when signed out", () => {
-  // The stashed tap is the whole point of the prompt: a guest who reacts, gets
-  // asked who they are and answers should not have to react a second time.
-  // Replaying it used to re-enter ensureIdentity through a closure that had not
-  // seen the new name yet, which put the prompt straight back up and dropped
-  // the reaction on the floor.
+  // Naming yourself replays the stashed tap; a stale closure used to re-prompt and drop the
+  // reaction.
   it("offers reactions, asks for a guest name on tap, and sends the reaction once named", async () => {
     await renderSocial();
     expect(react()).toBeEnabled();
@@ -186,10 +175,8 @@ describe("when signed out", () => {
 });
 
 describe("the touch floor", () => {
-  // jsdom has no layout, so the height itself is measured in e2e. What is worth
-  // pinning here is the pair of classes: the 16px is what stops iOS zooming and
-  // the release has to be `pointer-fine:`, because a width breakpoint hands the
-  // 14px back on a landscape phone (§23 F2).
+  // Height is measured in e2e. The classes matter: 16px stops iOS zoom, and the release must be
+  // `pointer-fine:`, not a width breakpoint (§23 F2).
   it.each([
     ["the comment box", () => Promise.resolve(screen.getByRole("textbox"))],
     [
@@ -287,13 +274,8 @@ describe("reactions", () => {
   });
 
   it("holds the count between the save landing and the rows arriving", async () => {
-    // The gap every other optimistic test here stops short of. `refresh()`
-    // resolves on the cache write and these rows arrive a notify tick later, so
-    // letting the delta go in the `finally` painted one commit of
-    // new-list-minus-delta: the chip dropping back to the count it had BEFORE a
-    // tap that worked, then jumping to the one it earned. Driven by hand rather
-    // than by racing the scheduler — release the toggle, let the `finally` run,
-    // and only then deliver the rows.
+    // Rows arrive a tick after `refresh()` resolves, so clearing the delta in `finally` dipped the
+    // chip for one commit. Driven by hand, not by racing the scheduler.
     const releases = hold(toggleReaction, { ok: true, reacted: true });
     const { go } = await renderSocial();
 
@@ -369,17 +351,13 @@ describe("trash talk", () => {
   });
 });
 
-// The chevrons, the arrow keys and the filmstrip all move between cards without
-// unmounting /players/$id — which is why `go` resets `flipped` by hand over
-// there. Everything this component holds is about the one card it is showing, so
-// it has to let go of all of it when the card underneath changes.
+// Cards change without unmounting /players/$id, so everything held about one card must be let go.
 describe("when the card changes underneath it", () => {
   const OTHER_CARD = "ep-2";
 
   it("does not carry trash talk typed about one player onto the next", async () => {
-    // The sharp one: `submitPost` reads the CURRENT prop, so a draft that
-    // survived the move was posted against whoever you happened to be looking
-    // at — permanently, under your name.
+    // `submitPost` reads the current prop, so a surviving draft posted against the new card,
+    // permanently.
     signIn();
     const { go } = await renderSocial();
     await userEvent.type(screen.getByRole("textbox"), "all mouth");
@@ -419,11 +397,8 @@ describe("when the card changes underneath it", () => {
   });
 
   it("does not let a reaction finishing on the last card unlatch this one", async () => {
-    // Moving on does not cancel the request that was already in the air, and its
-    // `finally` used to clear whatever was in state by then. With a reaction of
-    // its own still running, the new card lost its optimistic count and got its
-    // button back mid-flight — and a second tap there sends a toggle that undoes
-    // the first.
+    // The old card's request `finally` cleared the new card's optimistic state, so a second tap
+    // undid the first.
     signIn();
     const releases = hold(toggleReaction);
     const { go } = await renderSocial();

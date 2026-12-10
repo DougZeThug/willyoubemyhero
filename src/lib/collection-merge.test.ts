@@ -26,9 +26,8 @@ const localFor = (ids: string[], pulledAt = BEFORE) =>
 
 describe("mergeCollection, for a claimed member", () => {
   it("takes eighteen browsed cards down to the three that were actually pulled", () => {
-    // The bug this whole module exists for. Collect-on-sight wrote one row per
-    // card walked; the server has one row per card pulled. A live check found
-    // exactly three rows against a device claiming all eighteen.
+    // The bug behind this module: collect-on-sight wrote a row per card seen; one device claimed 18
+    // of 3.
     const ids = roster(18);
     const { collection, stale } = mergeCollection(
       localFor(ids),
@@ -104,9 +103,7 @@ describe("mergeCollection, for a claimed member", () => {
 });
 
 describe("mergeCollection, for a guest", () => {
-  // There is no server record to adjudicate a guest's rows, and a browse and a
-  // pull wrote identical ones before collect-on-sight was removed. Guessing
-  // wrong deletes a card nothing can restore, so nothing is guessed.
+  // Nothing adjudicates a guest's rows, and browses once looked like pulls: a wrong guess is final.
   // prettier-ignore
   it.each([
     ["never deletes anything, however old the row is", localFor(roster(18), BEFORE)],
@@ -145,17 +142,8 @@ describe("mergeCollection, reconciling a finish", () => {
   // prettier-ignore
   it.each([
     ["adopts the server's finish for a card this device knows nothing about", undefined, "gold", "gold"],
-    // THIS USED TO ASSERT THE OPPOSITE, and trading is why it flipped.
-    //
-    // `card_pulls.edition` is derived from the copies you hold, so trading your
-    // only platinum away lowers it — correctly. Taking the better of the two would
-    // pin that platinum on the giver's own device forever: a card they no longer
-    // own, in a finish that now belongs to somebody else.
-    //
-    // The cost, stated honestly: a pull this device recorded locally but never
-    // managed to report is now demoted rather than preserved. That is the same
-    // bargain `count` has always made a line above — it takes the server's number
-    // outright — and having the two disagree was the real inconsistency.
+    // Flipped by trading: the server's edition drops when you trade a platinum away, so local must
+    // not pin it. An unreported pull is demoted, the same bargain `count` makes.
     ["takes the server's finish even when the local one is better", "platinum", "standard", "standard"],
     // The other direction: pulled on a second phone, so this device has never
     // seen the good copy.
@@ -180,10 +168,8 @@ describe("mergeCollection, reconciling a finish", () => {
 });
 
 describe("mergeCollection, holding a pull the server has not been told about", () => {
-  // `recordCardPulls` is fire-and-forget and can fail for a whole day. The rule
-  // above — the server replaces the local store outright — then deleted exactly
-  // the pulls nobody had managed to report, which are the ones with no second
-  // copy anywhere. Silence from a server that was never asked is not a verdict.
+  // `recordCardPulls` can fail all day, and replacing local outright deleted exactly the unreported
+  // pulls.
   const ids = roster(4);
 
   it("keeps a protected card the server does not list, and never calls it stale", () => {
@@ -199,9 +185,7 @@ describe("mergeCollection, holding a pull the server has not been told about", (
   });
 
   it("hands the protected card back exactly as this device recorded it", () => {
-    // Straight out of `local`. There is no server row to take anything from —
-    // that is the whole situation — so the tier and count the pull was made at
-    // are all there is.
+    // Straight out of `local`, since there is no server row to take from.
     const mine = card(ids[0], AFTER, 2, "champion");
     const { collection } = mergeCollection({ [ids[0]]: mine }, [], new Set(ids), new Set([ids[0]]));
     expect(collection[ids[0]]).toEqual(mine);
@@ -244,9 +228,8 @@ describe("mergeCollection, holding a pull the server has not been told about", (
   });
 
   it("does not invent a card the device never collected", () => {
-    // A dealt id is protected from the moment the pack is filed, but a card that
-    // has not been turned over yet has no local row — and this must not conjure
-    // one, or the vault would light up cards nobody has looked at.
+    // Dealt but not yet turned over: protected, but no row conjured, or the vault lights unseen
+    // cards.
     const { collection } = mergeCollection({}, [], new Set(ids), new Set([ids[0]]));
     expect(collection).toEqual({});
   });

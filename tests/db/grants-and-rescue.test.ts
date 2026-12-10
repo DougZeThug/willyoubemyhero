@@ -1,11 +1,5 @@
-// The commissioner's repair tools: handing somebody a card, and pulling a
-// device's collection onto a player.
-//
-// Both used to be sequences with nothing tying them together. A grant inserted
-// unconditionally, so a request that timed out after committing handed out a
-// real second copy on the next tap — in a game whose whole economy is scarcity.
-// A rescue was three RPCs plus an account repair, and the half where packs moved
-// but their milestone claims did not is the one that pays a milestone twice.
+// The commissioner's repair tools, each now one transaction: a grant that timed out after
+// committing used to mint a second copy on retry, and a half-done rescue paid milestones twice.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, count, IDS, one, rpc, seedEvent, sql, withSecretRoll } from "./helpers";
 
@@ -66,11 +60,8 @@ describe("grant_card_copy_once", () => {
 });
 
 describe("a grant is scoped to the event it was authorized for", () => {
-  // The admin token names one combine. Everything below is what that has to
-  // mean at the write: before this, the RPC asked only whether the ids EXISTED,
-  // so a valid token for this event minted copies of any other event's cards,
-  // to anybody in the league — and resync_card_pull bumped that other event's
-  // public "packed by N" count on the way past.
+  // The token names one combine; the RPC once only checked ids existed, so any event's cards could
+  // be minted, bumping that event's "packed by N".
   const OTHER_EVENT = "00000000-0000-4000-8000-0000000000ee";
 
   /** A second combine with Alice on its roster and nobody else. */
@@ -92,9 +83,7 @@ describe("a grant is scoped to the event it was authorized for", () => {
   // grant that never happened.
   it.each([
     ["a card from somebody else's combine", IDS.alice, seedOtherEvent, /Card not found/],
-    // Outsider is a real participant with a real id and is deliberately off the
-    // roster. A copy filed against them is a card in a vault this commissioner
-    // has no say over.
+    // Outsider is real but off the roster: a vault this commissioner has no say over.
     [
       "a recipient who is not on this event's roster",
       IDS.outsider,
@@ -120,9 +109,7 @@ describe("a grant is scoped to the event it was authorized for", () => {
   });
 
   it("refuses a grant that names no event at all", async () => {
-    // The signature defaults `_event_id` so a server still running the old
-    // bundle against a migrated database fails loudly here instead of resolving
-    // to an unscoped grant. A deploy is the one moment both versions exist.
+    // `_event_id` defaults so an old bundle against a new database fails loudly, not unscoped.
     const ep = await epFor(IDS.alice);
     await expect(rpc("grant_card_copy", [IDS.alice, ep, "standard"])).rejects.toThrow(
       /needs the event/,
@@ -131,9 +118,8 @@ describe("a grant is scoped to the event it was authorized for", () => {
   });
 
   it("still grants freely inside the event the token names", async () => {
-    // The honest path, unchanged — including on a combine that is over, which is
-    // exactly when a lost collection gets put back. `active` is deliberately not
-    // part of the rule.
+    // Unchanged, even on a finished combine, when lost collections get restored; `active` is not
+    // the rule.
     await sql("UPDATE public.events SET active = false WHERE id = $1", [IDS.event]);
     await grantCopy("key-1", IDS.alice, await epFor(IDS.bob));
     expect(await copies(IDS.alice)).toBe(1);
@@ -229,12 +215,8 @@ async function seedGuestCollection({ rung = true } = {}) {
 }
 
 describe("bind_account_to_player", () => {
-  // The claim screen's own path, and the shape attach_device_to_player was
-  // written to retire still standing on it: an account row committed as a member
-  // and only THEN three separate requests to move the collection that row now
-  // claims to own. A failure partway left the account bound with its packs and
-  // rungs behind on a guest id nothing reads again — and no rollback, because
-  // each of those was its own transaction.
+  // The claim screen's path once wrote the account then made three separate moves; a failure
+  // stranded packs and rungs on a dead guest id with no rollback.
   type Bound = { bound: boolean; name?: string; boundName?: string };
   const bind = (...args: unknown[]) => rpc<Bound>("bind_account_to_player", [USER, ...args]);
 
@@ -279,10 +261,7 @@ describe("bind_account_to_player", () => {
   });
 
   it("files a guest the caller names against whoever actually won the row", async () => {
-    // syncAccount read the account's guest identity before calling. If a bind
-    // from another device landed in between, the row's own guest_id has already
-    // been cleared by the winner — and that collection would be stranded by the
-    // very write meant to rescue it.
+    // Another device's bind may have cleared the guest id read earlier, stranding the collection.
     await account({ participant: IDS.alice });
     await seedGuestCollection();
 
@@ -302,9 +281,7 @@ describe("bind_account_to_player", () => {
   });
 
   it("binds nothing at all when a move partway through fails", async () => {
-    // The property the three sequential requests could not have. Breaking the
-    // LAST of the three moves is the harshest version: the row has been written
-    // and two tables have already moved by the time it raises.
+    // Breaking the last move is harshest: the row and two tables have moved when it raises.
     await account({ guest: GUEST });
     await seedGuestCollection();
     // NOT VALID, so the existing row is left alone and the constraint still
@@ -354,11 +331,7 @@ describe("attach_device_to_player", () => {
   });
 
   it("cannot be handed two accounts to choose between", async () => {
-    // This function reads the row for a guest with a singular SELECT INTO and
-    // no ORDER BY. plpgsql does not raise on a second match, it takes whichever
-    // the scan returns first — so with two rows a code redeemed by one account
-    // promoted an arbitrary one of them, possibly the other. The database now
-    // refuses to get into that state, which is what lets the read stay singular.
+    // A bare SELECT INTO takes whichever of two rows comes first; the database now refuses two.
     const first = "00000000-0000-4000-8000-00000000ac01";
     await sql("INSERT INTO public.account_identities (user_id, guest_id) VALUES ($1, $2)", [
       first,

@@ -1,11 +1,6 @@
-// The one screen where a paper code is typed, and the only way onto the roster.
-//
-// What is pinned here is the picker's three answers, because the list IS the
-// interaction: the two other screens that read `claim-roster` only want a name
-// out of it and fall back to "Someone" when it misses, so a failed read has no
-// consequence there and every consequence here. It used to have one answer —
-// "loading", then a grid — so a read that failed and a league with nobody on it
-// drew the same blank space over the same dead Claim button.
+// The one screen where a paper code is typed. Its picker has three answers, since elsewhere a
+// failed `claim-roster` read just shows "Someone"; it once drew the same blank for failed and
+// empty.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -41,9 +36,7 @@ vi.mock("@/hooks/use-account", () => ({
   signOutAccount: vi.fn(),
 }));
 
-// Spied on rather than stubbed out: the claim ordering test below is entirely
-// about WHEN this lands relative to the trophy carry, so the real one would work
-// as well — this just makes the moment observable.
+// Spied so the ordering test can observe when the token lands relative to the trophy carry.
 const setMemberToken = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/member-token", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -155,9 +148,7 @@ describe("the name picker", () => {
   });
 
   it("keeps the names it has when a refetch fails, rather than dropping the picker", () => {
-    // The shape every spectator screen uses — `error && !bundle`. A roster this
-    // short does not go stale in a way that stops a code working, so a wobble on
-    // a background refetch must not take a usable picker off the screen.
+    // `error && !bundle`, as on spectator screens: a refetch wobble must not hide a usable picker.
     useQuery.mockReturnValue(
       rosterState({ data: [ATHLETE], isError: true, error: new Error("Failed to fetch") }),
     );
@@ -187,13 +178,8 @@ describe("claiming a player", () => {
   }
 
   it("re-files the guest's ceremonies before the member token lands", async () => {
-    // `claim_guest_secrets` banks the trophy inside the claim itself, and
-    // `setMemberToken` is what hands the root ceremony host a participant id to
-    // ask about. Between the two, the realtime INSERT can invalidate, refetch and
-    // queue a ceremony the pack screen already threw during the guest phase — and
-    // the watcher marks it celebrated on the way out, so the duplicate cannot be
-    // taken back. The carry used to sit two awaited round trips the other side of
-    // that, which narrowed the window rather than closing it.
+    // The claim banks the trophy before the token gives the host an id; in between, realtime could
+    // queue a duplicate ceremony, so the carry now comes first.
     await claim();
 
     expect(carryTrophySeen).toHaveBeenCalledWith("d:dev-1", "p-doug");
@@ -215,10 +201,8 @@ describe("claiming a player", () => {
   });
 
   it("holds the cards before the token lands, and lets go once adoption stuck", async () => {
-    // A vault in another tab of this profile reconciles on hearing the token, and
-    // reads an adoption still in the air as "you own nothing". The hold is what it
-    // reads instead, so it has to be down before the token and stay down until the
-    // stats refetch can vouch for the cards.
+    // Another tab reconciles on the token and reads in-flight adoption as nothing, so the hold
+    // comes first.
     await claim();
 
     expect(holdForAdoption).toHaveBeenCalledWith("p-doug", {});
@@ -232,9 +216,8 @@ describe("claiming a player", () => {
   });
 
   it("waits for the hold to be down before the token goes out", async () => {
-    // Call order alone would pass a fire-and-forget hold, and the token could then
-    // wake another tab before the row exists. The hold is left pending here and the
-    // token must not move until it settles.
+    // Order alone would pass a fire-and-forget hold, so the hold is left pending and the token must
+    // wait.
     let landed!: () => void;
     holdForAdoption.mockImplementation(
       () =>
@@ -260,9 +243,8 @@ describe("claiming a player", () => {
   });
 
   it("claims nothing when this handset's cards could not be read", async () => {
-    // A failed read used to look like "no cards", and the claim went on to swap
-    // the guest for a member with the collection unfiled. Now it stops first: no
-    // claim call, no token, and the code still works on the next try.
+    // A failed read once looked like "no cards" and swapped the identity with nothing filed; now it
+    // stops.
     snapshotLocalCollection.mockRejectedValue(new Error("Could not read your cards"));
     await claim();
 

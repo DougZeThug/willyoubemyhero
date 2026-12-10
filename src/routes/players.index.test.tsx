@@ -1,11 +1,6 @@
-// The one exception to the vault's silence, pinned where it actually renders.
-//
-// The mystery slot is the only thing this app is allowed to say about secrets
-// nobody has pulled, and it is only allowed in one exact shape: one tile at the
-// end of an open set, never a second, never a number, and never on a set that has
-// already been finished. Two of those three rules are invisible in the component
-// itself — they live in the condition at the render site — so this is where they
-// have to be held.
+// The vault's one exception to silence: a single mystery tile at the end of an open set, never two,
+// never a number, never on a finished set. Two of those rules live at the render site, so they are
+// held here.
 import { finishSheetExit } from "@/test/sheet";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
@@ -44,9 +39,8 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
   return { ...actual, useServerFn: (fn: unknown) => fn };
 });
 
-// Every query on this page is stubbed through its own hook below, so the one
-// call left reaching for react-query directly — the set list — resolves to
-// nothing and falls back to the shipped labels. "Pets" is one of those.
+// The set list is the one direct react-query call; it resolves empty and falls back to shipped
+// labels.
 vi.mock("@tanstack/react-query", () => ({ useQuery: vi.fn(() => ({ data: undefined })) }));
 
 vi.mock("@/hooks/use-event-bundle", () => ({ useEventBundle: () => useEventBundle() }));
@@ -152,13 +146,7 @@ function petsShelf() {
   return shelf;
 }
 
-/**
- * The set chips on the shelf's CARDS, excluding the shelf's own heading.
- *
- * The heading says the same word for a different reason — it names the panel,
- * where these name the cards — and counting it too would let an assertion about
- * the cards pass on a shelf that had lost every one of them.
- */
+/** The set chips on cards, not the shelf heading, or a shelf with no cards could still pass. */
 function setChips() {
   return within(petsShelf())
     .getAllByText("Pets")
@@ -253,9 +241,8 @@ describe("the mystery slot on a set shelf", () => {
     // and a shelf reading 3 over two cards would be a denominator by accident.
     expect(within(shelf).getByText("2")).toBeInTheDocument();
     expect(within(shelf).queryByText("3")).toBeNull();
-    // A favourite leaves its set's panel for the pinned shelf, and the viewer and
-    // the trade screen have no panels at all — so the card has to carry its set
-    // as well as the shelf.
+    // Favourites leave their set's panel, and the viewer and trade screen have none, so cards carry
+    // the set.
     expect(setChips()).toHaveLength(PETS.length);
   });
 
@@ -283,10 +270,8 @@ describe("the mystery slot on a set shelf", () => {
   });
 
   it("says nothing to a guest, who has no way of knowing a set is done", () => {
-    // A completion trophy is the only thing that can tell a client a set is
-    // finished — the size is never sent — and a guest has no trophies by design.
-    // So a guest who HAD finished a set would be promised a card that does not
-    // exist, and there is no client-side way to tell the two apart.
+    // Only a trophy says a set is finished, and guests have none, so they could be promised a
+    // nonexistent card.
     useMemberSession.mockReturnValue(null);
     render(<PlayersPage />);
 
@@ -344,12 +329,8 @@ describe("a secret open in the viewer", () => {
   });
 });
 
-// Why the roster shelf is empty. Each sentence has a different next move, and all
-// five are the same markup, so only the words tell them apart.
-//
-// The last fallback in emptyRosterMessage (filter "all", unpinned cards exist, yet
-// nothing matches) cannot be reached: "all" matches every row, so either nothing is
-// unpinned or something matches. It gets no test on purpose.
+// Why the roster shelf is empty: same markup, different next move. The "all" fallback is
+// unreachable, so untested on purpose.
 describe("why the roster shelf is empty", () => {
   const firstCard = makeParticipant();
   const secondCard = makeParticipant();
@@ -578,9 +559,7 @@ describe("the toast on pinning a card", () => {
   });
 
   it("lets an older Undo remove only its own card, never a pin made after it", async () => {
-    // Undo has to read the pins as they are when it is tapped. One that closed over
-    // the list from the moment it was created would put that old list back and
-    // quietly unpin everything pinned since.
+    // Undo reads the pins at tap time; a stale closure would unpin everything since.
     render(<PlayersPage />);
     await userEvent.click(pin("The Gazebo"));
     const undoGazebo = lastToast()[1].action;

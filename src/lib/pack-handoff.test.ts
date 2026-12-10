@@ -1,8 +1,5 @@
-// The handoff arithmetic.
-//
-// Worth pinning precisely because it is invisible when it is right and reads as a
-// jump when it is wrong — there is no in-between, and a jump on this frame undoes
-// the whole point of the ceremony gathering onto the stand's mark.
+// The handoff arithmetic: invisible when right, a jump when wrong, undoing the gather onto the
+// stand.
 import { describe, expect, it } from "vitest";
 import {
   canFly,
@@ -18,11 +15,7 @@ const SLOT: SlotRect = { left: 40, top: 200, width: 280, height: 392 };
 const centreOf = (s: SlotRect) => ({ cx: s.left + s.width / 2, cy: s.top + s.height / 2 });
 
 describe("entryTransform", () => {
-  /**
-   * The single assertion this module exists for: applying the transform to the
-   * slot has to land the card exactly on its source. Anything else is a jump on
-   * the first frame of the flight.
-   */
+  /** The assertion this exists for: the transform lands the card exactly on its source. */
   it("puts the card exactly where the ceremony left it", () => {
     const from = { cx: 160, cy: 420, w: 187, rotate: 0 };
     const entry = entryTransform(from, SLOT);
@@ -39,14 +32,8 @@ describe("entryTransform", () => {
     expect(entry).toEqual({ x: 0, y: 0, scale: 1, rotate: 0 });
   });
 
-  /**
-   * Each card keeps its own size and angle across the seam.
-   *
-   * The deck the ceremony hands over is a stack — every card behind the front one
-   * is fractionally smaller and a degree or two off square. Starting them all at
-   * the front card's size and upright made every trailing card resize and snap
-   * straight on the first frame of the supposedly seamless flight.
-   */
+  /** The handed-over deck is a stack of slightly smaller, tilted cards; starting all at the front
+   * card's size and angle made each snap on the first frame. */
   it("starts each card at its own size and angle, not the front card's", () => {
     const back = entryTransform({ cx: 168, cy: 432, w: 176, rotate: 2.2 }, SLOT);
     const front = entryTransform({ cx: 160, cy: 420, w: 187, rotate: 0 }, SLOT);
@@ -55,9 +42,8 @@ describe("entryTransform", () => {
     expect(front.rotate).toBe(0);
   });
 
-  // The ceremony's card is ~187px against a stand slot of up to 320, so the card
-  // grows as it comes toward the viewer. That is the beat; a scale above 1 here
-  // would mean it shrank, which reads as being put away rather than handed over.
+  // The card grows from ~187px to the slot's 320, coming toward the viewer; shrinking reads as put
+  // away.
   it("grows the card on its way to the stand", () => {
     expect(entryTransform({ cx: 160, cy: 420, w: 187, rotate: 0 }, SLOT).scale).toBeLessThan(1);
   });
@@ -99,19 +85,11 @@ describe("standDeckOffset", () => {
     expect(wide.x / 320).toBeCloseTo(narrow.x / 200);
   });
 
-  /**
-   * The off-by-one, which is the single easiest thing to get wrong here.
-   *
-   * The entrance flies card `i` to `standDeckOffset(i)`. The resting deck never
-   * draws the hero, so its card `i` sits at `standDeckOffset(i + 1)`. Get that
-   * wrong and the stack visibly jumps one slot at the moment the flight lands —
-   * which looks like the deck settling, so it is easy to ship.
-   */
+  /** The easy off-by-one: the resting deck never draws the hero, so its card `i` sits at
+   * `standDeckOffset(i + 1)`, or the stack jumps a slot on landing. */
   it("lines the resting deck up with where the flight put it", () => {
-    // The flight carries the hero as card 0 and the trailers behind it. The
-    // resting deck does not draw the hero at all — by then it is a real HoloCard
-    // the stand owns — so the resting deck's first card must land exactly where
-    // the flight's *second* card did.
+    // The flight's hero is card 0 and becomes a real HoloCard, so the resting deck starts at the
+    // flight's second.
     for (let i = 0; i < STAND_DECK_MAX; i++) {
       expect(restingDeckOffset(i, 280)).toEqual(standDeckOffset(i + 1, 280));
     }
@@ -131,9 +109,7 @@ describe("canFly", () => {
     expect(canFly(from, SLOT)).toBe(true);
   });
 
-  // jsdom measures everything as zero, a skipped ceremony hands over nothing, and
-  // reduced motion never renders a card to measure. All three mean "the stand
-  // mounts the way it always did".
+  // jsdom, a skip and reduced motion give nothing to measure: the stand mounts as it always did.
   it("refuses when there is nothing to fly from", () => {
     expect(canFly(null, SLOT)).toBe(false);
     expect(canFly(undefined, SLOT)).toBe(false);

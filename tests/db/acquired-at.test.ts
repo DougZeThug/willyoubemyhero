@@ -1,21 +1,7 @@
-// When a card became YOURS, against real Postgres.
-//
-// The "new since your last visit" strip (§12 of docs/ux-audit-mobile.md) needs one
-// fact nothing in this schema recorded: the moment a copy entered the collection
-// it is currently in. Both columns that looked like they meant that do not, and
-// the difference is only visible against a real database, because it is a fact
-// about what accept_trade_offer and buy_market_listing DO to a row rather than
-// about any of our code:
-//
-//   * `acquired_on` is a DATE and is deliberately CLEARED on every hand-over, so
-//     a traded or bought copy has none at all.
-//   * `created_at` is the MINT time and SURVIVES a hand-over, because the accept
-//     re-parents the existing row rather than writing a new one — that is the
-//     whole point of card_copies, so the rolled finish travels with the copy.
-//
-// So the two readings of "recent" that already existed were wrong in opposite
-// directions, and 20260905120000 adds the one that is right. What is pinned here
-// is the trigger, and above all the case it must NOT fire on.
+// When a card became yours, for the "new since your last visit" strip. Neither existing column
+// means that: `acquired_on` is cleared on hand-over and `created_at` is the mint, kept because
+// accept re-parents the row. 20260905120000 adds the right one; pinned here is its trigger, above
+// all where it must NOT fire.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, IDS, seedEvent, sql } from "./helpers";
 
@@ -53,13 +39,8 @@ async function claimed(participantId: string) {
   );
 }
 
-/**
- * N copies of one card, then the derived card_pulls row.
- *
- * `source = 'backfill'` so `acquired_on` stays null and these never meet
- * card_copies_one_pull_per_day — seeding several copies of one card for one person
- * is the normal case here and would otherwise collide.
- */
+/** N copies of one card, then the card_pulls row. `backfill` keeps acquired_on null, so several
+ * copies of one card never trip card_copies_one_pull_per_day. */
 async function giveCopies(participantId: string, ep: string, count: number): Promise<string[]> {
   const ids: string[] = [];
   for (let i = 0; i < count; i++) {
@@ -123,11 +104,8 @@ describe("card_copies.acquired_at", () => {
   });
 
   it("is stamped by a REAL accept, not only by a hand-written UPDATE", async () => {
-    // The end-to-end case, and the one that actually justifies the trigger. Every
-    // test above drives the owner column directly, so they would all keep passing
-    // if accept_trade_offer stopped re-parenting the row — recreated it, say, or
-    // moved ownership some other way — while the strip silently went blank for the
-    // one arrival it exists for. This drives the real RPC.
+    // End to end through the real RPC: the tests above drive the column directly and would miss
+    // accept ceasing to re-parent the row.
     const [ep, other] = await sql<{ id: string }>(
       "SELECT id FROM public.event_participants ORDER BY running_order LIMIT 2",
     ).then((rows) => rows.map((r) => r.id));
@@ -218,11 +196,8 @@ describe("secret_card_pulls.acquired_at", () => {
   });
 
   it("does NOT restart when a guest puts a name to the phone they already had", async () => {
-    // The case the whole trigger turns on. claim_guest_secrets sets participant_id
-    // FROM NULL and guest_id TO NULL — one identity being relabelled, not a card
-    // changing hands. Stamping it would open a new member's vault with every card
-    // they ever pulled as a guest, presented as having arrived this second, which
-    // is the loudest possible way to get this wrong.
+    // The case it turns on: a guest claim relabels one identity, and stamping it would flood a new
+    // vault with every guest card as just arrived.
     const card = await addCard("gazebo");
     const id = await oldPull({ guest: GUEST }, card);
 

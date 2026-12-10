@@ -1,9 +1,5 @@
-// Adopting an identity, rather than minting a new one.
-//
-// The property that matters: signing in must never leave a device's collection
-// behind. The first sign-in adopts whatever the phone already holds — no rows
-// move, so nothing can half-move — and every later sign-in folds a stray guest
-// id into the account's identity instead of stranding it.
+// Adopting an identity rather than minting one: signing in must never leave a device's collection
+// behind. The first sign-in adopts the phone's ids; later ones fold stray guest ids in.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSupabaseMock,
@@ -30,14 +26,8 @@ function withDb(responses: SupabaseResponses = {}) {
   mock = createSupabaseMock(responses);
 }
 
-/**
- * Two different reads share the account_identities.select key.
- *
- * readRow asks for this account's own row and takes it with maybeSingle; the
- * guest-ownership check asks which of the device's ids belong to somebody else
- * and awaits a list. The terminal tells them apart — and a list is what the
- * second one has to get back, or it has nothing to filter.
- */
+/** Two reads share this key: the account's own row via maybeSingle, and a list of the device's ids
+ * owned elsewhere, which must get a list back. */
 function identitySelect(
   row: { participant_id?: string | null; guest_id?: string | null },
   ownedByOthers: string[] = [],
@@ -134,10 +124,8 @@ describe("syncAccount", () => {
     mergedOnce("merge_guest_into_guest", intoGuest);
   });
 
-  // Three separate RPCs used to commit one at a time, so a failure between the
-  // packs and the streak claims left those claims on the dead guest id, where
-  // they read as unclaimed and paid again. merge_guest_into_collector does the
-  // secrets, packs, claims and social moves under one participant lock.
+  // Three RPCs once committed separately, leaving claims on a dead guest id to pay again;
+  // merge_guest_into_collector does it all under one lock.
 
   // prettier-ignore
   it.each([
@@ -182,10 +170,7 @@ describe("syncAccount", () => {
     const res = await sync({ memberId: PLAYER, guestId: null });
 
     expect(res).toMatchObject({ kind: "member", id: PLAYER });
-    // One statement, not a row write followed by three moves. The upgrade and
-    // the emptying of the guest id it abandons have to commit together, or a
-    // failure between them leaves the account holding a player and part of its
-    // old collection filed under a guest id nothing reads again.
+    // One statement: the upgrade and emptying the abandoned guest id commit together.
     expect(mock.client.rpc).toHaveBeenCalledWith("bind_account_to_player", {
       _user_id: USER,
       _participant_id: PLAYER,
@@ -197,9 +182,8 @@ describe("syncAccount", () => {
 
   // prettier-ignore
   it.each([
-    // Two handsets claiming at once. The row is authoritative and the winner's
-    // binding stands; what must not happen is this device's guest collection
-    // being left behind because the bind it attempted lost.
+    // Two handsets claiming: the winner stands, but this device's guest collection must not be
+    // left.
     ["takes the player another device bound first, rather than the one it asked for", { bound: false, boundParticipantId: OTHER_PLAYER, boundName: "Bob", name: "Alice" }, { kind: "member", id: OTHER_PLAYER }],
     ["stays a guest when the account turns out to be bound to nobody", { bound: false, boundParticipantId: null }, { kind: "guest", id: GUEST_ACCOUNT }],
   ])("%s", async (_, answer, identity) => {
@@ -218,11 +202,8 @@ describe("syncAccount", () => {
   });
 
   it("mints rather than adopting, or merging, a guest id another account already holds", async () => {
-    // Two accounts on one handset. The guest token deliberately survives
-    // sign-out, so the second one arrives holding the first one's id — and
-    // adopting it again left two rows keyed on the same guest, which
-    // attach_device_to_player then picks between arbitrarily. A paper code
-    // redeemed by one account could promote the other to that player.
+    // The guest token survives sign-out, so a second account adopting it made two rows on one
+    // guest.
     heldElsewhere();
     const res = await sync({ memberId: null, guestId: GUEST_DEVICE });
 
@@ -230,9 +211,7 @@ describe("syncAccount", () => {
     expect(res.id).not.toBe(GUEST_DEVICE);
     const [saved] = mock.callsFor("account_identities", "insert");
     expect(saved?.payload).toMatchObject({ user_id: USER, guest_id: res.id });
-    // And it must not merge it either. A fresh id plus a merge would be worse
-    // than the duplicate row: it would carry the first account's cards away
-    // from them rather than just sharing the pointer.
+    // Nor merged: that would carry the first account's cards away rather than share a pointer.
     expect(mock.client.rpc).not.toHaveBeenCalled();
   });
 
@@ -261,10 +240,8 @@ describe("bindParticipant", () => {
   }
 
   it("binds and moves the collection in one statement", async () => {
-    // This used to be an insert-or-update followed by three separate
-    // `claim_guest_*` requests, each its own transaction. A timeout on the
-    // second left the account bound to the player with its packs and streak
-    // rungs still filed under the guest id — and nothing to roll the row back.
+    // This was once four separate transactions; a timeout left rungs on the guest id and no
+    // rollback.
     withDb({
       "rpc.bind_account_to_player": { data: { bound: true, name: "Alice" } },
     });
@@ -281,9 +258,7 @@ describe("bindParticipant", () => {
   });
 
   it("refuses an account already spoken for, and says by whom", async () => {
-    // A named refusal rather than a throw the caller cannot tell from a flaky
-    // request: the claim screen said "Welcome" to both, while the account went
-    // on pointing at the old player for every other device.
+    // A named refusal, not a throw: the screen welcomed both while the account kept the old player.
     withDb({
       "rpc.bind_account_to_player": { data: { bound: false, boundName: "Bob", name: "Alice" } },
     });

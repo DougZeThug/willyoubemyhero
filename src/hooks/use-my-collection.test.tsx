@@ -1,9 +1,6 @@
-// Reconciling a member's collection against the server.
-//
-// The local store is the thing this hook exists to distrust — it was inflated to
-// the whole roster by the old collect-on-sight write and nothing ever cleaned it.
-// So what is pinned here is when that store is allowed to reach a screen, and
-// what happens to a card revealed before the server has heard about it.
+// Reconciling a member's collection against the server. The local store is distrusted (the old
+// collect-on-sight write inflated it), so this pins when it may reach a screen and what happens to
+// a card revealed before the server has heard of it.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
@@ -94,9 +91,7 @@ beforeEach(() => {
 
 describe("useMyCollection, for a member", () => {
   it("shows nothing at all until the server has answered", async () => {
-    // The bug with a shorter fuse: handing out the local store here puts the old
-    // ticks on the vault and "Collected" on a card slab for as long as the query
-    // takes. `ready` gates the counters; the collection has to gate itself.
+    // The local store here would flash old ticks while the query runs; the collection gates itself.
     let resolve!: (v: unknown) => void;
     getMyCardStats.mockReturnValue(new Promise((r) => (resolve = r)));
 
@@ -140,10 +135,8 @@ describe("useMyCollection, revealing a card", () => {
     act(() => result.current.markCollected("ep-5", "champion", "standard", 1));
     expect(result.current.collection["ep-5"]).toMatchObject({ count: 1, tier: "champion" });
 
-    // Nothing is deleted *after* the reveal. The stale row this device already
-    // had for ep-5 was pruned before it, which is correct — that one was a
-    // collect-on-sight artefact, and the pack screen's own `collectCard` writes
-    // the genuine pull back.
+    // Nothing deleted after the reveal; ep-5's stale row was a collect-on-sight artefact pruned
+    // before it.
     const deletedAfter = forgetCards.mock.calls.length;
     act(() => result.current.markCollected("ep-6", "base", "standard", 1));
     expect(forgetCards.mock.calls.length).toBe(deletedAfter);
@@ -173,11 +166,8 @@ describe("useMyCollection, revealing a card", () => {
     // Three because the pack was dealt against a collection holding two, not
     // because the caller asked for "one more than whatever you have now".
     ["raises the floor above a card already owned rather than restarting at one", 2, [["ep-0", "standard", 3]], "ep-0", 3, "standard"],
-    // The tear records the pack before any of it is turned over, so on a fast
-    // connection the reconciled number can already include this very pull by the
-    // time the card is tapped. The floor is computed from the snapshot the pack
-    // was dealt against — two — so it lands under the server's three and leaves
-    // it alone. Derived from the *current* number instead, this read four.
+    // The tear may already be counted by the time of the tap, so the floor comes from the dealt
+    // snapshot (two), not the current number, which read four.
     ["does not add a pull the server has already counted", 3, [["ep-0", "standard", 3]], "ep-0", 3, "standard"],
     ["holds a floor once, however many times the same card is marked", 1, [["ep-5", "standard", 1], ["ep-5", "standard", 1]], "ep-5", 1, "standard"],
     ["shows the finish a card was revealed in", 1, [["ep-5", "platinum", 1]], "ep-5", 1, "platinum"],
@@ -213,10 +203,8 @@ describe("useMyCollection, revealing a card", () => {
 });
 
 describe("useMyCollection, holding a pull the server has not been told about", () => {
-  // The loss path this exists for. `recordCardPulls` is fire-and-forget, so one
-  // dead spot at tear time meant the cards were collected, shown, and then
-  // deleted the next time the server answered without them. The in-memory floor
-  // covered the session that pulled them and nothing after it.
+  // `recordCardPulls` is fire-and-forget, so a dead spot at tear time used to get cards deleted on
+  // the next answer; the in-memory floor only covered that session.
   const unrecorded = (ids: string[]) => ({ dayKey: "2026-07-31", identity: "m:p-me", ids });
 
   it("keeps them through a server answer that does not list them", async () => {
@@ -238,10 +226,8 @@ describe("useMyCollection, holding a pull the server has not been told about", (
   });
 
   it("waits for the row before reconciling, however fast the server is", async () => {
-    // Two separate IndexedDB reads back this hook, and settling on the first
-    // means merging with an empty protection set — which deletes the very cards
-    // the row was written to save. The server answering instantly is the
-    // ordinary case on a warm cache, not a contrived one.
+    // Two IndexedDB reads back this; settling on the first merges with no protection and deletes
+    // the cards it saves. A warm cache makes this ordinary.
     let land!: (v: unknown) => void;
     loadUnrecorded.mockReturnValue(new Promise((r) => (land = r)));
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
@@ -257,10 +243,8 @@ describe("useMyCollection, holding a pull the server has not been told about", (
   });
 
   it("does not hold the previous member's cards back for the next one", async () => {
-    // A handset changes hands in this league. Whoever picks it up next does not
-    // own the cards the last person never managed to report, and showing them
-    // would be this hook's one unforgivable direction: a card unlocking that
-    // nobody pulled. Their collected rows are disowned here either way.
+    // A handset can change hands; showing the last person's unreported cards would unlock cards
+    // nobody pulled.
     loadUnrecorded.mockResolvedValue({
       dayKey: "2026-07-31",
       identity: "m:p-someone-else",
@@ -274,9 +258,7 @@ describe("useMyCollection, holding a pull the server has not been told about", (
   });
 
   it("does not adopt a row it cannot attribute", async () => {
-    // Nothing writes an identity-less row — the record loop cannot run before
-    // `seed`, which needs the identity — so this is the safe reading of a case
-    // that should not arise. Unattributable is not universal.
+    // No path writes an identity-less row; if one appears, unattributable is not universal.
     loadUnrecorded.mockResolvedValue({ dayKey: "2026-07-31", ids: ["ep-5"] });
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
 
@@ -295,9 +277,7 @@ describe("useMyCollection, holding a pull the server has not been told about", (
   });
 
   it("disowns them once the record lands and the row is cleared", async () => {
-    // `clearUnrecorded` fires the same event `savePackState` does, and the hook
-    // re-reads on it — otherwise a vault left open on another tab would go on
-    // protecting ids the league has since adjudicated.
+    // Re-read on `clearUnrecorded`'s event, or another tab keeps protecting adjudicated ids.
     loadUnrecorded.mockResolvedValue(unrecorded(["ep-5"]));
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
 
@@ -315,10 +295,8 @@ describe("useMyCollection, holding a pull the server has not been told about", (
 });
 
 describe("useMyCollection, with the row written from another tab", () => {
-  // A claim in tab A files the guest's cards as owed, then hands the profile a
-  // member token. Tab B's vault hears the token through `storage` and asks the
-  // server — which, mid-adoption, lists nothing. `PACK_STATE_CHANGED` never
-  // leaves tab A, and the row was read at mount, before there was one.
+  // A claim in tab A, then tab B hears the token via `storage` and asks mid-adoption: nothing
+  // listed, and A's event never reaches B.
   const unrecorded = (ids: string[]) => ({ dayKey: "2026-07-31", identity: "m:p-me", ids });
 
   function otherTabWrote(key: string | null = "wwbh:pack-unrecorded") {
@@ -326,9 +304,7 @@ describe("useMyCollection, with the row written from another tab", () => {
   }
 
   it("re-reads the row when another tab says it changed", async () => {
-    // The order a real claim produces: the vault mounted before there was a row,
-    // the other tab writes it, and only then does the server answer — empty. The
-    // row has to have been picked up by then, or the answer disowns the card.
+    // A real claim's order: mount, the other tab writes the row, then the server answers empty.
     let resolve!: (v: unknown) => void;
     getMyCardStats.mockReturnValue(new Promise((r) => (resolve = r)));
     const { result } = await mount();
@@ -357,9 +333,8 @@ describe("useMyCollection, with the row written from another tab", () => {
   });
 
   it("checks the row again at the moment of the delete, not just at mount", async () => {
-    // The mount read found nothing and no event reached this tab in time — the
-    // row is written between that read and the flush. A delete cannot be taken
-    // back, so the one irreversible step asks again.
+    // The row landed between the mount read and the flush; a delete is irreversible, so it asks
+    // again.
     loadUnrecorded.mockResolvedValueOnce(null).mockResolvedValue(unrecorded(["ep-5"]));
     await pruned(["ep-0"]);
 
@@ -369,9 +344,7 @@ describe("useMyCollection, with the row written from another tab", () => {
 });
 
 describe("useMyCollection, deleting only on a fresh server answer", () => {
-  // The cached stats answer is a snapshot too. A claim finishing in ANOTHER tab
-  // files the cards and retires its hold, and this tab — whose own cached answer
-  // predates all of it — would otherwise act on "the server lists nothing".
+  // The cached stats are a snapshot too, older than another tab's finished claim.
   it("does not delete a card the server lists when asked again", async () => {
     getMyCardStats
       .mockResolvedValueOnce(serverHas(["ep-0"]))
@@ -402,9 +375,8 @@ describe("useMyCollection, deleting only on a fresh server answer", () => {
 });
 
 describe("useMyCollection, when an adoption hold is released in another tab", () => {
-  // Adoption files the member's WHOLE collection as owed to them, so the vault
-  // holds every card out of the prune while it lasts. The tab that finished the
-  // claim retires the hold; this one only finds out through `storage`.
+  // Adoption holds the whole collection out of the prune; this tab learns of the release via
+  // `storage`.
   const HOLD = { dayKey: "2026-07-28", identity: `m:${ME.participantId}`, ids: ROSTER };
   const releasedElsewhere = () =>
     act(async () => {
@@ -478,11 +450,8 @@ describe("useMyCollection, when a stats request is already in flight at the dele
 });
 
 describe("useMyCollection, when no event id is coming", () => {
-  // Two ways to get here and the hook cannot tell them apart: the active-event
-  // read failed, or it answered and there is no combine on. Either way the stats
-  // query never runs, so it never succeeds and never errors — `settled` used to
-  // stay false forever and every screen read that as "still reconciling" and
-  // locked the whole vault face-down without a word.
+  // No event (read failed, or no combine) means no stats query, so `settled` stayed false and the
+  // vault locked face-down silently.
   it("settles a member on the local collection, and prunes none of it", async () => {
     const { result } = await settled(null, true);
     expect(Object.keys(result.current.collection)).toHaveLength(18);
@@ -493,9 +462,7 @@ describe("useMyCollection, when no event id is coming", () => {
   });
 
   it("hangs, as before, while the read is merely slow", async () => {
-    // The distinction the flag exists for: a query still in flight is not a
-    // failed one, and flashing the unreconciled local store is the bug this hook
-    // was written to fix.
+    // The flag's point: in flight is not failed, and flashing the local store is the original bug.
     const { result } = await mount(null, false);
     await waitFor(() => expect(result.current.collection).toEqual({}));
     expect(result.current.ready).toBe(false);

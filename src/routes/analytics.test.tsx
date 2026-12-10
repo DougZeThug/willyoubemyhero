@@ -41,9 +41,8 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: vi.fn(() => ({ data: undefined })),
 }));
 
-// Stub the classic-runtime icon and chart libraries: their precompiled dists
-// create elements through React.createElement, and a stubbed module cannot
-// hand React an undefined element type.
+// Stub icon and chart libraries: their dists call React.createElement, which a stub must not hand
+// undefined.
 vi.mock("lucide-react", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const stubs: Record<string, unknown> = {};
@@ -61,17 +60,13 @@ vi.mock("recharts", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const stubs: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(actual)) {
-    // ResponsiveContainer is a forwardRef object rather than a function, so the
-    // typeof test below lets the REAL one through — and it reaches for a
-    // ResizeObserver jsdom does not have. It only ever wrapped children.
+    // ResponsiveContainer is a forwardRef object that needs ResizeObserver; it only wraps children.
     if (name === "ResponsiveContainer") {
       stubs[name] = (props: { children?: ReactNode }) => <div>{props.children}</div>;
       continue;
     }
-    // BarChart carries the whole computed series in one prop, and spreading an
-    // array onto an <svg> stringifies it to "[object Object]". Serialising it
-    // is the only seam a test has on what the page actually plots — everything
-    // else about these bars is drawn inside recharts.
+    // BarChart's series is serialised, the only seam on what is plotted; spread onto <svg> it is
+    // "[object Object]".
     if (name === "BarChart") {
       stubs[name] = (props: { data?: unknown; children?: ReactNode }) => (
         <svg data-recharts-stub="BarChart" data-series={JSON.stringify(props.data)}>
@@ -177,9 +172,7 @@ describe("AnalyticsPage station averages", () => {
 
 describe("AnalyticsPage personal bests", () => {
   it("drops a scratched athlete the leaderboard has already dropped", () => {
-    // Both routes are public and read one bundle. Filtering official runs without
-    // asking about contention let this screen name a fastest athlete that
-    // /leaderboard did not, live, the moment the commissioner scratched them.
+    // Ignoring contention let this screen name a fastest athlete /leaderboard had scratched.
     race(
       [athlete("p-clean", "Alice Ace"), 90_000],
       [athlete("p-gone", "Dave Dropout", { participation_status: "scratched" }), 40_000],
@@ -192,9 +185,8 @@ describe("AnalyticsPage personal bests", () => {
   });
 
   it("gives two athletes who share a name distinct keys", () => {
-    // key={b.name} collided. React warns and its reconciliation of the list stops
-    // being defined across updates — and this list re-renders on every realtime
-    // nudge, which is exactly when a row would swap its time for the other Dave's.
+    // Duplicate keys left reconciliation undefined, so realtime updates could swap two Daves'
+    // times.
     const warn = vi.spyOn(console, "error").mockImplementation(() => {});
     race([athlete("p-a", "Dave"), 50_000], [athlete("p-b", "Dave"), 60_000]);
 
@@ -217,12 +209,8 @@ describe("AnalyticsPage personal bests", () => {
 
 describe("the station chart", () => {
   it("gives two stations called the same thing each its own average and its own best", () => {
-    // Nothing stops one event having two stations with the same name: no unique
-    // index on stations.name, and neither upsertStation nor the admin panel
-    // checks. Bucketed by name their splits pooled, and since a row is still
-    // emitted per station both rows read the merged average (10.5s) and the
-    // global minimum (5s) -- so the slow station was credited with a best it
-    // never produced, and neither average was anybody's.
+    // Station names are not unique, and bucketing by name pooled splits into a best the slow
+    // station never ran.
     withSplits([sled(1), [5_000, 7_000]], [sled(2), [12_000, 18_000]]);
     render(<AnalyticsPage />);
 
@@ -233,20 +221,14 @@ describe("the station chart", () => {
   });
 
   it("leaves a split nobody measured out of the average and the best", () => {
-    // 10s and 20s measured, one never taken. Counting the third as 0 made the
-    // average 10s — a number no athlete ran, under a bar labelled "Average".
-    // And the loud one: 0 beats every real time, so a single unmeasured split
-    // made the whole station's "Best" bar read 0.00s.
+    // An unmeasured split counted as 0 skewed the average and made "Best" read 0.00s.
     withSplits([sled(), [10_000, 20_000, null]]);
     render(<AnalyticsPage />);
     expect(plotted()).toEqual([{ name: "Sled Push", avgSec: 15, bestSec: 10 }]);
   });
 
   it("leaves a station nobody reached off the chart rather than drawn as a 0.00s best", () => {
-    // Everybody DNF'd before the second station, so it has no split rows at all.
-    // The unmeasured-split fix above skips null rows; a station with no rows
-    // still fell back to 0, and on the archive a 0.00s "Best" reads as the
-    // fastest time anybody ran anywhere.
+    // A station nobody reached has no rows, and still fell back to a 0.00s "Best".
     const unreached = makeStation({ name: "Beer Mile", short_name: "BEER", station_order: 2 });
     withSplits([sled(), [10_000]], [unreached, []]);
     render(<AnalyticsPage />);

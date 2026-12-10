@@ -20,9 +20,8 @@ describe("oklchToHex", () => {
   });
 
   it("converts the tier colours to their own hues, not to one another", () => {
-    // The bug this exists for: canvas-confetti's parser reduced every tier to
-    // roughly the same olive, because they all start "oklch(0.8…". Distinct
-    // output is the whole point.
+    // canvas-confetti's parser turned every "oklch(0.8…" tier into the same olive; distinct is the
+    // point.
     const seen = new Set(
       (["champion", "podium", "stationKing", "base", "penaltyBox", "dnf"] as RarityTier[]).map(
         (t) => oklchToHex(rarityStyle(t).accent),
@@ -59,11 +58,7 @@ describe("oklchToHex", () => {
     expect(oklchToHex("oklch(0.82 0.14 210 / 45%)")).toBe("#13dcf6");
   });
 
-  /**
-   * Passing non-oklch through untouched is what lets the call sites stay clean:
-   * a burst's colour list mixes tier colours with a plain white, and neither
-   * needs a special case.
-   */
+  /** Non-oklch passes through, so a burst can mix tier colours with plain white. */
   it("passes anything that is not oklch straight through", () => {
     expect(oklchToHex("#ffffff")).toBe("#ffffff");
     expect(oklchToHex("rebeccapurple")).toBe("rebeccapurple");
@@ -97,9 +92,7 @@ describe("the contrast primitives", () => {
   it("composites toward the backdrop as alpha falls", () => {
     expect(relativeLuminance(compositeOver(white, 1, black))).toBeCloseTo(1, 5);
     expect(relativeLuminance(compositeOver(white, 0, black))).toBeCloseTo(0, 5);
-    // Mid-alpha white on black is ~0.216, not 0.5: the blend is in gamma space,
-    // which is the whole reason a linear-light blend would report the wrong
-    // number for every edge in the app.
+    // ~0.216, not 0.5: the blend is in gamma space, so a linear blend would misreport every edge.
     expect(relativeLuminance(compositeOver(white, 0.5, black))).toBeCloseTo(0.216, 2);
   });
 
@@ -110,13 +103,8 @@ describe("the contrast primitives", () => {
 });
 
 describe("the interactive border token", () => {
-  // WCAG 1.4.11 asks 3:1 for the boundary of a control, and every edge in this
-  // app was 1.25:1 before the token split (§23 F3). The numbers are pinned here
-  // rather than eyeballed because the audit itself proposed 24% white and called
-  // it "~3.1:1" — it measures 2.05, and nothing in the repo could contradict it.
-  //
-  // cwd rather than import.meta.url: this file runs in the jsdom project, where
-  // import.meta.url is not a file: URL and node:fs refuses it.
+  // WCAG 1.4.11 wants 3:1 for control edges; ours were 1.25:1 (§23 F3), and the audit's "~3.1:1"
+  // for 24% white measures 2.05. cwd, because import.meta.url is not a file: URL under jsdom.
   const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
 
   /** Every `--name: value;` declared in the `:root` block. */
@@ -146,10 +134,8 @@ describe("the interactive border token", () => {
   };
 
   it("is minted as a Tailwind utility, not just declared", () => {
-    // The half that has no visible symptom. Without the @theme inline line
-    // Tailwind emits no border-border-strong class at all, every swept element
-    // falls back through `* { border-color: var(--color-border) }` to the faint
-    // value, and the whole change renders exactly as it did before.
+    // Without the @theme inline line no class is emitted, everything falls back to the faint value,
+    // silently.
     expect(tokens.get("--border-strong")).toBe("oklch(1 0 0 / 35%)");
     expect(css).toMatch(/--color-border-strong:\s*var\(--border-strong\);/);
   });
@@ -165,16 +151,14 @@ describe("the interactive border token", () => {
   });
 
   it("carries every shadcn control edge with it", () => {
-    // ui/input.tsx, textarea, select and the
-    // outline button all draw border-input, so this one line is what reaches
-    // them without editing an unmodified primitive.
+    // Input, textarea, select and outline buttons draw border-input, reached without editing
+    // primitives.
     expect(resolve1("--input")).toBe(resolve1("--border-strong"));
   });
 
   it("leaves the decorative hairline where it was", () => {
-    // The faint rule is right between things. A later audit item that "fixes"
-    // contrast by raising this instead moves ~70 bare `border` call sites at
-    // once, through the global * rule.
+    // The faint rule is right between things; raising it moves ~70 bare `border`s through the *
+    // rule.
     expect(tokens.get("--border")).toBe("oklch(1 0 0 / 10%)");
     const ratio = edgeContrast(resolve1("--border")!, resolve1("--bg")!);
     expect(ratio).toBeLessThan(2);
@@ -188,16 +172,8 @@ describe("the interactive border token", () => {
   });
 
   it("keeps the quiet button's hover edge brighter than its resting one", () => {
-    // The trap in raising a rest state: this hover was 25% white, chosen to sit
-    // above a 15% rest. Against 35% it would have read as a dimmer edge under
-    // whatever was touched last.
-    //
-    // This comment used to finish "and Tailwind's hover: variants are not gated
-    // by the (hover: hover) media query the way styles.css's own rules are",
-    // which is false: v4 compiles every hover: utility inside that query, so a
-    // thumb never reached one. It does now — styles.css's `@custom-variant hover`
-    // promotes them to :active where there is no hover — which is what finally
-    // makes the inversion this test guards against something a phone can show.
+    // This hover was 25% white over a 15% rest; against 35% it reads dimmer. `@custom-variant
+    // hover` promotes hover: to :active on touch, so a phone can show the inversion.
     const hover = /\.neon-btn-quiet:hover\s*\{[^}]*border-color:\s*(oklch\([^)]*\));/.exec(
       css,
     )?.[1];

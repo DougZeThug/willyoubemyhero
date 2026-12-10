@@ -1,9 +1,5 @@
-// Answering an offer.
-//
-// The load-bearing part is the confirm sheet: Accept moves two people's cards
-// and had nothing between the tap and the swap. The negative cases matter more
-// than the positive one — cancelling must not call through, and a signal that
-// drops while the question is on screen must take Confirm with it.
+// Answering an offer. Accept moves two people's cards, so the confirm sheet matters most: cancel
+// must not call through, and losing signal must disable Confirm.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,10 +8,8 @@ import { rarityStyle } from "@/lib/card-rarity";
 import type { TradeOfferView } from "@/lib/trades";
 import { createQueryWrapper } from "@/test/query";
 
-// A provider, because the tiles below now ask for the set list to print the set
-// chip. Nothing in this file asserts on that query — it is the same shared key
-// the vault already holds — but a component that reads TanStack Query cannot be
-// rendered bare, and in the app these never are.
+// A provider for the set list the tiles read (shared, unasserted); Query components cannot render
+// bare.
 const { wrapper } = createQueryWrapper();
 
 vi.mock("./holo-card", () => ({
@@ -84,9 +78,8 @@ function renderPanel(over: Partial<React.ComponentProps<typeof TradeOffersPanel>
 }
 
 beforeEach(() => {
-  // The confirm sheet is a vaul Drawer, which claims the pointer on press.
-  // jsdom has no pointer capture — the same stubs vault-sort-sheet.test.tsx
-  // installs.
+  // vaul's Drawer claims the pointer on press, and jsdom has no pointer capture (as
+  // vault-sort-sheet).
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
   HTMLElement.prototype.setPointerCapture = vi.fn();
   HTMLElement.prototype.releasePointerCapture = vi.fn();
@@ -126,10 +119,8 @@ describe("accepting", () => {
   });
 
   it("takes Confirm with it when the signal drops mid-question", async () => {
-    // The Accept behind this sheet is already offline-disabled. The signal can
-    // go in the seconds between opening the question and answering it, and a
-    // Confirm that stays lit through that is the one control here that would
-    // throw a toast rather than going quiet.
+    // Signal can drop while the question is up; a lit Confirm would be the one control here to
+    // throw a toast.
     const { rerender, props } = renderPanel();
     await userEvent.click(screen.getByRole("button", { name: "Accept" }));
     rerender(<TradeOffersPanel {...props} offline />);
@@ -163,10 +154,8 @@ describe("an empty inbox", () => {
   });
 
   it("offers no control of its own, because the route's sticky one is the way forward", () => {
-    // It used to carry "Start the first offer", named apart from the sticky
-    // "Make an offer" so a screen reader could tell them apart — but they are one
-    // action about 600px apart on a screen that is nothing but this panel (§23
-    // F13). The survivor is the fixed one, which is up without a scroll.
+    // Two buttons for one action 600px apart (§23 F13); the sticky one survives, visible without
+    // scrolling.
     renderPanel({ inbox: [] });
     expect(screen.queryAllByRole("button")).toHaveLength(0);
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
@@ -198,9 +187,7 @@ describe("a settled offer", () => {
   });
 
   it("names both sides on the one line it is folded to", () => {
-    // tradeItemsLabel COUNTS roster cards, so the strip used to fold down to
-    // "1 card for 1 card" — which is the whole story, minus the story. Folded,
-    // that line is all there is, so it names them through tradeItemName.
+    // tradeItemsLabel only counts roster cards, so the folded line names them via tradeItemName.
     renderPanel({ inbox: [], recent: [offer({ status: "accepted", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
     const receipt = screen.getByRole("article");
     expect(within(receipt).getByText("Standard Alice Ace for Gold Bob Blitz")).toBeInTheDocument();
@@ -228,10 +215,8 @@ describe("a settled offer", () => {
   });
 
   it("stays reachable as a heading, which a button's contents are not", () => {
-    // The fold is a heading wrapping a control, not a control wrapping a
-    // heading. A button's children are presentational in ARIA, so the other
-    // shape would strike every receipt out of the heading rotor — the one way
-    // anybody walks a strip of ten of these.
+    // A heading wrapping a control, since a button's children are presentational and would leave
+    // the rotor.
     renderPanel({ inbox: [], recent: [offer({ status: "accepted", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
     expect(screen.getByRole("heading", { name: /Bob Blitz → You/ })).toBeInTheDocument();
   });
@@ -245,26 +230,18 @@ describe("a settled offer", () => {
   });
 });
 
-/**
- * The set name is a fact about a card, and a card you do not hold is one this app
- * does not describe. The trade screen makes exactly one scoped exception to that —
- * it NAMES a secret inside an offer, because you cannot judge an offer sight
- * unseen — and the exception stops at the name.
- */
+/** The app does not describe unheld cards; trades name a secret so offers can be judged, and stop
+ * there. */
 describe("a secret you do not hold", () => {
   it("keeps its set to itself on a face-down tile", () => {
-    // The server does not withhold it here: getMyTradeOffers hydrates with
-    // concealment off, so `collection` is on the wire. The tile is what withholds
-    // it — which is why this is a test and not a comment. Saying "Pets" over a
-    // card you have never seen is saying your Pets shelf is missing something.
+    // The server sends `collection`; the tile withholds it, since "Pets" would reveal a gap in your
+    // shelf.
     renderPanel({ inbox: [offer({ proposerGives: [theirSecret(false)] })] });
     expect(screen.queryByText("Pets")).not.toBeInTheDocument();
   });
 
   it("prints the set once the card is one you already have", () => {
-    // Nothing is being withheld from somebody who owns a copy, and this is the
-    // half that proves the test above is about concealment rather than about the
-    // chip simply never rendering here.
+    // An owner loses nothing, which proves the test above is about concealment, not a missing chip.
     renderPanel({ inbox: [offer({ proposerGives: [theirSecret(true)] })] });
     expect(screen.getByText("Pets")).toBeInTheDocument();
   });

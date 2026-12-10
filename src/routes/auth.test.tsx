@@ -1,11 +1,6 @@
-// Where a sign-in lands you, on the two paths that leave this origin and return.
-//
-// `?next=` works by itself for the in-page sign-in, because the page never
-// unmounts and the search param is still there when the password resolves. It
-// cannot work by itself for Google or for an email confirmation link: both come
-// back as a fresh load of /auth with a bare URL, so the destination has to be
-// held on the device across the round trip. "Sign in to claim" spent its whole
-// life landing people on the vault instead of on the rung it named.
+// Where sign-in lands you after leaving the origin. `?next=` survives the in-page path, but Google
+// and email links return to a bare /auth, so the destination is stashed on the device across the
+// trip.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -28,9 +23,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     ...actual,
     Link: (props: { to: string; children: ReactNode }) => <a href={props.to}>{props.children}</a>,
     useNavigate: () => navigate,
-    // The page reads `Route.useSearch()`, which needs a router around it. The
-    // validation itself is pinned in auth-next.test.ts; what matters here is
-    // what the component does with the answer.
+    // `Route.useSearch()` needs a router; validation is pinned in auth-next.test.ts.
     createFileRoute: () => (opts: Record<string, unknown>) => ({
       ...opts,
       useSearch: () => search(),
@@ -99,9 +92,7 @@ function signedIn(status: "ready" | "syncing" = "ready") {
 
 describe("leaving for an auth round trip", () => {
   it("holds the destination on the device before handing off to Google", async () => {
-    // The return URL has to stay bare `/auth` — it is matched against a redirect
-    // allow-list rather than composed per destination — so the query string is
-    // not where this can live.
+    // The return URL stays bare `/auth` for the redirect allow-list, so not the query string.
     search.mockReturnValue({ mode: "signup", next: "/players/pack" });
     await leave("google");
     expect(signInWithOAuth.mock.calls[0][1]).toEqual({
@@ -118,11 +109,8 @@ describe("leaving for an auth round trip", () => {
     expect(takeAuthNext()).toBe("/players/pack");
   });
 
-  // The stash is earned by LEAVING. Every path below writes it and then comes
-  // straight back to a page that is still mounted, so nothing will ever load
-  // /auth again to consume it — and a stash that outlives its trip fires on the
-  // next bare /auth and bounces a signed-in person off their account screen,
-  // which is the complaint `wasSignedOut` exists to answer.
+  // Only leaving earns the stash: a stash outliving its trip bounces a signed-in person off their
+  // account screen on the next bare /auth.
   // prettier-ignore
   it.each([
     ["Google refuses", "google", () => signInWithOAuth.mockResolvedValue({ error: new Error("popup closed") })],
@@ -177,10 +165,8 @@ describe("leaving for an auth round trip", () => {
 
 describe("coming back from one", () => {
   it("sends you where the CTA promised, with nothing left on the URL", async () => {
-    // The bug, exactly: signed in, linked, and on a bare /auth. Before this the
-    // redirect could not fire at all — no `next`, and `wasSignedOut` never arms
-    // because the session is already attached by the first settled render — so
-    // the only way out was "Go to the vault".
+    // The bug: signed in on a bare /auth, no `next`, and `wasSignedOut` never arms, so no redirect
+    // fired.
     stashAuthNext("/players/pack");
     signedIn();
     render(<AuthPage />);
@@ -200,9 +186,7 @@ describe("coming back from one", () => {
   });
 
   it("does not move a signed-in person who simply opened their account screen", async () => {
-    // The steady state, and the whole reason the redirect is armed rather than
-    // unconditional: this screen holds the email address, the sign-out and the
-    // only in-app route to /claim for a signed-in player.
+    // Armed rather than always: this screen holds the email, sign-out and the only route to /claim.
     signedIn();
     render(<AuthPage />);
     await screen.findByText(USER.email);
@@ -230,10 +214,7 @@ describe("coming back from one", () => {
   });
 
   it("overwrites /auth rather than leaving it in the back stack", async () => {
-    // A push left /auth?next=… one Back press away, still carrying the `next`
-    // and still signed in — so Back re-fired this very effect and put them back
-    // on the destination. The whole assertion is the flag: `replace` is what
-    // makes the Back button mean something on the CTA path.
+    // A push left /auth?next=… one Back away, re-firing the redirect; `replace` makes Back work.
     search.mockReturnValue({ next: "/players/pack" });
     signedIn();
     render(<AuthPage />);
@@ -246,9 +227,7 @@ describe("coming back from one", () => {
 
 describe("the reason printed on the page", () => {
   it("still explains itself after a round trip lost the URL", async () => {
-    // Somebody who confirmed an email and landed back here signed OUT needs the
-    // same line they were shown on the way in, or the screen is a bare sign-in
-    // form with no connection to the button they pressed.
+    // Landing back signed out, they need the line they were shown, or it is a bare form.
     stashAuthNext("/players/pack");
     render(<AuthPage />);
     expect(await screen.findByText(/your streak reward is waiting/i)).toBeInTheDocument();

@@ -1,10 +1,5 @@
-// The nudge topic's shared channel.
-//
-// What this has to get right is narrower than event-channel.ts but sharper: the
-// topic must reach supabase VERBATIM, and an unsubscribe followed immediately by a
-// resubscribe — which is what React StrictMode does on every mount — must not tear
-// the channel down. Getting either wrong fails silently, with delivery simply
-// never happening and nothing anywhere raising.
+// The nudge topic's shared channel: the topic must reach supabase verbatim, and StrictMode's
+// unsubscribe-resubscribe must not tear the channel down. Both fail silently.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Binding = { cfg: { event?: string }; cb: () => void };
@@ -34,9 +29,8 @@ vi.mock("@/integrations/supabase/client", () => {
         channelNames.push(name);
         return makeChannel();
       },
-      // The spy's own return value has to survive, so a test can hold a removal
-      // open and exercise the window a rejoin races against. `?? resolved` is the
-      // default: removeChannel always hands back a promise in real supabase-js.
+      // The spy's return survives so a test can hold a removal open; real removeChannel returns a
+      // promise.
       removeChannel: (ch: unknown) => removeChannel(ch) ?? Promise.resolve("ok"),
     },
   };
@@ -48,10 +42,7 @@ const OTHER = "nudge:v1:ZZZZ999_zzzzZZZZ";
 let subscribeToNudges: typeof import("./nudge-channel").subscribeToNudges;
 let GRACE: number;
 
-/**
- * A channel is opened behind a promise — it may have to wait for a previous one
- * on the same topic to finish leaving — so every assertion about one has to let
- * the microtask queue drain first.
+/** Channels open behind a promise (a previous one may be leaving), so let microtasks drain first.
  */
 const settle = () => vi.advanceTimersByTimeAsync(0);
 const pastGrace = () => vi.advanceTimersByTimeAsync(GRACE);
@@ -60,10 +51,7 @@ const fire = () => {
   for (const b of bindings) b.cb();
 };
 
-// Not `cb`: supabase hands `subscribe` a status callback, not a node-style
-// error-first one, so the status lands in the argument the error-first
-// convention reserves for an Error — which is what a literal there looks like
-// to a linter when the callee is named `cb`.
+// Not `cb`: subscribe takes a status callback, which a linter would misread as error-first.
 const join = () => {
   for (const onStatus of statusCallbacks) onStatus("SUBSCRIBED");
 };
@@ -104,9 +92,7 @@ afterEach(() => {
 
 describe("subscribeToNudges", () => {
   it("joins the topic exactly as given, under the event the server sends", async () => {
-    // THE test in this file. Every other channel in the app appends a sequence
-    // number or a random suffix to dodge collisions; doing that here would join a
-    // topic the server never publishes to, and nothing would ever error.
+    // The test here: other channels add a suffix, which would join a topic nobody publishes to.
     const { TRADE_NUDGE_EVENT } = await import("./trades");
     subscribeToNudges(TOPIC, vi.fn());
     await settle();
@@ -140,10 +126,8 @@ describe("subscribeToNudges", () => {
   });
 
   it("holds the channel open through a remount", async () => {
-    // The StrictMode case, and the reason this module exists at all. A synchronous
-    // teardown would hand the remount a channel that is still leaving, whose
-    // subscribe() is a silent no-op — leaving the app with no subscription and no
-    // error to show for it.
+    // The StrictMode case: a sync teardown hands the remount a leaving channel whose subscribe
+    // no-ops.
     const leave = subscribeToNudges(TOPIC, vi.fn());
     await settle();
     leave();
@@ -169,12 +153,8 @@ describe("subscribeToNudges", () => {
   });
 
   it("refetches on join, closing the gap the response could not cover, and again on each rejoin", async () => {
-    // A trade that settled between getMyTradeOffers reading the database and this
-    // channel joining was broadcast to nobody. Without this the badge stays stale
-    // until the next window focus, which on a desktop left open is a long time.
-    // A rejoin is the same: everything that happened while it was away was
-    // delivered to nobody, so a resumed stream is not enough on its own — the
-    // same reason event-channel.ts fans out on its degraded-to-live recovery.
+    // A trade settling between the read and the join, or during a rejoin, went to nobody; notify on
+    // join, as event-channel.ts does on recovery.
     const notify = vi.fn();
     subscribeToNudges(TOPIC, notify);
     await settle();
@@ -186,11 +166,8 @@ describe("subscribeToNudges", () => {
   });
 
   it("waits for the old channel to leave before opening a new one", async () => {
-    // The window the grace timer does NOT cover. removeChannel resolves only once
-    // the unsubscribe lands, and until then supabase-js still holds the topic:
-    // opening now would be handed the dying channel, its subscribe() would no-op
-    // because it is not closed, and the pending removal would tear it down under
-    // the new entry — no nudges, and nothing raised anywhere.
+    // Until removeChannel resolves, supabase-js still holds the topic; opening then gets the dying
+    // channel.
     const release = holdRemoval();
     await abandon();
     expect(removeChannel).toHaveBeenCalledTimes(1);

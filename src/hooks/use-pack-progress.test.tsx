@@ -1,9 +1,5 @@
-// Reading today's pack from a screen that is not the pack.
-//
-// Every case here is a way the vault could end up lying about the pack: saying
-// sealed over a half-open one, saying torn on somebody else's, or never leaving
-// "loading" at all. The state machine itself is pinned in pack.test.ts; this
-// covers the wiring — IndexedDB, the identity, the day tick and the two events.
+// Reading today's pack from another screen: never sealed over half-open, torn over someone else's,
+// or stuck loading. The state machine is in pack.test.ts; this is the wiring.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { resetIndexedDB } from "@/test/idb";
@@ -13,12 +9,8 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 const DEVICE = "test-device";
 
-/**
- * Every fixture names its roster ids; the slots the server dealt are derived
- * from them here so the rows read the way they always did. A row without
- * `cards` is what the OLD client wrote, and the one test about that builds it
- * by hand.
- */
+/** Derives the dealt slots from each fixture's roster ids. A row without `cards` is the old
+ * client's. */
 function withCards(row: Record<string, unknown>) {
   if ("cards" in row) {
     const { cards, ...rest } = row;
@@ -33,15 +25,8 @@ async function seed(row: Record<string, unknown>) {
   await savePackState(withCards(row) as never);
 }
 
-/**
- * Write the pack row WITHOUT announcing it.
- *
- * `savePackState` dispatches PACK_STATE_CHANGED, which is a listener this hook
- * registers — so seeding through it wakes the hook by the same-window path and
- * any test using it to stand in for "another tab wrote this" is testing the
- * wrong listener. Raw IndexedDB is the only way to produce the state the other
- * tab actually leaves behind: a row on disk and nothing said about it.
- */
+/** Write the pack row without announcing it: `savePackState`'s event would wake the hook by the
+ * same-window path, not the cross-tab one under test. */
 function seedSilently(row: Record<string, unknown>) {
   return new Promise<void>((resolve, reject) => {
     const open = indexedDB.open("wwbh-cards", 2);
@@ -98,10 +83,7 @@ describe("usePackProgress", () => {
   }
 
   it("says it does not know on the very first frame", async () => {
-    // The honest answer before IndexedDB has spoken. SSR has no IndexedDB at
-    // all, and the read is a tick behind mount on every client — so a hook that
-    // guessed "sealed" here would paint "Open today's pack" over a pack somebody
-    // is halfway through, then swap the label under their thumb.
+    // Unknown until IndexedDB answers (SSR has none), or the label swaps under a thumb.
     await seed(row());
     const { result } = await mountHook();
     expect(result.current.state).toBe("loading");
@@ -149,9 +131,7 @@ describe("usePackProgress", () => {
   });
 
   it("re-seals when the day turns under a tab left open overnight", async () => {
-    // Polled rather than scheduled, for the reason the pack screen gives: a
-    // phone suspends timers, and the timer that mattered was always set for
-    // exactly the moment the screen was off.
+    // Polled, since a phone suspends timers exactly when the screen is off.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await seed(row());
     const result = await settledOn("torn");
@@ -165,17 +145,13 @@ describe("usePackProgress", () => {
   });
 
   it("re-reads the row when the tab comes back into view", async () => {
-    // The two events above cover a tear and nothing after it: PACK_STATE_CHANGED
-    // is same-window, and the localStorage mirror is written once per pack by
-    // design. Without this, a vault left open beside the pack shows the count it
-    // had when the pack was torn for the rest of the day.
+    // Those events cover the tear only; without this an open vault shows the tear-time count all
+    // day.
     await seed(row());
     const result = await settledOn("torn");
     expect(result.current.left).toBe(2);
 
-    // The other tab keeps going, and says nothing — seeded straight into
-    // IndexedDB, because writing through savePackState would announce it on the
-    // very listener this test exists to prove is not the one doing the work.
+    // Seeded silently, so the poll, not the listener, must find it.
     await seedSilently(row(TURNED));
     // Still stale, which is the half that makes the assertion below mean
     // something: without this the test passes with the visibility path deleted.

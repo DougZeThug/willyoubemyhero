@@ -1,10 +1,5 @@
-// Two weight saves in flight at once.
-//
-// Weight saves on blur, so getting two outstanding takes only a commissioner
-// moving down the list faster than the network comes back — and the tile reads
-// its own `savingWeight` to decide when to stop showing what was typed and go
-// back to what is stored. A flag shared between rows makes that decision for the
-// wrong card.
+// Two weight saves in flight: saves fire on blur, so a fast commissioner has two outstanding, and a
+// shared `savingWeight` flag decides for the wrong card.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -94,14 +89,8 @@ function deferred() {
 
 const box = (name: string) => screen.getByLabelText(`Pull weight for ${name}`) as HTMLInputElement;
 
-/**
- * Mount the panel with both cards on screen.
- *
- * Sets render collapsed, so the header has to be opened first. The cards are
- * filed into a named set rather than left unsorted because "Unsorted" also
- * names the upload picker's default option, and two buttons by that name is an
- * ambiguity the test does not need.
- */
+/** Open the collapsed set first. Filed under a named set, since "Unsorted" also names an upload
+ * option. */
 async function openPanel() {
   const { wrapper } = createQueryWrapper();
   render(<SecretCardsPanel />, { wrapper });
@@ -123,10 +112,8 @@ beforeEach(() => {
 
 describe("two weight saves at once", () => {
   it("leaves the second row saving until its own request comes back", async () => {
-    // One shared in-flight id meant whichever request finished first cleared
-    // BOTH rows: the still-pending row was re-enabled and its box snapped back
-    // to the stored weight, throwing away the number the commissioner had just
-    // typed into it.
+    // A shared in-flight id cleared both rows, snapping the pending box back and losing what was
+    // typed.
     const alpha = deferred();
     const beta = deferred();
     updateSecretCard
@@ -177,9 +164,8 @@ describe("two weight saves at once", () => {
 
 describe("two grants at once", () => {
   it("leaves the second row's spinner on until its own request comes back", async () => {
-    // The same shape as the weight saves above, one feature over: a single
-    // in-flight id meant starting Beta's grant took Alpha's spinner down while
-    // Alpha was still in the air, and Alpha landing then cleared Beta's.
+    // The same with grants: starting Beta's stopped Alpha's spinner, and Alpha landing cleared
+    // Beta's.
     listSecretCards.mockResolvedValue({
       cards: [card("a", "Alpha", 100), card("b", "Beta", 200)],
       participants: [
@@ -219,12 +205,7 @@ describe("two grants at once", () => {
 });
 
 describe("the exhaustion banner", () => {
-  /**
-   * Weight 0 takes a card out of the daily draw without retiring it, so nobody
-   * can ever have pulled it. The server already excludes it from the `pullable`
-   * set it decides `exhausted` with; the banner recounted the cards itself with
-   * the looser filter, so the one sentence whose whole payload is a number
-   * named a total that included a card no pack could deal.
+  /** Weight 0 cards can never be pulled; the server excluded them but the banner's total did not.
    */
   it("counts only the cards a pack could actually deal", async () => {
     listSecretCards.mockResolvedValue({

@@ -1,11 +1,5 @@
-// Guards and leaks on the acquisitions read.
-//
-// This handler mints signed URLs for secret cards, which puts it under the same
-// rule secret-cards.functions.ts is written around: the response may say what you
-// found, and may never say how much there is to find. So the assertions here are
-// deliberately key-EXACT rather than spot checks — a count added to this response
-// in six months' time is one careless step from being a count of the set, and the
-// only thing that catches that is a test which fails on any new key at all.
+// Guards and leaks on the acquisitions read, which signs secret URLs: it may say what you found,
+// never how much there is, so assertions are key-exact and fail on any new field.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
@@ -73,11 +67,7 @@ const card = (id = CARD_ID, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/**
- * Imported inside the call rather than at the top of the file, the way every
- * handler test here does it: the vi.mock above is a getter, so the handler has to
- * reach for `supabaseAdmin` after `withDb()` has swapped the mock in.
- */
+/** Imported inside the call: the vi.mock is a getter, read after `withDb()` swaps the mock in. */
 async function call(over: Record<string, unknown> = {}, headers: Record<string, string> = asMe()) {
   const { getRecentAcquisitions } = await import("./acquisitions.functions");
   return callServerFn<RecentAcquisitions>(getRecentAcquisitions, {
@@ -114,9 +104,8 @@ const pulled = (over: Record<string, unknown> = {}, cards = [card()]) =>
 describe("getRecentAcquisitions — who may ask", () => {
   it.each([
     ["a device with no token at all", () => ({})],
-    // Guests are served everywhere secrets are, but card_copies.participant_id is
-    // NOT NULL — they have no roster collection — so half this answer cannot exist
-    // for them and the strip is members-only by design.
+    // card_copies.participant_id is NOT NULL, so guests have no roster half and the strip is
+    // members-only.
     ["a guest", asGuest],
     // An admin token is not an identity: there is nobody to have acquired anything.
     ["the commissioner's PIN", asAdmin],
@@ -132,18 +121,13 @@ describe("getRecentAcquisitions — who may ask", () => {
   });
 
   it("will not look further back than a day, whatever it is asked for", async () => {
-    // `since` arrives in a request. It is the caller's own data either way, so
-    // this is a bound on the work rather than a leak — but an unbounded scan of
-    // every copy somebody has ever held is not something a read this small should
-    // be able to do.
+    // `since` comes from the request; a bound on work, not a leak.
     expect(await lookedBack("2020-01-01T00:00:00.000Z")).toBeLessThanOrEqual(DAY + 5_000);
   });
 
   it("answers a window from the future with the whole day, not with nothing", async () => {
-    // A phone with a skewed clock. Refusing would blank the strip with an error on
-    // the one device that cannot tell why — and clamping FORWARD to now would
-    // blank it just as thoroughly, only quietly. A window this server has not
-    // reached yet is a wrong clock, not a request for nothing.
+    // A skewed clock: refusing or clamping to now would both blank the strip, so it is treated as
+    // wrong.
     const back = await lookedBack(new Date(Date.now() + 26 * 60 * 60_000).toISOString());
     expect(back).toBeGreaterThan(23 * 60 * 60_000);
     expect(back).toBeLessThanOrEqual(DAY + 5_000);
@@ -184,14 +168,8 @@ describe("getRecentAcquisitions — whose rows", () => {
 
 describe("getRecentAcquisitions — the window", () => {
   it("windows on acquired_at, not on acquired_on or created_at", async () => {
-    // Neither of the other two would do. acquired_on is a date that every
-    // hand-over path NULLs, so it drops exactly the traded and bought cards this
-    // feature exists to surface; created_at is the MINT time and survives a
-    // hand-over, because a trade re-parents the row rather than writing a new one
-    // — so a card pulled in July and traded over this morning would still read
-    // July and never appear. 20260905120000 is the column that means what this
-    // needs, and asserting the column name here is what stops a future edit
-    // quietly reaching for one of its neighbours.
+    // acquired_on is nulled on hand-over and created_at is the mint, so neither shows a card traded
+    // in today; the column name is pinned so no edit reaches for them.
     withDb({ "card_copies.select": { data: [copy()] } });
     await call();
     for (const table of ["card_copies", "secret_card_pulls"] as const) {
@@ -220,11 +198,8 @@ describe("getRecentAcquisitions — the window", () => {
   });
 
   it("caps the answer at fifty, newest first, across both kinds", async () => {
-    // The cap is over the ANSWER and not over either query: forty-five roster
-    // copies must not be able to push every secret off the strip.
-    // Minutes rather than hours: an hour of 54 is not a timestamp Postgres could
-    // ever hand back, and a fixture that could not exist proves nothing about
-    // ordering that only happens to work because the strings sort.
+    // The cap is on the answer, so 45 roster copies cannot crowd out every secret. Real minutes
+    // only.
     const at = (minute: number) => `2026-09-05T09:${String(minute).padStart(2, "0")}:00.000Z`;
     const copies = Array.from({ length: 45 }, (_, i) => copy({ acquired_at: at(i) }));
     const pulls = Array.from({ length: 15 }, (_, i) => pull({ acquired_at: at(45 + i) }));
@@ -238,9 +213,7 @@ describe("getRecentAcquisitions — the window", () => {
     // The fifty NEWEST of the sixty, so it is the oldest roster copies that went.
     const kept = [...res.roster, ...res.secrets].map((row) => row.acquiredAt);
     expect(kept.every((time) => time >= at(10))).toBe(true);
-    // And each list still arrives newest-first. The cap only decides membership;
-    // the order is the database's, and a regression that dropped the `.order(...)`
-    // would leave every assertion above passing.
+    // Still newest-first: dropping `.order(...)` would pass everything above.
     for (const list of [res.roster, res.secrets]) {
       const times = list.map((row) => row.acquiredAt);
       expect(times).toEqual([...times].sort().reverse());
@@ -250,9 +223,8 @@ describe("getRecentAcquisitions — the window", () => {
 
 describe("getRecentAcquisitions — what it may say", () => {
   it("carries no set size, and no count of any kind", async () => {
-    // This test's whole job is to catch a denominator. The "×3" the strip draws is
-    // computed on the client from the collection it already holds; nothing here
-    // counts cards, and nothing here may start to.
+    // Catches a denominator: the strip's "×3" is computed client-side, and nothing here counts
+    // cards.
     withDb({
       "card_copies.select": { data: [copy()] },
       "secret_card_pulls.select": { data: [pull({ is_duplicate: true })] },

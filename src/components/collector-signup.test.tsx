@@ -1,12 +1,6 @@
-// The name box for somebody who signed in but is not on the roster. It is the
-// only player-facing field no browser test can reach: the gate needs a real
-// Supabase user, and the account sync that fires the moment one appears has no
-// e2e stub, so reaching it would mean faking a session to make one assertion.
-//
-// So the floor is pinned here by class rather than by pixel — jsdom has no
-// Tailwind and cannot measure either. That the four classes actually render
-// 44px and 16px on a coarse pointer is proved once, in a real browser, on
-// card-social's comment box, which carries the identical set (§23 F1, F2).
+// The name box for a signed-in non-roster player, unreachable from e2e (needs a real Supabase
+// user). The floor is pinned by class; card-social's identical box proves the 44px and 16px in a
+// browser (§23 F1, F2).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -91,10 +85,7 @@ beforeEach(() => {
 });
 
 describe("the touch floor", () => {
-  // jsdom has no layout, so the 44px itself is an e2e measurement. The classes
-  // are what can be pinned here: 16px until the pointer is a mouse, released on
-  // `pointer-fine:` rather than a width, because a landscape phone is past `md:`
-  // with the thumb still the input.
+  // 16px until the pointer is a mouse, via `pointer-fine:`, since a landscape phone passes `md:`.
   it("keeps the name box at 16px until the pointer is a mouse", async () => {
     await renderSignup();
     expect(nameBox()).toHaveClass(
@@ -205,12 +196,8 @@ describe("naming yourself", () => {
   });
 });
 
-// `createCollector` reparents the guest's pack_opens but mints no card_copies:
-// adoption is the only thing that files the cards themselves. So a token left on
-// over a failed upload points the collection hook at a server record that has
-// never heard of them, and an empty answer reads as "you own nothing" rather
-// than "we don't know" — which is a delete. The other two doors onto the roster,
-// /claim and the account sync, both take the token back off. This one did not.
+// createCollector files no card copies, so a token over a failed upload reads as owning nothing, a
+// delete. /claim and the account sync take the token back; this did not.
 describe("when the cards can't be uploaded", () => {
   /** Renders the form, presses Start trading and waits for the toast it ends on. */
   async function submitUntil(toast: typeof toastError, message: unknown) {
@@ -260,10 +247,8 @@ describe("when the cards can't be uploaded", () => {
   });
 
   it("holds the cards before the token lands and lets go once they are filed", async () => {
-    // A vault in another tab reconciles on hearing the token; the hold is what
-    // stops it reading an adoption still in the air as "you own nothing".
-    // Asserted as what was on the device WHEN the hold ran, not as call order: a
-    // fire-and-forget hold would still be "called first" while the token raced it.
+    // The hold stops another tab misreading an in-flight adoption; asserted as device state, not
+    // call order.
     const tokenWhenHeld: (string | null)[] = [];
     holdForAdoption.mockImplementation(() => {
       tokenWhenHeld.push(getMemberToken());

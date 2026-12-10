@@ -1,14 +1,6 @@
-// Building an offer, as three screens.
-//
-// No router and no server function, and that is the assertion rather than a
-// shortcut. The builder holds the offer and nothing else: `onSend` and `onClose`
-// are props, and the only data it reaches for is the two spares lists it draws.
-//
-// It does now need a QueryClient. The tiles print a set chip, and the set list is
-// a query — one shared key, cached across the four screens that print the name.
-// That is the one dependency this flow has grown, and it is a label rather than
-// anything the builder decides with; anything BEYOND it that made this file need
-// a wrapper would mean the flow had grown a dependency it should not have.
+// Building an offer as three screens, with no router or server function on purpose: `onSend` and
+// `onClose` are props. The QueryClient is only for the set-chip label; any other wrapper would be a
+// dependency too many.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -18,10 +10,8 @@ import type { RosterSpare, SecretSpare, TradeSpares } from "@/lib/trades";
 import { createQueryWrapper } from "@/test/query";
 import { finishSheetExit } from "@/test/sheet";
 
-// A provider, because the tiles below now ask for the set list to print the set
-// chip. Nothing in this file asserts on that query — it is the same shared key
-// the vault already holds — but a component that reads TanStack Query cannot be
-// rendered bare, and in the app these never are.
+// A provider for the set list the tiles read (shared, unasserted); Query components cannot render
+// bare.
 const { wrapper } = createQueryWrapper();
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
@@ -317,9 +307,7 @@ describe("when the spares cannot be read", () => {
     expect(screen.queryByText("No spares to trade.")).not.toBeInTheDocument();
     expect(screen.getAllByText(/couldn't count the spares/i).length).toBeGreaterThan(0);
 
-    // Automatic retries are off on purpose and focus refetching only helps
-    // somebody who leaves the app and comes back, which is not a thing to ask
-    // of a person mid-offer.
+    // Retries are off and focus refetch needs leaving the app, so the person gets a Try again.
     await userEvent.click(within(tray("You give")).getByRole("button", { name: /try again/i }));
     expect(SPARES.refetch).toHaveBeenCalled();
   });
@@ -462,25 +450,15 @@ async function stage(side: "give" | "want", card: RegExp) {
 
 const opener = (side: "give" | "want") => (side === "give" ? /add your cards/i : /ask for/i);
 
-/**
- * The sheet on screen now.
- *
- * `at(-1)`, because vaul leaves a closed sheet's node behind until an animation
- * event jsdom never fires — the component takes it out on a timer, and until
- * that fires there are two.
- */
+/** The sheet on screen: `at(-1)`, since vaul keeps a closed node until an animation event jsdom
+ * never fires. */
 function openPicker(): HTMLElement {
   const sheets = screen.getAllByRole("dialog");
   return sheets[sheets.length - 1];
 }
 
-/**
- * Wait for the closed sheet to release the page.
- *
- * vaul locks the body while a sheet is up. Nothing else on the builder can be
- * touched until that lifts, which is the whole reason the sheet unmounts on a
- * timer rather than on a transition.
- */
+/** vaul locks the body while a sheet is up, so wait for the unmount timer before touching the
+ * builder. */
 async function sheetGone() {
   await waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"));
   // The sheet's own exit animation, which jsdom never plays: until it ends the

@@ -1,9 +1,6 @@
-// Streaks and their milestones, against real Postgres.
-//
-// Two properties live here and nowhere else. A streak is recomputed from
-// pack_opens inside the RPC, so nothing a phone sends can lengthen it; and a
-// milestone pays exactly once per run, so a double tap, a lost response or a
-// merged guest history cannot mint a second card.
+// Streaks and milestones against real Postgres: a streak is recomputed from pack_opens in the RPC,
+// so a phone cannot lengthen it, and a milestone pays once per run whatever is tapped, lost or
+// merged.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, count, isDenied, IDS, one, seedEvent, sql, together } from "./helpers";
 import { STREAK_MILESTONES, walkStreak } from "../../src/lib/streaks";
@@ -47,14 +44,8 @@ async function seedAccount({ participantId, guestId }: Who) {
   );
 }
 
-/**
- * A run of `n` league days ending today.
- *
- * Built by recording one open and laying the rest of the run out behind it,
- * never by faking a clock: the test session's current_date is UTC while the RPC
- * writes the New York day, so the only safe source of "today" is what the RPC
- * itself already wrote.
- */
+/** A run of `n` league days ending today, laid out behind one real open: the RPC's New York date is
+ * the only safe "today", since this session is UTC. */
 async function openDays(n: number, { participantId = IDS.alice, guestId }: Who = {}) {
   const member = guestId ? null : participantId;
   await sql("SELECT public.record_pack_open($1, $2, 3, $3)", [member, IDS.event, guestId ?? null]);
@@ -91,13 +82,8 @@ async function paid(milestone: number, who: Who = {}): Promise<Reward> {
   return res.reward;
 }
 
-/**
- * Move every one of somebody's pack days back by `days`.
- *
- * In two hops, and via somewhere nothing else is sitting: pack_opens_one_per_day
- * is not deferrable, so shifting a contiguous block down by one is checked row by
- * row and collides with the day it is about to vacate.
- */
+/** Shift every pack day back by `days`, in two hops via an empty range: the unique index is not
+ * deferrable, so a one-step shift collides row by row. */
 async function shiftDays(days: number, participantId = IDS.alice) {
   await sql("UPDATE public.pack_opens SET opened_on = opened_on - 1000 WHERE participant_id = $1", [
     participantId,
@@ -166,9 +152,8 @@ describe("streak_runs", () => {
     ).map((r) => r.len);
 
   it("collapses consecutive days into one run, splits on a gap, and agrees with walkStreak", async () => {
-    // The TypeScript walk decides whether the button is drawn and this one decides
-    // whether the claim is authorised. Two implementations that disagree show a
-    // button that does nothing.
+    // TS decides if the button shows, SQL if the claim is allowed; disagreeing, the button does
+    // nothing.
     await openDays(4);
     await sql(
       `INSERT INTO public.pack_opens (participant_id, opened_on, event_id, card_count)
@@ -180,9 +165,7 @@ describe("streak_runs", () => {
   });
 
   it("restarts the run at the day the capstone was cashed, and the ladder can be climbed again", async () => {
-    // The reset is a cut-off, not a wipe: the pack days are all still there, and
-    // the claim day itself is day 1 of the new run rather than a dead streak the
-    // morning after somebody's best one.
+    // A cut-off, not a wipe: the days remain and the claim day starts the new run.
     await ready(60);
     expect((await claim(60)).ok).toBe(true);
     expect((await runLengths()).at(-1)).toBe(1);
@@ -258,9 +241,7 @@ describe("claim_streak_milestone", () => {
     await ready(3);
     expect((await claim(3)).ok).toBe(true);
 
-    // Two months ago they had a three-day run and cashed it. Move the days AND
-    // the claim they earned, or the "new" run just reoccupies the same dates and
-    // the test proves nothing.
+    // Move the claim with the days, or the new run reoccupies the same dates and proves nothing.
     await shiftDays(60);
     await sql(
       `UPDATE public.streak_milestone_claims
@@ -272,9 +253,8 @@ describe("claim_streak_milestone", () => {
   });
 
   it("does not re-arm a paid milestone when older days are merged in behind it", async () => {
-    // claim_guest_packs moves a guest's history onto the member, which can push
-    // the run's first day backwards — a new key on the same streak. Matching on
-    // the whole run's window rather than its start date is what closes that.
+    // A merged guest history can move the run's start back, so claims match the window, not the
+    // start.
     await ready(3);
     expect((await claim(3)).ok).toBe(true);
 
@@ -340,11 +320,8 @@ describe("pull_bonus_secret_card", () => {
   });
 });
 
-// reward_ref names a secret_card_pulls row, and that row's `tier` used to be a
-// live value rather than a record: the pull paths raised the owning copy in
-// place when a later duplicate rolled better. Since 20261007120000 no row's tier
-// is rewritten — the better copy takes ownership instead — but the receipt
-// stays frozen on the claim, so what a rung paid never depends on that rule.
+// reward_ref names a pull whose tier used to be raised in place by a better duplicate; since
+// 20261007120000 none is rewritten, and the receipt stays frozen on the claim either way.
 describe("what a rung paid", () => {
   const receipt = (milestone: number) =>
     one<{ id: string; reward_ref: string; reward_tier: string | null }>(
@@ -368,9 +345,8 @@ describe("what a rung paid", () => {
     const three = await receipt(3);
     expect(three.reward_tier).toBe(first.tier);
 
-    // Day 3 has no floor, so what it rolled is chance. Both sides are put on
-    // common — the claim-time state exactly, receipt and copy agreeing — so that
-    // the hand-over below happens whatever the roll happened to be.
+    // Day 3 has no floor, so both sides are set to common for the hand-over to happen whatever
+    // rolled.
     await sql("UPDATE public.secret_card_pulls SET tier = 'common' WHERE id = $1", [three.reward_ref]); // prettier-ignore
     await sql("UPDATE public.streak_milestone_claims SET reward_tier = 'common' WHERE id = $1", [three.id]); // prettier-ignore
 
@@ -448,18 +424,15 @@ describe("roll_secret_tier_at_least", () => {
   });
 
   it("is a floor and not a pin — a good roll still stands", async () => {
-    // The assertion that tells the two apart. A body that just returned its
-    // argument passes every other test here and fails only this one. At a rare
-    // floor, 12% of rolls beat it, so a false failure is 0.88^300 ~ 1e-17.
+    // A body returning its argument fails only this; at rare, 12% beat it, so a false failure is
+    // ~1e-17.
     const tiers = await roll("rare");
     expect(tiers.some((t) => secretTierRank(t) < secretTierRank("rare"))).toBe(true);
   });
 
   it("degrades a floor it cannot read to the plain roll, rather than raising", async () => {
-    // secret_card_pulls.tier carries no CHECK constraint, so a floor written
-    // straight through would persist forever and render as "Common". And
-    // claim_streak_milestone files its claim row BEFORE the payout, so raising
-    // here would take somebody's claim down with it. Both say: degrade quietly.
+    // tier has no CHECK, so a bad floor would persist as "Common", and the claim row is filed
+    // before the payout, so raising would undo it. Degrade quietly.
     for (const floor of [null, "gold", "__proto__"]) {
       const tiers = await roll(floor);
       expect(tiers.every((t) => secretTierRank(t) < 5)).toBe(true);
@@ -495,9 +468,7 @@ describe("the TypeScript ladder and the SQL one", () => {
   });
 
   it("pays the capstone a mythic, even when the card is one they already hold", async () => {
-    // One card in the catalogue, so the second claim can only be a duplicate —
-    // and a duplicate that rolled better becomes the copy in the vault.
-    // That is what stops a hundred days being spent on a card they own.
+    // One card, so the second claim is a duplicate, and a better one becomes the vault copy.
     await ready(100, 1);
     expect((await claim(3)).ok).toBe(true);
     expect(await paid(60)).toMatchObject({ tier: "mythic", duplicate: true });

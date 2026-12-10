@@ -62,10 +62,8 @@ describe("claimPlayer", () => {
   }
 
   it("carries a guest's secrets onto the player they claim, by the token's guest id", async () => {
-    // Pulling a card as a guest and then claiming has to keep the card, or
-    // letting guests pull at all is a trap. The guest id comes from the token,
-    // never the payload: otherwise claiming your own player would be a way to
-    // harvest somebody else's cards by naming their guest id.
+    // Claiming must keep a guest's cards, with the guest id from the token, or naming someone
+    // else's guest id would harvest their cards.
     withDb({
       "member_codes.select": codeRow(),
       ...NAMED,
@@ -81,17 +79,14 @@ describe("claimPlayer", () => {
   it("does not reach for guest secrets when the device never had a guest session", async () => {
     withDb({ "member_codes.select": codeRow(), ...NAMED });
     await claim(RIGHT);
-    // Named, not "no rpc at all": the attempt limiter legitimately calls its
-    // own rpcs on every claim — what must not fire without a guest session is
-    // anything that carries guest secrets.
+    // The limiter's own rpcs are fine; what must not fire without a guest session is anything
+    // moving secrets.
     expect(rpcNames().filter((n) => !n.includes("auth_attempt"))).toEqual([]);
   });
 
   it("fails loudly when carrying the guest data over fails", async () => {
-    // The migration is atomic, so a failure means nothing moved. Codes stay
-    // valid after a claim, so surfacing it lets the player simply retry —
-    // pretending it worked is how milestone claims got stranded on a dead
-    // guest id and paid a second time.
+    // Atomic, so a failure moved nothing and the code still works: surface it. Pretending stranded
+    // milestones and paid them twice.
     withDb({
       "member_codes.select": codeRow(),
       ...NAMED,
@@ -101,9 +96,8 @@ describe("claimPlayer", () => {
   });
 
   it("reports a claim stamp that did not land rather than a success", async () => {
-    // claimed_at is what makes a player reachable for trade offers. Swallowed,
-    // a failed first stamp handed out a working token for a player nobody could
-    // send an offer to — and nothing on screen said why.
+    // claimed_at makes a player tradeable; swallowed, the token worked but nobody could send them
+    // offers.
     withDb({
       "member_codes.select": codeRow(),
       "member_codes.update": { error: { message: "connection lost" } },
@@ -164,10 +158,8 @@ describe("claimPlayer", () => {
   });
 
   it("locks the claim after too many attempts, before reading the code row", async () => {
-    // Even the right code bounces during a lockout, and the code row is never
-    // read. The limiter fires before the lookup so a player with no code issued
-    // rate-limits exactly like one with a wrong code — the limiter must not
-    // become the enumeration channel bad_code closes.
+    // The limiter fires before the lookup, so a lockout never reads the code and cannot enumerate
+    // codes.
     withDb({ "rpc.note_auth_attempt": { data: false }, "member_codes.select": codeRow() });
     expect(await claim(RIGHT)).toEqual({ ok: false, reason: "too_many_attempts" });
     expect(mock.callsFor("member_codes", "select")).toHaveLength(0);
@@ -279,10 +271,8 @@ describe("getClaimRoster", () => {
   });
 
   it("counts a signed-in account as reachable even with no claimed code", async () => {
-    // Doug's case in production: an account linked to his player, but the paper
-    // code never redeemed. Trading has to reach him — create_trade_offer applies
-    // the same OR server-side. `claimed` is unchanged: /claim still means the
-    // paper code alone.
+    // An account linked but the paper code never redeemed: trading must reach them, as
+    // create_trade_offer agrees. `claimed` still means the paper code.
     withDb({
       "participants.select": { data: [doug] },
       "member_codes.select": { data: [{ participant_id: PARTICIPANT_ID, claimed_at: null }] },
@@ -342,12 +332,8 @@ describe("generateMemberCodes", () => {
   });
 
   it("mints nothing, writes nothing and still succeeds when nobody is eligible", async () => {
-    // The client's count and this target set still are not quite the same set —
-    // the button counts one event's roster, this drops anyone inactive or
-    // flagged a collector on top of that — so a tap can legitimately arrive with
-    // nothing to do. That is a soft, successful nothing, and it must stay one:
-    // the panel is what has to notice, and rotating a code nobody asked for
-    // would kill a paper slip that is already in somebody's pocket.
+    // The button's count and this target set differ slightly, so a tap may have nothing to do: a
+    // soft success, never a rotation of a slip someone holds.
     withDb({ "participants.select": { data: [] } });
     expect(await generate({ eventId: EVENT_ID })).toEqual({ ok: true, issued: [] });
     expect(upserts()).toHaveLength(0);
@@ -367,11 +353,8 @@ describe("generateMemberCodes", () => {
   });
 
   it("leaves a league player who is not on this combine's roster out of it too", async () => {
-    // `participants` and `member_codes` are both league-wide; the panel that
-    // calls this is one event, and the number in its confirm dialog is that
-    // event's roster. Minting wider than the number the commissioner agreed to
-    // rotates codes for players they were never shown — and their paper slips
-    // are dead the moment it lands.
+    // Codes are league-wide but the dialog counted one event; minting wider kills slips the
+    // commissioner was never shown.
     withDb({
       "participants.select": BOTH,
       "member_codes.select": { data: [] },
@@ -383,10 +366,7 @@ describe("generateMemberCodes", () => {
   });
 
   it.each([
-    // The read filters the targets, so a failure and an empty combine look the
-    // same from here: no targets, no writes, `{ ok: true, issued: [] }` — and a
-    // panel that says everyone has already claimed. That is the one answer the
-    // commissioner cannot act on, and it hides a broken read behind good news.
+    // A failed read looks like "everyone has claimed", hiding a broken read behind good news.
     [
       "roster",
       {
@@ -394,9 +374,7 @@ describe("generateMemberCodes", () => {
         "event_participants.select": { data: null, error: { message: "connection lost" } },
       },
     ],
-    // The read that decides who is left alone. Coalesced to empty it says nobody
-    // has claimed, and every on-roster player's code is rotated — claimed_at reset,
-    // the paper slip in their pocket dead — by a re-issue meant for stragglers.
+    // Coalesced to empty, this read rotates every player's code, killing slips in pockets.
     [
       "claimed-players",
       {
@@ -426,10 +404,8 @@ describe("generateMemberCodes", () => {
   });
 
   it("issues a code per active participant, in one statement so a failure rotates nobody", async () => {
-    // The loop this replaced threw on its first failure with earlier upserts
-    // already committed. Those players held live codes nobody had ever seen —
-    // the plaintext only exists inside the handler — so their paper slips were
-    // dead with no recovery short of rotating again.
+    // The old loop threw mid-way with earlier codes committed but never shown, so those slips were
+    // dead.
     withDb({ "participants.select": BOTH });
     const res = await generate({ eventId: EVENT_ID });
     expect(res.ok).toBe(true);
@@ -487,10 +463,8 @@ describe("generateMemberCodes", () => {
   });
 
   it.each([
-    // The two branches drifted: the batch one dropped collectors from the day
-    // the flag was added, the per-id one never did — and the admin panel's
-    // per-row button is the only caller of the per-id branch, forwarding
-    // whatever participant id the roster row carries.
+    // The branches drifted: only the batch dropped collectors, and the per-row button uses the
+    // other.
     ["a per-player re-issue", { eventId: EVENT_ID, participantIds: [PARTICIPANT_ID] }],
     ["the whole-roster issue", { eventId: EVENT_ID }],
   ])("leaves collectors out of %s", async (_, data) => {
@@ -610,9 +584,7 @@ describe("renewMemberSession", () => {
     });
 
     it.each([
-      // Rotation is how the commissioner takes a player back from a handset;
-      // the tokens already out there were left to run out, and renewal must not
-      // take that away.
+      // Rotation takes a player back from a handset; renewal must not undo it.
       ["a token signed before the current code was issued", issued + 60_000, issued + 120_000],
       // The legacy row: created_at is the first issue, long before the token,
       // but claimed_at — reset by the rotation, set by the next claim — is after.

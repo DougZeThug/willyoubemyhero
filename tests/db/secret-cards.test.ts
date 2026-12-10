@@ -1,10 +1,5 @@
-// The secret-card catalogue and the guest merge, against real Postgres.
-//
-// The pull itself moved into open_pack (tests/db/open-pack.test.ts) when a
-// secret became an ordinary slot in the pack. What stays here is the catalogue's
-// own rules, the guarantee that `anon` cannot execute any function this feature
-// wrote — the publishable key ships to every browser — and claim_guest_secrets,
-// which grafts a guest's pulls onto the player they claim.
+// The secret catalogue and guest merge against real Postgres (the pull is in open-pack.test.ts):
+// the catalogue's rules, no function executable by `anon`, and claim_guest_secrets.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, isDenied, IDS, seedEvent, sql, withSecretRoll } from "./helpers";
 
@@ -26,11 +21,7 @@ type Pack = {
   cards: { kind: string; id: string; pullId?: string; duplicate?: boolean }[];
 } | null;
 
-/**
- * Open a pack with no event behind it, so the pool is the secrets alone, and
- * hand back its first secret slot. With a one-card catalogue that is the one
- * card, which is what every test below seeds.
- */
+/** Open a secrets-only pack and return its first secret slot: the one card every test seeds. */
 function firstSecret(pack: Pack): Pull {
   const slot = pack?.cards.find((c) => c.kind === "secret");
   if (!pack || !slot) return null;
@@ -109,10 +100,8 @@ describe("the RPCs are unreachable with the publishable key", () => {
   );
 
   it("grants anon EXECUTE on none of the functions this app wrote", async () => {
-    // A general guard rather than an allowlist: this catches the next RPC too,
-    // and every overload created by a signature change that the old REVOKE no
-    // longer covers. Extension functions (pgcrypto lives in public here) and
-    // trigger functions are excluded — neither is reachable over PostgREST.
+    // A general guard, catching new RPCs and stray overloads; extension and trigger functions are
+    // unreachable.
     const rows = await sql<{ sig: string }>(`
       SELECT p.oid::regprocedure::text AS sig
         FROM pg_proc p
@@ -144,9 +133,8 @@ describe("the look columns", () => {
   });
 
   it("accepts an arbitrary string — the vocabulary lives in TS, not a CHECK", async () => {
-    // Deliberate, and worth pinning: an unknown value falls back in secretFoil
-    // the way an unrecognised card_rarity falls back to base, so a vocabulary
-    // change never needs a data migration.
+    // Unknown values fall back in secretFoil, like card_rarity, so vocabulary changes need no
+    // migration.
     const id = await addCard("Gary the Grill");
     await sql("UPDATE public.secret_cards SET foil = 'from-the-future', border_fx = 'wobble' WHERE id = $1", [id]); // prettier-ignore
     expect(await look(id)).toEqual({ foil: "from-the-future", border_fx: "wobble" });
@@ -275,9 +263,7 @@ describe("claim_guest_secrets", () => {
 
 describe("claim_guest_secrets and a guest's granted rows", () => {
   it("keeps a guest's granted secret on a day the member also pulled", async () => {
-    // A streak milestone pays out as a granted row on the day it is claimed, and
-    // a daily player has an ordinary pull that day too. The collision rule is
-    // about daily slots; it used to take the reward with it.
+    // A milestone grant and a daily pull share a day; the slot rule used to take the reward too.
     const daily = await addCard("Gary the Grill");
     const reward = await addCard("Tucker");
     // Out of the pool, so both daily pulls land on Gary and the reward row below
@@ -305,10 +291,7 @@ describe("claim_guest_secrets and a guest's granted rows", () => {
 
 describe("claim_guest_secrets promotes a preserved reward", () => {
   it("leaves the member owning a card the guest now holds only as a reward", async () => {
-    // The guest pulled X as their daily, then a milestone dealt them a second X
-    // the same day — a granted duplicate. The member pulled Y that day. The
-    // daily X loses the day, the reward stays; it has to become the owning row
-    // or every count says the member does not hold X.
+    // The daily X loses the day but the granted X stays, and must become the owning row.
     const x = await addCard("Gary the Grill");
     const y = await addCard("Tucker");
     await sql("UPDATE public.secret_cards SET weight = 0 WHERE id = $1", [y]);

@@ -1,11 +1,6 @@
-// The pack, dealt by Postgres.
-//
-// Three properties live here and nowhere else. A stranger holding the
-// publishable key cannot deal a pack. One identity gets exactly one pack per
-// league day however many times and from however many phones it asks, and asks
-// after the first read the same three cards back. And the deal draws from ONE
-// pool — every roster card and every active secret — so a secret is simply a
-// card that can be in the pack, owned or not.
+// The pack, dealt by Postgres: no stranger can deal one, an identity gets exactly one per league
+// day from any phone and replays it, and the deal draws from one pool, roster and active secrets
+// alike.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   closeDb,
@@ -510,9 +505,8 @@ describe("pack_status", () => {
   });
 
   it("says nothing is dealable when open_pack would deal nothing", async () => {
-    // The pair that has to agree. Without an event that is on and without a
-    // secret that can be picked, open_pack returns NULL and writes no row — so
-    // openedToday stays false, and the cue read that as a pack waiting.
+    // With no live event and no pickable secret, open_pack writes nothing, and the cue read that as
+    // waiting.
     await sql("UPDATE public.events SET active = false WHERE id = $1", [IDS.event]);
     expect(await open(IDS.alice, null)).toBeNull();
     expect((await status()).openedToday).toBe(false);
@@ -654,11 +648,8 @@ describe("the pack travels with the rest of a guest's history", () => {
 });
 
 describe("a guest's daily secrets do not ride in on a day the member already spent", () => {
-  // claim_guest_secrets used to drop a guest's daily pulls only while the member
-  // STILL HELD one from that day. Selling it (allowed the moment it lands since
-  // 20260930120000), or a pack that dealt no secret, left the day looking
-  // unspent — and a fresh guest id plus the member's own reusable paper code
-  // carried a second day's secrets in. 20261006120000 keys it on pack_opens.
+  // The guest merge once kept a day's secrets only while the member still held one, so a sale let a
+  // fresh guest id carry in a second day. 20261006120000 keys it on pack_opens.
   const nonGranted = (col: "participant_id" | "guest_id", id: string) =>
     count(`FROM public.secret_card_pulls WHERE ${col} = $1 AND NOT granted`, [id]);
 
@@ -673,12 +664,8 @@ describe("a guest's daily secrets do not ride in on a day the member already spe
     }
   }
 
-  /**
-   * A day before server-dealt packs: `owner` opened a pack row with no cards in
-   * it, and GUEST holds an un-granted secret from the same day. Back then the
-   * pack and the daily secret were separate, so such a row says nothing about
-   * whether that day's secret was spent, and the guest's secret moves.
-   */
+  /** A day from before dealt packs: an empty pack row says nothing about the secret, so the guest's
+   * moves. */
   async function oldUndealtDay(col: "participant_id" | "guest_id", owner: string, guest: string) {
     const OLD_DAY = "2026-01-01";
     const card = await addCard("Gary the Grill");

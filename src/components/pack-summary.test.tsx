@@ -1,11 +1,5 @@
-// Where the pack ends up, and what it says about what you just pulled.
-//
-// The summary is the curtain call: it is the only screen that lays all three
-// cards out at once, and until the ribbons landed it was also the screen that
-// said the least about them. What is pinned here is the sentence each card gets
-// — new, better than yours, or another one, and what a spare is worth — that a
-// secret sits in the slot it was dealt in, plus the two exits, because a payoff
-// nobody can leave is not a payoff.
+// The pack's curtain call, the one screen showing all three cards. Pinned: each card's sentence
+// (new, better, another, a spare's worth), secrets in their dealt slot, and both exits.
 import { createElement, type ReactNode } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -24,9 +18,7 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-// Motion does not tick in jsdom, and every assertion here is about what the
-// markup says rather than how it arrives. Rendering the plain tags keeps a
-// spring's settle out of the test entirely.
+// Motion does not tick in jsdom and nothing here is about arrival, so plain tags.
 vi.mock("motion/react", () => ({
   motion: new Proxy(
     {},
@@ -155,9 +147,8 @@ describe("the NEW / ×N / ↑ ribbon", () => {
   });
 
   it("does not call a sold minimal duplicate NEW", () => {
-    // Held one, pulled a second, sold one: the route hands the ribbon the holding
-    // AFTER the sale, which is 1 — and 1 is what NEW means. The card was a
-    // duplicate; "New card" over it is false.
+    // Held one, pulled one, sold one: the holding after the sale is 1, which means NEW, and is
+    // false.
     renderSummary({
       slots: leading(roster(0, { outcome: "duplicate", copies: 1 })),
       onSell: vi.fn(),
@@ -247,9 +238,7 @@ describe("the subtitle's next-pack time", () => {
       "6h",
     ],
     ["counts in minutes inside the hour", Date.parse("2026-09-04T18:00:00Z"), "2026-09-04T18:12:00Z", "12m"], // prettier-ignore
-    // Local time on purpose: the fallback is the phone's own midnight, so a UTC
-    // instant would give a different answer in every timezone CI might run in.
-    // 20:15 to 00:00 is 3h45m, which the label rounds up.
+    // Local time: the fallback is the phone's midnight. 20:15 to 00:00 is 3h45m, rounded up.
     [
       "falls back to this device's next local midnight when the server has said nothing",
       new Date(2026, 8, 4, 20, 15, 0).getTime(),
@@ -300,9 +289,8 @@ describe("the busy labels", () => {
 });
 
 describe("the name under a card", () => {
-  // §23 F6. It measured 140x18: a link a third of the touch floor, sitting under
-  // a card that is a flip button rather than a second route to the same place —
-  // so the floor goes on the link, not over the card.
+  // §23 F6: the link measured 140x18, a third of the touch floor; the card is a flip button, so the
+  // floor goes on the link.
   const FLOOR = "min-h-11";
 
   it("gives the roster name the touch floor on the link, and the secret's name the same box", () => {
@@ -310,9 +298,7 @@ describe("the name under a card", () => {
     const link = screen.getByRole("link", { name: "Alice Ace" });
     expect(link).toHaveAttribute("href", "/players/$id");
     expect(link.className).toContain(FLOOR);
-    // The clamp moved to an inner span: line-clamp is display:-webkit-box and
-    // cannot share an element with the flex that centres it in the taller box.
-    // It still holds a long name to two lines.
+    // line-clamp is display:-webkit-box, so it moved to an inner span off the centring flex.
     expect(link.querySelector(".line-clamp-2")).not.toBeNull();
 
     // Not a link — there is no route for a secret — but the same height, or the

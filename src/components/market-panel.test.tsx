@@ -1,17 +1,6 @@
-// The marketplace panel's cache bookkeeping.
-//
-// Not the panel's looks — the keys it invalidates, and the one key it is keyed
-// ON. Every query a sale has to refresh is registered somewhere else, on a key
-// spelled somewhere else, and getting that string wrong fails silently: the
-// mutation succeeds, the toast fires, and the screen keeps showing the old world.
-// dust-shop.test.tsx exists because that happened next door; this is the same
-// pinning for the same reason.
-//
-// TWO THINGS HERE ARE NOT BOOKKEEPING. The shelf query is keyed on the VIEWER,
-// because what a listing says about a secret depends on who is reading it — a
-// shared key would serve one member another's de-concealed view out of the cache.
-// And a buy mints one request id per tap and rotates it, because a lost response
-// on a purchase is the worst bug this feature could ship.
+// The market panel's cache bookkeeping: the keys a sale invalidates, spelled elsewhere and failing
+// silently (as happened next door in dust-shop). Not bookkeeping: the shelf is keyed on the viewer,
+// since concealment depends on who reads, and each buy tap mints and rotates one request id.
 import {
   cardPullCountsKey,
   collectionTrophiesKey,
@@ -159,9 +148,8 @@ function spareOf(edition: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // The picker is a vaul Drawer, which claims the pointer on press. jsdom has no
-  // pointer capture at all — the same three stubs card-prompt-studio.test.tsx
-  // installs for its Radix select.
+  // vaul's Drawer claims the pointer on press, and jsdom has no pointer capture (as
+  // card-prompt-studio).
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
   HTMLElement.prototype.setPointerCapture = vi.fn();
   HTMLElement.prototype.releasePointerCapture = vi.fn();
@@ -198,9 +186,7 @@ describe("the shelf query", () => {
 
 describe("buying", () => {
   it("refreshes everything a sale moves, with the secrets keyed on the actor, and writes the balance in", async () => {
-    // The trap dust-shop.tsx carries a live comment about: the secret queries
-    // register as ["daily-secret", "m:<uuid>"], so a bare participant id here
-    // matches nothing and fails silently.
+    // Secret queries key on "m:<uuid>"; a bare participant id matches nothing, silently.
     buyFn.mockResolvedValue(boughtRoster);
     const { client, invalidate } = renderPanel();
     await userEvent.click(await screen.findByRole("button", { name: /buy/i }));
@@ -257,10 +243,8 @@ describe("buying", () => {
   });
 
   it("keeps each tile busy until its own buy settles", async () => {
-    // Two taps in quick succession are two buys on the wire. One shared "which
-    // listing" scalar let the second tap steal the first tile's spinner, and the
-    // first settle clear the second's — re-enabling a button whose buy was still
-    // in flight and inviting a re-tap of it.
+    // Two quick buys are two requests; a shared "which listing" let one steal and clear the other's
+    // spinner.
     const other = { ...rosterListing, id: "listing-2", price: 80 };
     browseFn.mockResolvedValue({ listings: [rosterListing, other], nudgeTopic: null });
     const settles: Array<(v: unknown) => void> = [];
@@ -320,9 +304,7 @@ describe("listing and taking down", () => {
   });
 
   it("starts the price at what the house would pay", async () => {
-    // Nobody should shelve a platinum for three by accident, which is the one
-    // mistake a free-text price field invites. A hint, never a rule — the field
-    // stays editable in both directions.
+    // A hint against shelving a platinum for three, never a rule.
     spareOf("platinum");
     renderPanel();
     await userEvent.click(await screen.findByRole("button", { name: /list a card/i }));
@@ -346,9 +328,7 @@ describe("the settled half of a stall", () => {
     // this list a seller learns about it as "huh, I have more dust".
     stallFn.mockResolvedValue({ active: [], recent: [soldToBob] });
     renderPanel();
-    // Exact, because the shelf above also names Bob — as the SELLER of the
-    // listing this panel is browsing. The stall line is the one that says who
-    // took your card.
+    // Exact, since the shelf names Bob as a seller too.
     expect(await screen.findByText("to Bob Bison")).toBeInTheDocument();
     expect(await screen.findByText(/^sold$/i)).toBeInTheDocument();
   });
@@ -356,19 +336,14 @@ describe("the settled half of a stall", () => {
 
 describe("while the commissioner has dust switched off", () => {
   it("still offers the way to take a listing back down, and nothing else", async () => {
-    // THE AFFORDANCE cancel_market_listing's design depends on. It is the one RPC
-    // in the feature deliberately built without a dust_enabled() gate, so that
-    // switching the economy off mid-party cannot strand somebody's cards on a
-    // shelf they can no longer reach — and hiding this panel wholesale made that
-    // promise a lie.
+    // cancel_market_listing is ungated so switching dust off cannot strand cards; hiding the panel
+    // broke that.
     stallFn.mockResolvedValue({ active: [myListing], recent: [] });
     cancelFn.mockResolvedValue({ ok: true });
     renderPanel(500, false);
     const takeDown = await screen.findByRole("button", { name: /take down/i });
 
-    // No shelf and no way to list something new: both would answer `disabled`
-    // from Postgres, so offering either is a button that exists only to say no.
-    // Nor does it ask for the shelf or the spares.
+    // Both would answer `disabled`, so neither is offered, nor fetched.
     expect(screen.queryByRole("button", { name: /buy/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /list a card/i })).not.toBeInTheDocument();
     expect(browseFn).not.toHaveBeenCalled();
@@ -379,19 +354,15 @@ describe("while the commissioner has dust switched off", () => {
   });
 
   it("renders nothing at all once the stall comes back empty on both halves", async () => {
-    // Nothing up and nothing settled. The route's "not switched on yet" line
-    // already says what the screen is; a second empty panel under it would be
-    // noise.
+    // Nothing up or settled: the route's own line already explains the screen.
     stallFn.mockResolvedValue({ active: [], recent: [] });
     const { container } = renderPanel(500, false);
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
   it("keeps the Lately strip once the shelf is empty but a sale has settled", async () => {
-    // The settled half is the only place a sale is ever visible, and this guard
-    // was dropping the whole panel on `active` alone. Somebody whose card sold
-    // while their phone was in their pocket, opening the shop after dust went
-    // off, had no screen anywhere that said it had happened.
+    // Settled sales are visible only here; gating on `active` hid a sale that landed while dust was
+    // off.
     stallFn.mockResolvedValue({ active: [], recent: [soldToBob] });
     renderPanel(500, false);
 
@@ -437,9 +408,8 @@ describe("while the commissioner has dust switched off", () => {
 });
 
 describe("the finish, wherever it has to be read", () => {
-  // The regression this pins: suppressing the shelf's duplicate finish inside
-  // itemMeta took it off the stall too, and StallLine draws no tile, so a
-  // seller's own row went down to a name and a price.
+  // Suppressing the shelf's duplicate finish in itemMeta stripped it from stall rows, which have no
+  // tile.
   it("keeps a settled finish on a stall row, which has no tile to carry it", async () => {
     stallFn.mockResolvedValue({ active: [myListing], recent: [] });
     renderPanel();
