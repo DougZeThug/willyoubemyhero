@@ -71,6 +71,12 @@ async function renderGate(props: { compact?: boolean } = {}) {
 /** A signed token this device would actually keep — `getMemberToken` parses it. */
 const TOKEN = `m.${PID}.${Date.now() + 90 * 86_400_000}.signature`;
 
+const nameBox = () => screen.getByPlaceholderText("Your name");
+const startTrading = () => userEvent.click(screen.getByRole("button", { name: /start trading/i }));
+const addName = () => userEvent.click(screen.getByRole("button", { name: "Add name" }));
+const signedOut = () => authUser.mockReturnValue({ user: null, loading: false });
+const member = () => setMemberToken(`m.${PID}.${Date.now() + 60_000}.signature`, "Doug");
+
 beforeEach(() => {
   window.localStorage.clear();
   createCollectorIdentity
@@ -91,7 +97,7 @@ describe("the touch floor", () => {
   // with the thumb still the input.
   it("keeps the name box at 16px until the pointer is a mouse", async () => {
     await renderSignup();
-    expect(screen.getByPlaceholderText("Your name")).toHaveClass(
+    expect(nameBox()).toHaveClass(
       "min-h-11",
       "text-base",
       "pointer-fine:min-h-0",
@@ -101,27 +107,28 @@ describe("the touch floor", () => {
 });
 
 describe("the gate", () => {
-  it("stays shut while the session is still loading", async () => {
-    authUser.mockReturnValue({ user: null, loading: true });
-    await renderGate();
-    expect(screen.queryByPlaceholderText("Your name")).not.toBeInTheDocument();
+  // prettier-ignore
+  it.each([
+    ["while the session is still loading", () => authUser.mockReturnValue({ user: null, loading: true })],
+    ["for a signed-out guest, who gets the claim flow instead", signedOut],
+    ["once they have a player, who is already reachable", member],
+  ])("stays shut, compact or not, %s", async (_, arrange) => {
+    arrange();
+    for (const compact of [false, true]) {
+      const { unmount } = await renderGate({ compact });
+      expect(screen.queryByPlaceholderText("Your name")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Add name" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Pick a trading name" })).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
-  it("stays shut for a signed-out guest, who gets the claim flow instead", async () => {
-    authUser.mockReturnValue({ user: null, loading: false });
-    await renderGate();
-    expect(screen.queryByPlaceholderText("Your name")).not.toBeInTheDocument();
-  });
-
-  it("stays shut once they have a player, who is already reachable", async () => {
-    setMemberToken(`m.${PID}.${Date.now() + 60_000}.signature`, "Doug");
-    await renderGate();
-    expect(screen.queryByPlaceholderText("Your name")).not.toBeInTheDocument();
-  });
-
-  it("opens for the case it exists for: signed in, no player", async () => {
-    await renderGate();
+  it("opens for the case it exists for: signed in, no player, passing compact through", async () => {
+    const { unmount } = await renderGate();
     expect(await screen.findByPlaceholderText("Your name")).toBeInTheDocument();
+    unmount();
+    await renderGate({ compact: true });
+    expect(await screen.findByRole("button", { name: "Add name" })).toBeInTheDocument();
   });
 });
 
@@ -138,59 +145,28 @@ describe("compact", () => {
     expect(screen.queryByRole("button", { name: /start trading/i })).not.toBeInTheDocument();
   });
 
-  it("expands in place to the form and focuses the name box", async () => {
+  it("expands in place to the named form, focuses the box, and submits as the open one does", async () => {
     await renderSignup({ compact: true });
-    const toggle = screen.getByRole("button", { name: "Add name" });
-    const controls = toggle.getAttribute("aria-controls");
-    await userEvent.click(toggle);
+    const controls = screen.getByRole("button", { name: "Add name" }).getAttribute("aria-controls");
+    await addName();
 
-    const box = screen.getByPlaceholderText("Your name");
+    // Named for assistive tech, not just by its placeholder.
+    const box = screen.getByLabelText("Your name");
     expect(box).toHaveFocus();
     expect(box.closest("form")).toHaveAttribute("id", controls);
     expect(screen.queryByRole("button", { name: "Add name" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("heading", { name: "Pick a trading name" })).toHaveLength(1);
-  });
 
-  it("names the box for assistive tech in both forms, not just by its placeholder", async () => {
-    const { unmount } = await renderSignup();
-    expect(screen.getByLabelText("Your name")).toBeInstanceOf(HTMLInputElement);
-    unmount();
-    await renderSignup({ compact: true });
-    await userEvent.click(screen.getByRole("button", { name: "Add name" }));
-    expect(screen.getByLabelText("Your name")).toHaveFocus();
-  });
-
-  it("submits from the expanded form exactly as the open one does", async () => {
-    await renderSignup({ compact: true });
-    await userEvent.click(screen.getByRole("button", { name: "Add name" }));
-    await userEvent.click(screen.getByRole("button", { name: /start trading/i }));
+    await startTrading();
     await waitFor(() =>
       expect(createCollectorIdentity).toHaveBeenCalledWith({ data: { displayName: "Jane Doe" } }),
     );
   });
 
-  it("is off by default: the vault and trade page get the form directly, unfocused", async () => {
+  it("is off by default: the vault and trade page get the named form directly, unfocused", async () => {
     await renderSignup();
-    const box = screen.getByPlaceholderText("Your name");
-    expect(box).not.toHaveFocus();
-    expect(screen.queryByRole("button", { name: "Add name" })).not.toBeInTheDocument();
-  });
-
-  it("passes compact through the gate for signed in, no player", async () => {
-    await renderGate({ compact: true });
-    expect(await screen.findByRole("button", { name: "Add name" })).toBeInTheDocument();
-  });
-
-  it("keeps a signed-out guest out of the compact gate too", async () => {
-    authUser.mockReturnValue({ user: null, loading: false });
-    await renderGate({ compact: true });
-    expect(screen.queryByRole("button", { name: "Add name" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Pick a trading name" })).not.toBeInTheDocument();
-  });
-
-  it("keeps a member out of the compact gate too", async () => {
-    setMemberToken(`m.${PID}.${Date.now() + 60_000}.signature`, "Doug");
-    await renderGate({ compact: true });
+    expect(screen.getByLabelText("Your name")).toBeInstanceOf(HTMLInputElement);
+    expect(nameBox()).not.toHaveFocus();
     expect(screen.queryByRole("button", { name: "Add name" })).not.toBeInTheDocument();
   });
 });
@@ -198,7 +174,7 @@ describe("compact", () => {
 describe("naming yourself", () => {
   it("suggests a name from the email local part", async () => {
     await renderSignup();
-    expect(screen.getByPlaceholderText("Your name")).toHaveValue("Jane Doe");
+    expect(nameBox()).toHaveValue("Jane Doe");
   });
 
   it("refuses a name too short to identify anyone", async () => {
@@ -209,10 +185,9 @@ describe("naming yourself", () => {
 
   it("sends the trimmed name and says who you are now", async () => {
     await renderSignup();
-    const box = screen.getByPlaceholderText("Your name");
-    await userEvent.clear(box);
-    await userEvent.type(box, "  Bob Blitz  ");
-    await userEvent.click(screen.getByRole("button", { name: /start trading/i }));
+    await userEvent.clear(nameBox());
+    await userEvent.type(nameBox(), "  Bob Blitz  ");
+    await startTrading();
 
     await waitFor(() =>
       expect(createCollectorIdentity).toHaveBeenCalledWith({ data: { displayName: "Bob Blitz" } }),
@@ -223,10 +198,10 @@ describe("naming yourself", () => {
   it("reports a failed set-up rather than clearing the box", async () => {
     createCollectorIdentity.mockRejectedValue(new Error("Name already taken"));
     await renderSignup();
-    await userEvent.click(screen.getByRole("button", { name: /start trading/i }));
+    await startTrading();
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Name already taken"));
-    expect(screen.getByPlaceholderText("Your name")).toHaveValue("Jane Doe");
+    expect(nameBox()).toHaveValue("Jane Doe");
   });
 });
 
@@ -237,22 +212,23 @@ describe("naming yourself", () => {
 // than "we don't know" — which is a delete. The other two doors onto the roster,
 // /claim and the account sync, both take the token back off. This one did not.
 describe("when the cards can't be uploaded", () => {
+  /** Renders the form, presses Start trading and waits for the toast it ends on. */
+  async function submitUntil(toast: typeof toastError, message: unknown) {
+    await renderSignup();
+    await startTrading();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(message));
+  }
+
   it("retries once, because the first request off a woken phone is the flaky one", async () => {
     adoptLocalCollection.mockRejectedValueOnce(new Error("network")).mockResolvedValue(undefined);
-    await renderSignup();
-    await userEvent.click(screen.getByRole("button", { name: /start trading/i }));
-
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("You're in, Jane Doe"));
+    await submitUntil(toastSuccess, "You're in, Jane Doe");
     expect(adoptLocalCollection).toHaveBeenCalledTimes(2);
     expect(getMemberToken()).toBe(TOKEN);
   });
 
   it("takes the token back off when the retry fails too, so nothing is pruned", async () => {
     adoptLocalCollection.mockRejectedValue(new Error("network"));
-    await renderSignup();
-    await userEvent.click(screen.getByRole("button", { name: /start trading/i }));
-
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/couldn't be transferred/i))); // prettier-ignore
+    await submitUntil(toastError, expect.stringMatching(/couldn't be transferred/i));
     expect(getMemberToken()).toBeNull();
     // Not "You're in" over a handoff that did not happen.
     expect(toastSuccess).not.toHaveBeenCalled();
@@ -267,10 +243,7 @@ describe("when the cards can't be uploaded", () => {
     // stop before the identity is created and leave the device as it was.
     vi.mocked(snapshotLocalCollection).mockRejectedValueOnce(new Error("Could not read cards"));
     window.localStorage.setItem("wwbh:guest-token", "g.tok");
-    await renderSignup();
-    await userEvent.click(screen.getByRole("button", { name: /start trading/i }));
-
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Could not read cards"));
+    await submitUntil(toastError, "Could not read cards");
     expect(createCollectorIdentity).not.toHaveBeenCalled();
     expect(getMemberToken()).toBeNull();
     expect(window.localStorage.getItem("wwbh:guest-token")).toBe("g.tok");
@@ -279,10 +252,7 @@ describe("when the cards can't be uploaded", () => {
 
   it("never publishes the token when the hold could not be written", async () => {
     holdForAdoption.mockRejectedValue(new Error("Could not protect your cards on this device"));
-    await renderSignup();
-    await userEvent.click(screen.getByRole("button", { name: /start trading/i }));
-
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/protect your cards/i))); // prettier-ignore
+    await submitUntil(toastError, expect.stringMatching(/protect your cards/i));
     expect(getMemberToken()).toBeNull();
     expect(adoptLocalCollection).not.toHaveBeenCalled();
   });
@@ -297,10 +267,7 @@ describe("when the cards can't be uploaded", () => {
       tokenWhenHeld.push(getMemberToken());
       return Promise.resolve();
     });
-    await renderSignup();
-    await userEvent.click(screen.getByRole("button", { name: /start trading/i }));
-
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("You're in, Jane Doe"));
+    await submitUntil(toastSuccess, "You're in, Jane Doe");
     const snapshot = { "ep-1": { eventParticipantId: "ep-1" } };
     expect(holdForAdoption).toHaveBeenCalledWith(PID, snapshot);
     expect(tokenWhenHeld).toEqual([null]);
