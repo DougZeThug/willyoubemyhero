@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
 import type { CollectedCard } from "@/lib/card-collection";
+import type { Edition } from "@/lib/card-edition";
 
 const getMyCardStats = vi.fn();
 const loadCollection = vi.fn();
@@ -62,6 +63,24 @@ async function mount(eventId: string | null = EVENT, noEventComing = false) {
   };
 }
 
+/** Mounted, with the server's first answer reconciled. */
+async function settled(eventId: string | null = EVENT, noEventComing = false) {
+  const mounted = await mount(eventId, noEventComing);
+  await waitFor(() => expect(mounted.result.current.ready).toBe(true));
+  return mounted;
+}
+
+/** Every id handed to the irreversible local delete so far. */
+const deletedIds = () => forgetCards.mock.calls.flatMap((call) => call[0] as string[]);
+
+/** Mounted against a server that lists exactly these cards, then waited until the prune ran. */
+async function pruned(listed = ["ep-0"]) {
+  getMyCardStats.mockResolvedValue(serverHas(listed));
+  const mounted = await settled();
+  await waitFor(() => expect(forgetCards).toHaveBeenCalled());
+  return mounted;
+}
+
 beforeEach(() => {
   vi.resetModules();
   getMyCardStats.mockReset();
@@ -94,8 +113,7 @@ describe("useMyCollection, for a member", () => {
 
   it("takes eighteen browsed cards down to the three that were pulled", async () => {
     getMyCardStats.mockResolvedValue(serverHas(["ep-0", "ep-1", "ep-2"]));
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
     expect(result.current.statsKnown).toBe(true);
     expect(result.current.collectedCount).toBe(3);
     await waitFor(() => expect(forgetCards).toHaveBeenCalled());
@@ -106,8 +124,7 @@ describe("useMyCollection, for a member", () => {
     // A token that just expired or a dropped connection is not evidence that
     // somebody's cards are not theirs.
     getMyCardStats.mockRejectedValue(new Error("Claim your player first"));
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
     expect(Object.keys(result.current.collection)).toHaveLength(18);
     expect(forgetCards).not.toHaveBeenCalled();
     // Ready, yet the pack count of 0 is unknown rather than zero.
@@ -118,8 +135,7 @@ describe("useMyCollection, for a member", () => {
 describe("useMyCollection, revealing a card", () => {
   it("keeps a revealed card visible while the server still knows nothing about it", async () => {
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
 
     act(() => result.current.markCollected("ep-5", "champion", "standard", 1));
     expect(result.current.collection["ep-5"]).toMatchObject({ count: 1, tier: "champion" });
@@ -137,8 +153,7 @@ describe("useMyCollection, revealing a card", () => {
     // The floor is "at least one pull", not "one more pull" — so when the server
     // comes back also saying one, the answer is one.
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
-    const { result, client } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result, client } = await settled();
 
     act(() => result.current.markCollected("ep-5", "base", "standard", 1));
     expect(result.current.collection["ep-5"]?.count).toBe(1);
@@ -152,65 +167,30 @@ describe("useMyCollection, revealing a card", () => {
     await waitFor(() => expect(result.current.collection["ep-5"]?.count).toBe(1));
   });
 
-  it("raises the floor above a card already owned rather than restarting at one", async () => {
-    getMyCardStats.mockResolvedValue(serverHas(["ep-0"], 2));
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(result.current.collection["ep-0"]?.count).toBe(2);
-
+  type Mark = [id: string, edition: Edition, floor: number];
+  // prettier-ignore
+  it.each([
     // Three because the pack was dealt against a collection holding two, not
     // because the caller asked for "one more than whatever you have now".
-    act(() => result.current.markCollected("ep-0", "base", "standard", 3));
-    expect(result.current.collection["ep-0"]?.count).toBe(3);
-  });
-
-  it("does not add a pull the server has already counted", async () => {
+    ["raises the floor above a card already owned rather than restarting at one", 2, [["ep-0", "standard", 3]], "ep-0", 3, "standard"],
     // The tear records the pack before any of it is turned over, so on a fast
     // connection the reconciled number can already include this very pull by the
     // time the card is tapped. The floor is computed from the snapshot the pack
     // was dealt against — two — so it lands under the server's three and leaves
     // it alone. Derived from the *current* number instead, this read four.
-    getMyCardStats.mockResolvedValue(serverHas(["ep-0"], 3));
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(result.current.collection["ep-0"]?.count).toBe(3);
-
-    act(() => result.current.markCollected("ep-0", "base", "standard", 3));
-    expect(result.current.collection["ep-0"]?.count).toBe(3);
-  });
-
-  it("holds a floor once, however many times the same card is marked", async () => {
-    getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
-
-    act(() => result.current.markCollected("ep-5", "base", "standard", 1));
-    act(() => result.current.markCollected("ep-5", "base", "standard", 1));
-    expect(result.current.collection["ep-5"]?.count).toBe(1);
-  });
-
-  it("shows the finish a card was revealed in", async () => {
-    getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
-
-    act(() => result.current.markCollected("ep-5", "base", "platinum", 1));
-    expect(result.current.collection["ep-5"]?.edition).toBe("platinum");
-  });
-
-  it("keeps the better finish when one card is marked twice", async () => {
+    ["does not add a pull the server has already counted", 3, [["ep-0", "standard", 3]], "ep-0", 3, "standard"],
+    ["holds a floor once, however many times the same card is marked", 1, [["ep-5", "standard", 1], ["ep-5", "standard", 1]], "ep-5", 1, "standard"],
+    ["shows the finish a card was revealed in", 1, [["ep-5", "platinum", 1]], "ep-5", 1, "platinum"],
     // Unlike `tier` beside it, which keeps the first. Two reveals of one card in
     // a session should leave the better copy showing.
-    getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
-
-    act(() => result.current.markCollected("ep-5", "base", "bronze", 1));
-    act(() => result.current.markCollected("ep-5", "base", "gold", 1));
-    expect(result.current.collection["ep-5"]?.edition).toBe("gold");
-
-    act(() => result.current.markCollected("ep-5", "base", "standard", 1));
-    expect(result.current.collection["ep-5"]?.edition).toBe("gold");
+    ["keeps the better finish when one card is marked twice", 1, [["ep-5", "bronze", 1], ["ep-5", "gold", 1], ["ep-5", "standard", 1]], "ep-5", 1, "gold"],
+  ] satisfies [string, number, Mark[], string, number, Edition][])("%s", async (_, serverCount, marks, id, count, edition) => {
+    getMyCardStats.mockResolvedValue(serverHas(["ep-0"], serverCount));
+    const { result } = await settled();
+    for (const [card, finish, floor] of marks) {
+      act(() => result.current.markCollected(card, "base", finish, floor));
+    }
+    expect(result.current.collection[id]).toMatchObject({ count, edition });
   });
 
   it("does not let a reveal downgrade what the server already vouches for", async () => {
@@ -225,8 +205,7 @@ describe("useMyCollection, revealing a card", () => {
         },
       ],
     });
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
 
     act(() => result.current.markCollected("ep-0", "base", "standard", 2));
     expect(result.current.collection["ep-0"]?.edition).toBe("platinum");
@@ -244,24 +223,18 @@ describe("useMyCollection, holding a pull the server has not been told about", (
     loadUnrecorded.mockResolvedValue(unrecorded(["ep-5", "ep-6", "ep-7"]));
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
 
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
     await waitFor(() => expect(result.current.collection["ep-5"]).toBeDefined());
     expect(Object.keys(result.current.collection).sort()).toEqual(["ep-0", "ep-5", "ep-6", "ep-7"]);
   });
 
   it("never hands them to forgetCards, whatever else is pruned", async () => {
     loadUnrecorded.mockResolvedValue(unrecorded(["ep-5"]));
-    getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
-
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
-    await waitFor(() => expect(forgetCards).toHaveBeenCalled());
+    const { result } = await pruned(["ep-0"]);
     // Sixteen of the eighteen browsed rows still go: the server's own ep-0, and
     // the protected ep-5, are the two that stay.
-    const deleted = forgetCards.mock.calls.flatMap((c) => c[0] as string[]);
-    expect(deleted).not.toContain("ep-5");
-    expect(deleted).toHaveLength(16);
+    expect(deletedIds()).not.toContain("ep-5");
+    expect(deletedIds()).toHaveLength(16);
   });
 
   it("waits for the row before reconciling, however fast the server is", async () => {
@@ -280,7 +253,7 @@ describe("useMyCollection, holding a pull the server has not been told about", (
 
     await act(async () => land(unrecorded(["ep-5"])));
     await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(forgetCards.mock.calls.flatMap((c) => c[0] as string[])).not.toContain("ep-5");
+    expect(deletedIds()).not.toContain("ep-5");
   });
 
   it("does not hold the previous member's cards back for the next one", async () => {
@@ -295,12 +268,9 @@ describe("useMyCollection, holding a pull the server has not been told about", (
     });
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
 
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
     expect(result.current.collection["ep-5"]).toBeUndefined();
-    await waitFor(() =>
-      expect(forgetCards.mock.calls.flatMap((c) => c[0] as string[])).toContain("ep-5"),
-    );
+    await waitFor(() => expect(deletedIds()).toContain("ep-5"));
   });
 
   it("does not adopt a row it cannot attribute", async () => {
@@ -310,8 +280,7 @@ describe("useMyCollection, holding a pull the server has not been told about", (
     loadUnrecorded.mockResolvedValue({ dayKey: "2026-07-31", ids: ["ep-5"] });
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
 
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
     expect(result.current.collection["ep-5"]).toBeUndefined();
   });
 
@@ -321,8 +290,7 @@ describe("useMyCollection, holding a pull the server has not been told about", (
     loadUnrecorded.mockResolvedValue(unrecorded(["ep-5"]));
     getMyCardStats.mockResolvedValue(serverHas(["ep-5"], 4));
 
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
     await waitFor(() => expect(result.current.collection["ep-5"]?.count).toBe(4));
   });
 
@@ -342,7 +310,7 @@ describe("useMyCollection, holding a pull the server has not been told about", (
     });
 
     await waitFor(() => expect(result.current.collection["ep-5"]).toBeUndefined());
-    expect(forgetCards.mock.calls.flatMap((c) => c[0] as string[])).toContain("ep-5");
+    expect(deletedIds()).toContain("ep-5");
   });
 });
 
@@ -376,13 +344,12 @@ describe("useMyCollection, with the row written from another tab", () => {
     await waitFor(() => expect(forgetCards).toHaveBeenCalled());
     // Held by the row it heard about, shown, and never handed to the delete.
     expect(result.current.collection["ep-5"]).toBeDefined();
-    expect(forgetCards.mock.calls.flatMap((c) => c[0] as string[])).not.toContain("ep-5");
+    expect(deletedIds()).not.toContain("ep-5");
   });
 
   it("ignores another tab's write to some other key", async () => {
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
     const reads = loadUnrecorded.mock.calls.length;
 
     act(() => otherTabWrote("wwbh:something-else"));
@@ -394,15 +361,10 @@ describe("useMyCollection, with the row written from another tab", () => {
     // row is written between that read and the flush. A delete cannot be taken
     // back, so the one irreversible step asks again.
     loadUnrecorded.mockResolvedValueOnce(null).mockResolvedValue(unrecorded(["ep-5"]));
-    getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
+    const { result } = await pruned(["ep-0"]);
 
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
-    await waitFor(() => expect(forgetCards).toHaveBeenCalled());
-
-    const deleted = forgetCards.mock.calls.flatMap((c) => c[0] as string[]);
-    expect(deleted).not.toContain("ep-5");
-    expect(deleted).toHaveLength(16);
+    expect(deletedIds()).not.toContain("ep-5");
+    expect(deletedIds()).toHaveLength(16);
   });
 });
 
@@ -415,14 +377,12 @@ describe("useMyCollection, deleting only on a fresh server answer", () => {
       .mockResolvedValueOnce(serverHas(["ep-0"]))
       .mockResolvedValue(serverHas(["ep-0", "ep-5"]));
 
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
     await waitFor(() => expect(forgetCards).toHaveBeenCalled());
 
-    const deleted = forgetCards.mock.calls.flatMap((c) => c[0] as string[]);
-    expect(deleted).not.toContain("ep-5");
+    expect(deletedIds()).not.toContain("ep-5");
     // Everything the fresh answer still does not list does go.
-    expect(deleted).toHaveLength(16);
+    expect(deletedIds()).toHaveLength(16);
   });
 
   it("deletes nothing when the fresh answer cannot be had", async () => {
@@ -431,8 +391,7 @@ describe("useMyCollection, deleting only on a fresh server answer", () => {
       .mockResolvedValueOnce(serverHas(["ep-0"]))
       .mockRejectedValue(new Error("offline"));
 
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
     await waitFor(() => expect(getMyCardStats.mock.calls.length).toBeGreaterThan(1));
     // Let the rejected re-ask settle before saying nothing was deleted.
     await act(async () => {
@@ -458,17 +417,15 @@ describe("useMyCollection, when an adoption hold is released in another tab", ()
     // ep-5 was traded away after the hold was filed; the server no longer lists it.
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
 
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
     // Held: the whole snapshot is passed through and nothing is deleted.
     expect(Object.keys(result.current.collection)).toHaveLength(18);
     expect(forgetCards).not.toHaveBeenCalled();
 
     await releasedElsewhere();
     await waitFor(() => expect(forgetCards).toHaveBeenCalled());
-    const deleted = forgetCards.mock.calls.flatMap((c) => c[0] as string[]);
-    expect(deleted).toContain("ep-5");
-    expect(deleted).not.toContain("ep-0");
+    expect(deletedIds()).toContain("ep-5");
+    expect(deletedIds()).not.toContain("ep-0");
     await waitFor(() => expect(Object.keys(result.current.collection)).toEqual(["ep-0"]));
   });
 
@@ -480,14 +437,12 @@ describe("useMyCollection, when an adoption hold is released in another tab", ()
       .mockResolvedValueOnce(serverHas(["ep-0"]))
       .mockResolvedValue(serverHas(["ep-0", "ep-5"]));
 
-    const { result } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled();
     await releasedElsewhere();
     await waitFor(() => expect(forgetCards).toHaveBeenCalled());
 
-    const deleted = forgetCards.mock.calls.flatMap((c) => c[0] as string[]);
-    expect(deleted).not.toContain("ep-5");
-    expect(deleted).not.toContain("ep-0");
+    expect(deletedIds()).not.toContain("ep-5");
+    expect(deletedIds()).not.toContain("ep-0");
   });
 });
 
@@ -503,8 +458,7 @@ describe("useMyCollection, when a stats request is already in flight at the dele
       .mockReturnValueOnce(new Promise((r) => (resolveOld = r)))
       .mockResolvedValue(serverHas(["ep-0", "ep-5"]));
 
-    const { result, client } = await mount();
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result, client } = await settled();
 
     // The pre-adoption request, in the air.
     void client.refetchQueries({ queryKey: ["my-card-stats"] });
@@ -519,8 +473,7 @@ describe("useMyCollection, when a stats request is already in flight at the dele
     await act(async () => resolveOld(serverHas(["ep-0"])));
     await waitFor(() => expect(forgetCards).toHaveBeenCalled());
 
-    const deleted = forgetCards.mock.calls.flatMap((c) => c[0] as string[]);
-    expect(deleted).not.toContain("ep-5");
+    expect(deletedIds()).not.toContain("ep-5");
   });
 });
 
@@ -531,8 +484,7 @@ describe("useMyCollection, when no event id is coming", () => {
   // stay false forever and every screen read that as "still reconciling" and
   // locked the whole vault face-down without a word.
   it("settles a member on the local collection, and prunes none of it", async () => {
-    const { result } = await mount(null, true);
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled(null, true);
     expect(Object.keys(result.current.collection)).toHaveLength(18);
     expect(getMyCardStats).not.toHaveBeenCalled();
     expect(forgetCards).not.toHaveBeenCalled();
@@ -551,8 +503,7 @@ describe("useMyCollection, when no event id is coming", () => {
 
   it("changes nothing for a guest, who was never blocked", async () => {
     useMemberSession.mockReturnValue(null);
-    const { result } = await mount(null, true);
-    await waitFor(() => expect(result.current.ready).toBe(true));
+    const { result } = await settled(null, true);
     expect(result.current.isMember).toBe(false);
     expect(Object.keys(result.current.collection)).toHaveLength(18);
     expect(forgetCards).not.toHaveBeenCalled();
