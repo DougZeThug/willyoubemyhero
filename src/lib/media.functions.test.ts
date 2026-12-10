@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, memberHeaders } from "@/test/server-fn";
 import { signAdminToken, signMemberToken } from "./session.server";
+import type { ImageUrlSet } from "./media";
 
 let mock = createSupabaseMock();
 
@@ -29,6 +30,19 @@ const PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
 const threeSizes = (large: string) => ({ thumb: large, medium: large, large });
+/** One stored path in all three variant columns of `prefix`. */
+const sized = (prefix: string, path: string | null) => ({
+  [prefix]: path,
+  [`${prefix}_thumb`]: path,
+  [`${prefix}_medium`]: path,
+});
+const cardRow = (id: string, front: string | null, back: string | null = null) => ({
+  id,
+  ...sized("card_path", front),
+  ...sized("card_back_path", back),
+});
+const signed = (url: string) => ({ data: { signedUrl: url }, error: null });
+const urlSet = (url: string) => ({ thumb: url, medium: url, large: url });
 
 /**
  * The roster row an upload replaces art on, read and written scoped to the
@@ -39,6 +53,11 @@ const IN_EVENT: SupabaseResponses = {
   "event_participants.select": { data: { card_path: "cards/old-front" } },
   "event_participants.update": { data: [{ id: CARD_ID }] },
 };
+const OK_STORAGE: SupabaseResponses = {
+  "storage.upload": { data: { path: "ok" }, error: null },
+  "storage.createSignedUrl": signed("https://cdn/new"),
+  "storage.remove": { data: null, error: null },
+};
 
 function withDb(responses: SupabaseResponses = {}) {
   mock = createSupabaseMock({ ...IN_EVENT, ...responses });
@@ -46,10 +65,21 @@ function withDb(responses: SupabaseResponses = {}) {
 
 const asAdmin = (eventId = EVENT_ID) => adminHeaders(signAdminToken(eventId).token);
 
-/** Each test needs the module's signed-url cache empty. */
+type Mod = typeof import("./media.functions");
+
+/** Each call gets a fresh module, so the signed-url cache starts empty. */
 async function freshModule() {
   vi.resetModules();
   return import("./media.functions");
+}
+
+async function call<T = unknown>(
+  fn: keyof Mod,
+  data: unknown,
+  headers: Record<string, string> = asAdmin(),
+) {
+  const mod = await freshModule();
+  return callServerFn<T>(mod[fn] as Parameters<typeof callServerFn>[0], { data, headers });
 }
 
 /** Mint a distinct signed URL per call, so cache hits are visible. */
@@ -59,9 +89,16 @@ function signingCounter() {
     get count() {
       return n;
     },
-    response: () => ({ data: { signedUrl: `https://cdn/signed-${++n}` }, error: null }),
+    response: () => signed(`https://cdn/signed-${++n}`),
   };
 }
+
+const lookupAndWriteScoped = (table = "event_participants") => {
+  const [lookup] = mock.callsFor(table, "select");
+  const [update] = mock.callsFor(table, "update");
+  expect(mock.eqValue(lookup, "event_id")).toBe(EVENT_ID);
+  expect(mock.eqValue(update, "event_id")).toBe(EVENT_ID);
+};
 
 beforeEach(() => {
   vi.stubEnv("SESSION_SECRET", "test-session-secret");
@@ -70,69 +107,37 @@ beforeEach(() => {
 });
 
 describe("signed url cache", () => {
+  const photo = { id: CARD_ID, ...sized("photo_path", "photos/a.jpg") };
+  const photoUrls = () =>
+    call<Record<string, ImageUrlSet>>("getEventPhotoUrls", { eventId: EVENT_ID }, {});
+
   it("rejects a failed photo lookup instead of returning an empty roster", async () => {
     withDb({ "event_participants.select": { error: { message: "photo read failed" } } });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.getEventPhotoUrls, { data: { eventId: EVENT_ID } }),
-    ).rejects.toMatchObject({ message: "photo read failed" });
+    await expect(photoUrls()).rejects.toMatchObject({ message: "photo read failed" });
   });
-  it("hands back the same url set for the same object", async () => {
+
+  it("hands back the same url set for the same object, and re-signs once reuse lapses", async () => {
     // A fresh token per call is what made 30 full-size images re-download on
     // every refetch: the browser had never seen the URL before.
     const signer = signingCounter();
     withDb({
-      "event_participants.select": {
-        data: [
-          {
-            id: CARD_ID,
-            photo_path: "photos/a.jpg",
-            photo_path_thumb: "photos/a.jpg",
-            photo_path_medium: "photos/a.jpg",
-          },
-        ],
-      },
+      "event_participants.select": { data: [photo] },
       "storage.createSignedUrl": signer.response,
     });
     const mod = await freshModule();
+    const read = () =>
+      callServerFn<Record<string, ImageUrlSet>>(mod.getEventPhotoUrls, {
+        data: { eventId: EVENT_ID },
+      });
 
-    const first = await callServerFn(mod.getEventPhotoUrls, { data: { eventId: EVENT_ID } });
-    const second = await callServerFn(mod.getEventPhotoUrls, { data: { eventId: EVENT_ID } });
-
-    expect(first).toEqual(second);
+    expect(await read()).toEqual(await read());
     expect(signer.count).toBe(1);
-  });
-
-  it("re-signs once the reuse window has passed", async () => {
-    const signer = signingCounter();
-    withDb({
-      "event_participants.select": {
-        data: [
-          {
-            id: CARD_ID,
-            photo_path: "photos/a.jpg",
-            photo_path_thumb: "photos/a.jpg",
-            photo_path_medium: "photos/a.jpg",
-          },
-        ],
-      },
-      "storage.createSignedUrl": signer.response,
-    });
-    const mod = await freshModule();
-    await callServerFn(mod.getEventPhotoUrls, { data: { eventId: EVENT_ID } });
 
     // Reuse lasts 6h; the token itself is good for 8h.
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 7 * 60 * 60_000);
-    const later = (await callServerFn(mod.getEventPhotoUrls, {
-      data: { eventId: EVENT_ID },
-    })) as Record<string, import("./media").ImageUrlSet>;
+    expect((await read())[CARD_ID]).toEqual(urlSet("https://cdn/signed-2"));
     expect(signer.count).toBe(2);
-    expect(later[CARD_ID]).toEqual({
-      thumb: "https://cdn/signed-2",
-      medium: "https://cdn/signed-2",
-      large: "https://cdn/signed-2",
-    });
   });
 
   it("signs one object once even when many cards ask at the same moment", async () => {
@@ -141,78 +146,36 @@ describe("signed url cache", () => {
     const signer = signingCounter();
     withDb({
       "event_participants.select": {
-        data: [
-          {
-            id: "ep-1",
-            card_path: "cards/shared.webp",
-            card_path_thumb: "cards/shared.webp",
-            card_path_medium: "cards/shared.webp",
-            card_back_path: null,
-            card_back_path_thumb: null,
-            card_back_path_medium: null,
-          },
-          {
-            id: "ep-2",
-            card_path: "cards/shared.webp",
-            card_path_thumb: "cards/shared.webp",
-            card_path_medium: "cards/shared.webp",
-            card_back_path: null,
-            card_back_path_thumb: null,
-            card_back_path_medium: null,
-          },
-          {
-            id: "ep-3",
-            card_path: "cards/shared.webp",
-            card_path_thumb: "cards/shared.webp",
-            card_path_medium: "cards/shared.webp",
-            card_back_path: null,
-            card_back_path_thumb: null,
-            card_back_path_medium: null,
-          },
-        ],
+        data: ["ep-1", "ep-2", "ep-3"].map((id) => cardRow(id, "cards/shared.webp")),
       },
       "events.select": { data: { card_back_path: null } },
       "storage.createSignedUrl": signer.response,
     });
-    const mod = await freshModule();
-    const urls = (await callServerFn(mod.getEventCardUrls, {
-      data: { eventId: EVENT_ID },
-    })) as Record<string, { front: import("./media").ImageUrlSet | null }>;
-
+    const urls = await call<Record<string, { front: ImageUrlSet | null }>>("getEventCardUrls", {
+      eventId: EVENT_ID,
+    });
     expect(signer.count).toBe(1);
     expect(urls["ep-1"].front).toEqual(urls["ep-3"].front);
   });
 
-  it("returns nothing for a participant with no artwork", async () => {
-    withDb({
-      "event_participants.select": {
-        data: [{ id: CARD_ID, photo_path: null, photo_path_thumb: null, photo_path_medium: null }],
-      },
-    });
-    const mod = await freshModule();
-    expect(await callServerFn(mod.getEventPhotoUrls, { data: { eventId: EVENT_ID } })).toEqual({});
-  });
-
-  it("omits a card whose signing failed rather than emitting a broken url", async () => {
-    withDb({
-      "event_participants.select": {
-        data: [
-          {
-            id: CARD_ID,
-            photo_path: "photos/a.jpg",
-            photo_path_thumb: "photos/a.jpg",
-            photo_path_medium: "photos/a.jpg",
-          },
-        ],
-      },
-      "storage.createSignedUrl": { data: null, error: { message: "not found" } },
-    });
-    const mod = await freshModule();
-    expect(await callServerFn(mod.getEventPhotoUrls, { data: { eventId: EVENT_ID } })).toEqual({});
+  it.each([
+    ["a participant with no artwork", { id: CARD_ID, ...sized("photo_path", null) }, signed("x")],
+    ["a card whose signing failed", photo, { data: null, error: { message: "not found" } }],
+  ])("returns nothing for %s rather than a broken url", async (_label, row, signing) => {
+    withDb({ "event_participants.select": { data: [row] }, "storage.createSignedUrl": signing });
+    expect(await photoUrls()).toEqual({});
   });
 });
 
 describe("getEventCardUrls", () => {
+  const UNIVERSAL = { data: sized("card_back_path", "cards/universal.webp") };
+  const cardUrls = () =>
+    call<Record<string, { front: ImageUrlSet | null; back: ImageUrlSet | null }>>(
+      "getEventCardUrls",
+      { eventId: EVENT_ID },
+      {},
+    );
+
   it.each(["event_participants.select", "events.select"])(
     "rejects a failed %s read instead of returning partial artwork",
     async (failedRead) => {
@@ -221,263 +184,99 @@ describe("getEventCardUrls", () => {
         "events.select": { data: null },
         [failedRead]: { error: { message: "card read failed" } },
       });
-      const mod = await freshModule();
-      await expect(
-        callServerFn(mod.getEventCardUrls, { data: { eventId: EVENT_ID } }),
-      ).rejects.toMatchObject({ message: "card read failed" });
+      await expect(cardUrls()).rejects.toMatchObject({ message: "card read failed" });
     },
   );
+
   it("prefers a player's own back over the event's universal one", async () => {
     const signer = signingCounter();
     withDb({
       "event_participants.select": {
-        data: [
-          {
-            id: CARD_ID,
-            card_path: "cards/front.webp",
-            card_path_thumb: "cards/front.webp",
-            card_path_medium: "cards/front.webp",
-            card_back_path: "cards/own.webp",
-            card_back_path_thumb: "cards/own.webp",
-            card_back_path_medium: "cards/own.webp",
-          },
-        ],
+        data: [cardRow(CARD_ID, "cards/front.webp", "cards/own.webp")],
       },
-      "events.select": {
-        data: {
-          card_back_path: "cards/universal.webp",
-          card_back_path_thumb: "cards/universal.webp",
-          card_back_path_medium: "cards/universal.webp",
-        },
-      },
+      "events.select": UNIVERSAL,
       "storage.createSignedUrl": signer.response,
     });
-    const mod = await freshModule();
-    const urls = (await callServerFn(mod.getEventCardUrls, {
-      data: { eventId: EVENT_ID },
-    })) as Record<
-      string,
-      {
-        front: import("./media").ImageUrlSet | null;
-        back: import("./media").ImageUrlSet | null;
-      }
-    >;
+    const urls = await cardUrls();
     // universal, front, own — three distinct objects, three distinct url sets.
     expect(signer.count).toBe(3);
     expect(urls[CARD_ID].back).not.toBeNull();
     expect(urls[CARD_ID].back).not.toBe(urls[CARD_ID].front);
   });
 
-  it("falls back to the universal back", async () => {
+  it.each([
+    ["falls back to the universal back", "cards/front.webp", { back: urlSet("https://cdn/u") }],
+    [
+      "includes a player with no art of their own once a universal back exists",
+      null,
+      { front: null, back: urlSet("https://cdn/u") },
+    ],
+  ])("%s", async (_label, front, expected) => {
     withDb({
-      "event_participants.select": {
-        data: [
-          {
-            id: CARD_ID,
-            card_path: "cards/front.webp",
-            card_path_thumb: "cards/front.webp",
-            card_path_medium: "cards/front.webp",
-            card_back_path: null,
-            card_back_path_thumb: null,
-            card_back_path_medium: null,
-          },
-        ],
-      },
-      "events.select": {
-        data: {
-          card_back_path: "cards/universal.webp",
-          card_back_path_thumb: "cards/universal.webp",
-          card_back_path_medium: "cards/universal.webp",
-        },
-      },
-      "storage.createSignedUrl": { data: { signedUrl: "https://cdn/u" }, error: null },
+      "event_participants.select": { data: [cardRow(CARD_ID, front)] },
+      "events.select": UNIVERSAL,
+      "storage.createSignedUrl": signed("https://cdn/u"),
     });
-    const mod = await freshModule();
-    const urls = (await callServerFn(mod.getEventCardUrls, {
-      data: { eventId: EVENT_ID },
-    })) as Record<string, { back: import("./media").ImageUrlSet | null }>;
-    expect(urls[CARD_ID].back).toEqual({
-      thumb: "https://cdn/u",
-      medium: "https://cdn/u",
-      large: "https://cdn/u",
-    });
+    expect((await cardUrls())[CARD_ID]).toMatchObject(expected);
   });
 
-  it("includes a player with no art of their own once a universal back exists", async () => {
+  it("drops a player with no art when there is no universal back either, and needs no session", async () => {
+    // Called with no headers at all: the vault is public.
     withDb({
-      "event_participants.select": {
-        data: [
-          {
-            id: CARD_ID,
-            card_path: null,
-            card_path_thumb: null,
-            card_path_medium: null,
-            card_back_path: null,
-            card_back_path_thumb: null,
-            card_back_path_medium: null,
-          },
-        ],
-      },
-      "events.select": {
-        data: {
-          card_back_path: "cards/universal.webp",
-          card_back_path_thumb: "cards/universal.webp",
-          card_back_path_medium: "cards/universal.webp",
-        },
-      },
-      "storage.createSignedUrl": { data: { signedUrl: "https://cdn/u" }, error: null },
-    });
-    const mod = await freshModule();
-    const urls = (await callServerFn(mod.getEventCardUrls, {
-      data: { eventId: EVENT_ID },
-    })) as Record<
-      string,
-      {
-        front: import("./media").ImageUrlSet | null;
-        back: import("./media").ImageUrlSet | null;
-      }
-    >;
-    expect(urls[CARD_ID]).toEqual({
-      front: null,
-      back: { thumb: "https://cdn/u", medium: "https://cdn/u", large: "https://cdn/u" },
-    });
-  });
-
-  it("drops a player with no art when there is no universal back either", async () => {
-    withDb({
-      "event_participants.select": {
-        data: [
-          {
-            id: CARD_ID,
-            card_path: null,
-            card_path_thumb: null,
-            card_path_medium: null,
-            card_back_path: null,
-            card_back_path_thumb: null,
-            card_back_path_medium: null,
-          },
-        ],
-      },
+      "event_participants.select": { data: [cardRow(CARD_ID, null)] },
       "events.select": { data: { card_back_path: null } },
     });
-    const mod = await freshModule();
-    expect(await callServerFn(mod.getEventCardUrls, { data: { eventId: EVENT_ID } })).toEqual({});
-  });
-
-  it("is readable without any session — the vault is public", async () => {
-    withDb({
-      "event_participants.select": { data: [] },
-      "events.select": { data: { card_back_path: null } },
-    });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.getEventCardUrls, { data: { eventId: EVENT_ID } }),
-    ).resolves.toEqual({});
+    await expect(cardUrls()).resolves.toEqual({});
   });
 });
 
 describe("uploads", () => {
-  async function upload(
-    dataUrls: { thumb: string; medium: string; large: string },
-    headers = asAdmin(),
-  ) {
-    withDb({
-      "storage.upload": { data: { path: "ok" }, error: null },
-      "storage.createSignedUrl": { data: { signedUrl: "https://cdn/new" }, error: null },
-    });
-    const mod = await freshModule();
-    return callServerFn(mod.uploadParticipantCard, {
-      data: { eventId: EVENT_ID, eventParticipantId: CARD_ID, side: "front", dataUrls },
+  const upload = (
+    dataUrls = threeSizes(PNG),
+    side = "front",
+    headers: Record<string, string> = asAdmin(),
+  ) =>
+    call(
+      "uploadParticipantCard",
+      { eventId: EVENT_ID, eventParticipantId: CARD_ID, side, dataUrls },
       headers,
-    });
-  }
+    );
 
-  it("requires the commissioner", async () => {
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.uploadParticipantCard, {
-        data: {
-          eventId: EVENT_ID,
-          eventParticipantId: CARD_ID,
-          side: "front",
-          dataUrls: threeSizes(PNG),
-        },
-      }),
-    ).rejects.toThrow("Admin PIN required");
+  beforeEach(() => withDb(OK_STORAGE));
+
+  it.each([
+    ["no token", {}],
+    ["a member token", memberHeaders(signMemberToken(PARTICIPANT_ID).token)],
+    ["an admin for a different event", asAdmin(OTHER_EVENT_ID)],
+  ])("requires the commissioner: refuses %s", async (_label, headers) => {
+    await expect(upload(threeSizes(PNG), "front", headers)).rejects.toThrow("Admin PIN required");
   });
 
-  it("refuses a member token", async () => {
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.uploadParticipantCard, {
-        data: {
-          eventId: EVENT_ID,
-          eventParticipantId: CARD_ID,
-          side: "front",
-          dataUrls: threeSizes(PNG),
-        },
-        headers: memberHeaders(signMemberToken(PARTICIPANT_ID).token),
-      }),
-    ).rejects.toThrow("Admin PIN required");
-  });
-
-  it("refuses an admin for a different event", async () => {
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.uploadParticipantCard, {
-        data: {
-          eventId: EVENT_ID,
-          eventParticipantId: CARD_ID,
-          side: "front",
-          dataUrls: threeSizes(PNG),
-        },
-        headers: asAdmin(OTHER_EVENT_ID),
-      }),
-    ).rejects.toThrow("Admin PIN required");
-  });
-
-  it("accepts a png and points card_path at it", async () => {
-    await upload(threeSizes(PNG));
+  it.each([
+    ["front", "card_path", "card_back_path"],
+    ["back", "card_back_path", "card_path"],
+  ])("writes the %s face to its own column", async (side, column, other) => {
+    await upload(threeSizes(PNG), side);
     const [update] = mock.callsFor("event_participants", "update");
-    expect(update.payload).toHaveProperty("card_path");
-    expect(update.payload).not.toHaveProperty("card_back_path");
+    expect(update.payload).toHaveProperty(column);
+    expect(update.payload).not.toHaveProperty(other);
+  });
+
+  it("accepts a png, jpeg and webp, normalising jpg to jpeg", async () => {
+    await upload();
     expect(mock.storageBucket.upload).toHaveBeenCalledWith(
       expect.stringMatching(/^cards\/.+-front-\d+-(large|medium|thumb)\.png$/),
       expect.any(Uint8Array),
       expect.objectContaining({ contentType: "image/png" }),
     );
-  });
-
-  it("writes the back face to its own column", async () => {
-    withDb({
-      "storage.upload": { data: { path: "ok" }, error: null },
-      "storage.createSignedUrl": { data: { signedUrl: "https://cdn/new" }, error: null },
-    });
-    const mod = await freshModule();
-    await callServerFn(mod.uploadParticipantCard, {
-      data: {
-        eventId: EVENT_ID,
-        eventParticipantId: CARD_ID,
-        side: "back",
-        dataUrls: threeSizes(PNG),
-      },
-      headers: asAdmin(),
-    });
-    const [update] = mock.callsFor("event_participants", "update");
-    expect(update.payload).toHaveProperty("card_back_path");
-    expect(update.payload).not.toHaveProperty("card_path");
-  });
-
-  it.each([
-    ["a jpeg", "data:image/jpeg;base64,/9j/4AAQSkZJRg=="],
-    ["a webp", "data:image/webp;base64,UklGRh4AAABXRUJQ"],
-  ])("accepts %s", async (_label, dataUrl) => {
-    await expect(upload(threeSizes(dataUrl))).resolves.toBeTruthy();
-  });
-
-  it("normalises a jpg extension to jpeg", async () => {
+    await expect(
+      upload(threeSizes("data:image/jpeg;base64,/9j/4AAQSkZJRg==")),
+    ).resolves.toBeTruthy();
+    await expect(
+      upload(threeSizes("data:image/webp;base64,UklGRh4AAABXRUJQ")),
+    ).resolves.toBeTruthy();
     await upload(threeSizes("data:image/jpg;base64,/9j/4AAQSkZJRg=="));
-    expect(mock.storageBucket.upload).toHaveBeenCalledWith(
+    expect(mock.storageBucket.upload).toHaveBeenLastCalledWith(
       expect.stringMatching(/\.jpeg$/),
       expect.any(Uint8Array),
       expect.anything(),
@@ -495,22 +294,8 @@ describe("uploads", () => {
   });
 
   it("gives every upload a distinct path, so a re-upload cannot be cached stale", async () => {
-    withDb({
-      "storage.upload": { data: { path: "ok" }, error: null },
-      "storage.createSignedUrl": { data: { signedUrl: "https://cdn/new" }, error: null },
-    });
-    const mod = await freshModule();
-    for (let i = 0; i < 2; i++) {
-      await callServerFn(mod.uploadParticipantCard, {
-        data: {
-          eventId: EVENT_ID,
-          eventParticipantId: CARD_ID,
-          side: "front",
-          dataUrls: threeSizes(PNG),
-        },
-        headers: asAdmin(),
-      });
-    }
+    await upload();
+    await upload();
     const paths = mock.storageBucket.upload.mock.calls.map((c) => c[0]);
     expect(paths[0]).toContain(`cards/${EVENT_ID}/${CARD_ID}-front-`);
     expect(paths).toHaveLength(6);
@@ -518,507 +303,234 @@ describe("uploads", () => {
 
   it("surfaces a storage failure instead of pointing the row at nothing", async () => {
     withDb({ "storage.upload": { data: null, error: { message: "bucket full" } } });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.uploadParticipantCard, {
-        data: {
-          eventId: EVENT_ID,
-          eventParticipantId: CARD_ID,
-          side: "front",
-          dataUrls: threeSizes(PNG),
-        },
-        headers: asAdmin(),
-      }),
-    ).rejects.toBeTruthy();
+    await expect(upload()).rejects.toBeTruthy();
     expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
   });
 });
 
 describe("uploadParticipantCardsBulk", () => {
+  const item = { eventParticipantId: CARD_ID, side: "front", dataUrls: threeSizes(PNG) };
+  const bulk = (items: unknown[], headers: Record<string, string> = asAdmin()) =>
+    call<{ ok: boolean; results: { ok: boolean; error?: string }[] }>(
+      "uploadParticipantCardsBulk",
+      { eventId: EVENT_ID, items },
+      headers,
+    );
+
   it("requires the commissioner", async () => {
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.uploadParticipantCardsBulk, {
-        data: {
-          eventId: EVENT_ID,
-          items: [{ eventParticipantId: CARD_ID, side: "front", dataUrls: threeSizes(PNG) }],
-        },
-      }),
-    ).rejects.toThrow("Admin PIN required");
+    await expect(bulk([item], {})).rejects.toThrow("Admin PIN required");
   });
 
   it("reports per-item outcomes and keeps going past a bad one", async () => {
-    withDb({
-      "storage.upload": { data: { path: "ok" }, error: null },
-      "storage.createSignedUrl": { data: { signedUrl: "https://cdn/new" }, error: null },
-    });
-    const mod = await freshModule();
-    const res = (await callServerFn(mod.uploadParticipantCardsBulk, {
-      data: {
-        eventId: EVENT_ID,
-        items: [
-          { eventParticipantId: CARD_ID, side: "front", dataUrls: threeSizes(PNG) },
-          {
-            eventParticipantId: CARD_ID,
-            side: "back",
-            dataUrls: threeSizes("data:image/gif;base64,R0lGODlhAQABAAAAACw="),
-          },
-        ],
-      },
-      headers: asAdmin(),
-    })) as { ok: boolean; results: { ok: boolean; error?: string }[] };
-
+    withDb(OK_STORAGE);
+    const bad = {
+      ...item,
+      side: "back",
+      dataUrls: threeSizes("data:image/gif;base64,R0lGODlhAQABAAAAACw="),
+    };
+    const res = await bulk([item, bad]);
     expect(res.ok).toBe(false);
     expect(res.results[0].ok).toBe(true);
     expect(res.results[1]).toMatchObject({ ok: false, error: "Unsupported image format" });
   });
 
-  it("rejects an empty batch and one over the 40-item cap", async () => {
-    const mod = await freshModule();
-    const item = { eventParticipantId: CARD_ID, side: "front", dataUrls: threeSizes(PNG) };
-    await expect(
-      callServerFn(mod.uploadParticipantCardsBulk, {
-        data: { eventId: EVENT_ID, items: [] },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow();
-    await expect(
-      callServerFn(mod.uploadParticipantCardsBulk, {
-        data: { eventId: EVENT_ID, items: Array.from({ length: 41 }, () => item) },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow();
+  it.each([0, 41])("rejects a batch of %i, outside 1..40", async (size) => {
+    await expect(bulk(Array.from({ length: size }, () => item))).rejects.toThrow();
   });
 });
 
 describe("getEventCardBack", () => {
+  const back = () => call("getEventCardBack", { eventId: EVENT_ID }, {});
+
   it("rejects a failed event lookup instead of reporting no back", async () => {
     withDb({ "events.select": { error: { message: "back read failed" } } });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.getEventCardBack, { data: { eventId: EVENT_ID } }),
-    ).rejects.toMatchObject({ message: "back read failed" });
-  });
-  it("returns null urls when the event has no universal back", async () => {
-    withDb({ "events.select": { data: { card_back_path: null } } });
-    const mod = await freshModule();
-    expect(await callServerFn(mod.getEventCardBack, { data: { eventId: EVENT_ID } })).toEqual({
-      urls: { thumb: null, medium: null, large: null },
-    });
+    await expect(back()).rejects.toMatchObject({ message: "back read failed" });
   });
 
-  it("signs the back when there is one", async () => {
+  it.each([
+    [
+      "null urls when the event has no universal back",
+      "",
+      { thumb: null, medium: null, large: null },
+    ],
+    ["the signed back when there is one", "cards/universal.webp", urlSet("https://cdn/u")],
+  ])("returns %s", async (_label, path, urls) => {
     withDb({
-      "events.select": {
-        data: {
-          card_back_path: "cards/universal.webp",
-          card_back_path_thumb: "cards/universal.webp",
-          card_back_path_medium: "cards/universal.webp",
-        },
-      },
-      "storage.createSignedUrl": { data: { signedUrl: "https://cdn/u" }, error: null },
+      "events.select": { data: sized("card_back_path", path || null) },
+      "storage.createSignedUrl": signed("https://cdn/u"),
     });
-    const mod = await freshModule();
-    expect(await callServerFn(mod.getEventCardBack, { data: { eventId: EVENT_ID } })).toEqual({
-      urls: { thumb: "https://cdn/u", medium: "https://cdn/u", large: "https://cdn/u" },
-    });
+    expect(await back()).toEqual({ urls });
   });
 });
 
 describe("deletes", () => {
-  it("propagates database errors from deleteParticipantCard instead of returning ok: true", async () => {
-    withDb({
-      "event_participants.select": {
-        data: {
-          id: CARD_ID,
-          card_path: "cards/old.jpg",
-          card_path_thumb: "cards/old-thumb.jpg",
-          card_path_medium: "cards/old-medium.jpg",
-          card_back_path: null,
-          card_back_path_thumb: null,
-          card_back_path_medium: null,
-        },
-      },
-      "storage.remove": { data: null, error: null },
-      "event_participants.update": { data: null, error: { message: "db unavailable" } },
-    });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.deleteParticipantCard, {
-        data: { eventId: EVENT_ID, eventParticipantId: CARD_ID, side: "front" },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("db unavailable");
+  const OLD = ["cards/old.jpg", "cards/old-thumb.jpg", "cards/old-medium.jpg"];
+  const OLD_BACK = [
+    "cards/universal.webp",
+    "cards/universal-thumb.webp",
+    "cards/universal-medium.webp",
+  ];
+  const columns = (prefix: string, values: (string | null)[]) => ({
+    [prefix]: values[0],
+    [`${prefix}_thumb`]: values[1],
+    [`${prefix}_medium`]: values[2],
+  });
+  const cases = [
+    {
+      fn: "deleteParticipantCard",
+      table: "event_participants",
+      data: { eventId: EVENT_ID, eventParticipantId: CARD_ID, side: "front" },
+      row: { id: CARD_ID, ...columns("card_path", OLD), ...sized("card_back_path", null) },
+      prefix: "card_path",
+      files: OLD,
+    },
+    {
+      fn: "deleteEventCardBack",
+      table: "events",
+      data: { eventId: EVENT_ID },
+      row: columns("card_back_path", OLD_BACK),
+      prefix: "card_back_path",
+      files: OLD_BACK,
+    },
+  ] as const;
 
-    // Storage should not have been touched because the DB update failed.
+  it.each(cases)("$fn propagates a database error and leaves storage alone", async (c) => {
+    withDb({
+      [`${c.table}.select`]: { data: c.row },
+      [`${c.table}.update`]: { data: null, error: { message: "db unavailable" } },
+      ...OK_STORAGE,
+    });
+    await expect(call(c.fn, c.data)).rejects.toThrow("db unavailable");
     expect(mock.storageBucket.remove).not.toHaveBeenCalled();
   });
 
-  it("removes storage files only after deleteParticipantCard updates the database", async () => {
+  it.each(cases)("$fn removes storage files only after the row is cleared", async (c) => {
     withDb({
-      "event_participants.select": {
-        data: {
-          id: CARD_ID,
-          card_path: "cards/old.jpg",
-          card_path_thumb: "cards/old-thumb.jpg",
-          card_path_medium: "cards/old-medium.jpg",
-          card_back_path: null,
-          card_back_path_thumb: null,
-          card_back_path_medium: null,
-        },
-      },
-      "storage.remove": { data: null, error: null },
-      "event_participants.update": { data: null, error: null },
+      [`${c.table}.select`]: { data: c.row },
+      [`${c.table}.update`]: { data: null, error: null },
+      ...OK_STORAGE,
     });
-    const mod = await freshModule();
-    await callServerFn(mod.deleteParticipantCard, {
-      data: { eventId: EVENT_ID, eventParticipantId: CARD_ID, side: "front" },
-      headers: asAdmin(),
-    });
-
-    const [update] = mock.callsFor("event_participants", "update");
-    expect(update.payload).toEqual({
-      card_path: null,
-      card_path_thumb: null,
-      card_path_medium: null,
-    });
-    expect(mock.storageBucket.remove).toHaveBeenCalledWith([
-      "cards/old.jpg",
-      "cards/old-thumb.jpg",
-      "cards/old-medium.jpg",
-    ]);
+    await call(c.fn, c.data);
+    const [update] = mock.callsFor(c.table, "update");
+    expect(update.payload).toEqual(sized(c.prefix, null));
+    expect(mock.storageBucket.remove).toHaveBeenCalledWith(c.files);
   });
 
   it("refuses to delete a participant from another event and removes nothing", async () => {
     // Same gap storeCard documents: requireAdmin vouches for the event id, not
     // the roster row beside it, and the storage remove is permanent.
-    withDb({
-      "event_participants.select": { data: null },
-      "storage.remove": { data: null, error: null },
-      "event_participants.update": { data: null, error: null },
-    });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.deleteParticipantCard, {
-        data: { eventId: EVENT_ID, eventParticipantId: CARD_ID, side: "front" },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("not part of this event");
+    withDb({ "event_participants.select": { data: null }, ...OK_STORAGE });
+    await expect(call("deleteParticipantCard", cases[0].data)).rejects.toThrow(
+      "not part of this event",
+    );
     expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
     expect(mock.storageBucket.remove).not.toHaveBeenCalled();
   });
 
   it("scopes both the lookup and the update in deleteParticipantCard to the event", async () => {
     withDb({
-      "event_participants.select": {
-        data: {
-          id: CARD_ID,
-          card_path: null,
-          card_path_thumb: null,
-          card_path_medium: null,
-          card_back_path: null,
-          card_back_path_thumb: null,
-          card_back_path_medium: null,
-        },
-      },
-      "storage.remove": { data: null, error: null },
+      "event_participants.select": { data: cardRow(CARD_ID, null) },
       "event_participants.update": { data: null, error: null },
+      ...OK_STORAGE,
     });
-    const mod = await freshModule();
-    await callServerFn(mod.deleteParticipantCard, {
-      data: { eventId: EVENT_ID, eventParticipantId: CARD_ID, side: "front" },
-      headers: asAdmin(),
-    });
-    const [lookup] = mock.callsFor("event_participants", "select");
-    const [update] = mock.callsFor("event_participants", "update");
-    expect(mock.eqValue(lookup, "event_id")).toBe(EVENT_ID);
-    expect(mock.eqValue(update, "event_id")).toBe(EVENT_ID);
-  });
-
-  it("propagates database errors from deleteEventCardBack instead of returning ok: true", async () => {
-    withDb({
-      "events.select": {
-        data: {
-          card_back_path: "cards/universal.webp",
-          card_back_path_thumb: "cards/universal-thumb.webp",
-          card_back_path_medium: "cards/universal-medium.webp",
-        },
-      },
-      "storage.remove": { data: null, error: null },
-      "events.update": { data: null, error: { message: "db unavailable" } },
-    });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.deleteEventCardBack, {
-        data: { eventId: EVENT_ID },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("db unavailable");
-
-    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
-  });
-
-  it("removes storage files only after deleteEventCardBack updates the database", async () => {
-    withDb({
-      "events.select": {
-        data: {
-          card_back_path: "cards/universal.webp",
-          card_back_path_thumb: "cards/universal-thumb.webp",
-          card_back_path_medium: "cards/universal-medium.webp",
-        },
-      },
-      "storage.remove": { data: null, error: null },
-      "events.update": { data: null, error: null },
-    });
-    const mod = await freshModule();
-    await callServerFn(mod.deleteEventCardBack, {
-      data: { eventId: EVENT_ID },
-      headers: asAdmin(),
-    });
-
-    const [update] = mock.callsFor("events", "update");
-    expect(update.payload).toEqual({
-      card_back_path: null,
-      card_back_path_thumb: null,
-      card_back_path_medium: null,
-    });
-    expect(mock.storageBucket.remove).toHaveBeenCalledWith([
-      "cards/universal.webp",
-      "cards/universal-thumb.webp",
-      "cards/universal-medium.webp",
-    ]);
+    await call("deleteParticipantCard", cases[0].data);
+    lookupAndWriteScoped();
   });
 });
 
-describe("a card belonging to another event", () => {
-  // requireAdmin proves the caller holds a session for the event id BESIDE the
-  // roster row's, and both upload handlers take that row id straight from the
-  // payload — the gap B-36 closed in admin-write.functions.ts. It is sharper
-  // here: replacing art now deletes what it replaced, so an id from another
-  // event would destroy that event's card files rather than overwrite a column.
-  it("refuses before uploading anything", async () => {
-    withDb({
-      "event_participants.select": { data: null },
-      "storage.upload": { data: { path: "ok" }, error: null },
-    });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.uploadParticipantCard, {
-        data: {
-          eventId: EVENT_ID,
-          eventParticipantId: CARD_ID,
-          side: "front",
-          dataUrls: threeSizes(PNG),
-        },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("not part of this event");
-    expect(mock.storageBucket.upload).not.toHaveBeenCalled();
-    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
-  });
-
-  it("deletes nothing when the scoped update matches no row", async () => {
-    // The filter alone would affect nothing and still return ok, and the
-    // cleanup would then take the previous art with nothing pointing at the new.
-    withDb({
-      "event_participants.update": { data: [] },
-      "storage.upload": { data: { path: "ok" }, error: null },
-      "storage.createSignedUrl": { data: { signedUrl: "https://cdn/new" }, error: null },
-    });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.uploadParticipantCard, {
-        data: {
-          eventId: EVENT_ID,
-          eventParticipantId: CARD_ID,
-          side: "front",
-          dataUrls: threeSizes(PNG),
-        },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("not part of this event");
-    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
-  });
-
-  it("scopes both the lookup and the write to the event", async () => {
-    withDb({
-      "storage.upload": { data: { path: "ok" }, error: null },
-      "storage.createSignedUrl": { data: { signedUrl: "https://cdn/new" }, error: null },
-    });
-    const mod = await freshModule();
-    await callServerFn(mod.uploadParticipantCard, {
-      data: {
-        eventId: EVENT_ID,
-        eventParticipantId: CARD_ID,
-        side: "front",
-        dataUrls: threeSizes(PNG),
-      },
-      headers: asAdmin(),
-    });
-    const [lookup] = mock.callsFor("event_participants", "select");
-    const [update] = mock.callsFor("event_participants", "update");
-    expect(mock.eqValue(lookup, "event_id")).toBe(EVENT_ID);
-    expect(mock.eqValue(update, "event_id")).toBe(EVENT_ID);
-  });
-});
-
-describe("a photo or a backfill aimed at another event", () => {
+describe("art aimed at a roster row of another event", () => {
   // requireAdmin proves the caller holds a session for the event id BESIDE the
   // row id in the payload, and event_participants ids come back to anybody from
-  // getEventBundle. These two handlers took the row id and wrote by it alone —
-  // the gap storeCard and deleteParticipantCard already close. No files are
-  // destroyed here, but another combine's photo_path* columns end up pointing
-  // into this caller's own storage prefix, which is art nobody there uploaded.
-  const okStorage: SupabaseResponses = {
-    "storage.upload": { data: { path: "ok" }, error: null },
-    "storage.createSignedUrl": { data: { signedUrl: "https://cdn/new" }, error: null },
-  };
-
-  const photoArgs = {
+  // getEventBundle — the gap B-36 closed in admin-write.functions.ts. For card
+  // art it is sharpest: replacing art deletes what it replaced, so an id from
+  // another event would destroy that event's card files. For photos and the
+  // backfill, another combine's columns would point into this caller's prefix.
+  const card = {
     eventId: EVENT_ID,
     eventParticipantId: CARD_ID,
+    side: "front",
     dataUrls: threeSizes(PNG),
   };
-
+  const photo = { eventId: EVENT_ID, eventParticipantId: CARD_ID, dataUrls: threeSizes(PNG) };
   // The source matches IN_EVENT's card_path, which is the row the scoped tests
   // below write to; the foreign-row ones are refused before it is compared.
-  const variantArgs = (
-    kind: "photo" | "card_front" | "card_back",
-    id = CARD_ID,
-    source = "cards/old-front",
-  ) => ({
+  const variant = (kind: string, id = CARD_ID, source = "cards/old-front") => ({
     eventId: EVENT_ID,
     updates: [{ id, kind, source, dataUrls: threeSizes(PNG) }],
   });
+  const writes = [
+    ["a card", "uploadParticipantCard", card, "not part of this event"],
+    ["a photo", "uploadParticipantPhoto", photo, "not part of this event"],
+    ["a backfill", "writeImageVariants", variant("card_front"), "changed while the backfill ran"],
+  ] as const;
 
-  it("refuses a photo for a foreign roster row before uploading anything", async () => {
-    withDb({ "event_participants.select": { data: null }, ...okStorage });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.uploadParticipantPhoto, { data: photoArgs, headers: asAdmin() }),
-    ).rejects.toThrow("not part of this event");
-    expect(mock.storageBucket.upload).not.toHaveBeenCalled();
-    expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
-  });
+  beforeEach(() => withDb(OK_STORAGE));
 
-  it("refuses a photo when the scoped update matches no row", async () => {
-    withDb({ "event_participants.update": { data: [] }, ...okStorage });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.uploadParticipantPhoto, { data: photoArgs, headers: asAdmin() }),
-    ).rejects.toThrow("not part of this event");
-  });
-
-  it("scopes both the lookup and the write of a photo to the event", async () => {
-    withDb(okStorage);
-    const mod = await freshModule();
-    await callServerFn(mod.uploadParticipantPhoto, { data: photoArgs, headers: asAdmin() });
-    const [lookup] = mock.callsFor("event_participants", "select");
-    const [update] = mock.callsFor("event_participants", "update");
-    expect(mock.eqValue(lookup, "event_id")).toBe(EVENT_ID);
-    expect(mock.eqValue(update, "event_id")).toBe(EVENT_ID);
-  });
-
-  it.each(["photo", "card_front", "card_back"] as const)(
-    "refuses a %s backfill for a foreign roster row before uploading anything",
-    async (kind) => {
-      withDb({ "event_participants.select": { data: null }, ...okStorage });
-      const mod = await freshModule();
-      await expect(
-        callServerFn(mod.writeImageVariants, { data: variantArgs(kind), headers: asAdmin() }),
-      ).rejects.toThrow("not part of this event");
+  it.each([
+    ["a card", "uploadParticipantCard", card],
+    ["a photo", "uploadParticipantPhoto", photo],
+    ["a photo backfill", "writeImageVariants", variant("photo")],
+    ["a card_front backfill", "writeImageVariants", variant("card_front")],
+    ["a card_back backfill", "writeImageVariants", variant("card_back")],
+  ] as const)(
+    "refuses %s for a foreign roster row before uploading anything",
+    async (_l, fn, data) => {
+      withDb({ "event_participants.select": { data: null }, ...OK_STORAGE });
+      await expect(call(fn, data)).rejects.toThrow("not part of this event");
       expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+      expect(mock.storageBucket.remove).not.toHaveBeenCalled();
       expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
     },
   );
 
-  it("refuses a backfill when the scoped update matches no row", async () => {
-    withDb({ "event_participants.update": { data: [] }, ...okStorage });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.writeImageVariants, {
-        data: variantArgs("card_front"),
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("changed while the backfill ran");
-  });
+  it.each(writes)(
+    "refuses %s when the scoped update matches no row, deleting nothing",
+    async (_l, fn, data, error) => {
+      // The filter alone would affect nothing and still return ok, and the
+      // cleanup would then take the previous art with nothing pointing at the new.
+      withDb({ "event_participants.update": { data: [] }, ...OK_STORAGE });
+      await expect(call(fn, data)).rejects.toThrow(error);
+      if (fn === "uploadParticipantCard") expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+    },
+  );
 
-  it("scopes a backfill's lookup and write to the event", async () => {
-    withDb(okStorage);
-    const mod = await freshModule();
-    await callServerFn(mod.writeImageVariants, {
-      data: variantArgs("card_front"),
-      headers: asAdmin(),
-    });
-    const [lookup] = mock.callsFor("event_participants", "select");
-    const [update] = mock.callsFor("event_participants", "update");
-    expect(mock.eqValue(lookup, "event_id")).toBe(EVENT_ID);
-    expect(mock.eqValue(update, "event_id")).toBe(EVENT_ID);
-  });
+  it.each(writes)(
+    "scopes both the lookup and the write of %s to the event",
+    async (_l, fn, data) => {
+      await call(fn, data);
+      lookupAndWriteScoped();
+    },
+  );
 
   it("refuses a universal back aimed at another event, and writes its own by id", async () => {
-    // The sharpest of the three: `u.id` is an events id for this kind, so an
-    // unscoped write repointed a whole other combine's card back.
-    withDb(okStorage);
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.writeImageVariants, {
-        data: {
-          eventId: EVENT_ID,
-          updates: [
-            {
-              id: OTHER_EVENT_ID,
-              kind: "universal_back",
-              source: "cards/universal",
-              dataUrls: threeSizes(PNG),
-            },
-          ],
-        },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("not part of this event");
+    // `u.id` is an events id for this kind, so an unscoped write repointed a
+    // whole other combine's card back.
+    const back = (id: string) => ({
+      eventId: EVENT_ID,
+      updates: [
+        { id, kind: "universal_back", source: "cards/universal", dataUrls: threeSizes(PNG) },
+      ],
+    });
+    await expect(call("writeImageVariants", back(OTHER_EVENT_ID))).rejects.toThrow(
+      "not part of this event",
+    );
     expect(mock.storageBucket.upload).not.toHaveBeenCalled();
     expect(mock.callsFor("events", "update")).toHaveLength(0);
 
     withDb({
       "events.select": { data: { card_back_path: "cards/universal" } },
       "events.update": { data: [{ id: EVENT_ID }] },
-      ...okStorage,
+      ...OK_STORAGE,
     });
-    const again = await freshModule();
-    await callServerFn(again.writeImageVariants, {
-      data: {
-        eventId: EVENT_ID,
-        updates: [
-          {
-            id: EVENT_ID,
-            kind: "universal_back",
-            source: "cards/universal",
-            dataUrls: threeSizes(PNG),
-          },
-        ],
-      },
-      headers: asAdmin(),
-    });
-    const [update] = mock.callsFor("events", "update");
-    expect(mock.eqValue(update, "id")).toBe(EVENT_ID);
+    await call("writeImageVariants", back(EVENT_ID));
+    expect(mock.eqValue(mock.callsFor("events", "update")[0], "id")).toBe(EVENT_ID);
   });
 
-  it("refuses both handlers to an admin holding another event's token", async () => {
-    withDb(okStorage);
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.uploadParticipantPhoto, {
-        data: photoArgs,
-        headers: asAdmin(OTHER_EVENT_ID),
-      }),
-    ).rejects.toThrow(/admin pin/i);
-    await expect(
-      callServerFn(mod.writeImageVariants, {
-        data: variantArgs("photo"),
-        headers: asAdmin(OTHER_EVENT_ID),
-      }),
-    ).rejects.toThrow(/admin pin/i);
+  it.each([
+    ["uploadParticipantPhoto", photo],
+    ["writeImageVariants", variant("photo")],
+  ] as const)("refuses %s to an admin holding another event's token", async (fn, data) => {
+    await expect(call(fn, data, asAdmin(OTHER_EVENT_ID))).rejects.toThrow(/admin pin/i);
     expect(mock.storageBucket.upload).not.toHaveBeenCalled();
   });
 });
@@ -1028,90 +540,83 @@ describe("replacing art reclaims the files it replaced", () => {
   // once the row points at the new ones. The photo upload and the variant
   // backfill write timestamped paths — nothing is ever overwritten — and used
   // to leave every file they replaced in the bucket with nothing pointing at it.
-  const okStorage: SupabaseResponses = {
-    "storage.upload": { data: { path: "ok" }, error: null },
-    "storage.createSignedUrl": { data: { signedUrl: "https://cdn/new" }, error: null },
-    "storage.remove": { data: null, error: null },
-  };
-
-  /** Every kind of art on one row, so picking the wrong columns removes the wrong files. */
-  const FULL_ROW = {
-    id: CARD_ID,
-    photo_path: "photos/old.jpg",
-    photo_path_thumb: "photos/old-thumb.jpg",
-    photo_path_medium: "photos/old-medium.jpg",
-    card_path: "cards/old-front.jpg",
-    card_path_thumb: "cards/old-front-thumb.jpg",
-    card_path_medium: "cards/old-front-medium.jpg",
-    card_back_path: "cards/old-back.jpg",
-    card_back_path_thumb: "cards/old-back-thumb.jpg",
-    card_back_path_medium: "cards/old-back-medium.jpg",
-  };
-
   const REPLACED = {
     photo: ["photos/old.jpg", "photos/old-thumb.jpg", "photos/old-medium.jpg"],
     card_front: ["cards/old-front.jpg", "cards/old-front-thumb.jpg", "cards/old-front-medium.jpg"],
     card_back: ["cards/old-back.jpg", "cards/old-back-thumb.jpg", "cards/old-back-medium.jpg"],
   };
-
-  const photoArgs = {
-    eventId: EVENT_ID,
-    eventParticipantId: CARD_ID,
-    dataUrls: threeSizes(PNG),
+  const COLUMN = { photo: "photo_path", card_front: "card_path", card_back: "card_back_path" };
+  /** Every kind of art on one row, so picking the wrong columns removes the wrong files. */
+  const FULL_ROW = {
+    id: CARD_ID,
+    ...Object.fromEntries(
+      (["photo", "card_front", "card_back"] as const).flatMap((k) =>
+        ["", "_thumb", "_medium"].map((s, i) => [COLUMN[k] + s, REPLACED[k][i]]),
+      ),
+    ),
   };
-
+  const photo = { eventId: EVENT_ID, eventParticipantId: CARD_ID, dataUrls: threeSizes(PNG) };
   const UNIVERSAL = "cards/old-universal.jpg";
-
-  /** A backfill entry encoded from what the row holds now, unless told otherwise. */
-  const variantArgs = (
-    kind: "photo" | "card_front" | "card_back" | "universal_back",
-    id = CARD_ID,
-    source = kind === "universal_back" ? UNIVERSAL : REPLACED[kind][0],
-  ) => ({
-    eventId: EVENT_ID,
-    updates: [{ id, kind, source, dataUrls: threeSizes(PNG) }],
-  });
-
   const EVENT_BACK = {
     card_back_path: UNIVERSAL,
     card_back_path_thumb: null,
     card_back_path_medium: null,
   };
 
+  /** A backfill entry encoded from what the row holds now, unless told otherwise. */
+  const variant = (
+    kind: "photo" | "card_front" | "card_back" | "universal_back",
+    id = CARD_ID,
+    source = kind === "universal_back" ? UNIVERSAL : REPLACED[kind][0],
+  ) => ({ eventId: EVENT_ID, updates: [{ id, kind, source, dataUrls: threeSizes(PNG) }] });
+
   /** Everything this call itself uploaded — the only files it may take back on a lost race. */
   const uploaded = () => mock.storageBucket.upload.mock.calls.map((c) => c[0] as string).sort();
   const removed = () => (mock.storageBucket.remove.mock.calls[0]?.[0] as string[]).slice().sort();
+  const touchedNothing = (table = "event_participants") => {
+    expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+    expect(mock.callsFor(table, "update")).toHaveLength(0);
+    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+  };
 
-  it("removes the photo a re-upload replaced", async () => {
-    withDb({ "event_participants.select": { data: FULL_ROW }, ...okStorage });
-    const mod = await freshModule();
-    await callServerFn(mod.uploadParticipantPhoto, { data: photoArgs, headers: asAdmin() });
+  beforeEach(() => withDb({ "event_participants.select": { data: FULL_ROW }, ...OK_STORAGE }));
+
+  it("removes the photo a re-upload replaced, and nothing when its update matched no row", async () => {
+    await call("uploadParticipantPhoto", photo);
     expect(mock.storageBucket.remove).toHaveBeenCalledTimes(1);
     expect(mock.storageBucket.remove).toHaveBeenCalledWith(REPLACED.photo);
-  });
 
-  it("removes nothing when the photo's scoped update matches no row", async () => {
     // The row never moved, so the old files are still the ones it points at.
     withDb({
       "event_participants.select": { data: FULL_ROW },
       "event_participants.update": { data: [] },
-      ...okStorage,
+      ...OK_STORAGE,
     });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.uploadParticipantPhoto, { data: photoArgs, headers: asAdmin() }),
-    ).rejects.toThrow("not part of this event");
+    await expect(call("uploadParticipantPhoto", photo)).rejects.toThrow("not part of this event");
     expect(mock.storageBucket.remove).not.toHaveBeenCalled();
   });
 
   it.each(["photo", "card_front", "card_back"] as const)(
-    "removes the %s a backfill replaced, and nothing else on the row",
+    "removes the %s a backfill replaced and nothing else, writing only while the row holds the source",
     async (kind) => {
-      withDb({ "event_participants.select": { data: FULL_ROW }, ...okStorage });
-      const mod = await freshModule();
-      await callServerFn(mod.writeImageVariants, { data: variantArgs(kind), headers: asAdmin() });
+      await call("writeImageVariants", variant(kind));
       expect(mock.storageBucket.remove).toHaveBeenCalledTimes(1);
       expect(mock.storageBucket.remove).toHaveBeenCalledWith(REPLACED[kind]);
+      // The race below, landing between the check and the write.
+      const [update] = mock.callsFor("event_participants", "update");
+      expect(mock.eqValue(update, COLUMN[kind])).toBe(REPLACED[kind][0]);
+    },
+  );
+
+  it.each(["photo", "card_front", "card_back"] as const)(
+    "leaves %s that changed since the scan alone",
+    async (kind) => {
+      // The admin uploaded new art between the scan and this entry. Carrying on
+      // would put the scanned original back over it and delete the new files.
+      await expect(
+        call("writeImageVariants", variant(kind, CARD_ID, "photos/what-the-scan-saw.jpg")),
+      ).resolves.toEqual({ ok: true });
+      touchedNothing();
     },
   );
 
@@ -1127,50 +632,11 @@ describe("replacing art reclaims the files it replaced", () => {
           photo_path_medium: null,
         },
       },
-      ...okStorage,
+      ...OK_STORAGE,
     });
-    const mod = await freshModule();
-    await callServerFn(mod.writeImageVariants, {
-      data: variantArgs("photo", CARD_ID, "photos/legacy.jpg"),
-      headers: asAdmin(),
-    });
+    await call("writeImageVariants", variant("photo", CARD_ID, "photos/legacy.jpg"));
     expect(mock.storageBucket.remove).toHaveBeenCalledWith(["photos/legacy.jpg"]);
   });
-
-  it.each(["photo", "card_front", "card_back"] as const)(
-    "leaves %s that changed since the scan alone",
-    async (kind) => {
-      // The admin uploaded new art between the scan and this entry. Carrying on
-      // would put the scanned original back over it and delete the new files.
-      withDb({ "event_participants.select": { data: FULL_ROW }, ...okStorage });
-      const mod = await freshModule();
-      await expect(
-        callServerFn(mod.writeImageVariants, {
-          data: variantArgs(kind, CARD_ID, "photos/what-the-scan-saw.jpg"),
-          headers: asAdmin(),
-        }),
-      ).resolves.toEqual({ ok: true });
-      expect(mock.storageBucket.upload).not.toHaveBeenCalled();
-      expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
-      expect(mock.storageBucket.remove).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([
-    ["photo", "photo_path"],
-    ["card_front", "card_path"],
-    ["card_back", "card_back_path"],
-  ] as const)(
-    "writes %s only while the row still holds the scanned source",
-    async (kind, column) => {
-      // The same race, landing between the check and the write.
-      withDb({ "event_participants.select": { data: FULL_ROW }, ...okStorage });
-      const mod = await freshModule();
-      await callServerFn(mod.writeImageVariants, { data: variantArgs(kind), headers: asAdmin() });
-      const [update] = mock.callsFor("event_participants", "update");
-      expect(mock.eqValue(update, column)).toBe(REPLACED[kind][0]);
-    },
-  );
 
   it("takes back only its own upload when the art changes under the write", async () => {
     // Nothing moved, so the row still points at whatever it held — those files
@@ -1178,159 +644,99 @@ describe("replacing art reclaims the files it replaced", () => {
     withDb({
       "event_participants.select": { data: FULL_ROW },
       "event_participants.update": { data: [] },
-      ...okStorage,
+      ...OK_STORAGE,
     });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.writeImageVariants, { data: variantArgs("photo"), headers: asAdmin() }),
-    ).rejects.toThrow("changed while the backfill ran");
+    await expect(call("writeImageVariants", variant("photo"))).rejects.toThrow(
+      "changed while the backfill ran",
+    );
     expect(mock.storageBucket.remove).toHaveBeenCalledTimes(1);
     expect(uploaded()).toHaveLength(3);
     expect(removed()).toEqual(uploaded());
   });
 
-  it("removes the universal back a backfill replaced", async () => {
-    withDb({
-      "events.select": { data: EVENT_BACK },
-      "events.update": { data: [{ id: EVENT_ID }] },
-      ...okStorage,
-    });
-    const mod = await freshModule();
-    await callServerFn(mod.writeImageVariants, {
-      data: variantArgs("universal_back", EVENT_ID),
-      headers: asAdmin(),
-    });
-    expect(mock.storageBucket.remove).toHaveBeenCalledWith([UNIVERSAL]);
-    const [update] = mock.callsFor("events", "update");
-    expect(mock.eqValue(update, "card_back_path")).toBe(UNIVERSAL);
-  });
+  describe("the universal back", () => {
+    const backfill = (source?: string) =>
+      call("writeImageVariants", variant("universal_back", EVENT_ID, source));
 
-  it("leaves a universal back that changed since the scan alone", async () => {
-    withDb({ "events.select": { data: EVENT_BACK }, ...okStorage });
-    const mod = await freshModule();
-    await callServerFn(mod.writeImageVariants, {
-      data: variantArgs("universal_back", EVENT_ID, "cards/what-the-scan-saw.jpg"),
-      headers: asAdmin(),
+    it("removes the back a backfill replaced", async () => {
+      withDb({
+        "events.select": { data: EVENT_BACK },
+        "events.update": { data: [{ id: EVENT_ID }] },
+        ...OK_STORAGE,
+      });
+      await backfill();
+      expect(mock.storageBucket.remove).toHaveBeenCalledWith([UNIVERSAL]);
+      expect(mock.eqValue(mock.callsFor("events", "update")[0], "card_back_path")).toBe(UNIVERSAL);
     });
-    expect(mock.storageBucket.upload).not.toHaveBeenCalled();
-    expect(mock.callsFor("events", "update")).toHaveLength(0);
-    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
-  });
 
-  it("refuses a universal back whose event row did not move, and keeps its card back", async () => {
-    // The filter alone would affect nothing and still return ok, and the remove
-    // would then take the only card back the event has.
-    withDb({
-      "events.select": { data: EVENT_BACK },
-      "events.update": { data: [] },
-      ...okStorage,
+    it("leaves a back that changed since the scan alone", async () => {
+      withDb({ "events.select": { data: EVENT_BACK }, ...OK_STORAGE });
+      await backfill("cards/what-the-scan-saw.jpg");
+      touchedNothing("events");
     });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.writeImageVariants, {
-        data: variantArgs("universal_back", EVENT_ID),
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("changed while the backfill ran");
-    expect(removed()).toEqual(uploaded());
-    expect(removed()).not.toContain(UNIVERSAL);
-  });
 
-  it("refuses a universal back for an event row that is not there before uploading anything", async () => {
-    withDb({ "events.select": { data: null }, ...okStorage });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.writeImageVariants, {
-        data: variantArgs("universal_back", EVENT_ID),
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("Event not found");
-    expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+    it("refuses when the event row did not move, and keeps its card back", async () => {
+      // The filter alone would affect nothing and still return ok, and the remove
+      // would then take the only card back the event has.
+      withDb({
+        "events.select": { data: EVENT_BACK },
+        "events.update": { data: [] },
+        ...OK_STORAGE,
+      });
+      await expect(backfill()).rejects.toThrow("changed while the backfill ran");
+      expect(removed()).toEqual(uploaded());
+      expect(removed()).not.toContain(UNIVERSAL);
+    });
+
+    it("refuses an event row that is not there before uploading anything", async () => {
+      withDb({ "events.select": { data: null }, ...OK_STORAGE });
+      await expect(backfill()).rejects.toThrow("Event not found");
+      expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+    });
   });
 });
 
-describe("listArchives", () => {
-  it("returns the archive rows newest first", async () => {
+describe("archive reads", () => {
+  const ROW = { slug: "combine-2026", snapshot: {}, created_at: "2026-08-01T00:00:00Z" };
+  const down = { error: { message: "upstream down" } };
+
+  it("lists archive rows newest first, and nothing when none exist", async () => {
     const rows = [{ id: "a1", slug: "combine-2026", event_name: "Combine", event_year: 2026 }];
     withDb({ "event_archive_snapshots.select": { data: rows } });
-    const mod = await freshModule();
-    await expect(callServerFn(mod.listArchives, {})).resolves.toEqual(rows);
-    const call = mock.callsFor("event_archive_snapshots", "select")[0];
-    expect(call.filters.find((f) => f.method === "order")?.args).toEqual([
+    await expect(call("listArchives", undefined, {})).resolves.toEqual(rows);
+    const [read] = mock.callsFor("event_archive_snapshots", "select");
+    expect(read.filters.find((f) => f.method === "order")?.args).toEqual([
       "created_at",
       { ascending: false },
     ]);
-  });
 
-  it("is empty when nothing has been archived", async () => {
     withDb({ "event_archive_snapshots.select": { data: [] } });
-    const mod = await freshModule();
-    await expect(callServerFn(mod.listArchives, {})).resolves.toEqual([]);
+    await expect(call("listArchives", undefined, {})).resolves.toEqual([]);
   });
 
-  it("throws on a failed read instead of reporting an empty archive", async () => {
-    // PostgREST resolves a 5xx with { data: null, error }; coalescing that to []
-    // made a read failure indistinguishable from a combine nobody has archived.
-    withDb({ "event_archive_snapshots.select": { error: { message: "upstream down" } } });
-    const mod = await freshModule();
-    await expect(callServerFn(mod.listArchives, {})).rejects.toMatchObject({
-      message: "upstream down",
-    });
+  it("returns the archived recap, or null for a slug nobody archived", async () => {
+    // The route reads null as not found.
+    withDb({ "event_archive_snapshots.select": { data: ROW } });
+    await expect(call("getArchivedRecap", { slug: "combine-2026" }, {})).resolves.toEqual(ROW);
+    withDb({ "event_archive_snapshots.select": { data: null } });
+    await expect(call("getArchivedRecap", { slug: "nope" }, {})).resolves.toBeNull();
   });
+
+  it.each([
+    ["listArchives", undefined],
+    ["getArchivedRecap", { slug: "combine-2026" }],
+  ] as const)(
+    "%s throws on a failed read instead of reporting nothing archived",
+    async (fn, data) => {
+      // PostgREST resolves a 5xx with { data: null, error }; coalescing that to []
+      // made a read failure indistinguishable from a combine nobody has archived.
+      withDb({ "event_archive_snapshots.select": down });
+      await expect(call(fn, data, {})).rejects.toMatchObject({ message: "upstream down" });
+    },
+  );
 });
 
 describe("archiveEvent", () => {
-  it("snapshots only the columns the public grants expose", async () => {
-    // The snapshot is read back by anon. runs.notes and penalties.notes are
-    // withheld from the live tables (rls.test.ts), so copying them in through the
-    // service role would hand out what the grants were written to keep back.
-    withDb({
-      "events.select": { data: { id: EVENT_ID, name: "Combine", year: 2026 } },
-      "event_archive_snapshots.select": { data: null },
-      "event_archive_snapshots.insert": {},
-    });
-    const mod = await freshModule();
-    await callServerFn(mod.archiveEvent, { data: { eventId: EVENT_ID }, headers: asAdmin() });
-
-    for (const table of ["runs", "penalties"]) {
-      const columns = mock.callsFor(table, "select")[0].columns ?? "";
-      expect(columns, table).not.toMatch(/\bnotes\b/);
-      expect(columns, table).not.toMatch(/\bclient_key\b/);
-      expect(columns, table).not.toMatch(/\bcreated_by\b/);
-    }
-    expect(mock.callsFor("event_archive_snapshots", "insert")).toHaveLength(1);
-  });
-});
-
-describe("getArchivedRecap", () => {
-  const ROW = { slug: "combine-2026", snapshot: {}, created_at: "2026-08-01T00:00:00Z" };
-
-  it("returns the archived row", async () => {
-    withDb({ "event_archive_snapshots.select": { data: ROW } });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.getArchivedRecap, { data: { slug: "combine-2026" } }),
-    ).resolves.toEqual(ROW);
-  });
-
-  it("returns null for a slug nobody archived, which the route reads as not found", async () => {
-    withDb({ "event_archive_snapshots.select": { data: null } });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.getArchivedRecap, { data: { slug: "nope" } }),
-    ).resolves.toBeNull();
-  });
-
-  it("throws on a failed read instead of reporting a recap that does not exist", async () => {
-    withDb({ "event_archive_snapshots.select": { error: { message: "upstream down" } } });
-    const mod = await freshModule();
-    await expect(
-      callServerFn(mod.getArchivedRecap, { data: { slug: "combine-2026" } }),
-    ).rejects.toMatchObject({ message: "upstream down" });
-  });
-});
-
-describe("archiveEvent with a read that fails", () => {
   // What it archives is permanent and public, so a snapshot built from a failed
   // read — a combine with no runs, no roster — must never be written.
   const HEALTHY: SupabaseResponses = {
@@ -1339,62 +745,43 @@ describe("archiveEvent with a read that fails", () => {
     "event_archive_snapshots.insert": {},
   };
   const failed = { error: { message: "read failed" } };
-
-  async function archive() {
-    const mod = await freshModule();
-    return callServerFn(mod.archiveEvent, { data: { eventId: EVENT_ID }, headers: asAdmin() });
-  }
-
-  it("archives when every read lands", async () => {
-    withDb(HEALTHY);
-    await expect(archive()).resolves.toMatchObject({ ok: true, slug: "combine-2026" });
-    expect(mock.callsFor("event_archive_snapshots", "insert")).toHaveLength(1);
-  });
-
-  it.each(["event_participants", "stations", "runs", "splits", "penalties", "draft_selections"])(
-    "inserts nothing when the %s read fails",
-    async (table) => {
-      withDb({ ...HEALTHY, [`${table}.select`]: failed });
-      await expect(archive()).rejects.toMatchObject({ message: "read failed" });
-      expect(mock.callsFor("event_archive_snapshots", "insert")).toEqual([]);
-    },
-  );
-
-  it("reports a failed event read as that, not as a missing event", async () => {
-    withDb({ ...HEALTHY, "events.select": failed });
-    await expect(archive()).rejects.toMatchObject({ message: "read failed" });
-    expect(mock.callsFor("event_archive_snapshots", "insert")).toEqual([]);
-  });
-
-  it("inserts nothing when the slug lookup fails", async () => {
-    // Read as "the slug is free", a failed lookup skipped the dedupe.
-    withDb({ ...HEALTHY, "event_archive_snapshots.select": failed });
-    await expect(archive()).rejects.toMatchObject({ message: "read failed" });
-    expect(mock.callsFor("event_archive_snapshots", "insert")).toEqual([]);
-  });
-});
-
-describe("archiveEvent reads only this event's splits and penalties", () => {
-  const HEALTHY: SupabaseResponses = {
-    "events.select": { data: { id: EVENT_ID, name: "Combine", year: 2026 } },
-    "event_archive_snapshots.select": { data: null },
-    "event_archive_snapshots.insert": {},
-  };
-
-  async function archive() {
-    const mod = await freshModule();
-    return callServerFn(mod.archiveEvent, { data: { eventId: EVENT_ID }, headers: asAdmin() });
-  }
-
+  const archive = () => call("archiveEvent", { eventId: EVENT_ID });
+  const inserts = () => mock.callsFor("event_archive_snapshots", "insert");
   const snapshot = () =>
-    (
-      mock.callsFor("event_archive_snapshots", "insert")[0].payload as {
-        snapshot: Record<string, Record<string, unknown>[]>;
-      }
-    ).snapshot;
+    (inserts()[0].payload as { snapshot: Record<string, Record<string, unknown>[]> }).snapshot;
+
+  beforeEach(() => withDb(HEALTHY));
+
+  it("archives when every read lands, snapshotting only the columns the public grants expose", async () => {
+    // The snapshot is read back by anon. runs.notes and penalties.notes are
+    // withheld from the live tables (rls.test.ts), so copying them in through the
+    // service role would hand out what the grants were written to keep back.
+    await expect(archive()).resolves.toMatchObject({ ok: true, slug: "combine-2026" });
+    expect(inserts()).toHaveLength(1);
+    for (const table of ["runs", "penalties"]) {
+      const columns = mock.callsFor(table, "select")[0].columns ?? "";
+      expect(columns, table).not.toMatch(/\b(notes|client_key|created_by)\b/);
+    }
+  });
+
+  it.each([
+    "event_participants",
+    "stations",
+    "runs",
+    "splits",
+    "penalties",
+    "draft_selections",
+    // A failed event read is reported as that, not as a missing event.
+    "events",
+    // Read as "the slug is free", a failed lookup skipped the dedupe.
+    "event_archive_snapshots",
+  ])("inserts nothing when the %s read fails", async (table) => {
+    withDb({ ...HEALTHY, [`${table}.select`]: failed });
+    await expect(archive()).rejects.toMatchObject({ message: "read failed" });
+    expect(inserts()).toEqual([]);
+  });
 
   it.each(["splits", "penalties"])("filters %s to this event through their run", async (table) => {
-    withDb(HEALTHY);
     await archive();
     const [read] = mock.callsFor(table, "select");
     expect(read.columns).toContain("run:runs!inner(event_id)");
@@ -1414,10 +801,7 @@ describe("archiveEvent reads only this event's splits and penalties", () => {
 
   it("archives every split of a combine bigger than one PostgREST page", async () => {
     const rows = Array.from({ length: 1_200 }, (_, i) => ({ id: `s${i}`, run_id: "r1", run: {} }));
-    withDb({
-      ...HEALTHY,
-      "splits.select": { data: rows },
-    });
+    withDb({ ...HEALTHY, "splits.select": { data: rows } });
     await archive();
     expect(snapshot().splits).toHaveLength(1_200);
   });

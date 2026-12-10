@@ -43,14 +43,25 @@ beforeEach(() => {
   withDb();
 });
 
+type Mod = typeof import("./social.functions");
+
+async function call<T = unknown>(name: keyof Mod, data: unknown, headers?: Record<string, string>) {
+  const mod = await import("./social.functions");
+  return callServerFn<T>(mod[name] as Parameters<typeof callServerFn>[0], { data, headers });
+}
+
+const ANYONE = "Claim your player or add a name to join in";
+const ADMIN_ONLY = "Admin PIN required";
+const event = { eventId: EVENT_ID };
+
 describe("getEventSocial", () => {
-  it("returns empty lists for an event with no participants", async () => {
+  const social = (headers?: Record<string, string>) =>
+    call<{ comments: { mine: boolean }[] }>("getEventSocial", event, headers);
+
+  it("returns empty lists for an event with no participants, without a session", async () => {
+    // Readable by anybody: attribution is the point.
     withDb({ "event_participants.select": { data: [] } });
-    const { getEventSocial } = await import("./social.functions");
-    expect(await callServerFn(getEventSocial, { data: { eventId: EVENT_ID } })).toEqual({
-      reactions: [],
-      comments: [],
-    });
+    expect(await social()).toEqual({ reactions: [], comments: [] });
   });
 
   it("scopes reactions and comments to this event's cards", async () => {
@@ -59,73 +70,44 @@ describe("getEventSocial", () => {
       "card_reactions.select": { data: [{ id: "r1", emoji: "🔥" }] },
       "card_comments.select": { data: [{ id: "c1", body: "hi" }] },
     });
-    const { getEventSocial } = await import("./social.functions");
-    const res = await callServerFn(getEventSocial, { data: { eventId: EVENT_ID } });
-    expect(res).toEqual({
+    expect(await social()).toEqual({
       reactions: [{ id: "r1", emoji: "🔥", mine: false }],
       comments: [{ id: "c1", body: "hi", mine: false }],
     });
     for (const table of ["card_reactions", "card_comments"]) {
-      const [call] = mock.callsFor(table, "select");
-      expect(call.filters.find((f) => f.method === "in")?.args).toEqual([
+      const [read] = mock.callsFor(table, "select");
+      expect(read.filters.find((f) => f.method === "in")?.args).toEqual([
         "event_participant_id",
         [CARD_ID],
       ]);
     }
   });
 
-  it("never returns guest_key — a public key is an identity anyone can wear", async () => {
+  it("never returns guest_key, but marks the caller's own rows from the signed guest token", async () => {
+    // A public key is an identity anyone can wear.
     withDb({
       "event_participants.select": { data: [{ id: CARD_ID }] },
       "card_reactions.select": { data: [{ id: "r1", emoji: "🔥", guest_key: GUEST }] },
       "card_comments.select": { data: [{ id: "c1", body: "hi", guest_key: GUEST }] },
     });
-    const { getEventSocial } = await import("./social.functions");
-    const res = (await callServerFn(getEventSocial, { data: { eventId: EVENT_ID } })) as {
-      comments: { mine: boolean }[];
-    };
-    expect(JSON.stringify(res)).not.toContain(GUEST);
-    expect(res.comments[0].mine).toBe(false);
-  });
-
-  it("marks the caller's own rows as theirs, from the signed guest token", async () => {
-    withDb({
-      "event_participants.select": { data: [{ id: CARD_ID }] },
-      "card_reactions.select": { data: [] },
-      "card_comments.select": { data: [{ id: "c1", body: "hi", guest_key: GUEST }] },
-    });
-    const { getEventSocial } = await import("./social.functions");
-    const res = (await callServerFn(getEventSocial, {
-      data: { eventId: EVENT_ID },
-      headers: asGuest(),
-    })) as { comments: { mine: boolean }[] };
-    expect(res.comments[0].mine).toBe(true);
-  });
-
-  it("is readable without a session — attribution is the point", async () => {
-    withDb({ "event_participants.select": { data: [] } });
-    const { getEventSocial } = await import("./social.functions");
-    await expect(
-      callServerFn(getEventSocial, { data: { eventId: EVENT_ID } }),
-    ).resolves.toBeTruthy();
+    const anonymous = await social();
+    expect(JSON.stringify(anonymous)).not.toContain(GUEST);
+    expect(anonymous.comments[0].mine).toBe(false);
+    expect((await social(asGuest())).comments[0].mine).toBe(true);
   });
 });
 
 describe("toggleReaction", () => {
-  async function toggle(data: unknown, headers?: Record<string, string>) {
-    const { toggleReaction } = await import("./social.functions");
-    return callServerFn(toggleReaction, { data, headers });
-  }
+  const toggle = (emoji = "🔥", headers: Record<string, string> | undefined = asMe(), extra = {}) =>
+    call("toggleReaction", { eventParticipantId: CARD_ID, emoji, ...extra }, headers);
 
   it("requires a member or guest identity", async () => {
-    await expect(toggle({ eventParticipantId: CARD_ID, emoji: "🔥" })).rejects.toThrow(
-      "Claim your player or add a name to join in",
-    );
+    await expect(toggle("🔥", {})).rejects.toThrow(ANYONE);
   });
 
-  it("adds a reaction that is not there yet", async () => {
+  it("adds a reaction that is not there yet, for the token holder whatever the payload claims", async () => {
     withDb({ "card_reactions.select": { data: null } });
-    expect(await toggle({ eventParticipantId: CARD_ID, emoji: "🔥" }, asMe())).toEqual({
+    expect(await toggle("🔥", asMe(), { participantId: THEM })).toEqual({
       ok: true,
       reacted: true,
     });
@@ -138,23 +120,13 @@ describe("toggleReaction", () => {
 
   it("removes a reaction it already owns", async () => {
     withDb({ "card_reactions.select": { data: { id: "r1" } } });
-    expect(await toggle({ eventParticipantId: CARD_ID, emoji: "🔥" }, asMe())).toEqual({
-      ok: true,
-      reacted: false,
-    });
+    expect(await toggle()).toEqual({ ok: true, reacted: false });
     expect(mock.callsFor("card_reactions", "delete")).toHaveLength(1);
   });
 
-  it("attributes the reaction to the token holder, not to a caller-supplied id", async () => {
-    withDb({ "card_reactions.select": { data: null } });
-    await toggle({ eventParticipantId: CARD_ID, emoji: "🔥", participantId: THEM }, asMe());
-    const payload = mock.callsFor("card_reactions", "insert")[0].payload as Record<string, string>;
-    expect(payload.participant_id).toBe(ME);
-  });
-
   it("only accepts the six league reactions", async () => {
-    await expect(toggle({ eventParticipantId: CARD_ID, emoji: "🍕" }, asMe())).rejects.toThrow();
-    await expect(toggle({ eventParticipantId: CARD_ID, emoji: "" }, asMe())).rejects.toThrow();
+    await expect(toggle("🍕")).rejects.toThrow();
+    await expect(toggle("")).rejects.toThrow();
   });
 
   it("surfaces an insert failure", async () => {
@@ -162,28 +134,22 @@ describe("toggleReaction", () => {
       "card_reactions.select": { data: null },
       "card_reactions.insert": { error: { message: "unique violation" } },
     });
-    await expect(toggle({ eventParticipantId: CARD_ID, emoji: "🔥" }, asMe())).rejects.toBeTruthy();
+    await expect(toggle()).rejects.toBeTruthy();
   });
 });
 
 describe("postComment", () => {
-  async function post(data: unknown, headers?: Record<string, string>) {
-    const { postComment } = await import("./social.functions");
-    return callServerFn(postComment, { data, headers });
-  }
+  const post = (body: string, headers: Record<string, string> | undefined = asMe()) =>
+    call("postComment", { eventParticipantId: CARD_ID, body }, headers);
+
+  beforeEach(() => withDb({ "card_comments.insert": { data: { id: COMMENT_ID }, error: null } }));
 
   it("requires a member or guest identity", async () => {
-    await expect(post({ eventParticipantId: CARD_ID, body: "hi" })).rejects.toThrow(
-      "Claim your player or add a name to join in",
-    );
+    await expect(post("hi", {})).rejects.toThrow(ANYONE);
   });
 
-  it("stores the comment against the token holder", async () => {
-    withDb({ "card_comments.insert": { data: { id: COMMENT_ID }, error: null } });
-    expect(await post({ eventParticipantId: CARD_ID, body: "get wrecked" }, asMe())).toEqual({
-      ok: true,
-      comment: { id: COMMENT_ID },
-    });
+  it("stores the trimmed comment against the token holder", async () => {
+    expect(await post("   get wrecked   ")).toEqual({ ok: true, comment: { id: COMMENT_ID } });
     expect(mock.callsFor("card_comments", "insert")[0].payload).toEqual({
       event_participant_id: CARD_ID,
       participant_id: ME,
@@ -191,44 +157,28 @@ describe("postComment", () => {
     });
   });
 
-  it("trims the body before storing it", async () => {
-    withDb({ "card_comments.insert": { data: { id: COMMENT_ID }, error: null } });
-    await post({ eventParticipantId: CARD_ID, body: "   spaced out   " }, asMe());
-    const payload = mock.callsFor("card_comments", "insert")[0].payload as Record<string, string>;
-    expect(payload.body).toBe("spaced out");
-  });
-
-  it("rejects an empty or whitespace-only body", async () => {
-    await expect(post({ eventParticipantId: CARD_ID, body: "" }, asMe())).rejects.toThrow();
-    await expect(post({ eventParticipantId: CARD_ID, body: "   " }, asMe())).rejects.toThrow();
-  });
-
-  it("rejects a body over 280 characters", async () => {
-    await expect(
-      post({ eventParticipantId: CARD_ID, body: "x".repeat(281) }, asMe()),
-    ).rejects.toThrow();
-  });
-
-  it("accepts exactly 280 characters", async () => {
-    withDb({ "card_comments.insert": { data: { id: COMMENT_ID }, error: null } });
-    await expect(
-      post({ eventParticipantId: CARD_ID, body: "x".repeat(280) }, asMe()),
-    ).resolves.toMatchObject({ ok: true });
+  it("takes 1 to 280 characters after trimming", async () => {
+    await expect(post("x".repeat(280))).resolves.toMatchObject({ ok: true });
+    for (const body of ["", "   ", "x".repeat(281)]) await expect(post(body)).rejects.toThrow();
   });
 });
 
 describe("deleteComment", () => {
-  async function del(headers?: Record<string, string>) {
-    const { deleteComment } = await import("./social.functions");
-    return callServerFn(deleteComment, { data: { commentId: COMMENT_ID }, headers });
-  }
+  const del = (headers?: Record<string, string>, extra = {}) =>
+    call("deleteComment", { commentId: COMMENT_ID, ...extra }, headers);
+  const deleted = () => mock.callsFor("card_comments", "delete").length;
 
-  function commentBy(participantId: string, eventId: string | null = EVENT_ID) {
+  function commentBy(
+    participantId: string | null,
+    eventId: string | null = EVENT_ID,
+    guest_key?: string,
+  ) {
     return {
       "card_comments.select": {
         data: {
           id: COMMENT_ID,
           participant_id: participantId,
+          ...(guest_key ? { guest_key } : {}),
           event_participant: eventId ? { event_id: eventId } : null,
         },
         error: null,
@@ -239,98 +189,66 @@ describe("deleteComment", () => {
   it("is a no-op for a comment that no longer exists", async () => {
     withDb({ "card_comments.select": { data: null } });
     expect(await del(asMe())).toEqual({ ok: true });
-    expect(mock.callsFor("card_comments", "delete")).toHaveLength(0);
+    expect(deleted()).toBe(0);
   });
 
-  it("lets you delete your own trash talk", async () => {
-    withDb(commentBy(ME));
-    expect(await del(asMe())).toEqual({ ok: true });
-    expect(mock.callsFor("card_comments", "delete")).toHaveLength(1);
+  it.each([
+    ["your own trash talk", commentBy(ME), () => asMe()],
+    [
+      "a guest's own, matched on the signed token",
+      commentBy(null, EVENT_ID, GUEST),
+      () => asGuest(),
+    ],
+    ["anyone's, as the commissioner", commentBy(THEM), () => asAdmin()],
+  ])("lets you delete %s", async (_l, row, headers) => {
+    withDb(row);
+    expect(await del(headers())).toEqual({ ok: true });
+    expect(deleted()).toBe(1);
+    // A PIN token never needs the admin list.
+    expect(mock.callsFor("admin_accounts", "select")).toHaveLength(0);
   });
 
-  it("refuses to delete someone else's", async () => {
+  it("refuses someone else's, and any request with no session at all", async () => {
     withDb(commentBy(THEM));
     await expect(del(asMe())).rejects.toThrow("Not your comment");
-    expect(mock.callsFor("card_comments", "delete")).toHaveLength(0);
+    withDb(commentBy(ME));
+    await expect(del()).rejects.toThrow("Not your comment");
+    expect(deleted()).toBe(0);
   });
 
   it("refuses a guest key lifted from someone else's comment", async () => {
     // The old shape trusted `guest.key` off the request body, so anyone who read
     // a key out of the public feed could delete that guest's trash talk.
-    withDb({
-      "card_comments.select": {
-        data: {
-          id: COMMENT_ID,
-          participant_id: null,
-          guest_key: GUEST,
-          event_participant: { event_id: EVENT_ID },
-        },
-        error: null,
-      },
-    });
-    const { deleteComment } = await import("./social.functions");
+    withDb(commentBy(null, EVENT_ID, GUEST));
     await expect(
-      callServerFn(deleteComment, {
-        data: { commentId: COMMENT_ID, guest: { key: GUEST, name: "impostor" } },
-        headers: asGuest("someone-else"),
-      }),
+      del(asGuest("someone-else"), { guest: { key: GUEST, name: "impostor" } }),
     ).rejects.toThrow("Not your comment");
-    expect(mock.callsFor("card_comments", "delete")).toHaveLength(0);
-  });
-
-  it("lets a guest delete their own, matched on the signed token", async () => {
-    withDb({
-      "card_comments.select": {
-        data: {
-          id: COMMENT_ID,
-          participant_id: null,
-          guest_key: GUEST,
-          event_participant: { event_id: EVENT_ID },
-        },
-        error: null,
-      },
-    });
-    expect(await del(asGuest())).toEqual({ ok: true });
-    expect(mock.callsFor("card_comments", "delete")).toHaveLength(1);
-  });
-
-  it("lets the commissioner delete anyone's", async () => {
-    withDb(commentBy(THEM));
-    expect(await del(asAdmin())).toEqual({ ok: true });
-    expect(mock.callsFor("card_comments", "delete")).toHaveLength(1);
+    expect(deleted()).toBe(0);
   });
 
   describe("with an account-minted admin token", () => {
     const ACCOUNT = "00000000-0000-4000-8000-0000000000cc";
     const asAccountAdmin = () => adminHeaders(signAccountAdminToken(ACCOUNT, EVENT_ID).token);
 
-    it("refuses once the account has left the admin list", async () => {
+    it.each([
       // The token stays signed for hours after revocation; the list is the truth.
-      withDb({ ...commentBy(THEM), "admin_accounts.select": { data: null } });
-      await expect(del(asAccountAdmin())).rejects.toThrow("Not your comment");
-      expect(mock.callsFor("card_comments", "delete")).toHaveLength(0);
+      ["refuses once the account has left the admin list", { data: null }, "Not your comment"],
+      [
+        "fails closed when the list cannot be read",
+        { data: null, error: { message: "boom" } },
+        "Could not confirm admin access",
+      ],
+    ])("%s", async (_l, list, error) => {
+      withDb({ ...commentBy(THEM), "admin_accounts.select": list });
+      await expect(del(asAccountAdmin())).rejects.toThrow(error);
+      expect(deleted()).toBe(0);
     });
 
     it("deletes while the account is still on the list", async () => {
       withDb({ ...commentBy(THEM), "admin_accounts.select": { data: { user_id: ACCOUNT } } });
       expect(await del(asAccountAdmin())).toEqual({ ok: true });
-      expect(mock.callsFor("card_comments", "delete")).toHaveLength(1);
+      expect(deleted()).toBe(1);
     });
-
-    it("fails closed when the list cannot be read", async () => {
-      withDb({
-        ...commentBy(THEM),
-        "admin_accounts.select": { data: null, error: { message: "boom" } },
-      });
-      await expect(del(asAccountAdmin())).rejects.toThrow("Could not confirm admin access");
-      expect(mock.callsFor("card_comments", "delete")).toHaveLength(0);
-    });
-  });
-
-  it("does not look up the admin list for a PIN token", async () => {
-    withDb(commentBy(THEM));
-    expect(await del(asAdmin())).toEqual({ ok: true });
-    expect(mock.callsFor("admin_accounts", "select")).toHaveLength(0);
   });
 
   it("authorises against the comment's own event, not one the caller names", async () => {
@@ -338,7 +256,7 @@ describe("deleteComment", () => {
     // The handler reads event_id off the joined row precisely for this.
     withDb(commentBy(THEM, OTHER_EVENT_ID));
     await expect(del(asAdmin(EVENT_ID))).rejects.toThrow();
-    expect(mock.callsFor("card_comments", "delete")).toHaveLength(0);
+    expect(deleted()).toBe(0);
   });
 
   it("falls back to ownership when the comment's event cannot be resolved", async () => {
@@ -346,63 +264,41 @@ describe("deleteComment", () => {
     // An admin token alone does not own the comment, so it is rejected.
     withDb(commentBy(THEM, null));
     await expect(del(asAdmin())).rejects.toThrow("Not your comment");
-
-    withDb(commentBy(THEM, null));
     await expect(del({ ...asAdmin(), ...asMe() })).rejects.toThrow("Not your comment");
 
     withDb(commentBy(ME, null));
     await expect(del(asMe())).resolves.toEqual({ ok: true });
   });
-
-  it("requires some session at all", async () => {
-    withDb(commentBy(ME));
-    await expect(del()).rejects.toThrow("Not your comment");
-  });
 });
 
 describe("award voting", () => {
-  it("keeps a ballot private to its voter", async () => {
+  it("keeps a ballot private to its voter, and needs a member token", async () => {
     withDb({ "award_votes.select": { data: [{ category: "mvp", target_participant_id: THEM }] } });
-    const { getMyAwardVotes } = await import("./social.functions");
-    await callServerFn(getMyAwardVotes, { data: { eventId: EVENT_ID }, headers: asMe() });
-    const [call] = mock.callsFor("award_votes", "select");
-    expect(mock.eqValue(call, "voter_participant_id")).toBe(ME);
-  });
-
-  it("will not hand out a ballot without a member token", async () => {
-    const { getMyAwardVotes } = await import("./social.functions");
-    await expect(callServerFn(getMyAwardVotes, { data: { eventId: EVENT_ID } })).rejects.toThrow(
-      "Claim your player first",
+    await call("getMyAwardVotes", event, asMe());
+    expect(mock.eqValue(mock.callsFor("award_votes", "select")[0], "voter_participant_id")).toBe(
+      ME,
     );
+    await expect(call("getMyAwardVotes", event)).rejects.toThrow("Claim your player first");
   });
 
   describe("castAwardVote", () => {
-    async function cast(data: unknown, headers?: Record<string, string>) {
-      const { castAwardVote } = await import("./social.functions");
-      return callServerFn(castAwardVote, { data, headers });
-    }
-
-    const validVote = {
-      eventId: EVENT_ID,
-      category: "mvp",
-      targetParticipantId: THEM,
-    };
+    const validVote = { eventId: EVENT_ID, category: "mvp", targetParticipantId: THEM };
+    const cast = (over = {}, headers: Record<string, string> | undefined = asMe()) =>
+      call("castAwardVote", { ...validVote, ...over }, headers);
 
     it("requires a claimed player", async () => {
-      await expect(cast(validVote)).rejects.toThrow("Claim your player first");
+      await expect(cast({}, {})).rejects.toThrow("Claim your player first");
     });
 
     it("rejects a category that is not a real award", async () => {
-      await expect(cast({ ...validVote, category: "best_hair" }, asMe())).rejects.toThrow(
-        "Unknown award category",
-      );
+      await expect(cast({ category: "best_hair" })).rejects.toThrow("Unknown award category");
       expect(mock.client.rpc).not.toHaveBeenCalled();
     });
 
-    it("goes through the locking RPC rather than writing the table directly", async () => {
+    it("goes through the locking RPC as the token holder, whatever the payload claims", async () => {
       // The RPC locks the event row and re-checks awards_locked, so a vote
       // cannot slip in between close_award_voting's check and its tally.
-      await cast(validVote, asMe());
+      await cast({ voterParticipantId: THEM });
       expect(mock.client.rpc).toHaveBeenCalledWith("cast_award_vote", {
         _event_id: EVENT_ID,
         _category: "mvp",
@@ -412,91 +308,48 @@ describe("award voting", () => {
       expect(mock.callsFor("award_votes", "insert")).toHaveLength(0);
     });
 
-    it("votes as the token holder, whatever the payload claims", async () => {
-      await cast({ ...validVote, voterParticipantId: THEM }, asMe());
-      expect(mock.client.rpc).toHaveBeenCalledWith(
-        "cast_award_vote",
-        expect.objectContaining({ _voter_participant_id: ME }),
-      );
-    });
-
     it("surfaces the RPC's own refusal, e.g. voting once it is locked", async () => {
       withDb({ "rpc.cast_award_vote": { error: { message: "voting is closed" } } });
-      await expect(cast(validVote, asMe())).rejects.toThrow("voting is closed");
+      await expect(cast()).rejects.toThrow("voting is closed");
     });
 
     it("accepts every published category", async () => {
       for (const category of AWARD_CATEGORIES) {
-        await expect(cast({ ...validVote, category: category.id }, asMe())).resolves.toEqual({
-          ok: true,
-        });
+        await expect(cast({ category: category.id })).resolves.toEqual({ ok: true });
       }
     });
   });
 
-  describe("getAwardTally", () => {
-    it("is commissioner-only, so the room cannot see it before the reveal", async () => {
-      const { getAwardTally } = await import("./social.functions");
-      await expect(callServerFn(getAwardTally, { data: { eventId: EVENT_ID } })).rejects.toThrow(
-        "Admin PIN required",
-      );
-    });
+  it.each(["getAwardTally", "closeAwardVoting", "reopenAwardVoting"] as const)(
+    "%s is commissioner-only, so the room cannot see or steer the reveal",
+    async (name) => {
+      await expect(call(name, event)).rejects.toThrow(ADMIN_ONLY);
+      await expect(call(name, event, asMe())).rejects.toThrow(ADMIN_ONLY);
+    },
+  );
 
-    it("is not readable by an ordinary member", async () => {
-      const { getAwardTally } = await import("./social.functions");
-      await expect(
-        callServerFn(getAwardTally, { data: { eventId: EVENT_ID }, headers: asMe() }),
-      ).rejects.toThrow("Admin PIN required");
+  it("tallies votes per category per nominee, and an empty tally before anyone votes", async () => {
+    expect(await call("getAwardTally", event, asAdmin())).toEqual({ tally: {}, totalVotes: 0 });
+    withDb({
+      "award_votes.select": {
+        data: [
+          { category: "mvp", target_participant_id: ME },
+          { category: "mvp", target_participant_id: ME },
+          { category: "mvp", target_participant_id: THEM },
+          { category: "clutch", target_participant_id: THEM },
+        ],
+      },
     });
-
-    it("counts votes per category per nominee", async () => {
-      withDb({
-        "award_votes.select": {
-          data: [
-            { category: "mvp", target_participant_id: ME },
-            { category: "mvp", target_participant_id: ME },
-            { category: "mvp", target_participant_id: THEM },
-            { category: "clutch", target_participant_id: THEM },
-          ],
-        },
-      });
-      const { getAwardTally } = await import("./social.functions");
-      expect(
-        await callServerFn(getAwardTally, { data: { eventId: EVENT_ID }, headers: asAdmin() }),
-      ).toEqual({
-        tally: {
-          mvp: { [ME]: 2, [THEM]: 1 },
-          clutch: { [THEM]: 1 },
-        },
-        totalVotes: 4,
-      });
-    });
-
-    it("reports an empty tally before anyone has voted", async () => {
-      const { getAwardTally } = await import("./social.functions");
-      expect(
-        await callServerFn(getAwardTally, { data: { eventId: EVENT_ID }, headers: asAdmin() }),
-      ).toEqual({ tally: {}, totalVotes: 0 });
+    expect(await call("getAwardTally", event, asAdmin())).toEqual({
+      tally: { mvp: { [ME]: 2, [THEM]: 1 }, clutch: { [THEM]: 1 } },
+      totalVotes: 4,
     });
   });
 
   describe("closeAwardVoting / reopenAwardVoting", () => {
-    it("both refuse without an admin token", async () => {
-      const { closeAwardVoting, reopenAwardVoting } = await import("./social.functions");
-      await expect(callServerFn(closeAwardVoting, { data: { eventId: EVENT_ID } })).rejects.toThrow(
-        "Admin PIN required",
-      );
-      await expect(
-        callServerFn(reopenAwardVoting, { data: { eventId: EVENT_ID } }),
-      ).rejects.toThrow("Admin PIN required");
-    });
-
     it("hands the RPC every category, so nothing is silently unpublishable", async () => {
       withDb({ "rpc.close_award_voting": { data: 6 } });
-      const { closeAwardVoting } = await import("./social.functions");
-      expect(
-        await callServerFn(closeAwardVoting, { data: { eventId: EVENT_ID }, headers: asAdmin() }),
-      ).toEqual({ ok: true, published: 6 });
+      expect(await call("closeAwardVoting", event, asAdmin())).toEqual({ ok: true, published: 6 });
       expect(mock.client.rpc).toHaveBeenCalledWith("close_award_voting", {
         _event_id: EVENT_ID,
         _categories: AWARD_CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
@@ -504,25 +357,16 @@ describe("award voting", () => {
     });
 
     it("reports zero published when the RPC returns nothing", async () => {
-      const { closeAwardVoting } = await import("./social.functions");
-      expect(
-        await callServerFn(closeAwardVoting, { data: { eventId: EVENT_ID }, headers: asAdmin() }),
-      ).toEqual({ ok: true, published: 0 });
+      expect(await call("closeAwardVoting", event, asAdmin())).toEqual({ ok: true, published: 0 });
     });
 
     it("surfaces an RPC failure instead of claiming success", async () => {
       withDb({ "rpc.close_award_voting": { error: { message: "already locked" } } });
-      const { closeAwardVoting } = await import("./social.functions");
-      await expect(
-        callServerFn(closeAwardVoting, { data: { eventId: EVENT_ID }, headers: asAdmin() }),
-      ).rejects.toThrow("already locked");
+      await expect(call("closeAwardVoting", event, asAdmin())).rejects.toThrow("already locked");
     });
 
     it("reopens through its own RPC", async () => {
-      const { reopenAwardVoting } = await import("./social.functions");
-      expect(
-        await callServerFn(reopenAwardVoting, { data: { eventId: EVENT_ID }, headers: asAdmin() }),
-      ).toEqual({ ok: true });
+      expect(await call("reopenAwardVoting", event, asAdmin())).toEqual({ ok: true });
       expect(mock.client.rpc).toHaveBeenCalledWith("reopen_award_voting", { _event_id: EVENT_ID });
     });
   });
@@ -533,50 +377,30 @@ describe("award voting", () => {
         "events.select": { data: { awards_locked: true }, error: null },
         "awards.select": { data: [{ id: "a1", award_name: "MVP" }] },
       });
-      const { getAwards } = await import("./social.functions");
-      await expect(callServerFn(getAwards, { data: { eventId: EVENT_ID } })).resolves.toEqual({
+      await expect(call("getAwards", event)).resolves.toEqual({
         awards: [{ id: "a1", award_name: "MVP" }],
         lockedAtRead: true,
       });
     });
 
     it("returns an empty list before anything is published", async () => {
-      const { getAwards } = await import("./social.functions");
-      await expect(callServerFn(getAwards, { data: { eventId: EVENT_ID } })).resolves.toEqual({
-        awards: [],
-        lockedAtRead: false,
-      });
+      await expect(call("getAwards", event)).resolves.toEqual({ awards: [], lockedAtRead: false });
     });
 
-    it("reads the lock before the rows, so a locked answer cannot predate them", async () => {
+    it("reads the lock before the rows, and reports an unlocked event as not yet counted", async () => {
       // close_award_voting inserts the awards and only then sets awards_locked,
       // inside one transaction. Reading the flag first is what makes
       // `lockedAtRead: true` mean "the rows below are already committed" -- the
       // other order returns an empty list stamped locked if a close lands between
-      // the two, which is the reveal saying nobody voted over real winners.
+      // the two, which is the reveal saying nobody voted over real winners. And
+      // while voting is open, an empty list is not an answer.
       withDb({
         "events.select": { data: { awards_locked: false }, error: null },
         "awards.select": { data: [] },
       });
-      const { getAwards } = await import("./social.functions");
-      await callServerFn(getAwards, { data: { eventId: EVENT_ID } });
-
+      await expect(call("getAwards", event)).resolves.toEqual({ awards: [], lockedAtRead: false });
       const tables = mock.calls.map((c) => c.table);
       expect(tables.indexOf("events")).toBeLessThan(tables.indexOf("awards"));
-    });
-
-    it("reports an unlocked event as not yet counted, whatever the rows say", async () => {
-      // The flip race, from the tally's side: voting is still open, so an empty
-      // list is not an answer and must not be read as one.
-      withDb({
-        "events.select": { data: { awards_locked: false }, error: null },
-        "awards.select": { data: [] },
-      });
-      const { getAwards } = await import("./social.functions");
-      await expect(callServerFn(getAwards, { data: { eventId: EVENT_ID } })).resolves.toEqual({
-        awards: [],
-        lockedAtRead: false,
-      });
     });
   });
 });

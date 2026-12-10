@@ -137,6 +137,17 @@ const VALID_PAYLOADS: Record<string, Record<string, unknown>> = {
   },
 };
 
+type Mod = typeof import("./admin-write.functions");
+
+async function call<T = unknown>(
+  name: keyof Mod,
+  data: unknown = VALID_PAYLOADS[name],
+  headers: Record<string, string> = asAdmin(),
+) {
+  const mod = await import("./admin-write.functions");
+  return callServerFn<T>(mod[name] as Parameters<typeof callServerFn>[0], { data, headers });
+}
+
 describe("every write requires the commissioner", () => {
   it("covers every exported handler", async () => {
     // If this fails, a new endpoint was added without an entry above, and the
@@ -145,61 +156,40 @@ describe("every write requires the commissioner", () => {
     expect(Object.keys(mod).sort()).toEqual(Object.keys(VALID_PAYLOADS).sort());
   });
 
-  it.each(Object.keys(VALID_PAYLOADS))("%s refuses an unauthenticated request", async (name) => {
-    const mod = (await import("./admin-write.functions")) as unknown as Record<
-      string,
-      (o?: { data?: unknown }) => Promise<unknown>
-    >;
-    await expect(callServerFn(mod[name], { data: VALID_PAYLOADS[name] })).rejects.toThrow(
-      "Admin PIN required",
-    );
+  const names = Object.keys(VALID_PAYLOADS) as (keyof Mod)[];
+  it.each(names)("%s refuses no token, a member token and another event's admin", async (name) => {
+    await expect(call(name, undefined, {})).rejects.toThrow("Admin PIN required");
     expect(mock.calls).toHaveLength(0);
-  });
-
-  it.each(Object.keys(VALID_PAYLOADS))("%s refuses a member token", async (name) => {
-    const mod = (await import("./admin-write.functions")) as unknown as Record<
-      string,
-      (o?: { data?: unknown }) => Promise<unknown>
-    >;
-    const headers = memberHeaders(signMemberToken(PARTICIPANT_ID).token);
-    await expect(callServerFn(mod[name], { data: VALID_PAYLOADS[name], headers })).rejects.toThrow(
+    const member = memberHeaders(signMemberToken(PARTICIPANT_ID).token);
+    await expect(call(name, undefined, member)).rejects.toThrow("Admin PIN required");
+    await expect(call(name, undefined, asAdmin(OTHER_EVENT_ID))).rejects.toThrow(
       "Admin PIN required",
     );
   });
-
-  it.each(Object.keys(VALID_PAYLOADS))(
-    "%s refuses an admin token for a different event",
-    async (name) => {
-      const mod = (await import("./admin-write.functions")) as unknown as Record<
-        string,
-        (o?: { data?: unknown }) => Promise<unknown>
-      >;
-      await expect(
-        callServerFn(mod[name], {
-          data: VALID_PAYLOADS[name],
-          headers: asAdmin(OTHER_EVENT_ID),
-        }),
-      ).rejects.toThrow("Admin PIN required");
-    },
-  );
 });
+
+/** The status setParticipantStatus and takeOffClock find on the row. */
+function withStatus(participation_status: string | null) {
+  withDb({
+    "event_participants.select": (c) =>
+      c.terminal === "maybeSingle"
+        ? { data: participation_status == null ? null : { participation_status } }
+        : { data: [] },
+  });
+}
+
+const setStatus = (status: string) =>
+  call("setParticipantStatus", { ...VALID_PAYLOADS.setParticipantStatus, status });
+const firstUpdate = (table = "event_participants") => mock.callsFor(table, "update")[0];
 
 describe("the crowd clock", () => {
   // /live counts up from event_participants.on_clock_since. Nothing else
   // records when somebody stepped up: the runs row is not written until the run
   // is over, so before this column the spectator timer just counted from
   // whenever the browser happened to load.
-  async function setStatus(status: string) {
-    const { setParticipantStatus } = await import("./admin-write.functions");
-    await callServerFn(setParticipantStatus, {
-      data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID, status },
-      headers: asAdmin(),
-    });
-    return mock.callsFor("event_participants", "update")[0].payload as Record<string, unknown>;
-  }
-
   it("starts the clock when somebody goes on it", async () => {
-    const payload = await setStatus("running");
+    await setStatus("running");
+    const payload = firstUpdate().payload as Record<string, unknown>;
     expect(payload.participation_status).toBe("running");
     expect(Date.parse(payload.on_clock_since as string)).not.toBeNaN();
   });
@@ -208,28 +198,26 @@ describe("the crowd clock", () => {
     // setOnClock and then Start both write "running". Re-stamping on the second
     // would drag the spectator clock forward to the Start tap and lose the
     // moment the athlete actually stepped up.
-    withDb({ "event_participants.select": { data: { participation_status: "running" } } });
-    const payload = await setStatus("running");
-    expect(payload).toEqual({ participation_status: "running" });
-    expect(payload).not.toHaveProperty("on_clock_since");
+    withStatus("running");
+    await setStatus("running");
+    expect(firstUpdate().payload).toEqual({ participation_status: "running" });
   });
 
-  it("clears the clock on every other status", async () => {
-    for (const status of ["waiting", "queued", "finished", "scratched"]) {
-      withDb();
-      expect(await setStatus(status)).toEqual({
-        participation_status: status,
-        on_clock_since: null,
-      });
-    }
-  });
+  it.each(["waiting", "queued", "finished", "scratched"])(
+    "clears the clock on %s",
+    async (status) => {
+      await setStatus(status);
+      expect(firstUpdate().payload).toEqual({ participation_status: status, on_clock_since: null });
+    },
+  );
 
   it("clears the clock when the combine is reset", async () => {
-    const { resetCombine } = await import("./admin-write.functions");
     withDb({ "runs.select": { data: [] } });
-    await callServerFn(resetCombine, { data: { eventId: EVENT_ID }, headers: asAdmin() });
-    const [update] = mock.callsFor("event_participants", "update");
-    expect(update.payload).toEqual({ participation_status: "waiting", on_clock_since: null });
+    await call("resetCombine");
+    expect(firstUpdate().payload).toEqual({
+      participation_status: "waiting",
+      on_clock_since: null,
+    });
   });
 });
 
@@ -238,28 +226,11 @@ describe("taking somebody off the clock", () => {
   // before a new start. They went through setParticipantStatus, whose "waiting"
   // is also the roster's un-scratch, so a cancel after a scratch put the athlete
   // back in the field.
-  function withStatus(participation_status: string | null) {
-    withDb({
-      "event_participants.select": (call) =>
-        call.terminal === "maybeSingle"
-          ? { data: participation_status == null ? null : { participation_status } }
-          : { data: [] },
-    });
-  }
-
-  async function takeOff() {
-    const { takeOffClock } = await import("./admin-write.functions");
-    return callServerFn(takeOffClock, {
-      data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID },
-      headers: asAdmin(),
-    });
-  }
-
   it("puts the athlete on the clock back to waiting", async () => {
     withStatus("running");
-    await expect(takeOff()).resolves.toEqual({ ok: true, cleared: true });
-    const [update] = mock.callsFor("event_participants", "update");
-    expect(update?.payload).toEqual({ participation_status: "waiting", on_clock_since: null });
+    await expect(call("takeOffClock")).resolves.toEqual({ ok: true, cleared: true });
+    const update = firstUpdate();
+    expect(update.payload).toEqual({ participation_status: "waiting", on_clock_since: null });
     expect(mock.eqValue(update, "event_id")).toBe(EVENT_ID);
     // The filter, not just the read before it: a scratch landing between the
     // two has to win.
@@ -270,76 +241,77 @@ describe("taking somebody off the clock", () => {
     "leaves a %s athlete exactly where they are",
     async (participation_status) => {
       withStatus(participation_status);
-      await expect(takeOff()).resolves.toEqual({ ok: true, cleared: false });
+      await expect(call("takeOffClock")).resolves.toEqual({ ok: true, cleared: false });
       expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
     },
   );
 
   it("refuses somebody outside the event", async () => {
     withStatus(null);
-    await expect(takeOff()).rejects.toThrow("not part of this event");
+    await expect(call("takeOffClock")).rejects.toThrow("not part of this event");
     expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
   });
 });
 
-describe("a reset whose runs read fails", () => {
-  // Read as "no runs", a failed SELECT skipped every delete and still flipped
-  // the field back to waiting — old times left on the board, athletes ready to
-  // be re-timed against them, and { ok: true } for the commissioner.
-  const readFails = { "runs.select": { data: null, error: { message: "boom" } } };
-
-  it("throws for the whole combine, and nobody goes back to waiting", async () => {
-    const { resetCombine } = await import("./admin-write.functions");
-    withDb(readFails);
-    await expect(
-      callServerFn(resetCombine, { data: { eventId: EVENT_ID }, headers: asAdmin() }),
-    ).rejects.toMatchObject({ message: "boom" });
+it.each(["resetCombine", "resetParticipantRuns"] as const)(
+  "%s throws when its runs read fails, and nobody goes back to waiting",
+  async (name) => {
+    // Read as "no runs", a failed SELECT skipped every delete and still flipped
+    // the field back to waiting — old times left on the board, athletes ready to
+    // be re-timed against them, and { ok: true } for the commissioner.
+    withDb({ "runs.select": { data: null, error: { message: "boom" } } });
+    await expect(call(name)).rejects.toMatchObject({ message: "boom" });
     expect(mock.callsFor("event_participants", "update")).toEqual([]);
-  });
-
-  it("throws for one athlete, and they stay where they were", async () => {
-    const { resetParticipantRuns } = await import("./admin-write.functions");
-    withDb(readFails);
-    await expect(
-      callServerFn(resetParticipantRuns, {
-        data: { eventId: EVENT_ID, participantId: PARTICIPANT_ID },
-        headers: asAdmin(),
-      }),
-    ).rejects.toMatchObject({ message: "boom" });
-    expect(mock.callsFor("event_participants", "update")).toEqual([]);
-  });
-});
+  },
+);
 
 describe("saveCompletedRun", () => {
   const base = VALID_PAYLOADS.saveCompletedRun;
-
-  async function save(data: unknown) {
-    const { saveCompletedRun } = await import("./admin-write.functions");
-    return callServerFn(saveCompletedRun, { data, headers: asAdmin() });
-  }
-
-  function runInserted() {
-    return mock.callsFor("runs", "upsert")[0].payload as Record<string, unknown>;
-  }
-
-  it("numbers a first attempt 1", async () => {
-    withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
-    await save(base);
-    expect(runInserted().attempt_number).toBe(1);
+  const FOREIGN_RUN = "99999999-9999-4999-8999-999999999999";
+  const SAVES: SupabaseResponses = {
+    "runs.select": { count: 0 },
+    "runs.upsert": { data: { id: RUN_ID } },
+  };
+  const save = (data: unknown = base) => call("saveCompletedRun", data);
+  const runInserted = () => mock.callsFor("runs", "upsert")[0].payload as Record<string, unknown>;
+  const nothingWritten = (table = "runs") => expect(mock.callsFor(table, "upsert")).toEqual([]);
+  const penalty = (clientKey: string, stationId: string | null = null, penalty_ms = 1) => ({
+    stationId,
+    penalty_ms,
+    reason: null,
+    clientKey,
   });
 
-  it("numbers the next attempt after the existing ones", async () => {
-    withDb({ "runs.select": { count: 2 }, "runs.upsert": { data: { id: RUN_ID } } });
-    await save(base);
-    expect(runInserted().attempt_number).toBe(3);
-  });
+  beforeEach(() => withDb(SAVES));
 
-  it("counts only this participant's runs at this event", async () => {
-    withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
-    await save(base);
+  it("saves a plain run: attempt 1 of this athlete at this event, official, keyed on its client key", async () => {
+    // Keyed on the client key so a phone that loses signal mid-save and retries
+    // does not create a second run for the same effort.
+    await save();
     const count = mock.callsFor("runs", "select").find((c) => c.terminal === "await")!;
     expect(mock.eqValue(count, "event_id")).toBe(EVENT_ID);
     expect(mock.eqValue(count, "participant_id")).toBe(PARTICIPANT_ID);
+    expect(mock.callsFor("runs", "upsert")[0].options).toEqual({ onConflict: "client_key" });
+    expect(runInserted()).toMatchObject({
+      attempt_number: 1,
+      client_key: "client-key-1",
+      penalty_ms: 0,
+      status: "official",
+      is_official: true,
+    });
+    // No split or penalty writes at all when there are none.
+    expect(mock.callsFor("splits")).toHaveLength(0);
+    expect(mock.callsFor("penalties")).toHaveLength(0);
+    // The athlete is finished and the crowd clock stops.
+    const update = firstUpdate();
+    expect(update.payload).toEqual({ participation_status: "finished", on_clock_since: null });
+    expect(mock.eqValue(update, "participant_id")).toBe(PARTICIPANT_ID);
+  });
+
+  it("numbers the next attempt after the existing ones", async () => {
+    withDb({ ...SAVES, "runs.select": { count: 2 } });
+    await save();
+    expect(runInserted().attempt_number).toBe(3);
   });
 
   it("keeps the attempt number a retry was already given", async () => {
@@ -347,112 +319,77 @@ describe("saveCompletedRun", () => {
     // would turn a first run into "attempt 2" purely because the phone had to
     // try twice.
     withDb({
+      ...SAVES,
       "runs.select": [
         { data: { attempt_number: 1, event_id: EVENT_ID, participant_id: PARTICIPANT_ID } },
         { count: 1 },
       ],
-      "runs.upsert": { data: { id: RUN_ID } },
     });
-    await save(base);
+    await save();
     expect(runInserted().attempt_number).toBe(1);
     const lookup = mock.callsFor("runs", "select").find((c) => c.terminal === "maybeSingle")!;
     expect(mock.eqValue(lookup, "client_key")).toBe("client-key-1");
   });
 
-  it("refuses a client_key that already belongs to another event's run", async () => {
-    // client_key is unique across every event, so upserting on it would rewrite
-    // a run this admin token has no say over.
-    withDb({
-      "runs.select": [
-        {
-          data: {
-            attempt_number: 1,
-            event_id: "99999999-9999-4999-8999-999999999999",
-            participant_id: PARTICIPANT_ID,
-          },
-        },
-        { count: 0 },
-      ],
-      "runs.upsert": { data: { id: RUN_ID } },
-    });
-    await expect(save(base)).rejects.toThrow("different result");
-    expect(mock.callsFor("runs", "upsert")).toEqual([]);
-  });
-
-  it("refuses a result for somebody not on this event's roster", async () => {
-    withDb({ "event_participants.select": { data: null } });
-    await expect(save(base)).rejects.toThrow("not in this event");
-    expect(mock.callsFor("runs", "upsert")).toEqual([]);
-  });
-
-  it("refuses to number a run when the client_key lookup failed", async () => {
-    // A failed read looks like "nothing saved yet". The upsert would then fall
-    // through to count + 1 and overwrite the real run's number on the same key.
-    withDb({
-      "runs.select": [{ error: { message: "read failed" } }, { count: 1 }],
-      "runs.upsert": { data: { id: RUN_ID } },
-    });
-    await expect(save(base)).rejects.toMatchObject({ message: "read failed" });
-    expect(mock.callsFor("runs", "upsert")).toEqual([]);
-  });
-
-  it("refuses to number a run when the attempt count failed", async () => {
-    withDb({
-      "runs.select": [{ data: null }, { error: { message: "count failed" } }],
-      "runs.upsert": { data: { id: RUN_ID } },
-    });
-    await expect(save(base)).rejects.toMatchObject({ message: "count failed" });
-    expect(mock.callsFor("runs", "upsert")).toEqual([]);
-  });
+  it.each([
+    [
+      // client_key is unique across every event, so upserting on it would
+      // rewrite a run this admin token has no say over.
+      "a client_key that already belongs to another event's run",
+      {
+        "runs.select": [
+          { data: { attempt_number: 1, event_id: FOREIGN_RUN, participant_id: PARTICIPANT_ID } },
+          { count: 0 },
+        ],
+      },
+      "different result",
+    ],
+    [
+      "a result for somebody not on this event's roster",
+      { "event_participants.select": { data: null } },
+      "not in this event",
+    ],
+    [
+      // A failed read looks like "nothing saved yet". The upsert would then fall
+      // through to count + 1 and overwrite the real run's number on the same key.
+      "to number a run when the client_key lookup failed",
+      { "runs.select": [{ error: { message: "read failed" } }, { count: 1 }] },
+      "read failed",
+    ],
+    [
+      "to number a run when the attempt count failed",
+      { "runs.select": [{ data: null }, { error: { message: "count failed" } }] },
+      "count failed",
+    ],
+  ] satisfies [string, SupabaseResponses, string][])(
+    "refuses %s",
+    async (_label, responses, error) => {
+      withDb({ ...SAVES, ...responses });
+      await expect(save()).rejects.toThrow(error);
+      nothingWritten();
+    },
+  );
 
   it("totals the penalties onto the run", async () => {
-    withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
     await save({
       ...base,
       penalties: [
-        { stationId: null, penalty_ms: 5_000, reason: "cone", clientKey: "p1" },
-        { stationId: STATION_ID, penalty_ms: 2_500, reason: null, clientKey: "p2" },
+        { ...penalty("p1", null, 5_000), reason: "cone" },
+        penalty("p2", STATION_ID, 2_500),
       ],
     });
     expect(runInserted().penalty_ms).toBe(7_500);
   });
 
-  it("records a zero penalty total when there were none", async () => {
-    withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
-    await save(base);
-    expect(runInserted().penalty_ms).toBe(0);
-  });
-
-  it("keys the upsert on the client key, so a replayed save is idempotent", async () => {
-    // A phone that loses signal mid-save retries; that must not create a
-    // second run for the same effort.
-    withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
-    await save(base);
-    expect(mock.callsFor("runs", "upsert")[0].options).toEqual({ onConflict: "client_key" });
-    expect(runInserted().client_key).toBe("client-key-1");
-  });
-
-  it("marks the run official", async () => {
-    withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
-    await save(base);
-    expect(runInserted()).toMatchObject({ status: "official", is_official: true });
-  });
-
   it("writes splits and penalties against the saved run", async () => {
-    withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
-    await save({
-      ...base,
-      splits: [
-        {
-          stationId: STATION_ID,
-          cumulative_time_ms: 20_000,
-          segment_time_ms: 20_000,
-          clientKey: "s1",
-          recorded_at: "2026-07-28T12:00:20.000Z",
-        },
-      ],
-      penalties: [{ stationId: STATION_ID, penalty_ms: 5_000, reason: null, clientKey: "p1" }],
-    });
+    const split = {
+      stationId: STATION_ID,
+      cumulative_time_ms: 20_000,
+      segment_time_ms: 20_000,
+      clientKey: "s1",
+      recorded_at: "2026-07-28T12:00:20.000Z",
+    };
+    await save({ ...base, splits: [split], penalties: [penalty("p1", STATION_ID, 5_000)] });
     const splits = mock.callsFor("splits", "upsert")[0];
     expect((splits.payload as Record<string, unknown>[])[0]).toMatchObject({
       run_id: RUN_ID,
@@ -463,43 +400,18 @@ describe("saveCompletedRun", () => {
     expect(mock.callsFor("penalties", "upsert")[0].options).toEqual({ onConflict: "client_key" });
   });
 
-  it("skips the split and penalty writes entirely when there are none", async () => {
-    withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
-    await save(base);
-    expect(mock.callsFor("splits")).toHaveLength(0);
-    expect(mock.callsFor("penalties")).toHaveLength(0);
-  });
-
-  it("marks the participant finished and stops the crowd clock", async () => {
-    withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
-    await save(base);
-    const [update] = mock.callsFor("event_participants", "update");
-    expect(update.payload).toEqual({
-      participation_status: "finished",
-      on_clock_since: null,
-    });
-    expect(mock.eqValue(update, "participant_id")).toBe(PARTICIPANT_ID);
-  });
-
   it("surfaces a failed run write rather than reporting a run id", async () => {
-    withDb({
-      "runs.select": { count: 0 },
-      "runs.upsert": { data: null, error: { message: "conflict" } },
-    });
-    await expect(save(base)).rejects.toMatchObject({ message: "conflict" });
+    withDb({ ...SAVES, "runs.upsert": { data: null, error: { message: "conflict" } } });
+    await expect(save()).rejects.toMatchObject({ message: "conflict" });
   });
 
-  it("rejects a negative time", async () => {
-    await expect(save({ ...base, raw_time_ms: -1 })).rejects.toThrow();
-  });
-
-  it("rejects a negative penalty, which no flow sends and which would shave the time", async () => {
-    await expect(
-      save({
-        ...base,
-        penalties: [{ stationId: null, penalty_ms: -5_000, reason: null, clientKey: "p1" }],
-      }),
-    ).rejects.toThrow();
+  it.each([
+    ["a negative time", { raw_time_ms: -1 }],
+    // No flow sends one, and it would shave the time.
+    ["a negative penalty", { penalties: [penalty("p1", null, -5_000)] }],
+    ["a client key too short to be unique", { clientKey: "short" }],
+  ])("rejects %s", async (_label, over) => {
+    await expect(save({ ...base, ...over })).rejects.toThrow();
   });
 
   describe("stations and keys from outside this event", () => {
@@ -513,52 +425,33 @@ describe("saveCompletedRun", () => {
     };
 
     /** Only STATION_ID is this event's; anything else asked about is foreign. */
-    const ownStationOnly: SupabaseResponses["stations.select"] = (call) => ({
-      data: ((call.filters.find((f) => f.method === "in")?.args[1] as string[]) ?? [])
+    const ownStationOnly: SupabaseResponses["stations.select"] = (c) => ({
+      data: ((c.filters.find((f) => f.method === "in")?.args[1] as string[]) ?? [])
         .filter((id) => id === STATION_ID)
         .map((id) => ({ id })),
     });
 
-    it("refuses a split on another event's station before writing anything", async () => {
-      withDb({
-        "stations.select": ownStationOnly,
-        "runs.select": { count: 0 },
-        "runs.upsert": { data: { id: RUN_ID } },
-      });
+    it("refuses a split or penalty on another event's station before writing anything, but not a station-less penalty", async () => {
+      withDb({ ...SAVES, "stations.select": ownStationOnly });
       await expect(
         save({ ...base, splits: [{ ...split, stationId: FOREIGN_STATION }] }),
       ).rejects.toThrow("That station is not part of this event.");
-      expect(mock.callsFor("runs", "upsert")).toEqual([]);
-      expect(mock.callsFor("splits", "upsert")).toEqual([]);
-    });
+      nothingWritten();
+      nothingWritten("splits");
+      await expect(save({ ...base, penalties: [penalty("p1", FOREIGN_STATION)] })).rejects.toThrow(
+        "not part of this event",
+      );
+      nothingWritten();
 
-    it("refuses a penalty on another event's station, but lets a station-less one through", async () => {
-      withDb({
-        "stations.select": ownStationOnly,
-        "runs.select": { count: 0 },
-        "runs.upsert": { data: { id: RUN_ID } },
-      });
-      await expect(
-        save({
-          ...base,
-          penalties: [{ stationId: FOREIGN_STATION, penalty_ms: 1, reason: null, clientKey: "p1" }],
-        }),
-      ).rejects.toThrow("not part of this event");
-      expect(mock.callsFor("runs", "upsert")).toEqual([]);
-
-      await save({
-        ...base,
-        penalties: [{ stationId: null, penalty_ms: 1, reason: null, clientKey: "p2" }],
-      });
+      await save({ ...base, penalties: [penalty("p2")] });
       expect(mock.callsFor("penalties", "upsert")).toHaveLength(1);
     });
 
     it("asks about this event's stations only, once, however many are named", async () => {
-      withDb({ "runs.select": { count: 0 }, "runs.upsert": { data: { id: RUN_ID } } });
       await save({
         ...base,
         splits: [split, { ...split, clientKey: "s2" }],
-        penalties: [{ stationId: STATION_ID, penalty_ms: 1, reason: null, clientKey: "p1" }],
+        penalties: [penalty("p1", STATION_ID)],
       });
       const lookups = mock.callsFor("stations", "select");
       expect(lookups).toHaveLength(1);
@@ -566,36 +459,20 @@ describe("saveCompletedRun", () => {
       expect(lookups[0].filters.find((f) => f.method === "in")?.args[1]).toEqual([STATION_ID]);
     });
 
-    it("refuses a split client_key that already belongs to another run", async () => {
+    it.each([
+      ["split", "splits", { splits: [split] }],
+      ["penalty", "penalties", { penalties: [penalty("p1")] }],
+    ])("refuses a %s client_key that already belongs to another run", async (_l, table, over) => {
       // client_key is unique across every run and event, so the upsert would
       // rewrite that row onto this run rather than conflict.
-      withDb({
-        "splits.select": { data: [{ run_id: "99999999-9999-4999-8999-999999999999" }] },
-        "runs.select": { count: 0 },
-        "runs.upsert": { data: { id: RUN_ID } },
-      });
-      await expect(save({ ...base, splits: [split] })).rejects.toThrow("different result");
-      expect(mock.callsFor("runs", "upsert")).toEqual([]);
-      expect(mock.callsFor("splits", "upsert")).toEqual([]);
-    });
-
-    it("refuses a penalty client_key that already belongs to another run", async () => {
-      withDb({
-        "penalties.select": { data: [{ run_id: "99999999-9999-4999-8999-999999999999" }] },
-        "runs.select": { count: 0 },
-        "runs.upsert": { data: { id: RUN_ID } },
-      });
-      await expect(
-        save({
-          ...base,
-          penalties: [{ stationId: null, penalty_ms: 1, reason: null, clientKey: "p1" }],
-        }),
-      ).rejects.toThrow("different result");
-      expect(mock.callsFor("penalties", "upsert")).toEqual([]);
+      withDb({ ...SAVES, [`${table}.select`]: { data: [{ run_id: FOREIGN_RUN }] } });
+      await expect(save({ ...base, ...over })).rejects.toThrow("different result");
+      nothingWritten(table);
     });
 
     it("lets a retry rewrite its own splits and penalties", async () => {
       withDb({
+        ...SAVES,
         "splits.select": { data: [{ run_id: RUN_ID }] },
         "penalties.select": { data: [{ run_id: RUN_ID }] },
         "runs.select": [
@@ -609,40 +486,20 @@ describe("saveCompletedRun", () => {
           },
           { count: 1 },
         ],
-        "runs.upsert": { data: { id: RUN_ID } },
       });
-      await save({
-        ...base,
-        splits: [split],
-        penalties: [{ stationId: null, penalty_ms: 1, reason: null, clientKey: "p1" }],
-      });
+      await save({ ...base, splits: [split], penalties: [penalty("p1")] });
       expect(mock.callsFor("splits", "upsert")).toHaveLength(1);
       expect(mock.callsFor("penalties", "upsert")).toHaveLength(1);
     });
 
-    it("throws rather than writing when the key or station lookup fails", async () => {
-      withDb({
-        "splits.select": { error: { message: "keys unreadable" } },
-        "runs.select": { count: 0 },
-        "runs.upsert": { data: { id: RUN_ID } },
-      });
-      await expect(save({ ...base, splits: [split] })).rejects.toMatchObject({
-        message: "keys unreadable",
-      });
-      withDb({
-        "stations.select": { error: { message: "stations unreadable" } },
-        "runs.select": { count: 0 },
-        "runs.upsert": { data: { id: RUN_ID } },
-      });
-      await expect(save({ ...base, splits: [split] })).rejects.toMatchObject({
-        message: "stations unreadable",
-      });
-      expect(mock.callsFor("runs", "upsert")).toEqual([]);
+    it.each([
+      ["splits", "keys unreadable"],
+      ["stations", "stations unreadable"],
+    ])("throws rather than writing when the %s lookup fails", async (table, message) => {
+      withDb({ ...SAVES, [`${table}.select`]: { error: { message } } });
+      await expect(save({ ...base, splits: [split] })).rejects.toMatchObject({ message });
+      nothingWritten();
     });
-  });
-
-  it("rejects a client key too short to be unique", async () => {
-    await expect(save({ ...base, clientKey: "short" })).rejects.toThrow();
   });
 });
 
@@ -651,14 +508,16 @@ describe("draft selections", () => {
   // and the roster stamp. A stamp that failed after the insert used to leave a
   // square reading Open that UNIQUE(event_id, draft_position) refused forever,
   // and selection_order was count + 1 with no constraint behind it.
+  const pick = (draftPosition: number) =>
+    call("recordDraftSelection", {
+      eventId: EVENT_ID,
+      participantId: PARTICIPANT_ID,
+      draftPosition,
+    });
+
   it("takes the pick in one statement", async () => {
     withDb({ "rpc.record_draft_selection": { data: 5 } });
-    const { recordDraftSelection } = await import("./admin-write.functions");
-    const res = await callServerFn(recordDraftSelection, {
-      data: { eventId: EVENT_ID, participantId: PARTICIPANT_ID, draftPosition: 3 },
-      headers: asAdmin(),
-    });
-    expect(res).toEqual({ ok: true, selectionOrder: 5 });
+    expect(await pick(3)).toEqual({ ok: true, selectionOrder: 5 });
     expect(mock.rpcCalls("record_draft_selection")[0]).toEqual({
       _event_id: EVENT_ID,
       _participant_id: PARTICIPANT_ID,
@@ -667,71 +526,44 @@ describe("draft selections", () => {
     expect(mock.callsFor("draft_selections", "insert")).toHaveLength(0);
   });
 
-  it("surfaces a refused pick rather than reporting one", async () => {
+  it("surfaces a refused pick, and rejects a zero position", async () => {
     withDb({
       "rpc.record_draft_selection": { error: { message: "That athlete is not on this roster" } },
     });
-    const { recordDraftSelection } = await import("./admin-write.functions");
-    await expect(
-      callServerFn(recordDraftSelection, {
-        data: { eventId: EVENT_ID, participantId: PARTICIPANT_ID, draftPosition: 3 },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("not on this roster");
+    await expect(pick(3)).rejects.toThrow("not on this roster");
+    await expect(pick(0)).rejects.toThrow();
   });
 
-  it("rejects a zero or negative draft position", async () => {
-    const { recordDraftSelection } = await import("./admin-write.functions");
-    await expect(
-      callServerFn(recordDraftSelection, {
-        data: { eventId: EVENT_ID, participantId: PARTICIPANT_ID, draftPosition: 0 },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("undo names the pick it gave back", async () => {
-    withDb({ "rpc.undo_last_draft_selection": { data: PARTICIPANT_ID } });
-    const { undoLastDraftSelection } = await import("./admin-write.functions");
-    expect(
-      await callServerFn(undoLastDraftSelection, {
-        data: { eventId: EVENT_ID },
-        headers: asAdmin(),
-      }),
-    ).toEqual({ ok: true, participantId: PARTICIPANT_ID });
-  });
-
-  it("undo on an empty draft says so instead of claiming a success", async () => {
+  it.each([
+    ["names the pick it gave back", PARTICIPANT_ID, { ok: true, participantId: PARTICIPANT_ID }],
     // This used to return ok, so the screen said "Undid last pick" over a draft
     // nobody had started.
-    withDb({ "rpc.undo_last_draft_selection": { data: null } });
-    const { undoLastDraftSelection } = await import("./admin-write.functions");
-    expect(
-      await callServerFn(undoLastDraftSelection, {
-        data: { eventId: EVENT_ID },
-        headers: asAdmin(),
-      }),
-    ).toEqual({ ok: false, reason: "nothing-to-undo" });
+    [
+      "on an empty draft says so instead of claiming a success",
+      null,
+      { ok: false, reason: "nothing-to-undo" },
+    ],
+  ])("undo %s", async (_l, data, expected) => {
+    withDb({ "rpc.undo_last_draft_selection": { data } });
+    expect(await call("undoLastDraftSelection")).toEqual(expected);
   });
 });
 
 describe("setRunningOrder", () => {
+  const twoRows = {
+    eventId: EVENT_ID,
+    order: [
+      { id: EVENT_PARTICIPANT_ID, running_order: 2 },
+      { id: STATION_ID, running_order: 1 },
+    ],
+  };
+
   it("gives every named row its new running order, scoped to the event", async () => {
-    const { setRunningOrder } = await import("./admin-write.functions");
-    await callServerFn(setRunningOrder, {
-      data: {
-        eventId: EVENT_ID,
-        order: [
-          { id: EVENT_PARTICIPANT_ID, running_order: 2 },
-          { id: STATION_ID, running_order: 1 },
-        ],
-      },
-      headers: asAdmin(),
-    });
-    const written = mock.callsFor("event_participants", "update").map((call) => ({
-      id: mock.eqValue(call, "id"),
-      event: mock.eqValue(call, "event_id"),
-      order: (call.payload as { running_order: number }).running_order,
+    await call("setRunningOrder", twoRows);
+    const written = mock.callsFor("event_participants", "update").map((c) => ({
+      id: mock.eqValue(c, "id"),
+      event: mock.eqValue(c, "event_id"),
+      order: (c.payload as { running_order: number }).running_order,
     }));
     expect(written).toEqual(
       expect.arrayContaining([
@@ -742,13 +574,9 @@ describe("setRunningOrder", () => {
   });
 
   it("accepts an empty reorder", async () => {
-    const { setRunningOrder } = await import("./admin-write.functions");
-    await expect(
-      callServerFn(setRunningOrder, {
-        data: { eventId: EVENT_ID, order: [] },
-        headers: asAdmin(),
-      }),
-    ).resolves.toEqual({ ok: true });
+    await expect(call("setRunningOrder", { eventId: EVENT_ID, order: [] })).resolves.toEqual({
+      ok: true,
+    });
   });
 
   it("rejects when any update fails", async () => {
@@ -758,44 +586,29 @@ describe("setRunningOrder", () => {
         { data: null, error: { message: "connection lost" } },
       ],
     });
-    const { setRunningOrder } = await import("./admin-write.functions");
-    await expect(
-      callServerFn(setRunningOrder, {
-        data: {
-          eventId: EVENT_ID,
-          order: [
-            { id: EVENT_PARTICIPANT_ID, running_order: 2 },
-            { id: STATION_ID, running_order: 1 },
-          ],
-        },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("Failed to update running order");
+    await expect(call("setRunningOrder", twoRows)).rejects.toThrow(
+      "Failed to update running order",
+    );
   });
 });
 
 describe("updateEvent", () => {
-  it("does not write eventId into the row it updates", async () => {
-    const { updateEvent } = await import("./admin-write.functions");
-    await callServerFn(updateEvent, {
-      data: { eventId: EVENT_ID, results_locked: true, splits_enabled: false },
-      headers: asAdmin(),
-    });
-    const [update] = mock.callsFor("events", "update");
-    expect(update.payload).toEqual({ results_locked: true, splits_enabled: false });
-    expect(mock.eqValue(update, "id")).toBe(EVENT_ID);
+  const update = (fields: Record<string, unknown>) =>
+    call("updateEvent", { eventId: EVENT_ID, ...fields });
+  const payload = () => firstUpdate("events").payload;
+
+  it("writes only the fields it was given, never eventId", async () => {
+    await update({ results_locked: true, splits_enabled: false });
+    expect(payload()).toEqual({ results_locked: true, splits_enabled: false });
+    expect(mock.eqValue(firstUpdate("events"), "id")).toBe(EVENT_ID);
   });
 
   it("refuses the two lock flags nothing could ever set", async () => {
     // draft_locked and running_order_locked were accepted here and written by
     // nothing, and this handler has no caller in the app at all — so a "locked
     // draft" was a capability the league was told about and could not reach.
-    const { updateEvent } = await import("./admin-write.functions");
-    await callServerFn(updateEvent, {
-      data: { eventId: EVENT_ID, draft_locked: true, running_order_locked: true },
-      headers: asAdmin(),
-    });
-    expect(mock.callsFor("events", "update")[0].payload).toEqual({});
+    await update({ draft_locked: true, running_order_locked: true });
+    expect(payload()).toEqual({});
   });
 
   it.each([
@@ -807,12 +620,8 @@ describe("updateEvent", () => {
     ["timing_mode", "standard"],
     ["timing_mode", "split"],
   ])("accepts %s = %s", async (field, value) => {
-    const { updateEvent } = await import("./admin-write.functions");
-    await callServerFn(updateEvent, {
-      data: { eventId: EVENT_ID, [field]: value },
-      headers: asAdmin(),
-    });
-    expect(mock.callsFor("events", "update")[0].payload).toEqual({ [field]: value });
+    await update({ [field]: value });
+    expect(payload()).toEqual({ [field]: value });
   });
 
   it.each([
@@ -820,23 +629,8 @@ describe("updateEvent", () => {
     ["status", ""],
     ["timing_mode", "stopwatch"],
   ])("refuses %s = %j before it reaches the column", async (field, value) => {
-    const { updateEvent } = await import("./admin-write.functions");
-    await expect(
-      callServerFn(updateEvent, {
-        data: { eventId: EVENT_ID, [field]: value },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow();
+    await expect(update({ [field]: value })).rejects.toThrow();
     expect(mock.callsFor("events", "update")).toEqual([]);
-  });
-
-  it("leaves unmentioned flags alone", async () => {
-    const { updateEvent } = await import("./admin-write.functions");
-    await callServerFn(updateEvent, {
-      data: { eventId: EVENT_ID, status: "live" },
-      headers: asAdmin(),
-    });
-    expect(mock.callsFor("events", "update")[0].payload).toEqual({ status: "live" });
   });
 });
 
@@ -851,51 +645,38 @@ describe("updateEvent", () => {
  * worth pinning: the deployment is the only thing holding it shut.
  */
 describe("an admin token is only good for its own event", () => {
-  it("scopes every roster and station write to the authorized event", async () => {
-    const { setParticipantStatus, removeParticipantFromEvent, upsertStation, deleteStation } =
-      await import("./admin-write.functions");
-
-    await callServerFn(setParticipantStatus, {
-      data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID, status: "finished" },
-      headers: asAdmin(),
-    });
-    expect(mock.eqValue(mock.callsFor("event_participants", "update")[0], "event_id")).toBe(
-      EVENT_ID,
-    );
-
-    withDb({ "card_copies.select": { count: 0 }, "card_pulls.select": { count: 0 } });
-    await callServerFn(removeParticipantFromEvent, {
-      data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID },
-      headers: asAdmin(),
-    });
-    expect(mock.eqValue(mock.callsFor("event_participants", "delete")[0], "event_id")).toBe(
-      EVENT_ID,
-    );
-
-    withDb();
-    await callServerFn(upsertStation, {
-      data: { ...VALID_PAYLOADS.upsertStation, id: STATION_ID },
-      headers: asAdmin(),
-    });
-    expect(mock.eqValue(mock.callsFor("stations", "update")[0], "event_id")).toBe(EVENT_ID);
-
-    withDb({ "splits.select": { count: 0 }, "penalties.select": { count: 0 } });
-    await callServerFn(deleteStation, {
-      data: { eventId: EVENT_ID, id: STATION_ID },
-      headers: asAdmin(),
-    });
-    expect(mock.eqValue(mock.callsFor("stations", "delete")[0], "event_id")).toBe(EVENT_ID);
+  it.each([
+    ["setParticipantStatus", "event_participants", "update", {}, undefined],
+    [
+      "removeParticipantFromEvent",
+      "event_participants",
+      "delete",
+      { "card_copies.select": { count: 0 }, "card_pulls.select": { count: 0 } },
+      undefined,
+    ],
+    [
+      "upsertStation",
+      "stations",
+      "update",
+      {},
+      { ...VALID_PAYLOADS.upsertStation, id: STATION_ID },
+    ],
+    [
+      "deleteStation",
+      "stations",
+      "delete",
+      { "splits.select": { count: 0 }, "penalties.select": { count: 0 } },
+      undefined,
+    ],
+  ] as const)("scopes %s to the authorized event", async (name, table, op, responses, data) => {
+    withDb(responses);
+    await call(name, data);
+    expect(mock.eqValue(mock.callsFor(table, op)[0], "event_id")).toBe(EVENT_ID);
   });
 
   it("refuses a status change for somebody outside the event", async () => {
-    withDb({ "event_participants.select": { data: null } });
-    const { setParticipantStatus } = await import("./admin-write.functions");
-    await expect(
-      callServerFn(setParticipantStatus, {
-        data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID, status: "finished" },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("not part of this event");
+    withStatus(null);
+    await expect(setStatus("finished")).rejects.toThrow("not part of this event");
     expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
   });
 
@@ -905,55 +686,23 @@ describe("an admin token is only good for its own event", () => {
       // The backstop under the Start card's stale selection. `status` is a bare
       // string here and the column has no CHECK constraint, so a request that
       // named somebody out of the field simply un-scratched them.
-      withDb({
-        "event_participants.select": (call) =>
-          call.terminal === "maybeSingle" ? { data: { participation_status } } : { data: [] },
-      });
-      const { setParticipantStatus } = await import("./admin-write.functions");
-      await expect(
-        callServerFn(setParticipantStatus, {
-          data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID, status: "running" },
-          headers: asAdmin(),
-        }),
-      ).rejects.toThrow("out of the field");
+      withStatus(participation_status);
+      await expect(setStatus("running")).rejects.toThrow("out of the field");
       expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
     },
   );
 
-  it("still lets a scratched athlete be put back in the field", async () => {
+  it.each([
     // Only "running" is refused. Undoing a scratch writes its own status, and
     // that has to keep working or there is no way back.
-    withDb({
-      "event_participants.select": (call) =>
-        call.terminal === "maybeSingle"
-          ? { data: { participation_status: "scratched" } }
-          : { data: [] },
-    });
-    const { setParticipantStatus } = await import("./admin-write.functions");
-    await callServerFn(setParticipantStatus, {
-      data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID, status: "waiting" },
-      headers: asAdmin(),
-    });
-    const [update] = mock.callsFor("event_participants", "update");
-    expect(update?.payload).toMatchObject({ participation_status: "waiting" });
-  });
-
-  it("still lets a finished athlete be re-timed", async () => {
+    ["a scratched athlete be put back in the field", "scratched", "waiting"],
     // resetParticipantRuns routes a re-time through "waiting" first, so finished
-    // is not in the refused set — and starting somebody already on the clock is
-    // the ordinary on-the-clock-then-Start sequence.
-    withDb({
-      "event_participants.select": (call) =>
-        call.terminal === "maybeSingle"
-          ? { data: { participation_status: "finished" } }
-          : { data: [] },
-    });
-    const { setParticipantStatus } = await import("./admin-write.functions");
-    await callServerFn(setParticipantStatus, {
-      data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID, status: "running" },
-      headers: asAdmin(),
-    });
-    expect(mock.callsFor("event_participants", "update")).toHaveLength(1);
+    // is not in the refused set.
+    ["a finished athlete be re-timed", "finished", "running"],
+  ])("still lets %s", async (_l, from, to) => {
+    withStatus(from);
+    await setStatus(to);
+    expect(firstUpdate().payload).toMatchObject({ participation_status: to });
   });
 
   // The filter alone would affect nothing and return ok, which is the same shrug
@@ -964,63 +713,71 @@ describe("an admin token is only good for its own event", () => {
       "penalties.select": { count: 0 },
       "stations.delete": { data: [] },
     });
-    const { deleteStation } = await import("./admin-write.functions");
-    await expect(
-      callServerFn(deleteStation, {
-        data: { eventId: EVENT_ID, id: STATION_ID },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("not part of this event");
+    await expect(call("deleteStation")).rejects.toThrow("not part of this event");
   });
 
   it("refuses a reorder that names anybody outside the event", async () => {
     withDb({ "event_participants.select": { data: [] } });
-    const { setRunningOrder } = await import("./admin-write.functions");
-    await expect(
-      callServerFn(setRunningOrder, {
-        data: { eventId: EVENT_ID, order: [{ id: EVENT_PARTICIPANT_ID, running_order: 1 }] },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("outside this event");
+    await expect(call("setRunningOrder")).rejects.toThrow("outside this event");
     expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
   });
 });
 
-/**
- * Deleting a station cascades to every split recorded at it, and a station crown
- * is computed from splits — so this delete can silently demote somebody's
- * stationKing card to base. The stations panel refuses it too; a check that
- * lives only in a screen is not a check.
- */
-describe("deleteStation refuses a station that has been run", () => {
+describe("delete guards", () => {
+  // Deleting a station cascades to every split recorded at it, and a station
+  // crown is computed from splits — so this delete can silently demote somebody's
+  // stationKing card to base. The stations panel refuses it too; a check that
+  // lives only in a screen is not a check.
   it.each([
     ["splits", { "splits.select": { count: 2 }, "penalties.select": { count: 0 } }],
     ["penalties", { "splits.select": { count: 0 }, "penalties.select": { count: 1 } }],
-  ])("refuses when it has %s", async (_label, responses) => {
+  ])("refuses to delete a station that has %s", async (_label, responses) => {
     withDb(responses);
-    const { deleteStation } = await import("./admin-write.functions");
-    await expect(
-      callServerFn(deleteStation, {
-        data: { eventId: EVENT_ID, id: STATION_ID },
-        headers: asAdmin(),
-      }),
-    ).rejects.toThrow("already has recorded times");
+    await expect(call("deleteStation")).rejects.toThrow("already has recorded times");
     expect(mock.callsFor("stations", "delete")).toHaveLength(0);
   });
 
   it("deletes a station nobody ever ran", async () => {
     withDb({ "splits.select": { count: 0 }, "penalties.select": { count: 0 } });
-    const { deleteStation } = await import("./admin-write.functions");
-    await expect(
-      callServerFn(deleteStation, {
-        data: { eventId: EVENT_ID, id: STATION_ID },
-        headers: asAdmin(),
-      }),
-    ).resolves.toEqual({ ok: true });
+    await expect(call("deleteStation")).resolves.toEqual({ ok: true });
+  });
+
+  // The guards read "no copies" / "no recorded times" as a licence to cascade-delete.
+  // A failed read must not look like either, so the delete never runs.
+  const failed = { count: null, error: { message: "count failed" } };
+  const zero = { count: 0 };
+
+  it.each([
+    ["card_copies", { "card_copies.select": failed, "card_pulls.select": zero }],
+    ["card_pulls", { "card_copies.select": zero, "card_pulls.select": failed }],
+  ])("keeps the athlete on the roster when %s cannot be counted", async (_table, responses) => {
+    withDb(responses);
+    await expect(call("removeParticipantFromEvent")).rejects.toMatchObject({
+      message: "count failed",
+    });
+    expect(mock.callsFor("event_participants", "delete")).toEqual([]);
+    expect(mock.callsFor("event_participants", "update")).toEqual([]);
+  });
+
+  it.each([
+    ["splits", { "splits.select": failed, "penalties.select": zero }],
+    ["penalties", { "splits.select": zero, "penalties.select": failed }],
+  ])("keeps the station when %s cannot be counted", async (_table, responses) => {
+    withDb(responses);
+    await expect(call("deleteStation")).rejects.toMatchObject({ message: "count failed" });
+    expect(mock.callsFor("stations", "delete")).toEqual([]);
   });
 });
 
 describe("addPlayerToRoster", () => {
+  const NEW_PERSON: SupabaseResponses = {
+    "participants.select": { data: null },
+    "participants.insert": { data: { id: PARTICIPANT_ID } },
+    "event_participants.select": { data: null },
+  };
+  const add = (data: Record<string, unknown>) =>
+    call("addPlayerToRoster", { eventId: EVENT_ID, ...data });
+
   it("reuses the person the league already knows rather than making a second", async () => {
     // Two writes from the screen with nothing tying them together meant a
     // failure between them left somebody created and off the roster — and
@@ -1029,15 +786,12 @@ describe("addPlayerToRoster", () => {
       "participants.select": { data: { id: PARTICIPANT_ID, nickname: "Dougie" } },
       "event_participants.select": { data: null },
     });
-    const { addPlayerToRoster } = await import("./admin-write.functions");
-    const res = await callServerFn(addPlayerToRoster, {
-      data: { eventId: EVENT_ID, name: "doug" },
-      headers: asAdmin(),
+    expect(await add({ name: "doug" })).toMatchObject({
+      participantId: PARTICIPANT_ID,
+      created: false,
     });
-    expect(res).toMatchObject({ participantId: PARTICIPANT_ID, created: false });
     expect(mock.callsFor("participants", "insert")).toHaveLength(0);
-    const [insert] = mock.callsFor("event_participants", "insert");
-    expect(insert.payload).toMatchObject({
+    expect(mock.callsFor("event_participants", "insert")[0].payload).toMatchObject({
       event_id: EVENT_ID,
       participant_id: PARTICIPANT_ID,
       running_order: 1,
@@ -1045,17 +799,11 @@ describe("addPlayerToRoster", () => {
   });
 
   it("creates the person when the league has never heard of them", async () => {
-    withDb({
-      "participants.select": { data: null },
-      "participants.insert": { data: { id: PARTICIPANT_ID } },
-      "event_participants.select": { data: null },
+    withDb(NEW_PERSON);
+    expect(await add({ name: "Alice", nickname: "Al" })).toMatchObject({
+      created: true,
+      alreadyOnRoster: false,
     });
-    const { addPlayerToRoster } = await import("./admin-write.functions");
-    const res = await callServerFn(addPlayerToRoster, {
-      data: { eventId: EVENT_ID, name: "Alice", nickname: "Al" },
-      headers: asAdmin(),
-    });
-    expect(res).toMatchObject({ created: true, alreadyOnRoster: false });
     expect(mock.callsFor("participants", "insert")[0].payload).toEqual({
       name: "Alice",
       nickname: "Al",
@@ -1066,16 +814,8 @@ describe("addPlayerToRoster", () => {
     // ilike is a PATTERN match: `_` and `%` are wildcards, so adding "AJ_"
     // would match an existing "AJX" and put that unrelated person on the roster
     // instead of creating the one that was asked for.
-    withDb({
-      "participants.select": { data: null },
-      "participants.insert": { data: { id: PARTICIPANT_ID } },
-      "event_participants.select": { data: null },
-    });
-    const { addPlayerToRoster } = await import("./admin-write.functions");
-    await callServerFn(addPlayerToRoster, {
-      data: { eventId: EVENT_ID, name: "AJ_%\\x" },
-      headers: asAdmin(),
-    });
+    withDb(NEW_PERSON);
+    await add({ name: "AJ_%\\x" });
     const [lookup] = mock.callsFor("participants", "select");
     expect(lookup.filters.find((f) => f.method === "ilike")?.args).toEqual([
       "name",
@@ -1089,54 +829,47 @@ describe("addPlayerToRoster", () => {
       "participants.select": { data: { id: PARTICIPANT_ID, nickname: null } },
       "event_participants.select": { data: { id: EVENT_PARTICIPANT_ID } },
     });
-    const { addPlayerToRoster } = await import("./admin-write.functions");
-    const res = await callServerFn(addPlayerToRoster, {
-      data: { eventId: EVENT_ID, name: "Doug" },
-      headers: asAdmin(),
-    });
-    expect(res).toMatchObject({ alreadyOnRoster: true });
+    expect(await add({ name: "Doug" })).toMatchObject({ alreadyOnRoster: true });
     expect(mock.callsFor("event_participants", "insert")).toHaveLength(0);
   });
 });
 
 describe("deleteRunResult", () => {
   const RUN_ROW = { data: { id: RUN_ID, participant_id: PARTICIPANT_ID } };
+  const resets = () => mock.callsFor("event_participants", "update").length;
 
-  async function remove() {
-    const { deleteRunResult } = await import("./admin-write.functions");
-    return callServerFn(deleteRunResult, {
-      data: { eventId: EVENT_ID, runId: RUN_ID },
-      headers: asAdmin(),
-    });
-  }
-
-  it("sends an athlete back to waiting when that was their last run", async () => {
-    withDb({ "runs.select": [RUN_ROW, { count: 1 }, { count: 0 }] });
-    await expect(remove()).resolves.toEqual({ ok: true, remainingRuns: 0 });
-    expect(mock.callsFor("event_participants", "update")).toHaveLength(1);
-  });
-
-  it("leaves the athlete where they are when another run remains", async () => {
-    withDb({ "runs.select": [RUN_ROW, { count: 2 }, { count: 1 }] });
-    await expect(remove()).resolves.toEqual({ ok: true, remainingRuns: 1 });
-    expect(mock.callsFor("event_participants", "update")).toEqual([]);
-  });
-
-  it("trusts the count taken after the delete when a concurrent delete beat it", async () => {
+  it.each([
+    [
+      "sends an athlete back to waiting when that was their last run",
+      [{ count: 1 }, { count: 0 }],
+      0,
+      1,
+    ],
+    [
+      "leaves the athlete where they are when another run remains",
+      [{ count: 2 }, { count: 1 }],
+      1,
+      0,
+    ],
     // Two deletions of an athlete's last two runs each see a count of 2 beforehand.
     // Judged on that alone neither resets them, stranding the athlete in `finished`
     // with no run; the re-count sees the other delete land.
-    withDb({ "runs.select": [RUN_ROW, { count: 2 }, { count: 0 }] });
-    await expect(remove()).resolves.toEqual({ ok: true, remainingRuns: 0 });
-    expect(mock.callsFor("event_participants", "update")).toHaveLength(1);
-  });
-
-  it("falls back to the count taken before when the re-count fails", async () => {
-    withDb({
-      "runs.select": [RUN_ROW, { count: 2 }, { error: { message: "recount failed" } }],
-    });
-    await expect(remove()).resolves.toEqual({ ok: true, remainingRuns: 1 });
-    expect(mock.callsFor("event_participants", "update")).toEqual([]);
+    [
+      "trusts the count taken after the delete when a concurrent delete beat it",
+      [{ count: 2 }, { count: 0 }],
+      0,
+      1,
+    ],
+    [
+      "falls back to the count taken before when the re-count fails",
+      [{ count: 2 }, { error: { message: "recount failed" } }],
+      1,
+      0,
+    ],
+  ])("%s", async (_l, counts, remainingRuns, resetCount) => {
+    withDb({ "runs.select": [RUN_ROW, ...counts] });
+    await expect(call("deleteRunResult")).resolves.toEqual({ ok: true, remainingRuns });
+    expect(resets()).toBe(resetCount);
   });
 
   it.each(["penalties", "splits"] as const)(
@@ -1146,9 +879,9 @@ describe("deleteRunResult", () => {
         "runs.select": [RUN_ROW, { count: 1 }],
         [`${table}.delete`]: { error: { message: `${table} locked` } },
       });
-      await expect(remove()).rejects.toMatchObject({ message: `${table} locked` });
+      await expect(call("deleteRunResult")).rejects.toMatchObject({ message: `${table} locked` });
       expect(mock.callsFor("runs", "delete")).toEqual([]);
-      expect(mock.callsFor("event_participants", "update")).toEqual([]);
+      expect(resets()).toBe(0);
     },
   );
 
@@ -1157,7 +890,7 @@ describe("deleteRunResult", () => {
       "runs.select": [RUN_ROW, { count: 1 }, { count: 0 }],
       "audit_logs.insert": { error: { message: "audit down" } },
     });
-    await expect(remove()).rejects.toMatchObject({ message: "audit down" });
+    await expect(call("deleteRunResult")).rejects.toMatchObject({ message: "audit down" });
   });
 
   it("destroys nothing when the run count cannot be read", async () => {
@@ -1165,29 +898,22 @@ describe("deleteRunResult", () => {
     // who still had runs back to waiting. Throwing after the delete would have left
     // the run gone and the retry refused, so the read comes first and aborts clean.
     withDb({ "runs.select": [RUN_ROW, { error: { message: "count failed" } }] });
-    await expect(remove()).rejects.toMatchObject({ message: "count failed" });
+    await expect(call("deleteRunResult")).rejects.toMatchObject({ message: "count failed" });
     for (const table of ["runs", "splits", "penalties"]) {
       expect(mock.callsFor(table, "delete"), table).toEqual([]);
     }
-    expect(mock.callsFor("event_participants", "update")).toEqual([]);
+    expect(resets()).toBe(0);
   });
 });
 
 describe("createManualRun", () => {
-  const rpcRun = { "rpc.create_manual_run": { data: RUN_ID } };
-
-  async function create(over: Record<string, unknown> = {}) {
-    const { createManualRun } = await import("./admin-write.functions");
-    return callServerFn(createManualRun, {
-      data: { ...VALID_PAYLOADS.createManualRun, ...over },
-      headers: asAdmin(),
-    });
-  }
-
+  const create = (over: Record<string, unknown> = {}) =>
+    call("createManualRun", { ...VALID_PAYLOADS.createManualRun, ...over });
   const args = () => mock.rpcCalls("create_manual_run")[0] as Record<string, unknown>;
 
+  beforeEach(() => withDb({ "rpc.create_manual_run": { data: RUN_ID } }));
+
   it("writes the whole result through one transactional RPC and returns its run id", async () => {
-    withDb(rpcRun);
     await expect(create()).resolves.toEqual({ runId: RUN_ID });
     expect(mock.rpcCalls("create_manual_run")).toHaveLength(1);
     // Nothing is written from here any more; that is the point of the RPC.
@@ -1198,7 +924,6 @@ describe("createManualRun", () => {
   });
 
   it("hands the RPC the event and athlete from the request, and the penalty total", async () => {
-    withDb(rpcRun);
     await create({
       penalties: [
         { penalty_ms: 5_000, reason: "cone" },
@@ -1218,7 +943,6 @@ describe("createManualRun", () => {
   });
 
   it("orders the splits, differences the segments and anchors recorded_at to the back-dated start", async () => {
-    withDb(rpcRun);
     const second = "00000000-0000-4000-8000-000000000044";
     await create({
       splits: [
@@ -1227,50 +951,38 @@ describe("createManualRun", () => {
       ],
     });
     const started = Date.parse(args()._started_at as string);
+    const at = (ms: number) => new Date(started + ms).toISOString();
     expect(Date.parse(args()._finished_at as string) - started).toBe(61_000);
     expect(args()._splits).toEqual([
       {
         station_id: STATION_ID,
         cumulative_time_ms: 20_000,
         segment_time_ms: 20_000,
-        recorded_at: new Date(started + 20_000).toISOString(),
+        recorded_at: at(20_000),
       },
       {
         station_id: second,
         cumulative_time_ms: 45_000,
         segment_time_ms: 25_000,
-        recorded_at: new Date(started + 45_000).toISOString(),
+        recorded_at: at(45_000),
       },
     ]);
   });
 
-  it("surfaces the database's refusal, e.g. an athlete off this event's roster", async () => {
-    withDb({
-      "rpc.create_manual_run": { error: { message: "Player is not in this event" } },
-    });
-    await expect(create()).rejects.toThrow("not in this event");
-  });
-
-  it("surfaces the database's refusal of another event's station", async () => {
-    withDb({
-      "rpc.create_manual_run": { error: { message: "That station is not part of this event." } },
-    });
-    await expect(create()).rejects.toThrow("That station is not part of this event.");
-  });
+  it.each(["Player is not in this event", "That station is not part of this event."])(
+    "surfaces the database's refusal: %s",
+    async (message) => {
+      withDb({ "rpc.create_manual_run": { error: { message } } });
+      await expect(create()).rejects.toThrow(message);
+    },
+  );
 
   it("keeps the bounds: nothing negative, nothing over a day, at most 50 splits", async () => {
-    withDb(rpcRun);
     await expect(create({ raw_time_ms: -1 })).rejects.toThrow();
     await expect(create({ raw_time_ms: 24 * 60 * 60 * 1000 + 1 })).rejects.toThrow();
     await expect(create({ penalties: [{ penalty_ms: -1 }] })).rejects.toThrow();
-    await expect(
-      create({
-        splits: Array.from({ length: 51 }, () => ({
-          stationId: STATION_ID,
-          cumulative_time_ms: 1,
-        })),
-      }),
-    ).rejects.toThrow();
+    const split = { stationId: STATION_ID, cumulative_time_ms: 1 };
+    await expect(create({ splits: Array.from({ length: 51 }, () => split) })).rejects.toThrow();
     expect(mock.rpcCalls("create_manual_run")).toEqual([]);
   });
 });
@@ -1280,40 +992,32 @@ describe("updateRunResult", () => {
     data: { id: RUN_ID, event_id: EVENT_ID, started_at: "2026-07-28T12:00:00.000Z" },
   };
   const FOREIGN_STATION = "00000000-0000-4000-8000-0000000000dd";
+  const update = (over: Record<string, unknown> = {}) =>
+    call("updateRunResult", { ...VALID_PAYLOADS.updateRunResult, ...over });
 
-  async function update(over: Record<string, unknown> = {}) {
-    const { updateRunResult } = await import("./admin-write.functions");
-    return callServerFn(updateRunResult, {
-      data: { ...VALID_PAYLOADS.updateRunResult, ...over },
-      headers: asAdmin(),
-    });
-  }
-
-  it("refuses a station from another event before the RPC runs", async () => {
-    withDb({
-      "runs.select": RUN_ROW,
-      "stations.select": { data: [] },
-    });
-    await expect(
-      update({ splits: [{ stationId: FOREIGN_STATION, cumulative_time_ms: 1 }] }),
-    ).rejects.toThrow("That station is not part of this event.");
-    expect(mock.rpcCalls("update_run_result")).toEqual([]);
-  });
-
-  it("refuses a penalty's foreign station too", async () => {
-    withDb({ "runs.select": RUN_ROW, "stations.select": { data: [{ id: STATION_ID }] } });
-    await expect(
-      update({ penalties: [{ stationId: FOREIGN_STATION, penalty_ms: 1 }] }),
-    ).rejects.toThrow("not part of this event");
+  it.each([
+    [
+      "a split's",
+      { splits: [{ stationId: FOREIGN_STATION, cumulative_time_ms: 1 }] },
+      { data: [] },
+    ],
+    [
+      "a penalty's",
+      { penalties: [{ stationId: FOREIGN_STATION, penalty_ms: 1 }] },
+      { data: [{ id: STATION_ID }] },
+    ],
+  ])("refuses %s station from another event before the RPC runs", async (_l, over, stations) => {
+    withDb({ "runs.select": RUN_ROW, "stations.select": stations });
+    await expect(update(over)).rejects.toThrow("not part of this event");
     expect(mock.rpcCalls("update_run_result")).toEqual([]);
   });
 
   it("passes the derived rows and keys to the RPC", async () => {
     withDb({ "runs.select": RUN_ROW });
     await expect(update()).resolves.toEqual({ ok: true, official_time_ms: 66_000 });
-    const [call] = mock.rpcCalls("update_run_result") as Record<string, unknown>[];
-    expect(call).toMatchObject({ _run_id: RUN_ID, _event_id: EVENT_ID, _penalty_ms: 5_000 });
-    expect(call._splits).toEqual([
+    const [rpc] = mock.rpcCalls("update_run_result") as Record<string, unknown>[];
+    expect(rpc).toMatchObject({ _run_id: RUN_ID, _event_id: EVENT_ID, _penalty_ms: 5_000 });
+    expect(rpc._splits).toEqual([
       {
         station_id: STATION_ID,
         cumulative_time_ms: 20_000,
@@ -1322,7 +1026,7 @@ describe("updateRunResult", () => {
         client_key: `edit:${RUN_ID}:${STATION_ID}`,
       },
     ]);
-    expect(call._penalties).toEqual([
+    expect(rpc._penalties).toEqual([
       {
         station_id: STATION_ID,
         penalty_ms: 5_000,
@@ -1330,42 +1034,5 @@ describe("updateRunResult", () => {
         client_key: `edit:${RUN_ID}:0`,
       },
     ]);
-  });
-});
-
-describe("a delete guard whose count cannot be read", () => {
-  // The guards read "no copies" / "no recorded times" as a licence to cascade-delete.
-  // A failed read must not look like either, so the delete never runs.
-  const failed = { count: null, error: { message: "count failed" } };
-
-  it.each([
-    ["card_copies", { "card_copies.select": failed, "card_pulls.select": { count: 0 } }],
-    ["card_pulls", { "card_copies.select": { count: 0 }, "card_pulls.select": failed }],
-  ])("keeps the athlete on the roster when %s cannot be counted", async (_table, responses) => {
-    const { removeParticipantFromEvent } = await import("./admin-write.functions");
-    withDb(responses);
-    await expect(
-      callServerFn(removeParticipantFromEvent, {
-        data: { eventId: EVENT_ID, eventParticipantId: EVENT_PARTICIPANT_ID },
-        headers: asAdmin(),
-      }),
-    ).rejects.toMatchObject({ message: "count failed" });
-    expect(mock.callsFor("event_participants", "delete")).toEqual([]);
-    expect(mock.callsFor("event_participants", "update")).toEqual([]);
-  });
-
-  it.each([
-    ["splits", { "splits.select": failed, "penalties.select": { count: 0 } }],
-    ["penalties", { "splits.select": { count: 0 }, "penalties.select": failed }],
-  ])("keeps the station when %s cannot be counted", async (_table, responses) => {
-    const { deleteStation } = await import("./admin-write.functions");
-    withDb(responses);
-    await expect(
-      callServerFn(deleteStation, {
-        data: { eventId: EVENT_ID, id: STATION_ID },
-        headers: asAdmin(),
-      }),
-    ).rejects.toMatchObject({ message: "count failed" });
-    expect(mock.callsFor("stations", "delete")).toEqual([]);
   });
 });
