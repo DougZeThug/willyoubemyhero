@@ -437,21 +437,23 @@ describe("the finish on the stand", () => {
   const chips = (pattern: RegExp) =>
     screen.queryAllByText(pattern).filter((el) => !el.closest(".sr-only"));
 
-  it("prints no badge before the card is turned over", () => {
+  it.each([
     // The whole reason a pack is worth opening. A badge on a face-down card
     // spends the reveal before it happens.
-    renderStand({ slots: [roster(0, { slot: { edition: "platinum" } })] });
-    expect(chips(/^Platinum$/i)).toHaveLength(0);
+    ["prints no badge before the card is turned over", "platinum", [], 0],
+    ["names the finish once the card is revealed", "platinum", [0], 1],
+  ] as const)("%s", (_, edition, revealed, badges) => {
+    renderStand({ slots: [roster(0, { slot: { edition } })], revealed: [...revealed] });
+    expect(chips(/^Platinum$/i)).toHaveLength(badges);
   });
 
-  it("names the finish once the card is revealed", () => {
-    renderStand({ slots: [roster(0, { slot: { edition: "platinum" } })], revealed: [0] });
-    expect(chips(/^Platinum$/i)).toHaveLength(1);
-  });
-
-  it("says nothing at all for a standard finish", () => {
-    renderStand({ slots: [roster(0, { slot: { edition: "standard" } })], revealed: [0] });
+  it.each([
+    ["says nothing at all for a standard finish", [roster(0, { slot: { edition: "standard" } })]],
+    ["renders a standard card for a finish the server has not decided", THREE],
+  ])("%s", (_, slots) => {
+    renderStand({ slots, revealed: [0] });
     expect(chips(/^(Platinum|Gold|Silver|Bronze)$/i)).toHaveLength(0);
+    expect(screen.getByRole("button", { name: /alice ace/i })).toBeInTheDocument();
   });
 
   it("reads the finish for the card actually on the stand", () => {
@@ -462,12 +464,6 @@ describe("the finish on the stand", () => {
     });
     expect(chips(/^Bronze$/i)).toHaveLength(1);
     expect(chips(/^Platinum$/i)).toHaveLength(0);
-  });
-
-  it("renders a standard card for a finish the server has not decided", () => {
-    renderStand({ revealed: [0] });
-    expect(chips(/^(Platinum|Gold|Silver|Bronze)$/i)).toHaveLength(0);
-    expect(screen.getByRole("button", { name: /alice ace/i })).toBeInTheDocument();
   });
 });
 
@@ -505,18 +501,18 @@ describe("the second beat", () => {
     await gone();
   });
 
-  it("gives a standard pull the single beat it always had", async () => {
-    renderStand({ slots: [roster(0, { slot: { edition: "standard" } })], revealed: [0] });
-    expect(held()).toBeNull();
-    await tick(900);
-    expect(held()).toBeNull();
-    expect(playEditionShine).not.toHaveBeenCalled();
-  });
-
-  it("holds nothing for a finish the server has not answered with", async () => {
+  it.each([
+    [
+      "a standard pull the single beat it always had",
+      [roster(0, { slot: { edition: "standard" } })],
+    ],
     // The `known` guard. An unanswered finish reads as standard, and a beat spent
     // on the fallback is a promise about a card nobody has decided yet.
-    renderStand({ revealed: [0] });
+    ["nothing held for a finish the server has not answered with", THREE],
+    ["a Common secret the single beat", [secret()]],
+  ])("gives %s", async (_, slots) => {
+    renderStand({ slots, cursor: 0, revealed: [0] });
+    expect(held()).toBeNull();
     await tick(900);
     expect(held()).toBeNull();
     expect(playEditionShine).not.toHaveBeenCalled();
@@ -552,12 +548,6 @@ describe("the second beat", () => {
     expect(held()).not.toBeNull();
     await gone();
     expect(playEditionShine).not.toHaveBeenCalled();
-  });
-
-  it("gives a Common secret the single beat", async () => {
-    renderStand({ slots: [secret()], cursor: 0, revealed: [0] });
-    await tick(900);
-    expect(held()).toBeNull();
   });
 });
 
@@ -599,34 +589,6 @@ describe("the NEW / ×N / ↑ ribbon", () => {
     expect(await ribbon("You now hold 3 of this card")).toBeInTheDocument();
   });
 
-  it("calls a roster card held zero times NEW", async () => {
-    renderStand({ slots: [roster(0, { outcome: "new", copies: 1 })], revealed: [0] });
-    expect(await ribbon("New card")).toBeInTheDocument();
-  });
-
-  it("counts a roster card already held twice as the third copy", async () => {
-    renderStand({ slots: [roster(0, { copies: 3 })], revealed: [0] });
-    expect(await ribbon("You now hold 3 of this card")).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: "New card" })).toBeNull();
-  });
-
-  it("names the rung a better copy climbed to", async () => {
-    renderStand({
-      slots: [roster(0, { outcome: "upgrade", copies: 2, slot: { edition: "gold" } })],
-      revealed: [0],
-    });
-    expect(await ribbon(/^Upgraded to Gold/)).toHaveTextContent("↑ Gold");
-  });
-
-  it("reads the count for the card actually on the stand", async () => {
-    renderStand({
-      slots: [roster(0, { copies: 4 }), roster(1, { outcome: "new", copies: 1 })],
-      cursor: 1,
-      revealed: [1],
-    });
-    expect(await ribbon("New card")).toBeInTheDocument();
-  });
-
   it("shows nothing for a card the route could not count", async () => {
     // Silence beats a guess: assuming 1 here would stamp NEW on a card this
     // component knows nothing about.
@@ -635,28 +597,25 @@ describe("the NEW / ×N / ↑ ribbon", () => {
     expect(screen.queryByRole("img", { name: /new card|you now hold/i })).toBeNull();
   });
 
-  it("calls a secret that is not a duplicate NEW", async () => {
-    renderStand({ slots: [secret()], cursor: 0, revealed: [0] });
-    expect(await ribbon("New card")).toBeInTheDocument();
+  it.each([
+    ["calls a roster card held zero times NEW", [roster(0, { outcome: "new", copies: 1 })], 0, "New card", null], // prettier-ignore
+    ["counts a roster card already held twice as the third copy", [roster(0, { copies: 3 })], 0, "You now hold 3 of this card", "New card"], // prettier-ignore
+    ["reads the count for the card actually on the stand", [roster(0, { copies: 4 }), roster(1, { outcome: "new", copies: 1 })], 1, "New card", null], // prettier-ignore
+    ["calls a secret that is not a duplicate NEW", [secret()], 0, "New card", null],
+    ["counts a duplicate secret", [secret({ outcome: "duplicate", copies: 2, slot: { duplicate: true } })], 0, "You now hold 2 of this card", "New card"], // prettier-ignore
+    ["names the level an upgraded secret climbed to", [secret({ outcome: "upgrade", copies: 2, slot: { duplicate: true, tierBefore: "common" } })], 0, /^Upgraded to Common/, null], // prettier-ignore
+  ])("%s", async (_, slots, cursor, name, absent) => {
+    renderStand({ slots, cursor, revealed: [cursor] });
+    expect(await ribbon(name)).toBeInTheDocument();
+    if (absent) expect(screen.queryByRole("img", { name: absent })).toBeNull();
   });
 
-  it("counts a duplicate secret", async () => {
+  it("names the rung a better copy climbed to", async () => {
     renderStand({
-      slots: [secret({ outcome: "duplicate", copies: 2, slot: { duplicate: true } })],
-      cursor: 0,
+      slots: [roster(0, { outcome: "upgrade", copies: 2, slot: { edition: "gold" } })],
       revealed: [0],
     });
-    expect(await ribbon("You now hold 2 of this card")).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: "New card" })).toBeNull();
-  });
-
-  it("names the level an upgraded secret climbed to", async () => {
-    renderStand({
-      slots: [secret({ outcome: "upgrade", copies: 2, slot: { duplicate: true, tierBefore: "common" } })], // prettier-ignore
-      cursor: 0,
-      revealed: [0],
-    });
-    expect(await ribbon(/^Upgraded to Common/)).toBeInTheDocument();
+    expect(await ribbon(/^Upgraded to Gold/)).toHaveTextContent("↑ Gold");
   });
 });
 
@@ -715,45 +674,17 @@ describe("swiping the card away", () => {
     fireEvent.pointerUp(column(), at(to.dx, to.dy ?? 0));
   }
 
-  it("steps on once for a committed throw to the left", () => {
+  it.each([
+    ["steps on once for a committed throw to the left", {}, { dx: -120 }, 150, 1],
+    ["steps on for a short flick that is fast enough", {}, { dx: -30 }, 100, 1],
+    ["does not step on for a short, slow drag", {}, { dx: -30 }, 600, 0],
+    ["does not step on for a drag that is mostly vertical", {}, { dx: -80, dy: 120 }, 150, 0],
+    ["does not step on for a drag to the right", {}, { dx: 120 }, 150, 0],
+    ["does not step on while the card cannot step", { busy: true }, { dx: -120 }, 150, 0],
+  ])("%s", (_, props, to, ms, steps) => {
     const onAdvance = vi.fn();
-    renderStand({ revealed: [0], onAdvance });
-    drag({ dx: -120 }, 150);
-    expect(onAdvance).toHaveBeenCalledTimes(1);
-  });
-
-  it("steps on for a short flick that is fast enough", () => {
-    const onAdvance = vi.fn();
-    renderStand({ revealed: [0], onAdvance });
-    drag({ dx: -30 }, 100);
-    expect(onAdvance).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not step on for a short, slow drag", () => {
-    const onAdvance = vi.fn();
-    renderStand({ revealed: [0], onAdvance });
-    drag({ dx: -30 }, 600);
-    expect(onAdvance).not.toHaveBeenCalled();
-  });
-
-  it("does not step on for a drag that is mostly vertical", () => {
-    const onAdvance = vi.fn();
-    renderStand({ revealed: [0], onAdvance });
-    drag({ dx: -80, dy: 120 }, 150);
-    expect(onAdvance).not.toHaveBeenCalled();
-  });
-
-  it("does not step on for a drag to the right", () => {
-    const onAdvance = vi.fn();
-    renderStand({ revealed: [0], onAdvance });
-    drag({ dx: 120 }, 150);
-    expect(onAdvance).not.toHaveBeenCalled();
-  });
-
-  it("does not step on while the card cannot step", () => {
-    const onAdvance = vi.fn();
-    renderStand({ revealed: [0], busy: true, onAdvance });
-    drag({ dx: -120 }, 150);
-    expect(onAdvance).not.toHaveBeenCalled();
+    renderStand({ revealed: [0], onAdvance, ...props });
+    drag(to, ms);
+    expect(onAdvance).toHaveBeenCalledTimes(steps);
   });
 });
