@@ -100,12 +100,12 @@ describe("collection", () => {
     expect((await mod.loadCollection())[CARD_A].count).toBe(1);
   });
 
-  it("increments the count on a duplicate pull", async () => {
+  it("increments the count on a duplicate pull, per card", async () => {
     const mod = await freshModule();
-    await mod.collectCard(CARD_A, "base");
-    await mod.collectCard(CARD_A, "base");
-    await mod.collectCard(CARD_A, "base");
-    expect((await mod.loadCollection())[CARD_A].count).toBe(3);
+    for (const id of [CARD_A, CARD_A, CARD_A, CARD_B]) await mod.collectCard(id, "base");
+    const collection = await mod.loadCollection();
+    expect(collection[CARD_A].count).toBe(3);
+    expect(collection[CARD_B].count).toBe(1);
   });
 
   it("keeps the tier and timestamp from the first pull", async () => {
@@ -120,34 +120,19 @@ describe("collection", () => {
     expect(second.pulledAt).toBe(first.pulledAt);
   });
 
-  it("defaults a pull with no finish named to standard", async () => {
-    const mod = await freshModule();
-    await mod.collectCard(CARD_A, "base");
-    expect((await mod.loadCollection())[CARD_A].edition).toBe("standard");
-  });
-
-  it("records the finish the pull came out as", async () => {
-    const mod = await freshModule();
-    await mod.collectCard(CARD_A, "base", "gold");
-    expect((await mod.loadCollection())[CARD_A].edition).toBe("gold");
-  });
-
-  it("upgrades the finish on a better duplicate", async () => {
-    const mod = await freshModule();
-    await mod.collectCard(CARD_A, "base", "bronze");
-    await mod.collectCard(CARD_A, "base", "platinum");
-    expect((await mod.loadCollection())[CARD_A].edition).toBe("platinum");
-  });
-
-  it("does not downgrade the finish on a worse duplicate", async () => {
+  it.each([
+    ["defaults a pull with no finish named to standard", [undefined], "standard"],
+    ["records the finish the pull came out as", ["gold"], "gold"],
+    ["upgrades the finish on a better duplicate", ["bronze", "platinum"], "platinum"],
     // The deliberate asymmetry with `tier` directly above: a tier is a fact about
     // a moment and must not be rewritten, while a finish is a thing you own and a
     // worse duplicate is a duplicate, not a demotion. Both rules are right; do not
     // "fix" one to match the other.
+    ["does not downgrade the finish on a worse duplicate", ["platinum", "standard"], "platinum"],
+  ] as const)("%s", async (_, finishes, kept) => {
     const mod = await freshModule();
-    await mod.collectCard(CARD_A, "base", "platinum");
-    await mod.collectCard(CARD_A, "base", "standard");
-    expect((await mod.loadCollection())[CARD_A].edition).toBe("platinum");
+    for (const finish of finishes) await mod.collectCard(CARD_A, "base", finish);
+    expect((await mod.loadCollection())[CARD_A].edition).toBe(kept);
   });
 
   it("upgrades a row stored before finishes existed", async () => {
@@ -170,32 +155,17 @@ describe("collection", () => {
     expect((await mod.loadCollection())[CARD_A].edition).toBe("silver");
   });
 
-  it("tracks cards independently", async () => {
-    const mod = await freshModule();
-    await mod.collectCard(CARD_A, "base");
-    await mod.collectCard(CARD_B, "podium");
-    await mod.collectCard(CARD_B, "podium");
-    const collection = await mod.loadCollection();
-    expect(collection[CARD_A].count).toBe(1);
-    expect(collection[CARD_B].count).toBe(2);
-  });
-
-  it("forgets only the cards it is given", async () => {
+  it("forgets only the cards it is given, shrugging at none and at strangers", async () => {
     // How the rows left behind by collect-on-sight get removed once the server
     // has disowned them. See collection-merge.ts.
     const mod = await freshModule();
     await mod.collectCard(CARD_A, "base");
     await mod.collectCard(CARD_B, "podium");
-    await mod.forgetCards([CARD_A]);
-    expect(Object.keys(await mod.loadCollection())).toEqual([CARD_B]);
-  });
-
-  it("shrugs at an empty list and at a card it has never seen", async () => {
-    const mod = await freshModule();
-    await mod.collectCard(CARD_A, "base");
     await mod.forgetCards([]);
     await mod.forgetCards(["never-dealt"]);
-    expect(Object.keys(await mod.loadCollection())).toEqual([CARD_A]);
+    expect(Object.keys(await mod.loadCollection()).sort()).toEqual([CARD_A, CARD_B]);
+    await mod.forgetCards([CARD_A]);
+    expect(Object.keys(await mod.loadCollection())).toEqual([CARD_B]);
   });
 
   it("does nothing on the server, where there is no IndexedDB", async () => {
@@ -210,13 +180,6 @@ describe("pack state", () => {
     expect(await mod.loadPackState()).toBeNull();
   });
 
-  it("round-trips the dealt cards and reveal progress", async () => {
-    const mod = await freshModule();
-    const state = { dayKey: "2026-07-28", ids: [CARD_A, CARD_B, "card-c"], revealed: [0, 2] };
-    await mod.savePackState(state);
-    expect(await mod.loadPackState()).toEqual(state);
-  });
-
   it("keeps a single row, so today overwrites yesterday", async () => {
     const mod = await freshModule();
     await mod.savePackState({ dayKey: "2026-07-27", ids: [CARD_A], revealed: [0] });
@@ -228,74 +191,49 @@ describe("pack state", () => {
     });
   });
 
-  it("round-trips every slot, secret or roster, in dealt order", async () => {
-    const mod = await freshModule();
-    const state = {
-      dayKey: "2026-07-28",
-      ids: [CARD_A, CARD_B],
-      cards: [
-        { kind: "roster" as const, id: CARD_A, heldBefore: 0 },
-        { kind: "secret" as const, id: "secret-1" },
-        { kind: "roster" as const, id: CARD_B, heldBefore: 2, editionBefore: "gold" },
-      ],
-      revealed: [0, 1],
-    };
-    await mod.savePackState(state);
-    expect(await mod.loadPackState()).toEqual(state);
-  });
-
-  it("loads a row written before the server dealt packs", async () => {
+  it.each([
+    // The dealt ids are the server's choice: nothing on the phone can re-derive them.
+    ["the dealt cards and reveal progress", { dayKey: "2026-07-28", ids: [CARD_A, CARD_B, "card-c"], revealed: [0, 2] }], // prettier-ignore
+    [
+      "every slot, secret or roster, in dealt order",
+      {
+        dayKey: "2026-07-28",
+        ids: [CARD_A, CARD_B],
+        cards: [
+          { kind: "roster" as const, id: CARD_A, heldBefore: 0 },
+          { kind: "secret" as const, id: "secret-1" },
+          { kind: "roster" as const, id: CARD_B, heldBefore: 2, editionBefore: "gold" },
+        ],
+        revealed: [0, 1],
+      },
+    ],
     // savePackState is a pure passthrough, so an old row simply has no `cards`
     // key — it must not come back defaulted to anything, and the pack screen
-    // reads its absence as "not today's pack".
-    const mod = await freshModule();
-    const legacy = { dayKey: "2026-07-28", ids: [CARD_A], revealed: [0] };
-    await mod.savePackState(legacy);
-    const loaded = await mod.loadPackState();
-    expect(loaded).toEqual(legacy);
-    expect(loaded).not.toHaveProperty("cards");
-  });
-
-  it("stores which slots still owe a set-complete ceremony, never the set itself", async () => {
+    // reads its absence as "not today's pack". Nor a ceremony owing.
+    ["a row written before the server dealt packs, with no ceremony owing", { dayKey: "2026-07-28", ids: [CARD_A], revealed: [0] }], // prettier-ignore
     // The ceremony fires late, after the card has been turned over, so there is a
     // gap — and a reload in it used to swallow the most earned moment in the game.
     // Which set it was comes back with the pack from the server; only the debt
     // lives here.
+    [
+      "which slots still owe a set-complete ceremony, never the set itself",
+      { dayKey: "2026-07-28", ids: [CARD_A], cards: [{ kind: "secret" as const, id: "secret-1" }], revealed: [], pendingCompletions: [0] }, // prettier-ignore
+    ],
+  ])("round-trips %s exactly", async (_, state) => {
     const mod = await freshModule();
-    await mod.savePackState({
-      dayKey: "2026-07-28",
-      ids: [CARD_A],
-      cards: [{ kind: "secret", id: "secret-1" }],
-      revealed: [],
-      pendingCompletions: [0],
-    });
-    expect((await mod.loadPackState())?.pendingCompletions).toEqual([0]);
-  });
-
-  it("loads a row that has no ceremony owing", async () => {
-    const mod = await freshModule();
-    await mod.savePackState({ dayKey: "2026-07-28", ids: [CARD_A], revealed: [] });
-    expect((await mod.loadPackState())?.pendingCompletions).toBeUndefined();
-  });
-
-  it("stores the dealt ids, which the server chose", async () => {
-    // Nothing on the phone can re-derive them: the deal is Postgres's.
-    const mod = await freshModule();
-    await mod.savePackState({ dayKey: "2026-07-28", ids: [CARD_A, CARD_B], revealed: [] });
-    expect((await mod.loadPackState())?.ids).toEqual([CARD_A, CARD_B]);
+    await mod.savePackState(state);
+    const loaded = await mod.loadPackState();
+    expect(loaded).toEqual(state);
+    expect(Object.keys(loaded ?? {}).sort()).toEqual(Object.keys(state).sort());
   });
 });
 
 describe("unrecorded pulls", () => {
   const UNRECORDED = { dayKey: "2026-07-28", identity: "m:p-alice", ids: [CARD_A, CARD_B] };
 
-  it("is null before a pack has ever failed to record", async () => {
+  it("is null before a pack has ever failed to record, and round-trips what it is given", async () => {
     const mod = await freshModule();
     expect(await mod.loadUnrecorded()).toBeNull();
-  });
-
-  it("round-trips the ids the server has not been told about", async () => {
-    const mod = await freshModule();
     await mod.addUnrecorded(UNRECORDED);
     expect(await mod.loadUnrecorded()).toEqual(UNRECORDED);
   });
@@ -478,19 +416,14 @@ describe("deleting around a hold", () => {
     expect(Object.keys(await mod.loadCollection())).toEqual([CARD_A]);
   });
 
-  it("ignores a row held for somebody else", async () => {
+  it.each([
+    ["ignores a row held for somebody else", "m:p-bob"],
+    ["deletes everything when no identity is given", undefined],
+  ])("%s", async (_, identity) => {
     const mod = await freshModule();
     await mod.collectCard(CARD_A, "champion");
     await mod.addUnrecorded(HOLD);
-    await mod.forgetCards([CARD_A], "m:p-bob");
-    expect(await mod.loadCollection()).toEqual({});
-  });
-
-  it("deletes everything when no identity is given", async () => {
-    const mod = await freshModule();
-    await mod.collectCard(CARD_A, "champion");
-    await mod.addUnrecorded(HOLD);
-    await mod.forgetCards([CARD_A]);
+    await mod.forgetCards([CARD_A], identity);
     expect(await mod.loadCollection()).toEqual({});
   });
 
@@ -531,7 +464,9 @@ describe("carrying a pack across a claim", () => {
     return state;
   }
 
-  it("moves today's pack to the member and remembers who it was dealt to", async () => {
+  it("moves today's pack to the member, reveal progress and all, and remembers who it was dealt to", async () => {
+    // The cards on screen are the cards that were on screen. A carry that reset
+    // the cursor would be a re-deal wearing the same ids.
     const mod = await freshModule();
     const state = await todaysPack(mod);
     expect(await mod.carryPackToIdentity(DEVICE, MEMBER)).toBe(true);
@@ -544,87 +479,39 @@ describe("carrying a pack across a claim", () => {
     });
   });
 
-  it("leaves the reveal progress exactly where it was", async () => {
-    // The whole point: the cards on screen are the cards that were on screen. A
-    // carry that reset the cursor would be a re-deal wearing the same ids.
-    const mod = await freshModule();
-    await todaysPack(mod);
-    await mod.carryPackToIdentity(DEVICE, MEMBER);
-    const row = (await mod.loadPackState())!;
-    expect(row.ids).toEqual([CARD_A, CARD_B]);
-    expect(row.revealed).toEqual([0]);
-    expect(row.cursor).toBe(1);
-  });
-
-  it("refuses yesterday's pack", async () => {
+  it.each([
     // Yesterday's row is not a pack anybody is holding. Carrying it would hand a
     // fresh member a stale pack and skip today's.
-    const mod = await freshModule();
-    await mod.savePackState({
-      dayKey: "2026-07-27",
-      ids: [CARD_A],
-      revealed: [],
-      identity: DEVICE,
-    });
-    expect(await mod.carryPackToIdentity(DEVICE, MEMBER)).toBe(false);
-    expect((await mod.loadPackState())?.identity).toBe(DEVICE);
-  });
-
-  it("refuses somebody else's pack", async () => {
+    ["yesterday's pack", DEVICE, { dayKey: "2026-07-27", ids: [CARD_A], revealed: [], identity: DEVICE }], // prettier-ignore
     // The handoff this must not swallow: a phone genuinely changing hands still
     // re-seals, which is the behaviour the identity field exists for.
+    ["somebody else's pack", DEVICE, "d:somebody-else"],
+    ["when there is no pack at all", DEVICE, null],
+    ["to carry an identity to itself", MEMBER, MEMBER],
+  ] as const)("refuses %s, leaving the row as it was", async (_, from, seed) => {
     const mod = await freshModule();
-    await todaysPack(mod, "d:somebody-else");
-    expect(await mod.carryPackToIdentity(DEVICE, MEMBER)).toBe(false);
-    expect((await mod.loadPackState())?.identity).toBe("d:somebody-else");
-    expect((await mod.loadPackState())?.carriedFrom).toBeUndefined();
+    let seeded = null;
+    if (typeof seed === "string") seeded = await todaysPack(mod, seed);
+    else if (seed)
+      await mod.savePackState((seeded = { ...seed, ids: [...seed.ids], revealed: [] }));
+    expect(await mod.carryPackToIdentity(from, MEMBER)).toBe(false);
+    expect(await mod.loadPackState()).toEqual(seeded);
   });
 
-  it("refuses when there is no pack at all", async () => {
-    const mod = await freshModule();
-    expect(await mod.carryPackToIdentity(DEVICE, MEMBER)).toBe(false);
-    expect(await mod.loadPackState()).toBeNull();
-  });
-
-  it("refuses to carry an identity to itself", async () => {
-    const mod = await freshModule();
-    await todaysPack(mod, MEMBER);
-    expect(await mod.carryPackToIdentity(MEMBER, MEMBER)).toBe(false);
-    expect((await mod.loadPackState())?.carriedFrom).toBeUndefined();
-  });
-
-  it("notes only the cards the adoption actually saw", async () => {
-    // The loss path a blanket skip opened. `collectCard` runs inside the reveal,
-    // so a guest who claims with cards still face-down has those in no snapshot —
-    // adoption never hears about them, and the pack's own record is the only
-    // thing that will ever file them.
-    const mod = await freshModule();
-    await mod.savePackState({
-      dayKey: leagueDay(),
-      ids: [CARD_A, CARD_B],
-      revealed: [0],
-      cursor: 1,
-      identity: DEVICE,
-    });
-    // Only CARD_A was turned over, so only CARD_A was in the snapshot.
-    expect(await mod.carryPackToIdentity(DEVICE, MEMBER, [CARD_A, "some-older-card"])).toBe(true);
-    const row = (await mod.loadPackState())!;
-    expect(row.carriedAdopted).toEqual([CARD_A]);
-  });
-
-  it("notes nothing when the guest claimed before turning a single card", async () => {
+  // The loss path a blanket skip opened. `collectCard` runs inside the reveal, so
+  // a guest who claims with cards still face-down has those in no snapshot —
+  // adoption never hears about them, and the pack's own record is the only thing
+  // that will ever file them. Noted in the pack's own order, because that is the
+  // order the record reads them in.
+  it.each([
+    ["only the cards the adoption actually saw", [CARD_A, "some-older-card"], [CARD_A]],
+    ["nothing when the guest claimed before turning a single card", [], []],
+    ["the whole pack when every card was turned before the claim", [CARD_B, CARD_A], [CARD_A, CARD_B]], // prettier-ignore
+  ])("notes %s", async (_, adopted, noted) => {
     const mod = await freshModule();
     await todaysPack(mod);
-    expect(await mod.carryPackToIdentity(DEVICE, MEMBER, [])).toBe(true);
-    expect((await mod.loadPackState())?.carriedAdopted).toEqual([]);
-  });
-
-  it("notes the whole pack when every card was turned before the claim", async () => {
-    const mod = await freshModule();
-    await todaysPack(mod);
-    expect(await mod.carryPackToIdentity(DEVICE, MEMBER, [CARD_B, CARD_A])).toBe(true);
-    // In the pack's own order, because that is the order the record reads them in.
-    expect((await mod.loadPackState())?.carriedAdopted).toEqual([CARD_A, CARD_B]);
+    expect(await mod.carryPackToIdentity(DEVICE, MEMBER, adopted)).toBe(true);
+    expect((await mod.loadPackState())?.carriedAdopted).toEqual(noted);
   });
 
   it("retires the ids the adoption took, and only those", async () => {
@@ -776,9 +663,22 @@ describe("when IndexedDB is unavailable", () => {
     return import("./card-collection");
   }
 
-  it("reports an empty collection instead of throwing", async () => {
+  it("degrades to empty, swallowing every write, and protects nothing having collected nothing", async () => {
+    // A device with storage blocked can't be held to one pack a day, but it still
+    // gets to open one — a fresh pack rather than no pack at all. And a device
+    // that cannot write a collected row has none for the prune to delete either.
     const mod = await blockedModule();
     expect(await mod.loadCollection()).toEqual({});
+    await expect(mod.collectCard(CARD_A, "base")).resolves.toBeUndefined();
+    expect(await mod.loadPackState()).toBeNull();
+    await expect(
+      mod.savePackState({ dayKey: "2026-07-28", ids: [], revealed: [] }),
+    ).resolves.toBeUndefined();
+    expect(await mod.loadUnrecorded()).toBeNull();
+    await expect(
+      mod.addUnrecorded({ dayKey: "2026-07-28", ids: [CARD_A] }),
+    ).resolves.toBeUndefined();
+    await expect(mod.retireUnrecorded([CARD_A])).resolves.toBeUndefined();
   });
 
   it("lets the claim's read throw, so a failure never looks like an empty device", async () => {
@@ -801,32 +701,6 @@ describe("when IndexedDB is unavailable", () => {
       del.onerror = () => reject(del.error);
     });
     await expect(mod.loadCollectionOrThrow()).resolves.toEqual({});
-  });
-
-  it("swallows a collect attempt", async () => {
-    const mod = await blockedModule();
-    await expect(mod.collectCard(CARD_A, "base")).resolves.toBeUndefined();
-  });
-
-  it("hands out a fresh pack rather than no pack at all", async () => {
-    // Better failure mode: a device with storage blocked can't be held to one
-    // pack a day, but it still gets to open one.
-    const mod = await blockedModule();
-    expect(await mod.loadPackState()).toBeNull();
-    await expect(
-      mod.savePackState({ dayKey: "2026-07-28", ids: [], revealed: [] }),
-    ).resolves.toBeUndefined();
-  });
-
-  it("protects nothing, having collected nothing", async () => {
-    // Symmetrical with the collection above: a device that cannot write a
-    // collected row has none for the prune to delete either.
-    const mod = await blockedModule();
-    expect(await mod.loadUnrecorded()).toBeNull();
-    await expect(
-      mod.addUnrecorded({ dayKey: "2026-07-28", ids: [CARD_A] }),
-    ).resolves.toBeUndefined();
-    await expect(mod.retireUnrecorded([CARD_A])).resolves.toBeUndefined();
   });
 });
 
