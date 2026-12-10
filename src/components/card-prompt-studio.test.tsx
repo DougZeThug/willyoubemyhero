@@ -16,11 +16,6 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
   useServerFn: () => serverFnMock,
 }));
 
-function renderStudio(ui: React.ReactElement) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
-}
-
 const bundle: PromptStudioBundle = {
   participants: [
     {
@@ -33,6 +28,58 @@ const bundle: PromptStudioBundle = {
   runs: [{ id: "run", participant_id: "person", official_time_ms: 12500, is_official: true }],
   splits: [{ run_id: "run", station_id: "station", segment_time_ms: 5000 }],
 };
+
+/** Two players, so a switch is a real change of subject. */
+const twoPlayers: PromptStudioBundle = {
+  ...bundle,
+  participants: [
+    ...bundle.participants,
+    {
+      id: "event-participant-2",
+      participant_id: "person-2",
+      participant: { name: "Blake", nickname: null },
+    },
+  ],
+};
+
+/** The studio on a fresh query client, with the user who drives it. */
+function studio(
+  over: Partial<Pick<Parameters<typeof CardPromptStudio>[0], "bundle" | "photoUrls">> = {},
+) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <CardPromptStudio
+        eventId="event"
+        eventName="Combine"
+        bundle={bundle}
+        photoUrls={undefined}
+        {...over}
+      />
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+const clipboard = () => vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+
+type Save = {
+  data?: {
+    kind?: string;
+    subjectName?: string;
+    eventParticipantId?: string | null;
+    parentPromptId?: string;
+  };
+};
+/** History writes of one kind, optionally for one subject. */
+const saves = (kind: string, subjectName?: string) =>
+  serverFnMock.mock.calls
+    .map(([value]) => value as Save | undefined)
+    .filter(
+      (value) =>
+        value?.data?.kind === kind && (!subjectName || value.data.subjectName === subjectName),
+    );
+const button = (name: string) => screen.getByRole("button", { name });
 
 describe("formatKnownPerformanceData", () => {
   it("uses the underlying participant id and formats player data", () => {
@@ -94,36 +141,21 @@ describe("CardPromptStudio", () => {
 
   it("does not generate against built-in text while persisted templates are loading", async () => {
     serverFnMock.mockImplementation(() => new Promise(() => undefined));
-    const user = userEvent.setup();
-    renderStudio(
-      <CardPromptStudio
-        eventId="event"
-        eventName="Combine"
-        bundle={bundle}
-        photoUrls={undefined}
-      />,
-    );
+    const user = studio();
     await pick(user, "Participant", /Alex/);
-    expect(screen.getByRole("button", { name: "Generate prompt" })).toBeDisabled();
+    expect(button("Generate prompt")).toBeDisabled();
   });
 
   it("keeps clipboard success and warns when initial history persistence fails", async () => {
     serverFnMock.mockRejectedValue(new Error("history unavailable"));
-    const user = userEvent.setup();
-    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-    renderStudio(
-      <CardPromptStudio
-        eventId="event"
-        eventName="Combine"
-        bundle={bundle}
-        photoUrls={undefined}
-      />,
-    );
+    const user = studio();
+
+    const writeText = clipboard();
     await pick(user, "Participant", /Alex/);
-    const generate = screen.getByRole("button", { name: "Generate prompt" });
+    const generate = button("Generate prompt");
     await waitFor(() => expect(generate).toBeEnabled());
     await user.click(generate);
-    await user.click(screen.getByRole("button", { name: "Copy prompt" }));
+    await user.click(button("Copy prompt"));
     expect(writeText).toHaveBeenCalled();
     await waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith("Prompt copied, but history could not be saved"),
@@ -131,46 +163,31 @@ describe("CardPromptStudio", () => {
   });
 
   it("generates and copies a player prompt and revision", async () => {
-    const user = userEvent.setup();
-    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-    renderStudio(
-      <CardPromptStudio
-        eventId="event"
-        eventName="Combine"
-        bundle={bundle}
-        photoUrls={{ "event-participant": "https://example.test/alex.jpg" }}
-      />,
-    );
+    const user = studio({ photoUrls: { "event-participant": "https://example.test/alex.jpg" } });
+
+    const writeText = clipboard();
 
     await pick(user, "Participant", /Alex/);
-    await user.click(screen.getByRole("button", { name: "Generate prompt" }));
+    await user.click(button("Generate prompt"));
     const preview = screen.getByLabelText("Generated prompt preview") as HTMLTextAreaElement;
     expect(preview.value).toContain("Rank: 1 of 1");
     expect(preview.value).toContain("Nickname: Ace");
-    await user.click(screen.getByRole("button", { name: "Copy prompt" }));
+    await user.click(button("Copy prompt"));
     expect(writeText).toHaveBeenCalledWith(preview.value);
     expect(toast.success).toHaveBeenCalledWith("Prompt copied");
 
     await user.type(screen.getByLabelText("Revision instructions"), "Change the headline.");
-    await user.click(screen.getByRole("button", { name: "Copy revision prompt" }));
+    await user.click(button("Copy revision prompt"));
     expect(writeText).toHaveBeenLastCalledWith(
       expect.stringContaining("CHANGE ONLY THE FOLLOWING"),
     );
   });
 
   it("switches to a secret series and requires subject plus association", async () => {
-    const user = userEvent.setup();
-    renderStudio(
-      <CardPromptStudio
-        eventId="event"
-        eventName="Combine"
-        bundle={bundle}
-        photoUrls={undefined}
-      />,
-    );
+    const user = studio();
     await pick(user, "Series", "Secret Pet");
     expect(screen.queryByRole("combobox", { name: "Participant" })).not.toBeInTheDocument();
-    const generate = screen.getByRole("button", { name: "Generate prompt" });
+    const generate = button("Generate prompt");
     expect(generate).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Pickles" } });
     fireEvent.change(screen.getByLabelText("Owner / association"), { target: { value: "Maya" } });
@@ -182,30 +199,20 @@ describe("CardPromptStudio", () => {
   });
 
   it("does not associate standalone history with the previously selected player", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-    renderStudio(
-      <CardPromptStudio
-        eventId="event"
-        eventName="Combine"
-        bundle={bundle}
-        photoUrls={undefined}
-      />,
-    );
+    const user = studio();
+    clipboard();
     await pick(user, "Participant", /Alex/);
     await pick(user, "Series", "Secret Pet");
     await user.type(screen.getByLabelText("Name"), "Pickles");
     await user.type(screen.getByLabelText("Owner / association"), "Maya");
-    await user.click(screen.getByRole("button", { name: "Generate prompt" }));
-    await user.click(screen.getByRole("button", { name: "Copy prompt" }));
+    await user.click(button("Generate prompt"));
+    await user.click(button("Copy prompt"));
     await waitFor(() => {
-      const saveCall = serverFnMock.mock.calls.find(([value]) => value?.data?.kind === "initial");
-      expect(saveCall?.[0].data.eventParticipantId).toBeNull();
+      expect(saves("initial")[0]?.data?.eventParticipantId).toBeNull();
     });
   });
 
   it("falls back to a participant profile image", async () => {
-    const user = userEvent.setup();
     const profileBundle: PromptStudioBundle = {
       ...bundle,
       participants: [
@@ -219,14 +226,7 @@ describe("CardPromptStudio", () => {
         },
       ],
     };
-    renderStudio(
-      <CardPromptStudio
-        eventId="event"
-        eventName="Combine"
-        bundle={profileBundle}
-        photoUrls={undefined}
-      />,
-    );
+    const user = studio({ bundle: profileBundle });
     await pick(user, "Participant", /Alex/);
     expect(screen.getByRole("img", { name: "Alex reference" })).toHaveAttribute(
       "src",
@@ -235,32 +235,13 @@ describe("CardPromptStudio", () => {
   });
 
   it("binds revision instructions to the generated subject snapshot", async () => {
-    const user = userEvent.setup();
-    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-    const twoPlayers: PromptStudioBundle = {
-      ...bundle,
-      participants: [
-        ...bundle.participants,
-        {
-          id: "event-participant-2",
-          participant_id: "person-2",
-          participant: { name: "Blake", nickname: null },
-        },
-      ],
-    };
-    renderStudio(
-      <CardPromptStudio
-        eventId="event"
-        eventName="Combine"
-        bundle={twoPlayers}
-        photoUrls={undefined}
-      />,
-    );
+    const user = studio({ bundle: twoPlayers });
+    const writeText = clipboard();
     await pick(user, "Participant", /Alex/);
-    await user.click(screen.getByRole("button", { name: "Generate prompt" }));
+    await user.click(button("Generate prompt"));
     await pick(user, "Participant", "Blake");
     await user.type(screen.getByLabelText("Revision instructions"), "Change one detail.");
-    await user.click(screen.getByRole("button", { name: "Copy revision prompt" }));
+    await user.click(button("Copy revision prompt"));
     expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining("card for Alex"));
     expect(writeText).not.toHaveBeenLastCalledWith(expect.stringContaining("card for Blake"));
   });
@@ -275,27 +256,15 @@ describe("CardPromptStudio", () => {
         ? pendingSave
         : Promise.resolve({ templates: [], runs: [], id: "history-id" }),
     );
-    const user = userEvent.setup();
-    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-    renderStudio(
-      <CardPromptStudio
-        eventId="event"
-        eventName="Combine"
-        bundle={bundle}
-        photoUrls={undefined}
-      />,
-    );
+    const user = studio();
+    clipboard();
     await user.click(screen.getByText("Batch Production"));
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "Build Batch" }));
     const copy = screen.getByRole("button", { name: "Copy Prompt" });
     fireEvent.click(copy);
     fireEvent.click(copy);
-    await waitFor(() =>
-      expect(
-        serverFnMock.mock.calls.filter(([value]) => value?.data?.kind === "initial"),
-      ).toHaveLength(1),
-    );
+    await waitFor(() => expect(saves("initial")).toHaveLength(1));
     resolveSave({ id: "batch-history" });
     await waitFor(() => expect(screen.getByRole("button", { name: "Copy Prompt" })).toBeEnabled());
   });
@@ -304,19 +273,6 @@ describe("CardPromptStudio", () => {
   // Generate while it runs. The admin who moves on to the next player during it
   // used to have that player's prompt stamped with the LAST one's history id.
   describe("generating for the next player while a revision is still saving", () => {
-    /** Two players, so a switch is a real change of subject. */
-    const twoPlayers: PromptStudioBundle = {
-      ...bundle,
-      participants: [
-        ...bundle.participants,
-        {
-          id: "event-participant-2",
-          participant_id: "person-2",
-          participant: { name: "Blake", nickname: null },
-        },
-      ],
-    };
-
     /**
      * Hold Alex's initial save open, start a revision behind it, then generate
      * for Blake. Resolves the save and hands back the settled screen.
@@ -339,52 +295,33 @@ describe("CardPromptStudio", () => {
         }
         return Promise.resolve({ templates: [], runs: [] });
       });
-      const user = userEvent.setup();
-      vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-      renderStudio(
-        <CardPromptStudio
-          eventId="event"
-          eventName="Combine"
-          bundle={twoPlayers}
-          photoUrls={undefined}
-        />,
-      );
+      const user = studio({ bundle: twoPlayers });
+
+      clipboard();
 
       await pick(user, "Participant", /Alex/);
-      await user.click(screen.getByRole("button", { name: "Generate prompt" }));
-      fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
+      await user.click(button("Generate prompt"));
+      fireEvent.click(button("Copy prompt"));
 
       await user.type(screen.getByLabelText("Revision instructions"), "Change one detail.");
-      fireEvent.click(screen.getByRole("button", { name: "Copy revision prompt" }));
+      fireEvent.click(button("Copy revision prompt"));
 
       // Alex's initial is still in the air. Move on to Blake.
       await pick(user, "Participant", "Blake");
-      await user.click(screen.getByRole("button", { name: "Generate prompt" }));
+      await user.click(button("Generate prompt"));
 
       resolveInitial({ id: "alex-initial" });
-      await waitFor(() =>
-        expect(serverFnMock.mock.calls.filter(([v]) => v?.data?.kind === "revision")).toHaveLength(
-          1,
-        ),
-      );
-      await waitFor(() =>
-        expect(screen.getByRole("button", { name: "Copy revision prompt" })).toBeEnabled(),
-      );
+      await waitFor(() => expect(saves("revision")).toHaveLength(1));
+      await waitFor(() => expect(button("Copy revision prompt")).toBeEnabled());
       return user;
     }
 
     it("still saves the new player's own initial when it is copied", async () => {
       await clobber();
 
-      fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
+      fireEvent.click(button("Copy prompt"));
 
-      await waitFor(() =>
-        expect(
-          serverFnMock.mock.calls.filter(
-            ([v]) => v?.data?.kind === "initial" && v?.data?.subjectName === "Blake",
-          ),
-        ).toHaveLength(1),
-      );
+      await waitFor(() => expect(saves("initial", "Blake")).toHaveLength(1));
     });
 
     it("parents the new player's revision to their own original", async () => {
@@ -392,17 +329,15 @@ describe("CardPromptStudio", () => {
 
       await user.clear(screen.getByLabelText("Revision instructions"));
       await user.type(screen.getByLabelText("Revision instructions"), "Tweak for Blake.");
-      fireEvent.click(screen.getByRole("button", { name: "Copy revision prompt" }));
+      fireEvent.click(button("Copy revision prompt"));
 
       await waitFor(() => {
-        const blake = serverFnMock.mock.calls.filter(
-          ([v]) => v?.data?.kind === "revision" && v?.data?.subjectName === "Blake",
-        );
+        const blake = saves("revision", "Blake");
         expect(blake).toHaveLength(1);
         // Alex's id here is what the server refuses, behind a warning that says
         // nothing about which player went wrong.
-        expect(blake[0][0].data.parentPromptId).toBe("blake-initial");
-        expect(blake[0][0].data.eventParticipantId).toBe("event-participant-2");
+        expect(blake[0]?.data?.parentPromptId).toBe("blake-initial");
+        expect(blake[0]?.data?.eventParticipantId).toBe("event-participant-2");
       });
     });
   });
