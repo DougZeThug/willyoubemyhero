@@ -81,7 +81,7 @@ describe("VaultSection", () => {
     expect(props.onMove).not.toHaveBeenCalled();
   });
 
-  it("keeps a dead move button reachable", async () => {
+  it("keeps a dead move button reachable", () => {
     // aria-disabled: disabling the just-pressed button sends focus to <body> mid-rearrange.
     renderSection({ canMoveUp: false });
     const up = screen.getByRole("button", { name: "Move Cornhole Collection up" });
