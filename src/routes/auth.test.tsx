@@ -76,16 +76,34 @@ beforeEach(() => {
   setAccountSyncState({ status: "idle", userId: null, message: null });
 });
 
+const google = () => screen.getByRole("button", { name: /continue with google/i });
+
+// Leaves by one of the two round trips, and waits for the hand-off to be made.
+async function leave(via: "google" | "signup") {
+  render(<AuthPage />);
+  if (via === "google") {
+    await userEvent.click(google());
+    await waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
+    return;
+  }
+  await userEvent.type(screen.getByLabelText(/email/i), "doug@example.com");
+  await userEvent.type(screen.getByLabelText(/password/i), "hunter22");
+  await userEvent.click(screen.getByRole("button", { name: /create account/i }));
+  await waitFor(() => expect(signUp).toHaveBeenCalled());
+}
+
+function signedIn(status: "ready" | "syncing" = "ready") {
+  useAuthUser.mockReturnValue({ user: USER, loading: false });
+  setAccountSyncState({ status, userId: USER.id, message: null });
+}
+
 describe("leaving for an auth round trip", () => {
   it("holds the destination on the device before handing off to Google", async () => {
     // The return URL has to stay bare `/auth` — it is matched against a redirect
     // allow-list rather than composed per destination — so the query string is
     // not where this can live.
     search.mockReturnValue({ mode: "signup", next: "/players/pack" });
-    render(<AuthPage />);
-    await userEvent.click(screen.getByRole("button", { name: /continue with google/i }));
-
-    await waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
+    await leave("google");
     expect(signInWithOAuth.mock.calls[0][1]).toEqual({
       redirect_uri: `${window.location.origin}/auth`,
     });
@@ -96,12 +114,7 @@ describe("leaving for an auth round trip", () => {
     // Confirmation on means signUp returns no session at all: the next thing to
     // load this page is the link in the email, hours later and with a bare URL.
     search.mockReturnValue({ mode: "signup", next: "/players/pack" });
-    render(<AuthPage />);
-    await userEvent.type(screen.getByLabelText(/email/i), "doug@example.com");
-    await userEvent.type(screen.getByLabelText(/password/i), "hunter22");
-    await userEvent.click(screen.getByRole("button", { name: /create account/i }));
-
-    await waitFor(() => expect(signUp).toHaveBeenCalled());
+    await leave("signup");
     expect(takeAuthNext()).toBe("/players/pack");
   });
 
@@ -110,29 +123,35 @@ describe("leaving for an auth round trip", () => {
   // /auth again to consume it — and a stash that outlives its trip fires on the
   // next bare /auth and bounces a signed-in person off their account screen,
   // which is the complaint `wasSignedOut` exists to answer.
-  it("puts it down again when Google refuses", async () => {
-    search.mockReturnValue({ next: "/players/pack" });
-    signInWithOAuth.mockResolvedValue({ error: new Error("popup closed") });
-    render(<AuthPage />);
-    await userEvent.click(screen.getByRole("button", { name: /continue with google/i }));
-
-    await waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
+  // prettier-ignore
+  it.each([
+    ["Google refuses", "google", () => signInWithOAuth.mockResolvedValue({ error: new Error("popup closed") })],
+    // The provider can hand tokens straight back, which the integration sets
+    // here — so `redirected` is false and the browser never went anywhere.
+    ["Google signs you in without leaving", "google", () => signInWithOAuth.mockResolvedValue({ redirected: false })],
+    // Confirmation off: signUp returns a session, this page redirects off `goTo`
+    // and never loads again.
+    ["the account is created with no email to confirm", "signup", () => signUp.mockResolvedValue({ data: { session: { access_token: "t" } }, error: null })],
+    ["the sign-up fails outright", "signup", () => signUp.mockResolvedValue({ data: { session: null }, error: new Error("already taken") })],
+  ] as const)("puts it down again when %s", async (_, via, arrange) => {
+    search.mockReturnValue({ mode: "signup", next: "/players/pack" });
+    arrange();
+    await leave(via);
     expect(takeAuthNext()).toBeUndefined();
   });
 
   it("restores the controls and clears the abandoned destination after Back", async () => {
     search.mockReturnValue({ next: "/players/pack" });
     render(<AuthPage />);
-    const google = screen.getByRole("button", { name: /continue with google/i });
     const submit = screen.getByRole("button", { name: /^sign in$/i });
-    await userEvent.click(google);
-    await waitFor(() => expect(google).toBeDisabled());
+    await userEvent.click(google());
+    await waitFor(() => expect(google()).toBeDisabled());
     expect(submit).toBeDisabled();
 
     act(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false })));
-    expect(google).toBeDisabled();
+    expect(google()).toBeDisabled();
     act(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
-    expect(google).toBeEnabled();
+    expect(google()).toBeEnabled();
     expect(submit).toBeEnabled();
     expect(takeAuthNext()).toBeUndefined();
   });
@@ -141,9 +160,8 @@ describe("leaving for an auth round trip", () => {
     search.mockReturnValue({ next: "/players/pack" });
     signInWithOAuth.mockRejectedValue(new Error("connection failed"));
     render(<AuthPage />);
-    const google = screen.getByRole("button", { name: /continue with google/i });
-    await userEvent.click(google);
-    await waitFor(() => expect(google).toBeEnabled());
+    await userEvent.click(google());
+    await waitFor(() => expect(google()).toBeEnabled());
     expect(screen.getByRole("button", { name: /^sign in$/i })).toBeEnabled();
     expect(toast.error).toHaveBeenCalledWith("Google sign-in didn't work", {
       description: "connection failed",
@@ -151,48 +169,8 @@ describe("leaving for an auth round trip", () => {
     expect(takeAuthNext()).toBeUndefined();
   });
 
-  it("puts it down again when Google signs you in without leaving", async () => {
-    // The provider can hand tokens straight back, which the integration sets
-    // here — so `redirected` is false and the browser never went anywhere.
-    search.mockReturnValue({ next: "/players/pack" });
-    signInWithOAuth.mockResolvedValue({ redirected: false });
-    render(<AuthPage />);
-    await userEvent.click(screen.getByRole("button", { name: /continue with google/i }));
-
-    await waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
-    expect(takeAuthNext()).toBeUndefined();
-  });
-
-  it("puts it down again when the account is created with no email to confirm", async () => {
-    // Confirmation off: signUp returns a session, this page redirects off `goTo`
-    // and never loads again.
-    search.mockReturnValue({ mode: "signup", next: "/players/pack" });
-    signUp.mockResolvedValue({ data: { session: { access_token: "t" } }, error: null });
-    render(<AuthPage />);
-    await userEvent.type(screen.getByLabelText(/email/i), "doug@example.com");
-    await userEvent.type(screen.getByLabelText(/password/i), "hunter22");
-    await userEvent.click(screen.getByRole("button", { name: /create account/i }));
-
-    await waitFor(() => expect(signUp).toHaveBeenCalled());
-    expect(takeAuthNext()).toBeUndefined();
-  });
-
-  it("puts it down again when the sign-up fails outright", async () => {
-    search.mockReturnValue({ mode: "signup", next: "/players/pack" });
-    signUp.mockResolvedValue({ data: { session: null }, error: new Error("already taken") });
-    render(<AuthPage />);
-    await userEvent.type(screen.getByLabelText(/email/i), "doug@example.com");
-    await userEvent.type(screen.getByLabelText(/password/i), "hunter22");
-    await userEvent.click(screen.getByRole("button", { name: /create account/i }));
-
-    await waitFor(() => expect(signUp).toHaveBeenCalled());
-    expect(takeAuthNext()).toBeUndefined();
-  });
-
   it("holds nothing when nobody asked to be sent on", async () => {
-    render(<AuthPage />);
-    await userEvent.click(screen.getByRole("button", { name: /continue with google/i }));
-    await waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
+    await leave("google");
     expect(takeAuthNext()).toBeUndefined();
   });
 });
@@ -204,9 +182,7 @@ describe("coming back from one", () => {
     // because the session is already attached by the first settled render — so
     // the only way out was "Go to the vault".
     stashAuthNext("/players/pack");
-    useAuthUser.mockReturnValue({ user: USER, loading: false });
-    setAccountSyncState({ status: "ready", userId: USER.id, message: null });
-
+    signedIn();
     render(<AuthPage />);
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({ to: "/players/pack", replace: true }),
@@ -217,9 +193,7 @@ describe("coming back from one", () => {
     // Navigating mid-link drops the phone on the vault while its cards are still
     // being filed, which is the empty-vault flash this screen exists to prevent.
     stashAuthNext("/players/pack");
-    useAuthUser.mockReturnValue({ user: USER, loading: false });
-    setAccountSyncState({ status: "syncing", userId: USER.id, message: null });
-
+    signedIn("syncing");
     render(<AuthPage />);
     await screen.findByText(/securing your cards/i);
     expect(navigate).not.toHaveBeenCalled();
@@ -229,9 +203,7 @@ describe("coming back from one", () => {
     // The steady state, and the whole reason the redirect is armed rather than
     // unconditional: this screen holds the email address, the sign-out and the
     // only in-app route to /claim for a signed-in player.
-    useAuthUser.mockReturnValue({ user: USER, loading: false });
-    setAccountSyncState({ status: "ready", userId: USER.id, message: null });
-
+    signedIn();
     render(<AuthPage />);
     await screen.findByText(USER.email);
     expect(navigate).not.toHaveBeenCalled();
@@ -242,9 +214,7 @@ describe("coming back from one", () => {
     // is this tab's business, and taking the stash here would strand the other.
     stashAuthNext("/players/trade");
     search.mockReturnValue({ next: "/players/pack" });
-    useAuthUser.mockReturnValue({ user: USER, loading: false });
-    setAccountSyncState({ status: "ready", userId: USER.id, message: null });
-
+    signedIn();
     render(<AuthPage />);
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({ to: "/players/pack", replace: true }),
@@ -253,13 +223,9 @@ describe("coming back from one", () => {
   });
 
   it("falls back to the vault when the stash has nothing in it", async () => {
-    search.mockReturnValue({});
-    useAuthUser.mockReturnValueOnce({ user: null, loading: false });
     const { rerender } = render(<AuthPage />);
-    useAuthUser.mockReturnValue({ user: USER, loading: false });
-    setAccountSyncState({ status: "ready", userId: USER.id, message: null });
+    signedIn();
     rerender(<AuthPage />);
-
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/players", replace: true }));
   });
 
@@ -269,11 +235,8 @@ describe("coming back from one", () => {
     // on the destination. The whole assertion is the flag: `replace` is what
     // makes the Back button mean something on the CTA path.
     search.mockReturnValue({ next: "/players/pack" });
-    useAuthUser.mockReturnValue({ user: USER, loading: false });
-    setAccountSyncState({ status: "ready", userId: USER.id, message: null });
-
+    signedIn();
     render(<AuthPage />);
-
     await waitFor(() => expect(navigate).toHaveBeenCalled());
     for (const [arg] of navigate.mock.calls) {
       expect(arg).toMatchObject({ replace: true });
