@@ -91,25 +91,44 @@ beforeEach(() => {
   withDb();
 });
 
-describe("getRecentAcquisitions — who may ask", () => {
-  it("refuses a device with no token at all", async () => {
-    await expect(call({}, {})).rejects.toThrow("Claim your player first");
+/** The first read of a table. */
+const read = (table: string) => mock.callsFor(table, "select")[0];
+/** The arguments a filter method was given on the first read of a table. */
+const filterArgs = (table: string, method: string) =>
+  read(table).filters.find((filter) => filter.method === method)?.args;
+/** How far back, in ms, the copies read actually looked when asked from `since`. */
+async function lookedBack(since: string) {
+  withDb({ "card_copies.select": { data: [copy()] } });
+  await call({ since });
+  return Date.now() - Date.parse(String(filterArgs("card_copies", "gte")?.[1]));
+}
+const DAY = 24 * 60 * 60_000;
+
+/** One pulled secret whose catalogue row reads back as `cards`. */
+const pulled = (over: Record<string, unknown> = {}, cards = [card()]) =>
+  withDb({
+    "secret_card_pulls.select": { data: [pull(over)] },
+    "secret_cards.select": { data: cards },
   });
 
-  it("refuses a guest", async () => {
+describe("getRecentAcquisitions — who may ask", () => {
+  it.each([
+    ["a device with no token at all", () => ({})],
     // Guests are served everywhere secrets are, but card_copies.participant_id is
     // NOT NULL — they have no roster collection — so half this answer cannot exist
     // for them and the strip is members-only by design.
-    await expect(call({}, asGuest())).rejects.toThrow("Claim your player first");
-  });
-
-  it("is not satisfied by the commissioner's PIN", async () => {
+    ["a guest", asGuest],
     // An admin token is not an identity: there is nobody to have acquired anything.
-    await expect(call({}, asAdmin())).rejects.toThrow("Claim your player first");
+    ["the commissioner's PIN", asAdmin],
+  ] satisfies [string, () => Record<string, string>][])("refuses %s", async (_, headers) => {
+    await expect(call({}, headers())).rejects.toThrow("Claim your player first");
   });
 
-  it("rejects a since that is not a timestamp", async () => {
-    await expect(call({ since: "yesterday" })).rejects.toThrow();
+  it.each([
+    ["a since that is not a timestamp", { since: "yesterday" }],
+    ["an event id that is not a uuid", { eventId: "the-combine" }],
+  ])("rejects %s", async (_, over) => {
+    await expect(call(over)).rejects.toThrow();
   });
 
   it("will not look further back than a day, whatever it is asked for", async () => {
@@ -117,11 +136,7 @@ describe("getRecentAcquisitions — who may ask", () => {
     // this is a bound on the work rather than a leak — but an unbounded scan of
     // every copy somebody has ever held is not something a read this small should
     // be able to do.
-    withDb({ "card_copies.select": { data: [copy()] } });
-    await call({ since: "2020-01-01T00:00:00.000Z" });
-    const gte = mock.callsFor("card_copies", "select")[0]!.filters.find((f) => f.method === "gte");
-    const asked = Date.parse(String(gte?.args[1]));
-    expect(Date.now() - asked).toBeLessThanOrEqual(24 * 60 * 60 * 1000 + 5_000);
+    expect(await lookedBack("2020-01-01T00:00:00.000Z")).toBeLessThanOrEqual(DAY + 5_000);
   });
 
   it("answers a window from the future with the whole day, not with nothing", async () => {
@@ -129,17 +144,9 @@ describe("getRecentAcquisitions — who may ask", () => {
     // the one device that cannot tell why — and clamping FORWARD to now would
     // blank it just as thoroughly, only quietly. A window this server has not
     // reached yet is a wrong clock, not a request for nothing.
-    withDb({ "card_copies.select": { data: [copy()] } });
-    const soon = new Date(Date.now() + 26 * 60 * 60_000).toISOString();
-    await call({ since: soon });
-    const gte = mock.callsFor("card_copies", "select")[0]!.filters.find((f) => f.method === "gte");
-    const asked = Date.parse(String(gte?.args[1]));
-    expect(Date.now() - asked).toBeGreaterThan(23 * 60 * 60_000);
-    expect(Date.now() - asked).toBeLessThanOrEqual(24 * 60 * 60_000 + 5_000);
-  });
-
-  it("rejects an event id that is not a uuid", async () => {
-    await expect(call({ eventId: "the-combine" })).rejects.toThrow();
+    const back = await lookedBack(new Date(Date.now() + 26 * 60 * 60_000).toISOString());
+    expect(back).toBeGreaterThan(23 * 60 * 60_000);
+    expect(back).toBeLessThanOrEqual(DAY + 5_000);
   });
 });
 
@@ -148,8 +155,7 @@ describe("getRecentAcquisitions — whose rows", () => {
     withDb({ "card_copies.select": { data: [copy()] } });
     await call({ participantId: THEM } as Record<string, unknown>);
     for (const table of ["card_copies", "secret_card_pulls"] as const) {
-      const query = mock.callsFor(table, "select")[0]!;
-      expect(mock.eqValue(query, "participant_id")).toBe(ME);
+      expect(mock.eqValue(read(table), "participant_id")).toBe(ME);
     }
   });
 
@@ -158,13 +164,8 @@ describe("getRecentAcquisitions — whose rows", () => {
     // combine arrives in this year's strip as news.
     withDb({ "card_copies.select": { data: [copy()] } });
     await call();
-    const eps = mock.callsFor("event_participants", "select")[0]!;
-    expect(mock.eqValue(eps, "event_id")).toBe(EVENT_ID);
-    const copies = mock.callsFor("card_copies", "select")[0]!;
-    expect(copies.filters.find((f) => f.method === "in")?.args).toEqual([
-      "event_participant_id",
-      [EP_ONE, EP_TWO],
-    ]);
+    expect(mock.eqValue(read("event_participants"), "event_id")).toBe(EVENT_ID);
+    expect(filterArgs("card_copies", "in")).toEqual(["event_participant_id", [EP_ONE, EP_TWO]]);
   });
 
   it("does not read copies at all for a combine with no roster", async () => {
@@ -175,13 +176,9 @@ describe("getRecentAcquisitions — whose rows", () => {
   });
 
   it("asks the catalogue only about secrets this member actually pulled", async () => {
-    withDb({
-      "secret_card_pulls.select": { data: [pull()] },
-      "secret_cards.select": { data: [card()] },
-    });
+    pulled();
     await call();
-    const cards = mock.callsFor("secret_cards", "select")[0]!;
-    expect(cards.filters.find((f) => f.method === "in")?.args).toEqual(["id", [CARD_ID]]);
+    expect(filterArgs("secret_cards", "in")).toEqual(["id", [CARD_ID]]);
   });
 });
 
@@ -198,10 +195,9 @@ describe("getRecentAcquisitions — the window", () => {
     withDb({ "card_copies.select": { data: [copy()] } });
     await call();
     for (const table of ["card_copies", "secret_card_pulls"] as const) {
-      const query = mock.callsFor(table, "select")[0]!;
-      expect(query.filters.find((f) => f.method === "gte")?.args[0]).toBe("acquired_at");
-      expect(query.filters.find((f) => f.method === "order")?.args[0]).toBe("acquired_at");
-      expect(query.columns).not.toMatch(/created_at/);
+      expect(filterArgs(table, "gte")?.[0]).toBe("acquired_at");
+      expect(filterArgs(table, "order")?.[0]).toBe("acquired_at");
+      expect(read(table).columns).not.toMatch(/created_at/);
     }
   });
 
@@ -229,7 +225,7 @@ describe("getRecentAcquisitions — the window", () => {
     // Minutes rather than hours: an hour of 54 is not a timestamp Postgres could
     // ever hand back, and a fixture that could not exist proves nothing about
     // ordering that only happens to work because the strings sort.
-    const at = (m: number) => `2026-09-05T09:${String(m).padStart(2, "0")}:00.000Z`;
+    const at = (minute: number) => `2026-09-05T09:${String(minute).padStart(2, "0")}:00.000Z`;
     const copies = Array.from({ length: 45 }, (_, i) => copy({ acquired_at: at(i) }));
     const pulls = Array.from({ length: 15 }, (_, i) => pull({ acquired_at: at(45 + i) }));
     withDb({
@@ -240,13 +236,13 @@ describe("getRecentAcquisitions — the window", () => {
     const res = await call();
     expect(res.roster.length + res.secrets.length).toBe(50);
     // The fifty NEWEST of the sixty, so it is the oldest roster copies that went.
-    const kept = [...res.roster, ...res.secrets].map((r) => r.acquiredAt);
-    expect(kept.every((t) => t >= at(10))).toBe(true);
+    const kept = [...res.roster, ...res.secrets].map((row) => row.acquiredAt);
+    expect(kept.every((time) => time >= at(10))).toBe(true);
     // And each list still arrives newest-first. The cap only decides membership;
     // the order is the database's, and a regression that dropped the `.order(...)`
     // would leave every assertion above passing.
     for (const list of [res.roster, res.secrets]) {
-      const times = list.map((r) => r.acquiredAt);
+      const times = list.map((row) => row.acquiredAt);
       expect(times).toEqual([...times].sort().reverse());
     }
   });
@@ -266,14 +262,14 @@ describe("getRecentAcquisitions — what it may say", () => {
     const res = await call();
 
     expect(Object.keys(res).sort()).toEqual(["roster", "secrets"]);
-    expect(Object.keys(res.roster[0]!).sort()).toEqual([
+    expect(Object.keys(res.roster[0]).sort()).toEqual([
       "acquiredAt",
       "acquiredOn",
       "edition",
       "eventParticipantId",
       "source",
     ]);
-    expect(Object.keys(res.secrets[0]!).sort()).toEqual([
+    expect(Object.keys(res.secrets[0]).sort()).toEqual([
       "acquiredAt",
       "artUrl",
       "duplicate",
@@ -284,23 +280,13 @@ describe("getRecentAcquisitions — what it may say", () => {
     expect(JSON.stringify(res)).not.toMatch(/"(total|setSize|size|count|pulled|collection|of)"/);
   });
 
-  it("puts the level of the copy on the card, not the level of the row", async () => {
-    withDb({
-      "secret_card_pulls.select": { data: [pull({ tier: "mythic" })] },
-      "secret_cards.select": { data: [card()] },
-    });
+  it.each([
+    ["puts the level of the copy on the card, not the level of the row", "mythic", "mythic"],
+    ["falls back to common for a level nobody recognises", "ultra", "common"],
+  ])("%s", async (_, tier, shown) => {
+    pulled({ tier });
     const res = await call();
-    expect(res.secrets[0]!.tier).toBe("mythic");
-    expect(res.secrets[0]!.duplicate).toBe(false);
-  });
-
-  it("falls back to common for a level nobody recognises", async () => {
-    withDb({
-      "secret_card_pulls.select": { data: [pull({ tier: "ultra" })] },
-      "secret_cards.select": { data: [card()] },
-    });
-    const res = await call();
-    expect(res.secrets[0]!.tier).toBe("common");
+    expect(res.secrets[0]).toMatchObject({ tier: shown, duplicate: false });
   });
 
   it("signs the front of a pulled card and never its back", async () => {
@@ -316,20 +302,15 @@ describe("getRecentAcquisitions — what it may say", () => {
     });
     const res = await call();
     expect(mock.storageBucket.createSignedUrl.mock.calls.map(([path]) => path)).toEqual([art]);
-    expect(res.secrets[0]!.artUrl).toBe("https://signed/art");
+    expect(res.secrets[0].artUrl).toBe("https://signed/art");
   });
 
   it("skips a pull whose catalogue row has gone missing rather than half-drawing it", async () => {
-    withDb({
-      "secret_card_pulls.select": { data: [pull()] },
-      "secret_cards.select": { data: [] },
-    });
-    const res = await call();
-    expect(res.secrets).toEqual([]);
+    pulled({}, []);
+    expect((await call()).secrets).toEqual([]);
   });
 
   it("answers an empty window with two empty lists, not an error", async () => {
-    const res = await call();
-    expect(res).toEqual({ roster: [], secrets: [] });
+    expect(await call()).toEqual({ roster: [], secrets: [] });
   });
 });
