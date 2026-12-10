@@ -29,12 +29,19 @@ beforeEach(() => {
   getEventPhotoUrls.mockReset().mockResolvedValue({});
 });
 
+async function cardUrls(eventId: string | null = EVENT_ID, query = createQueryWrapper()) {
+  const { useEventCardUrls } = await import("./use-photo-urls");
+  return renderHook(() => useEventCardUrls(eventId), { wrapper: query.wrapper }).result;
+}
+
+const snapshot = (data: unknown, at = Date.now()) => JSON.stringify({ at, data });
+
 it.each(["card", "photo"] as const)(
   "keeps the last %s snapshot and its timestamp after a failed refresh",
   async (kind) => {
     const key = `wwbh:v2:${kind}-urls:${EVENT_ID}`;
-    const snapshot = JSON.stringify({ at: Date.now() - 60_000, data: { "ep-1": "cached" } });
-    window.localStorage.setItem(key, snapshot);
+    const cached = snapshot({ "ep-1": "cached" }, Date.now() - 60_000);
+    window.localStorage.setItem(key, cached);
     (kind === "card" ? getEventCardUrls : getEventPhotoUrls).mockRejectedValue(
       new Error("offline"),
     );
@@ -44,91 +51,47 @@ it.each(["card", "photo"] as const)(
     const { result } = renderHook(() => useUrls(EVENT_ID), { wrapper });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.data).toEqual({ "ep-1": "cached" });
-    expect(window.localStorage.getItem(key)).toBe(snapshot);
+    expect(window.localStorage.getItem(key)).toBe(cached);
   },
 );
 
 describe("useEventCardUrls", () => {
   it("does not fetch without an event id", async () => {
-    const { useEventCardUrls } = await import("./use-photo-urls");
-    const { wrapper } = createQueryWrapper();
-    renderHook(() => useEventCardUrls(null), { wrapper });
+    await cardUrls(null);
     expect(getEventCardUrls).not.toHaveBeenCalled();
   });
 
-  it("fetches and returns signed urls for an event", async () => {
-    const { useEventCardUrls } = await import("./use-photo-urls");
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useEventCardUrls(EVENT_ID), { wrapper });
+  it("fetches signed urls for an event, and writes a snapshot to localStorage", async () => {
+    const result = await cardUrls();
     await waitFor(() => expect(result.current.data).toEqual(CARDS));
     expect(getEventCardUrls).toHaveBeenCalledWith({ data: { eventId: EVENT_ID } });
-  });
-
-  it("writes a snapshot to localStorage after a successful fetch", async () => {
-    const { useEventCardUrls } = await import("./use-photo-urls");
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useEventCardUrls(EVENT_ID), { wrapper });
-    await waitFor(() => expect(result.current.data).toEqual(CARDS));
     await waitFor(() => expect(window.localStorage.getItem(CARD_KEY)).toBeTruthy());
-    expect(JSON.parse(window.localStorage.getItem(CARD_KEY)!).data).toEqual(CARDS);
+    expect(JSON.parse(window.localStorage.getItem(CARD_KEY) ?? "null").data).toEqual(CARDS);
   });
 
   it("seeds the cache from a fresh snapshot so cards paint before the fetch lands", async () => {
     const stored = { "ep-9": { front: "https://cdn/cached.webp", back: null } };
-    window.localStorage.setItem(CARD_KEY, JSON.stringify({ at: Date.now(), data: stored }));
+    window.localStorage.setItem(CARD_KEY, snapshot(stored));
     // Never resolves: the only data available is the snapshot.
     getEventCardUrls.mockImplementation(() => new Promise(() => {}));
 
-    const { useEventCardUrls } = await import("./use-photo-urls");
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useEventCardUrls(EVENT_ID), { wrapper });
+    const result = await cardUrls();
     await waitFor(() => expect(result.current.data).toEqual(stored));
     expect(getEventCardUrls).toHaveBeenCalledWith({ data: { eventId: EVENT_ID } });
   });
 
-  it("ignores snapshots written by an older URL-path strategy", async () => {
-    window.localStorage.setItem(
-      `wwbh:card-urls:${EVENT_ID}`,
-      JSON.stringify({
-        at: Date.now(),
-        data: { "ep-old": { front: "https://cdn/removed-file.png", back: null } },
-      }),
-    );
-    const { useEventCardUrls } = await import("./use-photo-urls");
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useEventCardUrls(EVENT_ID), { wrapper });
+  // prettier-ignore
+  it.each([
+    ["written by an older URL-path strategy", `wwbh:card-urls:${EVENT_ID}`, snapshot({ "ep-9": { front: "https://cdn/removed-file.png", back: null } })],
+    // Snapshots are capped at 3.5h, well inside the token's 8h life.
+    ["old enough that its token may be near expiry", CARD_KEY, snapshot({ "ep-9": { front: "https://cdn/stale.webp", back: null } }, Date.now() - 4 * 60 * 60_000)],
+    ["that is corrupt", CARD_KEY, "{not json"],
+    ["with no timestamp", CARD_KEY, JSON.stringify({ data: { "ep-9": {} } })],
+  ])("ignores a snapshot %s", async (_, key, stored) => {
+    window.localStorage.setItem(key, stored);
+    const result = await cardUrls();
     await waitFor(() => expect(result.current.data).toEqual(CARDS));
-    expect(result.current.data).not.toHaveProperty("ep-old");
-  });
-
-  it("discards a snapshot old enough that its token may be near expiry", async () => {
-    const stale = { "ep-9": { front: "https://cdn/stale.webp", back: null } };
-    window.localStorage.setItem(
-      CARD_KEY,
-      // Snapshots are capped at 3.5h, well inside the token's 8h life.
-      JSON.stringify({ at: Date.now() - 4 * 60 * 60_000, data: stale }),
-    );
-    const { useEventCardUrls } = await import("./use-photo-urls");
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useEventCardUrls(EVENT_ID), { wrapper });
-    await waitFor(() => expect(result.current.data).toEqual(CARDS));
-    expect(result.current.data).not.toEqual(stale);
-  });
-
-  it("ignores a corrupt snapshot", async () => {
-    window.localStorage.setItem(CARD_KEY, "{not json");
-    const { useEventCardUrls } = await import("./use-photo-urls");
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useEventCardUrls(EVENT_ID), { wrapper });
-    await waitFor(() => expect(result.current.data).toEqual(CARDS));
-  });
-
-  it("ignores a snapshot with no timestamp", async () => {
-    window.localStorage.setItem(CARD_KEY, JSON.stringify({ data: { "ep-9": {} } }));
-    const { useEventCardUrls } = await import("./use-photo-urls");
-    const { wrapper } = createQueryWrapper();
-    const { result } = renderHook(() => useEventCardUrls(EVENT_ID), { wrapper });
-    await waitFor(() => expect(result.current.data).toEqual(CARDS));
+    expect(result.current.data).not.toHaveProperty("ep-9");
   });
 
   it("keeps working when localStorage refuses to write", async () => {
@@ -137,9 +100,7 @@ describe("useEventCardUrls", () => {
       throw new Error("QuotaExceededError");
     });
     try {
-      const { useEventCardUrls } = await import("./use-photo-urls");
-      const { wrapper } = createQueryWrapper();
-      const { result } = renderHook(() => useEventCardUrls(EVENT_ID), { wrapper });
+      const result = await cardUrls();
       await waitFor(() => expect(result.current.data).toEqual(CARDS));
     } finally {
       setItem.mockRestore();
@@ -147,17 +108,12 @@ describe("useEventCardUrls", () => {
   });
 
   it("does not overwrite data already in the query cache with a snapshot", async () => {
-    const { client, wrapper } = createQueryWrapper();
+    const query = createQueryWrapper();
     const live = { "ep-live": { front: "https://cdn/live.webp", back: null } };
-    client.setQueryData(["card-urls", EVENT_ID], live);
-    window.localStorage.setItem(
-      CARD_KEY,
-      JSON.stringify({ at: Date.now(), data: { "ep-old": { front: "x", back: null } } }),
-    );
+    query.client.setQueryData(["card-urls", EVENT_ID], live);
+    window.localStorage.setItem(CARD_KEY, snapshot({ "ep-old": { front: "x", back: null } }));
 
-    const { useEventCardUrls } = await import("./use-photo-urls");
-    const { result } = renderHook(() => useEventCardUrls(EVENT_ID), { wrapper });
-    expect(result.current.data).toEqual(live);
+    expect((await cardUrls(EVENT_ID, query)).current.data).toEqual(live);
   });
 });
 
