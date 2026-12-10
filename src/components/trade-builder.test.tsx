@@ -74,6 +74,12 @@ const secret = (over: Partial<SecretSpare> = {}): SecretSpare => ({
   ...over,
 });
 
+/** Dave's only copy, which the picker greys rather than hides. */
+const BLOCKED: TradeSpares["blocked"][number] = {
+  item: { kind: "roster", copyId: "blocked-1", eventParticipantId: "ep-dave", edition: "standard" },
+  reason: "only-copy",
+};
+
 const NAMES: Record<string, string> = {
   [THEM]: "Bob Blitz",
   [OTHER]: "Carol Crush",
@@ -111,6 +117,14 @@ async function pickPartner(name = "Bob Blitz") {
   await userEvent.click(screen.getByRole("button", { name: "Next" }));
 }
 
+/** Who → trays → review, with one card staged each way. */
+async function toReview(give: RegExp, want = /Bob Blitz/) {
+  await pickPartner();
+  await stage("give", give);
+  await stage("want", want);
+  await userEvent.click(screen.getByRole("button", { name: "Review" }));
+}
+
 beforeEach(() => {
   // The picker is a vaul Drawer, which claims the pointer on press. jsdom has no
   // pointer capture at all — the same stubs vault-sort-sheet.test.tsx installs.
@@ -130,17 +144,7 @@ beforeEach(() => {
         roster({ copyId: "mine-std", edition: "standard" }),
       ],
       secrets: [secret({ pullId: "mine-secret", lastCopy: true })],
-      blocked: [
-        {
-          item: {
-            kind: "roster",
-            copyId: "blocked-1",
-            eventParticipantId: "ep-dave",
-            edition: "standard",
-          },
-          reason: "only-copy",
-        },
-      ],
+      blocked: [BLOCKED],
       ownedRoster: [],
     },
     [THEM]: {
@@ -176,18 +180,16 @@ describe("who", () => {
     expect(screen.getByRole("button", { name: "Carol Crush, 0 spares" })).toBeInTheDocument();
   });
 
-  it("says which row is chosen out loud, not only in colour", async () => {
+  it("will not move on until somebody is picked, says why, and says which row is chosen out loud", async () => {
     renderBuilder();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getByText("Pick who to trade with.")).toBeInTheDocument();
+
+    // Not only in colour.
     const bob = screen.getByRole("button", { name: /Bob Blitz/ });
     expect(bob).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(bob);
     expect(bob).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("will not move on until somebody is picked, and says why", () => {
-    renderBuilder();
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-    expect(screen.getByText("Pick who to trade with.")).toBeInTheDocument();
   });
 
   it("says so when there is nobody to trade with", () => {
@@ -223,19 +225,13 @@ describe("give and get", () => {
     expect(screen.getByRole("heading", { name: /who are you trading with/i })).toBeInTheDocument();
   });
 
-  it("stages a card out of the picker and shows it in the tray", async () => {
+  it("stages a card out of the picker, shows it in the tray, and takes it back off", async () => {
     renderBuilder();
     await pickPartner();
     expect(tray("You give")).toHaveTextContent("0 / 4");
     await stage("give", /Alice Ace/);
     expect(tray("You give")).toHaveTextContent("1 / 4");
-    expect(within(tray("You give")).getByRole("button", { name: /remove alice ace/i })).toBeInTheDocument(); // prettier-ignore
-  });
 
-  it("takes a staged card back off again", async () => {
-    renderBuilder();
-    await pickPartner();
-    await stage("give", /Alice Ace/);
     await userEvent.click(
       within(tray("You give")).getByRole("button", { name: /remove alice ace/i }),
     );
@@ -312,7 +308,7 @@ describe("when the spares cannot be read", () => {
     expect(screen.getByRole("button", { name: "Bob Blitz, spares unknown" })).toBeInTheDocument();
   });
 
-  it("does not report a failed read as an empty collection", async () => {
+  it("does not report a failed read as an empty collection, and offers a way back out of it", async () => {
     // "No spares to trade." would be a claim about somebody's cards that the
     // app has no basis for — and it takes the add button away with it.
     SPARES.failed = true;
@@ -320,15 +316,10 @@ describe("when the spares cannot be read", () => {
     await pickPartner();
     expect(screen.queryByText("No spares to trade.")).not.toBeInTheDocument();
     expect(screen.getAllByText(/couldn't count the spares/i).length).toBeGreaterThan(0);
-  });
 
-  it("offers a way back out of it without leaving the flow", async () => {
     // Automatic retries are off on purpose and focus refetching only helps
     // somebody who leaves the app and comes back, which is not a thing to ask
     // of a person mid-offer.
-    SPARES.failed = true;
-    renderBuilder();
-    await pickPartner();
     await userEvent.click(within(tray("You give")).getByRole("button", { name: /try again/i }));
     expect(SPARES.refetch).toHaveBeenCalled();
   });
@@ -361,17 +352,7 @@ describe("what cannot be traded", () => {
       participantId: ME,
       roster: [],
       secrets: [],
-      blocked: [
-        {
-          item: {
-            kind: "roster",
-            copyId: "blocked-1",
-            eventParticipantId: "ep-dave",
-            edition: "standard",
-          },
-          reason: "only-copy",
-        },
-      ],
+      blocked: [BLOCKED],
       ownedRoster: [],
     };
     renderBuilder();
@@ -382,39 +363,20 @@ describe("what cannot be traded", () => {
     );
     expect(within(openPicker()).getByText("only copy")).toBeInTheDocument();
   });
-
-  it("says a last copy in words, in the picker and again on review", async () => {
-    renderBuilder();
-    await pickPartner();
-    await stage("give", /Gary The Grill/);
-    await stage("want", /Bob Blitz/);
-    await userEvent.click(screen.getByRole("button", { name: "Review" }));
-    expect(screen.getByText(/last copy\. it does not come back/i)).toBeInTheDocument();
-  });
 });
 
 describe("review", () => {
-  it("reads the deal back as one line", async () => {
-    renderBuilder();
-    await pickPartner();
-    await stage("give", /Gary The Grill/);
-    await stage("want", /Bob Blitz/);
-    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+  it("reads the deal back as one line, says a last copy in words, and sends the RPC's payloads", async () => {
+    const { props } = renderBuilder();
+    await toReview(/Gary The Grill/);
 
     // The whole line, not three separate texts: what this step exists for is
     // that the deal reads as one sentence rather than as two piles of cards.
     const summary = screen.getByText(/with Bob Blitz\./).closest("p");
     expect(summary).toHaveTextContent("Gary The Grill for 1 card, with Bob Blitz.");
-  });
+    expect(screen.getByText(/last copy\. it does not come back/i)).toBeInTheDocument();
 
-  it("hands both sides over as the payloads the RPC takes", async () => {
-    const { props } = renderBuilder();
-    await pickPartner();
-    await stage("give", /Gary The Grill/);
-    await stage("want", /Bob Blitz/);
-    await userEvent.click(screen.getByRole("button", { name: "Review" }));
     await userEvent.click(screen.getByRole("button", { name: /send offer/i }));
-
     expect(props.onSend).toHaveBeenCalledOnce();
     const sent = vi.mocked(props.onSend).mock.calls[0][0];
     expect(sent.recipientId).toBe(THEM);
@@ -426,10 +388,7 @@ describe("review", () => {
 
   it("stays open when the send fails, so nothing built is lost", async () => {
     const { props } = renderBuilder({ onSend: vi.fn(async () => null) });
-    await pickPartner();
-    await stage("give", /Alice Ace/);
-    await stage("want", /Bob Blitz/);
-    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    await toReview(/Alice Ace/);
     await userEvent.click(screen.getByRole("button", { name: /send offer/i }));
 
     expect(props.onClose).not.toHaveBeenCalled();
@@ -438,10 +397,7 @@ describe("review", () => {
 
   it("goes quiet offline, with the reason on the screen", async () => {
     renderBuilder({ offline: true });
-    await pickPartner();
-    await stage("give", /Alice Ace/);
-    await stage("want", /Bob Blitz/);
-    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    await toReview(/Alice Ace/);
     expect(screen.getByRole("button", { name: /send offer/i })).toBeDisabled();
     expect(screen.getByText(/you are offline/i)).toBeInTheDocument();
   });
@@ -514,7 +470,8 @@ const opener = (side: "give" | "want") => (side === "give" ? /add your cards/i :
  * that fires there are two.
  */
 function openPicker(): HTMLElement {
-  return screen.getAllByRole("dialog").at(-1)!;
+  const sheets = screen.getAllByRole("dialog");
+  return sheets[sheets.length - 1];
 }
 
 /**
