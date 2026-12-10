@@ -18,7 +18,7 @@ import {
 
 describe("the timeline", () => {
   it("totals the phases rather than hard-coding a number that can drift", () => {
-    expect(CEREMONY_MS).toBe(CEREMONY.reduce((n, s) => n + s.ms, 0));
+    expect(CEREMONY_MS).toBe(CEREMONY.reduce((total, step) => total + step.ms, 0));
   });
 
   it("runs about as long as a rip actually takes to watch", () => {
@@ -48,8 +48,7 @@ describe("the timeline", () => {
     // moves keeps the tighter ceiling. `hold` is no longer literally still — the
     // fan breathes and the bloom peaks through it — but it is the phase closest
     // to a pause, so it stays capped well under the ones that travel.
-    const hold = CEREMONY.find((s) => s.phase === "hold");
-    expect(hold!.ms).toBeLessThanOrEqual(600);
+    expect(CEREMONY.find((step) => step.phase === "hold")?.ms).toBeLessThanOrEqual(600);
   });
 
   it("starts each phase where the previous one ended", () => {
@@ -63,17 +62,10 @@ describe("the timeline", () => {
 });
 
 describe("ceremonyPhaseAt", () => {
-  it("opens on the first phase in the table", () => {
-    expect(ceremonyPhaseAt(0)).toBe(CEREMONY[0].phase);
-  });
-
-  it("lands each phase on its own first millisecond", () => {
+  it("lands each phase on its own first millisecond, and is done for good once the clock runs out", () => {
     for (const step of CEREMONY) {
       expect(ceremonyPhaseAt(CEREMONY_START[step.phase])).toBe(step.phase);
     }
-  });
-
-  it("is done once the clock runs out, and stays done", () => {
     expect(ceremonyPhaseAt(CEREMONY_MS)).toBe("done");
     expect(ceremonyPhaseAt(CEREMONY_MS + 10_000)).toBe("done");
   });
@@ -81,13 +73,12 @@ describe("ceremonyPhaseAt", () => {
   // A rAF can fire with a timestamp fractionally ahead of the start stamp taken
   // in the pointer handler, and NaN is one bad subtraction away. Neither should
   // be able to take the ceremony somewhere it has no frame for.
-  it("answers the first phase for a clock that has not started", () => {
-    expect(ceremonyPhaseAt(-1)).toBe(CEREMONY[0].phase);
-    expect(ceremonyPhaseAt(Number.NaN)).toBe(CEREMONY[0].phase);
+  it.each([0, -1, Number.NaN])("answers the first phase at %s", (ms) => {
+    expect(ceremonyPhaseAt(ms)).toBe(CEREMONY[0].phase);
   });
 
   it("never skips a phase as the clock advances", () => {
-    const order = [...CEREMONY.map((s) => s.phase), "done" as const];
+    const order = [...CEREMONY.map((step) => step.phase), "done" as const];
     let seen = 0;
     for (let ms = 0; ms <= CEREMONY_MS + 50; ms += 10) {
       const at = order.indexOf(ceremonyPhaseAt(ms));
@@ -100,19 +91,12 @@ describe("ceremonyPhaseAt", () => {
 });
 
 describe("ceremonyReached", () => {
-  it("is true for the phase itself and everything behind it", () => {
+  it("is true for the phase itself and everything behind it, and false for one ahead", () => {
     expect(ceremonyReached("rip", "fan")).toBe(true);
     expect(ceremonyReached("fan", "fan")).toBe(true);
-  });
-
-  it("is false for a phase still ahead", () => {
     expect(ceremonyReached("handoff", "fan")).toBe(false);
-  });
-
-  it("counts everything as reached once the run is over", () => {
-    for (const step of CEREMONY) {
-      expect(ceremonyReached(step.phase, "done")).toBe(true);
-    }
+    // Everything is reached once the run is over.
+    for (const step of CEREMONY) expect(ceremonyReached(step.phase, "done")).toBe(true);
   });
 });
 
@@ -262,32 +246,27 @@ describe("depth", () => {
  * care: a re-render mid-flight must not re-roll a card's angle underneath it.
  */
 describe("packJitter", () => {
-  it("gives the same pack the same wonk every time", () => {
+  it("gives a pack the same wonk every time, its own, and one per card", () => {
     expect(packJitter("seed-a", 4)).toEqual(packJitter("seed-a", 4));
-  });
-
-  it("gives two different packs different wonk", () => {
     expect(packJitter("seed-a", 4)).not.toEqual(packJitter("seed-b", 4));
-  });
-
-  it("gives each card in a pack its own, rather than one for all of them", () => {
-    const [a, b, c] = packJitter("seed-a", 3);
-    expect(a.rotate).not.toBeCloseTo(b.rotate);
-    expect(b.rotate).not.toBeCloseTo(c.rotate);
+    // Each card its own, rather than one for all of them.
+    const [first, second, third] = packJitter("seed-a", 3);
+    expect(first.rotate).not.toBeCloseTo(second.rotate);
+    expect(second.rotate).not.toBeCloseTo(third.rotate);
   });
 
   it("stays inside the range where it reads as handled rather than broken", () => {
-    for (const j of packJitter("seed-a", 4)) {
-      expect(Math.abs(j.rotate)).toBeLessThanOrEqual(2);
+    for (const wonk of packJitter("seed-a", 4)) {
+      expect(Math.abs(wonk.rotate)).toBeLessThanOrEqual(2);
       // The spring multipliers have to keep every card arriving inside its own
       // phase. A card still travelling when its phase ends teleports to the next
       // mark, which is the one failure mode worse than no variation at all.
-      expect(j.stiffness).toBeGreaterThan(0.85);
-      expect(j.stiffness).toBeLessThan(1.15);
-      expect(j.damping).toBeGreaterThan(0.85);
-      expect(j.damping).toBeLessThan(1.15);
-      expect(j.breath).toBeGreaterThan(0.5);
-      expect(j.breath).toBeLessThan(1.5);
+      expect(wonk.stiffness).toBeGreaterThan(0.85);
+      expect(wonk.stiffness).toBeLessThan(1.15);
+      expect(wonk.damping).toBeGreaterThan(0.85);
+      expect(wonk.damping).toBeLessThan(1.15);
+      expect(wonk.breath).toBeGreaterThan(0.5);
+      expect(wonk.breath).toBeLessThan(1.5);
     }
   });
 
@@ -368,7 +347,7 @@ describe("deckTransform", () => {
 // no-op at runtime. This is the cheapest way to notice.
 describe("the phase names", () => {
   it("has no duplicates", () => {
-    const names: CeremonyPhase[] = CEREMONY.map((s) => s.phase);
+    const names: CeremonyPhase[] = CEREMONY.map((step) => step.phase);
     expect(new Set(names).size).toBe(names.length);
   });
 });
