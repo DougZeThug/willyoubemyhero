@@ -55,12 +55,12 @@ async function open(participantId: string | null, guestId: string | null): Promi
   return firstSecret(row.open_pack);
 }
 
+const GUEST_A = "00000000-0000-4000-8000-0000000000e1";
+const GUEST_B = "00000000-0000-4000-8000-0000000000e2";
+
 const pull = (participantId = IDS.alice) => open(participantId, null);
 /** The same pull, as a guest. Guests carry a server-minted id, not a participant. */
 const pullAsGuest = (guestId = GUEST_A) => open(null, guestId);
-
-const GUEST_A = "00000000-0000-4000-8000-0000000000e1";
-const GUEST_B = "00000000-0000-4000-8000-0000000000e2";
 
 /** Claims a guest's pulls for a player and hands back how many came across. */
 async function claimGuest(participantId = IDS.alice, guestId = GUEST_A) {
