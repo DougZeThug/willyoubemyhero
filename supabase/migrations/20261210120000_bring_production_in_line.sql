@@ -1,24 +1,57 @@
--- Typing in a result the clock missed, in one transaction.
+-- Brings production in line with the repo. Safe to run more than once.
 --
--- createManualRun was six requests to PostgREST and six implicit transactions:
--- count the athlete's runs, insert the run, insert the splits, insert the
--- penalties, stamp the roster, write the audit row. A failure after the first
--- insert left a run on the ladder with no splits or no penalties, an athlete
--- still sitting in `waiting`, and — because the audit row ran last and its
--- error was never read — no record that anybody had typed it in. Retrying
--- minted a SECOND run, because the client key is random per call.
--- 20260917130000 did the same for the edit path; this is the create path.
---
--- The rows arrive already derived. Sorting the splits, differencing the segment
--- times and deriving recorded_at from the back-dated start are the caller's
--- arithmetic and stay there (as with update_run_result) — this function's job is
--- the all-or-nothing and the scoping, not the maths.
---
--- Scoping lives HERE as well as in the caller. An admin token is good for one
--- event and says nothing about the ids sitting next to it in the request, so
--- the athlete has to be on this event's roster and every station named has to
--- belong to this event before anything is written. A foreign station used to be
--- accepted silently: stations.id is all the FK asks for.
+-- On 2026-12-10 a schema fingerprint of production, compared object by object
+-- with a replay of the migrations, found pieces that never reached it. Most come
+-- from 20260727130000_member_identity_and_social, which production got in
+-- another form. create_manual_run comes from 20261009120000. Production's
+-- migration history does not track repo filenames, so a file in the repo is no
+-- proof that it ran there. On a database built from these migrations, every
+-- statement below is a no-op except the search_path pin on secret_sell_value.
+
+-- Live updates for reactions, trash talk and superlatives.
+DO $$
+DECLARE _t text;
+BEGIN
+  FOREACH _t IN ARRAY ARRAY['awards', 'card_comments', 'card_reactions'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
+                    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = _t) THEN
+      EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I', _t);
+    END IF;
+  END LOOP;
+END
+$$;
+
+CREATE INDEX IF NOT EXISTS awards_event_idx ON public.awards (event_id);
+CREATE INDEX IF NOT EXISTS card_comments_card_idx ON public.card_comments (event_participant_id, created_at);
+CREATE INDEX IF NOT EXISTS card_reactions_card_idx ON public.card_reactions (event_participant_id);
+
+-- The server already refuses a comment outside 1..280 characters; this is the
+-- backstop under it. If an older row breaks the rule, this fails and nothing
+-- else in the file is kept, so fix that row first.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conrelid = 'public.card_comments'::regclass AND conname = 'card_comments_body_len') THEN
+    ALTER TABLE public.card_comments
+      ADD CONSTRAINT card_comments_body_len CHECK (char_length(body) BETWEEN 1 AND 280);
+  END IF;
+END
+$$;
+
+CREATE OR REPLACE TRIGGER award_votes_updated
+  BEFORE UPDATE ON public.award_votes
+  FOR EACH ROW EXECUTE FUNCTION public.tg_set_updated_at();
+
+CREATE OR REPLACE TRIGGER member_codes_updated
+  BEFORE UPDATE ON public.member_codes
+  FOR EACH ROW EXECUTE FUNCTION public.tg_set_updated_at();
+
+-- Production has this pin and the repo did not. Keep it: a function without a
+-- fixed search_path is what Supabase's linter flags.
+ALTER FUNCTION public.secret_sell_value(text) SET search_path = public;
+
+-- Manual results. The server function calls this, so without it typing in a
+-- result the clock missed fails.
 CREATE OR REPLACE FUNCTION public.create_manual_run(
   _event_id       uuid,
   _participant_id uuid,

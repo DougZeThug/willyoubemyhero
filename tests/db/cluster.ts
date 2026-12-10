@@ -10,7 +10,7 @@
 // for PostgREST or GoTrue. It proves the grants, the policies and the RPCs;
 // it does not prove the API layer in front of them.
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -182,9 +182,4 @@ async function applySchema(pg: PgRunner) {
       throw new Error(`${path.basename(file)} failed:\n${stderr}`);
     }
   }
-}
-
-/** Read a migration's text, for tests that assert on its contents. */
-export function readMigration(file: string) {
-  return readFile(file, "utf8");
 }
