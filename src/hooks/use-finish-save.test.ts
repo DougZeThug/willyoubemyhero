@@ -50,6 +50,42 @@ beforeEach(() => {
   saveCompletedRun.mockReset().mockResolvedValue({ runId: "run-1" });
 });
 
+/** Runs one of the hook's actions to the end, inside act. */
+const call = (action: () => Promise<void>) =>
+  act(async () => {
+    await action();
+  });
+
+/**
+ * Holds the next save open. `begin` starts an action without waiting for it;
+ * `answer` / `fail` settle the held request and let that action finish.
+ */
+function hold(once = false) {
+  let resolve!: (value: unknown) => void;
+  let reject!: (error: unknown) => void;
+  const request = new Promise((done, refuse) => {
+    resolve = done;
+    reject = refuse;
+  });
+  if (once) saveCompletedRun.mockReturnValueOnce(request);
+  else saveCompletedRun.mockReturnValue(request);
+  let pending: Promise<void> = Promise.resolve();
+  const settle = (how: () => void) =>
+    act(async () => {
+      how();
+      await pending;
+    });
+  return {
+    begin(action: () => Promise<void>) {
+      act(() => {
+        pending = action();
+      });
+    },
+    answer: (value: unknown = { runId: "run-1" }) => settle(() => resolve(value)),
+    fail: (error: unknown) => settle(() => reject(error)),
+  };
+}
+
 describe("buildFinishPayload", () => {
   it("takes the recorded time from the run, not from the clock", async () => {
     const { buildFinishPayload } = await import("./use-finish-save");
@@ -127,37 +163,33 @@ describe("useFinishSave", () => {
   }
 
   it("walks idle → saving → idle and reports the run saved", async () => {
-    let release!: (v: unknown) => void;
-    saveCompletedRun.mockReturnValue(new Promise((r) => (release = r)));
+    const save = hold();
     const { result, onSaved } = await setup();
 
     expect(result.current.state).toBe("idle");
-    let done!: Promise<void>;
-    act(() => {
-      done = result.current.retry(makeFinished());
-    });
+    save.begin(() => result.current.retry(makeFinished()));
     await waitFor(() => expect(result.current.state).toBe("saving"));
-    await act(async () => {
-      release({ runId: "run-1" });
-      await done;
-    });
+    await save.answer();
     expect(result.current.state).toBe("idle");
     expect(result.current.error).toBeNull();
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the run and surfaces the reason when the save throws", async () => {
+  it("keeps the run and surfaces the reason when the save throws, until reset", async () => {
     saveCompletedRun.mockRejectedValue(new Error("Admin PIN required"));
     const { result, onSaved } = await setup();
 
-    await act(async () => {
-      await result.current.retry(makeFinished());
-    });
+    await call(() => result.current.retry(makeFinished()));
     expect(result.current.state).toBe("failed");
     expect(result.current.error).toMatch(/admin session expired/i);
     // The console clears local storage from onSaved, so it must not fire: this
     // is the only copy of the run left.
     expect(onSaved).not.toHaveBeenCalled();
+
+    // Until reset clears the failure.
+    act(() => result.current.reset());
+    expect(result.current.state).toBe("idle");
+    expect(result.current.error).toBeNull();
   });
 
   it("retries with a payload identical to the failed attempt", async () => {
@@ -165,38 +197,25 @@ describe("useFinishSave", () => {
     const { result } = await setup();
     const run = makeFinished();
 
-    await act(async () => {
-      await result.current.retry(run);
-    });
+    await call(() => result.current.retry(run));
     expect(result.current.state).toBe("failed");
 
     saveCompletedRun.mockResolvedValueOnce({ runId: "run-1" });
-    await act(async () => {
-      await result.current.retry(run);
-    });
+    await call(() => result.current.retry(run));
     expect(result.current.state).toBe("idle");
     expect(saveCompletedRun).toHaveBeenCalledTimes(2);
     expect(saveCompletedRun.mock.calls[1][0]).toEqual(saveCompletedRun.mock.calls[0][0]);
   });
 
   it("ignores a second tap while a save is in flight", async () => {
-    let release!: (v: unknown) => void;
-    saveCompletedRun.mockReturnValue(new Promise((r) => (release = r)));
+    const save = hold();
     const { result } = await setup();
     const run = makeFinished();
 
-    let first!: Promise<void>;
-    act(() => {
-      first = result.current.retry(run);
-    });
-    await act(async () => {
-      await result.current.retry(run);
-    });
+    save.begin(() => result.current.retry(run));
+    await call(() => result.current.retry(run));
     expect(saveCompletedRun).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      release({ runId: "run-1" });
-      await first;
-    });
+    await save.answer();
   });
 
   it("stops the clock once, however many times Finish is tapped", async () => {
@@ -205,34 +224,23 @@ describe("useFinishSave", () => {
     // own finish time and race the other into the recovery record, and a Retry
     // after a partly written save would then send the loser's time under the
     // winner's client_key — quietly rewriting the official result.
-    let release!: (v: unknown) => void;
-    saveCompletedRun.mockReturnValue(new Promise((r) => (release = r)));
+    const save = hold();
     const { result, onDraft } = await setup();
     const running = makeRunning();
 
-    let first!: Promise<void>;
-    act(() => {
-      first = result.current.finish(running);
-    });
-    await act(async () => {
-      await result.current.finish(running);
-    });
+    save.begin(() => result.current.finish(running));
+    await call(() => result.current.finish(running));
 
     // onDraft is called synchronously, before the record is written to this
     // phone; the request itself waits on that write.
     expect(onDraft).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(saveCompletedRun).toHaveBeenCalledTimes(1));
-    await act(async () => {
-      release({ runId: "run-1" });
-      await first;
-    });
+    await save.answer();
   });
 
   it("refuses to finish a run that has already stopped", async () => {
     const { result, onDraft } = await setup();
-    await act(async () => {
-      await result.current.finish(makeFinished());
-    });
+    await call(() => result.current.finish(makeFinished()));
     expect(onDraft).not.toHaveBeenCalled();
     expect(saveCompletedRun).not.toHaveBeenCalled();
   });
@@ -242,9 +250,7 @@ describe("useFinishSave", () => {
     // the run on the phone.
     saveCompletedRun.mockRejectedValue(new Error("offline"));
     const { result, onDraft } = await setup();
-    await act(async () => {
-      await result.current.finish(makeRunning());
-    });
+    await call(() => result.current.finish(makeRunning()));
     const draft = onDraft.mock.calls[0][0];
     expect(draft.status).toBe("finished");
     expect(draft.finishedAt).toBeTypeOf("number");
@@ -255,15 +261,11 @@ describe("useFinishSave", () => {
   it("retries a failed finish with the time it was given, not a fresh one", async () => {
     saveCompletedRun.mockRejectedValueOnce(new Error("offline"));
     const { result, onDraft } = await setup();
-    await act(async () => {
-      await result.current.finish(makeRunning());
-    });
+    await call(() => result.current.finish(makeRunning()));
     expect(result.current.state).toBe("failed");
 
     saveCompletedRun.mockResolvedValueOnce({ runId: "run-1" });
-    await act(async () => {
-      await result.current.retry(onDraft.mock.calls[0][0]);
-    });
+    await call(() => result.current.retry(onDraft.mock.calls[0][0]));
     expect(saveCompletedRun.mock.calls[1][0]).toEqual(saveCompletedRun.mock.calls[0][0]);
   });
 
@@ -273,9 +275,7 @@ describe("useFinishSave", () => {
     // event's time against the new one, and would disable recovery outright in
     // the window where no event is active at all.
     const { result } = await setup();
-    await act(async () => {
-      await result.current.retry(makeFinished({ eventId: "event-from-last-year" }));
-    });
+    await call(() => result.current.retry(makeFinished({ eventId: "event-from-last-year" })));
     expect(saveCompletedRun.mock.calls[0][0].data.eventId).toBe("event-from-last-year");
   });
 
@@ -284,22 +284,8 @@ describe("useFinishSave", () => {
     // for a run that is already in the league.
     const onSaved = vi.fn().mockRejectedValue(new Error("IndexedDB is gone"));
     const { result } = await setup(onSaved);
-    await act(async () => {
-      await result.current.retry(makeFinished()).catch(() => {});
-    });
+    await call(() => result.current.retry(makeFinished()).catch(() => {}));
     expect(result.current.state).toBe("idle");
-  });
-
-  it("clears a failure on reset", async () => {
-    saveCompletedRun.mockRejectedValue(new Error("offline"));
-    const { result } = await setup();
-    await act(async () => {
-      await result.current.retry(makeFinished());
-    });
-    expect(result.current.state).toBe("failed");
-    act(() => result.current.reset());
-    expect(result.current.state).toBe("idle");
-    expect(result.current.error).toBeNull();
   });
 
   it("does not report a save the run was thrown away during", async () => {
@@ -307,42 +293,28 @@ describe("useFinishSave", () => {
     // React — so an abandoned save calling it destroys whichever run has since
     // replaced the one it belonged to. reset() is how cancelRun says the run is
     // gone; the answer must not come back after it.
-    let release!: (v: unknown) => void;
-    saveCompletedRun.mockReturnValue(new Promise((r) => (release = r)));
+    const save = hold();
     const { result, onSaved } = await setup();
 
-    let inFlight!: Promise<void>;
-    act(() => {
-      inFlight = result.current.finish(makeRunning());
-    });
+    save.begin(() => result.current.finish(makeRunning()));
     // The request waits on the record being written to this phone, so let it
     // actually leave before throwing the run away.
     await waitFor(() => expect(saveCompletedRun).toHaveBeenCalledTimes(1));
     act(() => result.current.reset());
-    await act(async () => {
-      release({ runId: "run-1" });
-      await inFlight;
-    });
+    await save.answer();
 
     expect(onSaved).not.toHaveBeenCalled();
     expect(result.current.state).toBe("idle");
   });
 
   it("does not raise a failure against the run that replaced it either", async () => {
-    let reject!: (e: unknown) => void;
-    saveCompletedRun.mockReturnValue(new Promise((_r, rej) => (reject = rej)));
+    const save = hold();
     const { result } = await setup();
 
-    let inFlight!: Promise<void>;
-    act(() => {
-      inFlight = result.current.finish(makeRunning());
-    });
+    save.begin(() => result.current.finish(makeRunning()));
     await waitFor(() => expect(saveCompletedRun).toHaveBeenCalledTimes(1));
     act(() => result.current.reset());
-    await act(async () => {
-      reject(new Error("offline"));
-      await inFlight;
-    });
+    await save.fail(new Error("offline"));
 
     // "Finished — not saved" over a timer that is running is a lie about a run
     // nobody is holding any more.
@@ -354,29 +326,20 @@ describe("useFinishSave", () => {
     // reset() cleared the visible state but not the in-flight latch, so Finish
     // on the next run was an enabled button that early-returned and did
     // nothing until the old request happened to come back.
-    let release!: (v: unknown) => void;
-    saveCompletedRun.mockReturnValueOnce(new Promise((r) => (release = r)));
+    const save = hold(true);
     const { result } = await setup();
 
-    let inFlight!: Promise<void>;
-    act(() => {
-      inFlight = result.current.finish(makeRunning());
-    });
+    save.begin(() => result.current.finish(makeRunning()));
     await waitFor(() => expect(saveCompletedRun).toHaveBeenCalledTimes(1));
 
     act(() => result.current.reset());
     saveCompletedRun.mockResolvedValue({ runId: "run-2" });
-    await act(async () => {
-      await result.current.finish(makeRunning({ clientKey: "ck-next" }));
-    });
+    await call(() => result.current.finish(makeRunning({ clientKey: "ck-next" })));
 
     expect(saveCompletedRun).toHaveBeenCalledTimes(2);
     expect(saveCompletedRun.mock.calls[1]?.[0]?.data).toMatchObject({ clientKey: "ck-next" });
 
     // And the straggler still must not report anything.
-    await act(async () => {
-      release({ runId: "run-1" });
-      await inFlight;
-    });
+    await save.answer();
   });
 });
