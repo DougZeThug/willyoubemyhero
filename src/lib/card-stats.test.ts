@@ -14,33 +14,41 @@ import {
 beforeEach(resetFixtureIds);
 
 describe("median", () => {
-  it("returns null for an empty list", () => {
-    expect(median([])).toBeNull();
-  });
-
-  it("returns the single value for a one-element list", () => {
-    expect(median([42])).toBe(42);
-  });
-
-  it("takes the middle of an odd-length list", () => {
-    expect(median([3, 1, 2])).toBe(2);
-  });
-
-  it("averages the middle pair of an even-length list", () => {
-    expect(median([1, 2, 3, 4])).toBe(2.5);
-  });
-
-  it("sorts numerically, not lexicographically", () => {
+  it.each([
+    ["is null for an empty list", [], null],
+    ["is the single value of a one-element list", [42], 42],
+    ["takes the middle of an odd-length list", [3, 1, 2], 2],
+    ["averages the middle pair of an even-length list", [1, 2, 3, 4], 2.5],
     // [9, 10, 100] sorts to ["10", "100", "9"] under the default comparator.
-    expect(median([100, 9, 10])).toBe(10);
-  });
-
-  it("does not mutate its input", () => {
-    const values = [3, 1, 2];
-    median(values);
-    expect(values).toEqual([3, 1, 2]);
+    ["sorts numerically, not lexicographically", [100, 9, 10], 10],
+  ] satisfies [string, number[], number | null][])("%s", (_, values, expected) => {
+    const before = [...values];
+    expect(median(values)).toBe(expected);
+    // And never mutates its input.
+    expect(values).toEqual(before);
   });
 });
+
+/**
+ * One station and a field that ran it in these segment times, the first
+ * fastest overall. `ladder(i)` is the i-th runner's row for that station.
+ */
+function oneStation(segments: (number | null)[]) {
+  const station = makeStation();
+  const people = segments.map(() => makeParticipant());
+  const runs = people.map((person, i) =>
+    makeRun({ participant_id: person.participant_id, official_time_ms: (i + 1) * 10_000 }),
+  );
+  const bundle = makeBundle({
+    stations: [station],
+    runs,
+    splits: runs.map((run, i) =>
+      makeSplit({ run_id: run.id, station_id: station.id, segment_time_ms: segments[i] }),
+    ),
+  });
+  const ladder = (i: number) => cardStats(bundle, people[i].participant_id).ladder[0];
+  return { station, people, bundle, ladder };
+}
 
 describe("bestTimesByParticipant", () => {
   it("is empty when nobody has an official time", () => {
@@ -78,23 +86,10 @@ describe("bestTimesByParticipant", () => {
 });
 
 describe("cardStats", () => {
-  it("returns the empty shape without a bundle", () => {
-    expect(cardStats(null, "someone")).toEqual({
-      bestRun: null,
-      ladder: [],
-      rank: null,
-      fieldSize: 0,
-    });
-  });
-
-  it("returns the empty shape without a participant", () => {
-    const { bundle } = makeFieldBundle();
-    expect(cardStats(bundle, null)).toEqual({
-      bestRun: null,
-      ladder: [],
-      rank: null,
-      fieldSize: 0,
-    });
+  it("returns the empty shape without a bundle or without a participant", () => {
+    const empty = { bestRun: null, ladder: [], rank: null, fieldSize: 0 };
+    expect(cardStats(null, "someone")).toEqual(empty);
+    expect(cardStats(makeFieldBundle().bundle, null)).toEqual(empty);
   });
 
   it("ranks the fastest participant first", () => {
@@ -131,9 +126,12 @@ describe("cardStats", () => {
     const stats = cardStats(bundle, dave.participant_id);
     expect(stats.rank).toBeNull();
     expect(stats.bestRun).toBeNull();
-    // The ladder still lists every station, just with no times of their own.
+    // The ladder still lists every station, just with no times of their own, so
+    // no delta and no place either.
     expect(stats.ladder).toHaveLength(2);
     expect(stats.ladder.every((row) => row.ms === null)).toBe(true);
+    expect(stats.ladder[0].deltaMs).toBeNull();
+    expect(stats.ladder[0].place).toBeNull();
   });
 
   it("uses the participant's best run, not their most recent", () => {
@@ -157,8 +155,8 @@ describe("cardStats", () => {
       const second = makeStation({ name: "Second", station_order: 2 });
       const third = makeStation({ name: "Third", station_order: 3 });
       const bundle = makeBundle({ stations: [third, first, second] });
-      const p = makeParticipant();
-      expect(cardStats(bundle, p.participant_id).ladder.map((r) => r.label)).toEqual([
+      const runner = makeParticipant();
+      expect(cardStats(bundle, runner.participant_id).ladder.map((row) => row.label)).toEqual([
         "First",
         "Second",
         "Third",
@@ -167,7 +165,7 @@ describe("cardStats", () => {
 
     it("prefers short_name for the label and falls back to name", () => {
       const { bundle, alice } = makeFieldBundle();
-      expect(cardStats(bundle, alice.participant_id).ladder.map((r) => r.label)).toEqual([
+      expect(cardStats(bundle, alice.participant_id).ladder.map((row) => row.label)).toEqual([
         "SLED",
         "BEER",
       ]);
@@ -177,32 +175,12 @@ describe("cardStats", () => {
       expect(cardStats(solo, alice.participant_id).ladder[0].label).toBe("Tyre Flip");
     });
 
-    it("reports a negative delta for a faster-than-median split", () => {
-      const station = makeStation();
-      const fast = makeParticipant();
-      const mid = makeParticipant();
-      const slow = makeParticipant();
-      const runs = [fast, mid, slow].map((p, i) =>
-        makeRun({ participant_id: p.participant_id, official_time_ms: (i + 1) * 10_000 }),
-      );
-      const bundle = makeBundle({
-        stations: [station],
-        runs,
-        splits: [
-          makeSplit({ run_id: runs[0].id, station_id: station.id, segment_time_ms: 1_000 }),
-          makeSplit({ run_id: runs[1].id, station_id: station.id, segment_time_ms: 2_000 }),
-          makeSplit({ run_id: runs[2].id, station_id: station.id, segment_time_ms: 3_000 }),
-        ],
-      });
+    it("reports each split's delta from the median, and its place in the field", () => {
+      const { ladder } = oneStation([1_000, 2_000, 3_000]);
       // Median of [1000, 2000, 3000] is 2000.
-      expect(cardStats(bundle, fast.participant_id).ladder[0].deltaMs).toBe(-1_000);
-      expect(cardStats(bundle, mid.participant_id).ladder[0].deltaMs).toBe(0);
-      expect(cardStats(bundle, slow.participant_id).ladder[0].deltaMs).toBe(1_000);
-    });
-
-    it("leaves the delta null when the participant has no split there", () => {
-      const { bundle, dave } = makeFieldBundle();
-      expect(cardStats(bundle, dave.participant_id).ladder[0].deltaMs).toBeNull();
+      expect([0, 1, 2].map((i) => ladder(i).deltaMs)).toEqual([-1_000, 0, 1_000]);
+      expect([0, 1, 2].map((i) => ladder(i).place)).toEqual([1, 2, 3]);
+      expect(ladder(0).fieldCount).toBe(3);
     });
 
     it("flags the fastest split at a station as best", () => {
@@ -214,68 +192,12 @@ describe("cardStats", () => {
       expect(cardStats(bundle, alice.participant_id).ladder[0].best).toBe(false);
     });
 
-    it("flags a tie for fastest as best for both", () => {
-      const station = makeStation();
-      const a = makeParticipant();
-      const b = makeParticipant();
-      const runs = [a, b].map((p, i) =>
-        makeRun({ participant_id: p.participant_id, official_time_ms: (i + 1) * 10_000 }),
-      );
-      const bundle = makeBundle({
-        stations: [station],
-        runs,
-        splits: runs.map((r) =>
-          makeSplit({ run_id: r.id, station_id: station.id, segment_time_ms: 5_000 }),
-        ),
-      });
-      expect(cardStats(bundle, a.participant_id).ladder[0].best).toBe(true);
-      expect(cardStats(bundle, b.participant_id).ladder[0].best).toBe(true);
-    });
-
-    it("places each split against everyone who ran that station", () => {
-      const station = makeStation();
-      const fast = makeParticipant();
-      const mid = makeParticipant();
-      const slow = makeParticipant();
-      const runs = [fast, mid, slow].map((p, i) =>
-        makeRun({ participant_id: p.participant_id, official_time_ms: (i + 1) * 10_000 }),
-      );
-      const bundle = makeBundle({
-        stations: [station],
-        runs,
-        splits: [
-          makeSplit({ run_id: runs[0].id, station_id: station.id, segment_time_ms: 1_000 }),
-          makeSplit({ run_id: runs[1].id, station_id: station.id, segment_time_ms: 2_000 }),
-          makeSplit({ run_id: runs[2].id, station_id: station.id, segment_time_ms: 3_000 }),
-        ],
-      });
-      expect(cardStats(bundle, fast.participant_id).ladder[0].place).toBe(1);
-      expect(cardStats(bundle, mid.participant_id).ladder[0].place).toBe(2);
-      expect(cardStats(bundle, slow.participant_id).ladder[0].place).toBe(3);
-      expect(cardStats(bundle, fast.participant_id).ladder[0].fieldCount).toBe(3);
-    });
-
-    it("shares a place on a dead heat", () => {
-      const station = makeStation();
-      const a = makeParticipant();
-      const b = makeParticipant();
-      const runs = [a, b].map((p, i) =>
-        makeRun({ participant_id: p.participant_id, official_time_ms: (i + 1) * 10_000 }),
-      );
-      const bundle = makeBundle({
-        stations: [station],
-        runs,
-        splits: runs.map((r) =>
-          makeSplit({ run_id: r.id, station_id: station.id, segment_time_ms: 5_000 }),
-        ),
-      });
-      expect(cardStats(bundle, a.participant_id).ladder[0].place).toBe(1);
-      expect(cardStats(bundle, b.participant_id).ladder[0].place).toBe(1);
-    });
-
-    it("leaves the place null when the participant has no split there", () => {
-      const { bundle, dave } = makeFieldBundle();
-      expect(cardStats(bundle, dave.participant_id).ladder[0].place).toBeNull();
+    it("calls a dead heat best for both, and shares the place", () => {
+      const { ladder } = oneStation([5_000, 5_000]);
+      expect([ladder(0), ladder(1)]).toMatchObject([
+        { best: true, place: 1 },
+        { best: true, place: 1 },
+      ]);
     });
 
     it("does not let a participant's re-run skew the field median", () => {
@@ -305,15 +227,7 @@ describe("cardStats", () => {
     });
 
     it("ignores splits with no recorded segment time", () => {
-      const station = makeStation();
-      const p = makeParticipant();
-      const run = makeRun({ participant_id: p.participant_id, official_time_ms: 10_000 });
-      const bundle = makeBundle({
-        stations: [station],
-        runs: [run],
-        splits: [makeSplit({ run_id: run.id, station_id: station.id, segment_time_ms: null })],
-      });
-      const row = cardStats(bundle, p.participant_id).ladder[0];
+      const row = oneStation([null]).ladder(0);
       expect(row.ms).toBeNull();
       expect(row.deltaMs).toBeNull();
       expect(row.best).toBe(false);
@@ -358,6 +272,6 @@ describe("stationSplitStats", () => {
         makeSplit({ station_id: b.id, segment_time_ms: 30_000 }),
       ],
     });
-    expect(stats.map((s) => s.bestSec)).toEqual([10, 30]);
+    expect(stats.map((row) => row.bestSec)).toEqual([10, 30]);
   });
 });
