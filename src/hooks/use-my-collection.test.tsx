@@ -230,7 +230,7 @@ describe("useMyCollection, holding a pull the server has not been told about", (
 
   it("never hands them to forgetCards, whatever else is pruned", async () => {
     loadUnrecorded.mockResolvedValue(unrecorded(["ep-5"]));
-    const { result } = await pruned(["ep-0"]);
+    await pruned(["ep-0"]);
     // Sixteen of the eighteen browsed rows still go: the server's own ep-0, and
     // the protected ep-5, are the two that stay.
     expect(deletedIds()).not.toContain("ep-5");
@@ -349,7 +349,7 @@ describe("useMyCollection, with the row written from another tab", () => {
 
   it("ignores another tab's write to some other key", async () => {
     getMyCardStats.mockResolvedValue(serverHas(["ep-0"]));
-    const { result } = await settled();
+    await settled();
     const reads = loadUnrecorded.mock.calls.length;
 
     act(() => otherTabWrote("wwbh:something-else"));
@@ -361,7 +361,7 @@ describe("useMyCollection, with the row written from another tab", () => {
     // row is written between that read and the flush. A delete cannot be taken
     // back, so the one irreversible step asks again.
     loadUnrecorded.mockResolvedValueOnce(null).mockResolvedValue(unrecorded(["ep-5"]));
-    const { result } = await pruned(["ep-0"]);
+    await pruned(["ep-0"]);
 
     expect(deletedIds()).not.toContain("ep-5");
     expect(deletedIds()).toHaveLength(16);
@@ -377,7 +377,7 @@ describe("useMyCollection, deleting only on a fresh server answer", () => {
       .mockResolvedValueOnce(serverHas(["ep-0"]))
       .mockResolvedValue(serverHas(["ep-0", "ep-5"]));
 
-    const { result } = await settled();
+    await settled();
     await waitFor(() => expect(forgetCards).toHaveBeenCalled());
 
     expect(deletedIds()).not.toContain("ep-5");
@@ -391,7 +391,7 @@ describe("useMyCollection, deleting only on a fresh server answer", () => {
       .mockResolvedValueOnce(serverHas(["ep-0"]))
       .mockRejectedValue(new Error("offline"));
 
-    const { result } = await settled();
+    await settled();
     await waitFor(() => expect(getMyCardStats.mock.calls.length).toBeGreaterThan(1));
     // Let the rejected re-ask settle before saying nothing was deleted.
     await act(async () => {
@@ -437,7 +437,7 @@ describe("useMyCollection, when an adoption hold is released in another tab", ()
       .mockResolvedValueOnce(serverHas(["ep-0"]))
       .mockResolvedValue(serverHas(["ep-0", "ep-5"]));
 
-    const { result } = await settled();
+    await settled();
     await releasedElsewhere();
     await waitFor(() => expect(forgetCards).toHaveBeenCalled());
 
@@ -458,7 +458,7 @@ describe("useMyCollection, when a stats request is already in flight at the dele
       .mockReturnValueOnce(new Promise((r) => (resolveOld = r)))
       .mockResolvedValue(serverHas(["ep-0", "ep-5"]));
 
-    const { result, client } = await settled();
+    const { client } = await settled();
 
     // The pre-adoption request, in the air.
     void client.refetchQueries({ queryKey: ["my-card-stats"] });
