@@ -32,11 +32,11 @@ const IN_EVENT: SupabaseResponses = {
   // with `.maybeSingle()`, setRunningOrder asks which of a list belong to the
   // event with `.in("id", …)`. The list form echoes back whatever it was asked
   // about, so a reorder naming this event's rows passes.
-  "event_participants.select": (call) =>
-    call.terminal === "maybeSingle"
+  "event_participants.select": (query) =>
+    query.terminal === "maybeSingle"
       ? { data: { participation_status: "queued" } }
       : {
-          data: ((call.filters.find((f) => f.method === "in")?.args[1] as string[]) ?? []).map(
+          data: ((query.filters.find((f) => f.method === "in")?.args[1] as string[]) ?? []).map(
             (id) => ({ id }),
           ),
         },
@@ -44,8 +44,8 @@ const IN_EVENT: SupabaseResponses = {
   "event_participants.delete": { data: [{ id: EVENT_PARTICIPANT_ID }] },
   // The station lookup asks which of a list belong to the event and the list
   // form echoes back whatever it was asked about, like the roster one above.
-  "stations.select": (call) => ({
-    data: ((call.filters.find((f) => f.method === "in")?.args[1] as string[]) ?? []).map((id) => ({
+  "stations.select": (query) => ({
+    data: ((query.filters.find((f) => f.method === "in")?.args[1] as string[]) ?? []).map((id) => ({
       id,
     })),
   }),

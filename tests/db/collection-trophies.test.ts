@@ -54,7 +54,7 @@ type Pull = { cardId: string; duplicate: boolean; fresh: boolean; completedColle
 type Grant = { cardId: string; duplicate: boolean; completedCollection: Trophy };
 type Accept = { ok: boolean; reason?: string; completedCollections?: CompletedCollectionFor[] };
 
-async function addCard(
+function addCard(
   name: string,
   over: {
     collection?: string | null;

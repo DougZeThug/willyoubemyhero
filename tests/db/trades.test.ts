@@ -79,8 +79,8 @@ async function giveCopies(
 }
 
 /** Two copies, the smallest holding that makes one of them a spare. */
-const giveRoster = (pid: string, ep: string, count = 2) =>
-  giveCopies(pid, ep, Array<string>(count).fill("standard"));
+const giveRoster = (pid: string, ep: string, copies = 2) =>
+  giveCopies(pid, ep, Array<string>(copies).fill("standard"));
 
 /** Take one copy away, the way a mill or a cascade would, and re-derive the pull. */
 async function dropCopy(id: string, owner: string, ep: string) {
