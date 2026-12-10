@@ -41,14 +41,14 @@ export function CardGrantPanel({ eventId }: { eventId: string }) {
 
   const roster = bundle?.participants ?? [];
   const nameOf = (participantId: string) =>
-    roster.find((p) => p.participant_id === participantId)?.participant?.name ?? "this player";
+    roster.find((p) => p.participant_id === participantId)?.participant.name ?? "this player";
 
   async function onGrant() {
     if (!to || !card) {
       toast.error("Pick a player and a card");
       return;
     }
-    const cardName = roster.find((p) => p.id === card)?.participant?.name ?? "that card";
+    const cardName = roster.find((p) => p.id === card)?.participant.name ?? "that card";
     if (!confirm(`Give ${nameOf(to)} a ${edition} ${cardName} card?`)) return;
     await run("Could not grant that card", async () => {
       grantKey.current ??= newClientKey();
@@ -89,7 +89,7 @@ export function CardGrantPanel({ eventId }: { eventId: string }) {
           <option value="">Give to…</option>
           {roster.map((p) => (
             <option key={p.participant_id} value={p.participant_id}>
-              {p.participant?.name}
+              {p.participant.name}
             </option>
           ))}
         </select>
@@ -103,7 +103,7 @@ export function CardGrantPanel({ eventId }: { eventId: string }) {
           <option value="">Which card…</option>
           {roster.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.participant?.name}
+              {p.participant.name}
             </option>
           ))}
         </select>

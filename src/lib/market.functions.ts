@@ -209,7 +209,7 @@ export const getMarketListings = createServerFn({ method: "GET" }).handler(
       .returns<MarketListingRow[]>();
     if (error) throw new Error(error.message);
 
-    const rows = data ?? [];
+    const rows = data;
     const items = await hydrate(rows, await viewerSecretCardIds(me));
     return {
       listings: rows.flatMap((r) => {
@@ -291,8 +291,8 @@ export const getMyStall = createServerFn({ method: "GET" }).handler(async (): Pr
   // ordering into a list sorted by `resolved_at`. One such row lands first
   // either way and looks right; two invert whenever the older-created one
   // settles last.
-  const settledIds = new Set((settled ?? []).map((r) => r.id));
-  const rows = [...(live ?? []).filter((r) => !settledIds.has(r.id)), ...(settled ?? [])];
+  const settledIds = new Set(settled.map((r) => r.id));
+  const rows = [...live.filter((r) => !settledIds.has(r.id)), ...settled];
   // Everything on this list is the caller's own, so nothing is concealed from
   // them — but a secret they LISTED and no longer own (it sold) is no longer in
   // their holdings, and the tile would go face-down on the one screen that has to

@@ -177,11 +177,11 @@ function LeaderboardPage() {
                       {row.place}
                     </span>
                     <ParticipantAvatar
-                      name={row.ep?.participant?.name ?? "?"}
+                      name={row.ep?.participant.name ?? "?"}
                       cardUrl={row.ep ? (cards.data?.[row.ep.id]?.front ?? null) : null}
                       photoUrl={
                         photos.data?.[row.ep?.id ?? ""] ??
-                        row.ep?.participant?.profile_image_url ??
+                        row.ep?.participant.profile_image_url ??
                         null
                       }
                       size={40}
@@ -206,7 +206,7 @@ function LeaderboardPage() {
                                 whose row it is has stopped being one (§23 F8's
                                 rule, one screen over). */}
                             <span className="line-clamp-2 font-display text-lg font-bold uppercase leading-tight">
-                              {row.ep.participant?.name ?? "—"}
+                              {row.ep.participant.name}
                             </span>
                           </Link>
                         ) : (
@@ -215,8 +215,8 @@ function LeaderboardPage() {
                           </div>
                         )}
                         <div className="truncate text-meta text-muted-foreground">
-                          {row.ep?.participant?.fantasy_team_name ??
-                            row.ep?.participant?.nickname ??
+                          {row.ep?.participant.fantasy_team_name ??
+                            row.ep?.participant.nickname ??
                             "—"}
                           {row.run.penalty_ms > 0 && (
                             <>
@@ -246,7 +246,7 @@ function LeaderboardPage() {
                       className="h-11 w-11 text-primary/70 hover:text-primary"
                       // Thirteen buttons carrying the identical label read as
                       // thirteen identical controls out of context.
-                      aria-label={`Share ${row.ep?.participant?.name ?? "this"} result card`}
+                      aria-label={`Share ${row.ep?.participant.name ?? "this"} result card`}
                       onClick={() => handleShare(row.run.id)}
                       // The whole group, not this row. One cardRef and one
                       // offscreen ResultCard serve all thirteen, so a tap on B

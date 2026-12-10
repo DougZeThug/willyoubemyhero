@@ -21,7 +21,7 @@ export function useCountUp(target: number | null, durationMs = 600): number | nu
   });
 
   useEffect(() => {
-    if (still || target == null) return;
+    if (still) return;
     const start = performance.now();
     let raf = 0;
     const tick = (now: number) => {

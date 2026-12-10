@@ -58,7 +58,7 @@ export const openPack = createServerFn({ method: "POST" }).handler(
         .in("id", secretIds)
         .returns<SecretCardRow[]>();
       if (rowsError) throw rowsError;
-      for (const row of found ?? []) rows.set(row.id, row);
+      for (const row of found) rows.set(row.id, row);
     }
 
     const cards: PackSlot[] = [];

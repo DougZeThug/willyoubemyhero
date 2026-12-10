@@ -95,7 +95,7 @@ function DraftPage() {
         },
       });
       await refresh();
-      toast.success(`${currentPicker.ep.participant?.name} picks #${pos}`);
+      toast.success(`${currentPicker.ep.participant.name} picks #${pos}`);
     } catch (e) {
       toast.error(errorMessage(e, "Failed"));
     } finally {
@@ -168,11 +168,11 @@ function DraftPage() {
           <Card className="hud-bezel border-primary/40 hud-glow">
             <CardContent className="flex items-center gap-4 p-5">
               <ParticipantAvatar
-                name={currentPicker.ep.participant?.name ?? "?"}
+                name={currentPicker.ep.participant.name}
                 cardUrl={cards.data?.[currentPicker.ep.id]?.front ?? null}
                 photoUrl={
                   photos.data?.[currentPicker.ep.id] ??
-                  currentPicker.ep.participant?.profile_image_url ??
+                  currentPicker.ep.participant.profile_image_url ??
                   null
                 }
                 size={72}
@@ -191,7 +191,7 @@ function DraftPage() {
                   // sweep, which is the only reason it survived.
                   className="inline-flex min-h-11 items-center font-display text-3xl font-black uppercase hover:text-primary pointer-fine:min-h-0"
                 >
-                  {currentPicker.ep.participant?.name}
+                  {currentPicker.ep.participant.name}
                 </Link>
                 <div className="text-xs text-muted-foreground">
                   Combine time {formatTime(currentPicker.run.official_time_ms)}
@@ -247,7 +247,7 @@ function DraftPage() {
                     {pos}
                   </div>
                   <div className="mt-2 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-                    {holder?.participant?.name ?? (isTaken ? "" : "Open")}
+                    {holder?.participant.name ?? (isTaken ? "" : "Open")}
                   </div>
                 </button>
               );

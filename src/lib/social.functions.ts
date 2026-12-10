@@ -299,9 +299,8 @@ export const getAwardTally = createServerFn({ method: "GET" })
       .eq("event_id", data.eventId);
     const tally: Record<string, Record<string, number>> = {};
     for (const r of rows ?? []) {
-      tally[r.category] ??= {};
-      tally[r.category][r.target_participant_id] =
-        (tally[r.category][r.target_participant_id] ?? 0) + 1;
+      const byTarget = (tally[r.category] ??= {});
+      byTarget[r.target_participant_id] = (byTarget[r.target_participant_id] ?? 0) + 1;
     }
     return { tally, totalVotes: rows?.length ?? 0 };
   });
@@ -326,6 +325,7 @@ export const closeAwardVoting = createServerFn({ method: "POST" })
       _categories: AWARD_CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
     });
     if (error) throw new Error(error.message);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a SQL int can be NULL whatever the generated type says
     return { ok: true, published: published ?? 0 };
   });
 

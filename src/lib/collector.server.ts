@@ -53,7 +53,7 @@ export async function createCollector(
     .insert({ name: displayName, active: true, is_collector: true })
     .select("id, name")
     .single();
-  if (error || !created) throw error ?? new Error("Could not create your collector");
+  if (error) throw error;
 
   // The account's guest id is captured BEFORE the binding write. The write
   // clears guest_id (the constraint allows exactly one of the two), so anything
@@ -86,7 +86,7 @@ export async function createCollector(
       await supabaseAdmin.from("participants").update({ active: false }).eq("id", created.id);
       throw updateError;
     }
-    boundFresh = (updated?.length ?? 0) > 0;
+    boundFresh = updated.length > 0;
   } else {
     const { error: identityError } = await supabaseAdmin
       .from("account_identities")

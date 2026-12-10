@@ -26,9 +26,11 @@ let ctx: AudioContext | null = null;
 function audio(): AudioContext | null {
   if (typeof window === "undefined" || isCardSfxMuted()) return null;
   if (!ctx) {
-    const Ctor =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    // Either can be missing: old Safari has only the prefixed one, jsdom neither.
+    const win = window as unknown as Partial<
+      Record<"AudioContext" | "webkitAudioContext", typeof AudioContext>
+    >;
+    const Ctor = win.AudioContext ?? win.webkitAudioContext;
     if (!Ctor) return null;
     try {
       ctx = new Ctor();
@@ -184,6 +186,7 @@ function thud(fromHz: number, toHz: number, durationSec: number, gain: number) {
  */
 export function buzz(pattern: number | number[]) {
   if (typeof navigator === "undefined" || prefersReducedMotionNow() || isHapticsOff()) return;
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- iOS Safari has no vibrate
   navigator.vibrate?.(pattern);
 }
 
@@ -381,7 +384,7 @@ export function playTearTick() {
 // it rings rather than lands. Its lowest note is the champion triad's middle note
 // and its top note is an exact octave above the champion's top. Every other entry
 // resolves; this one does not, which is what "there is more of this" sounds like.
-const CHIMES: Record<string, number[]> = {
+const CHIMES: Record<string, number[]> & { base: number[] } = {
   secret: [659.25, 987.77, 1318.51, 1975.53], // E5 B5 E6 B6
   // THE RESOLUTION OF THE SECRET BELL, and the only reason this entry is worth a
   // fifth voice. `secret` is an open stack of fifths on E with no third in it,

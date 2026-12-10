@@ -555,7 +555,7 @@ export function secretFoil(
   // object, so a stored id like "__proto__" or "constructor" would otherwise
   // resolve to an inherited property and dodge the fallback.
   const known = id != null && Object.hasOwn(SECRET_FOILS, id);
-  const base = known ? SECRET_FOILS[id] : SECRET_RARITY;
+  const base = (known ? SECRET_FOILS[id] : undefined) ?? SECRET_RARITY;
   const level = tier == null ? null : toSecretTier(tier);
   const glow = level === "mythic" || level === "legendary";
   const fx = level === "mythic" ? "shimmer" : borderFx;

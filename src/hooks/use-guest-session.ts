@@ -11,7 +11,7 @@ function ensureOneGuest(start: StartGuest) {
   if (startInFlight) return startInFlight;
   startInFlight = (async () => {
     const res = await start({});
-    if (res?.token && !getMemberToken() && !getGuestToken()) setGuestToken(res.token);
+    if (res.token && !getMemberToken() && !getGuestToken()) setGuestToken(res.token);
   })().finally(() => {
     startInFlight = null;
   });

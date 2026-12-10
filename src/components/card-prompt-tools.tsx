@@ -55,7 +55,8 @@ export type PromptHistoryRow = {
   template_name_snapshot: string;
   event_participant_id: string | null;
   subject_name: string;
-  input_snapshot: Record<string, unknown>;
+  /** jsonb: NOT NULL still lets the JSON literal null through. */
+  input_snapshot: Record<string, unknown> | null;
   generated_prompt: string;
   kind: "initial" | "revision";
   parent_prompt_id: string | null;

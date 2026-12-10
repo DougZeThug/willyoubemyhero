@@ -39,7 +39,9 @@ function describeStatus(error: Error): string {
 
 function safeStringify(value: unknown): string {
   try {
-    return JSON.stringify(value) ?? String(value);
+    // Despite its type, stringify answers undefined for undefined, functions
+    // and symbols. `||` because it never answers an empty string.
+    return JSON.stringify(value) || String(value);
   } catch {
     return String(value);
   }

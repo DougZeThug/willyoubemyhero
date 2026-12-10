@@ -1,0 +1,13 @@
+{
+  /* App code only, held to the index-access check tests are spared: a fixture
+     read `rows[0]` that is missing fails the test loudly anyway, and a `!` on
+     every one of them buried 1,300 lines of tests in noise. ESLint reads this
+     file for app code, because no-unnecessary-condition is only right when
+     `arr[i]` may be undefined. */
+  "extends": "./tsconfig.json",
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test/**"],
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true
+  }
+}

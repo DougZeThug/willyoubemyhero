@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { nth } from "@/lib/utils";
 
 /**
  * Focus handling for the three full-screen reveals.
@@ -60,8 +61,8 @@ export function useModalSurface<T extends HTMLElement>(active = true) {
         surface.focus();
         return;
       }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
+      const first = nth(focusable, 0);
+      const last = nth(focusable, focusable.length - 1);
       const current = document.activeElement;
       if (e.shiftKey && (current === first || current === surface)) {
         e.preventDefault();

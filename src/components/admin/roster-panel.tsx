@@ -146,7 +146,7 @@ export function RosterPanel({ eventId }: { eventId: string }) {
             .sort((a, b) => a.running_order - b.running_order)
             .map((p) => {
               const isIn = p.participation_status !== "scratched";
-              const playerName = p.participant?.name ?? "player";
+              const playerName = p.participant.name;
               return (
                 <li
                   key={p.id}

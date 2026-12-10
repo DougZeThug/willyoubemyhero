@@ -34,6 +34,8 @@ export type CeremonyPhase =
   /** Off the end — the stand owns the screen now. */
   | "done";
 
+type CeremonyStep = { readonly phase: CeremonyPhase; readonly ms: number };
+
 /**
  * The timeline.
  *
@@ -58,7 +60,7 @@ export type CeremonyPhase =
  *
  * Skip is always on screen for anyone who has seen it enough times.
  */
-export const CEREMONY: readonly { readonly phase: CeremonyPhase; readonly ms: number }[] = [
+export const CEREMONY: readonly [CeremonyStep, ...CeremonyStep[]] = [
   // Retuned once more after watching it on a phone: at 2.05s the rip, the shards
   // and the fan all happened, and none of them registered — the sequence was
   // right and simply gone before the eye caught up. The extra ~750ms goes only
@@ -195,6 +197,9 @@ export type CardJitter = {
   /** How far and how slowly this card breathes while the fan is being looked at. */
   breath: number;
 };
+
+/** No jitter: the pose exactly as the geometry gives it. */
+export const NO_JITTER: CardJitter = { rotate: 0, stiffness: 1, damping: 1, breath: 1 };
 
 export function packJitter(seed: string, count: number): CardJitter[] {
   const rng = seededRng(seed);

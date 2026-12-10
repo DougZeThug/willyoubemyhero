@@ -198,7 +198,7 @@ export function useAccountSync(user: User | null) {
       setAccountSyncState({ status: "ready", userId, message: null });
     }
 
-    void (async () => {
+    const sync = async () => {
       // A failed sync used to be silent, and silence here is expensive: the
       // device keeps whatever identity it minted for itself, so somebody who
       // signed in on a flaky connection sits in front of an empty vault while
@@ -209,6 +209,7 @@ export function useAccountSync(user: User | null) {
           await runSync();
           return;
         } catch {
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- the cleanup can flip it while runSync is in flight
           if (cancelled) return;
           const wait = 1000 * 2 ** attempt;
           await new Promise<void>((resolve) => {
@@ -238,7 +239,8 @@ export function useAccountSync(user: User | null) {
         window.addEventListener("online", bump, { once: true });
         forgetOnline = () => window.removeEventListener("online", bump);
       }
-    })();
+    };
+    sync();
 
     return () => {
       cancelled = true;

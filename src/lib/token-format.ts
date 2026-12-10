@@ -40,7 +40,7 @@ export function parsePrefixedToken(prefix: string, token: string): ParsedToken |
   const [tokenPrefix, id, expStr, sig] = parts;
   if (tokenPrefix !== prefix) return null;
   const expiresAt = Number(expStr);
-  if (!id || !Number.isFinite(expiresAt)) return null;
+  if (!id || sig === undefined || !Number.isFinite(expiresAt)) return null;
   return { id, expiresAt, sig, payload: `${prefix}.${id}.${expiresAt}` };
 }
 
@@ -51,7 +51,7 @@ export function parseAdminToken(token: string): ParsedAdminToken | null {
   const parts = token.split(".");
   if (parts.length === 5) {
     const [prefix, userId, eventId, expStr, sig] = parts;
-    if (prefix !== ACCOUNT_ADMIN_PREFIX || !userId || !eventId) return null;
+    if (prefix !== ACCOUNT_ADMIN_PREFIX || !userId || !eventId || sig === undefined) return null;
     const expiresAt = Number(expStr);
     if (!Number.isFinite(expiresAt)) return null;
     return {
@@ -65,6 +65,6 @@ export function parseAdminToken(token: string): ParsedAdminToken | null {
   if (parts.length !== 3) return null;
   const [eventId, expStr, sig] = parts;
   const expiresAt = Number(expStr);
-  if (!eventId || !Number.isFinite(expiresAt)) return null;
+  if (!eventId || sig === undefined || !Number.isFinite(expiresAt)) return null;
   return { id: eventId, expiresAt, sig, payload: `${eventId}.${expiresAt}` };
 }

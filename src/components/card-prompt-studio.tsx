@@ -100,7 +100,7 @@ export function CardPromptStudio({ eventId, eventName, bundle, photoUrls }: Card
         : undefined,
     [bundle, playerSeries, selected],
   );
-  const persistedTemplate = templates.data?.templates?.find(
+  const persistedTemplate = templates.data?.templates.find(
     (item: { slug: string }) => item.slug === series,
   );
   const effectiveMasterPrompt = resolveMasterPrompt(templates.data?.templates, series);

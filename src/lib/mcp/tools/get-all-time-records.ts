@@ -24,7 +24,7 @@ export default defineTool({
       .order("official_time_ms", { ascending: true })
       .limit(take);
     if (error) fail(error.message);
-    const rows = (data ?? []).map((run, index) => ({
+    const rows = data.map((run, index) => ({
       rank: index + 1,
       ...run,
       time: formatTime(run.official_time_ms ?? 0),

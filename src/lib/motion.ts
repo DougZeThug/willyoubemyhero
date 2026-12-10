@@ -7,6 +7,7 @@ export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
  */
 export function prefersReducedMotionNow(): boolean {
   if (typeof window === "undefined") return false;
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom and old WebViews have no matchMedia
   return window.matchMedia?.(REDUCED_MOTION_QUERY).matches ?? false;
 }
 

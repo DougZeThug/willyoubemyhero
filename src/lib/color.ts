@@ -1,3 +1,4 @@
+import { nth } from "./utils";
 // Colour conversion and contrast, for the two places that cannot take oklch.
 //
 // The second is measurement. WCAG contrast is defined on linear-light sRGB, and
@@ -69,10 +70,10 @@ export function oklchToLinearRgb(css: string): LinearRgb | null {
   const m = OKLCH.exec(css.trim());
   if (!m) return null;
 
-  const rawL = m[1];
+  const rawL = nth(m, 1);
   const L = rawL.endsWith("%") ? parseFloat(rawL) / 100 : parseFloat(rawL);
-  const C = parseFloat(m[2]);
-  const h = (parseFloat(m[3]) * Math.PI) / 180;
+  const C = parseFloat(nth(m, 2)); // skipcq: JS-C1002 -- Oklab's own notation
+  const h = (parseFloat(nth(m, 3)) * Math.PI) / 180; // skipcq: JS-C1002
   if (!Number.isFinite(L) || !Number.isFinite(C) || !Number.isFinite(h)) return null;
 
   const a = C * Math.cos(h);
@@ -100,7 +101,7 @@ export function oklchToLinearRgb(css: string): LinearRgb | null {
 export function oklchAlpha(css: string): number {
   const m = OKLCH_ALPHA.exec(css.trim());
   if (!m) return 1;
-  const raw = m[1];
+  const raw = nth(m, 1);
   const a = raw.endsWith("%") ? parseFloat(raw) / 100 : parseFloat(raw);
   return Number.isFinite(a) ? clamp01(a) : 1;
 }
@@ -121,7 +122,7 @@ function ungamma(c: number): number {
  * nobody ever sees.
  */
 export function compositeOver(fg: LinearRgb, alpha: number, bg: LinearRgb): LinearRgb {
-  const mix = (i: number) => ungamma(gamma(fg[i]) * alpha + gamma(bg[i]) * (1 - alpha));
+  const mix = (i: 0 | 1 | 2) => ungamma(gamma(fg[i]) * alpha + gamma(bg[i]) * (1 - alpha));
   return [mix(0), mix(1), mix(2)];
 }
 

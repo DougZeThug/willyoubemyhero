@@ -218,6 +218,7 @@ export function StationsPanel({ eventId }: { eventId: string }) {
       // saved, so the message names the station that stopped the batch.
       for (const s of changed) {
         const draft = renames[s.id];
+        if (!draft) continue; // `changed` only holds stations with a draft
         try {
           await save({
             ...toDraft(s),

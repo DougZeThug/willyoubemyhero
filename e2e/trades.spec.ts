@@ -190,6 +190,7 @@ test.describe("trading post", () => {
     // Two copies of one card, in different finishes: the thing per-copy trading
     // exists for, and the reason the picker shows two tiles rather than a count.
     server.set("getTradeSpares", {
+      blocked: [],
       participantId: ME.pid,
       roster: [
         { copyId: MY_COPY, eventParticipantId: ME.ep, edition: "platinum" },
@@ -272,7 +273,7 @@ test.describe("trading post", () => {
         reachable: true,
       },
     ]);
-    server.set("getTradeSpares", { participantId: ME.pid, roster: [], secrets: [] });
+    server.set("getTradeSpares", { blocked: [], participantId: ME.pid, roster: [], secrets: [] });
 
     await page.goto("/players/trade");
     await openBuilder(page);
@@ -301,6 +302,7 @@ test.describe("trading post", () => {
       },
     ]);
     server.set("getTradeSpares", {
+      blocked: [],
       participantId: ME.pid,
       roster: [
         { copyId: MY_COPY, eventParticipantId: ME.ep, edition: "platinum" },
@@ -336,6 +338,7 @@ test.describe("trading post", () => {
       },
     ]);
     server.set("getTradeSpares", {
+      blocked: [],
       participantId: ME.pid,
       roster: [],
       secrets: [
@@ -462,6 +465,7 @@ test.describe("trading post", () => {
       },
     ]);
     server.set("getTradeSpares", {
+      blocked: [],
       participantId: ME.pid,
       roster: [{ copyId: MY_COPY, eventParticipantId: ME.ep, edition: "standard" }],
       secrets: [],

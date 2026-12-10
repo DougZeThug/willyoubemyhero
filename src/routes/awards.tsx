@@ -79,7 +79,7 @@ function AwardsPage() {
   const roster = useMemo(
     () =>
       [...(bundle?.participants ?? [])].sort((a, b) =>
-        (a.participant?.name ?? "").localeCompare(b.participant?.name ?? ""),
+        a.participant.name.localeCompare(b.participant.name),
       ),
     [bundle],
   );
@@ -110,7 +110,7 @@ function AwardsPage() {
   }
 
   const nameOf = (participantId: string) =>
-    roster.find((p) => p.participant_id === participantId)?.participant?.name ?? "Someone";
+    roster.find((p) => p.participant_id === participantId)?.participant.name ?? "Someone";
 
   if (loading && !bundle) {
     return (
@@ -235,10 +235,10 @@ function AwardsPage() {
                           )}
                         >
                           <ParticipantAvatar
-                            name={p.participant?.name ?? "?"}
+                            name={p.participant.name}
                             cardUrl={cards.data?.[p.id]?.front ?? null}
                             photoUrl={
-                              photos.data?.[p.id] ?? p.participant?.profile_image_url ?? null
+                              photos.data?.[p.id] ?? p.participant.profile_image_url ?? null
                             }
                             size={24}
                           />
@@ -248,7 +248,7 @@ function AwardsPage() {
                               chosen ? "text-primary" : "text-foreground",
                             )}
                           >
-                            {p.participant?.name ?? "—"}
+                            {p.participant.name}
                           </span>
                           {chosen && <Vote className="h-3.5 w-3.5 shrink-0 text-primary" />}
                         </button>

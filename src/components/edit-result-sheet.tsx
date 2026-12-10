@@ -97,7 +97,7 @@ export function EditResultSheet({
     setRawTime(timeField(run.raw_time_ms));
     const cumulative: Record<string, number> = {};
     for (const s of bundle?.splits ?? []) {
-      if (s.run_id === run.id && s.station_id && s.cumulative_time_ms != null) {
+      if (s.run_id === run.id && s.station_id) {
         cumulative[s.station_id] = s.cumulative_time_ms;
       }
     }

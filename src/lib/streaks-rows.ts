@@ -49,7 +49,8 @@ export type ClaimStreakMilestoneResult =
       ok: true;
       milestone: number;
       streak: number;
-      startedOn: string;
+      /** Missing from an older server's answer. */
+      startedOn?: string;
       /**
        * The floor this rung guaranteed, straight off the SQL CASE. `string` and
        * not SecretTier: it crosses the wire as a bare Postgres text, and the

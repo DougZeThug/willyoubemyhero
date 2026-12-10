@@ -73,7 +73,7 @@ function ShopPage() {
   // The lists hold card copy ids; the bundle is the only place a name lives.
   const nameFor = useCallback(
     (eventParticipantId: string) =>
-      bundle?.participants.find((p) => p.id === eventParticipantId)?.participant?.name ?? "—",
+      bundle?.participants.find((p) => p.id === eventParticipantId)?.participant.name ?? "—",
     [bundle],
   );
 
@@ -93,7 +93,7 @@ function ShopPage() {
   const nameOf = useCallback(
     (id: string) => {
       const onRoster = bundle?.participants.find((p) => p.participant_id === id);
-      if (onRoster?.participant?.name) return onRoster.participant.name;
+      if (onRoster?.participant.name) return onRoster.participant.name;
       return roster.data?.find((p) => p.id === id)?.name ?? "Someone";
     },
     [bundle, roster.data],
@@ -107,7 +107,7 @@ function ShopPage() {
     return (eventParticipantId: string) => {
       const ep = byEp.get(eventParticipantId);
       return {
-        name: ep?.participant?.name ?? "—",
+        name: ep?.participant.name ?? "—",
         frontUrl: cards.data?.[eventParticipantId]?.front ?? null,
         rarity: rarities.get(eventParticipantId) ?? rarityStyle("base"),
       };

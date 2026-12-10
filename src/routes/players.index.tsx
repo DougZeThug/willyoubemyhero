@@ -326,7 +326,7 @@ function PlayersPage() {
 
   const rows = useMemo(() => {
     const list = [...(bundle?.participants ?? [])];
-    const byName = (a: (typeof list)[number]) => a.participant?.name ?? "";
+    const byName = (a: (typeof list)[number]) => a.participant.name;
     switch (sort) {
       case "shuffle":
         // Seeded, so a realtime bundle update during the combine doesn't silently
@@ -786,7 +786,6 @@ function PlayersPage() {
    * a count on that response is one careless addition away from being a count of
    * the set. §12 asks for exactly these two predicates.
    */
-  // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
   const newCards = useMemo<NewSinceItem[]>(() => {
     const data = acquisitions.data;
     // `ready` as well as the data: every roster label is a COPY COUNT off the
@@ -817,7 +816,7 @@ function PlayersPage() {
         item: {
           kind: "roster",
           id: a.eventParticipantId,
-          name: p.participant?.name ?? "—",
+          name: p.participant.name,
           urls: cards.data?.[a.eventParticipantId]?.front ?? null,
           rarity: rarities.get(a.eventParticipantId) ?? rarityStyle("base"),
           // The finish of THIS copy, which is the one that just arrived — not the
@@ -833,7 +832,7 @@ function PlayersPage() {
     // twice inside the window would be sorted by its older arrival while
     // `stripSecrets`, which dedupes by keeping the first, drew the newer one.
     const arrivedAt = new Map<string, string>();
-    for (const a of data.secrets ?? []) {
+    for (const a of data.secrets) {
       if (!arrivedAt.has(a.id)) arrivedAt.set(a.id, a.acquiredAt);
     }
     for (const c of stripSecrets) {
@@ -1010,7 +1009,7 @@ function PlayersPage() {
   const rosterTile = (p: (typeof rows)[number]) => {
     const urls = cards.data?.[p.id];
     const rarity = rarities.get(p.id) ?? rarityStyle("base");
-    const name = p.participant?.name ?? "—";
+    const name = p.participant.name;
     const locked = isLocked(p.id);
     const copies = collected[p.id]?.count ?? 0;
     const favourite = rosterFavouriteId(p.id);

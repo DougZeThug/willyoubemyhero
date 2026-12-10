@@ -19,6 +19,6 @@ export default defineTool({
       .select("id, award_name, award_type, description, participant:participants(name, nickname)")
       .eq("event_id", eventId);
     if (error) fail(error.message);
-    return json({ event_id: eventId, awards: data ?? [] });
+    return json({ event_id: eventId, awards: data });
   },
 });

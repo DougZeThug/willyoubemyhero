@@ -154,7 +154,7 @@ export const getRecentAcquisitions = createServerFn({ method: "GET" })
       .eq("event_id", data.eventId)
       .returns<{ id: string }[]>();
     if (epError) throw epError;
-    const epIds = (eps ?? []).map((r) => r.id);
+    const epIds = eps.map((r) => r.id);
 
     const since = windowFrom(data.since);
     const [roster, secrets] = await Promise.all([
@@ -199,7 +199,7 @@ async function recentCopies(
       >[]
     >();
   if (error) throw error;
-  return (data ?? []).map((r) => ({
+  return data.map((r) => ({
     eventParticipantId: r.event_participant_id,
     edition: r.edition,
     source: r.source,
@@ -223,7 +223,7 @@ async function recentSecrets(
     .limit(MAX_ROWS)
     .returns<Pick<SecretPullRow, "secret_card_id" | "is_duplicate" | "tier" | "acquired_at">[]>();
   if (error) throw error;
-  if (!pulls?.length) return [];
+  if (!pulls.length) return [];
 
   const ids = [...new Set(pulls.map((p) => p.secret_card_id))];
   // The `.in(...)` is load-bearing rather than an optimisation, exactly as it is
@@ -235,7 +235,7 @@ async function recentSecrets(
     .in("id", ids)
     .returns<SecretCardRow[]>();
   if (cardError) throw cardError;
-  const byId = new Map((rows ?? []).map((r) => [r.id, r]));
+  const byId = new Map(rows.map((r) => [r.id, r]));
 
   const out = await Promise.all(
     pulls.map(async (p) => {

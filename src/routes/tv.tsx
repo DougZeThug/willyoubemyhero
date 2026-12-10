@@ -101,14 +101,13 @@ function TvPage() {
               {onClock ? "On the Clock" : "Up Next"}
             </div>
             <div className="font-display text-3xl font-black uppercase text-primary">
-              {current.participant?.name}
+              {current.participant.name}
             </div>
           </div>
         )}
       </header>
 
       <div className="grid grid-cols-2 gap-4">
-        {/* eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it */}
         {rows.slice(0, 16).map((row) => (
           <div
             key={row.run.id}
@@ -132,10 +131,10 @@ function TvPage() {
               {row.place}
             </span>
             <ParticipantAvatar
-              name={row.ep?.participant?.name ?? "?"}
+              name={row.ep?.participant.name ?? "?"}
               cardUrl={row.ep ? (cards.data?.[row.ep.id]?.front ?? null) : null}
               photoUrl={
-                photos.data?.[row.ep?.id ?? ""] ?? row.ep?.participant?.profile_image_url ?? null
+                photos.data?.[row.ep?.id ?? ""] ?? row.ep?.participant.profile_image_url ?? null
               }
               size={56}
             />
@@ -146,14 +145,14 @@ function TvPage() {
                   params={{ id: row.ep.id }}
                   className="block truncate font-display text-2xl font-black uppercase leading-tight hover:text-primary"
                 >
-                  {row.ep.participant?.name}
+                  {row.ep.participant.name}
                 </Link>
               ) : (
                 <div className="truncate font-display text-2xl font-black uppercase leading-tight">
                   —
                 </div>
               )}
-              {row.ep?.participant?.fantasy_team_name && (
+              {row.ep?.participant.fantasy_team_name && (
                 <div className="truncate text-xs uppercase tracking-widest text-muted-foreground">
                   {row.ep.participant.fantasy_team_name}
                 </div>

@@ -13,6 +13,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { uuid as zuuid } from "./zod-uuid";
 import { publicClient } from "./public-client.server";
 import { readAllRows } from "./paged-read.server";
+import { nth } from "./utils";
 
 export const getEventPhotoUrls = createServerFn({ method: "GET" })
   .validator((d: unknown) => z.object({ eventId: zuuid() }).parse(d))
@@ -23,7 +24,7 @@ export const getEventPhotoUrls = createServerFn({ method: "GET" })
       .select("id, photo_path, photo_path_thumb, photo_path_medium")
       .eq("event_id", data.eventId);
     if (error) throw error;
-    const rows = (eps ?? []).filter((r) => !!r.photo_path);
+    const rows = eps.filter((r) => Boolean(r.photo_path));
     if (rows.length === 0) return {};
     const out: SizedPhotoUrls = {};
     await Promise.all(
@@ -88,9 +89,9 @@ export function decodeImageDataUrl(dataUrl: string) {
   const m = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp));base64,(.+)$/);
   if (!m) throw new Error("Unsupported image format");
   return {
-    contentType: m[1],
-    ext: m[2] === "jpg" ? "jpeg" : m[2],
-    bytes: Uint8Array.from(atob(m[3]), (c) => c.charCodeAt(0)),
+    contentType: nth(m, 1),
+    ext: nth(m, 2) === "jpg" ? "jpeg" : nth(m, 2),
+    bytes: Uint8Array.from(atob(nth(m, 3)), (c) => c.charCodeAt(0)),
   };
 }
 
@@ -164,7 +165,7 @@ async function storeCard(
   if (dbErr) throw dbErr;
   // The filter alone would affect nothing and still return ok, and the delete
   // below would then take the previous art with nothing pointing at the new.
-  if (!updated || updated.length === 0) {
+  if (updated.length === 0) {
     throw new Error("That athlete is not part of this event.");
   }
 
@@ -174,8 +175,8 @@ async function storeCard(
   await removePaths(
     supabaseAdmin,
     side === "front"
-      ? [prev?.card_path, prev?.card_path_thumb, prev?.card_path_medium]
-      : [prev?.card_back_path, prev?.card_back_path_thumb, prev?.card_back_path_medium],
+      ? [prev.card_path, prev.card_path_thumb, prev.card_path_medium]
+      : [prev.card_back_path, prev.card_back_path_thumb, prev.card_back_path_medium],
   );
 
   return { urls: await signSet(paths), paths };
@@ -209,7 +210,7 @@ export const getEventCardUrls = createServerFn({ method: "GET" })
     };
     const universalSet = await signSet(universalPaths);
 
-    const rows = (eps ?? []).filter((r) => r.card_path || r.card_back_path || universalPaths.large);
+    const rows = eps.filter((r) => r.card_path || r.card_back_path || universalPaths.large);
     if (rows.length === 0) return {};
 
     const out: Record<string, CardUrls> = {};
@@ -514,7 +515,7 @@ export const uploadParticipantPhoto = createServerFn({ method: "POST" })
     if (dbErr) throw dbErr;
     // The filter alone would match nothing and still return ok, handing back
     // signed urls for art no row points at.
-    if (!updated || updated.length === 0) {
+    if (updated.length === 0) {
       throw new Error("That athlete is not part of this event.");
     }
 
@@ -605,7 +606,6 @@ export const writeImageVariants = createServerFn({ method: "POST" })
       })
       .parse(d),
   )
-  // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
   .handler(async ({ data }) => {
     await requireAdmin(data.eventId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -705,7 +705,7 @@ export const writeImageVariants = createServerFn({ method: "POST" })
         if (error) throw error;
         moved = updated;
       }
-      if (!moved || moved.length === 0) {
+      if (moved.length === 0) {
         await removePaths(supabaseAdmin, [paths.large, paths.thumb, paths.medium]);
         throw new Error("That image changed while the backfill ran. Scan again.");
       }
@@ -797,7 +797,7 @@ export const archiveEvent = createServerFn({ method: "POST" })
       drafts: drafts.data ?? [],
       archivedAt: new Date().toISOString(),
     };
-    const base = slugify(`${event.data.name}-${event.data.year ?? new Date().getFullYear()}`);
+    const base = slugify(`${event.data.name}-${event.data.year}`);
     let slug = base;
     for (let i = 2; i < 20; i++) {
       const { data: existing, error: slugError } = await supabaseAdmin
@@ -814,7 +814,7 @@ export const archiveEvent = createServerFn({ method: "POST" })
       event_id: data.eventId,
       slug,
       event_name: event.data.name,
-      event_year: event.data.year ?? null,
+      event_year: event.data.year,
       snapshot: snapshot as never,
     });
     if (error) throw error;
@@ -830,7 +830,7 @@ export const listArchives = createServerFn({ method: "GET" }).handler(async () =
   // Thrown, not coalesced to []: the Archive card reads an empty list as "this
   // combine has never been archived", and a failed read must not say that.
   if (error) throw error;
-  return data ?? [];
+  return data;
 });
 
 export const getArchivedRecap = createServerFn({ method: "GET" })

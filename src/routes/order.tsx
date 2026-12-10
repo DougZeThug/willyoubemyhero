@@ -171,7 +171,7 @@ function OrderPage() {
             )}
             <ol className="divide-y divide-white/5">
               {rows.map((r) => {
-                const status = r.participation_status ?? "queued";
+                const status = r.participation_status;
                 const accent =
                   status === "running"
                     ? "shadow-[inset_3px_0_0_0_var(--color-primary)] bg-primary/[0.06]"
@@ -185,9 +185,9 @@ function OrderPage() {
                       {r.running_order}
                     </span>
                     <ParticipantAvatar
-                      name={r.participant?.name ?? "?"}
+                      name={r.participant.name}
                       cardUrl={cards.data?.[r.id]?.front ?? null}
-                      photoUrl={photos.data?.[r.id] ?? r.participant?.profile_image_url ?? null}
+                      photoUrl={photos.data?.[r.id] ?? r.participant.profile_image_url ?? null}
                       size={40}
                     />
                     <div className="min-w-0 flex-1">
@@ -197,10 +197,10 @@ function OrderPage() {
                         className="flex min-h-11 items-center hover:text-primary"
                       >
                         <span className="line-clamp-2 font-display text-lg font-bold uppercase leading-tight">
-                          {r.participant?.name ?? "—"}
+                          {r.participant.name}
                         </span>
                       </Link>
-                      {r.participant?.fantasy_team_name && (
+                      {r.participant.fantasy_team_name && (
                         <div className="line-clamp-2 text-xs text-muted-foreground">
                           {r.participant.fantasy_team_name}
                         </div>

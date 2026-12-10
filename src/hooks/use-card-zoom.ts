@@ -14,6 +14,7 @@ import {
   zoomFromWheel,
   type Point,
 } from "@/lib/zoom";
+import { nth } from "@/lib/utils";
 
 /** A tap has to stay still and be over quickly, or it was a drag. */
 const TAP = { move: 12, ms: 320, gap: 300 } as const;
@@ -147,6 +148,7 @@ export function useCardZoom({
       pointers.current.set(e.pointerId, p);
       if (pointers.current.size === 2) {
         const [a, b] = [...pointers.current.values()];
+        if (!a || !b) return;
         pinch.current = { dist: distance(a, b), zoom: view.current.zoom };
         drag.current = null;
         return;
@@ -160,6 +162,7 @@ export function useCardZoom({
         };
         // Only claim the pointer once we own the gesture outright; at 1x the card
         // underneath still wants it for its tilt.
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no pointer capture
         if (view.current.zoom > MIN_ZOOM) e.currentTarget.setPointerCapture?.(e.pointerId);
       }
     },
@@ -174,6 +177,7 @@ export function useCardZoom({
 
       if (pointers.current.size >= 2 && pinch.current) {
         const [a, b] = [...pointers.current.values()];
+        if (!a || !b) return;
         const d = distance(a, b);
         if (!pinch.current.dist) return;
         zoomTo((pinch.current.zoom * d) / pinch.current.dist, midpoint(a, b));
@@ -199,6 +203,7 @@ export function useCardZoom({
       const p = pointers.current.get(e.pointerId) ?? local(e);
       pointers.current.delete(e.pointerId);
       if (pointers.current.size < 2) pinch.current = null;
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no pointer capture
       if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
@@ -210,7 +215,7 @@ export function useCardZoom({
       // panning; drag state was cleared when the pinch began, so rebuild it here
       // rather than making the user lift and touch again.
       if (pointers.current.size === 1 && view.current.zoom > MIN_ZOOM) {
-        const [id, point] = [...pointers.current.entries()][0];
+        const [id, point] = nth([...pointers.current.entries()], 0);
         drag.current = {
           id,
           from: point,

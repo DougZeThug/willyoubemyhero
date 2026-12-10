@@ -131,7 +131,7 @@ export function DustShopPanel({
       // pull_bonus_secret_card, which mints the row and awards the trophy. Buying
       // the card that finishes a set is the best moment this feature has, so the
       // shelf should not wait on a realtime event to notice.
-      const completed = !!res.pull?.completedCollection;
+      const completed = Boolean(res.pull.completedCollection);
       setTrophyPending(completed);
       setRequestId(crypto.randomUUID());
 
@@ -139,14 +139,14 @@ export function DustShopPanel({
       // asked once, directly, and the answer is written into the cache the vault
       // reads. The trophy waits for the reveal to close: two ceremonies at once
       // is one ceremony nobody sees.
-      const cardId = res.pull?.cardId ?? null;
+      const cardId = res.pull.cardId;
       void (async () => {
         try {
           const fresh = await mySecretsFn();
           qc.setQueryData(mySecretsKey(actor), fresh);
           const card = fresh.cards.find((c) => c.id === cardId) ?? null;
           if (card) {
-            setBought({ card, duplicate: !!res.pull?.duplicate });
+            setBought({ card, duplicate: Boolean(res.pull.duplicate) });
             return;
           }
           throw new Error("card missing from the shelf");
@@ -204,10 +204,13 @@ export function DustShopPanel({
   // best copy so the biggest payout is still at the top of the thumb.
   const sparesData = spares.data;
   const sellGroups = useMemo(() => {
-    const byKey = new Map<string, NonNullable<typeof sparesData>["secrets"]>();
+    // Non-empty by construction, so `copies[0]` is a copy, not a maybe.
+    type Spare = NonNullable<typeof sparesData>["secrets"][number];
+    const byKey = new Map<string, [Spare, ...Spare[]]>();
     for (const s of sparesData?.secrets ?? []) {
       const key = s.cardId ?? `name:${s.name}`;
-      byKey.set(key, [...(byKey.get(key) ?? []), s]);
+      const prev = byKey.get(key);
+      byKey.set(key, prev ? [...prev, s] : [s]);
     }
     return [...byKey.entries()]
       .map(([key, copies]) => ({
@@ -325,8 +328,8 @@ export function DustShopPanel({
       // Both ends, because it can go down — saying only the new one would read as
       // a win every time.
       toast(
-        `${name}: ${editionStyle(toEdition(res.from)).label ?? "Standard"} → ${
-          editionStyle(toEdition(res.to)).label ?? "Standard"
+        `${name}: ${editionStyle(toEdition(res.from)).label} → ${
+          editionStyle(toEdition(res.to)).label
         }`,
       );
     },

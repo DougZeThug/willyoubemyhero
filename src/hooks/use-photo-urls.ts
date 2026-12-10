@@ -33,7 +33,7 @@ function readSnapshot<T>(key: string): Snapshot<T> | undefined {
   try {
     const raw = readStored(key);
     if (!raw) return undefined;
-    const parsed = JSON.parse(raw) as Snapshot<T>;
+    const parsed = JSON.parse(raw) as Snapshot<T> | null;
     if (!parsed?.at || Date.now() - parsed.at > SNAPSHOT_MAX_AGE_MS) return undefined;
     return parsed;
   } catch {

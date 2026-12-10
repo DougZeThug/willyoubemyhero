@@ -8,7 +8,9 @@ import { SWIPE, swipeDirection } from "@/lib/zoom";
  * A spike: whether it feels right can only be judged on a phone. One line turns
  * it off, and with it off the stand is back to reading the throw on pointerup.
  */
-const TRACK_SWIPE = true;
+// Typed `boolean` so the linter does not read the guards below as dead code:
+// they are the off switch until the phone feel check in plans/014 is done.
+const TRACK_SWIPE: boolean = true; // skipcq: JS-0331
 /** Where the card leaves to when nothing dragged it anywhere. */
 const EXIT_X = -64;
 

@@ -71,7 +71,7 @@ export function MemberCodesPanel({ eventId }: { eventId: string }) {
       code,
       name:
         (bundle?.participants ?? []).find((p) => p.participant_id === participantId)?.participant
-          ?.name ?? "Player",
+          .name ?? "Player",
     }));
   }, [issued, singles, bundle]);
 
@@ -305,7 +305,7 @@ export function MemberCodesPanel({ eventId }: { eventId: string }) {
                 key={p.id}
                 className="flex items-center justify-between gap-2 rounded px-1 py-0.5 text-xs"
               >
-                <span className="truncate uppercase">{p.participant?.name}</span>
+                <span className="truncate uppercase">{p.participant.name}</span>
                 <span className="flex shrink-0 items-center gap-2">
                   {fresh ? (
                     <code className="font-mono font-bold tracking-[0.2em] text-warn">{fresh}</code>
@@ -323,7 +323,7 @@ export function MemberCodesPanel({ eventId }: { eventId: string }) {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => issueOne(p.participant_id, p.participant?.name ?? "this player")}
+                    onClick={() => issueOne(p.participant_id, p.participant.name)}
                     className="inline-flex min-h-11 items-center gap-1 px-1.5 text-label font-bold uppercase tracking-[0.08em] text-primary hover:underline disabled:opacity-50 pointer-fine:min-h-8"
                   >
                     <RefreshCw className="h-3 w-3" />
@@ -356,7 +356,7 @@ export function AwardsAdminPanel({ eventId, locked }: { eventId: string; locked:
 
   const nameOf = useMemo(() => {
     const map = new Map(
-      (bundle?.participants ?? []).map((p) => [p.participant_id, p.participant?.name ?? "—"]),
+      (bundle?.participants ?? []).map((p) => [p.participant_id, p.participant.name]),
     );
     return (id: string) => map.get(id) ?? "—";
   }, [bundle]);
@@ -393,7 +393,7 @@ export function AwardsAdminPanel({ eventId, locked }: { eventId: string; locked:
 
       <div className="max-h-[50dvh] space-y-2 overflow-auto pr-1 sm:max-h-56">
         {AWARD_CATEGORIES.map((cat) => {
-          const counts = tally.data?.tally?.[cat.id] ?? {};
+          const counts = tally.data?.tally[cat.id] ?? {};
           const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]);
           return (
             <div key={cat.id}>

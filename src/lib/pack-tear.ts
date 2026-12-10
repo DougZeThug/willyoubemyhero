@@ -13,6 +13,7 @@
 // has actually got to.
 
 import { seededRng } from "./format";
+import { nth } from "./utils";
 
 /** A point on the tear line, in percentages of the pack's own box. */
 export type TearPoint = { x: number; y: number };
@@ -101,10 +102,10 @@ export function bodyClipAt(points: TearPoint[], f: number): string {
  */
 export function segmentClipAt(points: TearPoint[], f: number, from: number, to: number): string {
   const span = points.slice(from, to + 1);
-  const a = span[0].x;
-  const b = span[span.length - 1].x;
+  const left = nth(span, 0).x;
+  const right = nth(span, span.length - 1).x;
   const line = [...span].reverse().map((p) => at(p, f));
-  return `polygon(${a.toFixed(1)}% 0%, ${b.toFixed(1)}% 0%, ${line.join(", ")})`;
+  return `polygon(${left.toFixed(1)}% 0%, ${right.toFixed(1)}% 0%, ${line.join(", ")})`;
 }
 
 /**
@@ -145,8 +146,8 @@ export function mouthClip(points: TearPoint[], open: number): string {
   const drop = open * 150;
   const shifted = (p: TearPoint) => `${p.x.toFixed(1)}% ${(p.y + drop).toFixed(1)}%`;
   const line = [...points].reverse().map(shifted);
-  const right = `150% ${(points[points.length - 1].y + drop).toFixed(1)}%`;
-  const left = `-50% ${(points[0].y + drop).toFixed(1)}%`;
+  const right = `150% ${(nth(points, points.length - 1).y + drop).toFixed(1)}%`;
+  const left = `-50% ${(nth(points, 0).y + drop).toFixed(1)}%`;
   return `polygon(-50% -120%, 150% -120%, ${right}, ${line.join(", ")}, ${left})`;
 }
 
@@ -198,7 +199,7 @@ export const TEAR_SEGMENTS: readonly (readonly [number, number])[] = [
  * flexible: at any moment part of it is free and part is still held down.
  */
 export function segmentLift(f: number, k: number): number {
-  const [from, to] = TEAR_SEGMENTS[k];
+  const [from, to] = nth(TEAR_SEGMENTS, k);
   const left = from / STEPS;
   const right = to / STEPS;
   return smooth(clamp01((f * (1 + RAMP) - left) / (right - left + RAMP)));

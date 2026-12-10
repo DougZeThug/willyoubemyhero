@@ -8,7 +8,7 @@ import { TIER_REASON, type Rarity } from "@/lib/card-rarity";
  * which prints the demoted tier on its own row when a finish took the headline.
  */
 export function badgeFor(rarity: Rarity, edition?: Edition) {
-  const tierReason = TIER_REASON[rarity.tier] ?? "";
+  const tierReason = TIER_REASON[rarity.tier];
   const badge = cardBadge(
     { label: rarity.label, reason: tierReason, accent: rarity.accent },
     edition,

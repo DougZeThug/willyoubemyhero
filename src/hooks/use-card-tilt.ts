@@ -292,6 +292,7 @@ export function useCardTilt({
     dragRef.current = { id: e.pointerId, px: p.px, py: p.py, at: Date.now() };
     // Capture so the tilt keeps tracking once the finger slides past the card's
     // edge, and so a drag that started here isn't handed off mid-gesture.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no pointer capture
     e.currentTarget.setPointerCapture?.(e.pointerId);
     // Mounted now, a frame before anything moves, so the overlays still get to
     // fade in rather than snapping on with the first tilt. This has to stay ahead
@@ -327,6 +328,7 @@ export function useCardTilt({
   // like an app switch or an incoming call — and on a grid card, easing home when
   // a scroll takes the gesture is a straight improvement over the old hard snap.
   function onPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no pointer capture
     if (dragRef.current?.id === e.pointerId && e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }

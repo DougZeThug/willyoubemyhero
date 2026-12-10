@@ -73,7 +73,8 @@ const LS_KEY = STORAGE_KEYS.activeRun;
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function migrateActiveRun(raw: unknown): ActiveRun | null {
   if (!raw || typeof raw !== "object") return null;
-  const rec = raw as Partial<ActiveRun> & Partial<LegacyActiveRun>;
+  // `v` is unknown: a newer build may have written a version this one never heard of.
+  const rec = raw as Omit<Partial<ActiveRun>, "v"> & Partial<LegacyActiveRun> & { v?: unknown };
   if (
     typeof rec.clientKey !== "string" ||
     typeof rec.eventId !== "string" ||
