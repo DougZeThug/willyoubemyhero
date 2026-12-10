@@ -81,21 +81,47 @@ async function releaseOldest(queue: (() => void)[]) {
   });
 }
 
-async function renderSocial(
-  props: Partial<{ reactions: ReactionRow[]; comments: CommentRow[] }> = {},
-) {
+/** Hold every request `fn` makes in the air until the test lets it answer. */
+function hold(fn: typeof toggleReaction, answer: unknown = { ok: true }) {
+  const releases: (() => void)[] = [];
+  fn.mockImplementation(() => new Promise((resolve) => releases.push(() => resolve(answer))));
+  return releases;
+}
+
+type Rows = Partial<{ reactions: ReactionRow[]; comments: CommentRow[] }>;
+
+/**
+ * Render on CARD_ID. `go` hands the same instance another card, or the same
+ * card with new rows, exactly as the parent passes them down.
+ */
+async function renderSocial(rows: Rows = {}) {
   const { CardSocial } = await import("./card-social");
   const { wrapper } = createQueryWrapper();
-  return render(
+  const at = (card: string, { reactions = [], comments = [] }: Rows) => (
     <CardSocial
       eventId={EVENT_ID}
-      eventParticipantId={CARD_ID}
-      reactions={props.reactions ?? []}
-      comments={props.comments ?? []}
+      eventParticipantId={card}
+      reactions={reactions}
+      comments={comments}
       nameOf={nameOf}
-    />,
-    { wrapper },
+    />
   );
+  const view = render(at(CARD_ID, rows), { wrapper });
+  return { ...view, go: (card: string, next: Rows = {}) => view.rerender(at(card, next)) };
+}
+
+const react = (emoji = "🔥") => screen.getByRole("button", { name: `React with ${emoji}` });
+const post = () => screen.getByRole("button", { name: "Post" });
+const NAME_PROMPT = /What should we call you/i;
+
+async function typeAndPost(body: string) {
+  await userEvent.type(screen.getByRole("textbox"), body);
+  await userEvent.click(post());
+}
+
+async function nameMyself(name: string) {
+  await userEvent.type(screen.getByPlaceholderText("Your name"), name);
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
 }
 
 beforeEach(() => {
@@ -106,41 +132,29 @@ beforeEach(() => {
   toastError.mockReset();
 });
 
+it.each([
+  ["signed out", () => undefined],
+  ["signed in", signIn],
+])("shows everyone else's reactions and trash talk with their author when %s", async (_, as) => {
+  as();
+  await renderSocial({ reactions: [reaction()], comments: [comment()] });
+  expect(screen.getByText("All mouth, results pending.")).toBeInTheDocument();
+  expect(screen.getByText("Alice")).toBeInTheDocument();
+});
+
 describe("when signed out", () => {
-  it("offers reactions and a guest name prompt on tap", async () => {
-    await renderSocial();
-    const fire = screen.getByRole("button", { name: "React with 🔥" });
-    expect(fire).toBeEnabled();
-    await userEvent.click(fire);
-    expect(await screen.findByText(/What should we call you/i)).toBeInTheDocument();
-  });
-
-  it("shows the comment box and prompts for a guest name on submit", async () => {
-    await renderSocial();
-    expect(screen.getByRole("textbox")).toBeInTheDocument();
-    await userEvent.type(screen.getByRole("textbox"), "hello");
-    await userEvent.click(screen.getByRole("button", { name: "Post" }));
-    expect(await screen.findByText(/What should we call you/i)).toBeInTheDocument();
-  });
-
-  it("still shows everyone else's reactions and trash talk", async () => {
-    await renderSocial({ reactions: [reaction()], comments: [comment()] });
-    expect(screen.getByText("All mouth, results pending.")).toBeInTheDocument();
-    expect(screen.getByText("Alice")).toBeInTheDocument();
-  });
-
   // The stashed tap is the whole point of the prompt: a guest who reacts, gets
   // asked who they are and answers should not have to react a second time.
   // Replaying it used to re-enter ensureIdentity through a closure that had not
   // seen the new name yet, which put the prompt straight back up and dropped
   // the reaction on the floor.
-  it("sends the reaction the guest was trying to make once they name themselves", async () => {
+  it("offers reactions, asks for a guest name on tap, and sends the reaction once named", async () => {
     await renderSocial();
-    await userEvent.click(screen.getByRole("button", { name: "React with 🔥" }));
-    await screen.findByText(/What should we call you/i);
+    expect(react()).toBeEnabled();
+    await userEvent.click(react());
+    await screen.findByText(NAME_PROMPT);
 
-    await userEvent.type(screen.getByPlaceholderText("Your name"), "Garden Guest");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await nameMyself("Garden Guest");
 
     await waitFor(() => expect(toggleReaction).toHaveBeenCalledTimes(1));
     expect(toggleReaction).toHaveBeenCalledWith({
@@ -150,17 +164,15 @@ describe("when signed out", () => {
         guest: { name: "Garden Guest" },
       },
     });
-    expect(screen.queryByText(/What should we call you/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(NAME_PROMPT)).not.toBeInTheDocument();
   });
 
-  it("posts the comment the guest had already typed once they name themselves", async () => {
+  it("shows the comment box, asks for a guest name on submit, and posts the draft once named", async () => {
     await renderSocial();
-    await userEvent.type(screen.getByRole("textbox"), "hello");
-    await userEvent.click(screen.getByRole("button", { name: "Post" }));
-    await screen.findByText(/What should we call you/i);
+    await typeAndPost("hello");
+    await screen.findByText(NAME_PROMPT);
 
-    await userEvent.type(screen.getByPlaceholderText("Your name"), "Garden Guest");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await nameMyself("Garden Guest");
 
     await waitFor(() => expect(postComment).toHaveBeenCalledTimes(1));
     expect(postComment).toHaveBeenCalledWith({
@@ -178,24 +190,18 @@ describe("the touch floor", () => {
   // pinning here is the pair of classes: the 16px is what stops iOS zooming and
   // the release has to be `pointer-fine:`, because a width breakpoint hands the
   // 14px back on a landscape phone (§23 F2).
-  it("keeps the comment box at 16px until the pointer is a mouse", async () => {
+  it.each([
+    ["the comment box", () => Promise.resolve(screen.getByRole("textbox"))],
+    [
+      "the prompt that focuses itself",
+      async () => {
+        await typeAndPost("hello");
+        return screen.findByPlaceholderText("Your name");
+      },
+    ],
+  ])("keeps %s at 16px until the pointer is a mouse", async (_, find) => {
     await renderSocial();
-    const box = screen.getByRole("textbox");
-    expect(box).toHaveClass(
-      "min-h-11",
-      "text-base",
-      "pointer-fine:min-h-0",
-      "pointer-fine:text-sm",
-    );
-  });
-
-  it("keeps the prompt that focuses itself at 16px too", async () => {
-    await renderSocial();
-    await userEvent.type(screen.getByRole("textbox"), "hello");
-    await userEvent.click(screen.getByRole("button", { name: "Post" }));
-
-    const named = await screen.findByPlaceholderText("Your name");
-    expect(named).toHaveClass(
+    expect(await find()).toHaveClass(
       "min-h-11",
       "text-base",
       "pointer-fine:min-h-0",
@@ -207,14 +213,7 @@ describe("the touch floor", () => {
 describe("reactions", () => {
   beforeEach(signIn);
 
-  it("offers the six league reactions", async () => {
-    await renderSocial();
-    for (const emoji of ["🔥", "💀", "😂", "🐐", "🤡", "🍺"]) {
-      expect(screen.getByRole("button", { name: `React with ${emoji}` })).toBeInTheDocument();
-    }
-  });
-
-  it("counts existing reactions per emoji", async () => {
+  it("offers the six league reactions, and counts existing ones per emoji", async () => {
     await renderSocial({
       reactions: [
         reaction({ id: "r1", emoji: "🔥" }),
@@ -222,13 +221,15 @@ describe("reactions", () => {
         reaction({ id: "r3", emoji: "💀" }),
       ],
     });
-    const fire = screen.getByRole("button", { name: "React with 🔥" });
-    expect(fire).toHaveTextContent("2");
+    for (const emoji of ["🔥", "💀", "😂", "🐐", "🤡", "🍺"]) {
+      expect(react(emoji)).toBeInTheDocument();
+    }
+    expect(react()).toHaveTextContent("2");
   });
 
   it("sends the emoji and card to the server on tap", async () => {
     await renderSocial();
-    await userEvent.click(screen.getByRole("button", { name: "React with 🔥" }));
+    await userEvent.click(react());
     await waitFor(() =>
       expect(toggleReaction).toHaveBeenCalledWith({
         data: { eventParticipantId: CARD_ID, emoji: "🔥" },
@@ -236,57 +237,45 @@ describe("reactions", () => {
     );
   });
 
-  it("bumps the count immediately, before the refetch lands", async () => {
+  it.each([
     // Without the optimistic delta the count sat still for a beat after every
     // tap and the button read as broken.
-    let release!: () => void;
-    toggleReaction.mockImplementation(
-      () => new Promise((resolve) => (release = () => resolve({ ok: true }))),
-    );
-    await renderSocial();
-    const fire = screen.getByRole("button", { name: "React with 🔥" });
-    expect(fire).toHaveTextContent("0");
-
-    await userEvent.click(fire);
-    expect(fire).toHaveTextContent("1");
-    release();
-  });
-
-  it("counts down when removing a reaction it already owns", async () => {
-    let release!: () => void;
-    toggleReaction.mockImplementation(
-      () => new Promise((resolve) => (release = () => resolve({ ok: true }))),
-    );
-    await renderSocial({ reactions: [reaction({ participant_id: ME, mine: true })] });
-    const fire = screen.getByRole("button", { name: "React with 🔥" });
-    expect(fire).toHaveTextContent("1");
-
-    await userEvent.click(fire);
-    expect(fire).toHaveTextContent("0");
-    release();
-  });
-
-  it("never shows a negative count", async () => {
-    let release!: () => void;
-    toggleReaction.mockImplementation(
-      () => new Promise((resolve) => (release = () => resolve({ ok: true }))),
-    );
+    ["bumps the count immediately, before the refetch lands", "🔥", [], "0", "1"],
+    [
+      "counts down when removing a reaction it already owns",
+      "🔥",
+      [reaction({ participant_id: ME, mine: true })],
+      "1",
+      "0",
+    ],
     // Marked as mine but absent from the list — a stale render mid-refetch.
-    await renderSocial({ reactions: [reaction({ participant_id: ME, emoji: "💀", mine: true })] });
-    const skull = screen.getByRole("button", { name: "React with 💀" });
-    await userEvent.click(skull);
-    expect(skull).toHaveTextContent("0");
-    expect(skull).not.toHaveTextContent("-1");
-    release();
-  });
+    [
+      "never shows a negative count",
+      "💀",
+      [reaction({ participant_id: ME, emoji: "💀", mine: true })],
+      "1",
+      "0",
+    ],
+  ] satisfies [string, string, ReactionRow[], string, string][])(
+    "%s",
+    async (_, emoji, reactions, before, after) => {
+      const releases = hold(toggleReaction);
+      await renderSocial({ reactions });
+      expect(react(emoji)).toHaveTextContent(before);
+
+      await userEvent.click(react(emoji));
+      expect(react(emoji)).toHaveTextContent(after);
+      expect(react(emoji)).not.toHaveTextContent("-1");
+      await releaseOldest(releases);
+    },
+  );
 
   it("reports a failed toggle and rolls the count back", async () => {
     toggleReaction.mockRejectedValue(new Error("Claim your player first"));
     await renderSocial();
-    const fire = screen.getByRole("button", { name: "React with 🔥" });
-    await userEvent.click(fire);
+    await userEvent.click(react());
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Claim your player first"));
-    expect(fire).toHaveTextContent("0");
+    expect(react()).toHaveTextContent("0");
   });
 
   it("names who reacted on the chip itself, rather than behind a 20px ⓘ", async () => {
@@ -305,36 +294,20 @@ describe("reactions", () => {
     // tap that worked, then jumping to the one it earned. Driven by hand rather
     // than by racing the scheduler — release the toggle, let the `finally` run,
     // and only then deliver the rows.
-    let release!: () => void;
-    toggleReaction.mockImplementation(
-      () => new Promise((resolve) => (release = () => resolve({ ok: true, reacted: true }))),
-    );
+    const releases = hold(toggleReaction, { ok: true, reacted: true });
+    const { go } = await renderSocial();
 
-    const { CardSocial } = await import("./card-social");
-    const { wrapper } = createQueryWrapper();
-    const props = { eventId: EVENT_ID, eventParticipantId: CARD_ID, comments: [], nameOf };
-    const view = render(<CardSocial {...props} reactions={[]} />, { wrapper });
+    await userEvent.click(react());
+    expect(react()).toHaveTextContent("1");
 
-    const fire = () => screen.getByRole("button", { name: "React with 🔥" });
-    await userEvent.click(fire());
-    expect(fire()).toHaveTextContent("1");
-
-    await act(async () => {
-      release();
-      await Promise.resolve();
-    });
-    expect(fire()).toHaveTextContent("1");
+    await releaseOldest(releases);
+    expect(react()).toHaveTextContent("1");
 
     // The refetch delivers, exactly as the parent hands it down.
-    view.rerender(
-      <CardSocial
-        {...props}
-        reactions={[reaction({ id: "r-mine", participant_id: ME, mine: true })]}
-      />,
-    );
+    go(CARD_ID, { reactions: [reaction({ id: "r-mine", participant_id: ME, mine: true })] });
     // Settled against the server rather than overshooting to 2: the delta and
     // the row it stood in for swap in one commit.
-    expect(fire()).toHaveTextContent("1");
+    expect(react()).toHaveTextContent("1");
   });
 });
 
@@ -346,68 +319,50 @@ describe("trash talk", () => {
     expect(screen.getByText(/Nothing yet/)).toBeInTheDocument();
   });
 
-  it("lists comments with their author", async () => {
-    await renderSocial({ comments: [comment()] });
-    expect(screen.getByText("All mouth, results pending.")).toBeInTheDocument();
-    expect(screen.getByText("Alice")).toBeInTheDocument();
-  });
-
-  it("keeps the submit button disabled until there is something to say", async () => {
+  it("keeps the submit button disabled until there is something to say, whitespace included", async () => {
     await renderSocial();
-    const submit = screen.getByRole("button", { name: "Post" });
-    expect(submit).toBeDisabled();
-    await userEvent.type(screen.getByRole("textbox"), "get wrecked");
-    expect(submit).toBeEnabled();
-  });
-
-  it("stays disabled for whitespace only", async () => {
-    await renderSocial();
+    expect(post()).toBeDisabled();
     await userEvent.type(screen.getByRole("textbox"), "   ");
-    expect(screen.getByRole("button", { name: "Post" })).toBeDisabled();
+    expect(post()).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox"), "get wrecked");
+    expect(post()).toBeEnabled();
   });
 
   it("posts a trimmed body and clears the box", async () => {
     await renderSocial();
-    const input = screen.getByRole("textbox");
-    await userEvent.type(input, "  get wrecked  ");
-    await userEvent.click(screen.getByRole("button", { name: "Post" }));
+    await typeAndPost("  get wrecked  ");
     await waitFor(() =>
       expect(postComment).toHaveBeenCalledWith({
         data: { eventParticipantId: CARD_ID, body: "get wrecked" },
       }),
     );
-    await waitFor(() => expect(input).toHaveValue(""));
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue(""));
   });
 
   it("caps input at the 280 characters the server accepts", async () => {
     await renderSocial();
-    const input = screen.getByRole("textbox") as HTMLInputElement;
-    await userEvent.type(input, "x".repeat(300));
-    expect(input.value).toHaveLength(280);
+    await userEvent.type(screen.getByRole("textbox"), "x".repeat(300));
+    expect(screen.getByRole("textbox")).toHaveValue("x".repeat(280));
   });
 
   it("reports a failed post and keeps the draft", async () => {
     postComment.mockRejectedValue(new Error("Could not post"));
     await renderSocial();
-    await userEvent.type(screen.getByRole("textbox"), "get wrecked");
-    await userEvent.click(screen.getByRole("button", { name: "Post" }));
+    await typeAndPost("get wrecked");
     await waitFor(() => expect(toastError).toHaveBeenCalled());
     expect(screen.getByRole("textbox")).toHaveValue("get wrecked");
   });
 
-  it("offers a delete button on your own comment only", async () => {
+  it("offers a delete button on your own comment only, and deletes by comment id", async () => {
     await renderSocial({
       comments: [
         comment({ id: "mine", participant_id: ME, mine: true }),
         comment({ id: "theirs" }),
       ],
     });
-    expect(screen.getAllByRole("button", { name: "Delete your comment" })).toHaveLength(1);
-  });
-
-  it("deletes by comment id", async () => {
-    await renderSocial({ comments: [comment({ id: "mine", participant_id: ME, mine: true })] });
-    await userEvent.click(screen.getByRole("button", { name: "Delete your comment" }));
+    const [remove, ...others] = screen.getAllByRole("button", { name: "Delete your comment" });
+    expect(others).toEqual([]);
+    await userEvent.click(remove);
     await waitFor(() =>
       expect(deleteComment).toHaveBeenCalledWith({ data: { commentId: "mine" } }),
     );
@@ -421,61 +376,28 @@ describe("trash talk", () => {
 describe("when the card changes underneath it", () => {
   const OTHER_CARD = "ep-2";
 
-  /** Render on one card, then hand the same instance the next one along. */
-  async function renderThenGoTo(
-    next: string,
-    props: Partial<{ reactions: ReactionRow[]; comments: CommentRow[] }> = {},
-    after: Partial<{ reactions: ReactionRow[]; comments: CommentRow[] }> = {},
-  ) {
-    const { CardSocial } = await import("./card-social");
-    const { wrapper } = createQueryWrapper();
-    const view = render(
-      <CardSocial
-        eventId={EVENT_ID}
-        eventParticipantId={CARD_ID}
-        reactions={props.reactions ?? []}
-        comments={props.comments ?? []}
-        nameOf={nameOf}
-      />,
-      { wrapper },
-    );
-    return {
-      ...view,
-      go: () =>
-        view.rerender(
-          <CardSocial
-            eventId={EVENT_ID}
-            eventParticipantId={next}
-            reactions={after.reactions ?? []}
-            comments={after.comments ?? []}
-            nameOf={nameOf}
-          />,
-        ),
-    };
-  }
-
   it("does not carry trash talk typed about one player onto the next", async () => {
     // The sharp one: `submitPost` reads the CURRENT prop, so a draft that
     // survived the move was posted against whoever you happened to be looking
     // at — permanently, under your name.
     signIn();
-    const { go } = await renderThenGoTo(OTHER_CARD);
+    const { go } = await renderSocial();
     await userEvent.type(screen.getByRole("textbox"), "all mouth");
 
-    go();
+    go(OTHER_CARD);
 
     expect(screen.getByRole("textbox")).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Post" })).toBeDisabled();
+    expect(post()).toBeDisabled();
   });
 
   it("does not spend a guest's stashed tap on the card they have left", async () => {
     // A guest taps 🔥, the name prompt opens, they move to the next card and
     // then type their name. The stashed closure carries the OLD card's id.
-    const { go } = await renderThenGoTo(OTHER_CARD);
-    await userEvent.click(screen.getByRole("button", { name: "React with 🔥" }));
+    const { go } = await renderSocial();
+    await userEvent.click(react());
     expect(screen.getByPlaceholderText("Your name")).toBeInTheDocument();
 
-    go();
+    go(OTHER_CARD);
 
     expect(screen.queryByPlaceholderText("Your name")).toBeNull();
     expect(toggleReaction).not.toHaveBeenCalled();
@@ -483,25 +405,17 @@ describe("when the card changes underneath it", () => {
 
   it("does not lend the next card an optimistic count it did not earn", async () => {
     signIn();
-    let release!: () => void;
-    toggleReaction.mockImplementation(
-      () => new Promise((resolve) => (release = () => resolve({ ok: true }))),
-    );
-    const { go } = await renderThenGoTo(
-      OTHER_CARD,
-      {},
-      { reactions: [reaction({ id: "r2", event_participant_id: OTHER_CARD })] },
-    );
-    await userEvent.click(screen.getByRole("button", { name: "React with 🔥" }));
-    expect(screen.getByRole("button", { name: "React with 🔥" })).toHaveTextContent("1");
+    const releases = hold(toggleReaction);
+    const { go } = await renderSocial();
+    await userEvent.click(react());
+    expect(react()).toHaveTextContent("1");
 
-    go();
+    go(OTHER_CARD, { reactions: [reaction({ id: "r2", event_participant_id: OTHER_CARD })] });
 
     // One real reaction on the new card, and none of the old card's +1.
-    const fire = screen.getByRole("button", { name: "React with 🔥" });
-    expect(fire).toHaveTextContent("1");
-    expect(fire).toBeEnabled();
-    release();
+    expect(react()).toHaveTextContent("1");
+    expect(react()).toBeEnabled();
+    await releaseOldest(releases);
   });
 
   it("does not let a reaction finishing on the last card unlatch this one", async () => {
@@ -511,62 +425,52 @@ describe("when the card changes underneath it", () => {
     // button back mid-flight — and a second tap there sends a toggle that undoes
     // the first.
     signIn();
-    const releases: (() => void)[] = [];
-    toggleReaction.mockImplementation(
-      () => new Promise((resolve) => releases.push(() => resolve({ ok: true }))),
-    );
-    const { go } = await renderThenGoTo(OTHER_CARD);
+    const releases = hold(toggleReaction);
+    const { go } = await renderSocial();
 
-    await userEvent.click(screen.getByRole("button", { name: "React with 🔥" }));
-    go();
-    await userEvent.click(screen.getByRole("button", { name: "React with 🔥" }));
-    expect(screen.getByRole("button", { name: "React with 🔥" })).toHaveTextContent("1");
-    expect(screen.getByRole("button", { name: "React with 🔥" })).toBeDisabled();
+    await userEvent.click(react());
+    go(OTHER_CARD);
+    await userEvent.click(react());
+    expect(react()).toHaveTextContent("1");
+    expect(react()).toBeDisabled();
 
     // The card they LEFT answers first.
     await releaseOldest(releases);
 
-    const fire = screen.getByRole("button", { name: "React with 🔥" });
-    expect(fire).toHaveTextContent("1");
-    expect(fire).toBeDisabled();
+    expect(react()).toHaveTextContent("1");
+    expect(react()).toBeDisabled();
     await releaseOldest(releases);
   });
 
   it("does not let a post finishing on the last card re-arm this one", async () => {
     signIn();
-    const releases: (() => void)[] = [];
-    postComment.mockImplementation(
-      () => new Promise((resolve) => releases.push(() => resolve({ ok: true }))),
-    );
-    const { go } = await renderThenGoTo(OTHER_CARD);
+    const releases = hold(postComment);
+    const { go } = await renderSocial();
 
-    await userEvent.type(screen.getByRole("textbox"), "first card");
-    await userEvent.click(screen.getByRole("button", { name: "Post" }));
-    go();
-    await userEvent.type(screen.getByRole("textbox"), "second card");
-    await userEvent.click(screen.getByRole("button", { name: "Post" }));
-    expect(screen.getByRole("button", { name: "Post" })).toBeDisabled();
+    await typeAndPost("first card");
+    go(OTHER_CARD);
+    await typeAndPost("second card");
+    expect(post()).toBeDisabled();
 
     await releaseOldest(releases);
 
     // Still sending this card's comment, so the button stays down. Re-armed, it
     // takes a second Post and the comment goes up twice.
-    expect(screen.getByRole("button", { name: "Post" })).toBeDisabled();
+    expect(post()).toBeDisabled();
     await releaseOldest(releases);
   });
 
   it("leaves the name this device already gave alone", async () => {
     // Card state, not identity: a guest who has named themselves must not be
     // asked again just because they looked at somebody else's card.
-    const { go } = await renderThenGoTo(OTHER_CARD);
-    await userEvent.click(screen.getByRole("button", { name: "React with 🔥" }));
-    await userEvent.type(screen.getByPlaceholderText("Your name"), "Gary");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    const { go } = await renderSocial();
+    await userEvent.click(react());
+    await nameMyself("Gary");
     await waitFor(() => expect(toggleReaction).toHaveBeenCalledTimes(1));
     toggleReaction.mockClear();
 
-    go();
-    await userEvent.click(screen.getByRole("button", { name: "React with 🔥" }));
+    go(OTHER_CARD);
+    await userEvent.click(react());
 
     expect(screen.queryByPlaceholderText("Your name")).toBeNull();
     await waitFor(() =>
