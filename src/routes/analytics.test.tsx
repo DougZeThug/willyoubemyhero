@@ -95,35 +95,66 @@ function plotted(): { name: string; avgSec: number; bestSec: number }[] {
   return JSON.parse(chart?.getAttribute("data-series") ?? "[]");
 }
 
-function healthyBundle() {
-  return makeBundle();
-}
-
-beforeEach(() => {
-  resetFixtureIds();
-  useEventBundle.mockReset();
+/** Hand the page this bundle, settled and healthy unless `over` says otherwise. */
+function serve(bundle: Parameters<typeof makeBundle>[0] = {}, over: Record<string, unknown> = {}) {
   useEventBundle.mockReturnValue({
     event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
-    bundle: healthyBundle(),
+    bundle: makeBundle(bundle),
     loading: false,
     error: null,
     failedTables: [],
     realtimeDegraded: false,
-    refetch: vi.fn(async () => {}),
+    refetch: vi.fn(() => Promise.resolve()),
+    ...over,
   });
+}
+
+/** A finished athlete with a name the page prints. */
+const athlete = (id: string, name: string, over: Parameters<typeof makeParticipant>[0] = {}) =>
+  makeParticipant({
+    participation_status: "finished",
+    participant: { id, name, nickname: null },
+    ...over,
+  });
+
+/** Each athlete with one official run at the given time. */
+function race(...entries: [ReturnType<typeof makeParticipant>, number | null][]) {
+  serve({
+    participants: entries.map(([p]) => p),
+    runs: entries.map(([p, ms]) =>
+      makeRun({ participant_id: p.participant_id, official_time_ms: ms }),
+    ),
+  });
+}
+
+/** One athlete, one run, and these stations with these segment times each. */
+function withSplits(...stations: [ReturnType<typeof makeStation>, (number | null)[]][]) {
+  const runner = makeParticipant({ participation_status: "finished" });
+  const run = makeRun({ participant_id: runner.participant_id });
+  serve({
+    participants: [runner],
+    stations: stations.map(([station]) => station),
+    runs: [run],
+    splits: stations.flatMap(([station, segments]) =>
+      segments.map((ms) =>
+        makeSplit({ run_id: run.id, station_id: station.id, segment_time_ms: ms }),
+      ),
+    ),
+  });
+}
+
+const sled = (station_order = 1) =>
+  makeStation({ name: "Sled Push", short_name: "SLED", station_order });
+
+beforeEach(() => {
+  resetFixtureIds();
+  useEventBundle.mockReset();
+  serve();
 });
 
 describe("AnalyticsPage station averages", () => {
   it("shows the split-read failure when only stations succeeded", async () => {
-    useEventBundle.mockReturnValue({
-      event: null,
-      bundle: makeBundle({ failed: ["splits"] }),
-      loading: false,
-      error: null,
-      failedTables: ["splits"],
-      realtimeDegraded: false,
-      refetch: vi.fn(async () => {}),
-    });
+    serve({ failed: ["splits"] }, { event: null, failedTables: ["splits"] });
     render(<AnalyticsPage />);
     await waitFor(() =>
       expect(screen.getByText("Couldn't read the splits just now — retrying.")).toBeInTheDocument(),
@@ -131,23 +162,14 @@ describe("AnalyticsPage station averages", () => {
     expect(screen.queryByText("No split data yet.")).not.toBeInTheDocument();
   });
 
-  it("says there is no split data yet when the read came back empty", () => {
-    render(<AnalyticsPage />);
-    expect(screen.getByText("No split data yet.")).toBeInTheDocument();
-  });
-
-  it("says there is no split data yet when stations exist but nobody has run", () => {
-    useEventBundle.mockReturnValue({
-      event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
-      bundle: makeBundle({
-        stations: [makeStation({ name: "Sled Push", short_name: "SLED", station_order: 1 })],
-      }),
-      loading: false,
-      error: null,
-      failedTables: [],
-      realtimeDegraded: false,
-      refetch: vi.fn(async () => {}),
-    });
+  it.each([
+    ["the read came back empty", () => serve()],
+    ["stations exist but nobody has run", () => serve({ stations: [sled()] })],
+    // Rows exist, so the "no splits" guard above does not fire; without this
+    // the page drew a full chart of zero bars and claimed it was data.
+    ["nothing was measured at all", () => withSplits([sled(), [null, null]])],
+  ])("says there is no split data yet when %s", (_, setup) => {
+    setup();
     render(<AnalyticsPage />);
     expect(screen.getByText("No split data yet.")).toBeInTheDocument();
   });
@@ -158,29 +180,10 @@ describe("AnalyticsPage personal bests", () => {
     // Both routes are public and read one bundle. Filtering official runs without
     // asking about contention let this screen name a fastest athlete that
     // /leaderboard did not, live, the moment the commissioner scratched them.
-    const clean = makeParticipant({
-      participation_status: "finished",
-      participant: { id: "p-clean", name: "Alice Ace", nickname: null },
-    });
-    const gone = makeParticipant({
-      participation_status: "scratched",
-      participant: { id: "p-gone", name: "Dave Dropout", nickname: null },
-    });
-    useEventBundle.mockReturnValue({
-      event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
-      bundle: makeBundle({
-        participants: [clean, gone],
-        runs: [
-          makeRun({ participant_id: clean.participant_id, official_time_ms: 90_000 }),
-          makeRun({ participant_id: gone.participant_id, official_time_ms: 40_000 }),
-        ],
-      }),
-      loading: false,
-      error: null,
-      failedTables: [],
-      realtimeDegraded: false,
-      refetch: vi.fn(async () => {}),
-    });
+    race(
+      [athlete("p-clean", "Alice Ace"), 90_000],
+      [athlete("p-gone", "Dave Dropout", { participation_status: "scratched" }), 40_000],
+    );
 
     render(<AnalyticsPage />);
     expect(screen.queryByText("Dave Dropout")).toBeNull();
@@ -193,29 +196,7 @@ describe("AnalyticsPage personal bests", () => {
     // being defined across updates — and this list re-renders on every realtime
     // nudge, which is exactly when a row would swap its time for the other Dave's.
     const warn = vi.spyOn(console, "error").mockImplementation(() => {});
-    const fastDave = makeParticipant({
-      participation_status: "finished",
-      participant: { id: "p-a", name: "Dave", nickname: null },
-    });
-    const slowDave = makeParticipant({
-      participation_status: "finished",
-      participant: { id: "p-b", name: "Dave", nickname: null },
-    });
-    useEventBundle.mockReturnValue({
-      event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
-      bundle: makeBundle({
-        participants: [fastDave, slowDave],
-        runs: [
-          makeRun({ participant_id: fastDave.participant_id, official_time_ms: 50_000 }),
-          makeRun({ participant_id: slowDave.participant_id, official_time_ms: 60_000 }),
-        ],
-      }),
-      loading: false,
-      error: null,
-      failedTables: [],
-      realtimeDegraded: false,
-      refetch: vi.fn(async () => {}),
-    });
+    race([athlete("p-a", "Dave"), 50_000], [athlete("p-b", "Dave"), 60_000]);
 
     render(<AnalyticsPage />);
     expect(screen.getAllByText("Dave")).toHaveLength(2);
@@ -226,29 +207,7 @@ describe("AnalyticsPage personal bests", () => {
   it("leaves out an athlete whose only official run has no time yet", () => {
     // Math.min over `?? Infinity` gave them a top-ten row with an em dash where
     // the time belongs — the state a live combine passes through every run.
-    const timed = makeParticipant({
-      participation_status: "finished",
-      participant: { id: "p-t", name: "Alice Ace", nickname: null },
-    });
-    const untimed = makeParticipant({
-      participation_status: "finished",
-      participant: { id: "p-u", name: "Bob Bison", nickname: null },
-    });
-    useEventBundle.mockReturnValue({
-      event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
-      bundle: makeBundle({
-        participants: [timed, untimed],
-        runs: [
-          makeRun({ participant_id: timed.participant_id, official_time_ms: 60_000 }),
-          makeRun({ participant_id: untimed.participant_id, official_time_ms: null }),
-        ],
-      }),
-      loading: false,
-      error: null,
-      failedTables: [],
-      realtimeDegraded: false,
-      refetch: vi.fn(async () => {}),
-    });
+    race([athlete("p-t", "Alice Ace"), 60_000], [athlete("p-u", "Bob Bison"), null]);
 
     render(<AnalyticsPage />);
     expect(screen.queryByText("Bob Bison")).toBeNull();
@@ -256,38 +215,15 @@ describe("AnalyticsPage personal bests", () => {
   });
 });
 
-describe("two stations called the same thing", () => {
-  it("gives each its own average and its own best", () => {
+describe("the station chart", () => {
+  it("gives two stations called the same thing each its own average and its own best", () => {
     // Nothing stops one event having two stations with the same name: no unique
     // index on stations.name, and neither upsertStation nor the admin panel
     // checks. Bucketed by name their splits pooled, and since a row is still
     // emitted per station both rows read the merged average (10.5s) and the
     // global minimum (5s) -- so the slow station was credited with a best it
     // never produced, and neither average was anybody's.
-    const fast = makeStation({ name: "Sled Push", short_name: "SLED", station_order: 1 });
-    const slow = makeStation({ name: "Sled Push", short_name: "SLED", station_order: 2 });
-    const athlete = makeParticipant({ participation_status: "finished" });
-    const run = makeRun({ participant_id: athlete.participant_id });
-    useEventBundle.mockReturnValue({
-      event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
-      bundle: makeBundle({
-        participants: [athlete],
-        stations: [fast, slow],
-        runs: [run],
-        splits: [
-          makeSplit({ run_id: run.id, station_id: fast.id, segment_time_ms: 5_000 }),
-          makeSplit({ run_id: run.id, station_id: fast.id, segment_time_ms: 7_000 }),
-          makeSplit({ run_id: run.id, station_id: slow.id, segment_time_ms: 12_000 }),
-          makeSplit({ run_id: run.id, station_id: slow.id, segment_time_ms: 18_000 }),
-        ],
-      }),
-      loading: false,
-      error: null,
-      failedTables: [],
-      realtimeDegraded: false,
-      refetch: vi.fn(() => Promise.resolve()),
-    });
-
+    withSplits([sled(1), [5_000, 7_000]], [sled(2), [12_000, 18_000]]);
     render(<AnalyticsPage />);
 
     expect(plotted()).toEqual([
@@ -295,82 +231,24 @@ describe("two stations called the same thing", () => {
       { name: "Sled Push", avgSec: 15, bestSec: 12 },
     ]);
   });
-});
 
-describe("a split nobody measured", () => {
-  /** One station, one run, and whatever segment times the case calls for. */
-  function withSegments(segments: (number | null)[]) {
-    const station = makeStation({ name: "Sled Push", short_name: "SLED", station_order: 1 });
-    const athlete = makeParticipant({ participation_status: "finished" });
-    const run = makeRun({ participant_id: athlete.participant_id });
-    useEventBundle.mockReturnValue({
-      event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
-      bundle: makeBundle({
-        participants: [athlete],
-        stations: [station],
-        runs: [run],
-        splits: segments.map((ms) =>
-          makeSplit({ run_id: run.id, station_id: station.id, segment_time_ms: ms }),
-        ),
-      }),
-      loading: false,
-      error: null,
-      failedTables: [],
-      realtimeDegraded: false,
-      refetch: vi.fn(() => Promise.resolve()),
-    });
-  }
-
-  it("leaves it out of the average instead of counting it as zero", () => {
+  it("leaves a split nobody measured out of the average and the best", () => {
     // 10s and 20s measured, one never taken. Counting the third as 0 made the
     // average 10s — a number no athlete ran, under a bar labelled "Average".
-    withSegments([10_000, 20_000, null]);
+    // And the loud one: 0 beats every real time, so a single unmeasured split
+    // made the whole station's "Best" bar read 0.00s.
+    withSplits([sled(), [10_000, 20_000, null]]);
     render(<AnalyticsPage />);
-    expect(plotted()[0]).toMatchObject({ name: "Sled Push", avgSec: 15 });
+    expect(plotted()).toEqual([{ name: "Sled Push", avgSec: 15, bestSec: 10 }]);
   });
 
-  it("leaves it out of the best, which it would otherwise win outright", () => {
-    // This is the loud one: 0 beats every real time, so a single unmeasured
-    // split made the whole station's "Best" bar read 0.00s.
-    withSegments([10_000, 20_000, null]);
-    render(<AnalyticsPage />);
-    expect(plotted()[0]).toMatchObject({ bestSec: 10 });
-  });
-
-  it("says there is no split data yet when nothing was measured at all", () => {
-    // Rows exist, so the "no splits" guard above does not fire; without this
-    // the page drew a full chart of zero bars and claimed it was data.
-    withSegments([null, null]);
-    render(<AnalyticsPage />);
-    expect(screen.getByText("No split data yet.")).toBeInTheDocument();
-  });
-});
-
-describe("a station nobody reached", () => {
-  it("is left off the chart rather than drawn as a 0.00s best", () => {
+  it("leaves a station nobody reached off the chart rather than drawn as a 0.00s best", () => {
     // Everybody DNF'd before the second station, so it has no split rows at all.
     // The unmeasured-split fix above skips null rows; a station with no rows
     // still fell back to 0, and on the archive a 0.00s "Best" reads as the
     // fastest time anybody ran anywhere.
-    const reached = makeStation({ name: "Sled Push", short_name: "SLED", station_order: 1 });
     const unreached = makeStation({ name: "Beer Mile", short_name: "BEER", station_order: 2 });
-    const athlete = makeParticipant({ participation_status: "finished" });
-    const run = makeRun({ participant_id: athlete.participant_id });
-    useEventBundle.mockReturnValue({
-      event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
-      bundle: makeBundle({
-        participants: [athlete],
-        stations: [reached, unreached],
-        runs: [run],
-        splits: [makeSplit({ run_id: run.id, station_id: reached.id, segment_time_ms: 10_000 })],
-      }),
-      loading: false,
-      error: null,
-      failedTables: [],
-      realtimeDegraded: false,
-      refetch: vi.fn(() => Promise.resolve()),
-    });
-
+    withSplits([sled(), [10_000]], [unreached, []]);
     render(<AnalyticsPage />);
 
     expect(plotted()).toEqual([{ name: "Sled Push", avgSec: 10, bestSec: 10 }]);
@@ -405,20 +283,13 @@ describe("AnalyticsPage archive", () => {
     expect(screen.queryByText("No archived events yet.")).not.toBeInTheDocument();
   });
 
-  it("offers a retry when the read failed and there is nothing to show", () => {
-    const refetch = vi.fn();
-    query({ data: undefined, isError: true, isPending: false, refetch });
-    render(<AnalyticsPage />);
-    expect(screen.getByText("Couldn't read the archive just now.")).toBeInTheDocument();
-    expect(screen.queryByText("No archived events yet.")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
-    expect(refetch).toHaveBeenCalledOnce();
-  });
-
-  it("does not call a failed refresh of an empty archive empty", () => {
+  it.each([
+    ["when the read failed and there is nothing to show", undefined],
     // A cached [] is not "nothing to show" evidence once the refetch has failed.
+    ["rather than calling a failed refresh of an empty archive empty", []],
+  ])("offers a retry %s", (_, data) => {
     const refetch = vi.fn();
-    query({ data: [], isError: true, isPending: false, refetch });
+    query({ data, isError: true, isPending: false, refetch });
     render(<AnalyticsPage />);
     expect(screen.getByText("Couldn't read the archive just now.")).toBeInTheDocument();
     expect(screen.queryByText("No archived events yet.")).not.toBeInTheDocument();
@@ -426,17 +297,13 @@ describe("AnalyticsPage archive", () => {
     expect(refetch).toHaveBeenCalledOnce();
   });
 
-  it("keeps the rows it has but admits a failed refresh", () => {
-    query({ data: [row], isError: true, isPending: false, refetch: vi.fn() });
+  it.each([
+    ["keeps the rows it has but admits a failed refresh", true],
+    ["lists the archive with no warning when the read is healthy", false],
+  ])("%s", (_, failed) => {
+    query({ data: [row], isError: failed, isPending: false, refetch: vi.fn() });
     render(<AnalyticsPage />);
     expect(screen.getByText(/Draft Combine 2025/)).toBeInTheDocument();
-    expect(screen.getByText(/Couldn't refresh the archive/)).toBeInTheDocument();
-  });
-
-  it("lists the archive with no warning when the read is healthy", () => {
-    query({ data: [row], isError: false, isPending: false });
-    render(<AnalyticsPage />);
-    expect(screen.getByText(/Draft Combine 2025/)).toBeInTheDocument();
-    expect(screen.queryByText(/Couldn't refresh the archive/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't refresh the archive/) !== null).toBe(failed);
   });
 });
