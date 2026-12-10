@@ -256,9 +256,9 @@ describe("getTradeSpares", () => {
   ] satisfies [string, object[], [string, boolean][]][])("offers %s", async (_, rows, expected) => {
     withDb({ ...pulls(...rows), "secret_cards.select": { data: [] } });
     const res = await spares(ME);
-    expect(mock.eqValue(mock.callsFor("secret_card_pulls", "select")[0], "is_duplicate")).toBe(
-      undefined,
-    );
+    expect(
+      mock.eqValue(mock.callsFor("secret_card_pulls", "select")[0], "is_duplicate"),
+    ).toBeUndefined();
     expect(res.secrets.map((s) => [s.pullId, s.lastCopy])).toEqual(expected);
     expect(res.blocked).toEqual([]);
   });

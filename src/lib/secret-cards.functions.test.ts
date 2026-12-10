@@ -319,7 +319,7 @@ describe("the admin catalogue", () => {
     secret_card_id,
     participant_id,
   });
-  async function list(cards: object[], pulls: object[], members = [ME, THEM]) {
+  function list(cards: object[], pulls: object[], members = [ME, THEM]) {
     withDb({
       "secret_cards.select": { data: cards },
       "secret_card_pulls.select": { data: pulls },

@@ -573,7 +573,7 @@ describe("the NEW / ×N / ↑ ribbon", () => {
       await new Promise((r) => setTimeout(r, 700));
     });
 
-  it("says nothing at all before the card is turned", async () => {
+  it("says nothing at all before the card is turned", () => {
     // Same rule the badge follows. A ribbon on a face-down card answers the
     // question the flip exists to ask.
     renderStand({ slots: [roster(0, { outcome: "new", copies: 1 })] });

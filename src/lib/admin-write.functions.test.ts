@@ -288,7 +288,7 @@ describe("saveCompletedRun", () => {
     // Keyed on the client key so a phone that loses signal mid-save and retries
     // does not create a second run for the same effort.
     await save();
-    const count = mock.callsFor("runs", "select").find((c) => c.terminal === "await")!;
+    const [count] = mock.callsFor("runs", "select").filter((c) => c.terminal === "await");
     expect(mock.eqValue(count, "event_id")).toBe(EVENT_ID);
     expect(mock.eqValue(count, "participant_id")).toBe(PARTICIPANT_ID);
     expect(mock.callsFor("runs", "upsert")[0].options).toEqual({ onConflict: "client_key" });
@@ -467,6 +467,7 @@ describe("saveCompletedRun", () => {
       // rewrite that row onto this run rather than conflict.
       withDb({ ...SAVES, [`${table}.select`]: { data: [{ run_id: FOREIGN_RUN }] } });
       await expect(save({ ...base, ...over })).rejects.toThrow("different result");
+      nothingWritten();
       nothingWritten(table);
     });
 
@@ -526,12 +527,16 @@ describe("draft selections", () => {
     expect(mock.callsFor("draft_selections", "insert")).toHaveLength(0);
   });
 
-  it("surfaces a refused pick, and rejects a zero position", async () => {
+  it("surfaces a refused pick", async () => {
     withDb({
       "rpc.record_draft_selection": { error: { message: "That athlete is not on this roster" } },
     });
     await expect(pick(3)).rejects.toThrow("not on this roster");
+  });
+
+  it("rejects a zero position before it reaches the database", async () => {
     await expect(pick(0)).rejects.toThrow();
+    expect(mock.rpcCalls("record_draft_selection")).toEqual([]);
   });
 
   it.each([

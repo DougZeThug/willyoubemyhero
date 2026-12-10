@@ -12,6 +12,7 @@ import { signAdminToken, signGuestToken, signMemberToken } from "./session.serve
 import type { StreakStatus } from "./streaks.functions";
 import { previousDay, STREAK_MILESTONES } from "./streaks";
 import { leagueDay } from "./league-day";
+import { nth } from "./utils";
 
 let mock = createSupabaseMock();
 
@@ -161,7 +162,7 @@ describe("getStreakStatus", () => {
     ["ignores a claim from a run that has since died", null, false],
   ])("%s", async (_, startIndex, claimed) => {
     const days = daysEndingToday(5);
-    const started = startIndex === null ? "2020-01-01" : days[startIndex]!.opened_on;
+    const started = startIndex === null ? "2020-01-01" : nth(days, startIndex).opened_on;
     statusDb(days, [{ milestone: 3, streak_started_on: started }]);
     expect(rung(await status(), 3)?.claimed).toBe(claimed);
   });
@@ -324,7 +325,8 @@ describe("getStreakHistory", () => {
     // The silence rule, asserted by exact keys rather than by reading the
     // markup: a set size added here would reach the profile screen, and every
     // other read in this app is pinned the same way.
-    expect(Object.keys(res[0]!).sort()).toEqual([
+    const [first] = res;
+    expect(Object.keys(first ?? {}).sort()).toEqual([
       "card",
       "claimedOn",
       "label",
@@ -333,8 +335,8 @@ describe("getStreakHistory", () => {
     ]);
     // And the card itself is the view getMySecrets already hands out, which has
     // no denominator on it either.
-    expect(Object.keys(res[0]!.card!)).not.toContain("size");
-    expect(Object.keys(res[0]!.card!)).not.toContain("total");
+    expect(Object.keys(first?.card ?? {})).not.toContain("size");
+    expect(Object.keys(first?.card ?? {})).not.toContain("total");
   });
 
   it("reads a guest's off their guest id instead", async () => {

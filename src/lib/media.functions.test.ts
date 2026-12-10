@@ -483,14 +483,16 @@ describe("art aimed at a roster row of another event", () => {
     },
   );
 
-  it.each(writes)(
+  // A backfill that misses takes back its own upload instead; see "takes back
+  // only its own upload" below.
+  it.each(writes.slice(0, 2))(
     "refuses %s when the scoped update matches no row, deleting nothing",
     async (_l, fn, data, error) => {
       // The filter alone would affect nothing and still return ok, and the
       // cleanup would then take the previous art with nothing pointing at the new.
       withDb({ "event_participants.update": { data: [] }, ...OK_STORAGE });
       await expect(call(fn, data)).rejects.toThrow(error);
-      if (fn === "uploadParticipantCard") expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+      expect(mock.storageBucket.remove).not.toHaveBeenCalled();
     },
   );
 

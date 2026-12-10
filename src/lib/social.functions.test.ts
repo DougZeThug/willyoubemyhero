@@ -158,7 +158,9 @@ describe("postComment", () => {
   });
 
   it("takes 1 to 280 characters after trimming", async () => {
-    await expect(post("x".repeat(280))).resolves.toMatchObject({ ok: true });
+    for (const body of ["x", "x".repeat(280)]) {
+      await expect(post(body)).resolves.toMatchObject({ ok: true });
+    }
     for (const body of ["", "   ", "x".repeat(281)]) await expect(post(body)).rejects.toThrow();
   });
 });

@@ -168,7 +168,7 @@ describe("spending dust", () => {
     ["millCardCopy", MILL, "mill_card_copy", { ok: false, reason: "last_copy" }, { ok: false, reason: "last_copy" }, true], // prettier-ignore
     ["millCardCopy", MILL, "mill_card_copy", { ok: false, reason: "disabled" }, { ok: false, reason: "disabled" }, true], // prettier-ignore
     // A missing answer is a refusal, not a payout.
-    ["millCardCopy", MILL, "mill_card_copy", null, { ok: false }, false],
+    ["millCardCopy", MILL, "mill_card_copy", null, { ok: false, reason: "not_found" }, true],
     // Nothing since 20260930120000 answers too_fresh — today's pull sells the day
     // it lands — but a phone can reach a server that predates it.
     ["sellSecretCard", SELL, "sell_secret_card", { ok: false, reason: "too_fresh" }, { ok: false, reason: "too_fresh" }, true], // prettier-ignore
