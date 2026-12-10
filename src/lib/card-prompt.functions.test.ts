@@ -18,40 +18,45 @@ beforeEach(() => {
   mock = createSupabaseMock();
 });
 
-describe("card prompt persistence authorization", () => {
-  it("rejects unauthenticated template reads and writes", async () => {
-    const { listCardPromptTemplates, updateCardPromptTemplate } =
-      await import("./card-prompt.functions");
-    await expect(callServerFn(listCardPromptTemplates)).rejects.toThrow("Admin PIN required");
-    await expect(
-      callServerFn(updateCardPromptTemplate, {
-        data: {
-          slug: "secret_pet",
-          masterPrompt: "A sufficiently long replacement master prompt.",
-        },
-      }),
-    ).rejects.toThrow("Admin PIN required");
-    expect(mock.calls).toHaveLength(0);
+const asAdmin = () => adminHeaders(signAdminToken(EVENT_ID).token);
+const LONG_PROMPT = "A sufficiently long replacement master prompt.";
+
+/** A prompt run as the studio sends it; `over` changes what one case is about. */
+const run = (over: Record<string, unknown> = {}) => ({
+  eventId: EVENT_ID,
+  templateSlug: "secret_pet",
+  templateName: "Secret Pet",
+  subjectName: "Pickles",
+  inputSnapshot: {},
+  generatedPrompt: "A sufficiently long initial prompt for Pickles.",
+  kind: "initial",
+  ...over,
+});
+
+const revision = (over: Record<string, unknown> = {}) =>
+  run({
+    generatedPrompt: "A sufficiently long revision prompt for Pickles.",
+    kind: "revision",
+    revisionInstruction: "Make the collar blue",
+    ...over,
   });
 
-  it("rejects unauthenticated history reads and writes", async () => {
-    const { listCardPromptRuns, saveCardPromptRun } = await import("./card-prompt.functions");
+describe("card prompt persistence authorization", () => {
+  it("rejects unauthenticated template and history reads and writes", async () => {
+    const fns = await import("./card-prompt.functions");
+    await expect(callServerFn(fns.listCardPromptTemplates)).rejects.toThrow("Admin PIN required");
     await expect(
-      callServerFn(listCardPromptRuns, { data: { eventId: EVENT_ID, limit: 30 } }),
-    ).rejects.toThrow("Admin PIN required");
-    await expect(
-      callServerFn(saveCardPromptRun, {
-        data: {
-          eventId: EVENT_ID,
-          templateSlug: "secret_pet",
-          templateName: "Secret Pet",
-          subjectName: "Pickles",
-          inputSnapshot: {},
-          generatedPrompt: "A sufficiently long generated prompt for Pickles.",
-          kind: "initial",
-        },
+      callServerFn(fns.updateCardPromptTemplate, {
+        data: { slug: "secret_pet", masterPrompt: LONG_PROMPT },
       }),
     ).rejects.toThrow("Admin PIN required");
+    await expect(
+      callServerFn(fns.listCardPromptRuns, { data: { eventId: EVENT_ID, limit: 30 } }),
+    ).rejects.toThrow("Admin PIN required");
+    await expect(callServerFn(fns.saveCardPromptRun, { data: run() })).rejects.toThrow(
+      "Admin PIN required",
+    );
+    expect(mock.calls).toHaveLength(0);
   });
 
   it("validates template prompt length before touching the database", async () => {
@@ -66,63 +71,20 @@ describe("card prompt persistence authorization", () => {
 
   it("requires every revision to name its original prompt", async () => {
     const { saveCardPromptRun } = await import("./card-prompt.functions");
-    await expect(
-      callServerFn(saveCardPromptRun, {
-        data: {
-          eventId: EVENT_ID,
-          templateSlug: "secret_pet",
-          templateName: "Secret Pet",
-          subjectName: "Pickles",
-          inputSnapshot: {},
-          generatedPrompt: "A sufficiently long revision prompt for Pickles.",
-          kind: "revision",
-          revisionInstruction: "Make the collar blue",
-        },
-      }),
-    ).rejects.toThrow("Revisions require an original prompt");
+    await expect(callServerFn(saveCardPromptRun, { data: revision() })).rejects.toThrow(
+      "Revisions require an original prompt",
+    );
     expect(mock.calls).toHaveLength(0);
   });
 
-  it("rejects an event participant that is not in the authorized event", async () => {
-    mock = createSupabaseMock({ "event_participants.select": { data: null } });
+  // prettier-ignore
+  it.each([
+    ["an event participant that is not in the authorized event", "event_participants.select", run({ eventParticipantId: EVENT_PARTICIPANT_ID }), "Participant does not belong to this event"],
+    ["a revision parent that is not an initial run in the authorized event", "card_prompt_runs.select", revision({ parentPromptId: PARENT_ID }), "Original prompt does not belong to this event"],
+  ])("rejects %s", async (_, lookup, data, message) => {
+    mock = createSupabaseMock({ [lookup]: { data: null } });
     const { saveCardPromptRun } = await import("./card-prompt.functions");
-    await expect(
-      callServerFn(saveCardPromptRun, {
-        headers: adminHeaders(signAdminToken(EVENT_ID).token),
-        data: {
-          eventId: EVENT_ID,
-          eventParticipantId: EVENT_PARTICIPANT_ID,
-          templateSlug: "secret_pet",
-          templateName: "Secret Pet",
-          subjectName: "Pickles",
-          inputSnapshot: {},
-          generatedPrompt: "A sufficiently long initial prompt for Pickles.",
-          kind: "initial",
-        },
-      }),
-    ).rejects.toThrow("Participant does not belong to this event");
-    expect(mock.callsFor("card_prompt_runs", "insert")).toHaveLength(0);
-  });
-
-  it("rejects a revision parent that is not an initial run in the authorized event", async () => {
-    mock = createSupabaseMock({ "card_prompt_runs.select": { data: null } });
-    const { saveCardPromptRun } = await import("./card-prompt.functions");
-    await expect(
-      callServerFn(saveCardPromptRun, {
-        headers: adminHeaders(signAdminToken(EVENT_ID).token),
-        data: {
-          eventId: EVENT_ID,
-          templateSlug: "secret_pet",
-          templateName: "Secret Pet",
-          subjectName: "Pickles",
-          inputSnapshot: {},
-          generatedPrompt: "A sufficiently long revision prompt for Pickles.",
-          kind: "revision",
-          parentPromptId: PARENT_ID,
-          revisionInstruction: "Make the collar blue",
-        },
-      }),
-    ).rejects.toThrow("Original prompt does not belong to this event");
+    await expect(callServerFn(saveCardPromptRun, { headers: asAdmin(), data })).rejects.toThrow(message);
     expect(mock.callsFor("card_prompt_runs", "insert")).toHaveLength(0);
   });
 
@@ -132,17 +94,12 @@ describe("card prompt persistence authorization", () => {
     });
     const { saveCardPromptRun } = await import("./card-prompt.functions");
     await callServerFn(saveCardPromptRun, {
-      headers: adminHeaders(signAdminToken(EVENT_ID).token),
-      data: {
-        eventId: EVENT_ID,
+      headers: asAdmin(),
+      data: run({
         templateId: null,
-        templateSlug: "secret_pet",
         templateName: "Untrusted client name",
-        subjectName: "Pickles",
         inputSnapshot: { colors: "blue" },
-        generatedPrompt: "A sufficiently long initial prompt for Pickles.",
-        kind: "initial",
-      },
+      }),
     });
     const [insert] = mock.callsFor("card_prompt_runs", "insert");
     expect(insert.payload).toMatchObject({
@@ -168,7 +125,7 @@ describe("card prompt persistence authorization", () => {
     });
     const { listCardPromptTemplates, updateCardPromptTemplate } =
       await import("./card-prompt.functions");
-    const headers = adminHeaders(signAdminToken(EVENT_ID).token);
+    const headers = asAdmin();
     await expect(callServerFn(listCardPromptTemplates, { headers })).resolves.toEqual({
       templates: [{ slug: "secret_pet" }],
     });
