@@ -6,17 +6,10 @@
 // one copy per person per card per league day, and a `card_pulls` row that always
 // says exactly what the copies say.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { closeDb, isDenied, IDS, seedEvent, sql } from "./helpers";
+import { cardIds, closeDb, isDenied, IDS, seedEvent, sql } from "./helpers";
 
 afterAll(closeDb);
 beforeEach(seedEvent);
-
-async function cardIds(): Promise<string[]> {
-  const rows = await sql<{ id: string }>(
-    "SELECT id FROM public.event_participants ORDER BY running_order",
-  );
-  return rows.map((r) => r.id);
-}
 
 async function record(participantId: string, ids: string[], editions: string[] | null = null) {
   const [row] = await sql<{
@@ -117,13 +110,11 @@ describe("card_copies", () => {
   it("keeps two people's copies of one card apart", async () => {
     // Same card, same day, different people — and the derivation is keyed on the
     // participant, so the two finishes are independent.
-    const ids = await cardIds();
-    await record(IDS.alice, [ids[0]]);
-    await record(IDS.bob, [ids[0]]);
-    expect((await copies(IDS.alice, ids[0]))[0].edition).toBe(
-      await derivedEdition(IDS.alice, ids[0]),
-    );
-    expect((await copies(IDS.bob, ids[0]))[0].edition).toBe(await derivedEdition(IDS.bob, ids[0]));
+    const [ep] = await cardIds();
+    for (const who of [IDS.alice, IDS.bob]) {
+      await record(who, [ep]);
+      expect((await copies(who, ep))[0].edition).toBe(await derivedEdition(who, ep));
+    }
   });
 
   it("refuses a second same-day pull copy inserted directly", async () => {
@@ -155,46 +146,46 @@ describe("card_copies", () => {
 });
 
 describe("resync_card_pull", () => {
-  it("makes the derived row say exactly what the copies say", async () => {
-    const ids = await cardIds();
-    await sql(
+  /** Backfills copies of `ep` for Alice in these finishes, in order, and hands back their ids. */
+  async function backfill(ep: string, editions: string[]) {
+    const rows = await sql<{ id: string }>(
       `INSERT INTO public.card_copies (participant_id, event_participant_id, edition, source)
-       VALUES ($1, $2, 'bronze', 'backfill'), ($1, $2, 'gold', 'backfill'),
-              ($1, $2, 'standard', 'backfill')`,
-      [IDS.alice, ids[0]],
+       SELECT $1, $2, edition, 'backfill' FROM unnest($3::text[]) WITH ORDINALITY AS e(edition, n)
+       ORDER BY n RETURNING id`,
+      [IDS.alice, ep, editions],
     );
-    await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ids[0]]);
-    expect(await derived(IDS.alice, ids[0])).toEqual({ pull_count: 3, edition: "gold" });
+    return rows.map((r) => r.id);
+  }
+
+  const resync = (ep: string) => sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ep]);
+
+  it.each([
+    [
+      "makes the derived row say exactly what the copies say",
+      ["bronze", "gold", "standard"],
+      "gold",
+    ],
+    // rank 99 for anything the TS vocabulary does not know, so a corrupt string is
+    // displaced rather than preserved forever.
+    ["lets a real finish beat an unrecognised one", ["legendary", "standard"], "standard"],
+  ])("%s", async (_, editions, edition) => {
+    const [ep] = await cardIds();
+    await backfill(ep, editions);
+    await resync(ep);
+    expect(await derived(IDS.alice, ep)).toEqual({ pull_count: editions.length, edition });
   });
 
   it("demotes when the best copy has gone", async () => {
     // The property trading depends on, and the one that stopped card_pulls.edition
     // being monotonically increasing.
-    const ids = await cardIds();
-    const rows = await sql<{ id: string }>(
-      `INSERT INTO public.card_copies (participant_id, event_participant_id, edition, source)
-       VALUES ($1, $2, 'platinum', 'backfill'), ($1, $2, 'bronze', 'backfill') RETURNING id`,
-      [IDS.alice, ids[0]],
-    );
-    await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ids[0]]);
-    expect((await derived(IDS.alice, ids[0])).edition).toBe("platinum");
+    const [ep] = await cardIds();
+    const [platinum] = await backfill(ep, ["platinum", "bronze"]);
+    await resync(ep);
+    expect((await derived(IDS.alice, ep)).edition).toBe("platinum");
 
-    await sql("DELETE FROM public.card_copies WHERE id = $1", [rows[0].id]);
-    await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ids[0]]);
-    expect(await derived(IDS.alice, ids[0])).toEqual({ pull_count: 1, edition: "bronze" });
-  });
-
-  it("lets a real finish beat an unrecognised one", async () => {
-    // rank 99 for anything the TS vocabulary does not know, so a corrupt string is
-    // displaced rather than preserved forever.
-    const ids = await cardIds();
-    await sql(
-      `INSERT INTO public.card_copies (participant_id, event_participant_id, edition, source)
-       VALUES ($1, $2, 'legendary', 'backfill'), ($1, $2, 'standard', 'backfill')`,
-      [IDS.alice, ids[0]],
-    );
-    await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ids[0]]);
-    expect((await derived(IDS.alice, ids[0])).edition).toBe("standard");
+    await sql("DELETE FROM public.card_copies WHERE id = $1", [platinum]);
+    await resync(ep);
+    expect(await derived(IDS.alice, ep)).toEqual({ pull_count: 1, edition: "bronze" });
   });
 
   it("removes the derived row when the last copy goes", async () => {
@@ -205,7 +196,7 @@ describe("resync_card_pull", () => {
     expect(await derived(IDS.alice, ids[0])).not.toBeNull();
 
     await sql("DELETE FROM public.card_copies WHERE participant_id = $1", [IDS.alice]);
-    await sql("SELECT public.resync_card_pull($1, $2)", [IDS.alice, ids[0]]);
+    await resync(ids[0]);
     expect(await derived(IDS.alice, ids[0])).toBeNull();
   });
 
