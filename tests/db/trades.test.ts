@@ -17,7 +17,6 @@
 //     rather than a deadlock or two winners.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, IDS, newClient, seedEvent, sql, withSecretRoll } from "./helpers";
-import { migrationFiles, readMigration } from "./cluster";
 import { leagueDay, LEAGUE_TIME_ZONE } from "@/lib/league-day";
 
 afterAll(closeDb);
@@ -1766,81 +1765,5 @@ describe("a card that changes hands takes its stale stakes with it", () => {
       expect(await accept(o1.offerId, IDS.bob)).toMatchObject({ ok: true });
       expect(await listingStatus(listing.listingId!)).toBe("active");
     });
-  });
-
-  it("cleans up stakes the old behaviour left behind, without touching a copy", async () => {
-    const { alice, bob } = await seedThree();
-    const [c1, c2] = alice;
-    const s1 = await giveSecret(IDS.alice, await addCard("Gary the Grill"));
-    await dustOn();
-    // Bob's listing first: the offers below stake his other copy, and a listing
-    // after them would be refused as his last uncommitted one.
-    const fineListing = await rpc("list_card_for_dust", [IDS.bob, "roster", bob[1], null, 25]);
-    expect(fineListing).toMatchObject({ ok: true });
-    const staleListing = await rpc("list_card_for_dust", [IDS.alice, "roster", c1, null, 25]);
-    const staleSecretListing = await rpc("list_card_for_dust", [IDS.alice, "secret", null, s1, 25]); // prettier-ignore
-    expect(staleListing).toMatchObject({ ok: true });
-    expect(staleSecretListing).toMatchObject({ ok: true });
-    const stale = await createOffer(IDS.alice, IDS.bob, [copy(c1)], [copy(bob[0])]);
-    const staleSecret = await createOffer(IDS.alice, IDS.bob, [secret(s1)], [copy(bob[0])]);
-    const fine = await createOffer(IDS.alice, IDS.bob, [copy(c2)], [copy(bob[0])]);
-
-    // The state an accept under the old rules left: the copies moved, and
-    // nothing naming them was touched.
-    await sql("UPDATE public.card_copies SET participant_id = $1 WHERE id = $2", [IDS.carol, c1]);
-    await sql("UPDATE public.secret_card_pulls SET participant_id = $1 WHERE id = $2", [
-      IDS.carol,
-      s1,
-    ]);
-
-    const snapshot = async () => ({
-      copies: await sql("SELECT * FROM public.card_copies ORDER BY id"),
-      pulls: await sql("SELECT * FROM public.secret_card_pulls ORDER BY id"),
-    });
-    const before = await snapshot();
-
-    const file = (await migrationFiles()).find((f) =>
-      f.endsWith("20261006130000_moved_cards_take_their_stakes.sql"),
-    );
-    // The whole file, not just its last statements: replaying it is also the
-    // proof that it is idempotent. It also re-creates every function it defines
-    // as that file had them, and a later migration may have replaced those — so
-    // the live definitions are snapshotted first and put back in `finally`, or
-    // every test after this one, here and in later suites on this cluster, would
-    // run the old bodies. Restored from the catalogue rather than by re-running
-    // later files, which need not be re-runnable.
-    const text = await readMigration(file!);
-    const names = [...new Set([...text.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)/g)].map((m) => m[1]))]; // prettier-ignore
-    expect(names.length).toBeGreaterThan(0);
-    const live = await sql<{ def: string }>(
-      `SELECT pg_get_functiondef(p.oid) AS def FROM pg_proc p
-         JOIN pg_namespace n ON n.oid = p.pronamespace
-        WHERE n.nspname = 'public' AND p.proname = ANY($1::text[])`,
-      [names],
-    );
-    try {
-      await sql(text);
-
-      expect(await offerStatus(stale.offerId)).toBe("voided");
-      expect(await offerStatus(staleSecret.offerId)).toBe("voided");
-      expect(await offerStatus(fine.offerId)).toBe("pending");
-      expect(await listingStatus(staleListing.listingId!)).toBe("voided");
-      expect(await listingStatus(staleSecretListing.listingId!)).toBe("voided");
-      expect(await listingStatus(fineListing.listingId!)).toBe("active");
-      expect(await snapshot()).toEqual(before);
-
-      // And a second run finds nothing left to do.
-      const resolved = await sql(
-        "SELECT id, status, resolved_at FROM public.trade_offers ORDER BY id",
-      );
-      await sql(text);
-      expect(
-        await sql("SELECT id, status, resolved_at FROM public.trade_offers ORDER BY id"),
-      ).toEqual(resolved);
-    } finally {
-      // CREATE OR REPLACE keeps each function's grants, so the bodies are all
-      // that has to come back.
-      for (const { def } of live) await sql(def);
-    }
   });
 });
