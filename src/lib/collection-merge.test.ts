@@ -61,14 +61,15 @@ describe("mergeCollection, for a claimed member", () => {
     expect(stale).toEqual([]);
   });
 
-  it("keeps the server's pull count rather than the device's", () => {
+  it("keeps the server's pull count rather than the device's, and dates it from the first pull", () => {
     const ids = roster(1);
     const { collection } = mergeCollection(
-      { [ids[0]]: card(ids[0], AFTER, 9) },
-      [served(ids[0], 2)],
+      { [ids[0]]: card(ids[0], BEFORE, 9) },
+      [served(ids[0], 2, "2026-07-31T18:16:03.777Z")],
       new Set(ids),
     );
     expect(collection[ids[0]]?.count).toBe(2);
+    expect(collection[ids[0]]?.pulledAt).toBe(Date.parse("2026-07-31T18:16:03.777Z"));
   });
 
   it("borrows tier from the local row, and falls back to base when there is none", () => {
@@ -81,16 +82,6 @@ describe("mergeCollection, for a claimed member", () => {
     );
     expect(collection[ids[0]]?.tier).toBe("champion");
     expect(collection[ids[1]]?.tier).toBe("base");
-  });
-
-  it("dates a card from the server's first pull", () => {
-    const ids = roster(1);
-    const { collection } = mergeCollection(
-      { [ids[0]]: card(ids[0], BEFORE) },
-      [served(ids[0], 1, "2026-07-31T18:16:03.777Z")],
-      new Set(ids),
-    );
-    expect(collection[ids[0]]?.pulledAt).toBe(Date.parse("2026-07-31T18:16:03.777Z"));
   });
 
   it("leaves another event's cards alone, and never deletes them", () => {
@@ -113,24 +104,19 @@ describe("mergeCollection, for a claimed member", () => {
 });
 
 describe("mergeCollection, for a guest", () => {
-  it("never deletes anything, however old the row is", () => {
-    // There is no server record to adjudicate a guest's rows, and a browse and a
-    // pull wrote identical ones before collect-on-sight was removed. Guessing
-    // wrong deletes a card nothing can restore, so nothing is guessed.
-    const ids = roster(18);
-    const { collection, stale } = mergeCollection(localFor(ids, BEFORE), null, new Set(ids));
-    expect(Object.keys(collection)).toHaveLength(18);
-    expect(stale).toEqual([]);
-  });
-
-  it("hands back the local store untouched, old and new alike", () => {
-    const ids = roster(3);
-    const local = {
-      [ids[0]]: card(ids[0], BEFORE),
-      [ids[1]]: card(ids[1], AFTER),
-      [ids[2]]: card(ids[2], BEFORE, 4, "champion"),
-    };
-    const { collection, stale } = mergeCollection(local, null, new Set(ids));
+  // There is no server record to adjudicate a guest's rows, and a browse and a
+  // pull wrote identical ones before collect-on-sight was removed. Guessing
+  // wrong deletes a card nothing can restore, so nothing is guessed.
+  // prettier-ignore
+  it.each([
+    ["never deletes anything, however old the row is", localFor(roster(18), BEFORE)],
+    ["hands back the local store untouched, old and new alike", {
+      "ep-0": card("ep-0", BEFORE),
+      "ep-1": card("ep-1", AFTER),
+      "ep-2": card("ep-2", BEFORE, 4, "champion"),
+    }],
+  ])("%s", (_, local) => {
+    const { collection, stale } = mergeCollection(local, null, new Set(roster(18)));
     expect(collection).toEqual(local);
     expect(stale).toEqual([]);
   });
@@ -156,16 +142,9 @@ describe("mergeCollection, reconciling a finish", () => {
     edition,
   });
 
-  it("adopts the server's finish for a card this device knows nothing about", () => {
-    const { collection } = mergeCollection(
-      {},
-      [served("ep-0", 1, "2026-07-31T18:16:03.777Z", "gold")],
-      new Set(["ep-0"]),
-    );
-    expect(collection["ep-0"]?.edition).toBe("gold");
-  });
-
-  it("takes the server's finish even when the local one is better", () => {
+  // prettier-ignore
+  it.each([
+    ["adopts the server's finish for a card this device knows nothing about", undefined, "gold", "gold"],
     // THIS USED TO ASSERT THE OPPOSITE, and trading is why it flipped.
     //
     // `card_pulls.edition` is derived from the copies you hold, so trading your
@@ -177,32 +156,19 @@ describe("mergeCollection, reconciling a finish", () => {
     // managed to report is now demoted rather than preserved. That is the same
     // bargain `count` has always made a line above — it takes the server's number
     // outright — and having the two disagree was the real inconsistency.
-    const { collection } = mergeCollection(
-      { "ep-0": withEdition("ep-0", "platinum") },
-      [served("ep-0", 1, "2026-07-31T18:16:03.777Z", "standard")],
-      new Set(["ep-0"]),
-    );
-    expect(collection["ep-0"]?.edition).toBe("standard");
-  });
-
-  it("takes the server's finish when it is the better of the two", () => {
+    ["takes the server's finish even when the local one is better", "platinum", "standard", "standard"],
     // The other direction: pulled on a second phone, so this device has never
     // seen the good copy.
+    ["takes the server's finish when it is the better of the two", "bronze", "gold", "gold"],
+    ["falls back to standard when neither side has one", null, undefined, "standard"],
+  ])("%s", (_, local, server, expected) => {
+    const mine: Record<string, CollectedCard> = local === undefined ? {} : { "ep-0": local ? withEdition("ep-0", local) : card("ep-0") };
     const { collection } = mergeCollection(
-      { "ep-0": withEdition("ep-0", "bronze") },
-      [served("ep-0", 1, "2026-07-31T18:16:03.777Z", "gold")],
+      mine,
+      [served("ep-0", 1, "2026-07-31T18:16:03.777Z", server)],
       new Set(["ep-0"]),
     );
-    expect(collection["ep-0"]?.edition).toBe("gold");
-  });
-
-  it("falls back to standard when neither side has one", () => {
-    const { collection } = mergeCollection(
-      { "ep-0": card("ep-0") },
-      [served("ep-0")],
-      new Set(["ep-0"]),
-    );
-    expect(collection["ep-0"]?.edition).toBe("standard");
+    expect(collection["ep-0"]?.edition).toBe(expected);
   });
 
   it("leaves a guest's finishes alone, having nothing to reconcile against", () => {
