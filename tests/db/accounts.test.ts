@@ -67,6 +67,21 @@ async function pullsFor(guestId: string) {
   );
 }
 
+const ownerOf = async (guestId: string, card: string) =>
+  (
+    await sql<{ id: string }>(
+      `SELECT id FROM public.secret_card_pulls
+        WHERE guest_id = $1 AND secret_card_id = $2 AND NOT is_duplicate`,
+      [guestId, card],
+    )
+  ).map((r) => r.id);
+
+describe.each(["merge_guest_pulls", "merge_guest_packs", "merge_guest_into_guest"])("%s", (fn) => {
+  it.each(["anon", "authenticated"] as const)("is not executable by %s", async (role) => {
+    expect(await isDenied(role, `SELECT public.${fn}($1, $2)`, [GUEST_A, GUEST_B])).toBe(true);
+  });
+});
+
 describe("merge_guest_pulls", () => {
   it("moves the other identity's cards across", async () => {
     const card = await addCard("merge-move");
@@ -106,19 +121,6 @@ describe("merge_guest_pulls", () => {
     ]);
   });
 
-  it("keeps the destination's own copy on a tie", async () => {
-    const card = await addCard("merge-tie");
-    const mine = await givePull(GUEST_A, card, { tier: "rare" });
-    await givePull(GUEST_B, card, { day: "2026-01-02", tier: "rare" });
-
-    await merge();
-    const [owner] = await sql<{ id: string }>(
-      "SELECT id FROM public.secret_card_pulls WHERE guest_id = $1 AND NOT is_duplicate",
-      [GUEST_A],
-    );
-    expect(owner.id).toBe(mine);
-  });
-
   it("drops an incoming pull that would collide with today's unspent one", async () => {
     // Two identities each dealt a pack on the same day would leave the merged
     // guest with two days' worth of pulls on one day, so the merge keeps the
@@ -139,11 +141,6 @@ describe("merge_guest_pulls", () => {
     expect(await merge(GUEST_A, GUEST_A)).toBe(0);
     expect(await pullsFor(GUEST_A)).toHaveLength(1);
   });
-
-  it("is not executable by anon or authenticated", async () => {
-    expect(await isDenied("anon", "SELECT public.merge_guest_pulls($1, $2)", [GUEST_A, GUEST_B])).toBe(true); // prettier-ignore
-    expect(await isDenied("authenticated", "SELECT public.merge_guest_pulls($1, $2)", [GUEST_A, GUEST_B])).toBe(true); // prettier-ignore
-  });
 });
 
 describe("merge_guest_packs", () => {
@@ -161,35 +158,18 @@ describe("merge_guest_packs", () => {
     expect(rows).toHaveLength(2);
     expect(rows.every((row) => row.guest_id === GUEST_A)).toBe(true);
   });
-
-  it("is not executable by anon or authenticated", async () => {
-    expect(await isDenied("anon", "SELECT public.merge_guest_packs($1, $2)", [GUEST_A, GUEST_B])).toBe(true); // prettier-ignore
-    expect(await isDenied("authenticated", "SELECT public.merge_guest_packs($1, $2)", [GUEST_A, GUEST_B])).toBe(true); // prettier-ignore
-  });
 });
 
 describe("merge_guest_pulls decides ownership once", () => {
-  const ownerOf = async (guestId: string, card: string) =>
-    (
-      await sql<{ id: string }>(
-        `SELECT id FROM public.secret_card_pulls
-          WHERE guest_id = $1 AND secret_card_id = $2 AND NOT is_duplicate`,
-        [guestId, card],
-      )
-    ).map((r) => r.id);
-
-  it("keeps the destination's own row on a tie of level and day", async () => {
-    const card = await addCard("merge-tie");
-    const mine = await givePull(GUEST_A, card, { tier: "rare" });
-    await givePull(GUEST_B, card, { tier: "rare" });
-    await merge();
-    expect(await ownerOf(GUEST_A, card)).toEqual([mine]);
-  });
-
-  it("gives an owner to a card the destination held only as duplicates", async () => {
-    const card = await addCard("merge-dupes-only");
-    const mine = await givePull(GUEST_A, card, { tier: "epic", duplicate: true });
-    await givePull(GUEST_B, card, { tier: "common" });
+  // prettier-ignore
+  it.each([
+    ["keeps the destination's own copy on a tie", { tier: "rare" }, { day: "2026-01-02", tier: "rare" }],
+    ["keeps the destination's own row on a tie of level and day", { tier: "rare" }, { tier: "rare" }],
+    ["gives an owner to a card the destination held only as duplicates", { tier: "epic", duplicate: true }, { tier: "common" }],
+  ])("%s", async (_, mineIs, theirsIs) => {
+    const card = await addCard("merge-owner");
+    const mine = await givePull(GUEST_A, card, mineIs);
+    await givePull(GUEST_B, card, theirsIs);
     await merge();
     expect(await ownerOf(GUEST_A, card)).toEqual([mine]);
   });
@@ -251,11 +231,6 @@ describe("merge_guest_into_guest", () => {
     await mergeAll(GUEST_A, null);
     await mergeAll(GUEST_B, GUEST_B);
     expect(await pullsFor(GUEST_B)).toHaveLength(1);
-  });
-
-  it("is not executable by anon or authenticated", async () => {
-    expect(await isDenied("anon", "SELECT public.merge_guest_into_guest($1, $2)", [GUEST_A, GUEST_B])).toBe(true); // prettier-ignore
-    expect(await isDenied("authenticated", "SELECT public.merge_guest_into_guest($1, $2)", [GUEST_A, GUEST_B])).toBe(true); // prettier-ignore
   });
 });
 
