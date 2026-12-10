@@ -1,8 +1,5 @@
-// Reactions, trash talk, and the secret ballot.
-//
-// Reactions and comments are public by design; award votes are not. The
-// authorization on each of these matters, because every one of them runs as
-// service_role with RLS out of the picture.
+// Reactions, trash talk and the secret ballot, all as service_role, so each one's authorization
+// matters.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
@@ -390,12 +387,8 @@ describe("award voting", () => {
     });
 
     it("reads the lock before the rows, and reports an unlocked event as not yet counted", async () => {
-      // close_award_voting inserts the awards and only then sets awards_locked,
-      // inside one transaction. Reading the flag first is what makes
-      // `lockedAtRead: true` mean "the rows below are already committed" -- the
-      // other order returns an empty list stamped locked if a close lands between
-      // the two, which is the reveal saying nobody voted over real winners. And
-      // while voting is open, an empty list is not an answer.
+      // The close inserts winners then locks, so reading the flag first makes `lockedAtRead: true`
+      // mean committed; the other order could report locked over an empty list.
       withDb({
         "events.select": { data: { awards_locked: false }, error: null },
         "awards.select": { data: [] },

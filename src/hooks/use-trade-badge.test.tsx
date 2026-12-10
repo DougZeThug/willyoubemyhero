@@ -1,9 +1,5 @@
-// The unread dot on offers waiting for you.
-//
-// The interesting behaviour is not "does a set remember things". It is that the
-// dot counts only what is pointed AT you, that reading the inbox clears it without
-// the stored set growing for the life of the app, and that a browser refusing to
-// store still clears it for the page load.
+// The unread dot: counts only offers aimed at you, clears on reading without the stored set
+// growing, and still clears for the page load when storage is refused.
 import { dustSparesKey, tradeSparesKey } from "@/lib/query-keys";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -89,9 +85,7 @@ describe("unreadOfferIds", () => {
 
 describe("markTradeOffersSeen", () => {
   it("stores what is in the inbox now, and only that, without writing when nothing changed", () => {
-    // The whole unbounded-growth answer. An id that has left the inbox has been
-    // resolved, and trade_offers.status never moves back to pending, so it can
-    // never come round again and need remembering.
+    // Ids leaving the inbox are resolved and never return to pending, so they need no remembering.
     markTradeOffersSeen(["a", "b"]);
     expect(stored()).toEqual(["a", "b"]);
     markTradeOffersSeen(["c"]);
@@ -163,10 +157,8 @@ describe("useTradeBadge", () => {
   });
 
   it("refetches the inbox and refreshes both spares lists when a nudge lands", async () => {
-    // The point of the whole feature: an offer arriving with the app already open
-    // updates the dot without the phone being touched. The shop listens on this
-    // topic too, not on useTradeFeed: a card traded or sold away from under an
-    // open shop has to leave its burn and sell counters.
+    // The point: an offer arriving with the app open updates the dot. The shop listens here too, so
+    // a card traded away leaves its counters.
     const { result, client } = badge([]);
     const invalidate = vi.spyOn(client, "invalidateQueries");
     await waitFor(() => expect(subscribeToNudges).toHaveBeenCalled());

@@ -20,9 +20,7 @@ const bundle = vi.hoisted(() => ({
 }));
 const failedTables = vi.hoisted(() => ({ current: [] as string[] }));
 vi.mock("@/hooks/use-event-bundle", () => ({
-  // `failedTables` matters here: the panel refuses a delete when it cannot tell
-  // whether the station has recorded times, and an empty list is only
-  // trustworthy when the read succeeded.
+  // An empty list proves "no recorded times" only if the read succeeded.
   useEventBundle: () => ({ bundle: bundle.current, failedTables: failedTables.current }),
 }));
 
@@ -118,9 +116,7 @@ describe("StationsPanel", () => {
       },
       expect.stringContaining("switch it to inactive instead"),
     ],
-    // getEventBundle coalesces a failed table read to an empty array, so the
-    // "this station has recorded times" guard came off at exactly the moment
-    // the times could not be seen — and the delete cascades every split at it.
+    // A failed read coalesces to empty, dropping the guard just when the times are unseen.
     [
       "when the times cannot be read, rather than trusting an empty splits list",
       () => {
@@ -173,10 +169,7 @@ describe("StationsPanel penalties", () => {
   });
 
   it("keeps a sub-second penalty across a save that never touched it", async () => {
-    // The drift. The draft used to round 2500ms to 3 seconds on the way in, so
-    // opening a station to change its NAME and pressing Save rewrote the
-    // penalty to 3000ms — silently, and only once, which is what made it hard
-    // to catch.
+    // The draft rounded 2500ms to 3s, so renaming a station rewrote its penalty.
     withSubSecondPenalty();
     renderPanel();
     await openSprint();

@@ -1,9 +1,5 @@
-// Payload-free trade nudges.
-//
-// Two things here are load-bearing rather than incidental, and both are pinned
-// below: a topic must not be derivable from a participant id, and the event must
-// carry nothing. Together they are the entire argument for why an unguessable
-// public channel is an acceptable substitute for auth this app does not have.
+// Payload-free trade nudges: the topic is not derivable from a participant id, and the event
+// carries nothing. Together they justify a public channel in place of auth.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendTradeNudge, tradeNudgeTopic } from "./nudge.server";
 import { TRADE_NUDGE_EVENT } from "./trades";
@@ -97,9 +93,7 @@ describe("sendTradeNudge", () => {
   });
 
   it("carries nothing about the trade in the payload", async () => {
-    // Pinned separately from the shape above because this is the privacy claim,
-    // not a detail: an offer id in here would make an unguessable public channel
-    // an actual leak rather than a timing one.
+    // The privacy claim: an offer id here would make the channel a leak.
     const sent = stubFetch();
     await sendTradeNudge(ALICE);
     expect(bodyOf(sent[0]).messages[0].payload).toEqual({});

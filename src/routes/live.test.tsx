@@ -148,9 +148,7 @@ describe("LivePage standings", () => {
   });
 
   it("counts a dq'd run out of both halves, so the field can finish", () => {
-    // standings() drops an athlete on a run marked dq even when their roster row
-    // says finished, but fieldSize only ever sees the roster — so the dq'd one
-    // stayed in the denominator and the tally could never close.
+    // standings() drops a dq'd athlete but fieldSize did not, so the tally could never close.
     const clean = athlete("p-c", "Alice Ace", "finished");
     const dqd = athlete("p-d", "Dave Dropout", "finished");
     showBundle({
@@ -168,9 +166,7 @@ describe("LivePage standings", () => {
   });
 
   it("does not congratulate the field while a scratched athlete pads the count", () => {
-    // done counted every athlete with an official run, total left the scratched
-    // out — so one scratched finisher pushed done past total and the screen said
-    // "Every athlete is done. Nice work." over a queue that was still moving.
+    // Done counted a scratched finisher that total excluded, declaring everyone done too early.
     const queued = athlete("p-q", "Cara Carter", "queued");
     const gone = athlete("p-g", "Dave Dropout", "scratched");
     showBundle({
@@ -237,10 +233,7 @@ describe("LivePage crowd clock", () => {
     expect(within(hero).queryByText("Unofficial")).not.toBeInTheDocument();
   });
 
-  // participation_status says running but on_clock_since is null — a row put
-  // on the clock before the column existed. The null used to become 0 and the
-  // ring counted up from whenever this page loaded, restarting on every
-  // reload, with the "Unofficial" caption hidden because it keyed on the stamp.
+  // Running with no on_clock_since (an old row) used to count from page load and hide "Unofficial".
   // prettier-ignore
   it.each([
     ["holds the ring still when the athlete on the clock has no stamp to count from", null, "true"],

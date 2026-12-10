@@ -1,6 +1,5 @@
-// The pack's client-side rules. Composition is Postgres's now (open_pack), so
-// what is tested here is the reading of it: where the ceremony is, what the
-// vault says about a stored row, and the one cue the nav and the vault share.
+// The pack's client rules (Postgres composes it): where the ceremony is, what the vault says of a
+// stored row, and the cue the nav and vault share.
 import { describe, expect, it } from "vitest";
 import {
   cardsLeft,
@@ -44,10 +43,8 @@ describe("packWaiting", () => {
   });
 
   it("says no on a day with nothing to deal", () => {
-    // open_pack writes no row when its pool is empty, on purpose — the day is
-    // not spent. So openedToday stays false, and without this term the cue read
-    // that as a pack waiting and sent people to a screen saying "Nothing to deal
-    // today".
+    // An empty pool writes no row and spends no day; without this the cue promised a pack with
+    // nothing to deal.
     expect(packWaiting(status({ dealable: false }))).toBe(false);
   });
 
@@ -70,9 +67,7 @@ describe("packStage", () => {
     expect(packStage({ torn: true, opening: true, packSize: 3, cursor: 0 })).toBe("opening");
   });
 
-  // A tab left open across midnight has its pack re-sealed under it by the day
-  // tick. A ceremony that outlived the pack it was opening must not hold the
-  // screen against a pack that no longer exists.
+  // The day tick re-seals a tab left open past midnight; the old ceremony must not hold the screen.
   it("never opens a pack that is no longer torn", () => {
     expect(packStage({ torn: false, opening: true, packSize: 3, cursor: 0 })).toBe("sealed");
   });
@@ -97,9 +92,7 @@ describe("packStage", () => {
 });
 
 describe("tearProgress", () => {
-  // The whole point of the rewrite: the old handler compared the pointer's
-  // absolute position against the pack's top edge, so a tap that had travelled
-  // nowhere opened the pack.
+  // The old handler compared absolute position to the pack's edge, so a motionless tap opened it.
   it("is zero for a press that has not moved", () => {
     expect(tearProgress(100, 100, 300)).toBe(0);
   });
@@ -312,9 +305,7 @@ describe("copiesAfterSale", () => {
   });
 
   it("leaves an unknown live holding unknown instead of quoting the ribbon's floor", () => {
-    // The secrets query refetching, or failed: the ribbon says two for a duplicate
-    // whatever the vault holds, and "You'll still have 1" of a card held once is the
-    // overquote this exists to remove.
+    // Unknown holdings: "You'll still have 1" of a single copy is the overquote this removes.
     expect(copiesAfterSale({ copies: 2, held: null })).toBeNull();
   });
 

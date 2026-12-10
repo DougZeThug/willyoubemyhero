@@ -6,12 +6,7 @@ import { usePrefersReducedMotion } from "./use-reduced-motion";
 
 type Listener = (e: MediaQueryListEvent) => void;
 
-/**
- * A matchMedia whose answer can be flipped mid-test.
- *
- * Hand-rolled rather than the shared `setMatchMedia` from src/test/setup.ts: that
- * one builds its listener set inside the mock factory and hands back no way to
- * fire it, which is exactly what the "follows a setting" case needs.
+/** A flippable matchMedia, hand-rolled since the shared `setMatchMedia` cannot fire its listeners.
  */
 function stubReducedMotion(initial: boolean) {
   const listeners = new Set<Listener>();
@@ -76,9 +71,8 @@ describe("usePrefersReducedMotion", () => {
 
   it("survives an environment with no matchMedia at all", () => {
     vi.stubGlobal("matchMedia", undefined);
-    // Not a hypothetical: this is what an older jsdom and a server render both
-    // look like, and the optional call in the hook is the only thing between
-    // that and a crash on every card in the app.
+    // Older jsdom and SSR look like this; the optional call is all that prevents a crash on every
+    // card.
     expect(() => renderHook(() => usePrefersReducedMotion())).not.toThrow();
   });
 });

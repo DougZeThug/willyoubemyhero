@@ -1,9 +1,5 @@
-// Set-level behaviour of the secret cards panel: where a hidden set can still
-// leak into an upload, and what "saving" means when two whole-set looks overlap.
-//
-// Its own file because the sibling suite stubs the look pickers to empty divs and
-// files its fixtures without an `active` flag — which, here, means "every set is
-// hidden".
+// Set-level panel behaviour: hidden sets leaking into uploads, and overlapping whole-set saves. Its
+// own file, since the sibling stubs the pickers and its fixtures read as all hidden.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -159,9 +155,7 @@ beforeEach(() => {
 
 describe("a set hidden while it is the upload target", () => {
   it("files the next drop under Unsorted, as every dropdown says, and restores the choice when shown again", async () => {
-    // The sticky target kept the hidden set's id while each <select> fell back to
-    // showing "Unsorted" — so a batch was filed somewhere no control on screen
-    // admitted to.
+    // The sticky target kept a hidden set while every select showed "Unsorted".
     mount();
     const target = await pickUploadSet();
     expect(target.value).toBe("set-wild");
@@ -199,9 +193,7 @@ describe("two whole-set looks at once", () => {
     // Each call cleared the flag in its own `.finally`, so whichever write came
     // back first re-enabled the strip with the other still in the air.
     ["keeps the set saving until the LAST write lands", "resolve"],
-    // The chain swallows a rejection so the writes queued behind it still run. A
-    // chain that broke on the first error would leave the second never sent and
-    // the strip saving forever.
+    // The chain swallows a rejection so queued writes still run, rather than saving forever.
     ["still sends the second write when the first fails, and clears after it", "reject"],
   ] as const)("%s", async (_, firstEnds) => {
     const first = deferred();

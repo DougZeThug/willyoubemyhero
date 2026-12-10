@@ -12,9 +12,7 @@ vi.mock("@/lib/media.functions", () => ({
 }));
 
 vi.mock("@/lib/image-encode", () => ({
-  // The real one copies the bytes through arrayBuffer; the copy is not what is
-  // under test and keeping the same File keeps its name, which is how the
-  // assertions below tell one staged preview from another.
+  // The same File keeps its name, which tells staged previews apart.
   snapshotFile: vi.fn((file: File) => Promise.resolve(file)),
   encodeUploadImageVariants: vi.fn(() => Promise.resolve({ full: "data:,", thumb: "data:," })),
 }));
@@ -77,10 +75,7 @@ beforeEach(() => {
 
 describe("previews of files that leave the staging list", () => {
   it("releases the ones that uploaded when only some of the batch failed", async () => {
-    // The panel keeps the failures on screen so they can be retried and drops
-    // the rest — and dropping them was the one removal path out of four that
-    // did not revoke first, so every successful card in a mixed batch leaked a
-    // blob url and the byte copy behind it for the life of the document.
+    // Dropping successes was the one removal that skipped revoking, leaking each blob url.
     bulkUpload.mockResolvedValue({
       results: [
         { ok: true, eventParticipantId: "ep-alice", side: "front" },
@@ -100,9 +95,7 @@ describe("previews of files that leave the staging list", () => {
   });
 
   it("releases everything still staged when the panel goes away", async () => {
-    // Blob urls are scoped to the document, not the component, and this app
-    // routes on the client — so leaving /admin mid-batch used to pin every
-    // staged file until the tab was reloaded.
+    // Blob urls live as long as the document, so leaving /admin mid-batch pinned every file.
     const { unmount } = render(<CardBulkUpload eventId="event-1" targets={TARGETS} />);
     await stage([png("front"), png("back")]);
     expect(revoked).toEqual([]);

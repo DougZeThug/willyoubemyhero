@@ -1,9 +1,5 @@
-/**
- * The sheet's arithmetic is the part admins trust while standing in a garden:
- * each box is that station's own time, the running clock beside it and the
- * official total have to follow every keystroke, and a typed course time has to
- * stop them following.
- */
+/** The sheet's arithmetic: each box is that station's time, the running clock and total follow each
+ * keystroke, and a typed course time stops them. */
 import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
@@ -148,9 +144,7 @@ describe("EditResultSheet", () => {
   });
 
   it("puts a leg typed past the hundredths on the same grid as the course time", async () => {
-    // parseTime keeps three decimals; the course box keeps two. The leg used to
-    // be saved as typed under a rounded course time, and the server's segment
-    // times — what stationKing is awarded on — came out 5ms short.
+    // parseTime keeps three decimals, the box two, so segments came out 5ms short.
     const user = renderSheet();
     await fill(user, { FLIP: "15.005" });
 

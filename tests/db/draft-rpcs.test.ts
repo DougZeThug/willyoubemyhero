@@ -1,10 +1,5 @@
-// Taking and giving back a draft pick.
-//
-// Both halves used to be client-driven writes with nothing tying them together:
-// the selection row went in, then the roster was stamped, and a failure between
-// the two left a square reading "Open" that UNIQUE(event_id, draft_position)
-// then refused forever. selection_order was count + 1 with no constraint behind
-// it, so two picks landing together shared a number and undo took whichever.
+// Taking and returning a draft pick in one statement: separate writes once left a square stuck
+// Open, and count + 1 let two picks share a number.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, IDS, newClient, seedEvent, sql } from "./helpers";
 

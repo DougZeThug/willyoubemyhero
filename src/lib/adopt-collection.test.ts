@@ -1,9 +1,5 @@
-// Filing a handset's cards against the identity it has just become.
-//
-// The store spans every event the phone has ever played and is never emptied,
-// so the size of one call is not the size of the job. A cap here used to drop
-// the overflow, and the reconcile that follows sign-in deleted exactly those
-// cards.
+// Filing a handset's cards against its new identity. The store spans every event, so a cap dropped
+// the overflow, and the reconcile then deleted those cards.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CollectedCard } from "./card-collection";
 
@@ -123,9 +119,7 @@ describe("holding the cards while the adoption is in the air", () => {
   });
 
   it("stops the handoff when the hold was not actually written", async () => {
-    // `addUnrecorded` swallows a failed IndexedDB write by design. Reported as
-    // held, the caller would publish the member token with nothing protecting the
-    // cards — so the helper checks the row for itself.
+    // `addUnrecorded` swallows failures by design, so the helper checks the row itself.
     addUnrecorded.mockImplementation(() => Promise.resolve());
     loadUnrecorded.mockImplementation(() => Promise.resolve(null));
     await expect(holdForAdoption("p-doug", snapshotOf(2))).rejects.toThrow(/protect your cards/i);

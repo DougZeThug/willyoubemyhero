@@ -39,9 +39,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
   return { ...actual, useServerFn: (fn: unknown) => fn };
 });
 
-// Hoisted rather than fresh per call: a shuffle that committed has to refresh
-// this screen even when the audit write behind it failed, and that is only
-// assertable if every useQueryClient() hands back the same spy.
+// Hoisted, so a committed shuffle can be shown to refresh even when its audit write fails.
 const invalidateQueries = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries }),
@@ -157,12 +155,8 @@ describe("re-randomizing an empty field", () => {
   });
 
   it("reports a committed shuffle as committed when only the audit write fails", async () => {
-    // Two client RPCs, and the second one cannot un-commit the first. Sharing one
-    // try/catch meant a dropped `recordRandomization` printed "Failed to shuffle"
-    // over an order that had already been rewritten -- and skipped the
-    // invalidate, so the list on screen kept the old order while the database
-    // held the new one. The audit row is what Undo reads previous_order out of,
-    // so what is actually lost is the undo.
+    // A failed audit after a committed shuffle printed "Failed" and skipped the refresh; the audit
+    // row is what Undo reads.
     asAdminWith([
       makeParticipant({ participant: { id: "p-a", name: "Alice Ace", nickname: null } }),
       makeParticipant({

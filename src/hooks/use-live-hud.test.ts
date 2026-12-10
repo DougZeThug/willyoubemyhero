@@ -1,6 +1,5 @@
-// Gathers what /live needs to know about the commissioner's console before it
-// renders: whether this device is the commissioner's, and whether a run is
-// being timed on it. Spectators must come out of here with nothing.
+// What /live knows about the commissioner's console: whose device it is and whether a run is being
+// timed. Spectators get nothing.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { ACTIVE_RUN_VERSION, type ActiveRun } from "@/lib/active-run";
@@ -77,10 +76,7 @@ describe("useLiveHud", () => {
   });
 
   it("does not hand a token another account earned to whoever signed in next", () => {
-    // The token names no user and the server checks the event alone, so the stored
-    // owner is the only thing that says whose console this is. /admin read it and
-    // /live did not, which left a planted token invisible on the one screen that
-    // looked.
+    // The stored owner is the only binding; /live ignored it, so a planted token showed here.
     adminSession.mockReturnValue({ eventId: EVENT_ID, owner: "user-a" });
     signedInAs.mockReturnValue({ id: "user-b" });
     runConsole.mockReturnValue(withRun(makeRun()));
@@ -116,9 +112,8 @@ describe("useLiveHud", () => {
   });
 
   it("keeps the controls but drops the run once it has finished", () => {
-    // A finished run is waiting for its result to be saved, not being timed, so
-    // the big ring goes back to the crowd's clock instead of freezing on the
-    // last athlete's time. The commissioner still needs the bar to save it.
+    // A finished run awaits saving, so the ring returns to the crowd's clock; the bar stays to save
+    // it.
     adminSession.mockReturnValue({ eventId: EVENT_ID });
     runConsole.mockReturnValue(withRun(makeRun({ status: "finished", finishedAt: START + 3_000 })));
     const { result } = renderHook(() => useLiveHud(EVENT_ID));
@@ -129,9 +124,7 @@ describe("useLiveHud", () => {
   });
 
   it("does not time a run left over from another event", () => {
-    // The console hydrates whatever IndexedDB holds, from any event, so the
-    // commissioner can still Discard it from the bar. The token for THIS event
-    // is no authority over that run, and the crowd's ring must not show it.
+    // The console hydrates any event's run; this event's token is no authority over it.
     adminSession.mockReturnValue({ eventId: EVENT_ID });
     runConsole.mockReturnValue(withRun(makeRun({ eventId: "last-years-event" })));
     const { result } = renderHook(() => useLiveHud(EVENT_ID));

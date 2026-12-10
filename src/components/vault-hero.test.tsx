@@ -1,8 +1,5 @@
-// The top of the screen the app opens to, once everything that answers "what
-// should I do right now" has moved next door to TodayCard. What is left is
-// identity — the name of the screen, the dust, and the three things that only
-// matter to somebody who has not finished signing in — and each branch here is a
-// thing that has already been got wrong once somewhere.
+// The top of the opening screen, once TodayCard took "what now": identity, dust, and the three
+// not-yet-signed-in prompts, each got wrong once already.
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { VaultHero } from "./vault-hero";
@@ -79,10 +76,7 @@ describe("VaultHero", () => {
   });
 
   it("counts nothing at all any more", () => {
-    // "N of M cards printed" was an admin concept on a player-facing screen —
-    // cards that have art, reading as a collector's number — and the packs and
-    // secrets counters went with it to the one summary line under TodayCard.
-    // The data is still fetched; this header is not where it belongs (§13).
+    // "N of M printed" was an admin concept; the counters moved to the summary line (§13).
     renderHero();
     expect(screen.queryByText(/printed/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/packs? opened/i)).not.toBeInTheDocument();

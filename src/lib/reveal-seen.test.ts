@@ -25,11 +25,8 @@ describe("shouldCelebrate", () => {
   });
 
   it("stays quiet on a card it has celebrated, even with no timestamp in hand", () => {
-    // THE ROW THAT MATTERS. Tapping the card in the vault's strip marks the strip
-    // seen, so on the next load that card is outside the "new since" filter and
-    // its timestamp is unknown again — but the store is not. Without this the
-    // chime would come back once per session for exactly the cards somebody has
-    // most recently looked at, which is the §6 bug wearing a different hat.
+    // The row that matters: a card tapped in the strip leaves the "new since" filter, but the store
+    // remembers, or the chime returns every session (the §6 bug again).
     expect(shouldCelebrate(JULY, null)).toBe(false);
   });
 
@@ -62,12 +59,8 @@ describe("the store", () => {
   });
 
   it("cannot lose one card's entry to another tab writing a different card", () => {
-    // The reason this is a key per card rather than one JSON blob. A blob has to
-    // be read, merged and written back, so two tabs celebrating two different
-    // cards in the same instant would have the later write drop the earlier
-    // entry — replaying exactly the cue this module exists to suppress. Storage
-    // written directly here is what a second tab's write looks like from inside
-    // this one.
+    // A key per card: a shared blob's read-merge-write lets two tabs drop each other's entry and
+    // replay the cue.
     markRevealed(ALICE, JULY);
     window.localStorage.setItem(PREFIX + BOB, AUGUST);
     markRevealed("ep-carol", AUGUST);

@@ -1,7 +1,5 @@
-// Warming card art before a reveal. Two properties matter: this can never
-// strand the sequence, and it warms the candidate the card will actually
-// request — a preload of the wrong width is a fetch nobody uses plus a fetch
-// during the flip, which is the exact failure it exists to prevent.
+// Warming card art: never strands the sequence, and warms the exact candidate the card will
+// request.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { preloadCard } from "./preload";
@@ -62,12 +60,7 @@ describe("preloadCard", () => {
     expect(instances[0].sizes).toBe(CARD_SIZES);
   });
 
-  // A CORS-mode fetch and a no-CORS fetch of the same signed URL are two
-  // different cache entries, so this has to match HoloCard's <img>, which sets
-  // no crossOrigin at all — the card is never drawn to a canvas, and requiring
-  // CORS can fail an otherwise valid image outright when the object and
-  // transform endpoints differ. Warming the wrong mode is a fetch nobody uses
-  // plus a fetch during the flip, which is what preloading exists to prevent.
+  // CORS and no-CORS fetches are separate cache entries, so match HoloCard's plain <img>.
   it("requests it the same way the card will", async () => {
     const instances = stubImage(() => Promise.resolve());
     await preloadCard(SET);

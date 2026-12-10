@@ -1,7 +1,5 @@
-// The shared realtime channel. What it has to get right: one socket per event
-// however many components ask for it, a signal when that socket dies, and a
-// refetch when it comes back — because everything that changed while it was
-// down was never delivered.
+// The shared realtime channel: one socket per event, a signal when it dies, and a refetch when it
+// returns, since nothing sent meanwhile arrived.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Binding = { cfg: { table?: string }; cb: () => void };
@@ -88,9 +86,8 @@ describe("subscribeToEventChannel", () => {
     for (const sub of subs) expect(sub.change).toHaveBeenCalledTimes(1);
   });
 
-  // `change` is the noisy signal: every table fans out to it, and so does the
-  // poll, on a timer. `eventRow` is the narrow one, for work too expensive to
-  // do four times a minute — see the card back's signed URLs in useEventBundle.
+  // `change` is noisy (every table, plus the poll); `eventRow` is for work too costly to run that
+  // often.
   it("tells a write to the events row apart from the rest of the noise", () => {
     const sub = join(listener());
 
@@ -182,9 +179,7 @@ describe("subscribeToEventChannel", () => {
     expect(filterOf("runs")).toBe(`event_id=eq.${EVENT_ID}`);
     // On its primary key, so other events stay quiet.
     expect(filterOf("events")).toBe(`id=eq.${EVENT_ID}`);
-    // The run console on the timer's phone filters on active and split_enabled, so a
-    // station switched off or removed elsewhere has to reach it without the poll. A
-    // DELETE carries only the primary key, so an event_id filter would drop it.
+    // The run console needs station changes without the poll, and a DELETE carries only the key.
     expect(filterOf("stations")).toBeUndefined();
     fire("stations");
     expect(sub.change).toHaveBeenCalledTimes(1);
@@ -216,10 +211,8 @@ describe("subscribeToEventChannel", () => {
   });
 
   it("refetches on recovery, because it missed everything while it was down", () => {
-    // With eventRow mocked, because this test could not see the half it was
-    // missing without it: recovery replayed `change` and not the events-row
-    // signal, so a card-back upload that landed during the outage stayed
-    // un-refetched. "Everything" in the name of this test has to mean both.
+    // Recovery replayed `change` but not `eventRow`, so a card back uploaded during the outage
+    // stayed stale.
     const sub = join(listener());
     socket("SUBSCRIBED");
     expect(sub.change).not.toHaveBeenCalled();

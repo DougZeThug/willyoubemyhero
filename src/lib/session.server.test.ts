@@ -1,8 +1,5 @@
-// Token signing and verification.
-//
-// Every write in this app runs as service_role, so these two functions are the
-// entire authorization boundary. A regression here is not a broken feature, it
-// is an open admin console.
+// Token signing and verification, the whole authorization boundary: a regression is an open admin
+// console.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   hashCode,
@@ -210,10 +207,8 @@ describe("round trips", () => {
 });
 
 describe("the three token types cannot be interchanged", () => {
-  // The prefix is inside the signed payload precisely so a signature cannot be
-  // transplanted between the schemes. Nothing else pins that down — and it matters
-  // most for the member/guest pair, which are both four parts and differ in
-  // nothing but that prefix.
+  // The prefix is signed so signatures cannot be transplanted, above all between member and guest
+  // tokens.
   it.each([
     ["an admin token as a member token", () => signAdminToken(EVENT_ID).token, verifyMemberToken],
     [

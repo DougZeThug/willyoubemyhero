@@ -1,8 +1,5 @@
-// The credential-attempt limiter, against real Postgres.
-//
-// Two properties live here: the counter is atomic (one call both counts and
-// answers, so parallel guesses cannot share an allowance), and nothing that
-// ships to a browser can reach it in any direction.
+// The credential limiter: atomic, so parallel guesses cannot share an allowance, and unreachable
+// from anything a browser holds.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { asRole, closeDb, isDenied, sql } from "./helpers";
 
@@ -21,10 +18,8 @@ async function note(kind: string, key: string, windowS = 600, max = 3) {
 
 describe("note_auth_attempt", () => {
   it("is callable as service_role — the only caller the app has", async () => {
-    // REVOKE FROM PUBLIC also strips the default EXECUTE service_role
-    // inherits, and the handlers fail open on a limiter error — so a missing
-    // grant would leave the limiter silently inert. This test runs the way the
-    // app actually connects, not as the migration's owner.
+    // REVOKE FROM PUBLIC strips service_role's default too, and handlers fail open, so test as the
+    // app.
     const [row] = await asRole<{ note_auth_attempt: boolean }>(
       "service_role",
       "SELECT public.note_auth_attempt($1, $2, $3, $4)",
