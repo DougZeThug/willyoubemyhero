@@ -37,7 +37,7 @@ function LeaguePage() {
             The League
           </h1>
           <p className="mt-2 text-meta text-muted-foreground">
-            The combine sleeps until next summer. The cards don't.
+            The combine sleeps until next summer. The cards don&apos;t.
           </p>
         </div>
 
