@@ -165,14 +165,13 @@ function AwardsPage() {
 
         <div className="space-y-5">
           {AWARD_CATEGORIES.map((cat) => {
+            const Icon = cat.icon;
             const myVote = voteByCategory.get(cat.id);
             const winners = winnersByCategory.get(cat.id) ?? [];
             return (
               <section key={cat.id} className="hud-bezel rounded-lg border border-white/10 p-4">
                 <div className="mb-1 flex items-center gap-2">
-                  <span className="text-lg" aria-hidden>
-                    {cat.icon}
-                  </span>
+                  <Icon className="h-[18px] w-[18px] text-muted-foreground" aria-hidden />
                   <h2 className="font-display text-lg font-black uppercase leading-none">
                     {cat.label}
                   </h2>
@@ -192,7 +191,7 @@ function AwardsPage() {
                           }}
                           className="inline-flex items-center gap-2 rounded-full border border-warn/50 bg-warn/10 px-3 py-1.5 text-sm font-bold uppercase tracking-wide text-warn hover:bg-warn/20"
                         >
-                          <span aria-hidden>{cat.icon}</span>
+                          <Icon className="h-4 w-4" aria-hidden />
                           {nameOf(pid)}
                         </Link>
                       ))}
