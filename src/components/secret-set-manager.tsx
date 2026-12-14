@@ -139,7 +139,7 @@ export function SecretSetManager({
             </Button>
           </div>
           {sets.length === 0 && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-meta text-muted-foreground">
               No sets yet. Cards stay in one Unsorted pile until you make one.
             </p>
           )}

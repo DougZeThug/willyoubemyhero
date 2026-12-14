@@ -216,12 +216,12 @@ export function SecretCardsPanel() {
       meta={`${cards.length} in the set`}
       defaultOpen
     >
-      <p className="text-[11px] leading-snug text-muted-foreground">
+      <p className="text-meta leading-snug text-muted-foreground">
         Secret cards belong to the league, not to one combine. Upload once and they keep turning up
         in packs every year.
       </p>
       {list.data?.exhausted && (
-        <p className="mt-1 text-[11px] leading-snug text-warn">
+        <p className="mt-1 text-meta leading-snug text-warn">
           {/* The same filter the server decides `exhausted` with — weight 0 takes a
               card out of the draw without retiring it, so counting it here made
               the sentence name a total nobody could ever have pulled. */}
@@ -243,7 +243,7 @@ export function SecretCardsPanel() {
 
       <div className="mt-3 space-y-3">
         {cards.length === 0 && drafts.length === 0 && (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             No secret cards yet. Packs will just be three cards until there&apos;s at least one.
           </p>
         )}

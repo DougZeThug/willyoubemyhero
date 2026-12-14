@@ -322,7 +322,7 @@ function ClaimPage() {
           </button>
         </form>
 
-        <p className="mt-6 flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
+        <p className="mt-6 flex items-start gap-2 text-meta leading-relaxed text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary/70" />
           No passwords and no email. Your code only proves which player you are, so the league can
           see who reacted and who voted.
@@ -330,7 +330,7 @@ function ClaimPage() {
 
         {/* The other half of the trading gate: somebody sent here who is not on
             the roster has no code to type and needs the account route. */}
-        <p className="mt-3 text-center text-[11px] text-muted-foreground">
+        <p className="mt-3 text-center text-meta text-muted-foreground">
           Not on the roster?{" "}
           <Link
             to="/auth"

@@ -304,7 +304,7 @@ export function StationsPanel({ eventId }: { eventId: string }) {
       </div>
 
       {hasRuns && (
-        <p className="mb-3 rounded-md border border-warn/30 bg-warn/10 p-2 text-[11px] text-warn">
+        <p className="mb-3 rounded-md border border-warn/30 bg-warn/10 p-2 text-meta text-warn">
           Runs have already been recorded. Renaming is safe, but reordering changes the station
           ladder shown on player cards.
         </p>
@@ -472,7 +472,7 @@ export function StationsPanel({ eventId }: { eventId: string }) {
                   onChange={(e) => setDraft({ ...draft, penalty: e.target.value })}
                   className={badPenalty ? "border-destructive" : undefined}
                 />
-                <p className="mt-1 text-[11px] text-muted-foreground">
+                <p className="mt-1 text-meta text-muted-foreground">
                   Seconds, or mm:ss.hh. Leave blank for no penalty.
                 </p>
               </div>
@@ -527,7 +527,7 @@ export function StationsPanel({ eventId }: { eventId: string }) {
                 )}
               </div>
               {draft.id && used.has(draft.id) && (
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-meta text-muted-foreground">
                   This station already has recorded times, so it can’t be deleted. Switch it to
                   inactive to drop it from the timing console.
                 </p>

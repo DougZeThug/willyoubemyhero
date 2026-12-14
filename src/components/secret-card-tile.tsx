@@ -147,7 +147,7 @@ export function SecretCardTile({
               {!card.active ? "Retired" : "No art · not in packs"}
             </div>
           )}
-          <div className="truncate text-[11px] text-muted-foreground">
+          <div className="truncate text-meta text-muted-foreground">
             {card.flavour || "No wording yet"}
           </div>
           <div className="text-meta text-muted-foreground">

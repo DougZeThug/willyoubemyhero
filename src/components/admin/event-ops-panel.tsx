@@ -289,7 +289,7 @@ export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventNa
                 : "Regenerate image sizes"}
             </Button>
             {!regenState.running && regenState.total > 0 && (
-              <span className="text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+              <span className="text-meta uppercase tracking-[0.08em] text-muted-foreground">
                 {regenState.done}/{regenState.total} done
                 {regenState.failed > 0 ? ` · ${regenState.failed} failed` : ""}
               </span>

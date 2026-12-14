@@ -262,7 +262,7 @@ function AwardsPage() {
         </div>
 
         {!locked && me && (
-          <p className="mt-5 text-center text-[11px] text-muted-foreground">
+          <p className="mt-5 text-center text-meta text-muted-foreground">
             Voted in {voteByCategory.size} of {AWARD_CATEGORIES.length} categories.
           </p>
         )}

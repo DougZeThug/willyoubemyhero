@@ -92,7 +92,7 @@ export function UniversalCardBack({ eventId }: { eventId: string }) {
             <p className="font-display text-sm font-bold uppercase tracking-[0.08em] text-foreground">
               {busy ? "Uploading…" : url ? "Replace card back" : "Upload card back"}
             </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
+            <p className="mt-1 text-meta text-muted-foreground">
               One image, used as the back of every player&apos;s card. A player with their own back
               art uploaded keeps it.
             </p>

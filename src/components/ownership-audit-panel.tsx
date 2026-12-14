@@ -137,7 +137,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
                         <span className="block font-mono text-xs text-foreground">
                           {d.guestId.slice(0, 8)}…
                           {d.signedIn && (
-                            <span className="ml-1.5 text-[11px] uppercase tracking-wider text-warn">
+                            <span className="ml-1.5 text-meta uppercase tracking-wider text-warn">
                               account
                             </span>
                           )}
@@ -148,7 +148,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
                       </span>
                       <span className="shrink-0 text-right text-xs font-bold uppercase tracking-wider text-primary">
                         {plural(d.secrets, "secret")}
-                        <span className="block text-[11px] font-semibold text-muted-foreground">
+                        <span className="block text-meta font-semibold text-muted-foreground">
                           {plural(d.packOpens, "pack")}
                           {/* Only when there are any. A device is listed the
                               moment it holds packs or rungs as well as secrets,
@@ -292,7 +292,7 @@ function HolderRow({ p }: { p: OwnershipRow }) {
       <span className="min-w-0 truncate text-xs font-semibold text-foreground">
         {p.name}
         {p.isCollector && (
-          <span className="ml-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+          <span className="ml-1 text-meta uppercase tracking-wider text-muted-foreground">
             collector
           </span>
         )}

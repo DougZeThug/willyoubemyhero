@@ -183,7 +183,7 @@ export function SecretUploadDrafts({
           {busy ? "Uploading…" : <span className="max-sm:hidden">Drop card art here</span>}
           {!busy && <span className="sm:hidden">Add card art</span>}
         </p>
-        <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+        <p className="mt-1 text-meta leading-snug text-muted-foreground">
           The filename becomes the card&apos;s name. PNG, JPEG or WebP, up to {MAX_IMAGE_MB} MB.
           Portrait, roughly 5:7.
         </p>

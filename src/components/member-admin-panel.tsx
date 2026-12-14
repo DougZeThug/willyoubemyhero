@@ -401,9 +401,9 @@ export function AwardsAdminPanel({ eventId, locked }: { eventId: string; locked:
                 {cat.icon} {cat.label}
               </div>
               {ranked.length === 0 ? (
-                <div className="text-[11px] text-muted-foreground">No votes</div>
+                <div className="text-meta text-muted-foreground">No votes</div>
               ) : (
-                <ul className="text-[11px]">
+                <ul className="text-meta">
                   {ranked.slice(0, 3).map(([pid, n]) => (
                     <li key={pid} className="flex justify-between gap-2">
                       <span className="truncate uppercase">{nameOf(pid)}</span>

@@ -114,20 +114,33 @@ function AnalyticsPage() {
                     data={stationAverages}
                     margin={{ top: 8, right: 8, bottom: 8, left: -8 }}
                   >
-                    <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
-                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} />
-                    <YAxis stroke="#94a3b8" fontSize={11} unit="s" />
+                    {/* Tokens rather than Tailwind's stock slate and sky hexes, and one accent:
+                        best is the number worth reading, average sits in neutral. */}
+                    <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
+                    <XAxis dataKey="name" stroke="var(--color-muted-foreground)" fontSize={12} />
+                    <YAxis stroke="var(--color-muted-foreground)" fontSize={12} unit="s" />
                     <Tooltip
                       contentStyle={{
-                        background: "#0f172a",
-                        border: "1px solid #38bdf8",
+                        background: "var(--color-popover)",
+                        border: "1px solid var(--color-border-strong)",
                         borderRadius: 8,
                       }}
-                      labelStyle={{ color: "#67e8f9" }}
+                      labelStyle={{ color: "var(--color-foreground)" }}
                       formatter={(v) => `${v}s`}
                     />
-                    <Bar dataKey="avgSec" fill="#38bdf8" radius={[6, 6, 0, 0]} name="Average" />
-                    <Bar dataKey="bestSec" fill="#22d3ee" radius={[6, 6, 0, 0]} name="Best" />
+                    <Bar
+                      dataKey="avgSec"
+                      fill="var(--color-muted-foreground)"
+                      fillOpacity={0.45}
+                      radius={[6, 6, 0, 0]}
+                      name="Average"
+                    />
+                    <Bar
+                      dataKey="bestSec"
+                      fill="var(--color-primary)"
+                      radius={[6, 6, 0, 0]}
+                      name="Best"
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

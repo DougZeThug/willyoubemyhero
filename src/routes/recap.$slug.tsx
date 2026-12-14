@@ -105,7 +105,7 @@ function RecapPage() {
                 key={r.run.id}
                 className="flex items-center gap-3 rounded-md border border-primary/10 bg-panel px-3 py-2"
               >
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/15 text-[11px] font-black text-primary">
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/15 text-meta font-black text-primary">
                   {r.place}
                 </span>
                 <span className="flex-1 truncate text-sm font-semibold uppercase tracking-wide">
@@ -132,7 +132,7 @@ function RecapPage() {
                     key={d.selection_order}
                     className="flex items-center gap-3 rounded-md border border-primary/10 bg-panel px-3 py-2"
                   >
-                    <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground text-[11px] font-black">
+                    <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground text-meta font-black">
                       {d.draft_position}
                     </span>
                     <span className="flex-1 truncate text-sm font-semibold uppercase tracking-wide">

@@ -232,7 +232,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
           <span className="max-sm:hidden">Drop card images here</span>
           <span className="sm:hidden">Tap to choose card images</span>
         </p>
-        <p className="mt-1 text-[11px] text-muted-foreground">
+        <p className="mt-1 text-meta text-muted-foreground">
           Names are matched automatically. Add <code>-front</code> or <code>-back</code> to a
           filename to set the side.
         </p>
@@ -259,7 +259,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
                   className="h-11 w-8 shrink-0 rounded border border-white/10 object-cover"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11px] text-muted-foreground">{item.file.name}</div>
+                  <div className="truncate text-meta text-muted-foreground">{item.file.name}</div>
                   {item.oversize ? (
                     <div className="flex items-center gap-1 text-label font-bold uppercase tracking-[0.08em] text-destructive">
                       {/* The number, from the constant, rather than a hand-typed one that had
@@ -333,7 +333,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="text-[11px] text-muted-foreground">
+            <div className="text-meta text-muted-foreground">
               {ready.length} ready
               {unmatched > 0 && <span className="text-warn"> · {unmatched} need attention</span>}
             </div>

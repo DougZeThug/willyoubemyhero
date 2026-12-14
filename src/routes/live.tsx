@@ -380,7 +380,7 @@ function LiveTopFive({
                 >
                   <span
                     className={cn(
-                      "grid h-7 w-7 place-items-center rounded-full text-[11px] font-black",
+                      "grid h-7 w-7 place-items-center rounded-full text-meta font-black",
                       row.place === 1
                         ? "bg-primary text-primary-foreground"
                         : "bg-primary/10 text-primary",
