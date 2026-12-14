@@ -214,19 +214,19 @@ function LeaderboardPage() {
                             —
                           </div>
                         )}
-                        <div className="truncate text-meta text-muted-foreground">
-                          {row.ep?.participant.fantasy_team_name ??
-                            row.ep?.participant.nickname ??
-                            "—"}
-                          {row.run.penalty_ms > 0 && (
-                            <>
-                              {" · "}
+                        {/* No line at all rather than a dash: a column of "—"
+                            under every name is placeholder noise (unslop audit). */}
+                        {(teamLine(row.ep) != null || row.run.penalty_ms > 0) && (
+                          <div className="truncate text-meta text-muted-foreground">
+                            {teamLine(row.ep)}
+                            {teamLine(row.ep) != null && row.run.penalty_ms > 0 && " · "}
+                            {row.run.penalty_ms > 0 && (
                               <span className="text-warn">
                                 +{formatTime(row.run.penalty_ms)} pen.
                               </span>
-                            </>
-                          )}
-                        </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                       {row.ep?.selected_draft_position != null && (
                         <Badge
@@ -311,3 +311,10 @@ function PageHeader({
 }
 
 export default LeaderboardPage;
+
+type TeamNames = { fantasy_team_name?: string | null; nickname?: string | null };
+
+/** The line under a name: team, else nickname, else nothing at all. */
+function teamLine(ep: { participant: TeamNames } | null | undefined): string | null {
+  return ep?.participant.fantasy_team_name ?? ep?.participant.nickname ?? null;
+}

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Settings, Trophy } from "lucide-react";
+import { ChevronRight, Settings, Trophy } from "lucide-react";
 import { LEAGUE_LINKS } from "@/lib/league";
 
 export const Route = createFileRoute("/league")({
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/league")({
 /**
  * Deliberately fetches nothing.
  *
- * Every screen behind these tiles loads its own data, the board is one tab away,
+ * Every screen behind these rows loads its own data, the board is one tab away,
  * and a hub that spinners on the way to a screen nobody visits between combines
  * is a loading state bought with nothing.
  */
@@ -43,24 +43,34 @@ function LeaguePage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {/* One list rather than a grid of equal tiles. Five same-sized boxes,
+            each an icon over a title over a line, is the feature-card template
+            (unslop audit); a list keeps the icons in one column and lets the
+            blurb read as a line beside its name. */}
+        <ul className="surface-panel divide-y divide-border overflow-hidden rounded-xl border border-border">
           {LEAGUE_LINKS.map((l) => {
             const Icon = l.icon;
             return (
-              <Link
-                key={l.to}
-                to={l.to}
-                className="hud-bezel rounded-xl border border-primary/20 p-4 transition-colors hover:border-primary/50"
-              >
-                <Icon className="h-5 w-5 text-primary" strokeWidth={1.75} />
-                <div className="mt-2 font-display text-sm font-black uppercase tracking-[0.08em]">
-                  {l.label}
-                </div>
-                <div className="mt-0.5 text-meta leading-snug text-muted-foreground">{l.blurb}</div>
-              </Link>
+              <li key={l.to}>
+                <Link
+                  to={l.to}
+                  className="flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5"
+                >
+                  <Icon className="h-5 w-5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-display text-sm font-black uppercase tracking-[0.08em]">
+                      {l.label}
+                    </span>
+                    <span className="block text-meta leading-snug text-muted-foreground">
+                      {l.blurb}
+                    </span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                </Link>
+              </li>
             );
           })}
-        </div>
+        </ul>
 
         {/* Styled down to utility rather than given a tile: the commissioner
             knows where this is, and everybody else tapping it hits the PIN. */}
