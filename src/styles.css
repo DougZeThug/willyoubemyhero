@@ -1716,15 +1716,3 @@
     background-position: 50% 0;
   }
 }
-
-/*
- * Progressier's install badge, injected by its script in __root.tsx. It parks
- * itself 17px off the bottom-right corner, which on a phone is on top of the
- * tab bar's last tab (Doug confirmed it on his phone). Lifted to clear the bar
- * wherever the bar exists; !important because the widget writes its own rules.
- */
-@media (max-width: 767.98px) {
-  .progressier-widget-icon {
-    bottom: calc(var(--tab-bar-h) + 0.75rem) !important;
-  }
-}
