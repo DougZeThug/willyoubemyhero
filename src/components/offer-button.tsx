@@ -3,7 +3,7 @@ import { offlineReason } from "@/hooks/use-online";
 import { cn } from "@/lib/utils";
 
 const PILL =
-  "inline-flex min-h-11 w-full items-center justify-center rounded-full border px-6 text-label font-bold uppercase tracking-[0.08em] transition-colors";
+  "inline-flex min-h-11 w-full items-center justify-center rounded-full border px-6 text-label font-semibold transition-colors";
 
 const TONE = {
   /** The one answer the screen is asking for. */

@@ -106,7 +106,7 @@ export function SiteNav() {
             to="/players"
             className="flex min-h-11 flex-col items-center justify-center leading-none"
           >
-            <span className="whitespace-nowrap text-nav font-semibold uppercase tracking-[0.08em] text-primary/80 sm:tracking-[0.35em]">
+            <span className="whitespace-nowrap text-nav font-semibold text-primary/80 sm:tracking-[0.35em]">
               Will YOU Be My Hero?
             </span>
             <span className="whitespace-nowrap font-display text-base font-black uppercase tracking-[0.1em] text-foreground sm:text-lg sm:tracking-[0.22em]">
@@ -130,7 +130,7 @@ export function SiteNav() {
                     // is 844px wide and still a thumb. 32px was fine while this
                     // was only ever a mouse's row; the pointer rule is what
                     // makes that true.
-                    "relative inline-flex min-h-11 items-center rounded-md px-3 py-1.5 text-sm font-semibold uppercase tracking-wide pointer-fine:min-h-0",
+                    "relative inline-flex min-h-11 items-center rounded-md px-3 py-1.5 text-sm font-semibold pointer-fine:min-h-0",
                     active === l.to
                       ? "bg-primary/10 text-primary"
                       : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
@@ -186,7 +186,7 @@ export function SiteNav() {
                     // below is how this row says "you are here", and a press is
                     // not that. It is the same white/5 the desktop row's hover
                     // wears, which is what that row's press now resolves to.
-                    "relative flex flex-col items-center gap-1 whitespace-nowrap rounded-md py-2.5 text-nav font-bold uppercase tracking-[0.08em] transition-[background-color] duration-100 ease-[cubic-bezier(0.23,1,0.32,1)] active:bg-white/5",
+                    "relative flex flex-col items-center gap-1 whitespace-nowrap rounded-md py-2.5 text-nav font-semibold transition-[background-color] duration-100 ease-[cubic-bezier(0.23,1,0.32,1)] active:bg-white/5",
                     active === l.to ? "text-primary" : "text-muted-foreground",
                   )}
                 >

@@ -88,9 +88,7 @@ function AnalyticsPage() {
       <div className="mx-auto max-w-3xl space-y-4">
         {(realtimeDegraded || !!error) && <FeedDegradedBanner />}
         <header>
-          <div className="font-display text-label font-black uppercase tracking-[0.08em] text-primary">
-            Analytics
-          </div>
+          <div className="text-label font-semibold text-primary">Analytics</div>
           <h1 className="font-display text-3xl font-black uppercase leading-none">
             Splits & Records
           </h1>
@@ -98,9 +96,7 @@ function AnalyticsPage() {
 
         <Card className="hud-bezel border-primary/20">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm uppercase tracking-[0.08em] text-primary/80">
-              Average Split by Station
-            </CardTitle>
+            <CardTitle className="text-sm text-primary/80">Average Split by Station</CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
             {stationAverages.length === 0 ? (
@@ -114,20 +110,33 @@ function AnalyticsPage() {
                     data={stationAverages}
                     margin={{ top: 8, right: 8, bottom: 8, left: -8 }}
                   >
-                    <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
-                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} />
-                    <YAxis stroke="#94a3b8" fontSize={11} unit="s" />
+                    {/* Tokens rather than Tailwind's stock slate and sky hexes, and one accent:
+                        best is the number worth reading, average sits in neutral. */}
+                    <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
+                    <XAxis dataKey="name" stroke="var(--color-muted-foreground)" fontSize={12} />
+                    <YAxis stroke="var(--color-muted-foreground)" fontSize={12} unit="s" />
                     <Tooltip
                       contentStyle={{
-                        background: "#0f172a",
-                        border: "1px solid #38bdf8",
+                        background: "var(--color-popover)",
+                        border: "1px solid var(--color-border-strong)",
                         borderRadius: 8,
                       }}
-                      labelStyle={{ color: "#67e8f9" }}
+                      labelStyle={{ color: "var(--color-foreground)" }}
                       formatter={(v) => `${v}s`}
                     />
-                    <Bar dataKey="avgSec" fill="#38bdf8" radius={[6, 6, 0, 0]} name="Average" />
-                    <Bar dataKey="bestSec" fill="#22d3ee" radius={[6, 6, 0, 0]} name="Best" />
+                    <Bar
+                      dataKey="avgSec"
+                      fill="var(--color-muted-foreground)"
+                      fillOpacity={0.45}
+                      radius={[6, 6, 0, 0]}
+                      name="Average"
+                    />
+                    <Bar
+                      dataKey="bestSec"
+                      fill="var(--color-primary)"
+                      radius={[6, 6, 0, 0]}
+                      name="Best"
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -137,9 +146,7 @@ function AnalyticsPage() {
 
         <Card className="hud-bezel border-primary/20">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm uppercase tracking-[0.08em] text-primary/80">
-              Personal Bests
-            </CardTitle>
+            <CardTitle className="text-sm text-primary/80">Personal bests</CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
             {bests.length === 0 ? (
@@ -174,9 +181,7 @@ function AnalyticsPage() {
 
         <Card className="hud-bezel border-primary/20">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm uppercase tracking-[0.08em] text-primary/80">
-              Archive
-            </CardTitle>
+            <CardTitle className="text-sm text-primary/80">Archive</CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
             {/* A failed read, a pending one and a combine nobody has archived used
@@ -217,10 +222,10 @@ function AnalyticsPage() {
                       params={{ slug: a.slug }}
                       className="flex min-h-11 items-center justify-between rounded-md border border-primary/50 bg-panel px-3 py-2 text-sm hover:border-primary"
                     >
-                      <span className="font-semibold uppercase tracking-wide">
+                      <span className="font-semibold">
                         {a.event_name} {a.event_year ?? ""}
                       </span>
-                      <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">
+                      <span className="text-label text-muted-foreground">
                         {new Date(a.created_at).toLocaleDateString()}
                       </span>
                     </Link>

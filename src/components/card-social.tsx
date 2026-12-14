@@ -317,9 +317,7 @@ export function CardSocial({
   return (
     <div className="mt-8 space-y-6">
       <section>
-        <div className="mb-2 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-          Reactions
-        </div>
+        <div className="mb-2 text-label font-semibold text-muted-foreground">Reactions</div>
         <div className="flex flex-wrap gap-1.5">
           {REACTIONS.map((emoji) => {
             const list = counts.get(emoji) ?? [];
@@ -392,7 +390,7 @@ export function CardSocial({
       </section>
 
       <section>
-        <div className="mb-2 flex items-center gap-1.5 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+        <div className="mb-2 flex items-center gap-1.5 text-label font-semibold text-muted-foreground">
           <MessageSquare className="h-3.5 w-3.5" />
           Trash Talk
           {comments.length > 0 && <span className="text-primary">{comments.length}</span>}
@@ -410,9 +408,7 @@ export function CardSocial({
                   className="group flex items-start gap-2 rounded-md border border-white/5 bg-white/[0.02] px-3 py-2"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="text-label font-bold uppercase tracking-[0.08em] text-primary/80">
-                      {labelFor(c)}
-                    </div>
+                    <div className="text-label font-semibold text-primary/80">{labelFor(c)}</div>
                     <p className="break-words text-sm text-foreground/90">{c.body}</p>
                   </div>
                   {canDelete && (
@@ -455,9 +451,7 @@ export function CardSocial({
 
         {namePrompt && !me && (
           <div className="mt-3 rounded-md border border-primary/30 bg-primary/5 p-3">
-            <p className="text-label font-bold uppercase tracking-[0.08em] text-primary">
-              What should we call you?
-            </p>
+            <p className="text-label font-semibold text-primary">What should we call you?</p>
             <p className="mt-1 text-meta text-muted-foreground">
               Shown next to your reactions and comments. Stored on this device only.
             </p>
@@ -483,7 +477,7 @@ export function CardSocial({
               <button
                 type="submit"
                 disabled={!nameDraft.trim()}
-                className="min-h-11 shrink-0 rounded-md border border-primary/40 bg-primary/10 px-3 text-label font-bold uppercase tracking-[0.08em] text-primary hover:bg-primary/20 disabled:opacity-40"
+                className="min-h-11 shrink-0 rounded-md border border-primary/40 bg-primary/10 px-3 text-label font-semibold text-primary hover:bg-primary/20 disabled:opacity-40"
               >
                 Save
               </button>

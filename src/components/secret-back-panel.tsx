@@ -59,7 +59,7 @@ export function SecretBackPanel({
         style={{ borderColor: rarity.border }}
       >
         <span
-          className={`font-display font-black uppercase tracking-[0.08em] ${large ? "text-badge" : "text-[clamp(10px,4cqw,13px)]"}`}
+          className={`font-semibold ${large ? "text-badge" : "text-[clamp(10px,4cqw,13px)]"}`}
           style={{ color: rarity.accent }}
         >
           {rarity.label}
@@ -68,7 +68,7 @@ export function SecretBackPanel({
             tier: "base" to satisfy the type, and that lookup would print
             "Combine athlete" on a card that was never at the combine. */}
         <span
-          className={`font-bold uppercase tracking-[0.08em] text-muted-foreground ${large ? "text-label" : "text-[clamp(8px,3.75cqw,12px)]"}`}
+          className={`font-semibold text-muted-foreground ${large ? "text-label" : "text-[clamp(8px,3.75cqw,12px)]"}`}
         >
           {SECRET_REASON}
         </span>
@@ -97,7 +97,7 @@ export function SecretBackPanel({
 
       <div className="relative flex items-center justify-between border-t border-white/10 pt-1.5">
         <span
-          className={`font-bold uppercase tracking-[0.08em] ${large ? "text-badge" : "text-[clamp(10px,4cqw,13px)]"}`}
+          className={`font-semibold ${large ? "text-badge" : "text-[clamp(10px,4cqw,13px)]"}`}
           style={{ color: secretTierStyle(card.tier).accent }}
         >
           {/* The level of this copy and the rate that produced it — the one fact
@@ -110,7 +110,7 @@ export function SecretBackPanel({
             the louder of the two. */}
         {completed ? (
           <span
-            className={`inline-flex items-center gap-1 font-bold uppercase tracking-[0.08em] ${large ? "text-label" : "text-[clamp(8px,3.75cqw,12px)]"}`}
+            className={`inline-flex items-center gap-1 font-semibold ${large ? "text-label" : "text-[clamp(8px,3.75cqw,12px)]"}`}
             style={{ color: "oklch(0.82 0.19 85)" }}
           >
             <span aria-hidden>◆</span>

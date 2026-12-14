@@ -416,7 +416,7 @@ export function MarketPanel({
                     {/* w-full, or the truncate never engages: the column centres
                         its children, so without a width this sizes to the name
                         and overflows the cell rather than clipping. */}
-                    <span className="w-full truncate text-center text-meta font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                    <span className="w-full truncate text-center text-meta font-semibold text-muted-foreground">
                       {nameOf(listing.sellerId)}
                     </span>
                     <button
@@ -443,10 +443,7 @@ export function MarketPanel({
                         meta, and a second row of the same diamonds would read as
                         two different facts. */}
                     {meta.label && (
-                      <span
-                        className="text-meta font-bold uppercase tracking-[0.08em]"
-                        style={{ color: meta.accent }}
-                      >
+                      <span className="text-meta font-semibold" style={{ color: meta.accent }}>
                         {meta.label}
                       </span>
                     )}
@@ -533,14 +530,12 @@ export function MarketPanel({
             {/* The ONLY place a sale is ever visible. A completed sale writes no
                 row into the trade feed, so without this list somebody learns
                 about it as "huh, I have more dust". */}
-            <h3 className="mt-4 font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-              Lately
-            </h3>
+            <h3 className="mt-4 text-label font-semibold text-muted-foreground">Lately</h3>
             <ul className={cn(ROW_LIST, "mt-2")}>
               {recent.map((listing) => (
                 <li key={listing.id} className={ROW}>
                   <StallLine listing={listing} nameFor={nameFor} nameOf={nameOf} />
-                  <span className="shrink-0 text-meta font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                  <span className="shrink-0 text-meta font-semibold text-muted-foreground">
                     {marketStatusLabel(listing.status)}
                   </span>
                 </li>
@@ -554,9 +549,7 @@ export function MarketPanel({
         <Drawer open={picking} onOpenChange={setPicking}>
           <DrawerContent className="max-h-[85dvh]">
             <DrawerHeader>
-              <DrawerTitle className="font-display text-badge font-bold uppercase tracking-[0.08em]">
-                List a card
-              </DrawerTitle>
+              <DrawerTitle className="text-badge font-semibold">List a card</DrawerTitle>
               <DrawerDescription className="text-meta">
                 Pick a spare, then name your price.
               </DrawerDescription>
@@ -597,7 +590,7 @@ export function MarketPanel({
                 <div ref={formRef} className="mt-4 space-y-2 border-t border-border pt-4">
                   <label
                     htmlFor="market-price"
-                    className="block font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground"
+                    className="block text-label font-semibold text-muted-foreground"
                   >
                     Your price
                   </label>

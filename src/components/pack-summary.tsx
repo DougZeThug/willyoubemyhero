@@ -339,7 +339,7 @@ export function PackSummary({
                         </div>
                       ) : (
                         <div
-                          className="text-label font-bold uppercase tracking-[0.08em]"
+                          className="text-label font-semibold"
                           style={{ color: secretTierStyle(slot.card.tier).accent }}
                         >
                           {secretTierCaption(slot.card.tier)}
@@ -359,10 +359,7 @@ export function PackSummary({
                           edition,
                         );
                         return (
-                          <div
-                            className="text-label font-bold uppercase tracking-[0.08em]"
-                            style={{ color: badge.color }}
-                          >
+                          <div className="text-label font-semibold" style={{ color: badge.color }}>
                             {badge.headline}
                           </div>
                         );
@@ -378,7 +375,7 @@ export function PackSummary({
                       words, for either kind of card. It used to end with the
                       sequence. */}
                   {sold?.[i] != null ? (
-                    <div className="text-label font-black uppercase tracking-[0.08em] text-muted-foreground">
+                    <div className="text-label font-semibold text-muted-foreground">
                       Sold · +{sold[i]}
                     </div>
                   ) : sellValue && onSell && (slot.kind !== "secret" || slot.pullId) ? (
@@ -390,12 +387,12 @@ export function PackSummary({
                       onClick={() => setSelling(i)}
                       disabled={offline}
                       {...offlineReason(offline)}
-                      className="inline-flex min-h-11 items-center justify-center self-center rounded-full px-3 text-label font-black uppercase tracking-[0.08em] text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary disabled:opacity-55 pointer-fine:min-h-0"
+                      className="inline-flex min-h-11 items-center justify-center self-center rounded-full px-3 text-label font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary disabled:opacity-55 pointer-fine:min-h-0"
                     >
                       Sell for {sellValue}
                     </button>
                   ) : sellValue ? (
-                    <div className="text-label font-black uppercase tracking-[0.08em] text-primary">
+                    <div className="text-label font-semibold text-primary">
                       Sell for {sellValue}
                     </div>
                   ) : null}
@@ -464,7 +461,7 @@ export function PackSummary({
               breaking one on purpose to re-farm day 3. */}
           {claimable?.tierFloor && (
             <span
-              className="font-display text-badge font-black uppercase tracking-[0.08em]"
+              className="text-badge font-semibold"
               style={{ color: secretTierStyle(claimable.tierFloor).accent }}
             >
               {secretTierFloorLabel(claimable.tierFloor)}
@@ -505,9 +502,7 @@ export function PackSummary({
           card whose job is to be the biggest thing on screen is a distraction;
           here it is the point. */}
       <div className="mx-auto flex max-w-xs items-center justify-between rounded-xl border border-primary/20 px-4 py-2.5">
-        <span className="font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-          Collected
-        </span>
+        <span className="text-label font-semibold text-muted-foreground">Collected</span>
         <span
           data-testid="collected-count"
           className="font-display text-lg font-black text-primary"

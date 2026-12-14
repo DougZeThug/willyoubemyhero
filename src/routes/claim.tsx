@@ -146,9 +146,7 @@ function ClaimPage() {
             <CardContent className="space-y-4 p-6 text-center">
               <BadgeCheck className="mx-auto h-10 w-10 text-primary" />
               <div>
-                <div className="font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-                  Signed in as
-                </div>
+                <div className="text-label font-semibold text-muted-foreground">Signed in as</div>
                 <div className="font-display text-2xl font-black uppercase leading-none">
                   {session.name ?? "Your player"}
                 </div>
@@ -201,9 +199,7 @@ function ClaimPage() {
         <div className="mb-5 border-b border-primary/20 pb-4 text-center">
           <div className="flex items-center justify-center gap-2 text-primary">
             <UserRoundCheck className="h-5 w-5" />
-            <span className="font-display text-label font-bold uppercase tracking-[0.08em]">
-              League Members
-            </span>
+            <span className="text-label font-semibold">League members</span>
           </div>
           <h1 className="mt-1 font-display text-3xl font-black uppercase leading-none">
             Claim Your Player
@@ -219,9 +215,7 @@ function ClaimPage() {
 
         <form onSubmit={submit} className="space-y-5">
           <div>
-            <Label className="mb-2 block text-label uppercase tracking-[0.08em] text-muted-foreground">
-              Who are you?
-            </Label>
+            <Label className="mb-2 block text-label text-muted-foreground">Who are you?</Label>
             {roster.isLoading ? (
               <p className="text-meta text-muted-foreground">Loading roster…</p>
             ) : roster.isError && !roster.data ? (
@@ -278,10 +272,7 @@ function ClaimPage() {
           </div>
 
           <div>
-            <Label
-              htmlFor="member-code"
-              className="mb-2 block text-label uppercase tracking-[0.08em] text-muted-foreground"
-            >
+            <Label htmlFor="member-code" className="mb-2 block text-label text-muted-foreground">
               Your code
             </Label>
             <Input
@@ -322,7 +313,7 @@ function ClaimPage() {
           </button>
         </form>
 
-        <p className="mt-6 flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
+        <p className="mt-6 flex items-start gap-2 text-meta leading-relaxed text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary/70" />
           No passwords and no email. Your code only proves which player you are, so the league can
           see who reacted and who voted.
@@ -330,7 +321,7 @@ function ClaimPage() {
 
         {/* The other half of the trading gate: somebody sent here who is not on
             the roster has no code to type and needs the account route. */}
-        <p className="mt-3 text-center text-[11px] text-muted-foreground">
+        <p className="mt-3 text-center text-meta text-muted-foreground">
           Not on the roster?{" "}
           <Link
             to="/auth"

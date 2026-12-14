@@ -5,7 +5,7 @@
 // nothing else — a mixed module breaks fast refresh for everything importing it,
 // which here is the app shell.
 
-import { Layers, Package, ArrowLeftRight, Sparkles, Timer, Trophy, type LucideIcon } from "lucide-react"; // prettier-ignore
+import { Layers, Package, ArrowLeftRight, Gem, Timer, Trophy, type LucideIcon } from "lucide-react"; // prettier-ignore
 
 /**
  * The rows the bar can hold, as ids rather than paths.
@@ -68,7 +68,7 @@ const ALL_ROWS: NavTab[] = [
   // is the unopened state.
   { id: "pack", to: "/players/pack", label: "Pack", icon: Package },
   { id: "trade", to: "/players/trade", label: "Trade", icon: ArrowLeftRight },
-  { id: "shop", to: "/players/shop", label: "Shop", icon: Sparkles },
+  { id: "shop", to: "/players/shop", label: "Shop", icon: Gem },
   { id: "board", to: "/leaderboard", label: "Board", icon: Timer },
   { id: "league", to: "/league", label: "League", icon: Trophy },
 ];

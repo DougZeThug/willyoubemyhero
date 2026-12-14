@@ -33,7 +33,7 @@ function labelFor(options: readonly { id: string; label: string }[], id: string,
  */
 function PickerCaption({ caption, value }: { caption: string; value: string }) {
   return (
-    <span className="flex items-baseline gap-1.5 text-label uppercase tracking-[0.08em] text-muted-foreground">
+    <span className="flex items-baseline gap-1.5 text-label text-muted-foreground">
       {caption}
       <span className="normal-case tracking-normal text-foreground">{value}</span>
     </span>

@@ -71,14 +71,14 @@ export function VaultHero({
         )}
       </div>
       {!isMember && wasMember && (
-        <p className="mt-2 max-w-xs text-[11px] leading-snug text-muted-foreground">
+        <p className="mt-2 max-w-xs text-meta leading-snug text-muted-foreground">
           Your secrets are on your name, not on this phone. Claim again to get them back.
         </p>
       )}
       {/* Same place and voice as the breadcrumb above: the shelf is empty for a
           reason, and the reason has an action. */}
       {syncError && (
-        <p className="mt-2 max-w-xs text-[11px] leading-snug text-muted-foreground">
+        <p className="mt-2 max-w-xs text-meta leading-snug text-muted-foreground">
           {syncError}{" "}
           <Link
             to="/auth"
@@ -95,7 +95,7 @@ export function VaultHero({
       {!isMember && (
         <Link
           to="/claim"
-          className="mt-1 -ml-3 inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-label font-bold uppercase tracking-[0.08em] text-primary hover:underline"
+          className="mt-1 -ml-3 inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-label font-semibold text-primary hover:underline"
         >
           <UserRoundCheck aria-hidden className="h-3.5 w-3.5" />
           Claim your player

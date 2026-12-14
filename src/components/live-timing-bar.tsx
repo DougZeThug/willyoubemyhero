@@ -62,17 +62,11 @@ export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
     >
       <div className="mb-2 flex items-center gap-2">
         <Radio className="h-3.5 w-3.5 text-primary" />
-        <span className="font-display text-label font-black uppercase tracking-[0.08em] text-primary/80">
-          Commissioner
-        </span>
-        <Badge variant="secondary" className="h-5 px-1.5 text-label uppercase">
+        <span className="text-label font-semibold text-primary/80">Commissioner</span>
+        <Badge variant="secondary" className="h-5 px-1.5 text-label">
           Admin
         </Badge>
-        {run && (
-          <span className="ml-auto text-label uppercase tracking-[0.08em] text-muted-foreground">
-            {statusLabel}
-          </span>
-        )}
+        {run && <span className="ml-auto text-label text-muted-foreground">{statusLabel}</span>}
       </div>
 
       {!run ? (
@@ -189,9 +183,7 @@ export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
 
       {done.length > 0 && (
         <div className="mt-3 border-t border-white/10 pt-2">
-          <div className="mb-1 font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-            Fix a result
-          </div>
+          <div className="mb-1 text-label font-semibold text-muted-foreground">Fix a result</div>
           <ul className="max-h-52 space-y-0.5 overflow-auto pr-1">
             {done.map((p) => {
               const playerName = p.participant.name;
@@ -202,7 +194,7 @@ export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="shrink-0 px-2 text-label uppercase tracking-[0.08em]"
+                      className="shrink-0 px-2 text-label"
                       onClick={() => setEditing(p.participant_id)}
                     >
                       <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
@@ -211,7 +203,7 @@ export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="shrink-0 px-2 text-label uppercase tracking-[0.08em] text-destructive hover:bg-destructive/10"
+                    className="shrink-0 px-2 text-label text-destructive hover:bg-destructive/10"
                     onClick={() => {
                       if (confirm(`Clear ${playerName}'s run and put them back in the queue?`)) {
                         resetAthlete(p.participant_id);

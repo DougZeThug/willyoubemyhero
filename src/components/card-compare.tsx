@@ -76,7 +76,7 @@ export function CardCompare({
                       className="flex min-h-11 w-full items-center gap-2 rounded-md border border-border-strong bg-white/[0.02] px-3 text-left transition-colors hover:border-primary"
                     >
                       <span
-                        className="font-display shrink-0 text-label font-black uppercase"
+                        className="shrink-0 text-label font-semibold"
                         style={{ color: p.rarity.accent }}
                       >
                         {initialsOf(p.name) || "?"}
@@ -109,7 +109,7 @@ export function CardCompare({
                         >
                           {row.aMs != null ? formatTime(row.aMs) : "—"}
                         </span>
-                        <span className="w-24 truncate text-center text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                        <span className="w-24 truncate text-center text-label font-semibold text-muted-foreground">
                           {row.label}
                         </span>
                         <span
@@ -129,7 +129,7 @@ export function CardCompare({
 
               <button
                 onClick={() => onPick(null)}
-                className="mx-auto flex min-h-11 items-center rounded-full border border-border-strong px-4 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground hover:border-primary/50 hover:text-primary"
+                className="mx-auto flex min-h-11 items-center rounded-full border border-border-strong px-4 text-label font-semibold text-muted-foreground hover:border-primary/50 hover:text-primary"
               >
                 Pick someone else
               </button>

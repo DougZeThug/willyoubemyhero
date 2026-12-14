@@ -596,7 +596,7 @@ export function PackStand({
           type="button"
           onClick={onAdvance}
           disabled={!canAdvance}
-          className="mt-1 min-h-11 rounded-full px-4 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground transition-colors hover:text-primary focus-visible:text-primary disabled:opacity-0"
+          className="mt-1 min-h-11 rounded-full px-4 text-label font-semibold text-muted-foreground transition-colors hover:text-primary focus-visible:text-primary disabled:opacity-0"
         >
           Next
         </button>

@@ -273,7 +273,7 @@ export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventNa
             className="min-h-11 w-full sm:min-h-0 sm:w-auto"
           >
             <Archive className="mr-1.5 h-3.5 w-3.5" />
-            {archive.busy ? "Archiving…" : "Archive Event"}
+            {archive.busy ? "Archiving…" : "Archive event"}
           </Button>
           <div className="mt-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
             <Button
@@ -289,7 +289,7 @@ export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventNa
                 : "Regenerate image sizes"}
             </Button>
             {!regenState.running && regenState.total > 0 && (
-              <span className="text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+              <span className="text-meta text-muted-foreground">
                 {regenState.done}/{regenState.total} done
                 {regenState.failed > 0 ? ` · ${regenState.failed} failed` : ""}
               </span>
@@ -317,7 +317,7 @@ export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventNa
 
               {/* Upload controls take a full second line on phones. */}
               <div className="flex w-full items-center gap-1.5 sm:w-auto">
-                <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded border border-border-strong px-3 text-label font-bold uppercase tracking-[0.08em] text-primary/80 hover:border-primary/60 hover:text-primary sm:min-h-0 sm:flex-none sm:px-2 sm:py-1">
+                <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded border border-border-strong px-3 text-label font-semibold text-primary/80 hover:border-primary/60 hover:text-primary sm:min-h-0 sm:flex-none sm:px-2 sm:py-1">
                   <Camera className="mr-1 inline h-3 w-3 shrink-0" />
                   {photoUpload.busyKey === p.id ? "…" : "Photo"}
                   <input
@@ -336,7 +336,7 @@ export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventNa
                   const busy = cardUpload.busyKey === `${p.id}:${side}`;
                   return (
                     <span key={side} className="flex flex-1 items-center sm:flex-none">
-                      <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded border border-primary/30 bg-primary/10 px-3 text-label font-bold uppercase tracking-[0.08em] text-primary hover:bg-primary/20 sm:min-h-0 sm:flex-none sm:px-2 sm:py-1">
+                      <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded border border-primary/30 bg-primary/10 px-3 text-label font-semibold text-primary hover:bg-primary/20 sm:min-h-0 sm:flex-none sm:px-2 sm:py-1">
                         <IdCard className="mr-1 inline h-3 w-3 shrink-0" />
                         {busy ? "…" : has ? `${side} ✓` : side}
                         <input

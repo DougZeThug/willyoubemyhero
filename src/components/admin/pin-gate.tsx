@@ -61,9 +61,7 @@ export function PinGate({
           <div className="mb-4">
             <div className="flex items-center gap-2 text-primary">
               <LockKeyhole className="h-4 w-4" />
-              <span className="font-display text-label font-bold uppercase tracking-[0.08em]">
-                Console
-              </span>
+              <span className="text-label font-semibold">Console</span>
             </div>
             <h1 className="mt-1 font-display text-2xl font-black uppercase leading-none">
               Admin Access

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ChevronDown, TriangleAlert } from "lucide-react";
 import { HoloCard } from "@/components/holo-card";
 import { SealedBack } from "@/components/pack-card-back";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
@@ -129,10 +129,7 @@ export function TradeItemTile({
         {tier && (
           <>
             <LevelPips tier={level} className="mt-0.5" />
-            <div
-              className="text-badge font-bold uppercase tracking-[0.08em]"
-              style={{ color: tier.accent }}
-            >
+            <div className="text-badge font-semibold" style={{ color: tier.accent }}>
               {tier.label}
             </div>
           </>
@@ -155,13 +152,16 @@ export function TradeItemTile({
             thing standing between somebody and giving away their only mythic.
             A marker rather than a dialog: visible, not in the way. */}
         {item.kind === "secret" && item.lastCopy && (
-          <div className="text-meta font-bold text-warn">⚠ Last copy</div>
+          <div className="flex items-center gap-1 text-meta font-bold text-warn">
+            <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
+            Last copy
+          </div>
         )}
         {/* Null for a standard finish — 70% of copies — so the metal only shows
             up where it means something. Same rule editionLabel applies everywhere. */}
         {finish && (
           <div
-            className="text-badge font-bold uppercase tracking-[0.08em]"
+            className="text-badge font-semibold"
             style={{ color: editionStyle(toEdition(item.kind === "roster" ? item.edition : null)).accent }} // prettier-ignore
           >
             {finish}
@@ -261,7 +261,7 @@ function StatusChip({ offer }: { offer: TradeOfferView }) {
   return (
     <span
       className={cn(
-        "shrink-0 rounded-full border px-2 py-0.5 text-label font-bold uppercase tracking-[0.08em]",
+        "shrink-0 rounded-full border px-2 py-0.5 text-label font-semibold",
         tone === "live"
           ? "border-primary/50 bg-primary/10 text-primary"
           : tone === "won"
@@ -280,7 +280,7 @@ function SideLabel({ pending, children }: { pending: boolean; children: ReactNod
   return (
     <div
       className={cn(
-        "mb-1 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground",
+        "mb-1 text-label font-semibold text-muted-foreground",
         // Centred over a centred row of cards, left over a left-aligned one.
         // Stacked, both sides start at the same edge whatever the size.
         pending ? "text-left sm:text-center" : "text-left",

@@ -104,9 +104,7 @@ export function FinishCelebration({
             transition={{ type: "spring", stiffness: 220, damping: 18 }}
             className="hud-bezel hud-glow mx-4 max-w-lg rounded-3xl border border-primary/40 p-8 text-center"
           >
-            <div className="font-display text-xs font-black uppercase tracking-[0.08em] text-primary">
-              Finish
-            </div>
+            <div className="text-xs font-semibold text-primary">Finish</div>
             <div className="mt-2 font-display text-4xl font-black uppercase leading-none">
               {name}
             </div>
@@ -117,7 +115,7 @@ export function FinishCelebration({
               {formatTime(timeMs ?? 0)}
             </div>
             {deltaMs != null && (
-              <div className="mt-2 text-sm font-bold uppercase tracking-[0.08em]">
+              <div className="mt-2 text-sm font-semibold">
                 {deltaMs === 0 ? (
                   <span className="text-primary">New leader</span>
                 ) : (
@@ -125,7 +123,7 @@ export function FinishCelebration({
                 )}
               </div>
             )}
-            <div className="mt-6 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+            <div className="mt-6 text-label font-semibold text-muted-foreground">
               Tap to dismiss
             </div>
           </motion.div>

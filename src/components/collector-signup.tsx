@@ -114,9 +114,7 @@ export function CollectorSignup({
       >
         {/* One line at 320: the label step and tight tracking keep the title
             beside a 44px button; the full form below keeps its own larger title. */}
-        <h2 className="min-w-0 text-label font-bold uppercase tracking-wide text-primary">
-          Pick a trading name
-        </h2>
+        <h2 className="min-w-0 text-label font-semibold text-primary">Pick a trading name</h2>
         <button
           type="button"
           aria-expanded={false}
@@ -139,9 +137,7 @@ export function CollectorSignup({
       onSubmit={submit}
       className={cn("surface-panel rounded-xl border border-primary/30 p-4", className)}
     >
-      <h2 className="text-sm font-bold uppercase tracking-[0.08em] text-primary">
-        Pick a trading name
-      </h2>
+      <h2 className="text-sm font-semibold text-primary">Pick a trading name</h2>
       <p className="mt-1 text-meta text-muted-foreground">
         You&apos;re not in the combine, but you can still collect and trade. This is the name the
         league sees on your offers.

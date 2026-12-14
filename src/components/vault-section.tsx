@@ -91,7 +91,7 @@ export function VaultSection({
             className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 text-left disabled:cursor-default"
           >
             <h2
-              className="truncate font-display text-badge font-black uppercase tracking-[0.08em]"
+              className="truncate text-badge font-semibold"
               style={accent ? { color: accent } : undefined}
             >
               {title}

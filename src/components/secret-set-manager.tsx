@@ -99,13 +99,9 @@ export function SecretSetManager({
         aria-expanded={open}
         className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left"
       >
-        <span className="font-display text-xs font-black uppercase tracking-[0.08em] text-primary">
-          Sets
-        </span>
+        <span className="text-xs font-semibold text-primary">Sets</span>
         <span className="flex shrink-0 items-center gap-2">
-          <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">
-            {sets.length}
-          </span>
+          <span className="text-label text-muted-foreground">{sets.length}</span>
           <ChevronDown
             aria-hidden
             className={cn("h-4 w-4 text-primary/70 transition-transform", open && "rotate-180")}
@@ -139,7 +135,7 @@ export function SecretSetManager({
             </Button>
           </div>
           {sets.length === 0 && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-meta text-muted-foreground">
               No sets yet. Cards stay in one Unsorted pile until you make one.
             </p>
           )}
@@ -172,7 +168,7 @@ export function SecretSetManager({
                   }}
                   className="min-w-0 flex-1"
                 />
-                <span className="shrink-0 text-label uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="shrink-0 text-label text-muted-foreground">
                   {cardsPerSet.get(s.id) ?? 0}
                 </span>
                 {busyId === s.id && (

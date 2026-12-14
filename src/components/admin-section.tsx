@@ -49,16 +49,10 @@ export function AdminSection({
                   ellipsis to fire, so the title wraps instead of losing its
                   tail — and a panel that will not say which panel it is has
                   the same problem the running order had. */}
-              <h2 className="line-clamp-2 font-display text-sm font-black uppercase tracking-[0.08em]">
-                {title}
-              </h2>
+              <h2 className="line-clamp-2 text-sm font-semibold">{title}</h2>
             </span>
             <span className="flex shrink-0 items-center gap-2">
-              {meta && (
-                <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">
-                  {meta}
-                </span>
-              )}
+              {meta && <span className="text-label text-muted-foreground">{meta}</span>}
               <ChevronDown
                 aria-hidden
                 className={cn(

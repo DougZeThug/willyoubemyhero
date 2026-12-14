@@ -93,9 +93,7 @@ export function CollectionComplete({
           />
         </motion.div>
 
-        <div className="mt-4 font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-          Set complete
-        </div>
+        <div className="mt-4 text-label font-semibold text-muted-foreground">Set complete</div>
         <div
           className="mt-1 font-display text-3xl font-black uppercase leading-tight"
           style={{ color: TROPHY_RARITY.accent }}
@@ -120,7 +118,7 @@ export function CollectionComplete({
                 {/* The hook eases through floats; only whole cards mean anything. */}
                 {Math.round(cards ?? 0)}
               </div>
-              <div className="mt-2 font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+              <div className="mt-2 text-label font-semibold text-muted-foreground">
                 {trophySizeLabel(size)}, all of them
               </div>
             </motion.div>

@@ -338,7 +338,7 @@ function OfferCarousel({
       <p
         role="status"
         aria-live="polite"
-        className="mt-1 text-center text-label font-bold uppercase tracking-[0.08em] text-muted-foreground"
+        className="mt-1 text-center text-label font-semibold text-muted-foreground"
       >
         {Math.min(active + 1, children.length)} of {children.length}
       </p>

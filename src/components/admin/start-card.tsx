@@ -48,7 +48,7 @@ export function StartCard({
             )}
           />
           <div className="min-w-0 flex-1">
-            <div className="text-label uppercase tracking-[0.08em] text-muted-foreground">
+            <div className="text-label text-muted-foreground">
               {slot.onClock ? "On the clock" : "Up next on the crowd screens"}
             </div>
             <div className="truncate text-sm font-semibold uppercase">

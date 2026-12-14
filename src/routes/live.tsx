@@ -50,7 +50,7 @@ const HUD_STATUS_LABEL: Record<HudStatus, string> = {
   running: "Running",
   paused: "Paused",
   "on-clock": "On the Clock",
-  "up-next": "Up Next",
+  "up-next": "Up next",
   loading: "Loading",
   standby: "Standby",
 };
@@ -151,9 +151,7 @@ function LivePage() {
         <div className="flex items-center justify-center gap-2 text-primary">
           <Radio className="h-4 w-4 motion-safe:animate-pulse" />
           {/* The page's only h1, so the sections below aren't orphaned h2s. */}
-          <h1 className="font-display text-label font-black uppercase tracking-[0.08em]">
-            Live · Spectator
-          </h1>
+          <h1 className="text-label font-semibold">Live · Spectator</h1>
         </div>
 
         {(realtimeDegraded || !!error) && <FeedDegradedBanner />}
@@ -301,9 +299,7 @@ function LiveHero({
       {/* On onClock alone: an unstamped ring is still the crowd's clock rather
           than the official one, and is the case that most needs saying so. */}
       {!adminRun && onClock && (
-        <div className="mt-1 text-label uppercase tracking-[0.08em] text-muted-foreground">
-          Unofficial
-        </div>
+        <div className="mt-1 text-label text-muted-foreground">Unofficial</div>
       )}
       {shown ? (
         <div className="mt-4 text-center">
@@ -354,10 +350,8 @@ function LiveTopFive({
     <Card className="hud-bezel border-primary/20">
       <CardContent className="p-4">
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-display text-xs font-black uppercase tracking-[0.08em] text-primary/80">
-            Top 5
-          </h2>
-          <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">
+          <h2 className="text-xs font-semibold text-primary/80">Top 5</h2>
+          <span className="text-label text-muted-foreground">
             {/* An unread count is a dash, not a zero. */}
             {runsFailed ? "—" : done}/{total} done
           </span>
@@ -380,9 +374,9 @@ function LiveTopFive({
                 >
                   <span
                     className={cn(
-                      "grid h-7 w-7 place-items-center rounded-full text-[11px] font-black",
+                      "grid h-7 w-7 place-items-center rounded-full text-meta font-black",
                       row.place === 1
-                        ? "bg-primary text-primary-foreground shadow-[0_0_10px_var(--color-primary)]"
+                        ? "bg-primary text-primary-foreground"
                         : "bg-primary/10 text-primary",
                     )}
                   >

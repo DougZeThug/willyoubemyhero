@@ -603,7 +603,7 @@ function PlayerCardPage() {
         ]),
     {
       key: "copy",
-      label: "Copy Link",
+      label: "Copy link",
       icon: <LinkIcon className="h-3.5 w-3.5" />,
       onClick: () => void onCopyLink(),
     },
@@ -653,7 +653,7 @@ function PlayerCardPage() {
           <div className="mb-2 flex items-center justify-between gap-3 sm:mb-4 sm:items-start">
             <Link
               to="/players"
-              className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-label font-bold uppercase tracking-[0.08em] text-primary hover:underline"
+              className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-label font-semibold text-primary hover:underline"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Vault
             </Link>
@@ -780,7 +780,7 @@ function PlayerCardPage() {
                 {myTrophies.map((t) => (
                   <span
                     key={t.collection}
-                    className="inline-flex min-h-11 items-center gap-1 rounded-full border px-3 text-label font-bold uppercase tracking-[0.08em]"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-full border px-3 text-label font-semibold"
                     style={{
                       borderColor: TROPHY_RARITY.border,
                       color: TROPHY_RARITY.accent,
@@ -805,7 +805,7 @@ function PlayerCardPage() {
                     <Link
                       key={`${a.award_type}-${a.award_name}`}
                       to="/awards"
-                      className="inline-flex min-h-11 items-center gap-1 rounded-full border border-warn/50 bg-warn/10 px-3 text-label font-bold uppercase tracking-[0.08em] text-warn hover:bg-warn/20"
+                      className="inline-flex min-h-11 items-center gap-1 rounded-full border border-warn/50 bg-warn/10 px-3 text-label font-semibold text-warn hover:bg-warn/20"
                     >
                       <span aria-hidden>{cat?.icon ?? "🏅"}</span>
                       {a.award_name}
@@ -888,7 +888,7 @@ function PlayerCardPage() {
                     onSelect={a.onClick}
                     role={a.key === "copy" ? undefined : "menuitemcheckbox"}
                     aria-checked={a.key === "copy" ? undefined : !!a.active}
-                    className="min-h-11 gap-2 text-label font-bold uppercase tracking-[0.08em]"
+                    className="min-h-11 gap-2 text-label font-semibold"
                   >
                     {a.icon}
                     {a.label}
@@ -953,7 +953,7 @@ function PlayerCardPage() {
 
           {qrUrl && (
             <div className="mt-8 flex flex-col items-center gap-2">
-              <div className="flex items-center gap-1.5 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+              <div className="flex items-center gap-1.5 text-label font-semibold text-muted-foreground">
                 <QrCode className="h-3.5 w-3.5" /> Scan on the printed card
               </div>
               <img
@@ -1100,7 +1100,7 @@ function ActionButton({
       className={cn(
         // Tighter on a phone: three chips plus the overflow have to sit on one
         // line, and at the desktop tracking they spill onto a second.
-        "tier-chip inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-label font-bold uppercase tracking-[0.08em] transition-colors disabled:opacity-50 sm:px-3.5",
+        "tier-chip inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-label font-semibold transition-colors disabled:opacity-50 sm:px-3.5",
         active && "is-active",
       )}
     >

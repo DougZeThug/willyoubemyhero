@@ -49,9 +49,7 @@ export function PackDealingSlot({
           // Not dimmed: it is the only way out of this state, read outdoors.
           className="wax-foil flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-xl border border-white/15 p-4 text-center"
         >
-          <span className="font-display text-badge font-black uppercase tracking-[0.08em]">
-            No signal
-          </span>
+          <span className="text-badge font-semibold">No signal</span>
           <span className="text-meta leading-snug text-muted-foreground">
             Tap to try again — today&apos;s pack is still yours.
           </span>
@@ -59,9 +57,7 @@ export function PackDealingSlot({
       ) : state === "unavailable" ? (
         <>
           <div className="wax-foil flex aspect-[5/7] w-full items-center justify-center rounded-xl border border-white/15 opacity-60">
-            <span className="font-display text-badge font-black uppercase tracking-[0.08em]">
-              Nothing to deal today
-            </span>
+            <span className="text-badge font-semibold">Nothing to deal today</span>
           </div>
           <Link to="/players" className="neon-btn-lg neon-btn-hero w-full">
             <PackageOpen className="h-4 w-4" />

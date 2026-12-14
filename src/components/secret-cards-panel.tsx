@@ -209,19 +209,19 @@ export function SecretCardsPanel() {
   const editingCard = cards.find((c) => c.id === editing) ?? null;
 
   return (
-    // EyeOff rather than Sparkles: Sparkles already belongs to the pack.
+    // EyeOff rather than Gem: Gem already belongs to dust.
     <AdminSection
       icon={<EyeOff className="h-4 w-4 shrink-0" />}
       title="Secret Cards"
       meta={`${cards.length} in the set`}
       defaultOpen
     >
-      <p className="text-[11px] leading-snug text-muted-foreground">
+      <p className="text-meta leading-snug text-muted-foreground">
         Secret cards belong to the league, not to one combine. Upload once and they keep turning up
         in packs every year.
       </p>
       {list.data?.exhausted && (
-        <p className="mt-1 text-[11px] leading-snug text-warn">
+        <p className="mt-1 text-meta leading-snug text-warn">
           {/* The same filter the server decides `exhausted` with — weight 0 takes a
               card out of the draw without retiring it, so counting it here made
               the sentence name a total nobody could ever have pulled. */}
@@ -243,7 +243,7 @@ export function SecretCardsPanel() {
 
       <div className="mt-3 space-y-3">
         {cards.length === 0 && drafts.length === 0 && (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             No secret cards yet. Packs will just be three cards until there&apos;s at least one.
           </p>
         )}
@@ -276,15 +276,13 @@ export function SecretCardsPanel() {
                 className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left"
               >
                 <span
-                  className="truncate font-display text-xs font-black uppercase tracking-[0.08em] text-primary"
+                  className="truncate text-xs font-semibold text-primary"
                   style={group.accent ? { color: group.accent } : undefined}
                 >
                   {group.label}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
-                  <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">
-                    {group.items.length}
-                  </span>
+                  <span className="text-label text-muted-foreground">{group.items.length}</span>
                   <ChevronDown
                     aria-hidden
                     className={cn(
@@ -380,7 +378,7 @@ function SetLookRow({
 }) {
   return (
     <div className="flex flex-col gap-2 rounded border border-white/10 bg-white/[0.03] p-2">
-      <span className="flex items-center gap-2 text-label uppercase tracking-[0.08em] text-muted-foreground">
+      <span className="flex items-center gap-2 text-label text-muted-foreground">
         Whole set
         {saving && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />}
       </span>

@@ -378,7 +378,7 @@ export function CardViewer({
             onClick={toggleFlip}
             disabled={locked}
             aria-pressed={flipped}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 justify-self-center rounded-md border border-border-strong bg-background/70 px-4 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-30"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 justify-self-center rounded-md border border-border-strong bg-background/70 px-4 text-label font-semibold text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-30"
           >
             <RotateCw className="h-4 w-4" aria-hidden />
             {flipped ? "Front" : "Flip"}
@@ -413,7 +413,7 @@ export function CardViewer({
                   key={a.key}
                   onSelect={a.onSelect}
                   disabled={a.disabled}
-                  className="min-h-11 gap-2 text-label font-bold uppercase tracking-[0.08em]"
+                  className="min-h-11 gap-2 text-label font-semibold"
                 >
                   {a.icon}
                   {a.label}
@@ -429,7 +429,7 @@ export function CardViewer({
           <button
             type="button"
             onClick={onDetails}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground transition-colors hover:text-primary"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-label font-semibold text-muted-foreground transition-colors hover:text-primary"
           >
             <ChevronUp className="h-4 w-4" aria-hidden />
             Details

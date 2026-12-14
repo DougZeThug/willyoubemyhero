@@ -38,11 +38,7 @@ export function StreakFlame({
 
   return (
     <div className={cn("text-center", className)} data-testid="streak-flame">
-      {!compact && (
-        <div className="font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-          Streak
-        </div>
-      )}
+      {!compact && <div className="text-label font-semibold text-muted-foreground">Streak</div>}
       <div className="flex items-center justify-center gap-1">
         <Flame
           aria-hidden

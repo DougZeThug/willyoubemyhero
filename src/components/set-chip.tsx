@@ -45,7 +45,7 @@ export function SetChip({
     <span
       className={cn(
         "inline-flex max-w-full items-center truncate rounded-full border px-1.5 py-px align-middle",
-        "text-label font-bold uppercase tracking-[0.08em]",
+        "text-label font-semibold",
         className,
       )}
       style={{

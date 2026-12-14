@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
+import { Gem } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -33,8 +33,8 @@ export function DustChip({
   const label = `${balance.toLocaleString()} dust`;
   const body = (
     <>
-      <Sparkles className="h-3.5 w-3.5" aria-hidden />
-      <span className="font-display text-label font-bold uppercase tracking-[0.08em]">{label}</span>
+      <Gem className="h-3.5 w-3.5" aria-hidden />
+      <span className="text-label font-semibold">{label}</span>
     </>
   );
   const base =

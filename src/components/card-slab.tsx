@@ -71,10 +71,10 @@ export function CardSlab({
             135 "Draft Combine 2026" wants, and it clipped the event's own name
             (§23 F8). Two lines is the cap because the name is admin-authored and
             has no length rule of its own. */}
-        <span className="min-w-0 flex-1 line-clamp-2 text-center text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+        <span className="min-w-0 flex-1 line-clamp-2 text-center text-label font-semibold text-muted-foreground">
           {slabTitle(eventName, eventYear)}
         </span>
-        <span className="font-display tabular shrink-0 text-label font-black uppercase tracking-[0.08em] text-foreground/80">
+        <span className="tabular shrink-0 text-label font-semibold text-foreground/80">
           {serial}
           <span className="text-muted-foreground">/{ofTotal}</span>
         </span>
@@ -131,10 +131,7 @@ function CollectionMark({ collected }: { collected: CollectedCard | null }) {
         {collected.count > 1 ? `Pulled ×${collected.count}` : "Collected"}
       </span>
       {finish && (
-        <span
-          className="font-display text-badge font-black uppercase tracking-[0.08em]"
-          style={{ color: "var(--edn)" }}
-        >
+        <span className="text-badge font-semibold" style={{ color: "var(--edn)" }}>
           {finish}
         </span>
       )}

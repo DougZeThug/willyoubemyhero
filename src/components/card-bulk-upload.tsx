@@ -228,11 +228,11 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
       meta={items.length > 0 ? `${items.length} staged` : undefined}
     >
       <ImageDropZone onFiles={(files) => void addFiles(files)} multiple className="p-6">
-        <p className="font-display text-sm font-bold uppercase tracking-[0.08em] text-foreground">
+        <p className="text-sm font-semibold text-foreground">
           <span className="max-sm:hidden">Drop card images here</span>
           <span className="sm:hidden">Tap to choose card images</span>
         </p>
-        <p className="mt-1 text-[11px] text-muted-foreground">
+        <p className="mt-1 text-meta text-muted-foreground">
           Names are matched automatically. Add <code>-front</code> or <code>-back</code> to a
           filename to set the side.
         </p>
@@ -259,9 +259,9 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
                   className="h-11 w-8 shrink-0 rounded border border-white/10 object-cover"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11px] text-muted-foreground">{item.file.name}</div>
+                  <div className="truncate text-meta text-muted-foreground">{item.file.name}</div>
                   {item.oversize ? (
-                    <div className="flex items-center gap-1 text-label font-bold uppercase tracking-[0.08em] text-destructive">
+                    <div className="flex items-center gap-1 text-label font-semibold text-destructive">
                       {/* The number, from the constant, rather than a hand-typed one that had
     drifted: it read "Over 12 MB" against an 8.8 MB cap, so a 10 MB file
     was correctly rejected and then labelled with a number it is under. */}
@@ -282,7 +282,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
                           ),
                         )
                       }
-                      className="min-h-11 w-full rounded border border-border-strong bg-transparent px-1 py-0.5 text-base font-semibold uppercase text-foreground pointer-fine:min-h-0 pointer-fine:text-xs"
+                      className="min-h-11 w-full rounded border border-border-strong bg-transparent px-1 py-0.5 text-base font-semibold text-foreground pointer-fine:min-h-0 pointer-fine:text-xs"
                     >
                       <option value="">— unmatched —</option>
                       {targets.map((t) => (
@@ -306,7 +306,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
                           )
                         }
                         className={cn(
-                          "min-h-11 px-3 py-1 text-label font-bold uppercase tracking-[0.08em] transition-colors sm:min-h-0 sm:px-2",
+                          "min-h-11 px-3 py-1 text-label font-semibold transition-colors sm:min-h-0 sm:px-2",
                           item.side === side
                             ? "bg-primary/20 text-primary"
                             : "text-muted-foreground hover:text-foreground",
@@ -333,7 +333,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="text-[11px] text-muted-foreground">
+            <div className="text-meta text-muted-foreground">
               {ready.length} ready
               {unmatched > 0 && <span className="text-warn"> · {unmatched} need attention</span>}
             </div>

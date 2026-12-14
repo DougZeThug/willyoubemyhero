@@ -242,12 +242,7 @@ export function MemberCodesPanel({ eventId }: { eventId: string }) {
       {freshCodes.length > 0 && (
         <div className="mt-3">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <span
-              className={cn(
-                "text-label font-bold uppercase tracking-[0.08em]",
-                saved ? "text-primary" : "text-warn",
-              )}
-            >
+            <span className={cn("text-label font-semibold", saved ? "text-primary" : "text-warn")}>
               {saved ? (
                 <>
                   <Check className="mr-1 inline h-3 w-3" />
@@ -260,13 +255,13 @@ export function MemberCodesPanel({ eventId }: { eventId: string }) {
             <span className="flex items-center gap-3">
               <button
                 onClick={copyAll}
-                className="inline-flex min-h-11 items-center gap-1 px-2 text-label font-bold uppercase tracking-[0.08em] text-primary hover:underline pointer-fine:min-h-0 pointer-fine:px-0"
+                className="inline-flex min-h-11 items-center gap-1 px-2 text-label font-semibold text-primary hover:underline pointer-fine:min-h-0 pointer-fine:px-0"
               >
                 <Copy className="h-3 w-3" /> Copy all
               </button>
               <button
                 onClick={printAll}
-                className="inline-flex min-h-11 items-center gap-1 px-2 text-label font-bold uppercase tracking-[0.08em] text-primary hover:underline pointer-fine:min-h-0 pointer-fine:px-0"
+                className="inline-flex min-h-11 items-center gap-1 px-2 text-label font-semibold text-primary hover:underline pointer-fine:min-h-0 pointer-fine:px-0"
               >
                 <Printer className="h-3 w-3" /> Print
               </button>
@@ -275,7 +270,7 @@ export function MemberCodesPanel({ eventId }: { eventId: string }) {
               {!saved && (
                 <button
                   onClick={() => setSaved(true)}
-                  className="inline-flex min-h-11 items-center gap-1 px-2 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground hover:text-primary hover:underline pointer-fine:min-h-0 pointer-fine:px-0"
+                  className="inline-flex min-h-11 items-center gap-1 px-2 text-label font-semibold text-muted-foreground hover:text-primary hover:underline pointer-fine:min-h-0 pointer-fine:px-0"
                 >
                   <Check className="h-3 w-3" /> Got them
                 </button>
@@ -313,8 +308,8 @@ export function MemberCodesPanel({ eventId }: { eventId: string }) {
                     <span
                       className={
                         claim?.claimed_at
-                          ? "text-label uppercase tracking-[0.08em] text-primary"
-                          : "text-label uppercase tracking-[0.08em] text-muted-foreground"
+                          ? "text-label text-primary"
+                          : "text-label text-muted-foreground"
                       }
                     >
                       {claim?.claimed_at ? "claimed" : claim ? "code issued" : "no code"}
@@ -324,7 +319,7 @@ export function MemberCodesPanel({ eventId }: { eventId: string }) {
                     type="button"
                     disabled={busy}
                     onClick={() => issueOne(p.participant_id, p.participant.name)}
-                    className="inline-flex min-h-11 items-center gap-1 px-1.5 text-label font-bold uppercase tracking-[0.08em] text-primary hover:underline disabled:opacity-50 pointer-fine:min-h-8"
+                    className="inline-flex min-h-11 items-center gap-1 px-1.5 text-label font-semibold text-primary hover:underline disabled:opacity-50 pointer-fine:min-h-8"
                   >
                     <RefreshCw className="h-3 w-3" />
                     {fresh ? "Again" : "Issue"}
@@ -397,13 +392,13 @@ export function AwardsAdminPanel({ eventId, locked }: { eventId: string; locked:
           const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]);
           return (
             <div key={cat.id}>
-              <div className="text-label font-bold uppercase tracking-[0.08em] text-primary/80">
+              <div className="text-label font-semibold text-primary/80">
                 {cat.icon} {cat.label}
               </div>
               {ranked.length === 0 ? (
-                <div className="text-[11px] text-muted-foreground">No votes</div>
+                <div className="text-meta text-muted-foreground">No votes</div>
               ) : (
-                <ul className="text-[11px]">
+                <ul className="text-meta">
                   {ranked.slice(0, 3).map(([pid, n]) => (
                     <li key={pid} className="flex justify-between gap-2">
                       <span className="truncate uppercase">{nameOf(pid)}</span>
