@@ -209,7 +209,7 @@ export function SecretCardsPanel() {
   const editingCard = cards.find((c) => c.id === editing) ?? null;
 
   return (
-    // EyeOff rather than Sparkles: Sparkles already belongs to the pack.
+    // EyeOff rather than Gem: Gem already belongs to dust.
     <AdminSection
       icon={<EyeOff className="h-4 w-4 shrink-0" />}
       title="Secret Cards"

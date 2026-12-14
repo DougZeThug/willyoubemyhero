@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ChevronDown, TriangleAlert } from "lucide-react";
 import { HoloCard } from "@/components/holo-card";
 import { SealedBack } from "@/components/pack-card-back";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
@@ -155,7 +155,10 @@ export function TradeItemTile({
             thing standing between somebody and giving away their only mythic.
             A marker rather than a dialog: visible, not in the way. */}
         {item.kind === "secret" && item.lastCopy && (
-          <div className="text-meta font-bold text-warn">⚠ Last copy</div>
+          <div className="flex items-center gap-1 text-meta font-bold text-warn">
+            <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
+            Last copy
+          </div>
         )}
         {/* Null for a standard finish — 70% of copies — so the metal only shows
             up where it means something. Same rule editionLabel applies everywhere. */}

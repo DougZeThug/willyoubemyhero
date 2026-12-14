@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { cardPromptRunsKey, cardPromptTemplatesKey } from "@/lib/query-keys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ClipboardCopy, ExternalLink, Sparkles } from "lucide-react";
+import { ClipboardCopy, ExternalLink, Palette } from "lucide-react";
 import { toast } from "sonner";
 import { AdminSection } from "@/components/admin-section";
 import {
@@ -265,7 +265,7 @@ export function CardPromptStudio({ eventId, eventName, bundle, photoUrls }: Card
 
   const fieldClass = "space-y-1.5";
   return (
-    <AdminSection icon={<Sparkles className="h-4 w-4 shrink-0" />} title="Card Prompt Studio">
+    <AdminSection icon={<Palette className="h-4 w-4 shrink-0" />} title="Card Prompt Studio">
       <div className="mb-4 flex flex-wrap gap-2">
         <CardPromptTemplateManager templates={templates.data?.templates ?? []} />
       </div>

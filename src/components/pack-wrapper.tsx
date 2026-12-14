@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { animate, motion, useMotionValue, useTransform, type MotionValue } from "motion/react";
-import { Sparkles } from "lucide-react";
 import { playTearTick } from "@/lib/card-sfx";
 import { seededRng } from "@/lib/format";
 import { EASE_OUT } from "@/lib/motion";
@@ -117,7 +116,6 @@ function PackFace({
           state.ready && "hidden",
         )}
       >
-        <Sparkles className="h-8 w-8 text-primary" />
         <div className="font-display text-label font-black uppercase tracking-[0.08em] text-primary/90">
           Will YOU Be My Hero?
         </div>

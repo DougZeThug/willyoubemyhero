@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowLeftRight, Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Plus, TriangleAlert, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
 import {
@@ -771,8 +771,9 @@ function Review({
       </div>
 
       {(hasLastCopy(give) || hasLastCopy(want)) && (
-        <p className="mt-4 text-sm font-semibold text-warn">
-          ⚠ One of these is somebody&apos;s last copy. It does not come back.
+        <p className="mt-4 flex items-start gap-1.5 text-sm font-semibold text-warn">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          One of these is somebody&apos;s last copy. It does not come back.
         </p>
       )}
     </div>

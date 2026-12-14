@@ -3,7 +3,7 @@ import { plural } from "@/components/plural";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ChevronDown, RefreshCw, SearchCheck } from "lucide-react";
+import { ChevronDown, RefreshCw, SearchCheck, TriangleAlert } from "lucide-react";
 import { attachDeviceToPlayer, getOwnershipAudit } from "@/lib/ownership-audit.functions";
 import type { OwnershipRow } from "@/lib/ownership-audit.functions";
 import { useAdminAction } from "@/hooks/use-admin-action";
@@ -267,7 +267,12 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
                       className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-muted-foreground"
                     >
                       {p.name}
-                      {!p.reachable && <span className="text-warn"> ⚠</span>}
+                      {!p.reachable && (
+                        <TriangleAlert
+                          className="ml-1 inline h-3 w-3 align-[-1px] text-warn"
+                          aria-label="unreachable"
+                        />
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -291,7 +296,12 @@ function HolderRow({ p }: { p: OwnershipRow }) {
             collector
           </span>
         )}
-        {!p.reachable && <span className="text-warn"> ⚠</span>}
+        {!p.reachable && (
+          <TriangleAlert
+            className="ml-1 inline h-3 w-3 align-[-1px] text-warn"
+            aria-label="unreachable"
+          />
+        )}
       </span>
       <span className="flex shrink-0 gap-1.5">
         <Stat label="Cards" value={p.rosterCopies} />

@@ -1,7 +1,7 @@
 import { activeEventKey } from "@/lib/query-keys";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Sparkles } from "lucide-react";
+import { Gem } from "lucide-react";
 import { useAdminAction } from "@/hooks/use-admin-action";
 import { AdminSection } from "@/components/admin-section";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,7 @@ export function DustAdminPanel({ eventId, enabled }: { eventId: string; enabled:
 
   return (
     <AdminSection
-      icon={<Sparkles className="h-4 w-4 shrink-0" />}
+      icon={<Gem className="h-4 w-4 shrink-0" />}
       title="Dust"
       meta={enabled ? "Live" : "Off"}
     >
@@ -62,7 +62,7 @@ export function DustAdminPanel({ eventId, enabled }: { eventId: string; enabled:
           disabled={busy}
           className="min-h-11 w-full sm:min-h-0"
         >
-          <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+          <Gem className="mr-1.5 h-3.5 w-3.5" />
           {busy ? "Working…" : enabled ? "Turn dust off" : "Turn dust on"}
         </Button>
       </div>

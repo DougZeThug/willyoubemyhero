@@ -1,4 +1,4 @@
-import { IdCard, Sparkles } from "lucide-react";
+import { IdCard, Medal } from "lucide-react";
 import { badgeFor } from "@/components/card-badge";
 import type { Edition } from "@/lib/card-edition";
 import type { Rarity } from "@/lib/card-rarity";
@@ -35,7 +35,7 @@ export function CardRibbon({ rarity, edition }: { rarity: Rarity; edition: Editi
       }}
     >
       {badge.isEdition ? (
-        <Sparkles className="h-4 w-4 shrink-0" style={{ color: c }} />
+        <Medal className="h-4 w-4 shrink-0" style={{ color: c }} />
       ) : (
         <IdCard className="h-4 w-4 shrink-0" style={{ color: c }} />
       )}
