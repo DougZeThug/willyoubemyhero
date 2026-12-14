@@ -390,10 +390,12 @@ export function AwardsAdminPanel({ eventId, locked }: { eventId: string; locked:
         {AWARD_CATEGORIES.map((cat) => {
           const counts = tally.data?.tally[cat.id] ?? {};
           const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+          const Icon = cat.icon;
           return (
             <div key={cat.id}>
               <div className="text-label font-semibold text-primary/80">
-                {cat.icon} {cat.label}
+                <Icon className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
+                {cat.label}
               </div>
               {ranked.length === 0 ? (
                 <div className="text-meta text-muted-foreground">No votes</div>

@@ -800,14 +800,15 @@ function PlayerCardPage() {
             {myAwards.length > 0 && (
               <div className="mt-3 flex flex-wrap justify-center gap-1.5">
                 {myAwards.map((a) => {
-                  const cat = a.award_type ? awardCategory(a.award_type) : undefined;
+                  const Icon =
+                    (a.award_type ? awardCategory(a.award_type)?.icon : undefined) ?? Medal;
                   return (
                     <Link
                       key={`${a.award_type}-${a.award_name}`}
                       to="/awards"
                       className="inline-flex min-h-11 items-center gap-1 rounded-full border border-warn/50 bg-warn/10 px-3 text-label font-semibold text-warn hover:bg-warn/20"
                     >
-                      <span aria-hidden>{cat?.icon ?? "🏅"}</span>
+                      <Icon className="h-3.5 w-3.5" aria-hidden />
                       {a.award_name}
                     </Link>
                   );

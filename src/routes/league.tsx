@@ -37,7 +37,7 @@ function LeaguePage() {
             The League
           </h1>
           <p className="mt-2 text-meta text-muted-foreground">
-            The combine sleeps until next summer. The cards don't.
+            The combine sleeps until next summer. The cards don&apos;t.
           </p>
         </div>
 
@@ -52,7 +52,7 @@ function LeaguePage() {
               <li key={l.to}>
                 <Link
                   to={l.to}
-                  className="flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5"
+                  className="flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5 focus-visible:outline-offset-[-2px]"
                 >
                   <Icon className="h-5 w-5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
                   <span className="min-w-0 flex-1">
