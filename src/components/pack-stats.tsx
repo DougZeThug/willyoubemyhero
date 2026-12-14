@@ -41,9 +41,7 @@ export function PackStats({
   return (
     <section className="mt-8">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-          Your pack stats
-        </h2>
+        <h2 className="text-label font-semibold text-muted-foreground">Your pack stats</h2>
         <div className="text-meta font-semibold text-muted-foreground">
           {packsOpenedLabel(packsOpened) ?? "No packs yet"}
           {since && ` · since ${since}`}

@@ -64,9 +64,7 @@ export function RosterFilmstrip({
 
   return (
     <div className="mt-6">
-      <div className="mb-2 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-        The Set
-      </div>
+      <div className="mb-2 text-label font-semibold text-muted-foreground">The set</div>
       <div
         ref={scrollRef}
         // pan-x, not none: this strip wants the horizontal gesture and nothing
@@ -120,7 +118,7 @@ export function RosterFilmstrip({
                   <span className="font-display text-base font-black uppercase leading-none text-primary/70">
                     {initialsOf(entry.name) || "?"}
                   </span>
-                  <span className="w-full line-clamp-2 break-words text-nav font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="w-full line-clamp-2 break-words text-nav font-semibold text-muted-foreground">
                     {entry.name}
                   </span>
                 </div>

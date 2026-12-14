@@ -52,10 +52,7 @@ export function StreakLadder({
     <div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <StreakFlame streak={streak} compact className="shrink-0" />
-        <span
-          className="font-display text-badge font-black uppercase tracking-[0.08em]"
-          style={{ color: AMBER }}
-        >
+        <span className="text-badge font-semibold" style={{ color: AMBER }}>
           Day {streak.current}
         </span>
         <span className="text-sm text-muted-foreground">{streakLine(streak)}</span>
@@ -91,9 +88,7 @@ export function StreakLadder({
                 {m.days}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block font-display text-badge font-bold uppercase tracking-[0.08em]">
-                  {m.label}
-                </span>
+                <span className="block text-badge font-semibold">{m.label}</span>
                 <span className="block text-meta text-muted-foreground">{m.blurb}</span>
                 {/* What "Waiting" is waiting for, on the rung itself. The reason
                     is real and it was two sections up under ACCOUNT, which is not
@@ -168,9 +163,7 @@ function StreakHistory({
 
   return (
     <div className="mt-4">
-      <h3 className="font-display text-badge font-bold uppercase tracking-[0.08em] text-primary">
-        What you claimed
-      </h3>
+      <h3 className="text-badge font-semibold text-primary">What you claimed</h3>
       <ul className="mt-2 space-y-1">
         {entries.map((e) => (
           <li

@@ -108,9 +108,7 @@ export function MilestoneReveal({
       />
 
       <div className="relative z-10 text-center">
-        <div className="font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-          Streak reward
-        </div>
+        <div className="text-label font-semibold text-muted-foreground">Streak reward</div>
         <div className="mt-1 flex items-center justify-center gap-2">
           <Flame
             aria-hidden
@@ -130,16 +128,14 @@ export function MilestoneReveal({
             {phase === "flare" ? Math.round(days ?? 0) : milestone}
           </span>
         </div>
-        <div className="mt-1 font-display text-label font-bold uppercase tracking-[0.08em]">
-          {milestone} days in a row
-        </div>
+        <div className="mt-1 text-label font-semibold">{milestone} days in a row</div>
         {/* What the run bought, printed next to the days that bought it. Not
             secretTierCaption: that prints the base pull rate, and under a card
             this rung guaranteed, "3.5%" is the odds of the thing that did
             not happen. */}
         {tierFloor && (
           <div
-            className="mt-1 font-display text-badge font-black uppercase tracking-[0.08em]"
+            className="mt-1 text-badge font-semibold"
             style={{ color: secretTierStyle(tierFloor).accent }}
           >
             {secretTierFloorLabel(tierFloor)}

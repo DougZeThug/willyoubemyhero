@@ -124,10 +124,7 @@ export function TodayCard({
       className="surface-panel mb-3 rounded-xl border p-3"
       data-testid="today-card"
     >
-      <h2
-        id="today-heading"
-        className="font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground"
-      >
+      <h2 id="today-heading" className="text-label font-semibold text-muted-foreground">
         Today
       </h2>
 
@@ -156,7 +153,7 @@ export function TodayCard({
           // the first place.
           // Filled, not outlined: a cyan pill outline in the primary slot drew a
           // button around a readout nobody can press, one row above the shelves.
-          <p className="inline-flex min-h-14 items-center gap-2 rounded-full bg-white/[0.04] px-5 font-display text-button font-extrabold uppercase tracking-[0.08em] text-muted-foreground">
+          <p className="inline-flex min-h-14 items-center gap-2 rounded-full bg-white/[0.04] px-5 text-button font-semibold text-muted-foreground">
             <PackageOpen aria-hidden className="h-4 w-4" />
             {nextPackLabel(nextPackAt, now)}
           </p>
@@ -181,7 +178,7 @@ export function TodayCard({
             aria-label={pack.state === "torn" ? finishLabel(pack.left) : "Open today's pack"}
           >
             <PackageOpen aria-hidden className="h-4 w-4" />
-            {pack.state === "torn" ? finishLabel(pack.left) : "Open Pack"}
+            {pack.state === "torn" ? finishLabel(pack.left) : "Open pack"}
             {packWaiting && (
               <span
                 aria-hidden
@@ -206,7 +203,7 @@ export function TodayCard({
             // moving the streak down by 56px, which is exactly the shift this
             // card exists to prevent. Icon-only it is 44px and always fits.
             aria-label="Offer waiting — open the Trading Post"
-            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-primary/50 px-3 text-label font-bold uppercase tracking-[0.08em] text-primary"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-primary/50 px-3 text-label font-semibold text-primary"
           >
             <ArrowLeftRight aria-hidden className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Offer waiting</span>
@@ -308,10 +305,7 @@ function StreakStrip({
       style={atRisk ? { borderColor: `color-mix(in oklab, ${AMBER} 55%, transparent)` } : undefined}
     >
       <StreakFlame streak={streak} compact className="shrink-0" />
-      <span
-        className="font-display text-badge font-black uppercase tracking-[0.08em]"
-        style={{ color: AMBER }}
-      >
+      <span className="text-badge font-semibold" style={{ color: AMBER }}>
         {" "}
         {/* prettier-ignore */}
         Day {streak.current}

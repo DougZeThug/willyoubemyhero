@@ -148,9 +148,7 @@ function DraftPage() {
           <div>
             <div className="flex items-center gap-2 text-primary">
               <ClipboardList className="h-5 w-5" />
-              <span className="font-display text-xs font-bold uppercase tracking-[0.08em]">
-                Draft
-              </span>
+              <span className="text-xs font-semibold">Draft</span>
             </div>
             <h1 className="mt-1 font-display text-3xl font-black uppercase leading-none">
               Draft Board
@@ -178,9 +176,7 @@ function DraftPage() {
                 size={72}
               />
               <div className="flex-1">
-                <div className="text-xs font-bold uppercase tracking-[0.08em] text-primary">
-                  On the clock
-                </div>
+                <div className="text-xs font-semibold text-primary">On the clock</div>
                 <Link
                   to="/players/$id"
                   params={{ id: currentPicker.ep.id }}
@@ -217,9 +213,7 @@ function DraftPage() {
         )}
 
         <div>
-          <h2 className="mb-3 font-display text-lg font-bold uppercase tracking-wider text-muted-foreground">
-            Positions
-          </h2>
+          <h2 className="mb-3 text-lg font-semibold text-muted-foreground">Positions</h2>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6">
             {Array.from({ length: totalPositions }, (_, i) => i + 1).map((pos) => {
               const holder = bundle?.participants.find((p) => p.selected_draft_position === pos);
@@ -246,7 +240,7 @@ function DraftPage() {
                   >
                     {pos}
                   </div>
-                  <div className="mt-2 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                  <div className="mt-2 text-label font-semibold text-muted-foreground">
                     {holder?.participant.name ?? (isTaken ? "" : "Open")}
                   </div>
                 </button>

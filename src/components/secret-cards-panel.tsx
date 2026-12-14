@@ -276,15 +276,13 @@ export function SecretCardsPanel() {
                 className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left"
               >
                 <span
-                  className="truncate font-display text-xs font-black uppercase tracking-[0.08em] text-primary"
+                  className="truncate text-xs font-semibold text-primary"
                   style={group.accent ? { color: group.accent } : undefined}
                 >
                   {group.label}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
-                  <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">
-                    {group.items.length}
-                  </span>
+                  <span className="text-label text-muted-foreground">{group.items.length}</span>
                   <ChevronDown
                     aria-hidden
                     className={cn(
@@ -380,7 +378,7 @@ function SetLookRow({
 }) {
   return (
     <div className="flex flex-col gap-2 rounded border border-white/10 bg-white/[0.03] p-2">
-      <span className="flex items-center gap-2 text-label uppercase tracking-[0.08em] text-muted-foreground">
+      <span className="flex items-center gap-2 text-label text-muted-foreground">
         Whole set
         {saving && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />}
       </span>

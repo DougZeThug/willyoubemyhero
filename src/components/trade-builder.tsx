@@ -235,7 +235,7 @@ export function TradeBuilder({
         <button
           type="button"
           onClick={back}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground hover:text-primary"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-label font-semibold text-muted-foreground hover:text-primary"
         >
           <ArrowLeft className="h-4 w-4" />
           {step === "who" ? "Cancel" : "Back"}
@@ -243,7 +243,7 @@ export function TradeBuilder({
         {/* Where in the flow this is, without a progress bar nobody would read.
             The step's question is a heading in the column below instead: at 390
             a centred title between two controls truncates to "Who are you tra…". */}
-        <span className="shrink-0 pr-2 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+        <span className="shrink-0 pr-2 text-label font-semibold text-muted-foreground">
           {BUILDER_STEPS.indexOf(step) + 1} of {BUILDER_STEPS.length}
         </span>
       </header>
@@ -534,9 +534,7 @@ function Tray({
   return (
     <section aria-label={label} className="surface-panel rounded-xl border p-3">
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h3 className="font-display text-badge font-bold uppercase tracking-[0.08em] text-primary">
-          {label}
-        </h3>
+        <h3 className="text-badge font-semibold text-primary">{label}</h3>
         <span className="text-label font-bold tabular text-muted-foreground">
           {staged.length} / {MAX_PER_SIDE}
         </span>
@@ -603,7 +601,7 @@ function Tray({
         <button
           type="button"
           onClick={onAdd}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-dashed border-primary/40 px-4 text-label font-bold uppercase tracking-[0.08em] text-primary transition-colors hover:bg-primary/10"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-dashed border-primary/40 px-4 text-label font-semibold text-primary transition-colors hover:bg-primary/10"
         >
           <Plus className="h-4 w-4" aria-hidden />
           {addLabel}
@@ -652,9 +650,7 @@ function SparePickerDrawer({
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent className="max-h-[85dvh]">
         <DrawerHeader>
-          <DrawerTitle className="font-display text-sm font-bold uppercase tracking-wide">
-            {title}
-          </DrawerTitle>
+          <DrawerTitle className="text-sm font-semibold">{title}</DrawerTitle>
           {/* The cap where the choosing happens, not only on the tray behind. */}
           <DrawerDescription className="text-meta">
             {staged.length} / {MAX_PER_SIDE} chosen
@@ -704,7 +700,7 @@ function SparePickerDrawer({
               screen rather than reading as data loss. */}
           {blocked.length > 0 && (
             <>
-              <h4 className="mt-4 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+              <h4 className="mt-4 text-label font-semibold text-muted-foreground">
                 Can&apos;t be traded
               </h4>
               <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] justify-items-center gap-3">
@@ -795,9 +791,7 @@ function ReviewSide({
 }) {
   return (
     <section aria-label={label} className="surface-panel rounded-xl border p-3">
-      <h3 className="mb-2 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-        {label}
-      </h3>
+      <h3 className="mb-2 text-label font-semibold text-muted-foreground">{label}</h3>
       <div className="flex flex-wrap gap-2">
         {staged.map((s) => (
           <TradeItemTile

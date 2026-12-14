@@ -18,7 +18,7 @@ export function SectionTitle({
   return (
     <div className="mb-2 flex items-center gap-2 text-primary">
       {icon}
-      <h2 className="font-display text-badge font-bold uppercase tracking-[0.08em]">{label}</h2>
+      <h2 className="text-badge font-semibold">{label}</h2>
       {count !== undefined && (
         <span className="rounded-full bg-primary px-2 py-0.5 font-display text-meta font-black tabular text-background">
           {count}

@@ -1252,7 +1252,7 @@ function PackPage() {
             <div className="flex items-center gap-3">
               <Link
                 to="/players"
-                className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-label font-bold uppercase tracking-[0.08em] text-primary hover:underline"
+                className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-label font-semibold text-primary hover:underline"
               >
                 <ArrowLeft className="h-3.5 w-3.5" /> Vault
               </Link>
@@ -1261,9 +1261,7 @@ function PackPage() {
                 gives back none of its 90px when it fades for the tear. */}
             {streak && <StreakFlame streak={streak} />}
             <div className="text-right">
-              <div className="font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-                Collected
-              </div>
+              <div className="text-label font-semibold text-muted-foreground">Collected</div>
               {/* Dashed until reconciled. Also the one place on this screen that
                   says out loud whether the collection has landed, which is part
                   of what decides whether a rip will take at all — `tearOpen`
@@ -1321,7 +1319,7 @@ function PackPage() {
             />
 
             <motion.div
-              className="text-label font-bold uppercase tracking-[0.08em] text-muted-foreground"
+              className="text-label font-semibold text-muted-foreground"
               animate={{ opacity: stage === "opening" ? 0 : 1 }}
               transition={{ duration: 0.2 }}
             >
@@ -1378,7 +1376,7 @@ function PackPage() {
                 // multiplied to 1.40:1, which is nothing at all in a garden. Full-strength
                 // muted at a single opacity step is what the neon family already does;
                 // 0.55 lands at 3.28:1, just above where their 0.45 puts them.
-                className="inline-flex min-h-11 items-center rounded-full px-3 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground/70 hover:text-primary disabled:text-muted-foreground disabled:opacity-55 disabled:hover:text-muted-foreground"
+                className="inline-flex min-h-11 items-center rounded-full px-3 text-label font-semibold text-muted-foreground/70 hover:text-primary disabled:text-muted-foreground disabled:opacity-55 disabled:hover:text-muted-foreground"
               >
                 Reveal all
               </button>

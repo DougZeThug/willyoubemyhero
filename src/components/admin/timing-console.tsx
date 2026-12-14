@@ -79,10 +79,8 @@ export function TimingConsole() {
         <div>
           <div className="flex items-center gap-2 text-primary">
             <TimerIcon className="h-4 w-4" />
-            <span className="font-display text-label font-bold uppercase tracking-[0.08em]">
-              Console
-            </span>
-            <Badge variant="secondary" className="ml-1 h-4 px-1.5 text-label uppercase">
+            <span className="text-label font-semibold">Console</span>
+            <Badge variant="secondary" className="ml-1 h-4 px-1.5 text-label">
               Admin
             </Badge>
           </div>
@@ -101,9 +99,7 @@ export function TimingConsole() {
           <div className="mb-2">
             <div className="flex items-center gap-2 text-primary">
               <Camera className="h-4 w-4" />
-              <span className="font-display text-label font-bold uppercase tracking-[0.08em]">
-                Event Setup
-              </span>
+              <span className="text-label font-semibold">Event setup</span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               Tap any participant below to upload or replace their square photo. This panel also
@@ -135,7 +131,7 @@ export function TimingConsole() {
                 <div>
                   <div
                     className={cn(
-                      "text-xs font-bold uppercase tracking-[0.08em]",
+                      "text-xs font-semibold",
                       finished ? "text-warn" : "text-muted-foreground",
                     )}
                   >
@@ -237,9 +233,7 @@ export function TimingConsole() {
 
             {run.penalties.length > 0 && (
               <div className="mt-4">
-                <h3 className="mb-1 font-display text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground">
-                  Penalties
-                </h3>
+                <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Penalties</h3>
                 <ul className="space-y-1 text-sm">
                   {run.penalties.map((p) => (
                     <li

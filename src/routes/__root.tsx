@@ -80,7 +80,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
               has already thrown, and a client-side navigation would stay in it. */}
           <a
             href="/"
-            className="inline-flex min-h-11 items-center justify-center rounded-[10px] border border-border-strong px-4 text-button font-bold uppercase tracking-[0.08em] text-muted-foreground transition-colors hover:text-foreground"
+            className="inline-flex min-h-11 items-center justify-center rounded-[10px] border border-border-strong px-4 text-button font-semibold text-muted-foreground transition-colors hover:text-foreground"
           >
             Go home
           </a>

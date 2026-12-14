@@ -62,7 +62,7 @@ export function SplitStrip({
           </div>
         ) : (
           <>
-            <div className="text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+            <div className="text-label font-semibold text-muted-foreground">
               {st.short_name ?? `#${st.station_order}`}
             </div>
             <div className="truncate font-display text-lg font-black uppercase leading-tight">
@@ -86,9 +86,7 @@ export function SplitStrip({
     return (
       <div>
         <div className="mb-1 flex items-center justify-between">
-          <span className="font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-            Splits
-          </span>
+          <span className="text-label font-semibold text-muted-foreground">Splits</span>
           {undo}
         </div>
         <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
@@ -104,9 +102,7 @@ export function SplitStrip({
   return (
     <div className="mt-6">
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="font-display text-sm font-bold uppercase tracking-[0.08em] text-muted-foreground">
-          Stations & Splits
-        </h3>
+        <h3 className="text-sm font-semibold text-muted-foreground">Stations & Splits</h3>
         {undo}
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -117,7 +113,7 @@ export function SplitStrip({
               <button
                 onClick={() => addPenalty(st.id, st.penalty_amount_ms, `${st.name} penalty`)}
                 disabled={finished}
-                className="min-h-9 rounded-md border border-warn/30 bg-warn/10 py-1 text-label font-bold uppercase tracking-[0.08em] text-warn hover:bg-warn/20 disabled:opacity-50 sm:min-h-0"
+                className="min-h-9 rounded-md border border-warn/30 bg-warn/10 py-1 text-label font-semibold text-warn hover:bg-warn/20 disabled:opacity-50 sm:min-h-0"
               >
                 <Plus className="mr-1 inline h-3 w-3" />+{formatTime(st.penalty_amount_ms)} pen
               </button>

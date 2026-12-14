@@ -95,7 +95,7 @@ export function VaultHero({
       {!isMember && (
         <Link
           to="/claim"
-          className="mt-1 -ml-3 inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-label font-bold uppercase tracking-[0.08em] text-primary hover:underline"
+          className="mt-1 -ml-3 inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-label font-semibold text-primary hover:underline"
         >
           <UserRoundCheck aria-hidden className="h-3.5 w-3.5" />
           Claim your player

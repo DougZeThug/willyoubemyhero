@@ -40,10 +40,7 @@ export function CardRibbon({ rarity, edition }: { rarity: Rarity; edition: Editi
         <IdCard className="h-4 w-4 shrink-0" style={{ color: c }} />
       )}
       <div className="min-w-0 leading-tight">
-        <div
-          className="font-display truncate text-badge font-black uppercase tracking-[0.08em]"
-          style={{ color: c }}
-        >
+        <div className="truncate text-badge font-semibold" style={{ color: c }}>
           {badge.headline}
         </div>
         {/* On a finish this is the pull rate and nothing else — the tier is not

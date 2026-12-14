@@ -238,7 +238,7 @@ export function EditResultSheet({
           <div>
             <label
               htmlFor="raw-time"
-              className="mb-1 block font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground"
+              className="mb-1 block text-label font-semibold text-muted-foreground"
             >
               Course time (before penalties)
             </label>
@@ -262,16 +262,14 @@ export function EditResultSheet({
           </div>
 
           <div>
-            <div className="mb-1 font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-              Station times
-            </div>
+            <div className="mb-1 text-label font-semibold text-muted-foreground">Station times</div>
             <div className="space-y-2">
               {stations.map((st) => {
                 const value = legTimes[st.id] ?? "";
                 const at = cumulatives.find((c) => c.id === st.id)?.at ?? null;
                 return (
                   <div key={st.id} className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-xs uppercase">
+                    <span className="min-w-0 flex-1 truncate text-xs">
                       {st.short_name ?? st.name}
                     </span>
                     {at != null && (
@@ -305,9 +303,7 @@ export function EditResultSheet({
 
           <div>
             <div className="mb-1 flex items-center justify-between">
-              <span className="font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-                Penalties
-              </span>
+              <span className="text-label font-semibold text-muted-foreground">Penalties</span>
               <Button
                 size="sm"
                 variant="ghost"
@@ -334,7 +330,7 @@ export function EditResultSheet({
                     // Same floor as every other field on a phone: 44px, and
                     // 16px so focusing it does not zoom the sheet. Fixing a
                     // result happens at the side of the course, on a phone.
-                    className="min-h-11 min-w-0 flex-1 rounded-md border border-border-strong bg-white/5 px-2 py-2 text-base uppercase pointer-fine:min-h-0 pointer-fine:text-xs"
+                    className="min-h-11 min-w-0 flex-1 rounded-md border border-border-strong bg-white/5 px-2 py-2 text-base pointer-fine:min-h-0 pointer-fine:text-xs"
                   >
                     <option value="">No station</option>
                     {stations.map((st) => (
@@ -375,9 +371,7 @@ export function EditResultSheet({
           </div>
 
           <div className="flex items-center justify-between rounded-md border border-primary/30 bg-primary/[0.06] px-3 py-2">
-            <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">
-              Official time
-            </span>
+            <span className="text-label text-muted-foreground">Official time</span>
             <span className="timer-digits tabular text-lg text-primary">
               {rawMs == null ? "—" : formatTime(rawMs + penaltyMs)}
             </span>

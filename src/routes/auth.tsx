@@ -313,7 +313,7 @@ function AuthPage() {
             Continue with Google
           </Button>
 
-          <div className="flex items-center gap-3 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+          <div className="flex items-center gap-3 text-label font-semibold text-muted-foreground">
             <span className="h-px flex-1 bg-border" />
             or
             <span className="h-px flex-1 bg-border" />
@@ -369,7 +369,7 @@ function AuthPage() {
             type="button"
             className={cn(
               "flex min-h-11 w-full items-center justify-center text-center",
-              "text-label font-semibold uppercase tracking-[0.08em]",
+              "text-label font-semibold",
               "text-muted-foreground transition-colors hover:text-primary",
             )}
             onClick={() => setMode(mode === "signup" ? "signin" : "signup")}

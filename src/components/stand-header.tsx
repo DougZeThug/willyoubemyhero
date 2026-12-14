@@ -33,10 +33,7 @@ export function StandHeader({
           change a five-spec failure with no obvious cause. */}
       <div
         data-testid="stand-step"
-        className={cn(
-          "font-display text-label font-black uppercase tracking-[0.08em]",
-          !onSecret && "text-muted-foreground/70",
-        )}
+        className={cn("text-label font-semibold", !onSecret && "text-muted-foreground/70")}
         style={{ color: onSecret ? accent : undefined }}
       >
         {heading}
@@ -61,10 +58,7 @@ export function StandHeader({
                 : "Tap the card to turn it"}
       </p>
       {peeking && (
-        <p
-          className="mt-1 text-label font-bold uppercase tracking-[0.08em]"
-          style={{ color: accent }}
-        >
+        <p className="mt-1 text-label font-semibold" style={{ color: accent }}>
           {/* The hold is only ever spent on a card worth it — see peekMs —
               so the line under it can say why. */}
           {onSecret

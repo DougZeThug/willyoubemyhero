@@ -482,10 +482,8 @@
     border: 1px solid oklch(0.82 0.14 210 / 55%);
     background: linear-gradient(180deg, oklch(0.22 0.03 235) 0%, oklch(0.16 0.025 240) 100%);
     color: var(--color-primary);
-    font-family: var(--font-display);
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-family: var(--font-sans);
+    font-weight: 600;
     font-size: var(--text-button);
     line-height: var(--text-button--line-height);
     /* Tailwind v4's preflight gives every button `cursor: default`, and these are
@@ -520,7 +518,7 @@
 
   /*
    * Row actions — burn, sell, settle, take down, re-roll. The same 44px pill and
-   * the same condensed caps as the rest of the family, but no cyan and no glow:
+   * the same sentence-case label as the rest of the family, but no cyan and no glow:
    * §26 keeps the glow for primary CTAs and rare tiers, and a shelf of eight
    * glowing rows would say every one of them is the point. It reads as the
    * quiet member of one family rather than as stock shadcn in a neon app.
@@ -540,10 +538,8 @@
     border: 1px solid var(--border-strong);
     background: oklch(1 0 0 / 4%);
     color: var(--color-muted-foreground);
-    font-family: var(--font-display);
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-family: var(--font-sans);
+    font-weight: 600;
     font-size: var(--text-button);
     line-height: var(--text-button--line-height);
     cursor: pointer;

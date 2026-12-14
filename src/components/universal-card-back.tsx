@@ -89,7 +89,7 @@ export function UniversalCardBack({ eventId }: { eventId: string }) {
             busy={busy}
             className="p-5"
           >
-            <p className="font-display text-sm font-bold uppercase tracking-[0.08em] text-foreground">
+            <p className="text-sm font-semibold text-foreground">
               {busy ? "Uploading…" : url ? "Replace card back" : "Upload card back"}
             </p>
             <p className="mt-1 text-meta text-muted-foreground">

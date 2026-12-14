@@ -887,13 +887,8 @@ function PlayersPage() {
           className="h-9 w-9"
           style={{ color: TROPHY_RARITY.accent, filter: "drop-shadow(0 0 10px currentColor)" }}
         />
-        <div className="truncate font-display text-label font-black uppercase tracking-wide">
-          {t.label}
-        </div>
-        <div
-          className="text-badge font-bold uppercase tracking-[0.08em]"
-          style={{ color: TROPHY_RARITY.accent }}
-        >
+        <div className="truncate text-label font-semibold">{t.label}</div>
+        <div className="text-badge font-semibold" style={{ color: TROPHY_RARITY.accent }}>
           {trophySizeLabel(t.size)}
         </div>
         {/* Backfilled trophies carry the day this table came into existence, not the
@@ -907,11 +902,7 @@ function PlayersPage() {
             {formatDay(t.completedOn)}
           </div>
         )}
-        {shelf && (
-          <div className="text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-            View set
-          </div>
-        )}
+        {shelf && <div className="text-label font-semibold text-muted-foreground">View set</div>}
       </>
     );
     const shell =
@@ -981,7 +972,7 @@ function PlayersPage() {
               it can ever cost — and at 320, or at 3-up on any phone, it costs
               one: "Common · 70%" wants 23px more than a tile has (§23 F8). */}
           <div
-            className="text-meta font-semibold uppercase tracking-[0.08em]"
+            className="text-meta font-semibold"
             style={{ color: secretTierStyle(s.tier).accent }}
           >
             {secretTierCaption(s.tier)}
@@ -1087,7 +1078,7 @@ function PlayersPage() {
                   means packed and this text only reaches its full length when it
                   is not. */}
               <span
-                className="text-meta font-semibold uppercase tracking-[0.08em]"
+                className="text-meta font-semibold"
                 style={{
                   color: locked
                     ? undefined

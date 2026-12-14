@@ -36,10 +36,8 @@ export function FieldComparison({
   return (
     <section className="mt-8">
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-          Vs. the field
-        </h2>
-        <div className="text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+        <h2 className="text-label font-semibold text-muted-foreground">Vs. the field</h2>
+        <div className="text-label font-semibold text-muted-foreground">
           {rank != null && fieldSize > 0 && (
             <span style={{ color: "var(--tier)" }}>
               #{rank} of {fieldSize}
@@ -58,14 +56,14 @@ export function FieldComparison({
 
       {/* Said once here rather than on every row: the gap column was the part
           people could not read, and repeating the caption seven times is worse. */}
-      <p className="mb-3 text-label uppercase tracking-[0.08em] text-muted-foreground/70">
+      <p className="mb-3 text-label text-muted-foreground/70">
         Place at each station · gap vs. field median
       </p>
 
       <ul className="space-y-2.5">
         {ladder.map((row) => (
           <li key={row.id} className="flex items-center gap-2.5">
-            <span className="w-16 shrink-0 truncate text-label font-bold uppercase tracking-wider text-muted-foreground">
+            <span className="w-16 shrink-0 truncate text-label font-semibold text-muted-foreground">
               {row.label}
             </span>
             <span className="hidden h-2 flex-1 overflow-hidden rounded-full bg-white/5 min-[380px]:block">
@@ -96,7 +94,7 @@ export function FieldComparison({
               {row.place != null && row.fieldCount > 0 && (
                 <span
                   className={cn(
-                    "text-label font-bold uppercase tracking-wider tabular",
+                    "text-label font-semibold tabular",
                     row.place !== 1 && "text-muted-foreground",
                   )}
                   style={row.place === 1 ? { color: "var(--tier)" } : undefined}
@@ -121,9 +119,7 @@ export function FieldComparison({
                 <>
                   {formatTime(Math.abs(row.deltaMs))}
                   <br />
-                  <span className="font-semibold uppercase tracking-wider">
-                    {row.deltaMs <= 0 ? "faster" : "slower"}
-                  </span>
+                  <span className="font-semibold">{row.deltaMs <= 0 ? "faster" : "slower"}</span>
                 </>
               )}
             </span>

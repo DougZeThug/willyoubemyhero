@@ -61,9 +61,7 @@ export function VaultSortSheet({
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent className="max-h-[85dvh]">
         <DrawerHeader>
-          <DrawerTitle className="font-display text-sm font-bold uppercase tracking-wide">
-            Sort &amp; filter
-          </DrawerTitle>
+          <DrawerTitle className="text-sm font-semibold">Sort &amp; filter</DrawerTitle>
           <DrawerDescription className="text-meta">
             How your binder reads. Kept on this phone.
           </DrawerDescription>
@@ -123,9 +121,7 @@ export function VaultSortSheet({
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="mb-4 last:mb-0">
-      <h3 className="mb-1 font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-        {label}
-      </h3>
+      <h3 className="mb-1 text-label font-semibold text-muted-foreground">{label}</h3>
       <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
         {children}
       </div>
@@ -150,7 +146,7 @@ function Choice({
       aria-pressed={on}
       onClick={onPress}
       className={cn(
-        "inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-label font-bold uppercase tracking-[0.08em] transition-colors",
+        "inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-label font-semibold transition-colors",
         on
           ? "bg-primary/15 text-primary"
           : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
@@ -183,7 +179,7 @@ export function VaultSortChip({
       onClick={onOpen}
       aria-label="Sort and filter the roster"
       className={cn(
-        "ml-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-label font-bold uppercase tracking-[0.08em] transition-colors",
+        "ml-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-label font-semibold transition-colors",
         // Lit while anything is off the default, so a filtered shelf never looks
         // like a shelf that has lost cards.
         active

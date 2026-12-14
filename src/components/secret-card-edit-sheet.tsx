@@ -138,10 +138,8 @@ function EditBody({
         <div className="flex items-start gap-3">
           <SecretArtThumb card={card} className="w-24" />
           <label className="min-w-0 flex-1">
-            <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">
-              Card art
-            </span>
-            <span className="mt-1 flex min-h-11 cursor-pointer items-center justify-center rounded border border-border-strong px-3 text-xs font-bold uppercase tracking-[0.08em] text-primary transition-colors hover:border-primary/50">
+            <span className="text-label text-muted-foreground">Card art</span>
+            <span className="mt-1 flex min-h-11 cursor-pointer items-center justify-center rounded border border-border-strong px-3 text-xs font-semibold text-primary transition-colors hover:border-primary/50">
               Replace art
               <input
                 type="file"
@@ -158,7 +156,7 @@ function EditBody({
         </div>
 
         <label className="block">
-          <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">Name</span>
+          <span className="text-label text-muted-foreground">Name</span>
           <Input
             className="mt-1"
             value={name}
@@ -168,9 +166,7 @@ function EditBody({
         </label>
 
         <label className="block">
-          <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">
-            Wording
-          </span>
+          <span className="text-label text-muted-foreground">Wording</span>
           <Input
             className="mt-1"
             value={flavour}
@@ -181,7 +177,7 @@ function EditBody({
         </label>
 
         <label className="block">
-          <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">Set</span>
+          <span className="text-label text-muted-foreground">Set</span>
           {/* Saves on change like the look does, not on Save: it goes
               through the same per-card queue and needs no keyboard. */}
           <select

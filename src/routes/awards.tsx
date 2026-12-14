@@ -139,9 +139,7 @@ function AwardsPage() {
         <div className="mb-5 border-b border-primary/20 pb-4">
           <div className="flex items-center gap-2 text-primary">
             <Award className="h-5 w-5" />
-            <span className="font-display text-label font-bold uppercase tracking-[0.08em]">
-              Superlatives
-            </span>
+            <span className="text-label font-semibold">Superlatives</span>
           </div>
           <h1 className="mt-1 font-display text-3xl font-black uppercase leading-none">
             League Awards
@@ -199,9 +197,7 @@ function AwardsPage() {
                         </Link>
                       ))}
                       {winners.length > 1 && (
-                        <span className="self-center text-label uppercase tracking-[0.08em] text-muted-foreground">
-                          tied
-                        </span>
+                        <span className="self-center text-label text-muted-foreground">tied</span>
                       )}
                     </div>
                   ) : (
@@ -244,7 +240,7 @@ function AwardsPage() {
                           />
                           <span
                             className={cn(
-                              "min-w-0 flex-1 line-clamp-2 text-label font-semibold uppercase tracking-wide",
+                              "min-w-0 flex-1 line-clamp-2 text-label font-semibold",
                               chosen ? "text-primary" : "text-foreground",
                             )}
                           >

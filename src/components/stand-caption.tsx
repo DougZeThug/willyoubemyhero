@@ -55,7 +55,7 @@ export function StandCaption({
               and a screen reader would never hear "Mythic" at all. */}
           <LevelPips tier={secret?.tier} namesLevel={isDupe} className="mt-0.5" />
           <div
-            className="text-label font-bold uppercase tracking-[0.08em]"
+            className="text-label font-semibold"
             style={{ color: isDupe ? undefined : secretTierStyle(secret?.tier).accent }}
           >
             {/* An upgrade keeps the level line: the level is the news. */}
@@ -68,9 +68,7 @@ export function StandCaption({
               not paid — nothing is credited on a pull any more, so
               "+N dust" here would be a lie. */}
           {sellValue ? (
-            <div className="text-label font-black uppercase tracking-[0.08em] text-primary">
-              Sell for {sellValue}
-            </div>
+            <div className="text-label font-semibold text-primary">Sell for {sellValue}</div>
           ) : null}
         </>
       ) : (
@@ -85,10 +83,7 @@ export function StandCaption({
               edition,
             );
             return (
-              <div
-                className="truncate text-meta font-semibold uppercase tracking-[0.08em]"
-                style={{ color: badge.color }}
-              >
+              <div className="truncate text-meta font-semibold" style={{ color: badge.color }}>
                 {badge.headline}
               </div>
             );
@@ -103,9 +98,7 @@ export function StandCaption({
               card when it is a spare and dust is on, so reaching it at
               all is the decision. */}
           {sellValue ? (
-            <div className="text-label font-black uppercase tracking-[0.08em] text-primary">
-              Sell for {sellValue}
-            </div>
+            <div className="text-label font-semibold text-primary">Sell for {sellValue}</div>
           ) : null}
         </>
       )}

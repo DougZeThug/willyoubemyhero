@@ -164,7 +164,7 @@ export function CardPromptHistory({
   const rows = (history.data?.runs ?? []) as PromptHistoryRow[];
   return (
     <details className="mt-5 rounded-md border border-white/10 p-3">
-      <summary className="min-h-11 cursor-pointer font-display text-xs font-bold uppercase tracking-[0.08em]">
+      <summary className="min-h-11 cursor-pointer text-xs font-semibold">
         Recent Prompts ({rows.length})
       </summary>
       <div className="mt-2 max-h-80 space-y-2 overflow-auto">
@@ -392,9 +392,7 @@ export function CardPromptBatch({
       onToggle={(e) => setOpen(e.currentTarget.open)}
       className="mt-5 rounded-md border border-primary/20 p-3"
     >
-      <summary className="min-h-11 cursor-pointer font-display text-xs font-bold uppercase tracking-[0.08em]">
-        Batch Production
-      </summary>
+      <summary className="min-h-11 cursor-pointer text-xs font-semibold">Batch Production</summary>
       <div className="mt-3 space-y-4">
         <div className="flex flex-wrap gap-2">
           {CARD_SERIES_OPTIONS.map((option) => (

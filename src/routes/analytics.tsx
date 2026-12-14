@@ -88,9 +88,7 @@ function AnalyticsPage() {
       <div className="mx-auto max-w-3xl space-y-4">
         {(realtimeDegraded || !!error) && <FeedDegradedBanner />}
         <header>
-          <div className="font-display text-label font-black uppercase tracking-[0.08em] text-primary">
-            Analytics
-          </div>
+          <div className="text-label font-semibold text-primary">Analytics</div>
           <h1 className="font-display text-3xl font-black uppercase leading-none">
             Splits & Records
           </h1>
@@ -98,9 +96,7 @@ function AnalyticsPage() {
 
         <Card className="hud-bezel border-primary/20">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm uppercase tracking-[0.08em] text-primary/80">
-              Average Split by Station
-            </CardTitle>
+            <CardTitle className="text-sm text-primary/80">Average Split by Station</CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
             {stationAverages.length === 0 ? (
@@ -150,9 +146,7 @@ function AnalyticsPage() {
 
         <Card className="hud-bezel border-primary/20">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm uppercase tracking-[0.08em] text-primary/80">
-              Personal Bests
-            </CardTitle>
+            <CardTitle className="text-sm text-primary/80">Personal bests</CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
             {bests.length === 0 ? (
@@ -187,9 +181,7 @@ function AnalyticsPage() {
 
         <Card className="hud-bezel border-primary/20">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm uppercase tracking-[0.08em] text-primary/80">
-              Archive
-            </CardTitle>
+            <CardTitle className="text-sm text-primary/80">Archive</CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
             {/* A failed read, a pending one and a combine nobody has archived used
@@ -230,10 +222,10 @@ function AnalyticsPage() {
                       params={{ slug: a.slug }}
                       className="flex min-h-11 items-center justify-between rounded-md border border-primary/50 bg-panel px-3 py-2 text-sm hover:border-primary"
                     >
-                      <span className="font-semibold uppercase tracking-wide">
+                      <span className="font-semibold">
                         {a.event_name} {a.event_year ?? ""}
                       </span>
-                      <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">
+                      <span className="text-label text-muted-foreground">
                         {new Date(a.created_at).toLocaleDateString()}
                       </span>
                     </Link>

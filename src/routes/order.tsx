@@ -140,9 +140,7 @@ function OrderPage() {
           <div>
             <div className="flex items-center gap-2 text-primary">
               <ListOrdered className="h-5 w-5" />
-              <span className="font-display text-xs font-bold uppercase tracking-[0.08em]">
-                Order
-              </span>
+              <span className="text-xs font-semibold">Order</span>
             </div>
             <h1 className="mt-1 font-display text-3xl font-black uppercase leading-none">
               Running Order
@@ -228,7 +226,7 @@ function StatusBadge({ status }: { status: string }) {
           ? "bg-destructive/20 text-destructive"
           : "bg-white/10 text-muted-foreground";
   return (
-    <span className={`rounded px-2 py-0.5 text-label font-bold uppercase tracking-[0.08em] ${cls}`}>
+    <span className={`rounded px-2 py-0.5 text-label font-semibold ${cls}`}>
       {status.replace(/_/g, " ")}
     </span>
   );

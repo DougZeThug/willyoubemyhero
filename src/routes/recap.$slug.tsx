@@ -87,7 +87,7 @@ function RecapPage() {
     <div className="circuit-bg min-h-[var(--page-min-h)] px-page-x py-6">
       <div className="mx-auto max-w-3xl space-y-6">
         <header>
-          <div className="font-display text-label font-black uppercase tracking-[0.08em] text-primary">
+          <div className="text-label font-semibold text-primary">
             Recap · Archived {new Date(recap.created_at).toLocaleDateString()}
           </div>
           <h1 className="font-display text-3xl font-black uppercase leading-none">
@@ -96,9 +96,7 @@ function RecapPage() {
         </header>
 
         <section>
-          <h2 className="mb-2 font-display text-label font-black uppercase tracking-[0.08em] text-primary/80">
-            Final Leaderboard
-          </h2>
+          <h2 className="mb-2 text-label font-semibold text-primary/80">Final leaderboard</h2>
           <ol className="space-y-1.5">
             {results.map((r) => (
               <li
@@ -121,9 +119,7 @@ function RecapPage() {
 
         {drafts.length > 0 && (
           <section>
-            <h2 className="mb-2 font-display text-label font-black uppercase tracking-[0.08em] text-primary/80">
-              Final Draft Order
-            </h2>
+            <h2 className="mb-2 text-label font-semibold text-primary/80">Final draft order</h2>
             <ol className="space-y-1.5">
               {drafts.map((d) => {
                 const ep = snap.participants.find((p) => p.participant_id === d.participant_id);

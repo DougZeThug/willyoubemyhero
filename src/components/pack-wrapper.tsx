@@ -116,11 +116,9 @@ function PackFace({
           state.ready && "hidden",
         )}
       >
-        <div className="font-display text-label font-black uppercase tracking-[0.08em] text-primary/90">
-          Will YOU Be My Hero?
-        </div>
+        <div className="text-label font-semibold text-primary/90">Will YOU Be My Hero?</div>
         <div className="font-display text-3xl font-black uppercase leading-none">Draft Combine</div>
-        <div className="font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+        <div className="text-label font-semibold text-muted-foreground">
           {size} cards · {year}
         </div>
       </div>
@@ -824,7 +822,7 @@ export function PackWrapper({
             className="pointer-events-none absolute inset-x-0 flex items-center gap-2 px-3"
             style={{ top: `${stripPct}%`, transform: "translateY(-50%)", opacity: hintOpacity }}
           >
-            <div className="tear-hint rounded-sm bg-primary/90 px-1.5 py-0.5 font-display text-label font-black uppercase tracking-[0.08em] text-background">
+            <div className="tear-hint rounded-sm bg-primary/90 px-1.5 py-0.5 text-label font-semibold text-background">
               Rip
             </div>
             <div className="h-px flex-1 border-t border-dashed border-white/60" />

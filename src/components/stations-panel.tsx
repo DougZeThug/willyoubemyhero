@@ -376,7 +376,7 @@ export function StationsPanel({ eventId }: { eventId: string }) {
                 <span className="block truncate font-display text-sm font-bold uppercase">
                   {s.name}
                 </span>
-                <span className="block truncate text-label uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="block truncate text-label text-muted-foreground">
                   {s.short_name ?? "—"}
                   {!s.active && " · inactive"}
                   {/* formatTime, as the console's own penalty button does it:
@@ -425,9 +425,7 @@ export function StationsPanel({ eventId }: { eventId: string }) {
       <Sheet open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
         <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto">
           <SheetHeader>
-            <SheetTitle className="font-display uppercase tracking-[0.08em]">
-              {draft?.id ? "Edit station" : "New station"}
-            </SheetTitle>
+            <SheetTitle className="">{draft?.id ? "Edit station" : "New station"}</SheetTitle>
             <SheetDescription className="text-xs">
               Names show on the timing console, the card back and the station ladder.
             </SheetDescription>

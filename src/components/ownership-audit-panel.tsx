@@ -87,7 +87,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
               type="button"
               onClick={() => setTab(t.id)}
               className={cn(
-                "flex min-h-11 flex-col items-center justify-center rounded-md px-1.5 text-xs font-bold uppercase leading-tight tracking-wider transition-colors sm:flex-row sm:gap-1 pointer-fine:min-h-9",
+                "flex min-h-11 flex-col items-center justify-center rounded-md px-1.5 text-xs font-semibold leading-tight transition-colors sm:flex-row sm:gap-1 pointer-fine:min-h-9",
                 tab === t.id
                   ? "bg-primary/20 text-primary shadow-inner"
                   : "text-muted-foreground hover:text-foreground",
@@ -137,16 +137,14 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
                         <span className="block font-mono text-xs text-foreground">
                           {d.guestId.slice(0, 8)}…
                           {d.signedIn && (
-                            <span className="ml-1.5 text-meta uppercase tracking-wider text-warn">
-                              account
-                            </span>
+                            <span className="ml-1.5 text-meta text-warn">account</span>
                           )}
                         </span>
                         <span className="block text-xs text-muted-foreground">
                           {d.firstSeen ?? "—"} → {d.lastSeen ?? "—"}
                         </span>
                       </span>
-                      <span className="shrink-0 text-right text-xs font-bold uppercase tracking-wider text-primary">
+                      <span className="shrink-0 text-right text-xs font-semibold text-primary">
                         {plural(d.secrets, "secret")}
                         <span className="block text-meta font-semibold text-muted-foreground">
                           {plural(d.packOpens, "pack")}
@@ -184,7 +182,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
                             // 16px iOS zooms the page on focus, and this is the
                             // one control that ends a "why can't I see my card"
                             // conversation.
-                            className="min-h-11 w-full min-w-0 rounded-md border border-primary/30 bg-background px-2 text-base uppercase tracking-wider text-foreground pointer-fine:min-h-0 pointer-fine:text-xs"
+                            className="min-h-11 w-full min-w-0 rounded-md border border-primary/30 bg-background px-2 text-base text-foreground pointer-fine:min-h-0 pointer-fine:text-xs"
                             value={targets[d.guestId] ?? ""}
                             onChange={(e) =>
                               setTargets((t) => ({ ...t, [d.guestId]: e.target.value }))
@@ -251,7 +249,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
               <button
                 type="button"
                 onClick={() => setShowEmpty((v) => !v)}
-                className="mt-3 flex min-h-10 w-full items-center justify-between gap-2 text-left text-xs font-bold uppercase tracking-wider text-muted-foreground"
+                className="mt-3 flex min-h-10 w-full items-center justify-between gap-2 text-left text-xs font-semibold text-muted-foreground"
               >
                 No cards yet ({empties.length})
                 <ChevronDown
@@ -291,11 +289,7 @@ function HolderRow({ p }: { p: OwnershipRow }) {
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2">
       <span className="min-w-0 truncate text-xs font-semibold text-foreground">
         {p.name}
-        {p.isCollector && (
-          <span className="ml-1 text-meta uppercase tracking-wider text-muted-foreground">
-            collector
-          </span>
-        )}
+        {p.isCollector && <span className="ml-1 text-meta text-muted-foreground">collector</span>}
         {!p.reachable && (
           <TriangleAlert
             className="ml-1 inline h-3 w-3 align-[-1px] text-warn"
@@ -321,9 +315,7 @@ function Stat({ label, value, muted }: { label: string; value: number | string; 
       )}
     >
       <span className="block text-xs font-bold tabular-nums leading-tight">{value}</span>
-      <span className="block text-label uppercase tracking-wider text-muted-foreground">
-        {label}
-      </span>
+      <span className="block text-label text-muted-foreground">{label}</span>
     </span>
   );
 }

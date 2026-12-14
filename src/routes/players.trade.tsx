@@ -610,7 +610,7 @@ function TabButton({
       aria-pressed={on}
       onClick={onPress}
       className={cn(
-        "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg font-display text-badge font-bold uppercase tracking-[0.08em] transition-colors",
+        "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg text-badge font-semibold transition-colors",
         on
           ? "bg-primary/15 text-primary ring-2 ring-primary/50"
           : "border border-border-strong text-muted-foreground hover:text-foreground",
@@ -633,7 +633,7 @@ function Header() {
     <div className="mb-5 border-b border-primary/20 pb-4">
       <Link
         to="/players"
-        className="-ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground hover:text-primary"
+        className="-ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-label font-semibold text-muted-foreground hover:text-primary"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         The Vault

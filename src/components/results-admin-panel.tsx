@@ -66,7 +66,7 @@ export function ResultsAdminPanel({ eventId }: { eventId: string }) {
             <Button
               size="sm"
               variant="ghost"
-              className="h-8 shrink-0 px-2 text-label uppercase tracking-[0.08em]"
+              className="h-8 shrink-0 px-2 text-label"
               onClick={() => setEditing(r.participantId)}
             >
               {r.officialMs == null ? (

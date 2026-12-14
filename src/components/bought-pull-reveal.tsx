@@ -65,13 +65,8 @@ export function BoughtPullReveal({
       <RevealAmbience rarity={rarity} secret revealed={revealed} anticipating={!revealed} />
 
       <div className="relative z-10 text-center">
-        <div className="font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
-          Bought pull
-        </div>
-        <div
-          className="mt-1 font-display text-badge font-black uppercase tracking-[0.08em]"
-          style={{ color: tier.accent }}
-        >
+        <div className="text-label font-semibold text-muted-foreground">Bought pull</div>
+        <div className="mt-1 text-badge font-semibold" style={{ color: tier.accent }}>
           {tier.label}
         </div>
         {duplicate && (

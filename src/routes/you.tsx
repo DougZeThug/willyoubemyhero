@@ -192,9 +192,7 @@ function YouPage() {
         <div className="mb-5 border-b border-primary/20 pb-4">
           <div className="flex items-center gap-2 text-primary">
             <UserRound className="h-5 w-5" />
-            <span className="font-display text-badge font-bold uppercase tracking-[0.08em]">
-              Your corner
-            </span>
+            <span className="text-badge font-semibold">Your corner</span>
           </div>
           <h1 className="mt-1 font-display text-3xl font-black uppercase leading-none">You</h1>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -287,7 +285,7 @@ function YouPage() {
                 everybody else tapping it hits the PIN. */}
             <Link
               to="/admin"
-              className="inline-flex min-h-11 items-center gap-1.5 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground transition-colors hover:text-primary"
+              className="inline-flex min-h-11 items-center gap-1.5 text-label font-semibold text-muted-foreground transition-colors hover:text-primary"
             >
               <Settings className="h-3.5 w-3.5" />
               Admin
@@ -354,14 +352,12 @@ function SettingRow({
       className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
     >
       <span className="min-w-0 flex-1">
-        <span className="block font-display text-badge font-bold uppercase tracking-[0.08em]">
-          {label}
-        </span>
+        <span className="block text-badge font-semibold">{label}</span>
         <span className="block text-meta text-muted-foreground">{hint}</span>
       </span>
       <span
         className={cn(
-          "shrink-0 rounded-full border px-3 py-1 text-meta font-bold uppercase tracking-[0.08em]",
+          "shrink-0 rounded-full border px-3 py-1 text-meta font-semibold",
           on ? "border-primary/60 text-primary" : "border-border-strong text-muted-foreground",
         )}
       >

@@ -48,7 +48,7 @@ export function SecretArtThumb({
   ) : (
     <div
       className={cn(
-        "flex aspect-[5/7] w-16 shrink-0 items-center justify-center rounded-md border border-dashed border-white/15 bg-white/5 text-center text-label uppercase leading-tight tracking-[0.08em] text-muted-foreground",
+        "flex aspect-[5/7] w-16 shrink-0 items-center justify-center rounded-md border border-dashed border-white/15 bg-white/5 text-center text-label leading-tight text-muted-foreground",
         className,
       )}
     >
@@ -143,7 +143,7 @@ export function SecretCardTile({
             {card.name}
           </div>
           {(!card.active || !card.hasArt) && (
-            <div className="text-label font-bold uppercase tracking-[0.08em] text-warn">
+            <div className="text-label font-semibold text-warn">
               {!card.active ? "Retired" : "No art · not in packs"}
             </div>
           )}
@@ -176,9 +176,7 @@ export function SecretCardTile({
         }}
       >
         <label className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-          <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">
-            Weight
-          </span>
+          <span className="text-label text-muted-foreground">Weight</span>
           <span className="flex items-center gap-1.5">
             <input
               type="number"
@@ -241,7 +239,7 @@ export function SecretCardTile({
         </span>
 
         <label className="col-span-2 flex min-w-0 flex-col gap-1 sm:col-span-1 sm:flex-row sm:items-center sm:gap-2">
-          <span className="text-label uppercase tracking-[0.08em] text-muted-foreground">Set</span>
+          <span className="text-label text-muted-foreground">Set</span>
           <select
             value={card.collection ?? ""}
             onChange={(e) => onSaveCollection(e.target.value || null)}

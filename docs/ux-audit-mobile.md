@@ -600,14 +600,16 @@ So the rule now has two exceptions rather than three, and both are about distanc
 | Card name (tile)                    | Barlow Condensed                      | 15 / 18     | 800    | upper, 0.02 em           |
 | Card name (viewer/stand)            | Barlow Condensed                      | 22 / 24     | 900    | upper                    |
 | Body                                | system sans (or actually apply Inter) | 15 / 22     | 400    | sentence                 |
-| Label / eyebrow                     | body face                             | 12 / 16     | 700    | upper, 0.08 em           |
+| Label / eyebrow                     | body face                             | 12 / 16     | 600    | sentence                 |
 | Metadata (finish, count, packed-by) | body face                             | 12 / 16     | 600    | sentence, tabular digits |
-| Rarity word on a badge              | Barlow Condensed                      | 13 / 16     | 800    | upper, 0.06 em           |
-| Nav label                           | body face                             | 11 / 14     | 700    | upper, 0.06 em           |
-| Button                              | Barlow Condensed                      | 15 / 20     | 800    | upper, 0.08 em           |
+| Rarity word on a badge              | body face                             | 13 / 16     | 600    | sentence                 |
+| Nav label                           | body face                             | 11 / 14     | 600    | sentence                 |
+| Button                              | body face                             | 15 / 20     | 600    | sentence                 |
 | Numerals (times, counts)            | JetBrains Mono                        | as context  | 700    | tabular                  |
 
-Rules: nothing under 11 px; tracking never above **0.08 em** below 14 px; uppercase only for display, labels and buttons; body and metadata in sentence case.
+Rules: nothing under 11 px; tracking never above **0.08 em** below 14 px; uppercase only for the scoreboard roles (page titles, card names, times, ranks, the TV board); labels, eyebrows, buttons, nav and metadata in sentence case.
+
+> Changed 2026-12-14 (unslop audit, Doug's call): labels, buttons and nav used to be condensed caps at 700-800. With nearly every string on a screen in caps, the scoreboard type stopped meaning anything, so caps are now kept for the roles a broadcast would set that way.
 
 > This line used to say 0.1 em, and it was the only place in the document that did — the table above
 > it says 0.08, PR 1 shipped 0.08, and G13 capped 34 sites at 0.08 against "§16's 0.08 em cap". A

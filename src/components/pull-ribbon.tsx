@@ -69,7 +69,7 @@ export function PullRibbon({
       aria-label={label}
       className={cn(
         "pointer-events-none absolute left-0 top-0 z-10 select-none",
-        "rounded-br-lg px-2 py-1 font-display text-label font-black uppercase leading-none tracking-[0.08em]",
+        "rounded-br-lg px-2 py-1 text-label font-semibold leading-none",
         // The card's own corner, so the stamp curves with it — the same trick
         // .card-edition-tab uses for the opposite corner.
         "rounded-tl-[inherit]",

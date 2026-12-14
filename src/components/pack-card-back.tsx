@@ -12,9 +12,7 @@ import { cn } from "@/lib/utils";
 export function SealedBack() {
   return (
     <div className="wax-foil flex h-full w-full flex-col items-center justify-center gap-1 p-3 text-center">
-      <div className="font-display text-label font-black uppercase tracking-[0.08em] text-primary/80">
-        Will YOU Be My Hero?
-      </div>
+      <div className="text-label font-semibold text-primary/80">Will YOU Be My Hero?</div>
       <div className="font-display text-sm font-black uppercase leading-none text-foreground/90">
         Draft Combine
       </div>

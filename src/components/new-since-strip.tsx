@@ -72,10 +72,7 @@ export function NewSinceStrip({
   return (
     <section aria-labelledby="new-since-heading" className={cn("mt-2", className)}>
       <div className="flex items-center justify-between gap-2">
-        <h3
-          id="new-since-heading"
-          className="font-display text-label font-bold uppercase tracking-[0.08em] text-primary"
-        >
+        <h3 id="new-since-heading" className="text-label font-semibold text-primary">
           New since your last visit
         </h3>
         {/* 44px, like every other control PR 1 swept. Dismissing is the same
@@ -186,7 +183,7 @@ function Tile({ label, card }: { label: string; card: React.ReactNode }) {
       {card}
       <span
         aria-hidden
-        className="absolute -right-1 -top-1 rounded-full bg-primary px-1.5 py-0.5 text-badge font-black uppercase leading-none tracking-[0.06em] tabular-nums text-background"
+        className="absolute -right-1 -top-1 rounded-full bg-primary px-1.5 py-0.5 text-badge font-semibold leading-none tabular-nums text-background"
       >
         {label}
       </span>
@@ -196,7 +193,7 @@ function Tile({ label, card }: { label: string; card: React.ReactNode }) {
 
 function Caption({ name }: { name: string }) {
   return (
-    <div className="mt-1 truncate text-center font-display text-badge font-black uppercase tracking-wide text-foreground group-hover:text-primary">
+    <div className="mt-1 truncate text-center text-badge font-semibold text-foreground group-hover:text-primary">
       {name}
     </div>
   );

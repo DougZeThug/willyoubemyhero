@@ -236,7 +236,7 @@ function ShopPage() {
                 page, scroll under it. z-20: below the header and the bottom bar,
                 above the cards' own stacking. */}
             <div className="sticky top-[calc(4rem+1px+env(safe-area-inset-top))] z-20 flex items-center gap-3 bg-background py-2">
-              <span className="font-display text-label font-bold uppercase tracking-[0.08em] text-muted-foreground">
+              <span className="text-label font-semibold text-muted-foreground">
                 Spend &amp; earn
               </span>
               <span aria-hidden className="h-px flex-1 bg-border" />

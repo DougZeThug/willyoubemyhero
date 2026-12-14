@@ -179,7 +179,7 @@ export function SecretUploadDrafts({
         className="mt-3 p-5"
       >
         <UploadCloud className="mx-auto h-8 w-8 text-primary/70" aria-hidden />
-        <p className="mt-2 font-display text-sm font-bold uppercase tracking-[0.08em] text-foreground">
+        <p className="mt-2 text-sm font-semibold text-foreground">
           {busy ? "Uploading…" : <span className="max-sm:hidden">Drop card art here</span>}
           {!busy && <span className="sm:hidden">Add card art</span>}
         </p>
@@ -199,9 +199,7 @@ export function SecretUploadDrafts({
           Browse files
         </Button>
         {drafts.length > 0 && (
-          <p className="mt-2 text-label font-bold uppercase tracking-[0.08em] text-primary">
-            {drafts.length} staged
-          </p>
+          <p className="mt-2 text-label font-semibold text-primary">{drafts.length} staged</p>
         )}
         {/* Filed on the way in, so a batch of twelve is one pick rather than
             twelve. Stops the click from reaching the drop target behind it. */}
@@ -209,9 +207,7 @@ export function SecretUploadDrafts({
           className="mx-auto mt-3 flex max-w-xs items-center gap-2"
           onClick={(e) => e.stopPropagation()}
         >
-          <span className="shrink-0 text-label uppercase tracking-[0.08em] text-muted-foreground">
-            Add to
-          </span>
+          <span className="shrink-0 text-label text-muted-foreground">Add to</span>
           <select
             value={effectiveUpload ?? ""}
             onChange={(e) => setUploadCollection(e.target.value || null)}
@@ -257,9 +253,7 @@ export function SecretUploadDrafts({
                     One line, printed on the back. This is the whole joke — keep it short.
                   </p>
                   <label className="flex items-center gap-2">
-                    <span className="shrink-0 text-label uppercase tracking-[0.08em] text-muted-foreground">
-                      Set
-                    </span>
+                    <span className="shrink-0 text-label text-muted-foreground">Set</span>
                     <select
                       value={activeOrNull(d.collection) ?? ""}
                       aria-label={`Set for ${d.file.name}`}

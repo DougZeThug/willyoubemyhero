@@ -31,9 +31,7 @@ function LeaguePage() {
         <div className="mb-5 border-b border-primary/20 pb-4">
           <div className="flex items-center gap-2 text-primary">
             <Trophy className="h-5 w-5" />
-            <span className="font-display text-label font-bold uppercase tracking-[0.08em]">
-              Combine
-            </span>
+            <span className="text-label font-semibold">Combine</span>
           </div>
           <h1 className="mt-1 font-display text-3xl font-black uppercase leading-none">
             The League
@@ -58,9 +56,7 @@ function LeaguePage() {
                 >
                   <Icon className="h-5 w-5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
                   <span className="min-w-0 flex-1">
-                    <span className="block font-display text-sm font-black uppercase tracking-[0.08em]">
-                      {l.label}
-                    </span>
+                    <span className="block text-sm font-semibold">{l.label}</span>
                     <span className="block text-meta leading-snug text-muted-foreground">
                       {l.blurb}
                     </span>
@@ -76,7 +72,7 @@ function LeaguePage() {
             knows where this is, and everybody else tapping it hits the PIN. */}
         <Link
           to="/admin"
-          className="mt-4 inline-flex min-h-11 items-center gap-1.5 text-label font-bold uppercase tracking-[0.08em] text-muted-foreground transition-colors hover:text-primary"
+          className="mt-4 inline-flex min-h-11 items-center gap-1.5 text-label font-semibold text-muted-foreground transition-colors hover:text-primary"
         >
           <Settings className="h-3.5 w-3.5" />
           Admin

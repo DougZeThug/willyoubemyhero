@@ -127,9 +127,7 @@ function LeaderboardPage() {
             rows.length > 0 ? (
               <span className="timer-digits tabular text-primary text-lg">
                 {rows.length}{" "}
-                <span className="text-muted-foreground text-label font-bold uppercase tracking-[0.08em]">
-                  finished
-                </span>
+                <span className="text-muted-foreground text-label font-semibold">finished</span>
               </span>
             ) : null
           }
@@ -298,9 +296,7 @@ function PageHeader({
         <div>
           <div className="flex items-center gap-2 text-primary">
             {icon}
-            <span className="font-display text-label font-bold uppercase tracking-[0.08em]">
-              {eyebrow}
-            </span>
+            <span className="text-label font-semibold">{eyebrow}</span>
           </div>
           <h1 className="font-display text-3xl font-black uppercase leading-none mt-1">{title}</h1>
         </div>

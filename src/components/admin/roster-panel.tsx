@@ -103,7 +103,7 @@ export function RosterPanel({ eventId }: { eventId: string }) {
       <form onSubmit={onAdd} className="space-y-2">
         <div className="grid gap-2 sm:grid-cols-2">
           <div>
-            <Label htmlFor="new-player-name" className="text-label uppercase tracking-[0.08em]">
+            <Label htmlFor="new-player-name" className="text-label">
               Name
             </Label>
             <Input
@@ -116,7 +116,7 @@ export function RosterPanel({ eventId }: { eventId: string }) {
             />
           </div>
           <div>
-            <Label htmlFor="new-player-nick" className="text-label uppercase tracking-[0.08em]">
+            <Label htmlFor="new-player-nick" className="text-label">
               Nickname (optional)
             </Label>
             <Input
@@ -164,7 +164,7 @@ export function RosterPanel({ eventId }: { eventId: string }) {
                     <Button
                       size="sm"
                       variant={isIn ? "secondary" : "ghost"}
-                      className="h-8 px-2 text-label uppercase tracking-[0.08em]"
+                      className="h-8 px-2 text-label"
                       onClick={() => toggleIn(p.id, playerName, isIn)}
                     >
                       {isIn ? (

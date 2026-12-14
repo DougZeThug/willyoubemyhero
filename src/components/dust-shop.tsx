@@ -593,9 +593,7 @@ export function DustShopPanel({
             summary so the heading role (and the e2e's name lookup) survives. */}
         <details className="group">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-primary [&::-webkit-details-marker]:hidden">
-            <h2 className="font-display text-badge font-bold uppercase tracking-[0.08em]">
-              Where dust comes from
-            </h2>
+            <h2 className="text-badge font-semibold">Where dust comes from</h2>
             <ChevronDown
               aria-hidden
               className="h-4 w-4 transition-transform group-open:rotate-180"
