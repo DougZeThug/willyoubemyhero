@@ -39,6 +39,43 @@ export function useCollectionTrophies() {
   });
 }
 
+type Snapshot = { participantId: string | null; rows: CollectionTrophy[] | undefined };
+
+/**
+ * Which of the incoming member's trophies are history, and what to remember next.
+ *
+ * Captures the last list seen under the previous identity: on a flip, the new
+ * member's rows in it were already there and are absorbed, not celebrated. Rows
+ * that arrive with or after a claim may include a newly banked trophy and must
+ * still fire.
+ *
+ * A guest keeps the FIRST list it settled, not the latest. The claim banks the
+ * finished set server-side and its INSERT nudges a refetch while becomeMember is
+ * still awaiting local work before the token lands — so the newest guest list can
+ * already hold the very trophy the claim exists to celebrate, and treating it as
+ * history swallowed the ceremony for good. The cost runs the other way and is
+ * mild: a set the claimed player finished on another phone while this one sat as
+ * a guest fires here once.
+ */
+function rollSnapshot(
+  prior: Snapshot | null,
+  participantId: string | null,
+  rows: CollectionTrophy[] | undefined,
+): { historicalKeys: Set<string>; next: Snapshot | null } {
+  const identityChanged = prior !== null && prior.participantId !== participantId;
+  const historicalKeys = new Set(
+    identityChanged && participantId
+      ? (prior.rows ?? [])
+          .filter((t) => t.participantId === participantId)
+          .map((t) => trophyKey(participantId, t.collection))
+      : [],
+  );
+  const guestAlreadyRecorded =
+    !participantId && prior !== null && !prior.participantId && prior.rows !== undefined;
+  const next = guestAlreadyRecorded ? prior : { participantId, rows: rows ?? prior?.rows };
+  return { historicalKeys, next };
+}
+
 /**
  * Sets that have quietly become yours since the last time this device looked.
  *
@@ -72,10 +109,7 @@ export function useCollectionTrophyWatcher() {
   // than state: flipping it must not itself cause a render, and it must survive
   // the one the seed write fans out.
   const primedRef = useRef(false);
-  const previous = useRef<{
-    participantId: string | null;
-    rows: CollectionTrophy[] | undefined;
-  } | null>(null);
+  const previous = useRef<Snapshot | null>(null);
 
   useEffect(() => {
     const supabase = browserSupabase();
@@ -126,18 +160,8 @@ export function useCollectionTrophyWatcher() {
     )
       return;
 
-    // Capture the last list seen under the previous identity. Rows that arrive
-    // with or after a claim may include a newly banked trophy and must still fire.
-    const prior = previous.current;
-    const identityChanged = prior !== null && prior.participantId !== participantId;
-    const historicalKeys = new Set(
-      identityChanged && participantId
-        ? (prior.rows ?? [])
-            .filter((t) => t.participantId === participantId)
-            .map((t) => trophyKey(participantId, t.collection))
-        : [],
-    );
-    previous.current = { participantId, rows: rows ?? prior?.rows };
+    const { historicalKeys, next } = rollSnapshot(previous.current, participantId, rows);
+    previous.current = next;
     if (!rows) return;
 
     if (!seen.primed && !primedRef.current) {

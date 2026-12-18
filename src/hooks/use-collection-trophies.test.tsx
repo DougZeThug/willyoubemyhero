@@ -163,6 +163,28 @@ describe("useCollectionTrophyWatcher", () => {
     );
   });
 
+  it("still celebrates a claim-banked trophy whose refetch lands before the token does", async () => {
+    // The claim's INSERT nudges a refetch while becomeMember is still awaiting
+    // local work, so the new row settles under the guest. It is not history.
+    asGuest("d:device-1");
+    serverFnMock.mockResolvedValue({ trophies: [trophy(ME, "pets")] });
+    const { wrapper, client } = createQueryWrapper();
+    const { result, rerender } = renderHook(() => useCollectionTrophyWatcher(), { wrapper });
+    await primed();
+
+    act(() => {
+      client.setQueryData(["collection-trophies"], {
+        trophies: [trophy(ME, "pets"), trophy(ME, "wags")],
+      });
+      rerender();
+    });
+    act(() => {
+      asMember(ME);
+      rerender();
+    });
+    await waitFor(() => expect(result.current.queue.map((t) => t.collection)).toEqual(["wags"]));
+  });
+
   it("absorbs another member's existing shelf when the participant changes", async () => {
     setTrophySeen({ primed: true, ids: [trophyKey(ME, "pets")] });
     const { result, rerender } = watch([trophy(ME, "pets"), trophy(THEM, "wags")]);
