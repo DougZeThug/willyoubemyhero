@@ -88,6 +88,17 @@ describe("leaning with the phone", () => {
     expect(told).toHaveBeenLastCalledWith(1, 0.5, 1);
   });
 
+  it("stays with the finger that landed last when the other one lifts", () => {
+    const { scene } = mount();
+    fireEvent.pointerDown(scene, at(50, 70));
+    fireEvent.pointerDown(scene, { ...at(80, 70), pointerId: 2 });
+    fireEvent.pointerUp(scene, at(50, 70));
+    vi.advanceTimersByTime(20);
+    told.mockClear();
+    read(10, 15);
+    expect(told).not.toHaveBeenCalled();
+  });
+
   it("is ignored while the card is not interactive", () => {
     const { rerender } = mount();
     read(10, 15);

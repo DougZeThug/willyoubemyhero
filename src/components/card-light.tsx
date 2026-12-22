@@ -12,6 +12,11 @@ import type { Edition } from "@/lib/card-edition";
 import type { Rarity } from "@/lib/card-rarity";
 import { urlFromSet, type ImageUrlSet } from "@/lib/media";
 
+/** Long enough for a phone to finish waking up before it is asked for a context again. */
+const RELIGHT_MS = 1000;
+/** A GPU that keeps dropping the context is telling us something. */
+const MAX_RELIGHTS = 3;
+
 /** Matches the `.card-light` fade in styles.css. The CSS foil is dropped once it is over. */
 const FADE_MS = 400;
 
@@ -60,7 +65,27 @@ export function CardLight({
   // that is only magnified for a moment should keep the one it has.
   const [armed, setArmed] = useState(interactive);
   if (interactive && !armed) setArmed(true);
-  const wanted = armed && art !== null;
+
+  // Phones drop GPU contexts when the app goes to the background, and may only say
+  // so once it is back. Without another try the card would stay on the CSS foil
+  // until somebody closed and reopened it.
+  const [lost, setLost] = useState(false);
+  const relights = useRef(0);
+  useEffect(() => {
+    if (!lost || relights.current >= MAX_RELIGHTS) return;
+    const relight = () => {
+      if (document.hidden) return;
+      relights.current += 1;
+      setLost(false);
+    };
+    const timer = setTimeout(relight, RELIGHT_MS);
+    document.addEventListener("visibilitychange", relight);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", relight);
+    };
+  }, [lost]);
+  const wanted = armed && art !== null && !lost;
 
   const [engine, setEngine] = useState<CardLightEngine | null>(null);
   useEffect(() => {
@@ -70,7 +95,10 @@ export function CardLight({
     const start = async () => {
       const { createCardLight } = await import("@/lib/card-light");
       if (gone) return;
-      made = createCardLight(() => setEngine(null));
+      made = createCardLight(() => {
+        setEngine(null);
+        setLost(true);
+      });
       setEngine(made);
     };
     // A chunk that will not load is a card without the light, not a broken card.

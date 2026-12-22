@@ -363,8 +363,10 @@ export function useCardTilt({
   // like an app switch or an incoming call — and on a grid card, easing home when
   // a scroll takes the gesture is a straight improvement over the old hard snap.
   function onPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    // The finger that landed last has the card. Another one lifting is not it letting go.
+    if (dragRef.current && dragRef.current.id !== e.pointerId) return;
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no pointer capture
-    if (dragRef.current?.id === e.pointerId && e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+    if (dragRef.current && e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     resetTilt();

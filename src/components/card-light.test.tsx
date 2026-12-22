@@ -132,6 +132,42 @@ describe("a card it cannot", () => {
     expect(front(container).innerHTML).toBe(before);
   });
 
+  it("lights up again after a lost context, and gives up on a GPU that keeps losing it", async () => {
+    const { container } = render(card());
+    await settle();
+    for (let tries = 1; tries <= 4; tries++) {
+      expect(web.contexts).toHaveLength(tries);
+      expect(light(container)).not.toBeNull();
+      act(() => {
+        web.contexts[tries - 1].canvas.dispatchEvent(new Event("webglcontextlost"));
+      });
+      expect(light(container)).toBeNull();
+      await settle(1500);
+    }
+    expect(web.contexts).toHaveLength(4);
+    expect(front(container).querySelector(".holo-foil")).not.toBeNull();
+  });
+
+  it("puts the light out when reduced motion is switched on mid-session", async () => {
+    let reduced = false;
+    let changed = () => {};
+    setMatchMedia((q) => reduced && q.includes("reduce"));
+    const real = window.matchMedia;
+    window.matchMedia = (q) =>
+      Object.assign(real(q), {
+        addEventListener: (_: string, listener: () => void) => {
+          if (q.includes("reduce")) changed = listener;
+        },
+      });
+    const { container } = render(card());
+    await settle();
+    expect(light(container)).not.toBeNull();
+    reduced = true;
+    act(() => changed());
+    expect(container.querySelector("canvas")).toBeNull();
+    expect(front(container).querySelector(".holo-foil")).not.toBeNull();
+  });
+
   it("never asks for a context for a grid card, reduced motion, or a card with no art", async () => {
     const { container: grid } = render(card({ tilt: "calm" }));
     const { container: empty } = render(card({ frontUrl: null }));

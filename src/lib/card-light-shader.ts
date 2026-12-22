@@ -83,13 +83,16 @@ void main(){
   // Relief at two scales: a crisp lip on lettering, a soft swell on big shapes.
   vec2 fine=slope(uv,1.3),soft=slope(uv,2.8);
   vec2 grad=fine*.9+soft*1.25;
-  vec3 N=normalize(vec3(-grad*1.5,1.));
+  // Reflections use a smoother surface than the emboss. The art has 256 levels, so its
+  // fine slope moves in steps, and a hard-edged reflection traces each step as a hairline.
+  vec2 swell=slope(uv,2.4)*.5+slope(uv,3.3)*.6;
+  vec3 N=normalize(vec3(-swell*.8,1.));
   float edge=clamp(length(grad)*1.6,0.,1.);
 
   // Camera close to the card, so every point sees the room at its own angle.
   vec3 V=normalize(vec3(-p.x*.55,-p.y*.55,1.7));
   vec3 lean=vec3(uTilt.x*.62,uTilt.y*.62,0.);
-  vec3 R=reflect(-V,N)+lean*vec3(1.,1.,0.);
+  vec3 R=reflect(-V,N)+lean;
   vec3 flatR=reflect(-V,vec3(0.,0.,1.))+lean;
   // Where the light is, in card space.
   vec2 lamp=vec2(-.18,-.42)+uTilt*vec2(.75,.95);
@@ -154,17 +157,18 @@ void main(){
     // mint, and a coloured name has to take the metal as completely as a white one.
     float ink=max(art.r,max(art.g,art.b));
     // A bright area wider than a letter is paper, not lettering, and stays paper.
-    float stamp=smoothstep(.38,.54,ink)*plate*(1.-smoothstep(.5,.68,lum(uv,5.)));
-    float m=room(R*vec3(1.,1.,1.))*.75+.5+.5*sin(p.x*3.4+p.y*7.+uTilt.x*3.2+uTilt.y*2.4)*.55-.12;
+    float stamp=smoothstep(.38,.54,ink)*plate*(1.-smoothstep(.66,.8,lum(uv,5.)));
+    float m=.4+.36*sin(p.x*3.4+p.y*7.+uTilt.x*3.2+uTilt.y*2.4+dot(swell,vec2(1.5,2.5)))
+      +dot(swell,-L)*-1.3+room(flatR)*.4;
     vec3 metal=mix(uMetalB*.62,uMetalA,smoothstep(.05,.62,m));
     metal=mix(metal,uMetalSpec,smoothstep(.68,1.15,m));
-    metal*=.8+.35*l;
+    metal*=.55+.6*smoothstep(.2,.8,l); // small print on a coloured tab stays readable in metal
     float k=stamp*uMetal*(uPattern==4?.6:.92);
     add=add*(1.-k*.55)+metal*k;cover=max(cover*(1.-k),k);
   }
 
   // ---- 4. Clear coat: the room, reflected off the gloss.
-  float coat=room(R)*.6+room(flatR)*.4;
+  float coat=room(R)*.35+room(flatR)*.65;
   float fres=.05+.5*pow(1.-max(0.,flatR.z/length(flatR)),2.5);
   float gloss=uStrength*(uPattern==4?.8:1.);
   add+=vec3(.96,.98,1.)*coat*(.13+fres*.25)*live*gloss*(1.-edge*.4);
