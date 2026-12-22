@@ -6,6 +6,7 @@ import { act, fireEvent, render } from "@testing-library/react";
 import { HoloCard } from "./holo-card";
 import { rarityStyle } from "@/lib/card-rarity";
 import { SECRET_RARITY } from "@/lib/secret-cards";
+import { find } from "@/test/dom";
 import { setMatchMedia } from "@/test/setup";
 import { installFakeWebGl, settle, type FakeWebGl } from "@/test/fake-webgl";
 
@@ -28,7 +29,7 @@ const card = (props: Props = {}) => (
 );
 
 let web: FakeWebGl;
-const front = (root: HTMLElement) => root.querySelector<HTMLElement>(".holo-face")!;
+const front = (root: HTMLElement) => find(root, ".holo-face");
 const light = (root: HTMLElement) => root.querySelector("[data-live] canvas");
 
 beforeEach(() => {
@@ -55,7 +56,7 @@ describe("a card the device can light", () => {
   it("keeps the foil off the front even while the card is handled", async () => {
     const { container } = render(card());
     await settle();
-    const scene = container.querySelector<HTMLElement>(".holo-scene")!;
+    const scene = find(container, ".holo-scene");
     scene.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 140 }) as DOMRect;
     fireEvent.pointerMove(scene, { pointerType: "mouse", clientX: 100, clientY: 70 });
     await settle();
@@ -150,7 +151,7 @@ describe("a card it cannot", () => {
 
   it("puts the light out when reduced motion is switched on mid-session", async () => {
     let reduced = false;
-    let changed = () => {};
+    let changed: () => void = () => undefined;
     setMatchMedia((q) => reduced && q.includes("reduce"));
     const real = window.matchMedia;
     window.matchMedia = (q) =>
@@ -187,7 +188,7 @@ describe("when the art changes", () => {
     const { container, rerender } = render(card());
     await settle();
 
-    let showNew = () => {};
+    let showNew: () => void = () => undefined;
     web.decode.mockImplementation((img) =>
       img.crossOrigin ? Promise.resolve() : new Promise((resolve) => (showNew = resolve)),
     );

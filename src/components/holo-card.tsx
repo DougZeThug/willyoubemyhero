@@ -166,7 +166,7 @@ export type HoloCardProps = {
   onClick?: () => void;
 };
 
-// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it. skipcq: JS-R1005
 function HoloCardImpl({
   frontUrl,
   backUrl,

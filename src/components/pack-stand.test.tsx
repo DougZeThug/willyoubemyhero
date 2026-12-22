@@ -9,6 +9,7 @@ import { rarityStyle } from "@/lib/card-rarity";
 import type { PackHandoff } from "@/lib/pack-handoff";
 import type { PackRosterSlot, PackSecretSlot } from "@/lib/pack";
 import { playEditionShine } from "@/lib/card-sfx";
+import { find } from "@/test/dom";
 import { setMatchMedia } from "@/test/setup";
 import { hasLiveGyro, requestGyroAccess, setTiltWanted } from "@/lib/gyro";
 
@@ -626,7 +627,7 @@ describe("leaning with the phone", () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    const layer = container.querySelector<HTMLElement>(".holo-scene > div")!;
+    const layer = find(container, ".holo-scene > div");
     return layer.style.transform.includes("rotateY(22deg)");
   }
   const pass = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));

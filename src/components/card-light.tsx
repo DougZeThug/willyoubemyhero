@@ -72,7 +72,7 @@ export function CardLight({
   const [lost, setLost] = useState(false);
   const relights = useRef(0);
   useEffect(() => {
-    if (!lost || relights.current >= MAX_RELIGHTS) return;
+    if (!lost || relights.current >= MAX_RELIGHTS) return undefined;
     const relight = () => {
       if (document.hidden) return;
       relights.current += 1;
@@ -89,7 +89,7 @@ export function CardLight({
 
   const [engine, setEngine] = useState<CardLightEngine | null>(null);
   useEffect(() => {
-    if (!wanted || !("WebGL2RenderingContext" in window)) return;
+    if (!wanted || !("WebGL2RenderingContext" in window)) return undefined;
     let gone = false;
     let made: CardLightEngine | null = null;
     const start = async () => {
@@ -130,7 +130,7 @@ export function CardLight({
   // hides the old card's light in the same commit that swaps the picture.
   const [lit, setLit] = useState<{ engine: CardLightEngine; key: string } | null>(null);
   useEffect(() => {
-    if (!engine || !art) return;
+    if (!engine || !art) return undefined;
     let stale = false;
     // Asked through a function: a bare check after the first one looks constant to
     // the compiler, which cannot see the cleanup run during an await.
@@ -162,7 +162,7 @@ export function CardLight({
   // would leave the card bare for a moment.
   const [arrived, setArrived] = useState(false);
   useEffect(() => {
-    if (!live) return;
+    if (!live) return undefined;
     const timer = setTimeout(() => setArrived(true), FADE_MS);
     return () => {
       clearTimeout(timer);
@@ -189,7 +189,7 @@ function LightLayer({
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!hostRef.current) return;
+    if (!hostRef.current) return undefined;
     return engine.mount(hostRef.current);
   }, [engine]);
   useLayoutEffect(() => engine.setRunning(live && facing), [engine, live, facing]);

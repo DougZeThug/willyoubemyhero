@@ -25,7 +25,7 @@ export function useCardGyro(active = true) {
   useEffect(() => {
     if (!wanted || !active) {
       setGyro(false);
-      return;
+      return undefined;
     }
     let watching = true;
     const check = async () => {

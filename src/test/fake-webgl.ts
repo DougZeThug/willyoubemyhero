@@ -34,8 +34,12 @@ function fakeContext(canvas: HTMLCanvasElement, compiles: boolean): { gl: unknow
     getShaderParameter: () => compiles,
     isContextLost: () => released,
     getExtension: () => ({ loseContext: () => (released = true) }),
-    drawArrays: () => void draws++,
-    texImage2D: () => void uploads++,
+    drawArrays: () => {
+      draws++;
+    },
+    texImage2D: () => {
+      uploads++;
+    },
   };
   const gl = new Proxy(
     {},
@@ -43,7 +47,9 @@ function fakeContext(canvas: HTMLCanvasElement, compiles: boolean): { gl: unknow
       get: (_, prop: string) => {
         if (prop in real) return real[prop];
         if (prop.startsWith("uniform"))
-          return (at: string, ...v: unknown[]) => void (uniforms[at] = v.length > 1 ? v : v[0]);
+          return (at: string, ...v: unknown[]) => {
+            uniforms[at] = v.length > 1 ? v : v[0];
+          };
         // Constants are upper case; everything else is a call that succeeds.
         return prop === prop.toUpperCase() ? prop : () => ({});
       },
@@ -66,12 +72,12 @@ export function installFakeWebGl({ supported = true, compiles = true } = {}): Fa
   const watchers = new Set<(on: boolean) => void>();
   const decode = vi.fn((_: HTMLImageElement) => Promise.resolve());
 
-  vi.stubGlobal("WebGL2RenderingContext", class {});
+  vi.stubGlobal("WebGL2RenderingContext", vi.fn());
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      disconnect() {}
+      observe = vi.fn();
+      disconnect = vi.fn();
     },
   );
   vi.stubGlobal(

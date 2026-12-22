@@ -11,7 +11,9 @@ vi.mock("@/lib/gyro", async (importOriginal) => ({
   requestGyroAccess: vi.fn(),
 }));
 
-beforeEach(() => void vi.mocked(hasLiveGyro).mockResolvedValue(true));
+beforeEach(() => {
+  vi.mocked(hasLiveGyro).mockResolvedValue(true);
+});
 afterEach(() => act(() => setTiltWanted(false)));
 
 describe("useCardGyro", () => {
@@ -26,7 +28,7 @@ describe("useCardGyro", () => {
     setTiltWanted(true);
     vi.mocked(hasLiveGyro).mockResolvedValueOnce(false);
     const lapsed = renderHook(() => useCardGyro());
-    await act(async () => undefined);
+    await act(() => Promise.resolve());
     expect(lapsed.result.current.gyro).toBe(false);
 
     const live = renderHook(() => useCardGyro());

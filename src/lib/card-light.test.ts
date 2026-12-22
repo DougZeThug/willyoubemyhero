@@ -75,16 +75,16 @@ describe("followStep", () => {
   const rest = { x: 0, y: 0, active: 0 };
 
   it("comes home without overshooting, lands exactly, and says so", () => {
-    let f = still;
+    let follow = still;
     let steps = 0;
-    while (!f.settled && steps < 200) {
-      const next = followStep(f, rest, 1 / 60);
-      expect(next.at.x).toBeLessThanOrEqual(f.at.x);
+    while (!follow.settled && steps < 200) {
+      const next = followStep(follow, rest, 1 / 60);
+      expect(next.at.x).toBeLessThanOrEqual(follow.at.x);
       expect(next.at.x).toBeGreaterThanOrEqual(0);
-      f = next;
+      follow = next;
       steps++;
     }
-    expect(f.at).toEqual(rest);
+    expect(follow.at).toEqual(rest);
     expect(steps / 60).toBeLessThan(0.6);
   });
 

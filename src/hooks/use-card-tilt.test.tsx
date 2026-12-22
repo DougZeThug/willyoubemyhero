@@ -46,8 +46,12 @@ function mount() {
 
 const at = (x: number, y: number) => ({ pointerId: 1, pointerType: "touch", clientX: x, clientY: y }); // prettier-ignore
 
-beforeEach(() => void vi.useFakeTimers());
-afterEach(() => void vi.useRealTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("leaning with the phone", () => {
   it("tells the listener each tilt, without rendering", () => {

@@ -320,14 +320,14 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
 
   return {
     setArt(image) {
-      const w = image.naturalWidth;
-      const h = image.naturalHeight;
+      const width = image.naturalWidth;
+      const height = image.naturalHeight;
       // Too big does not throw, it samples black, which would paint out the card.
       const limit = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE));
-      if (!w || !h || Math.max(w, h) > limit || gl.isContextLost()) return false;
+      if (!width || !height || Math.max(width, height) > limit || gl.isContextLost()) return false;
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
       gl.generateMipmap(gl.TEXTURE_2D);
-      art = { w, h };
+      art = { w: width, h: height };
       wake();
       return true;
     },

@@ -32,6 +32,7 @@ vi.mock("@/lib/gyro", async (importOriginal) => ({
   hasLiveGyro: vi.fn(() => Promise.resolve(true)),
 }));
 import { isTiltWanted, requestGyroAccess, setTiltWanted } from "@/lib/gyro";
+import { find } from "@/test/dom";
 import { createQueryWrapper } from "@/test/query";
 
 // A provider for the set list the tiles read (shared, unasserted); Query components cannot render
@@ -380,7 +381,7 @@ describe("CardViewer, the More menu", () => {
 
     const on = (await openMenu()).getByRole("menuitemcheckbox", tilt);
     expect(on).toHaveAttribute("aria-checked", "true");
-    const layer = container.querySelector<HTMLElement>(".holo-scene > div")!;
+    const layer = find(container, ".holo-scene > div");
     const read = (gamma: number) =>
       window.dispatchEvent(Object.assign(new Event("deviceorientation"), { beta: 0, gamma }));
     read(0);
