@@ -336,7 +336,7 @@ test("an explicit active: still outranks the hover it was promoted alongside", a
     if (wanted === bRest) {
       offenders.push(
         `${what}: the active: half alone changed nothing. Its class has probably ` +
-          `left src/, so the probe needs one that is still there.`,
+          "left src/, so the probe needs one that is still there.",
       );
       continue;
     }
