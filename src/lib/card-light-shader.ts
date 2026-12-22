@@ -112,7 +112,7 @@ void main(){
   cover+=pow(lo,1.1)*reliefAmt*.95;
 
   // ---- 2. Foil under the ink: visible where ink is light, gone in the blacks.
-  float floorInk=uPattern==1||uPattern==5?.26:.13; // the loud foils show in the blacks too
+  float floorInk=uPattern==1||uPattern==5?.36:.13; // the loud foils show in the blacks too
   float ink=mix(floorInk,1.,smoothstep(.08,.62,l))*(1.-.45*smoothstep(.75,.95,broad));
   vec2 h=flatR.xy*1.15-grad*.35;
   vec2 deep=p+uTilt*.035;               // the foil sits below the surface
@@ -124,7 +124,7 @@ void main(){
   }else if(uPattern==1){                // prismatic: shattered glass
     vec3 c=shards(deep*5.5);
     vec2 face=(vec2(hash(c.xy),hash(c.xy+4.7))-.5)*1.7;
-    float k=1.-smoothstep(.05,1.05,length(face-h*.9));k*=k*1.35;
+    float k=1.-smoothstep(.05,1.05,length(face-h*.9));k*=k*1.35+.45;
     t=hash(c.xy+2.2)+dot(h,face)*1.6+dot(deep,vec2(.9,.6));
     band=k*(.55+.45*smoothstep(0.,.08,c.z))+(1.-smoothstep(0.,.03,c.z))*.35*pool;
     rainbow=.6;
