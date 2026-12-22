@@ -1,0 +1,204 @@
+// The light's arithmetic, and the engine's one promise: it draws while something moves and at no
+// other time.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  backingSize,
+  cardLook,
+  coverCrop,
+  createCardLight,
+  followStep,
+  PATTERN_INDEX,
+  type CardLightEngine,
+  type Follow,
+} from "./card-light";
+import { FRAG } from "./card-light-shader";
+import { rarityStyle } from "./card-rarity";
+import { SECRET_RARITY } from "./secret-cards";
+import { EDITION_ORDER } from "./card-edition";
+import { installFakeWebGl, type FakeWebGl } from "@/test/fake-webgl";
+
+describe("what a card tells the shader", () => {
+  it("gives all six foils their own branch, and the shader has each of them", () => {
+    const indices = Object.values(PATTERN_INDEX);
+    expect(new Set(indices).size).toBe(6);
+    for (const i of indices) expect(FRAG).toContain(`uPattern==${i}`);
+  });
+
+  it("stamps metal for every finish but standard", () => {
+    for (const edition of EDITION_ORDER) {
+      const { metal } = cardLook(rarityStyle("base"), edition);
+      expect(metal, edition).toBe(edition === "standard" ? 0 : 1);
+    }
+  });
+
+  it("has no nameplate to stamp on a secret", () => {
+    expect(cardLook(SECRET_RARITY, "standard").plate).toBe(0);
+    expect(cardLook(rarityStyle("champion"), "standard").plate).toBe(1);
+  });
+
+  it("hands colours over in display space, 0 to 1", () => {
+    // Gold: red over green over blue. A failed parse would come out as flat white.
+    const [r, g, b] = cardLook(rarityStyle("base"), "gold").metalA;
+    expect(r).toBeGreaterThan(g);
+    expect(g).toBeGreaterThan(b);
+    expect(r).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("coverCrop", () => {
+  const card = { w: 5, h: 7 };
+  it("shows all of art that is already card shaped", () => {
+    expect(coverCrop({ w: 500, h: 700 }, card)).toEqual([1, 1, 0, 0]);
+  });
+  it("trims the sides of wide art and the ends of tall art, evenly", () => {
+    const [sx, sy, ox, oy] = coverCrop({ w: 1000, h: 700 }, card);
+    expect([sx, sy, ox, oy]).toEqual([0.5, 1, 0.25, 0]);
+    const tall = coverCrop({ w: 500, h: 1400 }, card);
+    expect(tall).toEqual([1, 0.5, 0, 0.25]);
+  });
+});
+
+describe("backingSize", () => {
+  it("stops at two device pixels per pixel, and at 1000 wide", () => {
+    expect(backingSize({ w: 300, h: 420 }, 1)).toEqual({ w: 300, h: 420 });
+    expect(backingSize({ w: 300, h: 420 }, 3)).toEqual({ w: 600, h: 840 });
+    expect(backingSize({ w: 800, h: 1120 }, 2)).toEqual({ w: 1000, h: 1400 });
+  });
+});
+
+describe("followStep", () => {
+  const still: Follow = {
+    at: { x: 1, y: -1, active: 1 },
+    speed: { x: 0, y: 0, active: 0 },
+    settled: false,
+  };
+  const rest = { x: 0, y: 0, active: 0 };
+
+  it("comes home without overshooting, lands exactly, and says so", () => {
+    let f = still;
+    let steps = 0;
+    while (!f.settled && steps < 200) {
+      const next = followStep(f, rest, 1 / 60);
+      expect(next.at.x).toBeLessThanOrEqual(f.at.x);
+      expect(next.at.x).toBeGreaterThanOrEqual(0);
+      f = next;
+      steps++;
+    }
+    expect(f.at).toEqual(rest);
+    expect(steps / 60).toBeLessThan(0.6);
+  });
+
+  it("survives one very long frame", () => {
+    expect(followStep(still, rest, 5).at).toEqual(rest);
+  });
+});
+
+describe("the engine", () => {
+  let web: FakeWebGl;
+  let engine: CardLightEngine;
+  const draws = () => web.contexts[0].draws();
+  /** Frames drawn over the next `ms`. */
+  const drawnIn = (ms: number) => {
+    const before = draws();
+    vi.advanceTimersByTime(ms);
+    return draws() - before;
+  };
+
+  function start(rarity = rarityStyle("base")) {
+    const made = createCardLight(vi.fn());
+    if (!made) throw new Error("expected an engine");
+    engine = made;
+    engine.setLook(rarity, "standard");
+    engine.setArt(new Image());
+    engine.mount(document.createElement("div"));
+    engine.setRunning(true);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    web = installFakeWebGl();
+  });
+  afterEach(() => {
+    engine.dispose();
+    web.restore();
+    vi.useRealTimers();
+  });
+
+  it("draws the card once and then schedules nothing", () => {
+    start();
+    expect(drawnIn(1000)).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("draws while the light catches up with a lean, then stops again", () => {
+    start();
+    vi.advanceTimersByTime(1000);
+    engine.lean({ x: 1, y: 0, active: 1 });
+    expect(drawnIn(1000)).toBeGreaterThan(5);
+    expect(web.contexts[0].uniforms.uTilt).toEqual([1, 0]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("drifts at about 30fps on a tier that idles, and only while nobody holds it", () => {
+    start(rarityStyle("champion"));
+    vi.advanceTimersByTime(1000);
+    const drifting = drawnIn(1000);
+    expect(drifting).toBeGreaterThan(20);
+    expect(drifting).toBeLessThanOrEqual(34);
+
+    engine.lean({ x: 0.5, y: 0.5, active: 1 });
+    vi.advanceTimersByTime(1000);
+    expect(drawnIn(1000)).toBe(0);
+  });
+
+  it("stops while the document is hidden, and comes back", () => {
+    start(rarityStyle("champion"));
+    vi.advanceTimersByTime(100);
+    web.setHidden(true);
+    expect(drawnIn(1000)).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    web.setHidden(false);
+    expect(drawnIn(1000)).toBeGreaterThan(20);
+  });
+
+  it("stops while the card is scrolled off screen, and comes back", () => {
+    start(rarityStyle("champion"));
+    vi.advanceTimersByTime(100);
+    web.setOnScreen(false);
+    engine.lean({ x: 1, y: 1, active: 1 });
+    expect(drawnIn(1000)).toBe(0);
+    web.setOnScreen(true);
+    expect(drawnIn(1000)).toBeGreaterThan(0);
+  });
+
+  it("refuses art the GPU could only sample as black", () => {
+    start();
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(9000);
+    expect(engine.setArt(new Image())).toBe(false);
+  });
+
+  it("leaves nothing running once disposed, and gives the context back", () => {
+    start(rarityStyle("champion"));
+    vi.advanceTimersByTime(100);
+    engine.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(web.contexts[0].released()).toBe(true);
+    // Neither the document nor the observers can wake it again.
+    web.setHidden(false);
+    web.setOnScreen(true);
+    expect(drawnIn(1000)).toBe(0);
+  });
+});
+
+describe("a device that cannot", () => {
+  it("answers null, and does not hold on to a context it cannot use", () => {
+    const none = installFakeWebGl({ supported: false });
+    expect(createCardLight(vi.fn())).toBeNull();
+    none.restore();
+
+    const broken = installFakeWebGl({ compiles: false });
+    expect(createCardLight(vi.fn())).toBeNull();
+    expect(broken.contexts[0].released()).toBe(true);
+    broken.restore();
+  });
+});

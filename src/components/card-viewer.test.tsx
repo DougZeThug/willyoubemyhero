@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CardViewer, type ViewerCard } from "./card-viewer";
 import { rarityStyle } from "@/lib/card-rarity";
@@ -24,6 +24,14 @@ vi.mock("@tanstack/react-router", () => ({
 // jsdom has no Web Audio, and the flip sound rides on every tap.
 vi.mock("@/lib/card-sfx", () => ({ playFlip: vi.fn() }));
 import { playFlip } from "@/lib/card-sfx";
+
+// What the phone would answer. The preference and the hook above it stay real.
+vi.mock("@/lib/gyro", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/gyro")>()),
+  requestGyroAccess: vi.fn(() => Promise.resolve("granted")),
+  hasLiveGyro: vi.fn(() => Promise.resolve(true)),
+}));
+import { isTiltWanted, requestGyroAccess, setTiltWanted } from "@/lib/gyro";
 import { createQueryWrapper } from "@/test/query";
 
 // A provider for the set list the tiles read (shared, unasserted); Query components cannot render
@@ -357,6 +365,35 @@ describe("CardViewer, the More menu", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     // Escape over an open menu shuts the menu, not the card.
     expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it("turns Tilt on from a tap, leans the card with the phone, and says it is on", async () => {
+    vi.mocked(requestGyroAccess).mockResolvedValue("granted");
+    const { container } = renderViewer();
+    expect(requestGyroAccess).not.toHaveBeenCalled();
+    const tilt = { name: "Tilt" };
+    const off = (await openMenu()).getByRole("menuitemcheckbox", tilt);
+    expect(off).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(off);
+    expect(requestGyroAccess).toHaveBeenCalledTimes(1);
+    expect(isTiltWanted()).toBe(true);
+
+    const on = (await openMenu()).getByRole("menuitemcheckbox", tilt);
+    expect(on).toHaveAttribute("aria-checked", "true");
+    const layer = container.querySelector<HTMLElement>(".holo-scene > div")!;
+    const read = (gamma: number) =>
+      window.dispatchEvent(Object.assign(new Event("deviceorientation"), { beta: 0, gamma }));
+    read(0);
+    read(15);
+    await waitFor(() => expect(layer.style.transform).toContain("rotateY(22deg)"));
+    act(() => setTiltWanted(false));
+  });
+
+  it("offers no Tilt on a locked card, which has nothing to lean", async () => {
+    renderViewer({ cards: [roster({ locked: true, copies: 0 })], onAsk: vi.fn() });
+    const menu = await openMenu();
+    expect(menu.getByRole("menuitem", { name: /ask for this card/i })).toBeInTheDocument();
+    expect(menu.queryByText("Tilt")).toBeNull();
   });
 
   it("pins the card, and says so", async () => {

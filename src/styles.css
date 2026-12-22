@@ -952,6 +952,42 @@
 }
 
 /*
+ * WebGL light over a full-size card's artwork (card-light.tsx).
+ *
+ * It takes the place of every foil layer below, so while it fades in they fade
+ * out under it, and card-light.tsx unmounts them when the 400ms is up. It comes
+ * before them in the DOM for that reason: the sibling selectors need it to.
+ *
+ * Plain rules, so the class scanner can never drop them.
+ */
+.card-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+}
+.card-light[data-live] {
+  opacity: 1;
+  /* The first appearance has no earlier style for the transition to start from. */
+  animation: card-light-in 400ms ease-out;
+}
+.card-light[data-live] ~ :is(.holo-foil, .holo-idle, .holo-glare, .holo-sparkle) {
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+}
+/* Magnified: the light is going out and the foil has only just been mounted. */
+.card-light:not([data-live]) ~ :is(.holo-foil, .holo-glare, .holo-sparkle) {
+  animation: card-light-in 400ms ease-out;
+}
+@keyframes card-light-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
  * Per-tier foil textures.
  *
  * `holo-foil` above is the shared chassis — blend mode, opacity ramp, the band

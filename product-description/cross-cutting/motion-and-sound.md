@@ -115,6 +115,19 @@ being _framed_; and, for a finished set, a gold curtain falling across the whole
 screen for a second and a half — the only gesture in the app that outlasts the
 moment it belongs to.
 
+**The light on a full-size card follows the card.** It eases after the lean by
+about a tenth of a second and settles when the card does, and then nothing is
+drawn at all. The exceptions are a champion, a podium and a secret, where the
+light wanders slowly while nobody is holding the card. It stops when the app is in
+the background, when the card is off screen and when the card is turned over.
+
+**The phone can do the leaning.** Tilt is one setting for the device, off until
+somebody turns it on, from a player card's settings, from the More menu over the
+full-screen card, or from You. On the reveal stand a card follows the phone once
+it has been turned and its stats are up, and only where Tilt is already on and
+still permitted: the stand never asks. A finger on the card always wins, and the
+phone takes the card back when it lifts.
+
 ### It settles
 
 The bars come back, the room comes up, and the screen is ordinary again. Nothing
@@ -126,7 +139,7 @@ The pack ceremony outright: the rip still deals the pack and the stand takes ove
 in the same tick, which is exactly what the screen did before the ceremony
 existed. Also: all sound, all haptics, all confetti, the fake ending, the
 secret's blackout-flash-shake, the camera shake, the card's tilt and gyro, the
-idle shimmer and sparkle, the blur behind presentation mode, and the flip
+light on a full-size card, the idle shimmer and sparkle, the blur behind presentation mode, and the flip
 animation — a card turns instantly instead of over half a second.
 
 What it does **not** turn off is the sequence itself. The roster card is still
@@ -213,7 +226,7 @@ genuinely inert rather than merely invisible.
   on a desktop browser is most of the pack's second channel.
 - **A ceremony interrupted by a route change** clears its timers; one interrupted
   by a reload does not replay.
-- **Gyro tilt is opt-in per card and asks the system for permission**, from a tap
+- **Gyro tilt is opt-in and asks the system for permission**, from a tap
   rather than on arrival, because iOS requires it. A refusal says "Motion access
   denied" and the card stays still. Reduced motion disables it outright.
 - **Toasts are not part of presentation mode.** They render outside it, so a

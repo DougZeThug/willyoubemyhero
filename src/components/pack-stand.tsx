@@ -14,6 +14,7 @@ import { canFly, type PackHandoff, type SlotRect } from "@/lib/pack-handoff";
 import { secretTierEarnsTheBeat } from "@/lib/secret-rarity";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import type { StatsBundle } from "@/lib/card-stats";
+import { useCardGyro } from "@/hooks/use-card-gyro";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { useStandSwipe } from "@/hooks/use-stand-swipe";
 import {
@@ -398,6 +399,10 @@ export function PackStand({
     secretTier: secret?.tier,
   });
   const showStats = isRevealed && settled;
+  // Only after the turn: until then the ceremony is moving the card, and a lean on
+  // top would fight it. Follows a grant that is already live and never asks for
+  // one, because no tap here means "may I use your sensor".
+  const { gyro } = useCardGyro(showStats);
 
   // A position, not a title: the card is the interface, and "CARD 1 OF 3" above
   // it is a web page explaining itself. A secret keeps the same position — that
@@ -530,6 +535,7 @@ export function PackStand({
                   isRevealed={isRevealed}
                   isDupe={isDupe}
                   tapRefused={tapRefused}
+                  gyro={gyro}
                   showStats={showStats}
                   beat={beat}
                   flipped={flipped}

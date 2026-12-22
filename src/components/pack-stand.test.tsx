@@ -2,7 +2,7 @@
 // never do (offer a card early, strand the route) and that a secret is a step like any other.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackStand } from "./pack-stand";
 import type { StandSlot } from "@/lib/stand-view";
 import { rarityStyle } from "@/lib/card-rarity";
@@ -10,6 +10,14 @@ import type { PackHandoff } from "@/lib/pack-handoff";
 import type { PackRosterSlot, PackSecretSlot } from "@/lib/pack";
 import { playEditionShine } from "@/lib/card-sfx";
 import { setMatchMedia } from "@/test/setup";
+import { hasLiveGyro, requestGyroAccess, setTiltWanted } from "@/lib/gyro";
+
+// The sensor's two answers. The stored preference stays real.
+vi.mock("@/lib/gyro", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/gyro")>()),
+  hasLiveGyro: vi.fn(() => Promise.resolve(true)),
+  requestGyroAccess: vi.fn(() => Promise.resolve("granted")),
+}));
 
 // jsdom has no canvas, so the lazily imported canvas-confetti throws once a test yields. Not under
 // test.
@@ -606,5 +614,51 @@ describe("swiping the card away", () => {
     renderStand({ revealed: [0], onAdvance, ...props });
     drag(to, ms);
     expect(onAdvance).toHaveBeenCalledTimes(steps);
+  });
+});
+
+describe("leaning with the phone", () => {
+  /** Whether the card on the stand answers to the sensor: a baseline, then a roll. */
+  async function leans(container: HTMLElement) {
+    for (const gamma of [0, 15]) {
+      window.dispatchEvent(Object.assign(new Event("deviceorientation"), { beta: 0, gamma }));
+    }
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    const layer = container.querySelector<HTMLElement>(".holo-scene > div")!;
+    return layer.style.transform.includes("rotateY(22deg)");
+  }
+  const pass = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+
+  beforeEach(() => vi.mocked(hasLiveGyro).mockResolvedValue(true));
+  afterEach(() => act(() => setTiltWanted(false)));
+
+  it("waits for the card to be turned, then follows a live grant without asking for one", async () => {
+    setTiltWanted(true);
+    const sealed = renderStand();
+    await pass(0);
+    expect(hasLiveGyro).not.toHaveBeenCalled();
+    expect(await leans(sealed.container)).toBe(false);
+    sealed.unmount();
+
+    const { container } = renderStand({ revealed: [0] });
+    // Longer than the turn, which is what puts the stats up.
+    await pass(700);
+    expect(hasLiveGyro).toHaveBeenCalledTimes(1);
+    expect(await leans(container)).toBe(true);
+    expect(requestGyroAccess).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["nobody turned Tilt on", false, true],
+    ["the grant has lapsed", true, false],
+  ])("stays still when %s", async (_, wanted, live) => {
+    setTiltWanted(wanted);
+    vi.mocked(hasLiveGyro).mockResolvedValue(live);
+    const { container } = renderStand({ revealed: [0] });
+    await pass(700);
+    expect(await leans(container)).toBe(false);
+    expect(requestGyroAccess).not.toHaveBeenCalled();
   });
 });

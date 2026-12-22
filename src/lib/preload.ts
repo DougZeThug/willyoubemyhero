@@ -33,9 +33,10 @@ export async function preloadCard(set: ImageUrlSet | string | null | undefined):
   if (!src) return;
   try {
     const img = new Image();
-    // Do not opt private signed URLs into CORS mode. The card is never drawn to
-    // a canvas, and requiring CORS here can turn an otherwise valid image into a
-    // browser-level load failure when object and transform endpoints differ.
+    // Do not opt private signed URLs into CORS mode. Requiring CORS here can turn
+    // an otherwise valid image into a browser-level load failure when object and
+    // transform endpoints differ. The one thing that does draw card art to a
+    // canvas, card-light.tsx, fetches its own CORS copy and gives up quietly.
     img.decoding = "async";
     const srcSet = srcSetFromSet(set);
     if (srcSet) {

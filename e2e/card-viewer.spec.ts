@@ -38,6 +38,16 @@ const OWNS_ALICE = {
 const COPY_A = "00000000-0000-4000-8000-0000000000a1";
 const COPY_B = "00000000-0000-4000-8000-0000000000a2";
 
+/** A drawn card, not a photograph: nobody's face belongs in this repository. */
+const ART_URL = "https://card-art.test/alice.svg";
+const ART_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1120" viewBox="0 0 800 1120">
+  <defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#12345c"/><stop offset="1" stop-color="#b0413e"/></linearGradient></defs>
+  <rect width="800" height="1120" fill="url(#g)"/>
+  <circle cx="400" cy="400" r="210" fill="#e8c9a0"/><path d="M120 860 400 560l280 300z" fill="#1d7a6b"/>
+  <rect y="860" width="800" height="260" fill="#0b0d12"/>
+  <text x="400" y="1010" font-family="sans-serif" font-size="110" font-weight="900" text-anchor="middle" fill="#fff">ALICE ACE</text>
+</svg>`;
+
 const viewer = (page: Page) => page.getByTestId("card-viewer");
 
 // The tile by its link, not by its text: one tile carries the name three times
@@ -258,5 +268,37 @@ test.describe("the full-screen card viewer", () => {
     await page.keyboard.press("Escape");
     await expect(viewer(page)).toBeHidden();
     await expect(page).toHaveURL(/\/players\/?$/);
+  });
+
+  test("lights the card with WebGL once its art can be read", async ({ page, server }) => {
+    // The one test with a real GPU context behind the light, or a software one:
+    // everything about when it falls back is pinned in card-light.test.tsx.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.route(ART_URL, (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        headers: { "access-control-allow-origin": "*" },
+        body: ART_SVG,
+      }),
+    );
+    await asMember(page);
+    server.set("getMyCardStats", OWNS_ALICE);
+    server.set("getEventCardUrls", {
+      "ep-alice": { front: { thumb: ART_URL, medium: ART_URL, large: ART_URL }, back: null },
+    });
+    await page.goto("/players/ep-alice?view=1");
+    await expect(viewer(page)).toBeVisible();
+
+    // Not every CI Chromium has one, and a card with no WebGL2 is meant to look
+    // exactly as it did before the light existed.
+    const webgl2 = await page.evaluate(
+      () => document.createElement("canvas").getContext("webgl2") !== null,
+    );
+    test.skip(!webgl2, "This browser has no WebGL2.");
+
+    const front = viewer(page).locator(".holo-face").first();
+    await expect(front.locator("[data-live] canvas")).toBeVisible();
+    await expect(front.locator(".holo-foil")).toHaveCount(0);
+    await expect(front.locator(".card-edition")).toHaveCount(1);
   });
 });

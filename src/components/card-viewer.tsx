@@ -8,10 +8,11 @@ import {
   PackageOpen,
   RotateCw,
   Share2,
+  Smartphone,
   Star,
   X,
 } from "lucide-react";
-import { HoloCard, NO_FLICK } from "@/components/holo-card";
+import { HoloCard, NO_FLICK, NO_FLICK_GYRO } from "@/components/holo-card";
 import { LockedCard, LOCKED_RARITY } from "@/components/locked-card";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
 import { CardRibbon } from "@/components/card-ribbon";
@@ -24,6 +25,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useCardGyro } from "@/hooks/use-card-gyro";
 import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
 import type { Edition } from "@/lib/card-edition";
 import { TierScope } from "@/components/tier-scope";
@@ -135,6 +137,7 @@ export function CardViewer({
   // mean "move down it" — neither of them means "leave the card".
   const [menuOpen, setMenuOpen] = useState(false);
   const favourites = useVaultFavourites();
+  const { gyro, toggle: toggleGyro } = useCardGyro();
   // role="dialog" and aria-modal describe an overlay; they do not confine one.
   // The shared hook takes focus, cycles Tab inside and hands it back on close.
   const surfaceRef = useModalSurface<HTMLDivElement>(!!card);
@@ -219,6 +222,8 @@ export function CardViewer({
     label: string;
     icon: ReactNode;
     disabled?: boolean;
+    /** Set on a switch rather than an action, so a screen reader hears its state. */
+    checked?: boolean;
     onSelect: () => void;
   }[] = [];
   // The three that act on the card itself are meaningless while it is face-down:
@@ -243,6 +248,19 @@ export function CardViewer({
       label: pinned ? "Pinned" : "Pin",
       icon: <Star className="h-4 w-4" fill={pinned ? "currentColor" : "none"} aria-hidden />,
       onSelect: () => favourites.toggle(favouriteId),
+    });
+  }
+  // This tap is also the gesture iOS needs before it will hand over the sensor. A
+  // locked card has no tilt to switch.
+  if (!locked) {
+    menu.push({
+      key: "tilt",
+      label: "Tilt",
+      icon: <Smartphone className="h-4 w-4" />,
+      checked: gyro,
+      onSelect: () => {
+        toggleGyro().catch(() => undefined);
+      },
     });
   }
   if (onCompare && !locked) {
@@ -344,7 +362,7 @@ export function CardViewer({
                     // under a pan would make the thing you are reading move.
                     interactive={!zoomed}
                     // The horizontal throw means "next card" here.
-                    gestures={NO_FLICK}
+                    gestures={gyro ? NO_FLICK_GYRO : NO_FLICK}
                     backContent={card.back}
                   />
                 )}
@@ -413,6 +431,8 @@ export function CardViewer({
                   key={a.key}
                   onSelect={a.onSelect}
                   disabled={a.disabled}
+                  role={a.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                  aria-checked={a.checked}
                   className="min-h-11 gap-2 text-label font-semibold"
                 >
                   {a.icon}
