@@ -24,10 +24,19 @@
  */
 export const VARIANT_WIDTHS = { thumb: 320, medium: 800, large: 1200 } as const;
 
-export type ImageUrlSet = {
-  thumb: string | null;
-  medium: string | null;
-  large: string | null;
+/** The renditions of one picture. Named, because an `ImageUrlSet` holds more than its sizes. */
+export type ImageSize = keyof typeof VARIANT_WIDTHS;
+
+/**
+ * What gives a full-size roster card its depth, for card-light.tsx. `maps` is data
+ * and not a picture (heights and a mask, one per channel), so it is never resized
+ * or re-encoded; `backdrop` is the art with what the player and frame hide painted in.
+ */
+export type CardLayers = { maps: string; backdrop: string };
+
+export type ImageUrlSet = Record<ImageSize, string | null> & {
+  /** Only on a roster front that has both files. Left out otherwise, never undefined. */
+  layers?: CardLayers;
 };
 
 export type SizedPhotoUrls = Record<string, ImageUrlSet>;
@@ -42,7 +51,7 @@ export type CardSide = "front" | "back";
 
 export function urlFromSet(
   set: ImageUrlSet | string | null | undefined,
-  size: keyof ImageUrlSet = "large",
+  size: ImageSize = "large",
 ): string | null {
   if (!set) return null;
   if (typeof set === "string") return set;
@@ -55,7 +64,7 @@ export function srcSetFromSet(
    * Grid tiles never render wider than ~220 CSS px, so offering the widest
    * entry there just invites a phone with a 3x screen to download it.
    */
-  max: keyof ImageUrlSet = "large",
+  max: ImageSize = "large",
 ): string | undefined {
   if (!set || typeof set === "string") return undefined;
   const parts: string[] = [];
