@@ -8,11 +8,11 @@ import { Button } from "@/components/ui/button";
 import type { SecretCardAdminRow } from "@/components/secret-card-tile";
 import { useAdminAction } from "@/hooks/use-admin-action";
 import { errorMessage } from "@/lib/errors";
-import { untouchedDataUrl } from "@/lib/image-encode";
+import { snapshotFile, untouchedDataUrl } from "@/lib/image-encode";
 import { secretCardsKey } from "@/lib/query-keys";
 import { saveBlob } from "@/lib/save-blob";
 import { getSecretArtFiles, uploadSecretCardLayers } from "@/lib/secret-cards.functions";
-import { pairDepthFiles, zipArt, type Problem } from "@/lib/secret-depth";
+import { pairDepthFiles, zipArt, type DepthPair, type Problem } from "@/lib/secret-depth";
 
 /** "Depth on 3 of 12 cards", or nothing when storage could not be asked. */
 function depthCount(cards: SecretCardAdminRow[]): string | null {
@@ -20,6 +20,27 @@ function depthCount(cards: SecretCardAdminRow[]): string | null {
   if (withArt.length === 0 || withArt.some((card) => card.hasDepth === null)) return null;
   const deep = withArt.filter((card) => card.hasDepth).length;
   return `Depth on ${deep} of ${plural(withArt.length, "card")}`;
+}
+
+/**
+ * Every pair's bytes, copied before the first upload. Android can take a picked file back
+ * at any moment, and the last card of a long batch waits behind all the others.
+ */
+async function readPairs(pairs: DepthPair[]) {
+  const unreadable: Problem[] = [];
+  const read: DepthPair[] = [];
+  for (const pair of pairs) {
+    try {
+      const [maps, backdrop] = await Promise.all([
+        snapshotFile(pair.maps),
+        snapshotFile(pair.backdrop),
+      ]);
+      read.push({ ...pair, maps, backdrop });
+    } catch (e) {
+      unreadable.push({ key: pair.id, text: `${pair.name}: ${errorMessage(e, "unreadable")}` });
+    }
+  }
+  return { read, unreadable };
 }
 
 /**
@@ -67,8 +88,10 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
     await run("Upload failed", async () => {
       let added = 0;
       try {
-        for (const [index, pair] of pairs.entries()) {
-          setProgress(`Uploading ${index + 1} of ${pairs.length}`);
+        const { read, unreadable } = await readPairs(pairs);
+        found.push(...unreadable);
+        for (const [index, pair] of read.entries()) {
+          setProgress(`Uploading ${index + 1} of ${read.length}`);
           try {
             await layersFn({
               data: {

@@ -15,7 +15,7 @@ const withStorage = (responses: SupabaseResponses) => {
   mock = createSupabaseMock(responses);
 };
 /** Its own copy of the module, so the process-wide cache starts empty. */
-async function fresh() {
+function fresh() {
   vi.resetModules();
   return import("./media-sign.server");
 }

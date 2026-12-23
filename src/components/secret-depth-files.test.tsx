@@ -26,6 +26,7 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 
 const GARY = "00000000-0000-4000-8000-00000000ce01";
 const TUCKER = "00000000-0000-4000-8000-00000000ce02";
+const ANNA = "00000000-0000-4000-8000-00000000ce03";
 
 const card = (id: string, name: string, over: Partial<SecretCardAdminRow> = {}) =>
   ({ id, name, hasArt: true, hasDepth: false, ...over }) as SecretCardAdminRow;
@@ -116,6 +117,29 @@ describe("adding depth files", () => {
     );
     expect(uploadSecretCardLayers).toHaveBeenCalledTimes(2);
     expect(refetched).toHaveBeenCalledTimes(1);
+  });
+
+  it("has copied every file before the first upload, and names one it cannot read", async () => {
+    // Android can take a picked file back while the cards before it are still going up.
+    const events: string[] = [];
+    const dead = half(ANNA, "maps");
+    const files = [...pair(GARY), ...pair(TUCKER), dead, half(ANNA, "backdrop")];
+    for (const file of files) {
+      const read = file.arrayBuffer.bind(file);
+      file.arrayBuffer = () => {
+        events.push("read");
+        return file === dead ? Promise.reject(new Error("NotReadableError")) : read();
+      };
+    }
+    uploadSecretCardLayers.mockImplementation(() => {
+      events.push("upload");
+      return Promise.resolve({ ok: true });
+    });
+    show([...CARDS, card(ANNA, "Anna")]);
+    await add(files);
+    expect(await screen.findByText(/^Anna: Couldn't read/)).toBeInTheDocument();
+    expect(events).toEqual([...files.map(() => "read"), "upload", "upload"]);
+    expect(toast.error).toHaveBeenCalledWith("Added depth to 2 cards, but not everything went up");
   });
 
   it("names what it left out and still sends the rest", async () => {
