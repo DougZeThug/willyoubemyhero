@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import type { ReactNode } from "react";
 import { createQueryWrapper } from "@/test/query";
 import { SecretCardsPanel } from "./secret-cards-panel";
@@ -23,6 +24,8 @@ vi.mock("@/lib/secret-cards.functions", () => ({
   deleteSecretCollection: vi.fn(),
   grantSecretCard: vi.fn(),
   uploadSecretCardArt: vi.fn(),
+  uploadSecretCardLayers: vi.fn(),
+  getSecretArtFiles: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => {
@@ -185,6 +188,24 @@ describe("a set hidden while it is the upload target", () => {
     await hideWildcards();
     await waitFor(() => expect(draft().value).toBe(""));
     await expectFiledUnsorted();
+  });
+});
+
+describe("a card's own files dropped where new art goes", () => {
+  const GARY = "gary--00000000-0000-4000-8000-00000000ce01--1767225600000";
+  // Each would have become a new secret card, dealt in packs under a name like "Gary Maps".
+  it.each([
+    [`${GARY}-maps.webp`, "1 depth file left out. Use Add depth files in Secret Cards"],
+    [`${GARY}.webp`, "1 file left out: art of a secret card you already have. Edit that card and use Replace art"], // prettier-ignore
+  ])("refuses %s and stages the rest", async (name, says) => {
+    mount();
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    const files = [name, "alpha.png"].map((n) => new File(["x"], n, { type: "image/png" }));
+    await userEvent.upload(input, files);
+    expect(await screen.findByLabelText("Name for alpha.png")).toBeInTheDocument();
+    expect(screen.queryByLabelText(`Name for ${name}`)).not.toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(says);
   });
 });
 

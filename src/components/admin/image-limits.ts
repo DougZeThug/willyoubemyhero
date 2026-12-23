@@ -1,7 +1,9 @@
 /**
- * Matches the per-card cap in secret-cards.functions.ts and media.functions.ts
- * (12M base64 chars ≈ 8.8 MB raw). The server is the real wall; this is the
- * check that spares a phone encoding a file the server would refuse.
+ * How big a picked picture may be, for art that is re-encoded before it is sent. That is
+ * why it can be more than the server takes (MAX_IMAGE_DATA_URL_LENGTH in lib/media.ts,
+ * about 6.3 MB of file): what goes up is the encoder's own, much smaller, output. This
+ * only spares a phone decoding something enormous. Depth files are sent as they are, so
+ * they have their own limit, MAX_LAYER_BYTES.
  */
 export const MAX_IMAGE_BYTES = 8_800_000;
 export const MAX_IMAGE_MB = Math.round(MAX_IMAGE_BYTES / 100_000) / 10;
