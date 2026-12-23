@@ -3,15 +3,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
+import { encodeUploadImageVariants } from "@/lib/image-encode";
 import { CardBulkUpload } from "./card-bulk-upload";
 
 const bulkUpload = vi.fn();
+const layerUpload = vi.fn();
 
 vi.mock("@/lib/media.functions", () => ({
   uploadParticipantCardsBulk: (...args: unknown[]) => bulkUpload(...(args as [])),
+  uploadCardLayers: (...args: unknown[]) => layerUpload(...(args as [])),
 }));
 
-vi.mock("@/lib/image-encode", () => ({
+vi.mock("@/lib/image-encode", async (importOriginal) => ({
+  // Real for the layers: what they send has to be the file's own bytes.
+  untouchedDataUrl: (await importOriginal<typeof import("@/lib/image-encode")>()).untouchedDataUrl,
   // The same File keeps its name, which tells staged previews apart.
   snapshotFile: vi.fn((file: File) => Promise.resolve(file)),
   encodeUploadImageVariants: vi.fn(() => Promise.resolve({ full: "data:,", thumb: "data:," })),
@@ -65,6 +71,8 @@ async function stage(files: File[]) {
 beforeEach(() => {
   revoked.length = 0;
   bulkUpload.mockReset();
+  layerUpload.mockReset().mockResolvedValue({ ok: true });
+  vi.mocked(encodeUploadImageVariants).mockClear();
   // Named after the file so an assertion can say which preview was released.
   vi.stubGlobal("URL", {
     ...URL,
@@ -102,5 +110,147 @@ describe("previews of files that leave the staging list", () => {
 
     unmount();
     expect(revoked.sort()).toEqual(["blob:alice-ace-back.png", "blob:alice-ace-front.png"]);
+  });
+});
+
+describe("depth files", () => {
+  const webp = (name: string, body = name) => new File([body], name, { type: "image/webp" });
+  const FACE_OK = { ok: true, eventParticipantId: "ep-alice", side: "front" };
+  const dataUrl = (body: string) => `data:image/webp;base64,${btoa(body)}`;
+
+  /** Stage files that may not all be ready, so the button is no signal. */
+  async function drop(...files: File[]) {
+    render(<CardBulkUpload eventId="event-1" targets={TARGETS} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files } });
+    await screen.findByText(files[0].name);
+  }
+  const button = () => screen.getByRole("button", { name: /^Upload \d/ });
+  const send = () => userEvent.click(button());
+
+  it.each([
+    ["alice-maps (1).webp", "alice-backdrop (1).webp"],
+    ["maps-alice.webp", "backdrop_alice.WEBP"],
+    ["ALICE.MAPS.webp", "alice.webp.backdrop"],
+  ])("sends %s and %s as layers, and never as a card face", async (maps, backdrop) => {
+    await drop(webp(maps, "heights"), webp(backdrop, "scenery"));
+    expect(screen.getByText("Depth map")).toBeInTheDocument();
+    expect(screen.getByText("Backdrop")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "front" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "back" })).not.toBeInTheDocument();
+    await send();
+    await waitFor(() => expect(layerUpload).toHaveBeenCalledTimes(1));
+    expect(layerUpload).toHaveBeenCalledWith({
+      data: {
+        eventId: "event-1",
+        eventParticipantId: "ep-alice",
+        maps: dataUrl("heights"),
+        backdrop: dataUrl("scenery"),
+      },
+    });
+    expect(bulkUpload).not.toHaveBeenCalled();
+    expect(encodeUploadImageVariants).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(revoked.sort()).toEqual([`blob:${maps}`, `blob:${backdrop}`].sort()),
+    );
+    expect(screen.queryByText(maps)).not.toBeInTheDocument();
+  });
+
+  it("repairs the type of a dragged file without touching its bytes", async () => {
+    const { untouchedDataUrl } =
+      await vi.importActual<typeof import("@/lib/image-encode")>("@/lib/image-encode");
+    const dragged = new File([new Uint8Array([0, 255, 128, 13, 10])], "a-maps.webp");
+    expect(await untouchedDataUrl(dragged)).toBe("data:image/webp;base64,AP+ADQo=");
+  });
+
+  it("holds a lone half back and says which one is missing", async () => {
+    await drop(webp("alice-maps.webp"), webp("bob-bison-backdrop.webp"));
+    expect(screen.getByText(/missing its backdrop file/i)).toBeInTheDocument();
+    expect(screen.getByText(/missing its depth map file/i)).toBeInTheDocument();
+    expect(button()).toBeDisabled();
+    expect(screen.getByText(/2 need attention/)).toBeInTheDocument();
+  });
+
+  it("holds the pair back when one half was staged twice", async () => {
+    await drop(webp("alice-maps.webp"), webp("alice-maps (1).webp"), webp("alice-backdrop.webp"));
+    expect(screen.getAllByText(/two depth map files/i)).toHaveLength(2);
+    expect(button()).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Remove alice-maps (1).webp" }));
+    expect(button()).toHaveTextContent("Upload 2");
+  });
+
+  it("holds back a layer that is not a WebP, which the server would refuse", async () => {
+    await drop(
+      new File(["x"], "alice-maps.png", { type: "image/png" }),
+      webp("alice-backdrop.webp"),
+    );
+    expect(screen.getByText(/has to be a webp file/i)).toBeInTheDocument();
+    expect(button()).toBeDisabled();
+  });
+
+  it("sends the faces first, and only the faces as faces", async () => {
+    const order: string[] = [];
+    bulkUpload.mockImplementation(async () => {
+      order.push("faces");
+      return { results: [FACE_OK] };
+    });
+    layerUpload.mockImplementation(async () => {
+      order.push("layers");
+      return { ok: true };
+    });
+    await drop(webp("alice-maps.webp"), webp("alice-backdrop.webp"), png("front"));
+    await send();
+    await waitFor(() => expect(order).toEqual(["faces", "layers"]));
+    const [{ data }] = bulkUpload.mock.calls[0] as [{ data: { items: unknown[] } }];
+    expect(data.items).toHaveLength(1);
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenLastCalledWith("Uploaded 1 card and depth for 1 card"),
+    );
+  });
+
+  it("does not send the layers of a player whose face failed, and keeps them on screen", async () => {
+    bulkUpload.mockResolvedValue({
+      results: [{ ...FACE_OK, ok: false, error: "storage said no" }],
+    });
+    await drop(
+      png("front"),
+      webp("alice-maps.webp"),
+      webp("alice-backdrop.webp"),
+      webp("bob-bison-maps.webp"),
+      webp("bob-bison-backdrop.webp"),
+    );
+    await send();
+    await waitFor(() => expect(screen.queryByText("bob-bison-maps.webp")).not.toBeInTheDocument());
+    expect(layerUpload).toHaveBeenCalledTimes(1);
+    expect(layerUpload.mock.calls[0][0]).toMatchObject({ data: { eventParticipantId: "ep-bob" } });
+    for (const name of ["alice-ace-front.png", "alice-maps.webp", "alice-backdrop.webp"]) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+      expect(revoked).not.toContain(`blob:${name}`);
+    }
+  });
+
+  it("keeps only the layers when they fail after the face went up", async () => {
+    bulkUpload.mockResolvedValue({ results: [FACE_OK] });
+    layerUpload.mockRejectedValue(new Error("bucket full"));
+    await drop(png("front"), webp("alice-maps.webp"), webp("alice-backdrop.webp"));
+    await send();
+    await waitFor(() => expect(screen.queryByText("alice-ace-front.png")).not.toBeInTheDocument());
+    expect(screen.getByText("alice-maps.webp")).toBeInTheDocument();
+    expect(screen.getByText("alice-backdrop.webp")).toBeInTheDocument();
+    expect(revoked).toEqual(["blob:alice-ace-front.png"]);
+    expect(toast.error).toHaveBeenLastCalledWith("1 of 2 failed: bucket full");
+
+    // And the retry sends just them.
+    layerUpload.mockResolvedValue({ ok: true });
+    await send();
+    await waitFor(() => expect(screen.queryByText("alice-maps.webp")).not.toBeInTheDocument());
+    expect(bulkUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a row nobody could send when the rest of the batch goes up", async () => {
+    await drop(webp("alice-maps.webp"), webp("alice-backdrop.webp"), webp("bob-bison-maps.webp"));
+    await send();
+    await waitFor(() => expect(screen.queryByText("alice-maps.webp")).not.toBeInTheDocument());
+    expect(screen.getByText("bob-bison-maps.webp")).toBeInTheDocument();
   });
 });

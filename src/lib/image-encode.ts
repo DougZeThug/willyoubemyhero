@@ -94,6 +94,14 @@ function readAsDataUrl(file: Blob): Promise<string> {
   });
 }
 
+/**
+ * A file's own bytes as a data URL, for a file that is data rather than a picture
+ * (a card's depth map): one trip through a canvas would rewrite every number in it.
+ */
+export function untouchedDataUrl(file: File): Promise<string> {
+  return readAsDataUrl(withImageType(file));
+}
+
 async function loadImage(file: File): Promise<ImageBitmap | HTMLImageElement> {
   if (typeof createImageBitmap === "function") {
     try {
