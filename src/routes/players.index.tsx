@@ -47,6 +47,7 @@ import { LevelPips } from "@/components/level-pips";
 import {
   groupBySecretCollection,
   secretFoil,
+  secretFront,
   SECRET_RARITY,
   VAULT_UNSORTED_LABEL,
   type OwnedSecret,
@@ -714,7 +715,7 @@ function PlayersPage() {
         flavour: c.flavour,
         firstPulledOn: c.firstPulledOn,
         ownerCount: c.ownerCount,
-        frontUrl: c.artUrl,
+        frontUrl: secretFront(c),
         backUrl: back,
         back: (
           <SecretBackPanel

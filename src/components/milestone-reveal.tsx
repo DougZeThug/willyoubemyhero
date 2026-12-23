@@ -10,7 +10,7 @@ import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { prefersReducedMotionNow } from "@/lib/motion";
 import { useSecretRevealTurn } from "@/components/secret-reveal-turn";
 import { playSecretRiser } from "@/lib/card-sfx";
-import { secretFoil } from "@/lib/secret-cards";
+import { secretFoil, secretFront } from "@/lib/secret-cards";
 import { EASE_OUT } from "@/lib/motion";
 import type { SecretCardView } from "@/lib/secret-cards";
 import { secretTierFloorLabel, secretTierStyle, type SecretTier } from "@/lib/secret-rarity";
@@ -151,7 +151,7 @@ export function MilestoneReveal({
           transition={{ duration: 0.35, ease: EASE_OUT }}
         >
           <HoloCard
-            frontUrl={card.artUrl}
+            frontUrl={secretFront(card)}
             backUrl={universalBack ?? card.backUrl}
             name={card.name}
             rarity={rarity}
