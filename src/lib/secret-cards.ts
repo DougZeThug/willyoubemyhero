@@ -3,6 +3,7 @@
 // Client-safe. Nothing here reaches the database, and nothing here knows how many
 // secret cards exist — the set size is the one number the whole feature withholds.
 import type { BorderFx, Rarity } from "./card-rarity";
+import type { CardLayers, ImageUrlSet } from "./media";
 import { toSecretTier } from "./secret-rarity";
 
 /**
@@ -64,6 +65,8 @@ export type SecretCardView = {
   collection: string | null;
   artUrl: string | null;
   backUrl: string | null;
+  /** The two files that give the art depth. Left out when the card has none. */
+  layers?: CardLayers;
   /**
    * How good THIS copy is — see secret-rarity.ts. On SecretCardView rather than
    * OwnedSecret because a secret slot renders the level the moment the card
@@ -84,6 +87,19 @@ export type OwnedSecret = SecretCardView & {
    */
   ownerCount: number;
 };
+
+/**
+ * The art as a full-size HoloCard takes it, with its depth when it has one.
+ *
+ * `large` only, so every size asks for the one url that preloadCard warmed. Small
+ * tiles pass `artUrl` themselves: they never show depth.
+ */
+export function secretFront(
+  card: Pick<SecretCardView, "artUrl" | "layers">,
+): ImageUrlSet | string | null {
+  if (!card.layers || !card.artUrl) return card.artUrl;
+  return { thumb: null, medium: null, large: card.artUrl, layers: card.layers };
+}
 
 /**
  * Foil treatments a secret card may wear.

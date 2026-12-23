@@ -95,6 +95,8 @@ function useCardDepth({
   // Which depth the engine was handed, and in which light. A flip or a magnify leaves
   // it alone, because the engine keeps it too. The light by identity: uploading art
   // drops the depth, so stepping away and back must not count as still having it.
+  // `shown` carries over to new files in the same light: the old depth is drawn until
+  // the new one is, so the card is never flat in between.
   const [given, setGiven] = useState<{ light: Lit; files: string; shown: boolean } | null>(null);
   const files = `${maps} ${backdrop}`;
   const has = given !== null && given.light === light && given.files === files;
@@ -111,11 +113,13 @@ function useCardDepth({
         sharpUrl ? readableCopy(sharpUrl) : null,
       ]);
       if (stale) return;
-      const mine = { light, files, shown: false };
       const taken = light.engine.setLayers({ maps: mapsCopy, backdrop: backdropCopy, sharp }, () =>
-        setGiven((now) => (now === mine ? { ...mine, shown: true } : now)),
+        setGiven((now) =>
+          now?.light === light && now.files === files ? { ...now, shown: true } : now,
+        ),
       );
-      if (taken) setGiven(mine);
+      if (!taken) return;
+      setGiven((was) => ({ light, files, shown: was?.light === light && was.shown }));
     };
     load().catch(() => undefined);
     return () => {

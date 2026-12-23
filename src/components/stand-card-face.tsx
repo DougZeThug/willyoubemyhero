@@ -7,7 +7,7 @@ import type { StandParticipant } from "@/lib/stand-view";
 import type { Rarity } from "@/lib/card-rarity";
 import type { Edition } from "@/lib/card-edition";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
-import type { SecretCardView } from "@/lib/secret-cards";
+import { secretFront, type SecretCardView } from "@/lib/secret-cards";
 import type { StatsBundle } from "@/lib/card-stats";
 import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandBeat } from "@/lib/stand-view";
 import { cn } from "@/lib/utils";
@@ -81,7 +81,8 @@ function frontUrlFor(args: {
   cards: Record<string, CardUrls> | undefined;
 }) {
   const { onSecret, secret, ep, cards } = args;
-  return onSecret ? (secret?.artUrl ?? null) : (cards?.[ep?.id ?? ""]?.front ?? null);
+  if (onSecret) return secret ? secretFront(secret) : null;
+  return cards?.[ep?.id ?? ""]?.front ?? null;
 }
 
 function backUrlFor(args: {

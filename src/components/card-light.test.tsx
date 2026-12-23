@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { act, fireEvent, render } from "@testing-library/react";
 import { HoloCard } from "./holo-card";
 import { rarityStyle } from "@/lib/card-rarity";
-import { SECRET_RARITY } from "@/lib/secret-cards";
+import { SECRET_RARITY, secretFront } from "@/lib/secret-cards";
 import { find } from "@/test/dom";
 import { setMatchMedia } from "@/test/setup";
 import { installFakeWebGl, settle, type FakeWebGl } from "@/test/fake-webgl";
@@ -382,6 +382,51 @@ describe("depth", () => {
     await settle();
     expect(deep(container)).not.toBeNull();
     expect(uploaded()).toEqual(expect.arrayContaining([layers.maps, layers.backdrop]));
+  });
+
+  it("counts as layered all through a replacement in the same light", async () => {
+    const { container, rerender } = render(card({ frontUrl: alice }));
+    await settle();
+    const layers = { maps: "/new.maps.webp", backdrop: "/new.backdrop.webp" };
+    rerender(card({ frontUrl: { ...alice, layers } }));
+    // Frame by frame: the gap was the few between handing the files over and drawing them.
+    for (let frame = 0; frame < 20; frame++) {
+      await settle(16);
+      expect(deep(container)).not.toBeNull();
+    }
+    expect(uploaded()).toEqual(expect.arrayContaining([layers.maps, layers.backdrop]));
+  });
+
+  it("does not count as layered in a new light until its own depth is drawn", async () => {
+    const { container, rerender } = render(card({ frontUrl: alice }));
+    await settle();
+    const layers = { maps: "/bob.maps.webp", backdrop: "/bob.backdrop.webp" };
+    rerender(card({ frontUrl: { ...sizes("bob"), layers } }));
+    await settle(50);
+    expect(light(container)).not.toBeNull();
+    expect(deep(container)).toBeNull();
+    await settle();
+    expect(deep(container)).not.toBeNull();
+  });
+
+  it("does not load a secret again when a render builds an equal front", async () => {
+    chosen = "/gary.webp";
+    const gary = { artUrl: "/gary.webp", layers: LAYERS };
+    const { container, rerender } = render(card({ frontUrl: secretFront(gary) }));
+    await settle();
+    const canvas = light(container);
+    expect(deep(container)).not.toBeNull();
+    // The art once, for the light, and its two layers. No sharper copy: there is one file.
+    expect(fetched()).toEqual(["/gary.webp", LAYERS.maps, LAYERS.backdrop]);
+
+    rerender(card({ frontUrl: secretFront({ ...gary, layers: { ...LAYERS } }) }));
+    await settle();
+    expect(light(container)).toBe(canvas);
+    expect(fetched()).toHaveLength(3);
+    // And the visible picture is the one url preloadCard warmed.
+    const img = front(container).querySelector("img");
+    expect(img).toHaveAttribute("src", "/gary.webp");
+    expect(img).toHaveAttribute("srcset", "/gary.webp 1200w");
   });
 
   it("never puts one card's depth on the next one's art", async () => {

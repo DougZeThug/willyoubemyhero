@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { callServerFn, memberHeaders } from "@/test/server-fn";
+import { bucketWith, layerFiles } from "@/test/layer-bucket";
 import { signMemberToken } from "./session.server";
 import { leagueDay } from "./league-day";
 import { TRADE_UNDO_WINDOW_SECONDS, type TradeOfferView, type TradeSpares } from "./trades";
@@ -265,6 +266,18 @@ describe("getTradeSpares", () => {
         viewerOwns: true,
       },
     ]);
+  });
+
+  it("never sends a secret's depth files, even your own", async () => {
+    const path = "secrets/spares-deep/art-1.webp";
+    withDb({
+      ...pulls(pullRow(PULL_ID, SECRET_ID, "rare", false, OLD_DAY)),
+      "secret_cards.select": { data: [secretCard(SECRET_ID, "Gary", path, "pets")] },
+      ...bucketWith(...layerFiles(path)),
+    });
+    const json = JSON.stringify(await spares(ME));
+    expect(json).toContain(`https://signed/${path}`);
+    expect(json).not.toMatch(/\.(maps|backdrop)\.webp/);
   });
 
   it("hides the art but not the name or tier of a counterparty's secret you have never pulled", async () => {
@@ -689,6 +702,24 @@ describe("getMyTradeOffers", () => {
         viewerOwns: false,
       },
     ]);
+  });
+
+  it("never sends the depth files of a secret on the table", async () => {
+    const path = "secrets/offer-deep/art-1.webp";
+    withDb({
+      "trade_offers.select": offerReads([], [pendingIn]),
+      "trade_offer_items.select": stakedSecret,
+      "secret_card_pulls.select": [
+        { data: [{ secret_card_id: SECRET_ID }] },
+        { data: [{ id: PULL_ID, participant_id: THEM, secret_card_id: SECRET_ID, tier: "rare" }] },
+        { data: [{ participant_id: THEM, secret_card_id: SECRET_ID }] },
+      ],
+      "secret_cards.select": { data: [secretCard(SECRET_ID, "Gary", path, "pets")] },
+      ...bucketWith(...layerFiles(path)),
+    });
+    const json = JSON.stringify(await offers());
+    expect(json).toContain(`https://signed/${path}`);
+    expect(json).not.toMatch(/\.(maps|backdrop)\.webp/);
   });
 
   it("drops an item whose card has since gone rather than rendering a blank", async () => {

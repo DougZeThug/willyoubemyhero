@@ -6,7 +6,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Upload, X, CheckCircle2, AlertTriangle } from "lucide-react";
 import { uploadCardLayers, uploadParticipantCardsBulk } from "@/lib/media.functions";
-import type { CardLayers, CardSide } from "@/lib/media";
+import { MAX_LAYER_BYTES, MAX_LAYER_MB, type CardLayers, type CardSide } from "@/lib/media";
+import type { LayerKind } from "@/lib/art-export";
 import {
   encodeUploadImageVariants,
   snapshotFile,
@@ -15,20 +16,11 @@ import {
 } from "@/lib/image-encode";
 import { AdminSection } from "@/components/admin-section";
 import { ImageDropZone } from "@/components/admin/image-drop-zone";
+import { leaveOutExports } from "@/components/admin/leave-out-exports";
 import { isUploadImage, MAX_IMAGE_BYTES, MAX_IMAGE_MB } from "@/components/admin/image-limits";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errors";
-
-/**
- * Server cap is 12,000,000 chars of base64 per card (see media.functions.ts).
- * Base64 expands raw bytes by ~4/3, so cap raw file size at ~8.9 MB to stay
- * under the encoded limit (with headroom for the data URL prefix). Bulk
- * requests validate the whole batch atomically, so one oversize file would
- * reject the entire round trip instead of failing per-item.
- */
-
-type LayerKind = keyof CardLayers;
 
 const LAYER_LABEL: Record<LayerKind, string> = { maps: "Depth map", backdrop: "Backdrop" };
 const OTHER_LAYER: Record<LayerKind, LayerKind> = { maps: "backdrop", backdrop: "maps" };
@@ -134,6 +126,13 @@ function bestMatch(filename: string, targets: BulkTarget[]) {
   }
   // Require a real signal — a single weak token match is a guess, not a match.
   return { side, layer, id: best && !tied && best.score >= 2 ? best.id : null };
+}
+
+/** A layer goes up as it is, so it gets less room than a face, which is re-encoded first. */
+function sizeCap(layer: LayerKind | null): { bytes: number; mb: number } {
+  return layer
+    ? { bytes: MAX_LAYER_BYTES, mb: MAX_LAYER_MB }
+    : { bytes: MAX_IMAGE_BYTES, mb: MAX_IMAGE_MB };
 }
 
 /**
@@ -245,8 +244,11 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
 
   const addFiles = useCallback(
     async (files: FileList | File[]) => {
+      const rest = leaveOutExports(Array.from(files));
+      // Already said why, and "no files found" on top of it would be wrong.
+      if (rest.length === 0) return;
       const next: Candidate[] = [];
-      for (const file of Array.from(files)) {
+      for (const file of rest) {
         // Some browsers report an empty MIME type for dragged files, so fall
         // back to the extension rather than silently dropping the file.
         if (!isUploadImage(file)) continue;
@@ -268,7 +270,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
           side,
           layer,
           autoMatched: !!id,
-          oversize: file.size > MAX_IMAGE_BYTES,
+          oversize: file.size > sizeCap(layer).bytes,
         });
       }
       if (next.length === 0) {
@@ -398,7 +400,8 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
                       {/* The number, from the constant, rather than a hand-typed one that had
     drifted: it read "Over 12 MB" against an 8.8 MB cap, so a 10 MB file
     was correctly rejected and then labelled with a number it is under. */}
-                      <AlertTriangle className="h-3 w-3 shrink-0" /> Over {MAX_IMAGE_MB} MB
+                      <AlertTriangle className="h-3 w-3 shrink-0" /> Over {sizeCap(item.layer).mb}{" "}
+                      MB
                     </div>
                   ) : (
                     // text-base below sm: anything under 16px makes iOS Safari

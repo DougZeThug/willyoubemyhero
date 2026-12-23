@@ -4,11 +4,22 @@ import { finishSheetExit } from "@/test/sheet";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import PlayersPage from "./players.index";
 import { rosterFavouriteId, setVaultFavourites } from "@/lib/vault-favourites";
 import { setVaultLayout, type VaultFilter } from "@/lib/vault-layout";
 import { EVENT_ID, makeBundle, makeParticipant, resetFixtureIds } from "@/test/fixtures";
+
+/** The fronts handed to a full-size HoloCard, which stays the real one. */
+const heroFronts = vi.hoisted(() => [] as unknown[]);
+vi.mock("@/components/holo-card", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/holo-card")>();
+  const HoloCard = (props: ComponentProps<typeof actual.HoloCard>) => {
+    if (props.tilt === "hero") heroFronts.push(props.frontUrl);
+    return <actual.HoloCard {...props} />;
+  };
+  return { ...actual, HoloCard };
+});
 
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast }));
@@ -317,6 +328,18 @@ describe("a secret open in the viewer", () => {
 
     expect(screen.getByRole("dialog", { name: "The Gazebo" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Gary The Grill" })).toBeNull();
+  });
+
+  it.each([
+    ["with its depth", { maps: "/g.maps.webp", backdrop: "/g.backdrop.webp" }],
+    ["as its plain url without any", undefined],
+  ])("shows the art %s", async (_label, layers) => {
+    const cards = PETS.map((c) => ({ ...c, artUrl: "/g.webp", ...(layers && { layers }) }));
+    useMySecrets.mockReturnValue({ data: { cards, pulled: cards.length } });
+    heroFronts.length = 0;
+    await openGazebo();
+    const deep = { thumb: null, medium: null, large: "/g.webp", layers };
+    expect(heroFronts.at(-1)).toEqual(layers ? deep : "/g.webp");
   });
 
   it("closes when the card leaves the list, rather than showing a neighbour", async () => {

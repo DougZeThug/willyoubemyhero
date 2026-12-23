@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
+import { bucketWith, layerFiles, layersOf } from "@/test/layer-bucket";
 import { signAdminToken, signGuestToken, signMemberToken } from "./session.server";
 
 let mock = createSupabaseMock();
@@ -163,6 +164,52 @@ describe("getMySecrets", () => {
     });
     expect((await vault()).cards).toHaveLength(1);
   });
+
+  describe("depth", () => {
+    type Deep = { cards: { id: string; artUrl: string | null; layers?: object }[] };
+    /** Owned cards with this art. Paths are unique to a test, since signed urls are cached. */
+    async function owning(arts: Record<string, string>, storage: SupabaseResponses) {
+      const ids = Object.keys(arts);
+      withDb({
+        "secret_card_pulls.select": { data: ids.map((id) => pull(undefined, false, id)) },
+        "secret_cards.select": { data: ids.map((id) => card(id, { art_path: arts[id] })) },
+        ...storage,
+      });
+      return (await call<Deep>("getMySecrets", undefined, asMe())).cards;
+    }
+
+    it("goes on the cards that have both files, from one request for them all", async () => {
+      const deep = "secrets/vault-deep/art-1.webp";
+      const half = "secrets/vault-half/art-1.webp";
+      const flat = "secrets/vault-flat/art-1.webp";
+      const files = [...layerFiles(deep), layerFiles(half)[0]];
+      const cards = await owning({ a: deep, b: half, c: flat }, bucketWith(...files));
+      const byId = new Map(cards.map((c) => [c.id, c]));
+      expect(byId.get("a")?.layers).toEqual(layersOf(deep));
+      expect(byId.get("b")).not.toHaveProperty("layers");
+      expect(byId.get("c")).not.toHaveProperty("layers");
+      expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["answers with an error", "error", () => ({ error: { message: "storage down" } })],
+      [
+        "throws",
+        "throw",
+        () => {
+          throw new Error("network");
+        },
+      ],
+    ])("never costs anybody the card itself when signing %s", async (_label, name, bulk) => {
+      const path = `secrets/vault-${name}/art-1.webp`;
+      const [owned] = await owning(
+        { a: path },
+        { ...bucketWith(), "storage.createSignedUrls": bulk },
+      );
+      expect(owned.artUrl).toBe(`https://signed/${path}`);
+      expect(owned).not.toHaveProperty("layers");
+    });
+  });
 });
 
 describe("grantSecretCard", () => {
@@ -264,6 +311,13 @@ describe("the admin catalogue", () => {
     createSecretCards: { cards: [{ name: "Gary" }] },
     updateSecretCard: { id: CARD_ID, name: "Gary" },
     uploadSecretCardArt: { id: CARD_ID, dataUrl: `data:image/webp;base64,${"A".repeat(64)}` },
+    uploadSecretCardLayers: {
+      id: CARD_ID,
+      version: "1",
+      maps: `data:image/webp;base64,${"A".repeat(64)}`,
+      backdrop: `data:image/webp;base64,${"A".repeat(64)}`,
+    },
+    getSecretArtFiles: undefined,
     deleteSecretCard: { id: CARD_ID },
     // Added with the trophies. It mints a permanent collection card into somebody
     // else's vault and was the one write in this file with no guard test at all.
@@ -283,6 +337,9 @@ describe("the admin catalogue", () => {
     ),
   )("%s refuses %s", async (name, _, headers) => {
     await expect(call(name, someInput[name], headers())).rejects.toThrow("Admin PIN required");
+    // The guard's own look at the active event is all that ran.
+    expect(mock.calls.filter((c) => c.table !== "events")).toEqual([]);
+    expect(mock.client.storage.from).not.toHaveBeenCalled();
   });
 
   it("refuses out of season with the same message, so the failure is not an oracle", async () => {
@@ -297,6 +354,29 @@ describe("the admin catalogue", () => {
     claimedMembers: number;
     exhausted: boolean;
   };
+  it("says which cards have both depth files, and null for all when storage will not say", async () => {
+    const arts = ["secrets/list-deep/art-1.webp", "secrets/list-half/art-1.webp"];
+    const cards = [
+      card("a", { art_path: arts[0] }),
+      card("b", { art_path: arts[1] }),
+      card("c", { art_path: null }),
+    ];
+    const depth = async (storage: SupabaseResponses) => {
+      withDb({ "secret_cards.select": { data: cards }, ...storage });
+      const res = await call<{ cards: { hasDepth: boolean | null }[] }>(
+        "listSecretCards",
+        undefined,
+        asAdmin(),
+      );
+      return res.cards.map((c) => c.hasDepth);
+    };
+    const files = [...layerFiles(arts[0]), layerFiles(arts[1])[0]];
+    expect(await depth(bucketWith(...files))).toEqual([true, false, false]);
+    expect(
+      await depth({ "storage.createSignedUrls": { error: { message: "storage down" } } }),
+    ).toEqual([null, null, null]);
+  });
+
   const owns = (secret_card_id: string, participant_id: string | null) => ({
     secret_card_id,
     participant_id,
@@ -399,14 +479,17 @@ describe("the admin catalogue", () => {
     expect(mock.storageBucket.remove).not.toHaveBeenCalled();
   });
 
-  it("only bins the old art after the row points at the new file", async () => {
+  it("only bins the old art, and its depth, after the row points at the new file", async () => {
     withDb({
       "secret_cards.select": { data: { art_path: "secrets/x/art-old.webp" } },
       "storage.createSignedUrl": { data: { signedUrl: "https://signed/art" } },
     });
     await upload();
     expect(mock.callsFor("secret_cards", "update")).toHaveLength(1);
-    expect(mock.storageBucket.remove).toHaveBeenCalledWith(["secrets/x/art-old.webp"]);
+    expect(mock.storageBucket.remove).toHaveBeenCalledWith([
+      "secrets/x/art-old.webp",
+      ...layerFiles("secrets/x/art-old.webp"),
+    ]);
     // Ordering is the point: the update is recorded before the remove happens.
     const removeOrder = mock.storageBucket.remove.mock.invocationCallOrder[0];
     const uploadOrder = mock.storageBucket.upload.mock.invocationCallOrder[0];
@@ -465,6 +548,8 @@ describe("the admin catalogue", () => {
     });
     expect(mock.callsFor("secret_cards", "delete")).toHaveLength(0);
     expect(updated()[0].payload).toEqual({ active: false });
+    // It is still in somebody's vault, art and depth and all.
+    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
   });
 
   it("deletes a card nobody has found, and its bytes with it", async () => {
@@ -474,6 +559,115 @@ describe("the admin catalogue", () => {
     });
     expect(await call("deleteSecretCard", { id: CARD_ID }, asAdmin())).toEqual({ ok: true });
     expect(mock.callsFor("secret_cards", "delete")).toHaveLength(1);
-    expect(mock.storageBucket.remove).toHaveBeenCalledWith(["secrets/x/art-1.webp"]);
+    expect(mock.storageBucket.remove).toHaveBeenCalledWith([
+      "secrets/x/art-1.webp",
+      ...layerFiles("secrets/x/art-1.webp"),
+    ]);
+  });
+});
+
+describe("uploadSecretCardLayers", () => {
+  const ART = `secrets/${CARD_ID}/art-1767225600000.webp`;
+  const webp = (body: string) => `data:image/webp;base64,${btoa(`RIFF....WEBP${body}`)}`;
+  const bytes = (body: string) => new TextEncoder().encode(`RIFF....WEBP${body}`);
+  const PNG = `data:image/png;base64,${"A".repeat(64)}`;
+  const upload = (over: object = {}) =>
+    call(
+      "uploadSecretCardLayers",
+      {
+        id: CARD_ID,
+        version: "1767225600000",
+        maps: webp("heights and a mask"),
+        backdrop: webp("what Gary hides"),
+        ...over,
+      },
+      asAdmin(),
+    );
+  const stored = () => mock.storageBucket.upload.mock.calls;
+
+  beforeEach(() => withDb({ "secret_cards.select": { data: { art_path: ART } } }));
+
+  it("writes the exact bytes beside the art the row points at, and no row", async () => {
+    await expect(upload()).resolves.toEqual({ ok: true });
+    expect(stored().map(([path]) => path)).toEqual(layerFiles(ART));
+    expect(stored().map(([, body]) => body)).toEqual([
+      bytes("heights and a mask"),
+      bytes("what Gary hides"),
+    ]);
+    expect(mock.eqValue(mock.callsFor("secret_cards")[0], "id")).toBe(CARD_ID);
+    expect(mock.callsFor("secret_cards", "update")).toEqual([]);
+    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a png for a map", { maps: PNG }, "have to be WebP"],
+    ["a png for a backdrop", { backdrop: PNG }, "have to be WebP"],
+    // Depth cut for a picture that has since been replaced.
+    ["files made from older art", { version: "1767139200000" }, "art has changed since"],
+  ])("refuses %s, and stores nothing", async (_label, over, says) => {
+    await expect(upload(over)).rejects.toThrow(says);
+    expect(stored()).toEqual([]);
+    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a card that is gone", null, "not in the set any more"],
+    ["a card with no art", { art_path: null }, "art before its depth files"],
+  ])("refuses %s", async (_label, row, says) => {
+    withDb({ "secret_cards.select": { data: row } });
+    await expect(upload()).rejects.toThrow(says);
+    expect(stored()).toEqual([]);
+  });
+
+  it("knows art with no timestamp in its name by the name", async () => {
+    withDb({ "secret_cards.select": { data: { art_path: "secrets/x/by-hand.webp" } } });
+    await expect(upload()).rejects.toThrow("art has changed since");
+    await expect(upload({ version: "by-hand" })).resolves.toEqual({ ok: true });
+  });
+
+  it("takes both back when one of them fails", async () => {
+    mock.storageBucket.upload.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith(".backdrop.webp")
+          ? { data: null, error: { message: "bucket full" } }
+          : { data: { path }, error: null },
+      ),
+    );
+    await expect(upload()).rejects.toMatchObject({ message: "bucket full" });
+    expect(mock.storageBucket.remove).toHaveBeenCalledWith(layerFiles(ART));
+  });
+});
+
+describe("getSecretArtFiles", () => {
+  type Files = { id: string; name: string; version: string; ext: string; url: string | null }[];
+  const list = () => call<Files>("getSecretArtFiles", undefined, asAdmin());
+  const row = (id: string, art_path: string) => ({ id, name: `Card ${id}`, art_path });
+
+  it("signs the stored files themselves in one call, and names one it could not", async () => {
+    withDb({
+      "secret_cards.select": {
+        data: [row("a", "secrets/a/art-10.webp"), row("b", "secrets/b/art-20.png")],
+      },
+      ...bucketWith("secrets/a/art-10.webp"),
+    });
+    expect(await list()).toEqual([
+      { id: "a", name: "Card a", version: "10", ext: "webp", url: "https://signed/secrets/a/art-10.webp" }, // prettier-ignore
+      { id: "b", name: "Card b", version: "20", ext: "png", url: null },
+    ]);
+    // A path and a lifetime: no resize, which is what "as stored" means.
+    expect(mock.storageBucket.createSignedUrls.mock.calls).toEqual([
+      [["secrets/a/art-10.webp", "secrets/b/art-20.png"], 3600],
+    ]);
+    // Asking again signs again, so none of these urls went into the players' cache.
+    await list();
+    expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(2);
+  });
+
+  it("throws rather than hand back an empty set when storage is down", async () => {
+    withDb({
+      "secret_cards.select": { data: [row("a", "secrets/a/art-10.webp")] },
+      "storage.createSignedUrls": { error: { message: "storage down" } },
+    });
+    await expect(list()).rejects.toMatchObject({ message: "storage down" });
   });
 });

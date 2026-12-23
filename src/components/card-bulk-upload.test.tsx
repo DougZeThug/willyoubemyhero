@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { MAX_IMAGE_BYTES } from "@/components/admin/image-limits";
+import { MAX_LAYER_BYTES } from "@/lib/media";
 import { encodeUploadImageVariants } from "@/lib/image-encode";
 import { CardBulkUpload } from "./card-bulk-upload";
 
@@ -195,6 +196,54 @@ describe("depth files", () => {
     await drop(new File(["x"], "IMG_2041.png", { type: "image/png" }), ...pair);
     expect(screen.getAllByText(/match the card files first/i)).toHaveLength(2);
     expect(button()).toBeDisabled();
+  });
+
+  it.each([
+    ["holds back a depth file", "alice-maps.webp", true],
+    // A face is re-encoded before it goes, so the same size is fine.
+    ["takes a card face", "alice-front.webp", false],
+  ])("%s that is over what the server takes as it is", async (_label, name, tooBig) => {
+    const big = webp(name);
+    Object.defineProperty(big, "size", { value: MAX_LAYER_BYTES + 1 });
+    await drop(big);
+    if (tooBig) expect(screen.getByText(/over 6\.2 mb/i)).toBeInTheDocument();
+    else expect(screen.queryByText(/over .* mb/i)).not.toBeInTheDocument();
+    if (tooBig) expect(button()).toBeDisabled();
+    else expect(button()).toBeEnabled();
+  });
+
+  describe("a secret card's own files", () => {
+    const SECRET = "alice-ace--00000000-0000-4000-8000-00000000ce01--1767225600000";
+    const pick = (...files: File[]) => {
+      render(<CardBulkUpload eventId="event-1" targets={TARGETS} />);
+      const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+      fireEvent.change(input, { target: { files } });
+    };
+
+    // Each of these would match Alice by name, and her card's files are open to everybody.
+    it.each([
+      [`${SECRET}-maps.webp`, "1 depth file left out. Use Add depth files in Secret Cards"],
+      [`${SECRET}.backdrop (1).webp`, "1 depth file left out. Use Add depth files in Secret Cards"],
+      [`${SECRET}.webp`, "1 file left out: art of a secret card you already have. Edit that card and use Replace art"], // prettier-ignore
+    ])("refuses %s and points to its own button", async (name, says) => {
+      pick(webp(name), webp("bob-bison.webp"));
+      expect(await screen.findByText("bob-bison.webp")).toBeInTheDocument();
+      expect(screen.queryByText(name)).not.toBeInTheDocument();
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith(says);
+    });
+
+    it("says only that when nothing else was dropped", () => {
+      pick(webp(`${SECRET}-maps.webp`));
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).not.toHaveBeenCalledWith("No PNG, JPEG, or WebP files found");
+    });
+
+    it("still takes an ordinary photo that a phone named with an id", async () => {
+      await drop(webp("alice-ace-00000000-0000-4000-8000-00000000ce01.webp"));
+      expect(button()).toHaveTextContent("Upload 1");
+      expect(toast.error).not.toHaveBeenCalled();
+    });
   });
 
   it("holds back a layer that is not a WebP, which the server would refuse", async () => {

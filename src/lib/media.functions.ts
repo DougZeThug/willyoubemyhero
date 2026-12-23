@@ -6,20 +6,24 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireAdmin } from "./require-auth.server";
 import { errorMessage } from "./errors";
-import { type CardSide, type CardUrls, type SizedPhotoUrls } from "./media";
 import {
-  cardLayerPaths,
-  forgetSignedPath,
-  signCardLayers,
-  signPath,
-  signSet,
-} from "./media-sign.server";
+  MAX_IMAGE_DATA_URL_LENGTH,
+  type CardSide,
+  type CardUrls,
+  type SizedPhotoUrls,
+} from "./media";
+import { cardLayerPaths, signCardLayers, signPath, signSet } from "./media-sign.server";
+import {
+  decodeCardLayers,
+  decodeImageDataUrl,
+  removePaths,
+  storeCardLayers,
+} from "./media-store.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { uuid as zuuid } from "./zod-uuid";
 import { publicClient } from "./public-client.server";
 import { readAllRows } from "./paged-read.server";
-import { nth } from "./utils";
 
 export const getEventPhotoUrls = createServerFn({ method: "GET" })
   .validator((d: unknown) => z.object({ eventId: zuuid() }).parse(d))
@@ -85,21 +89,6 @@ export type SizedDataUrls = {
   medium: string;
   large: string;
 };
-
-// Client-resized images are well under this; the cap stops an admin token (or a
-// stolen one) from filling storage with arbitrarily large files.
-const MAX_IMAGE_DATA_URL_LENGTH = 8 * 1024 * 1024;
-
-export function decodeImageDataUrl(dataUrl: string) {
-  if (dataUrl.length > MAX_IMAGE_DATA_URL_LENGTH) throw new Error("Image is too large");
-  const m = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp));base64,(.+)$/);
-  if (!m) throw new Error("Unsupported image format");
-  return {
-    contentType: nth(m, 1),
-    ext: nth(m, 2) === "jpg" ? "jpeg" : nth(m, 2),
-    bytes: Uint8Array.from(atob(nth(m, 3)), (c) => c.charCodeAt(0)),
-  };
-}
 
 type StoredSizes = [large: string | null, thumb: string | null, medium: string | null];
 
@@ -434,15 +423,7 @@ export const uploadCardLayers = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireAdmin(data.eventId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const files = {
-      maps: decodeImageDataUrl(data.maps),
-      backdrop: decodeImageDataUrl(data.backdrop),
-    };
-    // The stored names end in .webp, and the maps only survive a lossless format:
-    // a jpeg of them is noise.
-    for (const { contentType } of Object.values(files)) {
-      if (contentType !== "image/webp") throw new Error("Card layers have to be WebP files.");
-    }
+    const files = decodeCardLayers(data);
 
     // Scoped to the event for storeCard's reason. The path comes off the row rather
     // than the payload: it decides which two files get overwritten.
@@ -456,36 +437,9 @@ export const uploadCardLayers = createServerFn({ method: "POST" })
     if (!row) throw new Error("That athlete is not part of this event.");
     if (!row.card_path) throw new Error("Upload that athlete's card front before its layers.");
 
-    const paths = cardLayerPaths(row.card_path);
-    const uploads = await Promise.allSettled(
-      (["maps", "backdrop"] as const).map(async (kind) => {
-        const { error } = await supabaseAdmin.storage
-          .from("participant-photos")
-          .upload(paths[kind], files[kind].bytes, { contentType: "image/webp", upsert: true });
-        if (error) throw error;
-      }),
-    );
-    // Settled, not raced: a half still in flight when its partner failed would land
-    // after the clean-up. A new map over an old backdrop is worse than a flat card.
-    const failed = uploads.find((u) => u.status === "rejected");
-    if (failed) {
-      await removePaths(supabaseAdmin, Object.values(paths));
-      throw failed.reason;
-    }
-    // Same paths, new bytes: the cached urls would keep serving the old ones.
-    for (const path of Object.values(paths)) forgetSignedPath(path);
+    await storeCardLayers(supabaseAdmin, row.card_path, files);
     return { ok: true };
   });
-
-async function removePaths(
-  supabaseAdmin: SupabaseClient<Database>,
-  paths: (string | null | undefined)[],
-) {
-  const toRemove = paths.filter((p): p is string => !!p);
-  if (toRemove.length === 0) return;
-  await supabaseAdmin.storage.from("participant-photos").remove(toRemove);
-  for (const p of toRemove) forgetSignedPath(p);
-}
 
 export const deleteParticipantCard = createServerFn({ method: "POST" })
   .validator((d: unknown) =>

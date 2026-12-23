@@ -82,6 +82,25 @@ describe("encodeUploadImageVariants", () => {
     expect(sizes.thumb).toMatch(SERVER_ACCEPTS);
   });
 
+  const SECRET = "gary--00000000-0000-4000-8000-00000000ce01--1767225600000";
+  it.each([`${SECRET}-maps.webp`, `${SECRET}.backdrop (1).webp`])(
+    "refuses %s, which would replace somebody's real art",
+    async (name) => {
+      decodesAs(1, 1);
+      const layer = new File([new Uint8Array([1])], name, { type: "image/webp" });
+      await expect(encodeUploadImageVariants(layer)).rejects.toThrow(
+        `${name} is a depth file, not card art. Use Add depth files in Secret Cards`,
+      );
+      expect(createImageBitmap).not.toHaveBeenCalled();
+    },
+  );
+
+  it("still takes a touched-up copy of the downloaded art", async () => {
+    decodesAs(1, 1);
+    const art = new File([new Uint8Array([1])], `${SECRET}-retouched.webp`, { type: "image/webp" });
+    expect((await encodeUploadImageVariants(art)).large).toMatch(SERVER_ACCEPTS);
+  });
+
   it("repairs the zero-dimension passthrough too", async () => {
     // The !w || !h branch, which returns the raw read for all three sizes.
     decodesAs(0, 0);

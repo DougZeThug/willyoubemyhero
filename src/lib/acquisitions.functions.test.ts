@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
+import { bucketWith, layerFiles } from "@/test/layer-bucket";
 import { signAdminToken, signGuestToken, signMemberToken } from "./session.server";
 import type { RecentAcquisitions } from "./acquisitions.functions";
 
@@ -275,6 +276,18 @@ describe("getRecentAcquisitions — what it may say", () => {
     const res = await call();
     expect(mock.storageBucket.createSignedUrl.mock.calls.map(([path]) => path)).toEqual([art]);
     expect(res.secrets[0].artUrl).toBe("https://signed/art");
+  });
+
+  it("never sends a secret's depth files", async () => {
+    const path = "secrets/acquisitions-deep/art-1.webp";
+    withDb({
+      "secret_card_pulls.select": { data: [pull()] },
+      "secret_cards.select": { data: [card(CARD_ID, { art_path: path })] },
+      ...bucketWith(...layerFiles(path)),
+    });
+    const res = await call();
+    expect(res.secrets[0].artUrl).toBe(`https://signed/${path}`);
+    expect(JSON.stringify(res)).not.toMatch(/\.(maps|backdrop)\.webp/);
   });
 
   it("skips a pull whose catalogue row has gone missing rather than half-drawing it", async () => {

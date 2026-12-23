@@ -13,6 +13,8 @@
  * takes a second generation loss.
  */
 
+import { readExportName } from "./art-export";
+
 const MAX_EDGE_LARGE = 1600;
 const MAX_EDGE_MEDIUM = 800;
 const MAX_EDGE_THUMB = 320;
@@ -155,6 +157,14 @@ function resizeCanvas(source: CanvasImageSource, width: number, height: number):
  * that.
  */
 export async function encodeUploadImageVariants(input: File): Promise<EncodedImageSizes> {
+  // Every picker that takes card art comes through here, and a secret's depth file put in
+  // one would replace the real art, which deletes it. The downloaded art itself is fine:
+  // that is how a touched-up copy goes back.
+  if (readExportName(input.name)?.layer) {
+    throw new Error(
+      `${input.name} is a depth file, not card art. Use Add depth files in Secret Cards`,
+    );
+  }
   // Every passthrough below forwards the original bytes, and the server reads the
   // type off the data URL prefix — so the type has to be settled before the first
   // read.

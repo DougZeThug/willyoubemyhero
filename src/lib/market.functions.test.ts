@@ -24,6 +24,9 @@ vi.mock("@/lib/nudge.server", () => ({
 // signPath reaches for the storage client; the shelf only needs it to answer.
 vi.mock("@/lib/media-sign.server", () => ({
   signPath: async (path: string | null) => (path ? `signed:${path}` : null),
+  // Would hand a card's depth out, if the market ever asked for it.
+  startCardLayers: () => (path: string) =>
+    Promise.resolve({ maps: `${path}.maps.webp`, backdrop: `${path}.backdrop.webp` }),
 }));
 
 const ME = "11111111-1111-4111-8111-111111111111";
@@ -140,6 +143,16 @@ describe("getMarketListings", () => {
       concealed: false,
     });
   });
+
+  it.each(["getMarketListings", "getMyStall"] as const)(
+    "%s never sends a secret's depth files, even for a card you hold",
+    async (name) => {
+      withDb(secretOnShelf([{ secret_card_id: SECRET_CARD }], "legendary"));
+      const json = JSON.stringify(await call(name));
+      expect(json).toContain("signed:a/b.webp");
+      expect(json).not.toMatch(/\.(maps|backdrop)\.webp/);
+    },
+  );
 
   it("withholds the name AND the art of a secret the viewer has never pulled", async () => {
     // The rule this feature adds: trades hide only art, the feed names only secrets that changed

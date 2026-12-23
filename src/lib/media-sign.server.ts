@@ -8,8 +8,11 @@ import { VARIANT_WIDTHS } from "./media";
 const SIGNED_TTL_S = 8 * 60 * 60;
 /** Re-sign well before expiry so a URL handed out now stays valid for hours. */
 const SIGNED_REUSE_MS = 6 * 60 * 60_000;
-/** Bounded so a long-lived server process can't accumulate every event ever. */
-const SIGNED_CACHE_MAX = 600;
+/**
+ * Bounded so a long-lived server process can't accumulate every event ever. Roomy
+ * enough for a roster and a vault of secrets, each with its sizes and two layers.
+ */
+const SIGNED_CACHE_MAX = 2000;
 
 const signedCache = new Map<string, { url: string; mintedAt: number }>();
 const signingNow = new Map<string, Promise<string | null>>();
@@ -111,26 +114,35 @@ export function cardLayerPaths(cardPath: string): CardLayers {
 /**
  * Sign the layers of every front that has both, keyed by its card path.
  *
- * One call for the roster, because a card without layers is the ordinary case and a
- * request per missing file would be twenty-six round trips to learn nothing. A miss
+ * One call for the whole list, because a card without layers is the ordinary case and a
+ * request per missing file would be dozens of round trips to learn nothing. A miss
  * is not cached, so layers show up on the next read after they are uploaded. It never
  * throws: a card without depth is still a card.
  */
 export async function signCardLayers(cardPaths: string[]): Promise<Map<string, CardLayers>> {
   const wanted = cardPaths.map((path) => ({ path, files: cardLayerPaths(path) }));
-  const unsigned = wanted
-    .flatMap(({ files }) => [files.maps, files.backdrop])
-    .filter((file) => !cachedUrl(file));
-  if (unsigned.length > 0) {
+  // Kept for this call alone. Reading the cache back at the end would lose the depth of
+  // whatever a long list had pushed out of it by then.
+  const urls = new Map<string, string>();
+  const unsigned = new Set<string>();
+  for (const file of wanted.flatMap(({ files }) => [files.maps, files.backdrop])) {
+    const hit = cachedUrl(file);
+    if (hit) urls.set(file, hit);
+    else unsigned.add(file);
+  }
+  if (unsigned.size > 0) {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data } = await supabaseAdmin.storage
         .from("participant-photos")
-        .createSignedUrls([...new Set(unsigned)], SIGNED_TTL_S);
+        .createSignedUrls([...unsigned], SIGNED_TTL_S);
       for (const { path, signedUrl } of data ?? []) {
+        if (!path || !signedUrl) continue;
         // Another request may have signed it while this one waited. Its url is the
         // one already out there, and a second would only cost a download.
-        if (path && signedUrl && !cachedUrl(path)) rememberUrl(path, signedUrl);
+        const held = cachedUrl(path);
+        if (!held) rememberUrl(path, signedUrl);
+        urls.set(path, held ?? signedUrl);
       }
     } catch {
       /* flat cards, and whatever was already signed keeps its depth */
@@ -138,9 +150,48 @@ export async function signCardLayers(cardPaths: string[]): Promise<Map<string, C
   }
   const signed = new Map<string, CardLayers>();
   for (const { path, files } of wanted) {
-    const maps = cachedUrl(files.maps);
-    const backdrop = cachedUrl(files.backdrop);
+    const maps = urls.get(files.maps);
+    const backdrop = urls.get(files.backdrop);
     if (maps && backdrop) signed.set(path, { maps, backdrop });
   }
   return signed;
+}
+
+/**
+ * That same one call, already under way, as something to look a card up in. Start it,
+ * sign the art, and await it last: the layers then cost no round trip of their own.
+ */
+export function startCardLayers(
+  cardPaths: (string | null)[],
+): (cardPath: string | null) => Promise<CardLayers | undefined> {
+  const signing = signCardLayers(cardPaths.flatMap((path) => path ?? []));
+  return async (path) => (path ? (await signing).get(path) : undefined);
+}
+
+/**
+ * Which of these fronts have both layer files, or null when storage would not say.
+ *
+ * For the admin's count, where "none" and "could not ask" must read differently.
+ * signCardLayers answers both with a flat card.
+ */
+export async function cardsWithLayers(cardPaths: string[]): Promise<Set<string> | null> {
+  if (cardPaths.length === 0) return new Set();
+  const files = cardPaths.flatMap((path) => Object.values(cardLayerPaths(path)));
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // Signing is the one bulk question storage answers about files in many folders. The
+    // urls themselves are thrown away.
+    const { data, error } = await supabaseAdmin.storage
+      .from("participant-photos")
+      .createSignedUrls(files, 60);
+    if (error) return null;
+    const there = new Set(data.flatMap((file) => (file.signedUrl ? (file.path ?? []) : [])));
+    return new Set(
+      cardPaths.filter((path) =>
+        Object.values(cardLayerPaths(path)).every((file) => there.has(file)),
+      ),
+    );
+  } catch {
+    return null;
+  }
 }

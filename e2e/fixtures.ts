@@ -221,6 +221,9 @@ export const DEFAULT_RESPONSES: Responses = {
   getEventPhotoUrls: {},
   // The admin's depth files for a card. No key here is a substring of this one.
   uploadCardLayers: { ok: true },
+  // The same for a secret card, and the art the commissioner makes them from.
+  uploadSecretCardLayers: { ok: true },
+  getSecretArtFiles: [],
   getAllParticipants: PLAYERS.map((p) => ({ id: p.pid, name: p.name, nickname: null })),
   getAllTimeRecords: [],
   getClaimRoster: PLAYERS.map((p) => ({

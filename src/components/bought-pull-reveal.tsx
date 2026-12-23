@@ -5,7 +5,7 @@ import { HoloCard } from "@/components/holo-card";
 import { RevealAmbience } from "@/components/reveal-ambience";
 import { SecretBackPanel } from "@/components/secret-back-panel";
 import { useSecretRevealTurn } from "@/components/secret-reveal-turn";
-import { secretFoil } from "@/lib/secret-cards";
+import { secretFoil, secretFront } from "@/lib/secret-cards";
 import { EASE_OUT } from "@/lib/motion";
 import type { SecretCardView } from "@/lib/secret-cards";
 import { secretTierStyle } from "@/lib/secret-rarity";
@@ -81,7 +81,7 @@ export function BoughtPullReveal({
         transition={{ duration: 0.35, ease: EASE_OUT }}
       >
         <HoloCard
-          frontUrl={card.artUrl}
+          frontUrl={secretFront(card)}
           backUrl={universalBack ?? card.backUrl}
           name={card.name}
           rarity={rarity}

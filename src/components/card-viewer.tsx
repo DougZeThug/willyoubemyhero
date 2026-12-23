@@ -76,7 +76,7 @@ export type ViewerCard =
       firstPulledOn: string;
       /** How many PEOPLE have found this. Never how many cards exist. */
       ownerCount: number;
-      frontUrl: string | null;
+      frontUrl: ImageUrlSet | string | null;
       backUrl: ImageUrlSet | null;
       back: ReactNode;
       copies: number;

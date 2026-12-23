@@ -22,6 +22,8 @@ vi.mock("@/lib/secret-cards.functions", () => ({
   updateSecretCollection: vi.fn(),
   updateSecretCollectionLook: vi.fn(),
   uploadSecretCardArt: vi.fn(),
+  uploadSecretCardLayers: vi.fn(),
+  getSecretArtFiles: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => {
@@ -222,5 +224,13 @@ describe("the exhaustion banner", () => {
     expect(await screen.findByText(/Everyone who plays has pulled all/)).toHaveTextContent(
       "pulled all 1",
     );
+  });
+});
+
+describe("the depth files", () => {
+  it("have their two buttons on the panel", async () => {
+    await openPanel();
+    expect(screen.getByRole("button", { name: "Download art" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add depth files" })).toBeEnabled();
   });
 });
