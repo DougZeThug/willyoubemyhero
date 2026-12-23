@@ -87,7 +87,7 @@ float flakes(vec2 p,vec2 h){
   vec2 o=(vec2(hash(c+4.1),hash(c+6.7))-.5)*.4;
   float k=1.-smoothstep(.0,.62,length(facing-h));
   f=abs((f-o)*rot(hash(c)*3.));
-  return k*k*(3.-2.*k)*smoothstep(.3,.2,max(f.x,f.y*1.7));
+  return k*k*(3.-2.*k)*(1.-smoothstep(.2,.3,max(f.x,f.y*1.7)));
 }
 // Epic: diamond-cut. Returns the light on the facet and its place in the hue.
 vec2 facets(vec2 p,vec2 h){
@@ -101,7 +101,7 @@ vec2 facets(vec2 p,vec2 h){
 }
 // Legendary: rays fanned from the middle of the card, which light in turn as it leans.
 vec2 sunburst(vec2 p,vec2 h){
-  float r=length(p),a=atan(p.y,p.x);
+  float r=length(p),a=atan(p.y,p.x+1e-5);
   float ray=abs(fract(a/6.28318*18.)-.5)*2.,soft=.02/max(r,.05);
   float sweep=pow(.5+.5*cos(a*2.-h.x*4.2-h.y*3.),1.5);
   return vec2(smoothstep(.5-soft,.5+soft,ray)*mix(.35,1.5,sweep)*(1.35-r*.7)+exp(-r*r*14.)*.5,r*.7-h.y*.25);
@@ -240,7 +240,7 @@ void main(){
       *(1.-.7*uShow*(1.-inside)); // fewer specks among the small type
     stock*=uPattern==4?.7:1.; // a matte look stays the quiet one at every level
     wall=inside*(1.-smoothstep(-.38,-.23,height)); // people are never drawn deeper than -.2
-    // Some cards are nearly all panel. There the foil shows through the dark ink only, so the small type stays readable.
+    // Some cards are nearly all panel. There the foil shows mostly through the dark ink, so the small type stays readable.
     float dark=(1.-smoothstep(.06,.34,l))*(1.-smoothstep(.3,.6,broad));
     add+=min(stock,vec3(.95))*(1.-inside)*uShow*mix(.16*where*live,.38*mix(.6,1.,uActive),dark);
     // Flat art has no behind: the foil comes in from the edges and leaves the middle, where the face is.

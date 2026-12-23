@@ -111,10 +111,11 @@ scene. An Epic has a wall of cut diamonds, a Legendary a sunburst whose rays lig
 turn as the card leans, and a Mythic a liquid foil that flows and pools into a bright
 rim around the subject. From Epic up some of the glitter stays. All of it is in the
 colours and the pattern picked for that card, so a Mythic Onyx is still an Onyx. Where a
-card is mostly printed panel, the foil shows through the dark ink only, so the small
+card is mostly printed panel, the foil shows mostly through the dark ink, so the small
 type can still be read. On artwork without depth files there is no behind, so the foil
-comes in from the edges instead. A phone too slow to draw it in the hand drops the
-level's foil for as long as that card is open, and keeps everything else.
+comes in from the edges instead. A phone far too slow to draw it in the hand drops the
+level's foil until the card is closed, and keeps everything else. A phone on battery
+saver is not too slow.
 
 It is only ever on the front, only at full size, and it goes out while the card is
 magnified. On a device that cannot do it, on art that cannot be read for it, and

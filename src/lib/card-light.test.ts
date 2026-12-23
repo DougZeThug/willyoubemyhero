@@ -363,18 +363,19 @@ describe("depth", () => {
     expect(gl().canvas.width).toBe(600);
   });
 
-  it("gives up a secret's level only after the bigger canvas, and then for good", () => {
+  it("keeps a secret's level on battery saver, and gives it up for good on a phone that crawls", () => {
     start(secretFoil("jade", null, "mythic"));
     deepen();
     expect(gl().uniforms.uLevel).toBe(4);
 
+    // Low power mode draws at 30fps on the fastest phone there is.
     frameTime(33);
-    for (let i = 0; i < 14; i++) {
-      engine.lean({ x: i % 2 ? 0.8 : -0.8, y: 0, active: 1 });
-      vi.advanceTimersByTime(33);
-    }
+    handle();
+    handle();
     expect(gl().canvas.width).toBe(600);
     expect(gl().uniforms.uLevel).toBe(4);
+
+    frameTime(50);
     handle();
     expect(gl().uniforms.uLevel).toBe(0);
 
@@ -383,12 +384,23 @@ describe("depth", () => {
     expect(gl().uniforms.uLevel).toBe(0);
   });
 
-  it("gives up the level straight away on flat art, which has no bigger canvas", () => {
+  it("never goes back to the bigger canvas once the level has gone", () => {
+    // Held while the depth is still on its way, so only the level is there to give up.
     start(secretFoil("jade", null, "rare"));
-    expect(gl().uniforms.uLevel).toBe(1);
-    frameTime(33);
+    frameTime(50);
     handle();
     expect(gl().uniforms.uLevel).toBe(0);
+    frameTime(16);
+    deepen();
+    expect(gl().canvas.width).toBe(600);
+  });
+
+  it("does not hold a slow player card against the secret after it", () => {
+    start();
+    frameTime(50);
+    handle();
+    engine.setLook(secretFoil("jade", null, "epic"), "standard");
+    expect(gl().uniforms.uLevel).toBe(2);
   });
 
   it("does not take a few slow frames for a slow phone", () => {
@@ -407,11 +419,12 @@ describe("depth", () => {
   });
 
   it("never steps down for drifting, which is slow on purpose", () => {
-    start(rarityStyle("champion"));
+    start(secretFoil("jade", null, "mythic"));
     deepen();
-    frameTime(33);
+    frameTime(50);
     vi.advanceTimersByTime(3000);
     expect(gl().canvas.width).toBe(900);
+    expect(gl().uniforms.uLevel).toBe(4);
   });
 
   it("flattens with exactly one more frame, drawn there and then", () => {

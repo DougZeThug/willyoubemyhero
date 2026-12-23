@@ -129,6 +129,8 @@ const SHOW_S = 0.3;
 
 /** A frame slower than this is one a 60Hz screen missed. */
 const SLOW_FRAME_MS = 22;
+/** Slower than a phone on battery saver, which draws at 30fps however little there is to draw. */
+const CRAWL_FRAME_MS = 42;
 /** This many in a row is the GPU and not a hiccup. */
 const SLOW_FRAMES = 12;
 
@@ -303,7 +305,7 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
   let show = 0;
   let onShown: (() => void) | null = null;
   let layeredDpr = MAX_DPR_LAYERED;
-  /** False once this phone has shown that it cannot afford a level's extra foil. */
+  /** False once this phone has shown that it cannot afford a level's own foil. */
   let levels = true;
   let slowFrames = 0;
 
@@ -359,19 +361,21 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
    * Depth costs a phone far more than light does, and a secret's level comes on top. One
    * that cannot keep up in the hand gives something up for good, rather than keep
    * changing its mind: first the bigger canvas, which saves the most and shows the
-   * least, and only then the level.
+   * least, and the level only if it still crawls.
    */
   function watchSpeed(elapsed: number, l: ReturnType<typeof cardLook>) {
     const sharper = layered && layeredDpr > MAX_DPR;
     const richer = levels && l.level > 0;
-    slowFrames = (sharper || richer) && elapsed > SLOW_FRAME_MS ? slowFrames + 1 : 0;
+    const limit = sharper ? SLOW_FRAME_MS : CRAWL_FRAME_MS;
+    slowFrames = (sharper || richer) && elapsed > limit ? slowFrames + 1 : 0;
     if (slowFrames < SLOW_FRAMES) return;
     slowFrames = 0;
-    if (sharper) layeredDpr = MAX_DPR;
-    else {
-      levels = false;
-      applyLook(l);
-    }
+    // Also when it is the level that goes: the depth may not have landed yet, and a
+    // phone that crawls without it has no use for the bigger canvas.
+    layeredDpr = MAX_DPR;
+    if (sharper) return;
+    levels = false;
+    applyLook(l);
   }
 
   /** Whether the depth needs no more frames, telling whoever asked for it once it is there. */
