@@ -59,15 +59,20 @@ function normalize(s: string): string {
 /**
  * "tom-maps (1).webp" and "ryan-pham-backdrop.webp" are a card's depth files.
  *
- * Any word of the whole name, extension included, not only the last: a browser adds
- * " (1)" to a second download, and a layer file taken for a card face would replace the
- * player's real art, which deletes it.
+ * Looser than the names we hand out ("tomMaps2", "tom-back-drop"), because the two
+ * mistakes are not equal: a layer file taken for a card face replaces the player's
+ * real art, which deletes it, while a face held back as a layer costs a rename.
  */
+const LAYER_WORD = /back[^a-z0-9]*drops?|maps?/;
+
 function detectLayer(filename: string): { layer: LayerKind | null; rest: string } {
-  const words = filename.toLowerCase().split(/[^a-z0-9]+/);
-  const layer = words.find((w): w is LayerKind => w === "maps" || w === "backdrop") ?? null;
-  const rest = normalize(filename).split(" ");
-  return { layer, rest: rest.filter((w) => w !== layer).join(" ") };
+  const name = filename.toLowerCase();
+  const word = LAYER_WORD.exec(name)?.[0];
+  if (!word) return { layer: null, rest: normalize(filename) };
+  return {
+    layer: word.startsWith("back") ? "backdrop" : "maps",
+    rest: normalize(name.replace(word, " ")),
+  };
 }
 
 /** Filenames like "josh-eden-back.png" or "herr_b.jpg" declare which face they are. */
@@ -149,8 +154,10 @@ function layerProblem(item: Candidate, layer: LayerKind, items: Candidate[]): st
   if (partners.length > 1 || partners.some((p) => p.oversize || p.file.type !== "image/webp")) {
     return `Fix the ${LAYER_LABEL[other].toLowerCase()} file first`;
   }
-  // Depth drawn for the new art must not land on the old art it is replacing.
+  // Depth drawn for the new art must not land on the old art it is replacing, and an
+  // unmatched face could be anybody's.
   if (theirs.some((i) => !i.layer && i.oversize)) return "Fix this player's card file first";
+  if (items.some((i) => !i.layer && !i.eventParticipantId)) return "Match the card files first";
   return null;
 }
 

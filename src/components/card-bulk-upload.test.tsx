@@ -1,9 +1,10 @@
 // What happens to the previews of the files that are leaving the list.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { MAX_IMAGE_BYTES } from "@/components/admin/image-limits";
 import { encodeUploadImageVariants } from "@/lib/image-encode";
 import { CardBulkUpload } from "./card-bulk-upload";
 
@@ -132,6 +133,9 @@ describe("depth files", () => {
     ["alice-maps (1).webp", "alice-backdrop (1).webp"],
     ["maps-alice.webp", "backdrop_alice.WEBP"],
     ["ALICE.MAPS.webp", "alice.webp.backdrop"],
+    // Names nobody was told to use. As a face, each would delete Alice's real card.
+    ["alice-maps2.webp", "alice-back-drop.webp"],
+    ["aliceMap.webp", "alice%20backdrops.webp"],
   ])("sends %s and %s as layers, and never as a card face", async (maps, backdrop) => {
     await drop(webp(maps, "heights"), webp(backdrop, "scenery"));
     expect(screen.getByText("Depth map")).toBeInTheDocument();
@@ -177,6 +181,20 @@ describe("depth files", () => {
     expect(button()).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Remove alice-maps (1).webp" }));
     expect(button()).toHaveTextContent("Upload 2");
+  });
+
+  it("holds the pair back while a card file that could be its new art is not going up", async () => {
+    const big = png("front");
+    Object.defineProperty(big, "size", { value: MAX_IMAGE_BYTES + 1 });
+    const pair = [webp("alice-maps.webp"), webp("alice-backdrop.webp")];
+    await drop(big, ...pair);
+    expect(screen.getAllByText(/fix this player's card file first/i)).toHaveLength(2);
+    expect(button()).toBeDisabled();
+    cleanup();
+
+    await drop(new File(["x"], "IMG_2041.png", { type: "image/png" }), ...pair);
+    expect(screen.getAllByText(/match the card files first/i)).toHaveLength(2);
+    expect(button()).toBeDisabled();
   });
 
   it("holds back a layer that is not a WebP, which the server would refuse", async () => {

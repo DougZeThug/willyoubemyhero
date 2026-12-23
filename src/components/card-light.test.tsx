@@ -365,6 +365,16 @@ describe("depth", () => {
     expect(uploaded().filter((src) => src === "/alice-m")).toHaveLength(1);
   });
 
+  it("takes new layers for the same art", async () => {
+    const { container, rerender } = render(card({ frontUrl: alice }));
+    await settle();
+    const layers = { maps: "/new.maps.webp", backdrop: "/new.backdrop.webp" };
+    rerender(card({ frontUrl: { ...alice, layers } }));
+    await settle();
+    expect(deep(container)).not.toBeNull();
+    expect(uploaded()).toEqual(expect.arrayContaining([layers.maps, layers.backdrop]));
+  });
+
   it("never puts one card's depth on the next one's art", async () => {
     let mapsArrive: () => void = () => undefined;
     web.decode.mockImplementation((img) =>
