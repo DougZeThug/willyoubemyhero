@@ -94,7 +94,9 @@ the subject stands in front of the scene, and the scene shifts behind the frame 
 the lettering as the card leans. Roster cards and secrets can both have it. New
 artwork starts without them, and shows the plain light until its own pair is
 uploaded. If either file fails to load on a phone, that card stays flat: the plain
-light, with nothing to say something is missing.
+light, with nothing to say something is missing. A card already showing depth when its
+pair is replaced keeps the old depth until the new one has loaded, or for as long as it
+stays open if the new one never does.
 
 The axes keep their own jobs. The tier decides the foil: its pattern, its colours
 and how strong it is. The edition decides the metal: on a Bronze, Silver, Gold or

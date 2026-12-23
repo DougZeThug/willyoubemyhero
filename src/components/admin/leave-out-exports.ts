@@ -24,3 +24,24 @@ export function leaveOutExports(files: File[]): File[] {
   }
   return files.filter((_, index) => !marks[index]);
 }
+
+/** "danielo-cancela-maps.webp", also as a second download names it: "... (1).webp". */
+const ROSTER_DEPTH = /[-_](?:maps|backdrop)(?:\s*\(\d+\))?\.[a-z0-9]+$/i;
+
+/**
+ * Take a player card's depth files out of a drop meant for new secret cards.
+ *
+ * They carry no card id, so `leaveOutExports` lets them through, and the two boxes sit one
+ * above the other. Only a hyphen or underscore counts: a card really called
+ * "Treasure Maps" keeps its name by using a space.
+ */
+export function leaveOutRosterDepth(files: File[]): File[] {
+  const rest = files.filter((file) => !ROSTER_DEPTH.test(file.name));
+  const depth = files.length - rest.length;
+  if (depth > 0) {
+    toast.error(
+      `${plural(depth, "depth file")} left out. Player cards take them in Bulk Card Upload`,
+    );
+  }
+  return rest;
+}
