@@ -242,7 +242,7 @@ void main(){
     wall=inside*(1.-smoothstep(-.38,-.23,height)); // people are never drawn deeper than -.2
     // Some cards are nearly all panel. There the foil shows through the dark ink only, so the small type stays readable.
     float dark=(1.-smoothstep(.06,.34,l))*(1.-smoothstep(.3,.6,broad));
-    add+=stock*(1.-inside)*uShow*mix(.16*where*live,.5*mix(.6,1.,uActive),dark);
+    add+=min(stock,vec3(.95))*(1.-inside)*uShow*mix(.16*where*live,.38*mix(.6,1.,uActive),dark);
     // Flat art has no behind: the foil comes in from the edges and leaves the middle, where the face is.
     float edges=(1.-uShow)*smoothstep(.2,.62,length(p*vec2(1.15,.85)))*mix(.7,1.,uActive);
     add+=stock*edges*.55*mix(.55,1.,ink);cover=max(cover,edges*(uLevel==1?.1:.38)*(1.-.6*smoothstep(.55,.9,l)));
