@@ -197,6 +197,9 @@ describe("a card's own files dropped where new art goes", () => {
   it.each([
     [`${GARY}-maps.webp`, "1 depth file left out. Use Add depth files in Secret Cards"],
     [`${GARY}.webp`, "1 file left out: art of a secret card you already have. Edit that card and use Replace art"], // prettier-ignore
+    // A player card's, which carry no id. All 26 were staged as "Danielo Cancela Maps" and so on.
+    ["danielo-cancela-maps.webp", "1 depth file left out. Player cards take them in Bulk Card Upload"], // prettier-ignore
+    ["danielo-cancela-backdrop (1).webp", "1 depth file left out. Player cards take them in Bulk Card Upload"], // prettier-ignore
   ])("refuses %s and stages the rest", async (name, says) => {
     mount();
     const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
@@ -207,6 +210,17 @@ describe("a card's own files dropped where new art goes", () => {
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith(says);
   });
+
+  it.each(["Treasure Maps.png", "roadmaps.png", "backdrop-bob.png"])(
+    "still takes %s as a new card",
+    async (name) => {
+      mount();
+      const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+      await userEvent.upload(input, new File(["x"], name, { type: "image/png" }));
+      expect(await screen.findByLabelText(`Name for ${name}`)).toBeInTheDocument();
+      expect(toast.error).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("two whole-set looks at once", () => {
