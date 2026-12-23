@@ -22,6 +22,8 @@ vi.mock("@/lib/secret-cards.functions", () => ({
   updateSecretCollection: vi.fn(),
   updateSecretCollectionLook: vi.fn(),
   uploadSecretCardArt: vi.fn(),
+  uploadSecretCardLayers: vi.fn(),
+  getSecretArtFiles: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => {

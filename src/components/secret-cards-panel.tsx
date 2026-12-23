@@ -20,6 +20,7 @@ import {
   secretCollectionLabel,
 } from "@/lib/secret-cards";
 import { SecretCardEditSheet } from "@/components/secret-card-edit-sheet";
+import { SecretDepthFiles } from "@/components/secret-depth-files";
 import { SecretSetManager } from "@/components/secret-set-manager";
 import { SecretUploadDrafts, type Draft } from "@/components/secret-upload-drafts";
 import { useSecretSave } from "@/hooks/use-secret-save";
@@ -238,6 +239,8 @@ export function SecretCardsPanel() {
         busy={busy}
         run={run}
       />
+
+      <SecretDepthFiles cards={cards} />
 
       <SecretSetManager sets={allSets} cardsPerSet={cardsPerSet} />
 
