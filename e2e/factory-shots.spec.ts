@@ -138,8 +138,8 @@ const MAPS_URL = "https://card-art.test/deep-maps.svg";
 const BACKDROP_URL = "https://card-art.test/deep-backdrop.svg";
 const FAR_SCENE = `<rect width="800" height="1120" fill="#12345c"/>
   ${[80, 240, 400, 560, 720].map((x) => `<rect x="${x - 45}" y="90" width="90" height="780" fill="#b0413e"/>`).join("")}`;
-const FIGURE = `<circle cx="400" cy="400" r="170"/><path d="M170 880 400 520l230 360z"/>`;
-const SURFACE = `<path fill-rule="evenodd" d="M0 0h800v1120H0zM45 45v815h710V45z"/>`;
+const FIGURE = '<circle cx="400" cy="400" r="170"/><path d="M170 880 400 520l230 360z"/>';
+const SURFACE = '<path fill-rule="evenodd" d="M0 0h800v1120H0zM45 45v815h710V45z"/>';
 const drawing = (scale: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${800 * scale}" height="${1120 * scale}" viewBox="0 0 800 1120">${body}</svg>`;
 const PICTURES: Record<string, string> = {

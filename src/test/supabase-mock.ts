@@ -154,8 +154,8 @@ export function createSupabaseMock(responses: SupabaseResponses = {}) {
     }),
     // Answers the whole batch when a test declares it, and otherwise the way storage
     // does for files that are not there: a row per path, no url, no error for the call.
-    createSignedUrls: vi.fn(async (paths: string[], expiresIn: number) => {
-      const r = resolve("storage.createSignedUrls", {
+    createSignedUrls: vi.fn((paths: string[], expiresIn: number) => {
+      const answer = resolve("storage.createSignedUrls", {
         table: "storage",
         op: "select",
         filters: [{ method: "createSignedUrls", args: [paths, expiresIn] }],
@@ -163,7 +163,10 @@ export function createSupabaseMock(responses: SupabaseResponses = {}) {
       });
       const missing = () =>
         paths.map((path) => ({ path, error: "not found", signedURL: null, signedUrl: null }));
-      return { data: r.data ?? (r.error ? null : missing()), error: r.error };
+      return Promise.resolve({
+        data: answer.data ?? (answer.error ? null : missing()),
+        error: answer.error,
+      });
     }),
     // Parameters mirror the real signature so tests can assert on the path and
     // content type that were actually uploaded.

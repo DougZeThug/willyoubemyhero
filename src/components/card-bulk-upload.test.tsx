@@ -208,13 +208,13 @@ describe("depth files", () => {
 
   it("sends the faces first, and only the faces as faces", async () => {
     const order: string[] = [];
-    bulkUpload.mockImplementation(async () => {
+    bulkUpload.mockImplementation(() => {
       order.push("faces");
-      return { results: [FACE_OK] };
+      return Promise.resolve({ results: [FACE_OK] });
     });
-    layerUpload.mockImplementation(async () => {
+    layerUpload.mockImplementation(() => {
       order.push("layers");
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
     await drop(webp("alice-maps.webp"), webp("alice-backdrop.webp"), png("front"));
     await send();

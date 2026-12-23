@@ -123,7 +123,9 @@ function useCardDepth({
     };
   }, [light, art, landed, has, maps, backdrop, files, imgRef]);
 
-  return has && given.shown;
+  // Not `has`: until new files replace it, or new art drops it, the engine goes on
+  // drawing the depth it was given, whether or not its urls are still around.
+  return given !== null && given.light === light && given.shown;
 }
 
 /**

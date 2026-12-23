@@ -161,7 +161,9 @@ function layerProblem(item: Candidate, layer: LayerKind, items: Candidate[]): st
   return null;
 }
 
-function isReady(item: Candidate, items: Candidate[]): boolean {
+type Matched = Candidate & { eventParticipantId: string };
+
+function isReady(item: Candidate, items: Candidate[]): item is Matched {
   if (!item.eventParticipantId || item.oversize) return false;
   return item.layer === null || layerProblem(item, item.layer, items) === null;
 }
@@ -178,13 +180,13 @@ type Outcome = {
 
 /** The faces of a batch. Also says whose failed, because their layers must wait. */
 async function sendFaces(
-  faces: Candidate[],
+  faces: Matched[],
   upload: (items: FaceUpload[]) => Promise<{ results: FaceResult[] }>,
 ): Promise<Outcome & { failedPlayers: Set<string> }> {
   if (faces.length === 0) return { sent: new Set(), failures: [], failedPlayers: new Set() };
   const items = await Promise.all(
     faces.map(async (i) => ({
-      eventParticipantId: i.eventParticipantId!,
+      eventParticipantId: i.eventParticipantId,
       side: i.side,
       dataUrls: await encodeUploadImageVariants(i.file),
     })),
@@ -202,7 +204,7 @@ async function sendFaces(
 
 /** One request per player, so one bad pair costs only itself. */
 async function sendLayers(
-  layers: Candidate[],
+  layers: Matched[],
   upload: (pair: LayerUpload) => Promise<unknown>,
 ): Promise<Outcome> {
   const sent = new Set<string>();
@@ -214,7 +216,7 @@ async function sendLayers(
     if (!backdrop) continue;
     try {
       await upload({
-        eventParticipantId: maps.eventParticipantId!,
+        eventParticipantId: maps.eventParticipantId,
         maps: await untouchedDataUrl(maps.file),
         backdrop: await untouchedDataUrl(backdrop.file),
       });
@@ -310,7 +312,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
   });
   useEffect(() => () => itemsRef.current.forEach((i) => URL.revokeObjectURL(i.previewUrl)), []);
 
-  const ready = useMemo(() => items.filter((i) => isReady(i, items)), [items]);
+  const ready = useMemo(() => items.filter((i): i is Matched => isReady(i, items)), [items]);
   const unmatched = items.length - ready.length;
 
   async function onUpload() {
@@ -324,7 +326,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
         (items) => bulkFn({ data: { eventId, items } }),
       );
       const layers = await sendLayers(
-        ready.filter((i) => i.layer && !faces.failedPlayers.has(i.eventParticipantId ?? "")),
+        ready.filter((i) => i.layer && !faces.failedPlayers.has(i.eventParticipantId)),
         (pair) => layersFn({ data: { eventId, ...pair } }),
       );
       await qc.invalidateQueries({ queryKey: cardUrlsKey(eventId) });
@@ -364,8 +366,8 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
         </p>
         <p className="mt-1 text-meta text-muted-foreground">
           Names are matched automatically. Add <code>-front</code> or <code>-back</code> to a
-          filename to set the side. A card's <code>-maps</code> and <code>-backdrop</code> files
-          give it depth, and go up as a pair.
+          filename to set the side. The <code>-maps</code> and <code>-backdrop</code> files give a
+          card depth, and go up as a pair.
         </p>
       </ImageDropZone>
 

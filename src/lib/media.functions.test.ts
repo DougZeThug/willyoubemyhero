@@ -346,7 +346,7 @@ describe("card layers in getEventCardUrls", () => {
       select: () => ({
         eq: () => ({
           eq: () => ({
-            maybeSingle: async () => ({ data: { card_path: FRONT }, error: null }),
+            maybeSingle: () => Promise.resolve({ data: { card_path: FRONT }, error: null }),
           }),
         }),
       }),
@@ -455,9 +455,9 @@ describe("uploadCardLayers", () => {
       landed = true;
       return { data: { path }, error: null };
     });
-    mock.storageBucket.remove.mockImplementation(async () => {
+    mock.storageBucket.remove.mockImplementation(() => {
       expect(landed).toBe(true);
-      return { data: null, error: null };
+      return Promise.resolve({ data: null, error: null });
     });
     await expect(upload()).rejects.toMatchObject({ message: "bucket full" });
     expect(mock.storageBucket.remove).toHaveBeenCalledTimes(1);

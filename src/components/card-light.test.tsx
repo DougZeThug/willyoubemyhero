@@ -365,6 +365,15 @@ describe("depth", () => {
     expect(uploaded().filter((src) => src === "/alice-m")).toHaveLength(1);
   });
 
+  it("keeps the depth it has when the same art's urls go away", async () => {
+    const { container, rerender } = render(card({ frontUrl: alice }));
+    await settle();
+    rerender(card({ frontUrl: sizes("alice") }));
+    await settle();
+    expect(deep(container)).not.toBeNull();
+    expect(web.contexts[0].uniforms.uShow).toBe(1);
+  });
+
   it("takes new layers for the same art", async () => {
     const { container, rerender } = render(card({ frontUrl: alice }));
     await settle();
