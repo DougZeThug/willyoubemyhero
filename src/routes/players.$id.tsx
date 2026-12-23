@@ -35,7 +35,7 @@ import { TierScope } from "@/components/tier-scope";
 import { LockedCard, LOCKED_RARITY, LOCKED_EDITION } from "@/components/locked-card";
 import { cardBadge, editionRank, editionStyle, toEdition } from "@/lib/card-edition";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
-import { hasLiveGyro, requestGyroAccess, setTiltWanted, useTiltWanted } from "@/lib/gyro";
+import { useCardGyro } from "@/hooks/use-card-gyro";
 import { ShareCard, type ShareCardData } from "@/components/share-card-graphic";
 import { CardBackPanel } from "@/components/card-back-panel";
 import { CardSocial } from "@/components/card-social";
@@ -141,31 +141,9 @@ function PlayerCardPage() {
   const favourites = useVaultFavourites();
 
   const [flipped, setFlipped] = useState(false);
-  // Restored from the device preference set on /you rather than starting flat
-  // every time — but only once a real reading proves the grant is still live.
-  // The preference says what the person wants; it cannot say whether iOS still
-  // allows it, and a grant does not survive a browsing session there. Trusting
-  // the preference alone lit the chip over a card that never moved, which is the
-  // failure gyro.ts was written to end. When the grant has lapsed this leaves
-  // tilt off and the chip below asks properly, from a tap.
-  //
-  // The first frame is flat either way, which is the right order: the other one
-  // is a card that leans and then snaps back.
-  const tiltWanted = useTiltWanted();
-  const [gyro, setGyro] = useState(false);
-  useEffect(() => {
-    if (!tiltWanted) {
-      setGyro(false);
-      return;
-    }
-    let watching = true;
-    void hasLiveGyro().then((live) => {
-      if (watching && live) setGyro(true);
-    });
-    return () => {
-      watching = false;
-    };
-  }, [tiltWanted]);
+  // Off while the viewer is over this page: the card up there is the one in the
+  // hand, and this one would be leaning behind it for nobody.
+  const { gyro, toggle: toggleGyro } = useCardGyro(!viewing);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   // Seeded from the search parameter, which is the whole reason it exists:
   // `?vs=` is a link you drop in the group chat, and the recipient used to
@@ -538,33 +516,6 @@ function PlayerCardPage() {
     }
   }
 
-  /**
-   * The chip and the /you switch are the same setting, so this writes the
-   * preference through rather than holding a second, page-local opinion of it.
-   * Turning it off needs no permission, so it never asks for one.
-   */
-  async function onToggleGyro() {
-    if (gyro) {
-      setGyro(false);
-      setTiltWanted(false);
-      return;
-    }
-    const access = await requestGyroAccess();
-    if (access !== "granted") {
-      // Told apart, because they are different problems with different
-      // answers. The chip used to light on a desktop browser and nothing
-      // moved, with no message at all.
-      toast.error(
-        access === "denied"
-          ? "Motion access denied"
-          : "This device has no motion sensor — try it on a phone.",
-      );
-      return;
-    }
-    setGyro(true);
-    setTiltWanted(true);
-  }
-
   const favouriteId = rosterFavouriteId(ep.id);
   const pinned = favourites.isFavourite(favouriteId);
 
@@ -583,7 +534,9 @@ function PlayerCardPage() {
       label: "Tilt",
       icon: <Smartphone className="h-3.5 w-3.5" />,
       active: gyro,
-      onClick: () => void onToggleGyro(),
+      onClick: () => {
+        toggleGyro().catch(() => undefined);
+      },
     },
     // Secondary rather than a fourth primary chip: the note above the action row
     // records that six chips already wrap to three rows on a phone. Only on a
@@ -727,7 +680,8 @@ function PlayerCardPage() {
                         gestures={gyro ? PAGE_CARD_GYRO : PAGE_CARD}
                         // While magnified the frame owns the pointer; a card leaning
                         // under a pan would make the thing you are reading move.
-                        interactive={!zoomed}
+                        // And while the viewer is up, this card is behind it.
+                        interactive={!zoomed && !viewing}
                         backContent={
                           <CardBackPanel
                             ep={ep}

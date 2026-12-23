@@ -113,6 +113,20 @@ async function openSortSheet(page: Page) {
   }).toPass({ timeout: 15_000 });
 }
 
+/**
+ * A drawn card for the scene that needs art to light. Kept in this file rather than
+ * shared with card-viewer.spec.ts, because shots.mjs copies only this spec onto the
+ * base commit and an import the base does not have would fail its half of the run.
+ */
+const ART_URL = "https://card-art.test/alice.svg";
+const ART_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1120" viewBox="0 0 800 1120">
+  <defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#12345c"/><stop offset="1" stop-color="#b0413e"/></linearGradient></defs>
+  <rect width="800" height="1120" fill="url(#g)"/>
+  <circle cx="400" cy="400" r="210" fill="#e8c9a0"/><path d="M120 860 400 560l280 300z" fill="#1d7a6b"/>
+  <rect y="860" width="800" height="260" fill="#0b0d12"/>
+  <text x="400" y="1010" font-family="sans-serif" font-size="110" font-weight="900" text-anchor="middle" fill="#fff">ALICE ACE</text>
+</svg>`;
+
 type Scene = {
   name: string;
   /** Stub the data this scene needs, before the first navigation. */
@@ -129,6 +143,12 @@ type Scene = {
   member?: boolean;
   /** Seed a signed-in Supabase account that is not a member yet (the signup gate). */
   signedIn?: boolean;
+  /**
+   * Leave motion on. Everything else is captured with it reduced, so that two
+   * renders of the same screen match; a scene that sets this will not match itself
+   * exactly, and has to be compared by eye.
+   */
+  motion?: boolean;
 };
 
 const packReady = async (page: Page) => {
@@ -467,6 +487,27 @@ const SCENES: Scene[] = [
     },
   },
   {
+    // WebGL light on the full-size card. Reduced motion switches it off, so motion
+    // stays on here.
+    name: "card-light",
+    motion: true,
+    path: "/players/ep-alice?view=1",
+    arrange: (server) =>
+      server.set("getEventCardUrls", {
+        "ep-alice": { front: { thumb: ART_URL, medium: ART_URL, large: ART_URL }, back: null },
+      }),
+    ready: async (page) => {
+      await expect(page.getByTestId("card-viewer").locator("img").first()).toBeVisible({ timeout: 40_000 }); // prettier-ignore
+    },
+    act: async (page) => {
+      // Tolerant: the before tree has no light, nor does a browser with no WebGL2.
+      await page
+        .locator("[data-live] canvas")
+        .waitFor({ timeout: 5_000 })
+        .catch(() => undefined);
+    },
+  },
+  {
     // The only toast with an Undo action on a richColors (success) surface; the
     // pin toast above is the plain one.
     name: "trade-declined-toast",
@@ -642,10 +683,11 @@ test.describe("factory screenshots", () => {
       test(`${scene.name} @ ${vp.name}`, async ({ browser }) => {
         // A scene that cannot reach its state should fail fast.
         test.setTimeout(60_000);
+        const reducedMotion = scene.motion ? "no-preference" : "reduce";
         const context = await browser.newContext(
           vp.phone
-            ? { ...devices["iPhone 13"], viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 2, reducedMotion: "reduce" } // prettier-ignore
-            : { viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1, reducedMotion: "reduce" },
+            ? { ...devices["iPhone 13"], viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 2, reducedMotion } // prettier-ignore
+            : { viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1, reducedMotion },
         );
         const page = await context.newPage();
         // The capture's backend is deliberately dead, so the realtime channel never
@@ -661,6 +703,13 @@ test.describe("factory screenshots", () => {
           };
           new MutationObserver(hide).observe(document, { childList: true, subtree: true });
         });
+        await page.route(ART_URL, (route) =>
+          route.fulfill({
+            contentType: "image/svg+xml",
+            headers: { "access-control-allow-origin": "*" },
+            body: ART_SVG,
+          }),
+        );
         const server = await stubServerFns(page);
         if (scene.member !== false) await asMember(page);
         if (scene.signedIn) {

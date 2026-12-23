@@ -5,7 +5,8 @@ import { playFlip } from "@/lib/card-sfx";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { CARD_GRID_SIZES, CARD_SIZES } from "@/lib/media";
 import { FLIP_MS } from "@/lib/stand-view";
-import { useCardTilt, type TiltVariant } from "@/hooks/use-card-tilt";
+import { CardLight } from "@/components/card-light";
+import { useCardTilt, type TiltListener, type TiltVariant } from "@/hooks/use-card-tilt";
 import { useSteppedImage } from "@/hooks/use-stepped-image";
 import type { ImageUrlSet } from "@/lib/media";
 import type { Rarity } from "@/lib/card-rarity";
@@ -101,6 +102,8 @@ export type HoloGestures = {
 
 /** The horizontal throw means "next card" on the surface, so the card must not also answer to it. */
 export const NO_FLICK: HoloGestures = { flickToFlip: false };
+/** The same, on a card that leans with the phone. */
+export const NO_FLICK_GYRO: HoloGestures = { ...NO_FLICK, gyro: true };
 
 export type HoloCardProps = {
   frontUrl: ImageUrlSet | string | null;
@@ -163,7 +166,7 @@ export type HoloCardProps = {
   onClick?: () => void;
 };
 
-// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
+// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it. skipcq: JS-R1005
 function HoloCardImpl({
   frontUrl,
   backUrl,
@@ -213,6 +216,9 @@ function HoloCardImpl({
   // A generated back is just as flippable as uploaded back artwork.
   const canFlip = !!backUrl || !!backContent;
 
+  const frontImgRef = useRef<HTMLImageElement>(null);
+  const tiltListenerRef = useRef<TiltListener | null>(null);
+
   const { sceneRef, tiltRef, cardRef, engaged, takeFlick, touchAction, handlers } = useCardTilt({
     variant: tilt,
     interactive,
@@ -226,6 +232,7 @@ function HoloCardImpl({
     // stand, throwing the card over *is* the reveal — it has to run the
     // ceremony rather than silently turn the card behind its back.
     onFlick: () => (onClick ? onClick() : toggleFlip()),
+    listenerRef: tiltListenerRef,
   });
 
   /**
@@ -349,8 +356,8 @@ function HoloCardImpl({
   // is; in a grid the bloom has to be earned. See the boxShadow below.
   const blooms = tilt === "hero";
 
-  // A named variable rather than part of `Overlays`, because `Overlays` renders on
-  // the front *and* on an uploaded back — inlining the ring there would mount two
+  // A named variable rather than part of `foil`, because `foil` renders on the
+  // front *and* on an uploaded back — inlining the ring there would mount two
   // of them on a secret card that has back art.
   const prismEdge = rarity.prismEdge ? (
     <div
@@ -362,11 +369,9 @@ function HoloCardImpl({
     />
   ) : null;
 
-  // Named for exactly the reason `prismEdge` above is, and it has to be listed
-  // in both places that one is: `Overlays` covers the front and an uploaded
-  // back, while a *generated* back re-renders a hand-picked subset below. Left
-  // out of that subset the frame would simply vanish when a card with a
-  // generated back is turned over.
+  // Named for exactly the reason `prismEdge` above is. Both go in `frame`, which
+  // every face wears: left out of a generated back, the frame would simply vanish
+  // when the card is turned over.
   //
   // The animation class is added only at hero size — see the note on
   // EDITION_ANIM_CLASS, and the identical gate on `idle` above.
@@ -384,19 +389,26 @@ function HoloCardImpl({
 
   // The corner stamp, and the inverse gate to every other one in this file: it
   // exists *because* a tile is small. At hero size the finish already has a word
-  // and a chip, and a stamp on a card you are holding reads as damage. Listed in
-  // both places editionFrame is, for the same reason.
+  // and a chip, and a stamp on a card you are holding reads as damage. In
+  // `frame` with the other two, for the same reason.
   const editionTab =
     edition === "standard" || tilt === "hero" ? null : (
       <div className="card-edition-tab" aria-hidden />
     );
 
-  const Overlays = (
+  // The part that films the artwork, and the part WebGL light stands in for.
+  const foil = (
     <>
       <div className={cn("holo-foil", `holo-pattern-${rarity.pattern}`)} aria-hidden />
       {idle && <div className="holo-idle" aria-hidden />}
       {engaged && <div className="holo-glare" aria-hidden />}
       {engaged && rarity.sparkle > 0 && <div className="holo-sparkle" aria-hidden />}
+    </>
+  );
+
+  // The part that sits around it, which no light replaces.
+  const frame = (
+    <>
       {prismEdge}
       {editionFrame}
       {editionTab}
@@ -500,6 +512,7 @@ function HoloCardImpl({
           <div className={cn("holo-face", canFlip && showBack && "invisible")}>
             {frontSrc && !frontFailed ? (
               <img
+                ref={frontImgRef}
                 src={frontSrc}
                 srcSet={frontSrcSet}
                 sizes={imgSizes}
@@ -520,7 +533,25 @@ function HoloCardImpl({
             ) : (
               <CardPlaceholder name={name} label="No card art" />
             )}
-            {Overlays}
+            {/* Full-size cards only. A grid of thirty would be thirty WebGL
+                contexts, and browsers allow about sixteen. */}
+            {tilt === "hero" && !reduced ? (
+              <CardLight
+                front={frontUrl}
+                shownSrc={frontSrc}
+                imgRef={frontImgRef}
+                rarity={rarity}
+                edition={edition}
+                interactive={interactive}
+                facing={!showBack}
+                tiltListenerRef={tiltListenerRef}
+              >
+                {foil}
+              </CardLight>
+            ) : (
+              foil
+            )}
+            {frame}
           </div>
 
           {/* Back — skipped entirely on a card that can't turn over, which is every
@@ -551,16 +582,10 @@ function HoloCardImpl({
                 takes the glare, so the stats stay legible. The prism edge rides
                 along either way: it traces the bezel and never sits over the
                 panel, so the reason the foil is held back here doesn't apply. */}
-              {backSrc && !backFailed ? (
-                Overlays
-              ) : (
-                <>
-                  {engaged && <div className="holo-glare" aria-hidden />}
-                  {prismEdge}
-                  {editionFrame}
-                  {editionTab}
-                </>
-              )}
+              {backSrc && !backFailed
+                ? foil
+                : engaged && <div className="holo-glare" aria-hidden />}
+              {frame}
             </div>
           )}
         </div>

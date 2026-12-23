@@ -1,9 +1,11 @@
 // The `?vs=` share link must land on the head-to-head. The `comparing` flag is seeded once at
 // mount, while the card is still locked loading the collection, so this pins the sheet across that.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Route } from "./players.$id";
+import { setTiltWanted } from "@/lib/gyro";
+import { createQueryWrapper } from "@/test/query";
 import { EVENT_ID, makeBundle, makeParticipant, resetFixtureIds, uuid } from "@/test/fixtures";
 
 /** The page off the route, not a default export: a second export defeats code splitting and pulls
@@ -43,6 +45,24 @@ vi.mock("@/components/card-compare", () => ({
     compareProps.current = props;
     return <div data-testid="card-compare" data-open={String(props.open)} />;
   },
+}));
+
+// What the page hands its own card, which is the contract with the viewer over it. The real card
+// still renders.
+const pageCard = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
+vi.mock("@/components/holo-card", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/holo-card")>();
+  return {
+    ...actual,
+    HoloCard: (props: React.ComponentProps<typeof actual.HoloCard>) => {
+      if (props.gestures?.pageScroll) pageCard.current = props;
+      return <actual.HoloCard {...props} />;
+    },
+  };
+});
+vi.mock("@/lib/gyro", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/gyro")>()),
+  hasLiveGyro: () => Promise.resolve(true),
 }));
 
 const bundleRef = vi.hoisted(() => ({ current: null as ReturnType<typeof makeBundle> | null }));
@@ -191,5 +211,39 @@ describe("a card opened from a ?vs= link", () => {
     rerender(<PlayerCardPage />);
 
     expect(screen.getByTestId("card-compare")).toHaveAttribute("data-open", "false");
+  });
+});
+
+describe("the page card while the viewer is over it", () => {
+  beforeEach(() => {
+    resetFixtureIds();
+    pageCard.current = null;
+    Element.prototype.scrollTo = vi.fn();
+  });
+  afterEach(() => {
+    act(() => setTiltWanted(false));
+    delete (Element.prototype as Partial<Element>).scrollTo;
+  });
+
+  it("stops leaning and puts its light out, and takes both back after", async () => {
+    const { alice } = setupRoster();
+    params.mockReturnValue({ id: alice.id });
+    search.mockReturnValue({});
+    useMyCollection.mockReturnValue(collectionOnce([alice.id]).settled);
+    setTiltWanted(true);
+
+    const on = { interactive: true, gestures: { gyro: true } };
+    const { rerender } = render(<PlayerCardPage />, { wrapper: createQueryWrapper().wrapper });
+    await waitFor(() => expect(pageCard.current).toMatchObject(on));
+
+    search.mockReturnValue({ view: 1 });
+    rerender(<PlayerCardPage />);
+    expect(screen.getByTestId("card-viewer")).toBeInTheDocument();
+    expect(pageCard.current).toMatchObject({ interactive: false });
+    expect(pageCard.current?.gestures).not.toHaveProperty("gyro");
+
+    search.mockReturnValue({});
+    rerender(<PlayerCardPage />);
+    await waitFor(() => expect(pageCard.current).toMatchObject(on));
   });
 });

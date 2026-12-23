@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { HoloCard, NO_FLICK, type HoloGestures } from "@/components/holo-card";
+import { HoloCard, NO_FLICK, NO_FLICK_GYRO, type HoloGestures } from "@/components/holo-card";
 import { SealedBack } from "@/components/pack-card-back";
 import { CardBackPanel } from "@/components/card-back-panel";
 import { SecretBackPanel } from "@/components/secret-back-panel";
@@ -13,6 +13,11 @@ import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandBeat } from "@/lib/stand-v
 import { cn } from "@/lib/utils";
 
 const TAP_REFUSED: HoloGestures = { ...NO_FLICK, tapDisabled: true };
+
+function gesturesFor(tapRefused: boolean, gyro: boolean): HoloGestures {
+  if (tapRefused) return TAP_REFUSED;
+  return gyro ? NO_FLICK_GYRO : NO_FLICK;
+}
 
 /**
  * The glow the card on the stand is wearing.
@@ -128,6 +133,7 @@ export function StandCardFace({
   isRevealed,
   isDupe,
   tapRefused,
+  gyro,
   showStats,
   beat,
   flipped,
@@ -151,6 +157,8 @@ export function StandCardFace({
   isRevealed: boolean;
   isDupe: boolean;
   tapRefused: boolean;
+  /** Lean with the phone. The stand only says so once the card is its own to look at. */
+  gyro: boolean;
   showStats: boolean;
   beat: StandBeat;
   flipped: boolean;
@@ -225,7 +233,7 @@ export function StandCardFace({
         // A horizontal throw is the stand's own gesture now — it means
         // "next card", read by the wrapper above — so the card must not
         // also answer to it. Same split as the player detail page.
-        gestures={tapRefused ? TAP_REFUSED : NO_FLICK}
+        gestures={gesturesFor(tapRefused, gyro)}
       />
     </motion.div>
   );

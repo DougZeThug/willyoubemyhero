@@ -81,6 +81,25 @@ When the combine is over the tiers stop moving. A finish and a level never move
 at all after the pull, except that a better finish of the same card replaces a
 worse one.
 
+## How a full-size card catches the light
+
+A card shown at full size is lit rather than merely tinted. The lettering and the
+big shapes in the artwork stand up off the surface and catch a highlight, the
+foil sits under the ink and shows where the ink is pale, and the reflection of a
+window slides across the gloss as the card leans. The relief is worked out from
+the artwork itself, so every card already uploaded has it.
+
+The axes keep their own jobs. The tier decides the foil: its pattern, its colours
+and how strong it is. The edition decides the metal: on a Bronze, Silver, Gold or
+Platinum copy the pale lettering on the nameplate, the bottom quarter of the card,
+is stamped in that metal. A Standard copy has no stamping, and neither does a
+secret, whose art has no nameplate to stamp. The bezel, the metal frame and the
+prism edge are unchanged.
+
+It is only ever on the front, only at full size, and it goes out while the card is
+magnified. On a device that cannot do it, on art that cannot be read for it, and
+under reduced motion, the card wears the flatter foil that the grid does.
+
 ## What a tier is
 
 A tier is what a player did on the course. Nothing about it is random.
@@ -197,7 +216,7 @@ place there. See [time and the clock](time-and-the-clock.md).
 | Who you are (guest · member · account · commissioner)             | Tiers and looks are the same for everybody. What differs is which copies you hold, and therefore which editions and levels you see. A guest can hold secrets but never a roster copy. | A claim brings a guest's secrets onto their name; the cards look identical afterwards.                                     |
 | The event's state (before the combine · running · finished)       | Before any official run exists every roster card is `base`.                                                                                                                           | Cards upgrade themselves mid-combine as results land. Nothing about the card is animated on the change; it simply redraws. |
 | Dust switched on or off                                           | No effect on how a card looks. It decides whether the card's finish is worth anything.                                                                                                | No effect.                                                                                                                 |
-| The device (phone · desktop · reduced motion · presentation mode) | The resting sheen and the platinum animation are only drawn at hero size, never in a grid of thirty. Reduced motion drops the animated layers.                                        | No effect on the card's identity.                                                                                          |
+| The device (phone · desktop · reduced motion · presentation mode) | The resting sheen, the platinum animation and the light are only drawn at hero size, never in a grid of thirty. Reduced motion drops the animated layers and the light.               | No effect on the card's identity.                                                                                          |
 
 ## Cancel and interrupt
 

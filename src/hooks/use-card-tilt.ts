@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 /**
  * How hard a card leans, and how close the camera stands to it.
@@ -64,7 +64,19 @@ const FLICK = {
   bias: 1.4,
 } as const;
 
+/**
+ * Degrees of roll the phone must move before the card answers.
+ *
+ * A gyroscope never reads the same twice, even flat on a table, and every reading
+ * that gets through costs a frame. Measured from the last one acted on, so a slow
+ * lean still arrives, a quarter of a degree at a time.
+ */
+const GYRO_DEADBAND = 0.25;
+
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/** Told every tilt as it is written: 0..1 across and down the card, then 1 held or 0 at rest. */
+export type TiltListener = (px: number, py: number, active: number) => void;
 
 type TiltOptions = {
   variant: TiltVariant;
@@ -79,6 +91,11 @@ type TiltOptions = {
   /** A fast horizontal throw calls `onFlick`. */
   flick: boolean;
   onFlick: () => void;
+  /**
+   * Somebody else who needs the angle. A ref and not a callback, because this is
+   * called every frame and must never be a reason to render.
+   */
+  listenerRef?: RefObject<TiltListener | null>;
 };
 
 /**
@@ -97,6 +114,7 @@ export function useCardTilt({
   gyro,
   flick,
   onFlick,
+  listenerRef,
 }: TiltOptions) {
   const sceneRef = useRef<HTMLDivElement>(null);
   const tiltRef = useRef<HTMLDivElement>(null);
@@ -109,6 +127,9 @@ export function useCardTilt({
   // Set when a pointerup was a flick, and consumed by the click that follows it,
   // so throwing the card over doesn't also register as a tap and flip it twice.
   const flickedRef = useRef(false);
+  // The last reading the card acted on, for the deadband. Null means the next one
+  // counts whatever it says.
+  const readingRef = useRef<{ beta: number; gamma: number } | null>(null);
   // The glare and sparkle layers are invisible until the card moves, and each one
   // is a blend-mode layer the compositor has to carry. Thirty cards' worth of them
   // at first paint is what makes the vault crawl on a phone, so they are not
@@ -163,8 +184,9 @@ export function useCardTilt({
       // across the width of the card. Unitless because @property types
       // --prism-angle as an <angle> and this one is multiplied by 1deg in CSS.
       card.style.setProperty("--holo-spin", `${(px * 180 - 90).toFixed(1)}`);
+      listenerRef?.current?.(px, py, active);
     },
-    [t],
+    [t, listenerRef],
   );
 
   const schedule = useCallback(
@@ -188,6 +210,9 @@ export function useCardTilt({
       frameRef.current = null;
     }
     dragRef.current = null;
+    // The card is flat now but the phone may not be, so a phone held perfectly
+    // still must be able to take the card back.
+    readingRef.current = null;
     applyTilt(0.5, 0.5, 0);
   }, [applyTilt]);
 
@@ -228,7 +253,7 @@ export function useCardTilt({
   // Device orientation, offset from the first reading so it works at any resting
   // angle — standing at the bar or lying on the couch.
   useEffect(() => {
-    if (!gyro || reduced || typeof window === "undefined") return;
+    if (!gyro || !interactive || reduced || typeof window === "undefined") return;
     setEngaged(true);
     // Nothing on the gyro path goes through localPoint, so without this the card
     // would tilt at the stylesheet's fallback camera distance.
@@ -240,8 +265,18 @@ export function useCardTilt({
       if (beta == null || gamma == null) return;
       if (!baseline) {
         baseline = { beta, gamma };
+        readingRef.current = baseline;
         return;
       }
+      // A finger outranks the phone in the hand that is holding it.
+      if (dragRef.current) return;
+      const last = readingRef.current;
+      const moved =
+        !last ||
+        Math.abs(beta - last.beta) >= GYRO_DEADBAND ||
+        Math.abs(gamma - last.gamma) >= GYRO_DEADBAND;
+      if (!moved) return;
+      readingRef.current = { beta, gamma };
       // A roll of gyroSpan degrees sweeps the card corner to corner. Wider than
       // that and normal handling reads as a dead card; narrower and it twitches.
       // The span widens along with maxTilt so the card gains throw without the one
@@ -258,7 +293,7 @@ export function useCardTilt({
       // still lit. Now it eases home.
       resetTilt();
     };
-  }, [gyro, reduced, schedule, resetTilt, syncPerspective, t]);
+  }, [gyro, interactive, reduced, schedule, resetTilt, syncPerspective, t]);
 
   function localPoint(e: React.PointerEvent<HTMLDivElement>) {
     const r = e.currentTarget.getBoundingClientRect();
@@ -328,8 +363,10 @@ export function useCardTilt({
   // like an app switch or an incoming call — and on a grid card, easing home when
   // a scroll takes the gesture is a straight improvement over the old hard snap.
   function onPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    // The finger that landed last has the card. Another one lifting is not it letting go.
+    if (dragRef.current && dragRef.current.id !== e.pointerId) return;
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no pointer capture
-    if (dragRef.current?.id === e.pointerId && e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+    if (dragRef.current && e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     resetTilt();
