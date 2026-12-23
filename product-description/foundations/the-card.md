@@ -89,10 +89,12 @@ foil sits under the ink and shows where the ink is pale, and the reflection of a
 window slides across the gloss as the card leans. The relief is worked out from
 the artwork itself, so every card already uploaded has it.
 
-A roster card whose two depth files the commissioner has also uploaded goes one
-further: the player stands in front of the scene, and the scene shifts behind the
-frame and the lettering as the card leans. New artwork starts without them, and
-shows the plain light until its own pair is uploaded.
+A card whose two depth files the commissioner has also uploaded goes one further:
+the subject stands in front of the scene, and the scene shifts behind the frame and
+the lettering as the card leans. Roster cards and secrets can both have it. New
+artwork starts without them, and shows the plain light until its own pair is
+uploaded. If either file fails to load on a phone, that card stays flat: the plain
+light, with nothing to say something is missing.
 
 The axes keep their own jobs. The tier decides the foil: its pattern, its colours
 and how strong it is. The edition decides the metal: on a Bronze, Silver, Gold or

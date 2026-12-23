@@ -40,6 +40,13 @@ set picker and a "Grant to…" control. The pencil opens a sheet with room to ty
 replace the art, fix the name, rewrite the joke, and — at the bottom, in red —
 "Remove from the set".
 
+Between the drop box and the sets is a short row about **depth**, the effect where a
+card's subject stands out in front of its scene (see
+[the card](../foundations/the-card.md#how-a-full-size-card-catches-the-light)). "Download
+art" saves every card's artwork as one zip. You make two files from each picture somewhere
+else, a depth map and a backdrop, and "Add depth files" takes the whole pile back at once.
+Beside the buttons it says how far you have got: "Depth on 3 of 12 cards".
+
 ## The interaction, event by event
 
 ```mermaid
@@ -120,6 +127,12 @@ the moment you touch them rather than behind a Save button.
 - **A set's name field.** Saves on blur too. The set's id was derived from its
   first name and never changes, so a rename is only ever a label change and every
   card filed under it follows.
+- **Download art.** Fetches every card's stored picture, four at a time, into
+  `secret-card-art.zip`. Nothing is written. Each file is named after its card, then
+  the card's id, then a number that changes whenever the art does.
+- **Add depth files.** The id in the filename decides the card and nothing else does,
+  so the names have to keep it, with `-maps` or `-backdrop` added at the end. One
+  request goes up per card, both files together, exactly as they were made.
 - **Grant.** Hands the chosen participant that card, marked as a grant, so it
   neither collides with nor spends their once-a-day pull.
 - **Remove from the set.** A confirm box that states the rule out loud: "Anyone
@@ -160,6 +173,12 @@ A grant settles with one of three toasts: granted, "already had it — logged as
 duplicate", or "that finished _Pets_ for them". The last is the commissioner's
 copy of a ceremony they cannot see: the recipient is somewhere else in the garden
 holding their own phone, and finds out there.
+
+Depth files settle card by card. One that fails does not stop the rest, and every
+file that was left out stays listed under the buttons with its reason: no card with
+that id, only one of the two files, two of the same half, not a WebP, over 6.2 MB, or
+made from art that has been replaced since. A download that is missing a picture saves
+the rest and names the card.
 
 ## Modifiers
 
@@ -261,6 +280,15 @@ losing the vocabulary people argue about each other's cards with.
 - **Two files with the same name in one drop.** Both stage, and removing one no
   longer removes the other. An image over 8.8 MB, or one that is not a PNG, JPEG
   or WebP, is rejected on the device with its filename in the message.
+- **Replacing a card's art** drops its depth, because the old files were cut for the
+  old picture. It shows flat until a new pair is added. Deleting a card deletes its
+  depth files too; retiring one keeps them.
+- **Depth files in the wrong box.** The drop box for new cards, "Replace art" and the
+  roster's Bulk Card Upload all refuse them and say which button to use. A downloaded
+  picture is refused by the first and last of those, and accepted by "Replace art",
+  which is how a touched-up copy goes back in.
+- **The depth count is missing.** Storage could not be asked. The row says nothing
+  rather than "0 of 12".
 - **A pack when the set is empty.** Three cards and no fourth slot rather than an
   error: "Packs will just be three cards until there's at least one."
 
