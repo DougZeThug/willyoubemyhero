@@ -32,11 +32,101 @@ type CardLightProps = {
   interactive: boolean;
   /** Whether the front is the face being looked at. */
   facing: boolean;
+  /** How long a turn takes. The depth is not loaded until one is over. */
+  flipMs: number;
   /** Where this component leaves its listener for useCardTilt to call every frame. */
   tiltListenerRef: RefObject<TiltListener | null>;
   /** The CSS foil, shown exactly as it always was whenever the light is not on. */
   children: ReactNode;
 };
+
+/** Which art is on the GPU, and on whose. */
+type Lit = { engine: CardLightEngine; key: string };
+
+/** A copy a canvas may read, decoded. That needs CORS, which the visible <img> must not risk. */
+async function readableCopy(url: string): Promise<HTMLImageElement> {
+  const copy = new Image();
+  copy.crossOrigin = "anonymous";
+  copy.src = url;
+  await copy.decode();
+  return copy;
+}
+
+/** What the browser picked for the visible <img>, or null when that is the art itself. */
+function sharperThan(art: string, img: HTMLImageElement | null): string | null {
+  const shown = img?.currentSrc;
+  if (!shown || shown === new URL(art, document.baseURI).href) return null;
+  return shown;
+}
+
+/**
+ * Depth for a card whose light is already up: the player stands in front of the scene.
+ *
+ * Never part of the light's own `key`. Layer urls can arrive with a later refetch, and
+ * the light must not blink for them. Everything that can go wrong ends the same way,
+ * with the flat light that was already there. Returns whether the depth is showing.
+ */
+function useCardDepth({
+  front,
+  art,
+  light,
+  facing,
+  flipMs,
+  imgRef,
+}: Pick<CardLightProps, "front" | "facing" | "flipMs" | "imgRef"> & {
+  art: string | null;
+  light: Lit | null;
+}): boolean {
+  // A turn is the busiest moment a card has, and a pack reveal is nothing but turns:
+  // decoding and uploading three pictures in the middle of one would stall it.
+  const [landed, setLanded] = useState(facing);
+  useEffect(() => {
+    if (!facing) return undefined;
+    const timer = setTimeout(() => setLanded(true), flipMs);
+    return () => {
+      clearTimeout(timer);
+      setLanded(false);
+    };
+  }, [facing, flipMs]);
+
+  const layers = typeof front === "string" ? undefined : front?.layers;
+  const maps = layers?.maps;
+  const backdrop = layers?.backdrop;
+  // Which depth the engine was handed, and in which light. A flip or a magnify leaves
+  // it alone, because the engine keeps it too. The light by identity: uploading art
+  // drops the depth, so stepping away and back must not count as still having it.
+  const [given, setGiven] = useState<{ light: Lit; files: string; shown: boolean } | null>(null);
+  const files = `${maps} ${backdrop}`;
+  const has = given !== null && given.light === light && given.files === files;
+
+  useEffect(() => {
+    if (!light || !art || !landed || has || !maps || !backdrop) return undefined;
+    let stale = false;
+    const load = async () => {
+      // Read now, when the <img> has decoded and the browser has made its choice.
+      const sharpUrl = sharperThan(art, imgRef.current);
+      const [mapsCopy, backdropCopy, sharp] = await Promise.all([
+        readableCopy(maps),
+        readableCopy(backdrop),
+        sharpUrl ? readableCopy(sharpUrl) : null,
+      ]);
+      if (stale) return;
+      const mine = { light, files, shown: false };
+      const taken = light.engine.setLayers({ maps: mapsCopy, backdrop: backdropCopy, sharp }, () =>
+        setGiven((now) => (now === mine ? { ...mine, shown: true } : now)),
+      );
+      if (taken) setGiven(mine);
+    };
+    load().catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [light, art, landed, has, maps, backdrop, files, imgRef]);
+
+  // Not `has`: until new files replace it, or new art drops it, the engine goes on
+  // drawing the depth it was given, whether or not its urls are still around.
+  return given !== null && given.light === light && given.shown;
+}
 
 /**
  * WebGL light over the front of a full-size card, with the CSS foil as its fallback.
@@ -53,6 +143,7 @@ export function CardLight({
   edition,
   interactive,
   facing,
+  flipMs,
   tiltListenerRef,
   children,
 }: CardLightProps) {
@@ -126,9 +217,9 @@ export function CardLight({
 
   useEffect(() => engine?.setLook(rarity, edition), [engine, rarity, edition]);
 
-  // Which art is on the GPU, and on whose. Compared during render, so a new card
-  // hides the old card's light in the same commit that swaps the picture.
-  const [lit, setLit] = useState<{ engine: CardLightEngine; key: string } | null>(null);
+  // Compared during render, so a new card hides the old card's light in the same
+  // commit that swaps the picture.
+  const [lit, setLit] = useState<Lit | null>(null);
   useEffect(() => {
     if (!engine || !art) return undefined;
     let stale = false;
@@ -136,12 +227,8 @@ export function CardLight({
     // the compiler, which cannot see the cleanup run during an await.
     const isStale = () => stale;
     const load = async () => {
-      // Its own copy, because a canvas may only read art fetched with CORS and the
-      // visible <img> must not risk that. See preload.ts.
-      const copy = new Image();
-      copy.crossOrigin = "anonymous";
-      copy.src = art;
-      await copy.decode();
+      // Its own copy, never the visible <img>. See preload.ts.
+      const copy = await readableCopy(art);
       if (isStale() || !engine.setArt(copy)) return;
       // The browser keeps painting the previous picture until the next one has
       // decoded, and this card's light must not land on that one.
@@ -157,6 +244,14 @@ export function CardLight({
 
   const ready = engine !== null && lit?.engine === engine && lit.key === key;
   const live = ready && interactive;
+  const layered = useCardDepth({
+    front,
+    art,
+    light: ready ? lit : null,
+    facing,
+    flipMs,
+    imgRef,
+  });
 
   // Both are up for the length of the fade; dropping the foil at the start of it
   // would leave the card bare for a moment.
@@ -172,7 +267,7 @@ export function CardLight({
 
   return (
     <>
-      {ready && <LightLayer engine={engine} live={live} facing={facing} />}
+      {ready && <LightLayer engine={engine} live={live} facing={facing} layered={layered} />}
       {!(live && arrived) && children}
     </>
   );
@@ -182,17 +277,24 @@ function LightLayer({
   engine,
   live,
   facing,
+  layered,
 }: {
   engine: CardLightEngine;
   live: boolean;
   facing: boolean;
+  layered: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!hostRef.current) return undefined;
     return engine.mount(hostRef.current);
   }, [engine]);
-  useLayoutEffect(() => engine.setRunning(live && facing), [engine, live, facing]);
+  useLayoutEffect(() => {
+    // Magnified, so this face stays in view while the canvas fades off it. A card
+    // that turned away takes its canvas with it.
+    if (!live && facing) engine.flatten();
+    engine.setRunning(live && facing);
+  }, [engine, live, facing]);
 
   return (
     <div
@@ -200,6 +302,7 @@ function LightLayer({
       className="card-light"
       data-testid="card-light"
       data-live={live || undefined}
+      data-layered={layered || undefined}
       aria-hidden
     />
   );

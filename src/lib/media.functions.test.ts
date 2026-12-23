@@ -41,6 +41,8 @@ const cardRow = (id: string, front: string | null, back: string | null = null) =
   ...sized("card_path", front),
   ...sized("card_back_path", back),
 });
+/** The two files a front may have beside it. */
+const layerFiles = (cardPath: string) => [`${cardPath}.maps.webp`, `${cardPath}.backdrop.webp`];
 const signed = (url: string) => ({ data: { signedUrl: url }, error: null });
 const urlSet = (url: string) => ({ thumb: url, medium: url, large: url });
 
@@ -227,6 +229,242 @@ describe("getEventCardUrls", () => {
   });
 });
 
+describe("card layers in getEventCardUrls", () => {
+  const FRONT = "cards/front.webp";
+  type Urls = Record<string, { front: ImageUrlSet | null; back: ImageUrlSet | null }>;
+  /** Storage holding exactly `files`, minting a new url each time it signs one. */
+  function bucketWith(...files: string[]) {
+    const asked: string[][] = [];
+    const response = (c: { filters: { args: unknown[] }[] }) => {
+      const paths = c.filters[0].args[0] as string[];
+      asked.push(paths);
+      const data = paths.map((path) => ({
+        path,
+        error: files.includes(path) ? null : "Either the object does not exist",
+        signedUrl: files.includes(path) ? `https://cdn/${path}?t=${asked.length}` : null,
+      }));
+      return { data, error: null };
+    };
+    return { asked, response };
+  }
+  const reader = (mod: Mod) => () =>
+    callServerFn<Urls>(mod.getEventCardUrls, { data: { eventId: EVENT_ID } });
+  const roster = (bulk: SupabaseResponses[string], rows = [cardRow(CARD_ID, FRONT)]) =>
+    withDb({
+      "event_participants.select": { data: rows },
+      "events.select": { data: sized("card_back_path", "cards/universal.webp") },
+      "storage.createSignedUrl": signed("https://cdn/card"),
+      "storage.createSignedUrls": bulk,
+    });
+
+  it("gives a front both layer urls when both files are there, and a back none", async () => {
+    roster(bucketWith(...layerFiles(FRONT), ...layerFiles("cards/own.webp")).response, [
+      cardRow(CARD_ID, FRONT, "cards/own.webp"),
+    ]);
+    const urls = await reader(await freshModule())();
+    expect(urls[CARD_ID].front).toEqual({
+      ...urlSet("https://cdn/card"),
+      layers: {
+        maps: `https://cdn/${FRONT}.maps.webp?t=1`,
+        backdrop: `https://cdn/${FRONT}.backdrop.webp?t=1`,
+      },
+    });
+    expect(urls[CARD_ID].back).not.toHaveProperty("layers");
+  });
+
+  it.each([
+    ["neither file", []],
+    ["only the maps", [`${FRONT}.maps.webp`]],
+    ["only the backdrop", [`${FRONT}.backdrop.webp`]],
+  ])("leaves the key out with %s", async (_label, files) => {
+    roster(bucketWith(...files).response);
+    const urls = await reader(await freshModule())();
+    expect(urls[CARD_ID].front).toStrictEqual(urlSet("https://cdn/card"));
+  });
+
+  it.each([
+    ["answers with an error", () => ({ data: null, error: { message: "storage down" } })],
+    [
+      "throws",
+      () => {
+        throw new Error("network");
+      },
+    ],
+  ])("still returns every card url when the bulk sign %s", async (_label, bulk) => {
+    roster(bulk);
+    const urls = await reader(await freshModule())();
+    expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
+    expect(urls[CARD_ID]).toStrictEqual({
+      front: urlSet("https://cdn/card"),
+      back: urlSet("https://cdn/card"),
+    });
+  });
+
+  it("signs the whole roster in one call, and asks for nothing without a front", async () => {
+    const bucket = bucketWith();
+    roster(bucket.response, [
+      cardRow("ep-1", "cards/1.webp"),
+      cardRow("ep-2", "cards/2.webp"),
+      cardRow("ep-3", null),
+    ]);
+    await reader(await freshModule())();
+    expect(bucket.asked).toEqual([[...layerFiles("cards/1.webp"), ...layerFiles("cards/2.webp")]]);
+  });
+
+  it("does not sign a layer again inside the reuse window, but keeps asking after a miss", async () => {
+    const bucket = bucketWith(...layerFiles("cards/1.webp"));
+    roster(bucket.response, [cardRow("ep-1", "cards/1.webp"), cardRow("ep-2", "cards/2.webp")]);
+    const read = reader(await freshModule());
+    const first = await read();
+    const second = await read();
+    expect(second["ep-1"].front).toEqual(first["ep-1"].front);
+    expect(second["ep-1"].front).toHaveProperty("layers");
+    expect(bucket.asked[1]).toEqual(layerFiles("cards/2.webp"));
+
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.now() + 7 * 60 * 60_000);
+    await read();
+    expect(bucket.asked[2]).toEqual([...layerFiles("cards/1.webp"), ...layerFiles("cards/2.webp")]);
+  });
+
+  it("makes no call at all once every layer is signed", async () => {
+    const bucket = bucketWith(...layerFiles(FRONT));
+    roster(bucket.response);
+    const read = reader(await freshModule());
+    await read();
+    await read();
+    expect(bucket.asked).toHaveLength(1);
+  });
+
+  it("signs afresh after an upload wrote new bytes to the same paths", async () => {
+    const bucket = bucketWith(...layerFiles(FRONT));
+    roster(bucket.response);
+    const mod = await freshModule();
+    const before = await reader(mod)();
+    // The upload reads one row, where the roster read lists them.
+    mock.client.from.mockReturnValueOnce({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            maybeSingle: () => Promise.resolve({ data: { card_path: FRONT }, error: null }),
+          }),
+        }),
+      }),
+    } as never);
+    await callServerFn(mod.uploadCardLayers, {
+      data: {
+        eventId: EVENT_ID,
+        eventParticipantId: CARD_ID,
+        maps: "data:image/webp;base64,UklGRh4AAABXRUJQ",
+        backdrop: "data:image/webp;base64,UklGRh4AAABXRUJQ",
+      },
+      headers: asAdmin(),
+    });
+    const after = await reader(mod)();
+    expect(bucket.asked).toHaveLength(2);
+    expect(after[CARD_ID].front?.layers).toBeDefined();
+    expect(after[CARD_ID].front?.layers).not.toEqual(before[CARD_ID].front?.layers);
+  });
+});
+
+describe("uploadCardLayers", () => {
+  const FRONT = "cards/front-1.webp";
+  const webp = (body: string) => `data:image/webp;base64,${btoa(`RIFF....WEBP${body}`)}`;
+  const bytes = (body: string) => new TextEncoder().encode(`RIFF....WEBP${body}`);
+  const MAPS = webp("heights and a mask");
+  const BACKDROP = webp("what the player hides");
+  const upload = (
+    over: Record<string, unknown> = {},
+    headers: Record<string, string> = asAdmin(),
+  ) =>
+    call(
+      "uploadCardLayers",
+      {
+        eventId: EVENT_ID,
+        eventParticipantId: CARD_ID,
+        maps: MAPS,
+        backdrop: BACKDROP,
+        ...over,
+      },
+      headers,
+    );
+  const untouched = () => {
+    expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+  };
+
+  beforeEach(() =>
+    withDb({ ...OK_STORAGE, "event_participants.select": { data: { card_path: FRONT } } }),
+  );
+
+  it.each([
+    ["no token", {}],
+    ["a member token", memberHeaders(signMemberToken(PARTICIPANT_ID).token)],
+    ["an admin for a different event", asAdmin(OTHER_EVENT_ID)],
+  ])("refuses %s before reading or uploading anything", async (_label, headers) => {
+    await expect(upload({}, headers)).rejects.toThrow("Admin PIN required");
+    expect(mock.calls).toHaveLength(0);
+    untouched();
+  });
+
+  it("refuses a roster row of another event", async () => {
+    withDb({ ...OK_STORAGE, "event_participants.select": { data: null } });
+    await expect(upload()).rejects.toThrow("not part of this event");
+    const [lookup] = mock.callsFor("event_participants", "select");
+    expect(mock.eqValue(lookup, "id")).toBe(CARD_ID);
+    expect(mock.eqValue(lookup, "event_id")).toBe(EVENT_ID);
+    untouched();
+  });
+
+  it("refuses a player with no card front, who has nowhere to put them", async () => {
+    withDb({ ...OK_STORAGE, "event_participants.select": { data: { card_path: null } } });
+    await expect(upload()).rejects.toThrow("Upload that athlete's card front before its layers.");
+    untouched();
+  });
+
+  it.each([
+    ["a png", PNG],
+    ["a jpeg", "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/"],
+  ])("refuses %s in either half", async (_label, dataUrl) => {
+    await expect(upload({ maps: dataUrl })).rejects.toThrow("have to be WebP");
+    untouched();
+    await expect(upload({ backdrop: dataUrl })).rejects.toThrow("have to be WebP");
+    untouched();
+  });
+
+  it("writes the exact bytes beside the art the row points at, and no database row", async () => {
+    await expect(upload()).resolves.toEqual({ ok: true });
+    const stored = mock.storageBucket.upload.mock.calls;
+    expect(stored.map(([path]) => path)).toEqual(layerFiles(FRONT));
+    expect(stored.map(([, body]) => body)).toEqual([
+      bytes("heights and a mask"),
+      bytes("what the player hides"),
+    ]);
+    for (const [, , options] of stored) {
+      expect(options).toEqual({ contentType: "image/webp", upsert: true });
+    }
+    expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
+    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+  });
+
+  it("takes both back when one of them fails, once both have finished", async () => {
+    let landed = false;
+    mock.storageBucket.upload.mockImplementation(async (path: string) => {
+      if (path.endsWith(".backdrop.webp")) return { data: null, error: { message: "bucket full" } };
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      landed = true;
+      return { data: { path }, error: null };
+    });
+    mock.storageBucket.remove.mockImplementation(() => {
+      expect(landed).toBe(true);
+      return Promise.resolve({ data: null, error: null });
+    });
+    await expect(upload()).rejects.toMatchObject({ message: "bucket full" });
+    expect(mock.storageBucket.remove).toHaveBeenCalledTimes(1);
+    expect(mock.storageBucket.remove).toHaveBeenCalledWith(layerFiles(FRONT));
+  });
+});
+
 describe("uploads", () => {
   const upload = (
     dataUrls = threeSizes(PNG),
@@ -379,7 +617,8 @@ describe("deletes", () => {
       data: { eventId: EVENT_ID, eventParticipantId: CARD_ID, side: "front" },
       row: { id: CARD_ID, ...columns("card_path", OLD), ...sized("card_back_path", null) },
       prefix: "card_path",
-      files: OLD,
+      // A front takes its layers with it. See "layers leave with the front" below.
+      files: [...OLD, ...layerFiles(OLD[0])],
     },
     {
       fn: "deleteEventCardBack",
@@ -572,7 +811,39 @@ describe("replacing art reclaims the files it replaced", () => {
     expect(mock.storageBucket.remove).not.toHaveBeenCalled();
   };
 
+  /** What a front takes with it, beyond its own three sizes. */
+  const ALSO = { photo: [], card_front: layerFiles(REPLACED.card_front[0]), card_back: [] };
+
   beforeEach(() => withDb({ "event_participants.select": { data: FULL_ROW }, ...OK_STORAGE }));
+
+  describe("layers leave with the front", () => {
+    const face = (side: string) => ({ eventId: EVENT_ID, eventParticipantId: CARD_ID, side });
+    const replace = (side: string) =>
+      call("uploadParticipantCard", { ...face(side), dataUrls: threeSizes(PNG) });
+    const remove = (side: string) => call("deleteParticipantCard", face(side));
+
+    it.each([
+      ["replacing", replace],
+      ["deleting", remove],
+    ])("%s a front removes its two layer files, and a back removes none", async (_label, act) => {
+      await act("front");
+      expect(mock.storageBucket.remove).toHaveBeenLastCalledWith([
+        ...REPLACED.card_front,
+        ...ALSO.card_front,
+      ]);
+      await act("back");
+      expect(mock.storageBucket.remove).toHaveBeenLastCalledWith(REPLACED.card_back);
+    });
+
+    it.each([
+      ["replacing", replace],
+      ["deleting", remove],
+    ])("%s a front that was never there removes nothing", async (_label, act) => {
+      withDb({ ...OK_STORAGE, "event_participants.select": { data: cardRow(CARD_ID, null) } });
+      await act("front");
+      expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+    });
+  });
 
   it("removes the photo a re-upload replaced, and nothing when its update matched no row", async () => {
     await call("uploadParticipantPhoto", photo);
@@ -594,7 +865,7 @@ describe("replacing art reclaims the files it replaced", () => {
     async (kind) => {
       await call("writeImageVariants", variant(kind));
       expect(mock.storageBucket.remove).toHaveBeenCalledTimes(1);
-      expect(mock.storageBucket.remove).toHaveBeenCalledWith(REPLACED[kind]);
+      expect(mock.storageBucket.remove).toHaveBeenCalledWith([...REPLACED[kind], ...ALSO[kind]]);
       // The race below, landing between the check and the write.
       const [update] = mock.callsFor("event_participants", "update");
       expect(mock.eqValue(update, COLUMN[kind])).toBe(REPLACED[kind][0]);

@@ -544,6 +544,7 @@ function HoloCardImpl({
                 edition={edition}
                 interactive={interactive}
                 facing={!showBack}
+                flipMs={flipMs}
                 tiltListenerRef={tiltListenerRef}
               >
                 {foil}

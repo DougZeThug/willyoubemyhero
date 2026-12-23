@@ -267,6 +267,206 @@ describe("when nobody can be looking at the front", () => {
   });
 });
 
+describe("depth", () => {
+  const LAYERS = { maps: "/alice.maps.webp", backdrop: "/alice.backdrop.webp" };
+  const sizes = (who: string) => ({ thumb: `/${who}-t`, medium: `/${who}-m`, large: `/${who}-l` });
+  const alice = { ...sizes("alice"), layers: LAYERS };
+  const deep = (root: HTMLElement) => root.querySelector(".card-light[data-layered]");
+  /** Every picture fetched for the canvas, in order. */
+  const fetched = () =>
+    web.decode.mock.calls
+      .filter(([img]) => img.crossOrigin === "anonymous")
+      .map(([img]) => img.getAttribute("src"));
+  const uploaded = () => web.contexts[0].textures.map((t) => t.src);
+  /** Which of its candidates the browser chose for the visible <img>. */
+  let chosen = "/alice-l";
+
+  beforeEach(() => {
+    chosen = "/alice-l";
+    vi.spyOn(HTMLImageElement.prototype, "currentSrc", "get").mockImplementation(
+      () => new URL(chosen, document.baseURI).href,
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("asks for the layers only once the light is up", async () => {
+    let decoded: () => void = () => undefined;
+    web.decode.mockImplementation((img) =>
+      img.crossOrigin ? Promise.resolve() : new Promise((resolve) => (decoded = resolve)),
+    );
+    const { container } = render(card({ frontUrl: alice }));
+    await settle();
+    expect(fetched()).toEqual(["/alice-m"]);
+
+    decoded();
+    await settle(50);
+    expect(light(container)).not.toBeNull();
+    expect(deep(container)).toBeNull();
+    await settle();
+    expect(deep(container)).not.toBeNull();
+    const sharp = new URL("/alice-l", document.baseURI).href;
+    expect(fetched()).toEqual(["/alice-m", LAYERS.maps, LAYERS.backdrop, sharp]);
+    expect(web.contexts[0].uniforms.uShow).toBe(1);
+  });
+
+  it("does not download the art again when the <img> shows that very file", async () => {
+    chosen = "/alice-m";
+    const { container } = render(card({ frontUrl: alice }));
+    await settle();
+    expect(deep(container)).not.toBeNull();
+    expect(fetched()).toEqual(["/alice-m", LAYERS.maps, LAYERS.backdrop]);
+    expect(web.contexts[0].uniforms.uSharp).toBe(0);
+  });
+
+  it("waits for a card to finish turning to its front", async () => {
+    const { container, rerender } = render(card({ frontUrl: alice, faceDown: true, flipMs: 700 }));
+    await settle();
+    expect(fetched()).toEqual(["/alice-m"]);
+    rerender(card({ frontUrl: alice, faceDown: true, flipMs: 700, flipped: true }));
+    await settle(650);
+    expect(fetched()).toEqual(["/alice-m"]);
+    // Two: the first ends with the turn, and the load starts from the commit after it.
+    await settle();
+    await settle();
+    expect(deep(container)).not.toBeNull();
+  });
+
+  it("keeps the depth through a flip and a magnify, without loading it again", async () => {
+    const { container, rerender } = render(card({ frontUrl: alice }));
+    await settle();
+    const loads = fetched().length;
+    rerender(card({ frontUrl: alice, flipped: true }));
+    await settle();
+    rerender(card({ frontUrl: alice }));
+    await settle();
+    rerender(card({ frontUrl: alice, interactive: false }));
+    await settle();
+    rerender(card({ frontUrl: alice }));
+    await settle();
+    expect(deep(container)).not.toBeNull();
+    expect(fetched()).toHaveLength(loads);
+  });
+
+  it("switches on for urls that arrive later, without the light going out", async () => {
+    const { container, rerender } = render(card({ frontUrl: sizes("alice") }));
+    await settle();
+    const canvas = light(container);
+    expect(deep(container)).toBeNull();
+
+    rerender(card({ frontUrl: alice }));
+    expect(light(container)).toBe(canvas);
+    expect(front(container).querySelector(".holo-foil")).toBeNull();
+    await settle();
+    expect(light(container)).toBe(canvas);
+    expect(deep(container)).not.toBeNull();
+    // One upload of the art. A second would mean the light had been put up again.
+    expect(uploaded().filter((src) => src === "/alice-m")).toHaveLength(1);
+  });
+
+  it("keeps the depth it has when the same art's urls go away", async () => {
+    const { container, rerender } = render(card({ frontUrl: alice }));
+    await settle();
+    rerender(card({ frontUrl: sizes("alice") }));
+    await settle();
+    expect(deep(container)).not.toBeNull();
+    expect(web.contexts[0].uniforms.uShow).toBe(1);
+  });
+
+  it("takes new layers for the same art", async () => {
+    const { container, rerender } = render(card({ frontUrl: alice }));
+    await settle();
+    const layers = { maps: "/new.maps.webp", backdrop: "/new.backdrop.webp" };
+    rerender(card({ frontUrl: { ...alice, layers } }));
+    await settle();
+    expect(deep(container)).not.toBeNull();
+    expect(uploaded()).toEqual(expect.arrayContaining([layers.maps, layers.backdrop]));
+  });
+
+  it("never puts one card's depth on the next one's art", async () => {
+    let mapsArrive: () => void = () => undefined;
+    web.decode.mockImplementation((img) =>
+      img.getAttribute("src") === LAYERS.maps
+        ? new Promise((resolve) => (mapsArrive = resolve))
+        : Promise.resolve(),
+    );
+    const { container, rerender } = render(card({ frontUrl: alice }));
+    await settle();
+    rerender(card({ frontUrl: sizes("bob") }));
+    mapsArrive();
+    await settle();
+    expect(light(container)).not.toBeNull();
+    expect(deep(container)).toBeNull();
+    expect(uploaded()).toEqual(["/alice-m", "/bob-m"]);
+    expect(web.contexts[0].uniforms.uShow).toBe(0);
+  });
+
+  it("puts the depth back on a card stepped away from and back to", async () => {
+    const { container, rerender } = render(card({ frontUrl: alice }));
+    await settle();
+    rerender(card({ frontUrl: sizes("bob") }));
+    await settle();
+    expect(deep(container)).toBeNull();
+    rerender(card({ frontUrl: alice }));
+    expect(deep(container)).toBeNull();
+    await settle();
+    expect(deep(container)).not.toBeNull();
+    expect(web.contexts[0].uniforms.uShow).toBe(1);
+  });
+
+  it.each([LAYERS.maps, LAYERS.backdrop])("keeps the flat light when %s fails", async (broken) => {
+    web.decode.mockImplementation((img) =>
+      img.getAttribute("src") === broken ? Promise.reject(new Error("404")) : Promise.resolve(),
+    );
+    const { container } = render(card({ frontUrl: alice }));
+    await settle();
+    expect(light(container)).not.toBeNull();
+    expect(deep(container)).toBeNull();
+    expect(uploaded()).toEqual(["/alice-m"]);
+  });
+
+  it("comes back after a lost context", async () => {
+    const { container } = render(card({ frontUrl: alice }));
+    await settle();
+    act(() => {
+      web.contexts[0].canvas.dispatchEvent(new Event("webglcontextlost"));
+    });
+    expect(deep(container)).toBeNull();
+    await settle(1500);
+    await settle();
+    expect(web.contexts).toHaveLength(2);
+    expect(deep(container)).not.toBeNull();
+    expect(web.contexts[1].uniforms.uShow).toBe(1);
+  });
+
+  /** A deep card held at a lean, and how many frames a change to its props draws. */
+  async function framesDrawnBy(change: Props) {
+    const still = { frontUrl: alice, rarity: rarityStyle("base") };
+    const { container, rerender } = render(card(still));
+    await settle();
+    const scene = find(container, ".holo-scene");
+    scene.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 140 }) as DOMRect;
+    fireEvent.pointerMove(scene, { pointerType: "mouse", clientX: 100, clientY: 70 });
+    await settle();
+    expect(web.contexts[0].uniforms.uTilt).toEqual([1, 0]);
+    const before = web.contexts[0].draws();
+    rerender(card({ ...still, ...change }));
+    await settle();
+    return web.contexts[0].draws() - before;
+  }
+
+  it("leaves the canvas square on when the card is magnified, in one frame", async () => {
+    expect(await framesDrawnBy({ interactive: false })).toBe(1);
+    expect(web.contexts[0].uniforms.uTilt).toEqual([0, 0]);
+  });
+
+  it("draws no such frame when the card is turned over", async () => {
+    expect(await framesDrawnBy({ flipped: true })).toBe(0);
+    expect(web.contexts[0].uniforms.uTilt).toEqual([1, 0]);
+  });
+});
+
 it("gives everything back on unmount", async () => {
   const { unmount } = render(card());
   await settle();

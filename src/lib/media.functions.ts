@@ -7,7 +7,13 @@ import { z } from "zod";
 import { requireAdmin } from "./require-auth.server";
 import { errorMessage } from "./errors";
 import { type CardSide, type CardUrls, type SizedPhotoUrls } from "./media";
-import { forgetSignedPath, signPath, signSet } from "./media-sign.server";
+import {
+  cardLayerPaths,
+  forgetSignedPath,
+  signCardLayers,
+  signPath,
+  signSet,
+} from "./media-sign.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { uuid as zuuid } from "./zod-uuid";
@@ -95,6 +101,14 @@ export function decodeImageDataUrl(dataUrl: string) {
   };
 }
 
+type StoredSizes = [large: string | null, thumb: string | null, medium: string | null];
+
+/** Every file behind one piece of art. A card front also has the layers beside it. */
+function filesBehind(isFront: boolean, sizes: StoredSizes): (string | null)[] {
+  const [large] = sizes;
+  return isFront && large ? [...sizes, ...Object.values(cardLayerPaths(large))] : sizes;
+}
+
 async function uploadSized(
   supabaseAdmin: SupabaseClient<Database>,
   basePath: string,
@@ -175,7 +189,7 @@ async function storeCard(
   await removePaths(
     supabaseAdmin,
     side === "front"
-      ? [prev.card_path, prev.card_path_thumb, prev.card_path_medium]
+      ? filesBehind(true, [prev.card_path, prev.card_path_thumb, prev.card_path_medium])
       : [prev.card_back_path, prev.card_back_path_thumb, prev.card_back_path_medium],
   );
 
@@ -213,6 +227,7 @@ export const getEventCardUrls = createServerFn({ method: "GET" })
     const rows = eps.filter((r) => r.card_path || r.card_back_path || universalPaths.large);
     if (rows.length === 0) return {};
 
+    const layersOf = signCardLayers(rows.flatMap((r) => r.card_path ?? []));
     const out: Record<string, CardUrls> = {};
     await Promise.all(
       rows.map(async (r) => {
@@ -228,6 +243,8 @@ export const getEventCardUrls = createServerFn({ method: "GET" })
             large: r.card_back_path,
           }),
         ]);
+        const layers = r.card_path ? (await layersOf).get(r.card_path) : undefined;
+        if (layers) front.layers = layers;
         out[r.id] = {
           front: front.large ? front : null,
           back: (ownBack.large ? ownBack : universalSet).large
@@ -403,6 +420,63 @@ export const uploadParticipantCardsBulk = createServerFn({ method: "POST" })
     return { ok: results.every((r) => r.ok), results };
   });
 
+export const uploadCardLayers = createServerFn({ method: "POST" })
+  .validator((d: unknown) =>
+    z
+      .object({
+        eventId: zuuid(),
+        eventParticipantId: zuuid(),
+        maps: z.string().min(32).max(MAX_IMAGE_DATA_URL_LENGTH),
+        backdrop: z.string().min(32).max(MAX_IMAGE_DATA_URL_LENGTH),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    await requireAdmin(data.eventId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const files = {
+      maps: decodeImageDataUrl(data.maps),
+      backdrop: decodeImageDataUrl(data.backdrop),
+    };
+    // The stored names end in .webp, and the maps only survive a lossless format:
+    // a jpeg of them is noise.
+    for (const { contentType } of Object.values(files)) {
+      if (contentType !== "image/webp") throw new Error("Card layers have to be WebP files.");
+    }
+
+    // Scoped to the event for storeCard's reason. The path comes off the row rather
+    // than the payload: it decides which two files get overwritten.
+    const { data: row, error: lookupError } = await supabaseAdmin
+      .from("event_participants")
+      .select("card_path")
+      .eq("id", data.eventParticipantId)
+      .eq("event_id", data.eventId)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!row) throw new Error("That athlete is not part of this event.");
+    if (!row.card_path) throw new Error("Upload that athlete's card front before its layers.");
+
+    const paths = cardLayerPaths(row.card_path);
+    const uploads = await Promise.allSettled(
+      (["maps", "backdrop"] as const).map(async (kind) => {
+        const { error } = await supabaseAdmin.storage
+          .from("participant-photos")
+          .upload(paths[kind], files[kind].bytes, { contentType: "image/webp", upsert: true });
+        if (error) throw error;
+      }),
+    );
+    // Settled, not raced: a half still in flight when its partner failed would land
+    // after the clean-up. A new map over an old backdrop is worse than a flat card.
+    const failed = uploads.find((u) => u.status === "rejected");
+    if (failed) {
+      await removePaths(supabaseAdmin, Object.values(paths));
+      throw failed.reason;
+    }
+    // Same paths, new bytes: the cached urls would keep serving the old ones.
+    for (const path of Object.values(paths)) forgetSignedPath(path);
+    return { ok: true };
+  });
+
 async function removePaths(
   supabaseAdmin: SupabaseClient<Database>,
   paths: (string | null | undefined)[],
@@ -457,7 +531,10 @@ export const deleteParticipantCard = createServerFn({ method: "POST" })
       .eq("event_id", data.eventId);
     if (dbErr) throw dbErr;
 
-    await removePaths(supabaseAdmin, [existing.large, existing.thumb, existing.medium]);
+    await removePaths(
+      supabaseAdmin,
+      filesBehind(side === "front", [existing.large, existing.thumb, existing.medium]),
+    );
     return { ok: true };
   });
 
@@ -627,7 +704,7 @@ export const writeImageVariants = createServerFn({ method: "POST" })
       // ones carry a timestamp, so nothing is overwritten, and a backfill that
       // does not delete what it replaced leaves every legacy original in the
       // bucket with no row pointing at it.
-      let replaced: [string | null, string | null, string | null];
+      let replaced: StoredSizes;
       if (!cols) {
         if (u.id !== data.eventId) throw new Error("That card back is not part of this event.");
         const { data: event, error: lookupError } = await supabaseAdmin
@@ -711,7 +788,7 @@ export const writeImageVariants = createServerFn({ method: "POST" })
       }
 
       // Only after the row points at the new files, as storeCard does.
-      await removePaths(supabaseAdmin, replaced);
+      await removePaths(supabaseAdmin, filesBehind(u.kind === "card_front", replaced));
     }
     return { ok: true };
   });

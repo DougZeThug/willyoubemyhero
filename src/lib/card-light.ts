@@ -66,11 +66,13 @@ export function coverCrop(
 }
 
 const MAX_DPR = 2;
+/** With depth on, the canvas carries the picture itself, and 2x is visibly softer than the <img>. */
+const MAX_DPR_LAYERED = 3;
 const MAX_WIDTH = 1000;
 
 /** Canvas pixels for a card this big. Capped, because light is soft and phones are 3x. */
-export function backingSize(css: { w: number; h: number }, dpr: number) {
-  const scale = Math.min(dpr, MAX_DPR, MAX_WIDTH / css.w);
+export function backingSize(css: { w: number; h: number }, dpr: number, maxDpr = MAX_DPR) {
+  const scale = Math.min(dpr, maxDpr, MAX_WIDTH / css.w);
   return { w: Math.round(css.w * scale), h: Math.round(css.h * scale) };
 }
 
@@ -117,6 +119,22 @@ function driftAt(seconds: number): Pose {
 /** A hair under 1/30s, so a 60Hz screen draws every second frame rather than every third. */
 const DRIFT_FRAME_MS = 30;
 
+/** How far the picture recedes behind the card's surface, in card widths. */
+const DEPTH = 0.06;
+/** How long the picture takes to sink in, once its layers are on the GPU. */
+const SHOW_S = 0.3;
+
+/** A frame slower than this is one a 60Hz screen missed. */
+const SLOW_FRAME_MS = 22;
+/** This many in a row is the GPU and not a hiccup. */
+const SLOW_FRAMES = 12;
+
+/** Texture units. The art has the first to itself and is the only one with mipmaps. */
+const ART_UNIT = 0;
+const MAPS_UNIT = 1;
+const BACKDROP_UNIT = 2;
+const SHARP_UNIT = 3;
+
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
   const shader = gl.createShader(type);
   if (!shader) return null;
@@ -146,11 +164,37 @@ function buildProgram(gl: WebGL2RenderingContext): WebGLProgram | null {
 }
 
 function bindArtTexture(gl: WebGL2RenderingContext) {
+  gl.activeTexture(gl.TEXTURE0 + ART_UNIT);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   // The shader reads relief off the mip levels, so these are not only for shrinking.
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+
+/** Too big does not throw, it samples black, which would paint out the card. */
+function canSample(gl: WebGL2RenderingContext, image: HTMLImageElement): boolean {
+  const { naturalWidth: w, naturalHeight: h } = image;
+  return w > 0 && h > 0 && Math.max(w, h) <= Number(gl.getParameter(gl.MAX_TEXTURE_SIZE));
+}
+
+function uploadLayer(gl: WebGL2RenderingContext, unit: number, image: HTMLImageElement) {
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  // One texture per unit for the engine's life: a new one per card would pile up as
+  // somebody steps through the roster.
+  if (gl.getParameter(gl.TEXTURE_BINDING_2D) === null) {
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    // The default minifier wants mipmaps, and without them samples black.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+  // The maps are numbers, and a colour profile would bend every one of them.
+  const raw = unit === MAPS_UNIT;
+  if (raw) gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+  if (raw) gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
 }
 
 function uniformsOf(gl: WebGL2RenderingContext, program: WebGLProgram) {
@@ -170,17 +214,42 @@ function uniformsOf(gl: WebGL2RenderingContext, program: WebGLProgram) {
     metalB: at("uMetalB"),
     metalSpec: at("uMetalSpec"),
     plate: at("uPlate"),
+    height: at("uHeight"),
+    back: at("uBack"),
+    sharp: at("uSharp"),
+    depth: at("uDepth"),
+    show: at("uShow"),
   };
 }
+
+/** What gives the art on screen its depth, decoded and readable by a canvas. */
+export type LayerImages = {
+  maps: HTMLImageElement;
+  backdrop: HTMLImageElement;
+  /** The file the <img> is showing, or null when that is the art already uploaded. */
+  sharp: HTMLImageElement | null;
+};
 
 export type CardLightEngine = {
   /** Upload the art. False when it cannot be used, and then nothing may be shown. */
   setArt: (image: HTMLImageElement) => boolean;
+  /**
+   * Give the art now on the GPU its depth. False when a file cannot be used, and the
+   * light stays flat. `onShown` is called once the picture has fully sunk in. The next
+   * `setArt` takes the depth off again, along with anything still on its way.
+   */
+  setLayers: (layers: LayerImages, onShown: () => void) => boolean;
   setLook: (rarity: Rarity, edition: Edition) => void;
   /** Where the card is leaning now. Called from the tilt's own frame, never from render. */
   lean: (pose: Pose) => void;
   /** Whether anybody can see it: false while magnified or turned away. */
   setRunning: (on: boolean) => void;
+  /**
+   * Draw a running card with depth once more, square on. For when the light is about
+   * to go out over a face still in view: the picture in the canvas is opaque, and one
+   * frozen mid-shift would fade across the <img> as a second face.
+   */
+  flatten: () => void;
   /** Put the canvas on screen. Returns the way to take it off again. */
   mount: (host: HTMLElement) => () => void;
   dispose: () => void;
@@ -223,6 +292,14 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
   let raf = 0;
   let previous: number | null = null;
   let driftSeconds = 0;
+  /** Layer uploads still to do, one a frame, so three big textures are not one long stall. */
+  let uploads: (() => void)[] = [];
+  let layered = false;
+  /** 0 to 1: how far the picture has sunk in, before easing. */
+  let show = 0;
+  let onShown: (() => void) | null = null;
+  let layeredDpr = MAX_DPR_LAYERED;
+  let slowFrames = 0;
 
   const visible = () => running && mounted && onScreen && !document.hidden && box.w > 0;
 
@@ -254,7 +331,8 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
   function paint(size: { w: number; h: number }) {
     // Sized in the same task that draws: resizing blanks the canvas, and doing it
     // from the observer would show a frame with no light.
-    const { w, h } = backingSize(box, window.devicePixelRatio || 1);
+    const maxDpr = layered ? layeredDpr : MAX_DPR;
+    const { w, h } = backingSize(box, window.devicePixelRatio || 1, maxDpr);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -264,12 +342,36 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
     gl.uniform2f(uniforms.texel, 1 / size.w, 1 / size.h);
     gl.uniform2f(uniforms.tilt, follow.at.x, follow.at.y);
     gl.uniform1f(uniforms.active, follow.at.active);
+    const shown = show * show * (3 - 2 * show);
+    gl.uniform1f(uniforms.show, shown);
+    gl.uniform1f(uniforms.depth, DEPTH * shown);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /**
+   * Depth costs a phone far more than light does. One that cannot keep up in the hand
+   * gets the smaller canvas for good, rather than one that keeps changing its mind.
+   */
+  function watchSpeed(elapsed: number) {
+    slowFrames = layered && elapsed > SLOW_FRAME_MS ? slowFrames + 1 : 0;
+    if (slowFrames >= SLOW_FRAMES) layeredDpr = MAX_DPR;
+  }
+
+  /** Whether the depth needs no more frames, telling whoever asked for it once it is there. */
+  function depthSettled(): boolean {
+    if (uploads.length > 0) return false;
+    if (!layered) return true;
+    if (show < 1) return false;
+    onShown?.();
+    onShown = null;
+    return true;
   }
 
   function frame(now: number) {
     raf = 0;
     if (!art || !look || !visible()) return;
+    const uploading = uploads.length > 0;
+    uploads.shift()?.();
     const drifting = look.idle && target.active === 0;
     const elapsed = previous === null ? 1000 / 60 : now - previous;
     // Capped only once the card has settled, so letting go is still smooth.
@@ -277,12 +379,23 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
       raf = requestAnimationFrame(frame);
       return;
     }
-    previous = now;
+    // A drift frame is slow by design, and one with an upload in it proves nothing.
+    watchSpeed(drifting || uploading ? 0 : elapsed);
+    previous = uploading ? null : now;
     const dt = Math.min(elapsed, 50) / 1000;
     if (drifting) driftSeconds += dt;
+    if (layered) show = Math.min(1, show + dt / SHOW_S);
     follow = followStep(follow, drifting ? driftAt(driftSeconds) : target, dt);
     paint(art);
-    if (drifting || !follow.settled) raf = requestAnimationFrame(frame);
+    const depthDone = depthSettled();
+    if (drifting || !follow.settled || !depthDone) raf = requestAnimationFrame(frame);
+  }
+
+  function dropLayers() {
+    uploads = [];
+    layered = false;
+    show = 0;
+    onShown = null;
   }
 
   const resized = new ResizeObserver(([entry]) => {
@@ -320,14 +433,33 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
 
   return {
     setArt(image) {
-      const width = image.naturalWidth;
-      const height = image.naturalHeight;
-      // Too big does not throw, it samples black, which would paint out the card.
-      const limit = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE));
-      if (!width || !height || Math.max(width, height) > limit || gl.isContextLost()) return false;
+      // First, and whatever happens next: these belong to the art being replaced.
+      dropLayers();
+      if (!canSample(gl, image) || gl.isContextLost()) return false;
+      gl.activeTexture(gl.TEXTURE0 + ART_UNIT);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
       gl.generateMipmap(gl.TEXTURE_2D);
-      art = { w: width, h: height };
+      art = { w: image.naturalWidth, h: image.naturalHeight };
+      wake();
+      return true;
+    },
+    setLayers({ maps, backdrop, sharp }, shown) {
+      const images = [maps, backdrop, ...(sharp ? [sharp] : [])];
+      if (!images.every((image) => canSample(gl, image)) || gl.isContextLost()) return false;
+      uploads = [
+        () => uploadLayer(gl, MAPS_UNIT, maps),
+        () => uploadLayer(gl, BACKDROP_UNIT, backdrop),
+        () => {
+          if (sharp) uploadLayer(gl, SHARP_UNIT, sharp);
+          // Until now all three read the art's unit, which is GL's default. A sampler
+          // pointed at an empty unit is a warning on every draw.
+          gl.uniform1i(uniforms.height, MAPS_UNIT);
+          gl.uniform1i(uniforms.back, BACKDROP_UNIT);
+          gl.uniform1i(uniforms.sharp, sharp ? SHARP_UNIT : ART_UNIT);
+          layered = true;
+        },
+      ];
+      onShown = shown;
       wake();
       return true;
     },
@@ -344,6 +476,11 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
       running = on;
       if (on) wake();
       else sleep();
+    },
+    flatten() {
+      if (!running || !art || !look || show === 0 || box.w === 0) return;
+      follow = { at: REST, speed: REST, settled: true };
+      paint(art);
     },
     mount(host) {
       host.append(canvas);

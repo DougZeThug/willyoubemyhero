@@ -219,6 +219,8 @@ export const DEFAULT_RESPONSES: Responses = {
   // a substring test and neither name contains the other.
   getEventCardBack: { url: null },
   getEventPhotoUrls: {},
+  // The admin's depth files for a card. No key here is a substring of this one.
+  uploadCardLayers: { ok: true },
   getAllParticipants: PLAYERS.map((p) => ({ id: p.pid, name: p.name, nickname: null })),
   getAllTimeRecords: [],
   getClaimRoster: PLAYERS.map((p) => ({
