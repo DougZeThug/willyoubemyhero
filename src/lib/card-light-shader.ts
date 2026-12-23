@@ -30,6 +30,7 @@ uniform sampler2D uSharp;   // the file the <img> is showing: where the picture 
 uniform float uDepth;     // how far the picture recedes, in card widths; 0 = flat art
 uniform float uShow;      // 0..1, eases the picture in over the <img>
 uniform float uPlate;     // 1 when the art has a nameplate along the foot, 0 for free-form art
+uniform int uLevel;       // a secret copy's level: 0 common (and every player card) up to 4 mythic
 
 const float ASPECT=1.4;   // card height over width
 
@@ -77,6 +78,40 @@ float glints(vec2 p,float scale,vec2 h){
   vec2 d=f-o;float dist=length(d);
   float star=max(0.,1.-abs(d.x*d.y)*900.)*smoothstep(.34,.0,dist);
   return lit*(smoothstep(.09,.0,dist)+star*.55);
+}
+// What each level adds to the foil picked for the card. Every rung keeps the ones below it.
+// Rare: metal flake, each fleck turned its own way.
+float flakes(vec2 p,vec2 h){
+  vec2 q=p*58.,c=floor(q),f=fract(q)-.5;
+  vec2 facing=(vec2(hash(c+2.9),hash(c+8.3))-.5)*2.;
+  vec2 o=(vec2(hash(c+4.1),hash(c+6.7))-.5)*.4;
+  float k=1.-smoothstep(.0,.62,length(facing-h));
+  f=abs((f-o)*rot(hash(c)*3.));
+  return k*k*(3.-2.*k)*smoothstep(.3,.2,max(f.x,f.y*1.7));
+}
+// Epic: diamond-cut. Returns the light on the facet and its place in the hue.
+vec2 facets(vec2 p,vec2 h){
+  vec2 q=vec2(p.x+p.y*.72,p.x-p.y*.72)*8.,c=floor(q),f=fract(q)-.5;
+  // Each diamond is cut to a point, so its four sides face four ways.
+  vec2 side=abs(f.x)>abs(f.y)?vec2(sign(f.x),0.):vec2(0.,sign(f.y));
+  vec2 facing=vec2(side.x+side.y,side.x-side.y)*.42+(vec2(hash(c+1.3),hash(c+5.9))-.5)*.7;
+  float k=1.-smoothstep(.0,1.05,length(facing-h));
+  float cut=smoothstep(.46,.49,max(abs(f.x),abs(f.y)));
+  return vec2(.08+k*k*1.05+cut*.4,hash(c+3.3)*.35+dot(h,facing)*.6);
+}
+// Legendary: rays fanned from the middle of the card, which light in turn as it leans.
+vec2 sunburst(vec2 p,vec2 h){
+  float r=length(p),a=atan(p.y,p.x);
+  float ray=abs(fract(a/6.28318*18.)-.5)*2.,soft=.02/max(r,.05);
+  float sweep=pow(.5+.5*cos(a*2.-h.x*4.2-h.y*3.),1.5);
+  return vec2(smoothstep(.5-soft,.5+soft,ray)*mix(.35,1.5,sweep)*(1.35-r*.7)+exp(-r*r*14.)*.5,r*.7-h.y*.25);
+}
+// Mythic: the foil turns liquid. Returns the light on a ripple and its place in the hue.
+vec2 liquid(vec2 p,vec2 h){
+  vec2 q=p*2.4+h*.45;
+  for(int i=0;i<4;i++)q+=.34*sin(q.yx*vec2(2.3,2.7)+h*1.1+float(i)*1.9);
+  float t=q.x*.62+q.y*.5,w=.5+.5*sin(6.28318*t*3.1);
+  return vec2(.16+w*w*.8+pow(w,14.)*.9,t*.8+h.x*.3);
 }
 // Height over the card's surface: -1 is the back of the scene, 0 is the card itself.
 float high(vec2 uv){return texture(uHeight,uv).r*2.-1.;}
@@ -194,6 +229,25 @@ void main(){
   float front=inside*smoothstep(-.72,-.42,height)*(1.-smoothstep(-.04,-.01,height)*step(height,.01));
   add+=foilHue(t,rainbow)*band*ink*where*uStrength*live*1.05*(1.-.4*l)*(1.-.72*front);
 
+  // ---- 2b. A secret copy's level: from rare up, the scene behind the player is foil stock,
+  // cut a different way at each rung and always in the colours of the look.
+  vec3 stock=vec3(0.);float wall=0.;
+  if(uLevel>0){
+    vec2 q=p-uTilt*.05,turn=flatR.xy*1.15; // the stock is flat: the print's relief is not its relief
+    vec2 cut=uLevel==1?vec2(.1+.32*pow(.5+.5*sin(6.28318*(dot(q,vec2(.55,.8))+dot(turn,vec2(.7,.9)))),2.),p.y*.5+turn.y*.4):uLevel==2?facets(q,turn):uLevel==3?sunburst(q,turn):liquid(q,turn);
+    stock=foilHue(cut.y,rainbow*.6)*cut.x;
+    stock+=mix(foilHue(hash(floor(p*58.)),rainbow*.6),vec3(1.),.2)*flakes(p+uTilt*.02,turn)*(uLevel==1?2.1:.6)
+      *(1.-.7*uShow*(1.-inside)); // fewer specks among the small type
+    stock*=uPattern==4?.7:1.; // a matte look stays the quiet one at every level
+    wall=inside*(1.-smoothstep(-.38,-.23,height)); // people are never drawn deeper than -.2
+    // Some cards are nearly all panel. There the foil shows through the dark ink only, so the small type stays readable.
+    float dark=(1.-smoothstep(.06,.34,l))*(1.-smoothstep(.3,.6,broad));
+    add+=stock*(1.-inside)*uShow*mix(.16*where*live,.5*mix(.6,1.,uActive),dark);
+    // Flat art has no behind: the foil comes in from the edges and leaves the middle, where the face is.
+    float edges=(1.-uShow)*smoothstep(.2,.62,length(p*vec2(1.15,.85)))*mix(.7,1.,uActive);
+    add+=stock*edges*.55*mix(.55,1.,ink);cover=max(cover,edges*(uLevel==1?.1:.38)*(1.-.6*smoothstep(.55,.9,l)));
+  }
+
   // ---- 3. Finish: light lettering is stamped in the metal.
   if(uMetal>0.){
     // The brightest channel, not luma: names are printed in cream, yellow and
@@ -239,11 +293,21 @@ void main(){
     }
     sh*=.14;
     float lipShade=lip2*.28*smoothstep(-.02,-.4,height);
-    float dark=1.-(1.-sh)*(1.-lipShade);
+    float shade=1.-(1.-sh)*(1.-lipShade);
     // Ours, not the <img>'s, so it needs the same saturate(1.06) contrast(1.04).
     art=mix(texture(uSharp,uv).rgb,art,back);
     art=clamp((mix(vec3(dot(art,vec3(.213,.715,.072))),art,1.06)-.5)*1.04+.5,0.,1.);
-    art*=1.-dark;add*=1.-dark*.6;
+    wall*=mix(.7,1.,uActive);
+    if(uLevel>3&&wall>0.){ // the liquid pools into a bright rim around whoever is standing in it
+      float rim=0.;
+      for(int i=0;i<12;i++){
+        float a=float(i)*2.4;
+        rim+=smoothstep(-.3,-.2,high(flatUv+vec2(cos(a),sin(a)/ASPECT)*(.006+.0022*float(i))))*(1.-float(i)*.06);
+      }
+      stock+=mix(foilHue(p.y*.7+uTilt.x*.5,rainbow*.6),vec3(1.),.35)*rim*.17;
+    }
+    art*=1.-wall*(uLevel==1?.38:.62)*(1.-.45*smoothstep(.55,.9,l));add+=stock*wall*.8; // bright print stays on top of the foil
+    art*=1.-shade;add*=1.-shade*.6;
     add=mix(add,art*(1.-cover)+add,inside);cover=mix(cover,1.,inside);
   }
   outColor=vec4(max(add,0.),cover);

@@ -1058,6 +1058,8 @@ The third addition is the touch floor reaching three more primitives — `ui/dro
 
 Glow: only champion/podium tiers, gold/platinum editions, legendary/mythic levels, and the primary CTA.
 
+A secret level's foil, at full size only and always in the colours picked for the card: rare glitter, epic cut diamonds, legendary sunburst, mythic liquid foil with a rim around the subject. Common adds nothing. It is drawn on the front only, so a face-down card never gives its level away.
+
 **Shape and size**
 
 | Token                           | Value                                                                |

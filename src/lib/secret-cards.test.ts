@@ -176,9 +176,28 @@ describe("secretFoil", () => {
     expect(secretFoil("rosette", null)).toBe(SECRET_RARITY);
   });
 
+  it("tells every rung from rare up apart, and never another card's look", () => {
+    const rungs = ["rare", "epic", "legendary", "mythic"];
+    const looks = rungs.map((tier) => secretFoil("onyx", "steady", tier));
+    expect(looks.map((r) => r.level)).toEqual(rungs);
+    expect(new Set(looks).size).toBe(rungs.length);
+    // The level adds to what the admin picked; it never repaints it.
+    const { holoA, holoB, border, accent, pattern, strength, sparkle } = secretFoil("onyx");
+    for (const look of looks) {
+      expect(look).toMatchObject({ holoA, holoB, border, accent, pattern, strength, sparkle });
+    }
+  });
+
+  it("leaves a common wearing exactly the look picked for the card", () => {
+    expect(secretFoil("onyx", null, "common")).toBe(secretFoil("onyx"));
+    expect(secretFoil("onyx", "pulse", "common")).toBe(secretFoil("onyx", "pulse"));
+  });
+
   it("sends a corrupt level to the bottom rung rather than glowing it", () => {
-    expect(secretFoil("rosette", null, "__proto__").glow).toBeFalsy();
-    expect(secretFoil("rosette", null, "gold").glow).toBeFalsy();
+    for (const tier of ["__proto__", "gold"]) {
+      expect(secretFoil("rosette", null, tier).glow).toBeFalsy();
+      expect(secretFoil("rosette", null, tier).level).toBeUndefined();
+    }
   });
 
   it("returns referentially stable objects across calls", () => {

@@ -105,6 +105,17 @@ is stamped in that metal. A Standard copy has no stamping, and neither does a
 secret, whose art has no nameplate to stamp. The bezel, the metal frame and the
 prism edge are unchanged.
 
+A secret's level adds foil of its own behind the subject, and each level is cut its own
+way. A Common is exactly the look the commissioner picked. A Rare has glitter in the
+scene. An Epic has a wall of cut diamonds, a Legendary a sunburst whose rays light in
+turn as the card leans, and a Mythic a liquid foil that flows and pools into a bright
+rim around the subject. From Epic up some of the glitter stays. All of it is in the
+colours and the pattern picked for that card, so a Mythic Onyx is still an Onyx. Where a
+card is mostly printed panel, the foil shows through the dark ink only, so the small
+type can still be read. On artwork without depth files there is no behind, so the foil
+comes in from the edges instead. A phone too slow to draw it in the hand drops the
+level's foil for as long as that card is open, and keeps everything else.
+
 It is only ever on the front, only at full size, and it goes out while the card is
 magnified. On a device that cannot do it, on art that cannot be read for it, and
 under reduced motion, the card wears the flatter foil that the grid does.
@@ -191,7 +202,9 @@ Two things describe it:
 - **The level of your copy**, rolled by Postgres per copy at exactly the same
   rates as the edition ladder: Mythic 0.5%, Legendary 3.5%, Epic 8%, Rare 18%,
   Common 70%. Unlike an edition, a secret always prints its level, because the
-  level is the new fact the card is announcing.
+  level is the new fact the card is announcing. At full size the level also
+  [adds to the foil](#how-a-full-size-card-catches-the-light); a small tile shows it
+  with the word, the pips and, for Legendary and Mythic, a glow.
 
 A secret is filed into a _set_, or into none, in which case it shows under
 "Secrets". See [secret sets](../cards/secret-sets.md).

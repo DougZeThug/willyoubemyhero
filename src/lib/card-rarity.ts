@@ -5,6 +5,7 @@
 // "base", and because useEventBundle re-fetches on Supabase realtime changes, cards
 // upgrade themselves mid-event the moment someone takes the lead.
 
+import type { SecretTier } from "./secret-rarity";
 import { outOfContention, standings } from "./standings";
 
 export type RarityTier = "champion" | "podium" | "stationKing" | "penaltyBox" | "dnf" | "base";
@@ -94,6 +95,13 @@ export type Rarity = {
    * champion. A hero-sized card is exempt; see the gate in holo-card.tsx.
    */
   glow?: boolean;
+  /**
+   * How good this copy of a secret card is, from rare up. It adds to the foil on a
+   * full-size card and never replaces it: see `uLevel` in card-light-shader.ts.
+   * Absent on a common, which is exactly the look picked for the card, and on every
+   * player card.
+   */
+  level?: Exclude<SecretTier, "common">;
   /** Ranked best-to-worst, for sorting the vault. */
   rank: number;
 };
