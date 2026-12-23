@@ -227,14 +227,17 @@ void main(){
   if(inside>0.){
     // Near things shade what lies behind them; the frame and lettering, nearest of all, shade the whole scene.
     vec2 away=normalize(p-lamp)*vec2(1.,1./ASPECT);
-    float sh=0.,lip2=0.;
+    // Looked up where a near thing shows (flatUv, it barely moves), not where the scene behind it was printed:
+    // from there the shade keeps the old outline, and a plain sky shows it as a grey halo beside a leaned player.
+    // The grain spreads the three steps, which are rings around a head otherwise.
+    float sh=0.,lip2=0.,grain=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));
     for(int i=1;i<=3;i++){
-      float f=float(i);
-      sh+=smoothstep(.1,.45,high(uv-away*f*.0105)-height-f*.05);
-      vec2 o=away*f*.01;
-      lip2+=cap(flatUv-o)*.55+(cap(flatUv+vec2(f*.0075,f*.0053))+cap(flatUv+vec2(-f*.0075,f*.0053)))*.225;
+      float f=float(i),r=f-grain;
+      sh+=smoothstep(.1,.45,high(flatUv-away*r*.0105)-height-f*.05);
+      vec2 o=away*r*.01;
+      lip2+=cap(flatUv-o)*.55+(cap(flatUv+vec2(r*.0075,r*.0053))+cap(flatUv+vec2(-r*.0075,r*.0053)))*.225;
     }
-    sh*=.166*(1.-back*.5);
+    sh*=.14;
     float lipShade=lip2*.28*smoothstep(-.02,-.4,height);
     float dark=1.-(1.-sh)*(1.-lipShade);
     // Ours, not the <img>'s, so it needs the same saturate(1.06) contrast(1.04).
