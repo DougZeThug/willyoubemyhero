@@ -127,6 +127,35 @@ const ART_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="112
   <text x="400" y="1010" font-family="sans-serif" font-size="110" font-weight="900" text-anchor="middle" fill="#fff">ALICE ACE</text>
 </svg>`;
 
+/**
+ * The same drawn card with depth. The maps are numbers rather than a picture: red is
+ * how high the art stands (0 far away, about 128 the card's own surface), green the
+ * same for the backdrop, blue where the frame and the nameplate cover everything. No
+ * real card art or photo belongs in this file.
+ */
+const DEEP_URL = "https://card-art.test/deep.svg";
+const MAPS_URL = "https://card-art.test/deep-maps.svg";
+const BACKDROP_URL = "https://card-art.test/deep-backdrop.svg";
+const FAR_SCENE = `<rect width="800" height="1120" fill="#12345c"/>
+  ${[80, 240, 400, 560, 720].map((x) => `<rect x="${x - 45}" y="90" width="90" height="780" fill="#b0413e"/>`).join("")}`;
+const FIGURE = `<circle cx="400" cy="400" r="170"/><path d="M170 880 400 520l230 360z"/>`;
+const SURFACE = `<path fill-rule="evenodd" d="M0 0h800v1120H0zM45 45v815h710V45z"/>`;
+const drawing = (scale: number, body: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${800 * scale}" height="${1120 * scale}" viewBox="0 0 800 1120">${body}</svg>`;
+const PICTURES: Record<string, string> = {
+  [ART_URL]: ART_SVG,
+  [DEEP_URL]: drawing(
+    1,
+    `${FAR_SCENE}<g fill="#e8c9a0">${FIGURE}</g><g fill="#0b0d12">${SURFACE}</g>
+    <text x="400" y="1010" font-family="sans-serif" font-size="110" font-weight="900" text-anchor="middle" fill="#fff">ALICE ACE</text>`,
+  ),
+  [MAPS_URL]: drawing(
+    2,
+    `<rect width="800" height="1120" fill="rgb(10,10,0)"/><g fill="rgb(100,10,0)">${FIGURE}</g><g fill="rgb(128,10,255)">${SURFACE}</g>`,
+  ),
+  [BACKDROP_URL]: drawing(1, FAR_SCENE),
+};
+
 type Scene = {
   name: string;
   /** Stub the data this scene needs, before the first navigation. */
@@ -508,6 +537,38 @@ const SCENES: Scene[] = [
     },
   },
   {
+    // Depth, held at a lean, which is the only time it shows.
+    name: "card-layers",
+    motion: true,
+    path: "/players/ep-alice?view=1",
+    arrange: (server) =>
+      server.set("getEventCardUrls", {
+        "ep-alice": {
+          front: {
+            thumb: DEEP_URL,
+            medium: DEEP_URL,
+            large: DEEP_URL,
+            layers: { maps: MAPS_URL, backdrop: BACKDROP_URL },
+          },
+          back: null,
+        },
+      }),
+    ready: async (page) => {
+      await expect(page.getByTestId("card-viewer").locator("img").first()).toBeVisible({ timeout: 40_000 }); // prettier-ignore
+    },
+    act: async (page) => {
+      // Tolerant: the before tree has no depth, nor does a browser with no WebGL2.
+      await page
+        .locator("[data-layered] canvas")
+        .waitFor({ timeout: 8_000 })
+        .catch(() => undefined);
+      const box = await page.getByTestId("card-viewer").locator(".holo-scene").first().boundingBox(); // prettier-ignore
+      if (!box) return;
+      await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+      await page.mouse.move(box.x + box.width * 0.88, box.y + box.height * 0.4, { steps: 4 });
+    },
+  },
+  {
     // The only toast with an Undo action on a richColors (success) surface; the
     // pin toast above is the plain one.
     name: "trade-declined-toast",
@@ -703,11 +764,11 @@ test.describe("factory screenshots", () => {
           };
           new MutationObserver(hide).observe(document, { childList: true, subtree: true });
         });
-        await page.route(ART_URL, (route) =>
+        await page.route("https://card-art.test/**", (route) =>
           route.fulfill({
             contentType: "image/svg+xml",
             headers: { "access-control-allow-origin": "*" },
-            body: ART_SVG,
+            body: PICTURES[route.request().url()] ?? "",
           }),
         );
         const server = await stubServerFns(page);
