@@ -10,6 +10,10 @@ export type FakeGl = {
   uniforms: Record<string, unknown>;
   draws: () => number;
   uploads: () => number;
+  /** Every texture upload: which unit it went to, what, and whether colour conversion was off. */
+  textures: { unit: number; src: string | null; raw: boolean }[];
+  /** The minifying filter of the texture bound to a unit. */
+  minFilter: (unit: number) => unknown;
   released: () => boolean;
 };
 
@@ -28,17 +32,37 @@ function fakeContext(canvas: HTMLCanvasElement, compiles: boolean): { gl: unknow
   let uploads = 0;
   let released = false;
   const uniforms: Record<string, unknown> = {};
+  const textures: FakeGl["textures"] = [];
+  let unit = 0;
+  let conversion: unknown = "BROWSER_DEFAULT_WEBGL";
+  const bound = new Map<number, Record<string, unknown>>();
   const real: Record<string, (...args: never[]) => unknown> = {
     getUniformLocation: (_: unknown, name: string) => name,
-    getParameter: () => 4096,
+    getParameter: (name: string) =>
+      name === "TEXTURE_BINDING_2D" ? (bound.get(unit) ?? null) : 4096,
+    activeTexture: (to: number) => {
+      unit = to;
+    },
+    bindTexture: (_: unknown, texture: Record<string, unknown>) => {
+      bound.set(unit, texture);
+    },
+    texParameteri: (_: unknown, name: string, value: unknown) => {
+      const texture = bound.get(unit);
+      if (texture) texture[name] = value;
+    },
+    pixelStorei: (_: unknown, value: unknown) => {
+      conversion = value;
+    },
     getShaderParameter: () => compiles,
     isContextLost: () => released,
     getExtension: () => ({ loseContext: () => (released = true) }),
     drawArrays: () => {
       draws++;
     },
-    texImage2D: () => {
+    texImage2D: (...args: unknown[]) => {
       uploads++;
+      const image = args.at(-1) as HTMLImageElement;
+      textures.push({ unit, src: image.getAttribute("src"), raw: conversion === "NONE" });
     },
   };
   const gl = new Proxy(
@@ -46,6 +70,8 @@ function fakeContext(canvas: HTMLCanvasElement, compiles: boolean): { gl: unknow
     {
       get: (_, prop: string) => {
         if (prop in real) return real[prop];
+        // A number, because the engine adds the unit to it.
+        if (prop === "TEXTURE0") return 0;
         if (prop.startsWith("uniform"))
           return (at: string, ...v: unknown[]) => {
             uniforms[at] = v.length > 1 ? v : v[0];
@@ -62,6 +88,8 @@ function fakeContext(canvas: HTMLCanvasElement, compiles: boolean): { gl: unknow
       uniforms,
       draws: () => draws,
       uploads: () => uploads,
+      textures,
+      minFilter: (of) => bound.get(of)?.TEXTURE_MIN_FILTER,
       released: () => released,
     },
   };

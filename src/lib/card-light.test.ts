@@ -64,6 +64,10 @@ describe("backingSize", () => {
     expect(backingSize({ w: 300, h: 420 }, 3)).toEqual({ w: 600, h: 840 });
     expect(backingSize({ w: 800, h: 1120 }, 2)).toEqual({ w: 1000, h: 1400 });
   });
+  it("allows three when asked to, and still stops at 1000 wide", () => {
+    expect(backingSize({ w: 300, h: 420 }, 3, 3)).toEqual({ w: 900, h: 1260 });
+    expect(backingSize({ w: 400, h: 560 }, 3, 3)).toEqual({ w: 1000, h: 1400 });
+  });
 });
 
 describe("followStep", () => {
@@ -187,6 +191,212 @@ describe("the engine", () => {
     web.setHidden(false);
     web.setOnScreen(true);
     expect(drawnIn(1000)).toBe(0);
+  });
+});
+
+describe("depth", () => {
+  let web: FakeWebGl;
+  let engine: CardLightEngine;
+  const gl = () => web.contexts[0];
+  const picture = (src: string) => Object.assign(new Image(), { src });
+  const layers = (sharp: string | null = "/sharp") => ({
+    maps: picture("/maps"),
+    backdrop: picture("/backdrop"),
+    sharp: sharp === null ? null : picture(sharp),
+  });
+
+  /** A lit card that has drawn its first frame and gone quiet, unless its tier drifts. */
+  function start(tier: Parameters<typeof rarityStyle>[0] = "base") {
+    const made = createCardLight(vi.fn());
+    if (!made) throw new Error("expected an engine");
+    engine = made;
+    engine.setLook(rarityStyle(tier), "standard");
+    engine.setArt(picture("/art"));
+    engine.mount(document.createElement("div"));
+    engine.setRunning(true);
+    vi.advanceTimersByTime(100);
+  }
+  function deepen() {
+    const shown = vi.fn();
+    expect(engine.setLayers(layers(), shown)).toBe(true);
+    vi.advanceTimersByTime(1000);
+    return shown;
+  }
+  /** Frames that take `ms` each. */
+  const frameTime = (ms: number) =>
+    vi.stubGlobal("requestAnimationFrame", (draw: FrameRequestCallback) =>
+      setTimeout(() => draw(performance.now()), ms),
+    );
+  /** Keep the card moving under a finger for a second. */
+  function handle() {
+    for (let i = 0; i < 20; i++) {
+      engine.lean({ x: i % 2 ? 0.8 : -0.8, y: 0, active: 1 });
+      vi.advanceTimersByTime(50);
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    web = installFakeWebGl();
+    vi.stubGlobal("devicePixelRatio", 3);
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      clearTimeout(id);
+    });
+    frameTime(16);
+  });
+  afterEach(() => {
+    engine.dispose();
+    web.restore();
+    vi.useRealTimers();
+  });
+
+  it("stays off, at today's size, for a card without layers", () => {
+    start();
+    handle();
+    expect(gl().uniforms).toMatchObject({ uShow: 0, uDepth: 0 });
+    expect(gl().canvas.width).toBe(600);
+  });
+
+  it("uploads one picture a frame, eases in, says so once, and then schedules nothing", () => {
+    start();
+    const shown = vi.fn();
+    engine.setLayers(layers(), shown);
+    const uploadedAfter = [16, 16, 16].map((ms) => {
+      vi.advanceTimersByTime(ms);
+      return gl().uploads() - 1;
+    });
+    expect(uploadedAfter).toEqual([1, 2, 3]);
+
+    vi.advanceTimersByTime(130);
+    expect(gl().uniforms.uShow).toBeGreaterThan(0);
+    expect(gl().uniforms.uShow).toBeLessThan(1);
+    expect(shown).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1000);
+    expect(gl().uniforms).toMatchObject({ uShow: 1, uDepth: 0.06 });
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("gives each picture its own unit, unmipmapped, and only the maps untouched by colour", () => {
+    start();
+    deepen();
+    expect(gl().textures).toEqual([
+      { unit: 0, src: "/art", raw: false },
+      { unit: 1, src: "/maps", raw: true },
+      { unit: 2, src: "/backdrop", raw: false },
+      { unit: 3, src: "/sharp", raw: false },
+    ]);
+    expect(gl().uniforms).toMatchObject({ uHeight: 1, uBack: 2, uSharp: 3 });
+    for (const unit of [1, 2, 3]) expect(gl().minFilter(unit)).toBe("LINEAR");
+    expect(gl().minFilter(0)).toBe("LINEAR_MIPMAP_LINEAR");
+  });
+
+  it("reads the art itself where the <img> is showing the same file", () => {
+    start();
+    engine.setLayers(layers(null), vi.fn());
+    vi.advanceTimersByTime(1000);
+    expect(gl().uploads()).toBe(3);
+    expect(gl().uniforms).toMatchObject({ uSharp: 0, uShow: 1 });
+  });
+
+  it("drops the depth with the art it belonged to, and uploads the next to unit 0", () => {
+    start();
+    deepen();
+    engine.setArt(picture("/next"));
+    vi.advanceTimersByTime(1000);
+    expect(gl().textures.at(-1)).toMatchObject({ unit: 0, src: "/next" });
+    expect(gl().uniforms).toMatchObject({ uShow: 0, uDepth: 0 });
+    expect(gl().canvas.width).toBe(600);
+  });
+
+  it("abandons layers still on their way when the art changes", () => {
+    start();
+    const shown = vi.fn();
+    engine.setLayers(layers(), shown);
+    vi.advanceTimersByTime(16);
+    engine.setArt(picture("/next"));
+    vi.advanceTimersByTime(1000);
+    expect(gl().textures.map((t) => t.src)).toEqual(["/art", "/maps", "/next"]);
+    expect(gl().uniforms.uShow).toBe(0);
+    expect(shown).not.toHaveBeenCalled();
+  });
+
+  it("refuses a layer the GPU could only sample as black", () => {
+    start();
+    const tooBig = layers();
+    Object.defineProperty(tooBig.maps, "naturalWidth", { value: 9000 });
+    expect(engine.setLayers(tooBig, vi.fn())).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(gl().uploads()).toBe(1);
+    expect(gl().uniforms.uShow).toBe(0);
+  });
+
+  it("draws sharper with depth, and steps down once for good when held frames are slow", () => {
+    start();
+    deepen();
+    expect(gl().canvas.width).toBe(900);
+    handle();
+    expect(gl().canvas.width).toBe(900);
+
+    frameTime(33);
+    handle();
+    expect(gl().canvas.width).toBe(600);
+
+    frameTime(16);
+    handle();
+    engine.setArt(picture("/next"));
+    deepen();
+    expect(gl().canvas.width).toBe(600);
+  });
+
+  it("does not take a few slow frames for a slow phone", () => {
+    start();
+    deepen();
+    for (let burst = 0; burst < 4; burst++) {
+      frameTime(33);
+      engine.lean({ x: burst % 2 ? 1 : -1, y: 0, active: 1 });
+      vi.advanceTimersByTime(33 * 8);
+      frameTime(16);
+      vi.advanceTimersByTime(33);
+      engine.lean({ x: 0, y: 0, active: 1 });
+      vi.advanceTimersByTime(100);
+    }
+    expect(gl().canvas.width).toBe(900);
+  });
+
+  it("never steps down for drifting, which is slow on purpose", () => {
+    start("champion");
+    deepen();
+    frameTime(33);
+    vi.advanceTimersByTime(3000);
+    expect(gl().canvas.width).toBe(900);
+  });
+
+  it("flattens with exactly one more frame, drawn there and then", () => {
+    start();
+    deepen();
+    engine.lean({ x: 1, y: 1, active: 1 });
+    vi.advanceTimersByTime(1000);
+    expect(gl().uniforms.uTilt).toEqual([1, 1]);
+
+    const before = gl().draws();
+    engine.flatten();
+    expect(gl().draws()).toBe(before + 1);
+    expect(gl().uniforms.uTilt).toEqual([0, 0]);
+    engine.setRunning(false);
+    vi.advanceTimersByTime(1000);
+    expect(gl().draws()).toBe(before + 1);
+    // Already out: there is nothing in the canvas left to straighten.
+    engine.flatten();
+    expect(gl().draws()).toBe(before + 1);
+  });
+
+  it("has nothing to flatten on a card without layers", () => {
+    start();
+    const before = gl().draws();
+    engine.flatten();
+    expect(gl().draws()).toBe(before);
   });
 });
 
