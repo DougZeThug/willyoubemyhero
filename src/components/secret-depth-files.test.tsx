@@ -111,8 +111,10 @@ describe("adding depth files", () => {
     expect(
       await screen.findByText("Gary: This card's art has changed since. Download it again."),
     ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Added depth to 1 card, but not everything went up"),
+    );
     expect(uploadSecretCardLayers).toHaveBeenCalledTimes(2);
-    expect(toast.error).toHaveBeenCalledWith("Added depth to 1 card, but not everything went up");
     expect(refetched).toHaveBeenCalledTimes(1);
   });
 
@@ -122,6 +124,7 @@ describe("adding depth files", () => {
     await add([half(GARY, "maps"), half(stranger, "maps"), ...pair(TUCKER)]);
     expect(await screen.findByText("Gary: missing its backdrop file")).toBeInTheDocument();
     expect(screen.getByText(/no card with that id/)).toBeInTheDocument();
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(uploadSecretCardLayers).toHaveBeenCalledTimes(1);
     expect(uploadSecretCardLayers.mock.calls[0][0]).toMatchObject({ data: { id: TUCKER } });
   });

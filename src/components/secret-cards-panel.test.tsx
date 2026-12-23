@@ -226,3 +226,11 @@ describe("the exhaustion banner", () => {
     );
   });
 });
+
+describe("the depth files", () => {
+  it("have their two buttons on the panel", async () => {
+    await openPanel();
+    expect(screen.getByRole("button", { name: "Download art" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add depth files" })).toBeEnabled();
+  });
+});

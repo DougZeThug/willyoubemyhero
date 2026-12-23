@@ -60,8 +60,10 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
   }
 
   async function addDepth(files: File[]) {
-    const { pairs, problems: found } = pairDepthFiles(files, cards);
-    setProblems(found);
+    const { pairs, problems: leftOut } = pairDepthFiles(files, cards);
+    setProblems(leftOut);
+    // Its own list: adding to the one React is holding would change it under a render.
+    const found = [...leftOut];
     await run("Upload failed", async () => {
       let added = 0;
       try {
@@ -86,7 +88,7 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
         // card cannot be found.
         await qc.invalidateQueries({ queryKey: secretCardsKey() });
       }
-      setProblems([...found]);
+      setProblems(found);
       if (found.length === 0) return `Added depth to ${plural(added, "card")}`;
       toast.error(
         added > 0

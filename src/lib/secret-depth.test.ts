@@ -79,7 +79,11 @@ describe("zipArt", () => {
 
   it.each([
     ["was never signed", null, found],
-    ["is a 404", "https://signed/gone", () => ({ ok: false, status: 404 })],
+    [
+      "is a 404 with a body",
+      "https://signed/gone",
+      () => ({ ok: false, status: 404, blob: () => Promise.resolve(new Blob(["not found"])) }),
+    ],
     [
       "does not arrive",
       "https://signed/gone",
