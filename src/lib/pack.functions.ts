@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { actorRpcArgs, optionalActor, requireActor } from "./require-auth.server";
 import { toEdition } from "./card-edition";
+import { startCardLayers } from "./media-sign.server";
 import { signSecretCard } from "./secret-cards.functions";
 import type { OpenPackResult, PackStatusResult, SecretCardRow } from "./secret-cards-rows";
 import type { OpenPackResponse, PackSlot, PackStatus } from "./pack";
@@ -61,6 +62,7 @@ export const openPack = createServerFn({ method: "POST" }).handler(
       for (const row of found) rows.set(row.id, row);
     }
 
+    const layersOf = startCardLayers([...rows.values()].map((row) => row.art_path));
     const cards: PackSlot[] = [];
     for (const slot of pack.cards) {
       if (slot.kind === "roster") {
@@ -88,7 +90,7 @@ export const openPack = createServerFn({ method: "POST" }).handler(
         // The row the sale on the pack screen deletes. It is the caller's own —
         // sell_secret_card re-checks that under lock — so nothing is revealed.
         pullId: slot.pullId,
-        card: await signSecretCard(row, slot.tier),
+        card: await signSecretCard(row, slot.tier, layersOf(row.art_path)),
         duplicate: slot.duplicate,
         tierBefore: slot.tierBefore ?? null,
         // Null on every slot that did not just finish a set, which is all but

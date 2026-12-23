@@ -1,0 +1,71 @@
+// Putting image files into storage and taking them out again. Split from the handlers
+// in media.functions.ts so the roster and the secret cards write a card's depth files
+// one way.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { MAX_IMAGE_DATA_URL_LENGTH, type CardLayers } from "./media";
+import { cardLayerPaths, forgetSignedPath } from "./media-sign.server";
+import { nth } from "./utils";
+
+export function decodeImageDataUrl(dataUrl: string) {
+  if (dataUrl.length > MAX_IMAGE_DATA_URL_LENGTH) throw new Error("Image is too large");
+  const match = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp));base64,(.+)$/);
+  if (!match) throw new Error("Unsupported image format");
+  return {
+    contentType: nth(match, 1),
+    ext: nth(match, 2) === "jpg" ? "jpeg" : nth(match, 2),
+    bytes: Uint8Array.from(atob(nth(match, 3)), (char) => char.charCodeAt(0)),
+  };
+}
+
+export async function removePaths(
+  supabaseAdmin: SupabaseClient<Database>,
+  paths: (string | null | undefined)[],
+) {
+  const toRemove = paths.filter((path): path is string => Boolean(path));
+  if (toRemove.length === 0) return;
+  await supabaseAdmin.storage.from("participant-photos").remove(toRemove);
+  for (const path of toRemove) forgetSignedPath(path);
+}
+
+type LayerBytes = Record<keyof CardLayers, Uint8Array>;
+
+/** The two halves of a card's depth, as the bytes to store. Refuses anything not WebP. */
+export function decodeCardLayers(dataUrls: CardLayers): LayerBytes {
+  const files = {
+    maps: decodeImageDataUrl(dataUrls.maps),
+    backdrop: decodeImageDataUrl(dataUrls.backdrop),
+  };
+  // The stored names end in .webp, and the maps only survive a lossless format:
+  // a jpeg of them is noise.
+  for (const { contentType } of Object.values(files)) {
+    if (contentType !== "image/webp") throw new Error("Card layers have to be WebP files.");
+  }
+  return { maps: files.maps.bytes, backdrop: files.backdrop.bytes };
+}
+
+/** Store a card's depth beside its art: both files, or neither. */
+export async function storeCardLayers(
+  supabaseAdmin: SupabaseClient<Database>,
+  artPath: string,
+  files: LayerBytes,
+) {
+  const paths = cardLayerPaths(artPath);
+  const uploads = await Promise.allSettled(
+    (["maps", "backdrop"] as const).map(async (kind) => {
+      const { error } = await supabaseAdmin.storage
+        .from("participant-photos")
+        .upload(paths[kind], files[kind], { contentType: "image/webp", upsert: true });
+      if (error) throw error;
+    }),
+  );
+  // Settled, not raced: a half still in flight when its partner failed would land
+  // after the clean-up. A new map over an old backdrop is worse than a flat card.
+  const failed = uploads.find((u) => u.status === "rejected");
+  if (failed) {
+    await removePaths(supabaseAdmin, Object.values(paths));
+    throw failed.reason;
+  }
+  // Same paths, new bytes: the cached urls would keep serving the old ones.
+  for (const path of Object.values(paths)) forgetSignedPath(path);
+}

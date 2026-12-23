@@ -28,14 +28,31 @@ export const VARIANT_WIDTHS = { thumb: 320, medium: 800, large: 1200 } as const;
 export type ImageSize = keyof typeof VARIANT_WIDTHS;
 
 /**
- * What gives a full-size roster card its depth, for card-light.tsx. `maps` is data
+ * The longest data URL the server takes, in characters. Client-resized images are well
+ * under this; the cap stops an admin token (or a stolen one) from filling storage with
+ * arbitrarily large files.
+ */
+export const MAX_IMAGE_DATA_URL_LENGTH = 8 * 1024 * 1024;
+
+const LAYER_PREFIX_LENGTH = "data:image/webp;base64,".length;
+/**
+ * The biggest depth file that fits under it. A layer goes up as its own bytes, never
+ * re-encoded smaller, and base64 spends four characters on every three of them.
+ */
+export const MAX_LAYER_BYTES =
+  Math.floor((MAX_IMAGE_DATA_URL_LENGTH - LAYER_PREFIX_LENGTH) / 4) * 3;
+/** Rounded down, so a file that is refused is always over the number it is told. */
+export const MAX_LAYER_MB = Math.floor(MAX_LAYER_BYTES / 100_000) / 10;
+
+/**
+ * What gives a full-size card its depth, for card-light.tsx. `maps` is data
  * and not a picture (heights and a mask, one per channel), so it is never resized
  * or re-encoded; `backdrop` is the art with what the player and frame hide painted in.
  */
 export type CardLayers = { maps: string; backdrop: string };
 
 export type ImageUrlSet = Record<ImageSize, string | null> & {
-  /** Only on a roster front that has both files. Left out otherwise, never undefined. */
+  /** Only on a card front that has both files. Left out otherwise, never undefined. */
   layers?: CardLayers;
 };
 

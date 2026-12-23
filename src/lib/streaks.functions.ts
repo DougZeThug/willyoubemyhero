@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { actorColumn, actorRpcArgs, optionalActor, requireActor } from "./require-auth.server";
+import { startCardLayers } from "./media-sign.server";
 import { signSecretCard } from "./secret-cards.functions";
 import type { SecretCardRow, SecretPullRow, PackOpenRow } from "./secret-cards-rows";
 import type { ClaimStreakMilestoneResult, StreakClaimRow } from "./streaks-rows";
@@ -229,13 +230,14 @@ export const claimStreakMilestone = createServerFn({ method: "POST" })
     // the insert, where nothing was paid and there is nothing to go and see.
     if (!card) return { ok: false as const, reason: "claimed" as const };
 
+    const layersOf = startCardLayers([card.art_path]);
     return {
       ok: true as const,
       milestone: result.milestone,
       streak: result.streak,
       startedOn: result.startedOn,
       duplicate: result.reward.duplicate,
-      card: await signSecretCard(card, result.reward.tier),
+      card: await signSecretCard(card, result.reward.tier, layersOf(card.art_path)),
     };
   });
 
@@ -343,6 +345,7 @@ export const getStreakHistory = createServerFn({ method: "GET" }).handler(
         // those rows already rendered — no history moves the day this ships.
         const tier = row.reward_tier ?? pull.tier;
         const key = viewKey(card.id, tier);
+        // No depth: this list never draws the art.
         if (!signed.has(key)) signed.set(key, await signSecretCard(card, tier));
         view = signed.get(key) ?? null;
       }

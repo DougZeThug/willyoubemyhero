@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
+import { bucketWith, layerFiles, layersOf } from "@/test/layer-bucket";
 import { signAdminToken, signGuestToken, signMemberToken } from "./session.server";
 import type { OpenPackResponse, PackStatus } from "./pack";
 
@@ -213,6 +214,46 @@ describe("openPack", () => {
       "secret_cards.select": { data: [] },
     });
     expect(await open()).toMatchObject({ ok: true, cards: [{ kind: "roster", id: EP_A }] });
+  });
+
+  it("gives a dealt secret its depth when both files are there, from one request", async () => {
+    const deep = "secrets/pack-deep/art-1.webp";
+    const half = "secrets/pack-half/art-1.webp";
+    withDb({
+      "rpc.open_pack": dealt([secret(CARD_ID), secret(OTHER_CARD, { pullId: "p2" })]),
+      "secret_cards.select": {
+        data: [card(CARD_ID, { art_path: deep }), card(OTHER_CARD, { art_path: half })],
+      },
+      ...bucketWith(...layerFiles(deep), layerFiles(half)[0]),
+    });
+    const res = await open();
+    if (!res.ok) throw new Error("no pack");
+    const [first, second] = res.cards.map((slot) => slot.kind === "secret" && slot.card);
+    expect(first).toHaveProperty("layers", layersOf(deep));
+    expect(second).not.toHaveProperty("layers");
+    expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["fails", () => ({ error: { message: "storage down" } })],
+    [
+      "throws",
+      () => {
+        throw new Error("network");
+      },
+    ],
+  ])("still deals the pack when signing the depth %s", async (label, bulk) => {
+    const path = `secrets/pack-${label}/art-1.webp`;
+    withDb({
+      "rpc.open_pack": dealt([secret(CARD_ID)]),
+      "secret_cards.select": { data: [card(CARD_ID, { art_path: path })] },
+      ...bucketWith(),
+      "storage.createSignedUrls": bulk,
+    });
+    const res = await open();
+    if (!res.ok || res.cards[0].kind !== "secret") throw new Error("expected a secret slot");
+    expect(res.cards[0].card.artUrl).toBe(`https://signed/${path}`);
+    expect(res.cards[0].card).not.toHaveProperty("layers");
   });
 
   it("rethrows a database error rather than dealing an empty pack", async () => {

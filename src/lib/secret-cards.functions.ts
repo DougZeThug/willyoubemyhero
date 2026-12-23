@@ -3,9 +3,15 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { optionalActor } from "./require-auth.server";
 import { requireLeagueAdmin } from "./league-admin.server";
-import { decodeImageDataUrl } from "./media.functions";
-import { forgetSignedPath, signPath } from "./media-sign.server";
-import { VARIANT_WIDTHS } from "./media";
+import { artFile } from "./art-export";
+import {
+  decodeCardLayers,
+  decodeImageDataUrl,
+  removePaths,
+  storeCardLayers,
+} from "./media-store.server";
+import { cardLayerPaths, cardsWithLayers, signPath, startCardLayers } from "./media-sign.server";
+import { MAX_IMAGE_DATA_URL_LENGTH, VARIANT_WIDTHS, type CardLayers } from "./media";
 import type { SecretCardRow, SecretCollectionRow, SecretPullRow } from "./secret-cards-rows";
 import type { CollectionTrophy, CompletedCollection } from "./collection-trophies";
 import type { SecretCardView } from "./secret-cards";
@@ -79,15 +85,25 @@ function toView(
  *
  * The INVARIANT at the top of this file still holds: both callers pass a row they
  * looked up from an id an RPC returned, never one that arrived in a request.
+ *
+ * `layers` is the card's depth, if the caller asked for it (see startCardLayers). Only
+ * the full-size surfaces do: a promise, so it is signed alongside the art, and one the
+ * caller makes, so a vault of cards is still a single request.
  */
-export async function signSecretCard(row: SecretCardRow, tier: string) {
+export async function signSecretCard(
+  row: SecretCardRow,
+  tier: string,
+  layers?: Promise<CardLayers | undefined>,
+): Promise<SecretCardView> {
   // Originals are multi-megabyte PNGs; the renderer hands back a WebP a fraction
   // of the size at the biggest width the card is ever shown at.
   const [artUrl, backUrl] = await Promise.all([
     signPath(row.art_path, VARIANT_WIDTHS.large),
     signPath(row.back_path, VARIANT_WIDTHS.large),
   ]);
-  return toView(row, artUrl, backUrl, tier);
+  const view = toView(row, artUrl, backUrl, tier);
+  const depth = await layers;
+  return depth ? { ...view, layers: depth } : view;
 }
 
 /**
@@ -160,11 +176,16 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
     owners.set(p.secret_card_id, (owners.get(p.secret_card_id) ?? 0) + 1);
   }
 
+  const held = (rows ?? []).flatMap((row) => {
+    const mine = owned.get(row.id);
+    return mine ? [{ row, mine }] : [];
+  });
+  const layersOf = startCardLayers(held.map(({ row }) => row.art_path));
   const cards = await Promise.all(
-    (rows ?? []).map(async (row) => ({
-      ...(await signSecretCard(row, owned.get(row.id)!.tier)),
-      firstPulledOn: owned.get(row.id)!.firstPulledOn,
-      count: owned.get(row.id)!.count,
+    held.map(async ({ row, mine }) => ({
+      ...(await signSecretCard(row, mine.tier, layersOf(row.art_path))),
+      firstPulledOn: mine.firstPulledOn,
+      count: mine.count,
       // How many people have found this one. A count of 1 means you are the only
       // person who ever has — a statement about your card, which leaks nothing
       // about the cards you have not seen.
@@ -240,6 +261,7 @@ export const listSecretCards = createServerFn({ method: "GET" }).handler(async (
   }
 
   const claimed = claimedIds.size;
+  const depthCheck = cardsWithLayers((rows ?? []).flatMap((row) => row.art_path ?? []));
   const cards = await Promise.all(
     (rows ?? []).map(async (row) => ({
       id: row.id,
@@ -252,6 +274,8 @@ export const listSecretCards = createServerFn({ method: "GET" }).handler(async (
       collection: row.collection ?? null,
       hasArt: !!row.art_path,
       artUrl: await signPath(row.art_path, VARIANT_WIDTHS.medium),
+      // Null when storage could not be asked, which is not the same as having none.
+      hasDepth: (await depthCheck)?.has(row.art_path ?? "") ?? null,
       ownerCount: owners.get(row.id) ?? 0,
     })),
   );
@@ -310,8 +334,7 @@ const cardFlavour = z.string().trim().max(240);
 // derived from the same option lists the panel renders, so the two cannot drift.
 const cardFoil = z.enum(SECRET_FOIL_OPTIONS.map((o) => o.id) as [string, ...string[]]);
 const cardBorderFx = z.enum(SECRET_BORDER_FX_OPTIONS.map((o) => o.id) as [string, ...string[]]);
-// Same cap as every other upload path: base64 expands by 4/3, so this is the
-// 8.8 MB the client-side check enforces before encoding.
+// Looser than decodeImageDataUrl, which has the last word at MAX_IMAGE_DATA_URL_LENGTH.
 const cardArt = z.string().min(32).max(12_000_000);
 // Sets are data now, so this validates the *shape* of an id and existence is
 // checked against secret_collections by assertCollections below. Nullable rather
@@ -621,10 +644,14 @@ async function storeArt(cardId: string, dataUrl: string) {
   // ordering uploadEventCardBack uses, so a failure never leaves a card pointing
   // at bytes that are gone.
   if (prev?.art_path && prev.art_path !== path) {
-    await supabaseAdmin.storage.from("participant-photos").remove([prev.art_path]);
-    forgetSignedPath(prev.art_path);
+    await removePaths(supabaseAdmin, artAndLayers(prev.art_path));
   }
   return path;
+}
+
+/** Everything stored for one piece of art. Nothing else points at the layer files. */
+function artAndLayers(artPath: string): string[] {
+  return [artPath, ...Object.values(cardLayerPaths(artPath))];
 }
 
 export const uploadSecretCardArt = createServerFn({ method: "POST" })
@@ -634,6 +661,82 @@ export const uploadSecretCardArt = createServerFn({ method: "POST" })
     const path = await storeArt(data.id, data.dataUrl);
     return { ok: true as const, url: await signPath(path) };
   });
+
+/**
+ * Give a card depth: the two files somebody made from its art.
+ *
+ * `version` says which art they were made from. Depth cut for the old picture would
+ * tear the new one, and nothing about the files themselves gives that away.
+ */
+export const uploadSecretCardLayers = createServerFn({ method: "POST" })
+  .validator((d: unknown) =>
+    z
+      .object({
+        id: zuuid(),
+        version: z.string().min(1).max(200),
+        maps: z.string().min(32).max(MAX_IMAGE_DATA_URL_LENGTH),
+        backdrop: z.string().min(32).max(MAX_IMAGE_DATA_URL_LENGTH),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    await requireLeagueAdmin();
+    const files = decodeCardLayers(data);
+    const db = await adminDb();
+    const { data: row, error } = await db
+      .from("secret_cards")
+      .select("art_path")
+      .eq("id", data.id)
+      .maybeSingle<Pick<SecretCardRow, "art_path">>();
+    if (error) throw error;
+    if (!row) throw new Error("That card is not in the set any more.");
+    if (!row.art_path) throw new Error("Add that card's art before its depth files.");
+    if (artFile(row.art_path).version !== data.version) {
+      throw new Error("This card's art has changed since. Download it again.");
+    }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await storeCardLayers(supabaseAdmin, row.art_path, files);
+    return { ok: true as const };
+  });
+
+/** Long enough for a phone to fetch the whole set. These urls open the full catalogue. */
+const ART_DOWNLOAD_TTL_S = 60 * 60;
+
+/**
+ * Every card's art as it is stored, for the commissioner to download in one go.
+ *
+ * Signed here and not through signPath, whose cache is shared with what players are
+ * served. A url storage would not sign comes back null, so the screen can name the card.
+ */
+export const getSecretArtFiles = createServerFn({ method: "GET" }).handler(async () => {
+  await requireLeagueAdmin();
+  noStore();
+  const db = await adminDb();
+  const { data: rows, error } = await db
+    .from("secret_cards")
+    .select("id, name, art_path")
+    .not("art_path", "is", null)
+    .order("created_at", { ascending: true })
+    .returns<{ id: string; name: string; art_path: string }[]>();
+  if (error) throw error;
+  if (rows.length === 0) return [];
+
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: signed, error: signError } = await supabaseAdmin.storage
+    .from("participant-photos")
+    .createSignedUrls(
+      rows.map((row) => row.art_path),
+      ART_DOWNLOAD_TTL_S,
+    );
+  if (signError) throw signError;
+  const urls = new Map(signed.map((file) => [file.path, file.signedUrl]));
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    ...artFile(row.art_path),
+    url: urls.get(row.art_path) || null,
+  }));
+});
 
 export const updateSecretCard = createServerFn({ method: "POST" })
   .validator((d: unknown) =>
@@ -760,8 +863,7 @@ export const deleteSecretCard = createServerFn({ method: "POST" })
 
     if (row?.art_path) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      await supabaseAdmin.storage.from("participant-photos").remove([row.art_path]);
-      forgetSignedPath(row.art_path);
+      await removePaths(supabaseAdmin, artAndLayers(row.art_path));
     }
     return { ok: true as const };
   });

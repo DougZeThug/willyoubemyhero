@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
+import { bucketWith, layerFiles, layersOf } from "@/test/layer-bucket";
 import { signAdminToken, signGuestToken, signMemberToken } from "./session.server";
 import type { StreakStatus } from "./streaks.functions";
 import { previousDay, STREAK_MILESTONES } from "./streaks";
@@ -245,6 +246,47 @@ describe("claimStreakMilestone", () => {
     });
     expect(await claim(7)).toEqual({ ok: false, reason: "claimed" });
   });
+
+  describe("the card it pays", () => {
+    type Paid = { card: { artUrl: string; layers?: object } };
+    async function paidCard(art_path: string, storage: SupabaseResponses) {
+      withDb({
+        "rpc.claim_streak_milestone": paid(3, 4, "2026-08-21", "rare"),
+        "secret_cards.select": { data: { id: CARD, name: "Ghost", art_path, back_path: null } },
+        ...storage,
+      });
+      return ((await claim(3)) as Paid).card;
+    }
+
+    it("has its depth when both files are there", async () => {
+      const path = "secrets/claim-deep/art-1.webp";
+      const card = await paidCard(path, bucketWith(...layerFiles(path)));
+      expect(card.layers).toEqual(layersOf(path));
+      expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
+    });
+
+    it("has no such key with only one of them", async () => {
+      const path = "secrets/claim-half/art-1.webp";
+      const card = await paidCard(path, bucketWith(layerFiles(path)[1]));
+      expect(card).not.toHaveProperty("layers");
+    });
+
+    it.each([
+      ["fails", () => ({ error: { message: "storage down" } })],
+      [
+        "throws",
+        () => {
+          throw new Error("network");
+        },
+      ],
+    ])("is still paid when signing the depth %s", async (label, bulk) => {
+      const path = `secrets/claim-${label}/art-1.webp`;
+      const storage = { ...bucketWith(), "storage.createSignedUrls": bulk };
+      const card = await paidCard(path, storage);
+      expect(card.artUrl).toBe(`https://signed/${path}`);
+      expect(card).not.toHaveProperty("layers");
+    });
+  });
 });
 
 describe("getStreakHistory", () => {
@@ -307,6 +349,19 @@ describe("getStreakHistory", () => {
     // no denominator on it either.
     expect(Object.keys(first?.card ?? {})).not.toContain("size");
     expect(Object.keys(first?.card ?? {})).not.toContain("total");
+  });
+
+  it("asks storage nothing about depth, because this list never draws the art", async () => {
+    const path = "secrets/history/art-1.webp";
+    withHistory(
+      [claimRow(3, "2026-08-03", PULL)],
+      [{ id: PULL, secret_card_id: CARD, tier: "rare" }],
+      [{ ...GHOST, art_path: path }],
+    );
+    const [entry] = await history();
+    expect(entry.card?.name).toBe("Ghost");
+    expect(entry.card).not.toHaveProperty("layers");
+    expect(mock.storageBucket.createSignedUrls).not.toHaveBeenCalled();
   });
 
   it("reads a guest's off their guest id instead", async () => {
