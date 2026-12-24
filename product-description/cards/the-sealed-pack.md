@@ -68,7 +68,7 @@ graphics while the pack is sealed, the plain one is back in its place.
 | Commits at         | 60% of the full travel                               | Same                                              |
 | Let go before that | Stays torn as far as it got                          | Springs shut                                      |
 | Let go before 15%  | Closes again                                         | Springs shut                                      |
-| While it tears     | Crinkles as it goes                                  | Silent until it gives                             |
+| While it tears     | Crinkles as it goes                                  | Same, a little less often                         |
 | After              | [The foil ceremony](opening-a-pack.md#the-foil-pack) | [The plain one](opening-a-pack.md#the-plain-pack) |
 
 ## The interaction, event by event
@@ -238,8 +238,8 @@ revealed and reconciled against the server's record separately. See
 **The card economy.** The finish on each roster card and the level on each
 secret are decided by Postgres at the deal, and arrive with the pack.
 
-**Motion and sound.** The foil crinkles as it tears; the plain pack makes no sound
-until it gives. The ceremony has plenty; see
+**Motion and sound.** Both packs crinkle as they tear, one short sound for each
+stretch of the pull. The ceremony has plenty; see
 [motion and sound](../cross-cutting/motion-and-sound.md).
 
 **Notifications and badges.** The Pack tab and the vault's button carry a dot

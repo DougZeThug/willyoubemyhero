@@ -145,7 +145,8 @@ export function FoilOpening({
       lastTop = box.top;
       const cx = box.left + box.width / 2;
       const cy = box.top + box.height / 2;
-      stage.place({ cx, cy, w: box.width }, { w: window.innerWidth, h: window.innerHeight });
+      // Not the window's size, which counts a scrollbar the canvas stops short of.
+      stage.place({ cx, cy, w: box.width }, { w: canvas.clientWidth, h: canvas.clientHeight });
       director.advance(dt);
       const ms = director.at;
       stage.cards = ms == null || ms < FOIL_AT.parted ? [] : director.cards.map((c) => ({

@@ -103,7 +103,8 @@ export function BoughtPullReveal({
         <HoloCard
           frontUrl={secretFront(card)}
           backUrl={universalBack ?? card.backUrl}
-          name={card.name}
+          // Its name would tell a screen reader which card it is before anybody can see it.
+          name={revealed ? card.name : "Your new card"}
           rarity={shown}
           tilt="hero"
           faceDown={!revealed}

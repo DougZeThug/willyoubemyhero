@@ -127,6 +127,15 @@ describe("MilestoneReveal", () => {
     expect(best.room).not.toMatch(/mythic/i);
   });
 
+  it("does not name the card before it turns, to a screen reader either", async () => {
+    const { container } = renderReveal();
+    await toCard();
+    expect(screen.getByRole("button", { name: /^Your new card/ })).toBeInTheDocument();
+    expect(container.innerHTML).not.toContain("The Ghost");
+    await toTurn();
+    expect(screen.getByRole("button", { name: /^The Ghost/ })).toBeInTheDocument();
+  });
+
   it("holds the confetti back for a duplicate, but still shows the card", async () => {
     // A duplicate was still bought with a month of showing up, so it gets the
     // reveal — it just does not get the cannon. Same rule the daily pull follows.

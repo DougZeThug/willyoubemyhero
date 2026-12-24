@@ -237,8 +237,9 @@ pretends to stop: a step seen is a step earned.
 The tier is not on it. A champion is a fact about the player, known before the
 pack was opened, and its own fanfare plays when it lands.
 
-With no WebGL2 the light behind the card is missing. The card's edge and the room
-still climb, on the same clock and with the same notes.
+Where the browser cannot draw that light, or its code does not arrive, a plain glow
+round the card takes its place and grows with each step in the same colours. The
+card's edge and the room climb with it, on the same clock and with the same notes.
 
 A secret turned over anywhere else climbs the same way: one
 [bought in the shop](../dust/the-shop.md), or one
@@ -363,7 +364,8 @@ card", "You now hold 3 of this card").
   card you have is a tax.
 - **The automatic run** — "Reveal all" — steps through the remaining cards
   itself, holding each face-down for a beat so the flip is seen and waiting for
-  each face to arrive before the next.
+  each face to arrive before the next. Pressed while a card is still on its way
+  over, it waits for that one too, and no card is passed by.
 - **A query answering mid-climb** rebuilds the cards behind the stand. The climb
   goes on from the step it was on rather than starting again.
 - **Turning a card twice** is impossible. Two independent latches, both read

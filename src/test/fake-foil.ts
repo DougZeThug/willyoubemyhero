@@ -30,7 +30,7 @@ export function createFoilStage(canvas: HTMLCanvasElement, _art: unknown, seed: 
     finger: null,
     throwStrip: cloth.throwStrip,
     drop: cloth.drop,
-    place: () => undefined,
+    place: vi.fn(),
     frame: () => {
       if (made.breaks) throw new Error("the GPU went away");
       made.frames++;
@@ -71,6 +71,11 @@ export function installFakeFoil({ webgl = true, readable = true } = {}) {
   };
 }
 
+/** From here on a picture is asked for and never arrives. */
+export function stallPictures() {
+  HTMLImageElement.prototype.decode = () => new Promise(() => undefined);
+}
+
 /** The motion setting as a switch, for a test that turns it while something is playing. */
 export function motionSwitch() {
   const listeners = new Set<() => void>();
@@ -83,10 +88,9 @@ export function motionSwitch() {
     addEventListener: (_: string, fn: () => void) => listeners.add(fn),
     removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
   }));
-  return {
-    reduce: () => {
-      reduce = true;
-      listeners.forEach((fn) => fn());
-    },
+  const set = (to: boolean) => () => {
+    reduce = to;
+    listeners.forEach((fn) => fn());
   };
+  return { reduce: set(true), restore: set(false) };
 }

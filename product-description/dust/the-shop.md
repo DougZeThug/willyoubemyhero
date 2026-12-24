@@ -191,8 +191,8 @@ selling. See [milling and selling](milling-and-selling.md).
 
 **Motion and sound.** A bought secret is turned over in front of you, full screen:
 face-down, [light climbing behind it](../cards/opening-a-pack.md#the-climb) to its
-level, then its art, its chime and its confetti. Its level is not named until it
-has turned. Nothing else on this screen moves or makes a sound.
+level, then its art, its chime and its confetti. Neither the card nor its level is
+named until it has turned, to a screen reader either. Nothing else on this screen moves or makes a sound.
 
 **Notifications and badges.** The Shop tab carries no dot, ever. Nothing about
 dust is a notification.

@@ -68,6 +68,10 @@ export function PackScene(props: React.ComponentProps<typeof PackOpening>) {
   // Never swapped under a finger, which would be left holding nothing.
   const shown = torn ?? (foils && readyKey === key && !held ? "foil" : "plain");
 
+  // Said of the foil that is going, and not true of the next one, even for the same pack.
+  // In a layout effect, so no frame is painted on its word.
+  useLayoutEffect(() => () => setReadyKey(null), [key, foils]);
+
   const tear = (pack: Pack) => () => {
     const dealt = onTear();
     if (dealt) setTorn(pack);

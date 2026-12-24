@@ -110,6 +110,15 @@ describe("the turn of a bought card", () => {
     expect(playLadderStep).not.toHaveBeenCalled();
   });
 
+  it("is nobody in particular until then, to a screen reader too", async () => {
+    const { container } = render(reveal());
+    await pass(secretLadder("legendary").ms - 1);
+    expect(screen.getByRole("button", { name: /^Your new card/ })).toBeInTheDocument();
+    expect(container.innerHTML).not.toContain("Test Card");
+    await pass(1);
+    expect(screen.getByRole("button", { name: /^Test Card/ })).toBeInTheDocument();
+  });
+
   // The generated back, which prints the level, is what an event with no shared back shows.
   it.each([["https://example.com/back.jpg"], [null]])(
     "says and shows nothing of the level until then, with a back of %s",

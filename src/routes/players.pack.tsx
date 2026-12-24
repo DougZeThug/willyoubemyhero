@@ -303,6 +303,14 @@ function PackPage() {
    * same tick — or during a hold — cannot see yet.
    */
   const revealedRef = useRef<number[]>([]);
+  /** The screen has been left. A reveal outlives it, so its card is still recorded. */
+  const goneRef = useRef(false);
+  useEffect(() => {
+    goneRef.current = false;
+    return () => {
+      goneRef.current = true;
+    };
+  }, []);
   /** Set while "Reveal all" owns the sequence, so nothing else can drive it. */
   const autoRef = useRef(false);
   const [autoRunning, setAutoRunning] = useState(false);
@@ -990,6 +998,8 @@ function PackPage() {
       // The face has to be there before anything celebrates it, and before
       // "Reveal all" moves on from it.
       if (!reduce) await wait(flipMsFor(isSecret) * FACE_LANDS_AT + BEAT_MS);
+      // The confetti is drawn over whatever screen is up, and this card is not on it.
+      if (goneRef.current) return;
 
       // Which burst, if any: the tier's own for a champion or a good finish, the
       // framed shot for a new secret, the lift for a rung climbed.
@@ -1113,6 +1123,9 @@ function PackPage() {
     autoRef.current = true;
     setAutoRunning(true);
     try {
+      // A card somebody tapped may still be on its way over, and `revealAt` turns away a
+      // second caller. A run that did not wait would walk past cards and leave them unturned.
+      while (revealingRef.current) await wait(50);
       for (let i = cursor; i < slots.length; i++) {
         setCursor(i);
         // Let the card arrive face-down and paint before it turns. Without this

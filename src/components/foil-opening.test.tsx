@@ -73,6 +73,14 @@ describe("getting ready", () => {
     expect(pack()).toBeInTheDocument();
   });
 
+  it("measures the page by its canvas, which leaves out the scrollbar the window counts", async () => {
+    await renderFoil();
+    const { canvas, stage } = stages[0];
+    Object.defineProperties(canvas, { clientWidth: { value: 1009 }, clientHeight: { value: 700 } });
+    await pass(100);
+    expect(stage.place).toHaveBeenLastCalledWith(expect.anything(), { w: 1009, h: 700 });
+  });
+
   it("cannot be seen, reached or named while another pack is on screen", async () => {
     await renderFoil({ standby: true });
     const root = screen.getByTestId("foil-pack");

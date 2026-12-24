@@ -100,7 +100,7 @@ vi.mock("@/hooks/use-card-pulls", async (importOriginal) => {
   return { ...actual, useCardPullCounts: () => ({ data: undefined }) };
 });
 
-import { celebrate, celebrateSecret } from "@/lib/card-confetti";
+import { burst, celebrate, celebrateSecret, celebrateUpgrade } from "@/lib/card-confetti";
 import { playReveal } from "@/lib/card-sfx";
 
 const roster = (id: string, over: Partial<PackRosterSlot> = {}): PackRosterSlot => ({
@@ -265,4 +265,56 @@ describe("Reveal all", () => {
     expect(turned["3 / 3"]).toBeGreaterThan(SECRET_FLIP_MS);
     expect(collectCard.mock.calls.map(([id]: unknown[]) => id)).toEqual(["ep-1", "ep-2"]);
   });
+
+  const platinum = roster("ep-1", { edition: "platinum" });
+  it.each<[string, PackSlot, number]>([
+    ["while the light is climbing", platinum, 1000],
+    ["as the card turns", platinum, stepAt(5) + 100],
+    ["once its face is there", platinum, stepAt(5) + FLIP_MS],
+    ["while a mythic secret climbs", secret("mythic"), 1000],
+    ["as that secret turns", secret("mythic"), stepAt(5) + 100],
+  ])("waits for the card already on its way, pressed %s", async (_, first, at) => {
+    const rest = [roster("ep-2"), roster("ep-3")];
+    await onTheStand([first, ...rest]);
+    tap();
+    await pass(at);
+    const all = screen.getByRole("button", { name: "Reveal all" });
+    expect(all).toBeEnabled();
+    fireEvent.click(all);
+    expect(all).toBeDisabled();
+
+    const turned = new Set<string>();
+    for (let ms = 0; ms < 20_000 && step() !== null; ms += 20) {
+      if (!faceDown()) turned.add(step()!);
+      await pass(20);
+    }
+    expect(step()).toBeNull();
+    expect([...turned]).toEqual(["1 / 3", "2 / 3", "3 / 3"]);
+    expect(playReveal).toHaveBeenCalledTimes(3);
+    const recorded = [first, ...rest].filter((c) => c.kind === "roster").map((c) => c.id);
+    expect(collectCard.mock.calls.map(([id]: unknown[]) => id)).toEqual(recorded);
+  });
+});
+
+describe("leaving the screen", () => {
+  it.each<[string, PackSlot, number]>([
+    ["a platinum climbs", roster("ep-1", { edition: "platinum" }), 1000],
+    ["a platinum turns", roster("ep-1", { edition: "platinum" }), stepAt(5) + 100],
+    ["a mythic secret climbs", secret("mythic"), 1000],
+    ["an upgrade turns", roster("ep-1", { edition: "bronze", heldBefore: 1, editionBefore: "standard" }), stepAt(2) + 100], // prettier-ignore
+  ])(
+    "while %s, throws nothing on the next one, and still finishes the card",
+    async (_, card, at) => {
+      const { unmount } = await onTheStand([card]);
+      tap();
+      await pass(at);
+      unmount();
+      await pass(10_000);
+      for (const thrown of [burst, celebrate, celebrateSecret, celebrateUpgrade]) {
+        expect(thrown).not.toHaveBeenCalled();
+      }
+      expect(playReveal).toHaveBeenCalledTimes(1);
+      expect(collectCard).toHaveBeenCalledTimes(card.kind === "roster" ? 1 : 0);
+    },
+  );
 });

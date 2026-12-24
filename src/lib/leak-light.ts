@@ -103,7 +103,14 @@ export function createLeakLight(canvas: HTMLCanvasElement): LeakLight | null {
 
   return {
     climb(next, css) {
-      if (toStep === 0) colour = rgb(css);
+      // A new card, which starts in the dark whatever the last one left alight.
+      if (toStep === 0 || released) {
+        step = 0;
+        lit = 0;
+        burst = 0;
+        door = 0;
+        colour = rgb(css);
+      }
       toStep = next;
       toColour = rgb(css);
       kick = 1;

@@ -35,36 +35,53 @@ function creaseTexture(seed: string): Uint8Array {
     const bend = rng() * 1.6;
     const bendAt = Math.round(rng() * 3 + 1);
     const tall = 0.9 / (2.5 + Math.hypot(fx, fy));
+    // Along a row the wave only turns, by the same angle at every point, so it is stepped
+    // round with a few multiplications. This runs on the page's own thread, under a finger
+    // that may already be tearing the plain pack, and a sine a point is slow enough to feel.
+    const turnCos = Math.cos((6.28318 * fx) / N);
+    const turnSin = Math.sin((6.28318 * fx) / N);
     for (let y = 0; y < N; y++) {
-      for (let x = 0; x < N; x++) {
-        const a = (6.28318 * x) / N;
-        const b = (6.28318 * y) / N;
-        const wave = Math.sin(fx * a + fy * b + shift + bend * Math.sin(bendAt * b + shift));
-        height[y * N + x] = (height[y * N + x] ?? 0) + tall * (1 - Math.abs(wave)) ** 3;
+      const b = (6.28318 * y) / N;
+      const start = fy * b + shift + bend * Math.sin(bendAt * b + shift);
+      let sin = Math.sin(start);
+      let cos = Math.cos(start);
+      for (let i = y * N; i < (y + 1) * N; i++) {
+        const near = 1 - Math.abs(sin);
+        height[i] = (height[i] ?? 0) + tall * near * near * near;
+        const next = sin * turnCos + cos * turnSin;
+        cos = cos * turnCos - sin * turnSin;
+        sin = next;
       }
     }
   }
+  const wrap = (d: number) => Math.min(Math.abs(d), N - Math.abs(d));
+  /** How far each row or column is from `middle`, squared. Worked out once, not at every point. */
+  const away = (middle: number) => Float64Array.from({ length: N }, (_, i) => wrap(i - middle) ** 2); // prettier-ignore
   const middles = Array.from({ length: 70 }, () => ({
-    x: rng() * N,
-    y: rng() * N,
+    x: away(rng() * N),
+    y: away(rng() * N),
     nx: rng() * 2 - 1,
     ny: rng() * 2 - 1,
   }));
-  const wrap = (d: number) => Math.min(Math.abs(d), N - Math.abs(d));
   const at = (x: number, y: number) => height[((y + N) % N) * N + ((x + N) % N)] ?? 0;
   const byte = (v: number) => Math.max(0, Math.min(255, Math.round(127.5 + v * 127.5)));
   const out = new Uint8Array(N * N * 4);
+  const nearest = new Float64Array(N);
+  const facet = new Uint8Array(N);
   for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      let best = nth(middles, 0);
-      let near = Infinity;
-      for (const m of middles) {
-        const d = wrap(x - m.x) ** 2 + wrap(y - m.y) ** 2;
-        if (d < near) {
-          near = d;
-          best = m;
+    nearest.fill(Infinity);
+    middles.forEach((m, k) => {
+      const down = m.y[y] ?? 0;
+      for (let x = 0; x < N; x++) {
+        const d = (m.x[x] ?? 0) + down;
+        if (d < (nearest[x] ?? 0)) {
+          nearest[x] = d;
+          facet[x] = k;
         }
       }
+    });
+    for (let x = 0; x < N; x++) {
+      const best = nth(middles, facet[x] ?? 0);
       const i = (y * N + x) * 4;
       out[i] = byte((at(x - 1, y) - at(x + 1, y)) * 2.6);
       out[i + 1] = byte((at(x, y + 1) - at(x, y - 1)) * 2.6);

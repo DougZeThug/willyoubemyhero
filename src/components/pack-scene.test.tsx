@@ -7,7 +7,7 @@ import { FOIL_AT } from "@/lib/foil-ceremony";
 import type { ImageUrlSet } from "@/lib/media";
 import { CEREMONY_MS } from "@/lib/pack-ceremony";
 import { setMatchMedia } from "@/test/setup";
-import { installFakeFoil, motionSwitch, PACK_BOX, stages } from "@/test/fake-foil";
+import { installFakeFoil, motionSwitch, PACK_BOX, stages, stallPictures } from "@/test/fake-foil";
 import { settle } from "@/test/fake-webgl";
 
 vi.mock("@/lib/foil-pack", () => import("@/test/fake-foil"));
@@ -138,6 +138,64 @@ describe("with a picture and WebGL2", () => {
     expect(stages.map((s) => s.stopped)).toEqual([true, false]);
     expect(packs.seen).toEqual(new Set([1]));
     packs.stop();
+  });
+});
+
+// A foil that starts again has nothing on its canvas until its picture is read, however well the
+// last one had drawn, and a pack nobody can see is a pack nobody can tear.
+describe("a foil that starts again", () => {
+  type View = ReturnType<typeof renderScene>;
+  const ways: [string, () => (view: View) => void][] = [
+    [
+      "the picture went and came back",
+      () => (view) => {
+        view.update({ artUrl: null });
+        view.update({});
+      },
+    ],
+    [
+      "motion was turned off and on again",
+      () => {
+        const motion = motionSwitch();
+        return () => {
+          act(() => motion.reduce());
+          act(() => motion.restore());
+        };
+      },
+    ],
+    [
+      "the day turned and turned back",
+      () => (view) => {
+        view.update({ seed: "day2:me" });
+        view.update({});
+      },
+    ],
+  ];
+
+  it.each(ways)("waits behind the plain pack until it has drawn, when %s", async (_, arrange) => {
+    const startAgain = arrange();
+    const view = renderScene();
+    await settle(50);
+    expect(onScreen()).toBe("foil");
+    stallPictures();
+    startAgain(view);
+    await settle(1000);
+    expect(onScreen()).toBe("plain");
+    expect(screen.getByTestId("foil-pack")).toHaveClass("invisible");
+    openIt();
+    await pass(LONGEST);
+    expect(view.onTear).toHaveBeenCalledTimes(1);
+    expect(view.onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(ways)("takes over again once it has, when %s", async (_, arrange) => {
+    const startAgain = arrange();
+    const view = renderScene();
+    await settle(50);
+    startAgain(view);
+    expect(onScreen()).toBe("plain");
+    await settle(50);
+    expect(onScreen()).toBe("foil");
   });
 });
 

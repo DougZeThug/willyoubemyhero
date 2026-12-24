@@ -100,4 +100,15 @@ describe("a browser that cannot", () => {
     act(() => void container.querySelector("canvas")?.dispatchEvent(new Event("webglcontextlost")));
     expect(glow(container)).not.toBeNull();
   });
+
+  // Last, because the light stays missing for whatever runs after it.
+  it("gets the same glow when the code that draws it never arrives", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/leak-light", () => {
+      throw new Error("Failed to fetch dynamically imported module");
+    });
+    const { container } = render(show(STEP_2));
+    await settle(50);
+    expect(glow(container)?.style.boxShadow).toContain("oklch(0.82 0.14 210)");
+  });
 });

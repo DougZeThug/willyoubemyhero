@@ -53,14 +53,17 @@ export function RevealLight({
     };
     const lost = () => setPlain(true);
     canvas.addEventListener("webglcontextlost", lost);
-    void import("@/lib/leak-light").then(({ createLeakLight }) => {
-      if (!live) return;
-      lightRef.current = createLeakLight(canvas);
-      if (!lightRef.current) return setPlain(true);
-      // Drawn once in the dark, so the shader is built before the first step.
-      lightRef.current.frame(0);
-      setDrawn(true);
-    });
+    import("@/lib/leak-light")
+      .then(({ createLeakLight }) => {
+        if (!live) return;
+        lightRef.current = createLeakLight(canvas);
+        if (!lightRef.current) return setPlain(true);
+        // Drawn once in the dark, so the shader is built before the first step.
+        lightRef.current.frame(0);
+        setDrawn(true);
+      })
+      // A dead spot in the garden, or a chunk a deploy has replaced.
+      .catch(lost);
     return () => {
       live = false;
       canvas.removeEventListener("webglcontextlost", lost);

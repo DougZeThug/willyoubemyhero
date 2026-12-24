@@ -260,8 +260,9 @@ clearing site data loses the run along with everything else.
 
 **Accessibility.** The flame glyph is hidden from assistive technology and the
 number carries a label. The reveal is a dialog named for the rung — "Day 7 streak
-reward". The claim button says which rung it is cashing rather than just "Claim",
-and its failure text sits next to it rather than arriving as a toast.
+reward" — and the card in it is only "Your new card" until it turns. The claim
+button says which rung it is cashing rather than just "Claim", and its failure
+text sits next to it rather than arriving as a toast.
 
 ## Edge cases
 
