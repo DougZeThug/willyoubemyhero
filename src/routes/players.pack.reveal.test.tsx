@@ -266,6 +266,25 @@ describe("Reveal all", () => {
     expect(collectCard.mock.calls.map(([id]: unknown[]) => id)).toEqual(["ep-1", "ep-2"]);
   });
 
+  it("lets the next card arrive before anything happens to it", async () => {
+    // Cards that turn straight over, so the turn is the first thing that happens.
+    const plain = (id: string) => roster(id, { heldBefore: 2, editionBefore: "gold" });
+    await onTheStand([plain("ep-1"), plain("ep-2"), plain("ep-3")]);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+
+    const came: Record<string, number> = {};
+    const waited: number[] = [];
+    for (let at = 0; at < 20_000 && step() !== null; at += 20) {
+      came[step()!] ??= at;
+      if (playReveal.mock.calls.length > waited.length) waited.push(at - came[step()!]!);
+      await pass(20);
+    }
+    // The first is on the stand already. The last one takes 650ms to leave for the others.
+    expect(waited).toHaveLength(3);
+    expect(waited[0]).toBeLessThan(400);
+    for (const ms of waited.slice(1)) expect(ms).toBeGreaterThan(900);
+  });
+
   const platinum = roster("ep-1", { edition: "platinum" });
   it.each<[string, PackSlot, number]>([
     ["while the light is climbing", platinum, 1000],

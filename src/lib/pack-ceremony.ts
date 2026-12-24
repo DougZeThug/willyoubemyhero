@@ -346,6 +346,15 @@ export const AUTO_STEP_MS = 420;
 export const AUTO_MOUNT_MS = 300;
 
 /**
+ * And how long the sequence gives the next card to get there first.
+ *
+ * The stand never shows two cards at once: the last one springs away for about
+ * 650ms before the next one starts in. Anything shorter lights up an empty stand
+ * and turns a card that is still arriving.
+ */
+export const AUTO_ARRIVE_MS = 950;
+
+/**
  * How long to hold a guest's pack while a claim in another tab carries it.
  *
  * The token lands a whole network round trip before `carryPackToIdentity` does,

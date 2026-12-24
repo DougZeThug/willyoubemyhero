@@ -72,6 +72,7 @@ import { CollectorSignupGate } from "@/components/collector-signup";
 import { FeedDegradedBanner, FeedError } from "@/components/feed-state";
 import { universalBack } from "@/lib/collection-view";
 import {
+  AUTO_ARRIVE_MS,
   AUTO_MOUNT_MS,
   AUTO_STEP_MS,
   CARRY_GRACE_MS,
@@ -1132,7 +1133,7 @@ function PackPage() {
         // the cursor move and the reveal batch into one render, so the stand
         // mounts the next card already face-up and the flip — the thing being
         // animated — is skipped for every card the sequence advances to.
-        await wait(AUTO_MOUNT_MS);
+        await wait(i === cursor ? AUTO_MOUNT_MS : AUTO_ARRIVE_MS);
         await revealAt(i);
         await wait(AUTO_STEP_MS);
       }
