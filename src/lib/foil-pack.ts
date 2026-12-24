@@ -8,7 +8,7 @@
 import { createFoilPack, type FoilPack, type FoilSheet, type Vec } from "./foil-cloth";
 import { FOIL_FRAG, FOIL_VERT, GLOW_FRAG, GLOW_VERT } from "./foil-shader";
 import { seededRng } from "./format";
-import { linkProgram } from "./gl-quad";
+import { dropContext, linkProgram } from "./gl-quad";
 import { TEAR } from "./pack";
 import { nth } from "./utils";
 
@@ -193,7 +193,10 @@ export function createFoilStage(
 
   const foil = linkProgram(gl, FOIL_VERT, FOIL_FRAG);
   const glowing = linkProgram(gl, GLOW_VERT, GLOW_FRAG);
-  if (!foil || !glowing) return null;
+  if (!foil || !glowing) {
+    dropContext(gl);
+    return null;
+  }
   const uniformsOf = (from: WebGLProgram, names: string[]) =>
     Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(from, name)]));
   const f = uniformsOf(foil, ["uPlace", "uPage", "uArt", "uCreases", "uLean", "uStrip", "uFront", "uCut", "uSeed", "uCrush", "uGlow", "uSide", "uCards", "uCardHalf", "uCardCount", "uDpr"]); // prettier-ignore
@@ -286,7 +289,7 @@ export function createFoilStage(
       draw();
     },
     stop() {
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      dropContext(gl);
     },
   };
 

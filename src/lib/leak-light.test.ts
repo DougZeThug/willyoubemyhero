@@ -49,6 +49,22 @@ describe("the next card's climb", () => {
     expect(frames(30)).toEqual(first);
   });
 
+  it("finds the last card's light out by the time it is there to be lit", () => {
+    TOP.forEach((colour, i) => {
+      light.climb(i + 1, colour);
+      frames(25);
+    });
+    // Turned, and stepped past at once.
+    light.release(1.1);
+    frames(4);
+    light.out();
+    const last = nth(frames(24), 23);
+    expect(last.uLit).toBeLessThan(0.01);
+    expect(last.uBurst).toBe(0);
+    expect(last.uDoor).toBe(0);
+    expect(light.dark).toBe(true);
+  });
+
   it("keeps what it had from one step of a climb to the next", () => {
     light.climb(1, WHITE!);
     const before = nth(frames(30), 29);

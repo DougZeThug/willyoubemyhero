@@ -34,12 +34,20 @@ export function linkProgram(
   return null;
 }
 
+/** Give the GPU back now: a browser keeps only so many contexts, and is slow to collect them. */
+export function dropContext(gl: WebGL2RenderingContext) {
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+}
+
 /** A context and program drawing a full rectangle, or null where WebGL2 is not to be had. */
 export function mountQuad(canvas: HTMLCanvasElement, vert: string, frag: string): GlQuad | null {
   const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false });
   if (!gl) return null;
   const made = linkProgram(gl, vert, frag);
-  if (!made) return null;
+  if (!made) {
+    dropContext(gl);
+    return null;
+  }
   gl.useProgram(made);
   gl.bindVertexArray(gl.createVertexArray());
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -53,6 +61,6 @@ export function mountQuad(canvas: HTMLCanvasElement, vert: string, frag: string)
       if (!found.has(name)) found.set(name, gl.getUniformLocation(made, name));
       return found.get(name) ?? null;
     },
-    stop: () => gl.getExtension("WEBGL_lose_context")?.loseContext(),
+    stop: () => dropContext(gl),
   };
 }

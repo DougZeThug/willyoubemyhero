@@ -164,7 +164,8 @@ _Legendary or better_ — because under a card this rung guaranteed, the card's 
 base odds would be the odds of the thing that did not happen. Then the card
 arrives face-down, [light climbs behind it](opening-a-pack.md#the-climb) to its
 level, and it turns onto its art. The promise is the only thing on screen about
-its level before that: the card, its glow and the room say nothing.
+its level until that light starts: the card, its glow and the room say nothing,
+and the climb gives it away a step at a time.
 
 A duplicate still gets the reveal, because it was bought with a month of showing
 up, but it gets its own quieter chime and no confetti, and the button underneath

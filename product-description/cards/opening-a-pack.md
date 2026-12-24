@@ -105,8 +105,9 @@ holding rather than as something machined. It is seeded off the pack, so a given
 pack always opens the same way and a re-render mid-flight cannot re-roll a card's
 angle underneath it.
 
-Skip is under the pack for the whole of it, and a tap anywhere on the pack does
-the same. Either one cuts straight to the stand.
+Skip is under the pack for the whole of it, and cuts straight to the stand. So
+does a tap on the pack, once the strip is off: about a quarter of a second in, so
+the end of the tear is never taken for one.
 
 Reduced motion silences the ceremony entirely. The pack still opens and the cards
 are still dealt; only the production is skipped.

@@ -205,20 +205,22 @@ export function createFoilDirector(args: {
     }
   }
 
+  function hold(hand: Vec | null, front: number) {
+    if (at != null) return;
+    cloth.pull(hand ?? { x: 0, y: 0, z: 0 });
+    healing = !hand && front < FOIL_TEAR.keeps;
+    if (hand) cloth.tearTo(front);
+    actor.glow = front > 0.02 ? 0.12 + front * 0.3 : 0;
+    tug.toX = hand ? 0.02 * front : 0;
+    tug.toY = hand ? 0.012 * front : 0;
+  }
+
   return {
     cards,
     get at() {
       return at;
     },
-    hold(hand, front) {
-      if (at != null) return;
-      cloth.pull(hand ?? { x: 0, y: 0, z: 0 });
-      healing = !hand && front < FOIL_TEAR.keeps;
-      if (hand) cloth.tearTo(front);
-      actor.glow = front > 0.02 ? 0.12 + front * 0.3 : 0;
-      tug.toX = hand ? 0.02 * front : 0;
-      tug.toY = hand ? 0.012 * front : 0;
-    },
+    hold,
     commit(pace) {
       if (at != null) return;
       at = 0;
@@ -229,6 +231,8 @@ export function createFoilDirector(args: {
       play(0);
     },
     refuse() {
+      // The finger's own end is not heard after this, so it lets go here.
+      hold(null, FOIL_TEAR.refused);
       cloth.tearTo(FOIL_TEAR.refused, true);
     },
     advance(dt) {

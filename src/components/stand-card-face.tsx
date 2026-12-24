@@ -191,10 +191,16 @@ export function StandCardFace({
       transform: `perspective(900px) translateY(${y}px) rotateY(${turn}deg) rotateZ(${turn * 0.12}deg)`,
     });
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no animate
-    strainRef.current?.animate?.([at(0, 0), at(-step * 1.5, lean), at(1, -lean * 0.35), at(0, 0)], {
-      duration: 340,
-      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-    });
+    const strain = strainRef.current?.animate?.(
+      [at(0, 0), at(-step * 1.5, lean), at(1, -lean * 0.35), at(0, 0)],
+      {
+        duration: 340,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
+    );
+    // Over before the next step in a climb, so this only cuts one short when the
+    // climb itself is, by somebody asking for less motion.
+    return () => strain?.cancel();
   }, [step]);
 
   return (

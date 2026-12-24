@@ -171,7 +171,8 @@ a time, and hands over to the columns when you walk off the end of it.
 
 **Tear.** The drag across the sealed wrapper that opens a pack. It commits at
 60% of a travel worth 80% of the pack's width. Short of that nothing is dealt: the
-foil pack stays as torn as it is and the plain one springs shut.
+foil pack stays as torn as it is, or closes again if that is under 15%, and the
+plain one springs shut.
 
 **The climb.** The light that builds up behind a face-down card before it turns,
 one step for each finish or level up to the card's own.

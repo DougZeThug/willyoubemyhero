@@ -131,6 +131,19 @@ describe("letting go", () => {
     expect(log).toEqual([]);
     expect(stroke(cloth.front, FOIL_TEAR.stroke + 0.001).commits).toBe(true);
   });
+
+  it("hangs straight again when it is refused, though the finger is still down", () => {
+    const { cloth, director, run } = setUp();
+    director.hold({ x: 0, y: 0.3, z: 0.1 }, 0.7);
+    run(500);
+    expect(cloth.pose.x).toBeGreaterThan(0.01);
+    const pull = vi.spyOn(cloth, "pull");
+    director.refuse();
+    run(1500);
+    expect(pull).toHaveBeenLastCalledWith({ x: 0, y: 0, z: 0 });
+    expect(cloth.pose.x).toBeCloseTo(0, 3);
+    expect(cloth.pose.y).toBeCloseTo(0, 3);
+  });
 });
 
 describe("the opening", () => {

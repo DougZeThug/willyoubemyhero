@@ -18,8 +18,8 @@ You put a thumb on the tear strip at the top and drag sideways. The seam lights,
 the foil starts to part behind your thumb, and somewhere past halfway it goes:
 the rip finishes on its own and the pack opens.
 
-If you let go before that, the pack stays torn as far as you got it and is still
-sealed. Put your thumb back and carry on.
+If you let go before that, the pack is still sealed. The foil stays torn as far as
+you got it, unless you had barely started, so put your thumb back and carry on.
 
 Come back later the same day and the wrapper is gone — you are returned to the
 card you were looking at, not to the start. Come back tomorrow and there is a
@@ -124,8 +124,8 @@ the pointer against the pack's own top edge, which meant a single tap below that
 line opened the pack with no drag at all.
 
 Full travel is 80% of the pack's width. The rip commits at 60% of that. Short of
-it, nothing is dealt: the foil stays as torn as it is and the plain pack springs
-shut.
+it, nothing is dealt: the foil stays as torn as it is, or closes again under 15%,
+and the plain pack springs shut.
 
 On the foil the next pull carries on from where the last one stopped, so two short
 pulls open it as surely as one long one. The pull that opens it has to travel a

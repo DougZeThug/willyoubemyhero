@@ -74,8 +74,9 @@ export function RevealLight({
   }, []);
 
   useEffect(() => {
-    if (!at || !drawn) return;
-    if (turned) lightRef.current?.release(flipMs / 1000);
+    if (!drawn) return;
+    if (!at) lightRef.current?.out();
+    else if (turned) lightRef.current?.release(flipMs / 1000);
     else lightRef.current?.climb(at.step, at.colour);
     wakeRef.current();
   }, [at, turned, drawn, flipMs]);

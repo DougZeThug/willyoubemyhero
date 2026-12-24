@@ -401,6 +401,19 @@ describe("the climb", () => {
     expect(edge(container)).toBe(NEUTRAL_LIGHT);
     expect(container.querySelector("canvas")).toBeNull();
   });
+
+  it("stops shoving the card the moment somebody asks for less motion", async () => {
+    const cancel = vi.fn();
+    Element.prototype.animate = vi.fn(() => ({ cancel }) as unknown as Animation);
+    const props = { bundle: null, cursor: 0, cards: undefined, revealed: [], universalBack: null, pullCounts: undefined, peeking: true, busy: false, revealing: true, onReveal: () => {}, onAdvance: () => {} }; // prettier-ignore
+    const { rerender } = render(<PackStand slots={[rare()]} {...props} />);
+    await pass(100);
+    expect(cancel).not.toHaveBeenCalled();
+    setMatchMedia((q) => q.includes("reduce"));
+    rerender(<PackStand slots={[rare()]} {...props} />);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    Reflect.deleteProperty(Element.prototype, "animate");
+  });
 });
 
 describe("a tap the stand will not take", () => {

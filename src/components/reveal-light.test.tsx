@@ -8,7 +8,10 @@ import type { LightStep } from "@/lib/reveal-ladder";
 import { settle } from "@/test/fake-webgl";
 
 const drawn = vi.hoisted(() => ({
-  light: null as null | Record<"climb" | "release" | "frame" | "stop", ReturnType<typeof vi.fn>>,
+  light: null as null | Record<
+    "climb" | "release" | "out" | "frame" | "stop",
+    ReturnType<typeof vi.fn>
+  >,
   dark: true,
 }));
 vi.mock("@/lib/leak-light", () => ({
@@ -32,7 +35,7 @@ const glow = (root: HTMLElement) => root.querySelector<HTMLElement>("div[aria-hi
 beforeEach(() => {
   vi.useFakeTimers();
   drawn.dark = true;
-  drawn.light = { climb: vi.fn(), release: vi.fn(), frame: vi.fn(), stop: vi.fn() };
+  drawn.light = { climb: vi.fn(), release: vi.fn(), out: vi.fn(), frame: vi.fn(), stop: vi.fn() };
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -52,6 +55,16 @@ describe("a browser that can draw it", () => {
     ]);
     expect(light().release).toHaveBeenCalledExactlyOnceWith(1.1);
     expect(glow(container)).toBeNull();
+  });
+
+  it("puts the light out when its card has gone", async () => {
+    const { rerender } = render(show(STEP_1));
+    await settle(50);
+    rerender(show(STEP_1, true));
+    expect(light().out).not.toHaveBeenCalled();
+    // The next card, face down, with its own climb still to come.
+    rerender(show(null));
+    expect(light().out).toHaveBeenCalledTimes(1);
   });
 
   it("catches up on a step taken before it was ready", async () => {

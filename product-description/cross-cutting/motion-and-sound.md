@@ -30,7 +30,8 @@ and a note at a time until it reaches what the card is, and it turns. On the fra
 its face arrives you get a spray of light, a chime pitched to its tier, and a tap
 on the handset — one event, not three. A rare finish lays a rising two-note shine over
 the top. The climb is half a second for a plain card and just over two for the
-best there is, because the pause is the trick.
+best there is, because the pause is the trick. A player card no better than the
+one you have turns straight over, with no climb.
 
 Turn reduced motion on and none of that happens. The pack still deals, the cards
 are still yours, and the stand is on screen the instant the rip commits.

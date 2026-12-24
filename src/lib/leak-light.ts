@@ -73,6 +73,8 @@ export type LeakLight = {
   climb: (step: number, colour: string) => void;
   /** The card is turning, and takes `turnS` seconds over it: flare once and go out. */
   release: (turnS: number) => void;
+  /** Its card has left the stand: out at once, before the next one is there to be lit by it. */
+  out: () => void;
   frame: (dt: number) => void;
   readonly dark: boolean;
   stop: () => void;
@@ -95,6 +97,8 @@ export function createLeakLight(canvas: HTMLCanvasElement): LeakLight | null {
   let burst = 0;
   let lit = 0;
   let released = false;
+  /** How fast the light goes, once it is going. */
+  let fade = 3.4;
   let door = 0;
   /** How long the space behind the card still has to stay solid, once it is turning. */
   let doorFor = 0;
@@ -121,6 +125,13 @@ export function createLeakLight(canvas: HTMLCanvasElement): LeakLight | null {
       released = true;
       burst = 1;
       doorFor = turnS;
+      fade = 3.4;
+    },
+    out() {
+      released = true;
+      burst = 0;
+      doorFor = 0;
+      fade = 16;
     },
     get dark() {
       return released && lit < 0.01 && door < 0.01;
@@ -133,7 +144,7 @@ export function createLeakLight(canvas: HTMLCanvasElement): LeakLight | null {
       kick *= Math.exp(-dt * 5.2);
       burst *= Math.exp(-dt * 4.2);
       lit +=
-        ((released ? 0 : toStep > 0 ? 1 : 0) - lit) * (1 - Math.exp(-dt * (released ? 3.4 : 12)));
+        ((released ? 0 : toStep > 0 ? 1 : 0) - lit) * (1 - Math.exp(-dt * (released ? fade : 12)));
       if (released) doorFor -= dt;
       const solid = toStep > 0 && (!released || doorFor > 0);
       door = Math.min(1, Math.max(0, door + (solid ? dt : -dt) * 9));

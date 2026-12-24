@@ -101,12 +101,13 @@ predicted: the balance does not move until the answer carries the new number.
 
 ### It settles
 
-**A bonus pull** answers with the pull itself and the new balance. The toast says
-"Pull bought — check your secrets"; the card is in the vault's secret shelf, and
-if it finished a set, the trophy is minted for it there and then. It is a real
-pull in every way except that it does not consume tomorrow's free one — the free
-daily slot is untouched and still available. See
-[the daily secret](../cards/the-daily-secret.md).
+**A bonus pull** answers with the pull itself and the new balance, and the card is
+[turned over in front of you](#interactions-with-other-systems). If the shelf
+cannot be read back just then, a toast says "Pull bought — check your secrets"
+instead. Either way the card is in the vault's secret shelf, and if it finished a
+set, the trophy is minted for it there and then. It is a real pull in every way
+except that it does not consume tomorrow's free one — the free daily slot is
+untouched and still available. See [the daily secret](../cards/the-daily-secret.md).
 
 **A reroll** answers with both ends and the toast names both: "Gold → Standard".
 Saying only the new one would read as a win every time. The copy's finish is
@@ -147,7 +148,7 @@ list, and why the section is called "Settle a finish" rather than "Gamble".
 | Who you are (guest · member · account · commissioner)             | Members only for everything that spends. A guest reaching the URL is told dust is banked against a name and offered the claim. An account holder is a member here. The commissioner shops as themselves; the switch is on the admin console, not on this screen. | Claiming a player mid-session turns the explanation into the real screen on the next read.                                                                                                          |
 | The event's state (before the combine · running · finished)       | No effect. Nothing the shop sells depends on the combine, and prices do not move with it.                                                                                                                                                                        | No effect.                                                                                                                                                                                          |
 | Dust switched on or off                                           | Decides whether the tab exists and which of the three arrivals you get. Off, the screen still answers on a bookmark and explains itself, and your stall is the one thing still drawn.                                                                            | Flipping it off mid-visit leaves the screen you are on stale, and every button on it answers "not yet" rather than spending. Flipping it on grows the tab and fills the screen in on the next read. |
-| The device (phone · desktop · reduced motion · presentation mode) | Rows and a two-column price table, laid out for a phone; the market's tile grid widens on a desktop.                                                                                                                                                             | No effect.                                                                                                                                                                                          |
+| The device (phone · desktop · reduced motion · presentation mode) | Rows and a two-column price table, laid out for a phone; the market's tile grid widens on a desktop.                                                                                                                                                             | No effect, except on a bought secret: less motion asked for mid-climb turns it over at once.                                                                                                        |
 
 ## Cancel and interrupt
 
@@ -162,7 +163,7 @@ list, and why the section is called "Settle a finish" rather than "Gamble".
 | The token expires or is cleared             | The screen falls back to the claim explanation on the next read.                                                                                   | The write either carried a valid token or was refused outright.                                                                                                                         |
 | Changed by someone else                     | Somebody buying a listing you were about to buy makes the tile stale; the tap is refused as "Somebody got there first" and the shelf is refreshed. | The purchase already landed. A concurrent buy of the same listing loses cleanly rather than double-charging.                                                                            |
 | A second tab or device                      | Both show the same prices and the same balance.                                                                                                    | The other tab is stale until its next focus. A second reroll from it is a second, genuine gamble at 50 — that is the feature, not a replay.                                             |
-| Reduced motion or presentation mode changes | No effect.                                                                                                                                         | No effect. Nothing here animates.                                                                                                                                                       |
+| Reduced motion or presentation mode changes | No effect.                                                                                                                                         | No effect, except on a bought secret: less motion asked for mid-climb turns it over at once.                                                                                            |
 
 ## Interactions with other systems
 
@@ -191,8 +192,10 @@ selling. See [milling and selling](milling-and-selling.md).
 
 **Motion and sound.** A bought secret is turned over in front of you, full screen:
 face-down, [light climbing behind it](../cards/opening-a-pack.md#the-climb) to its
-level, then its art, its chime and its confetti. Neither the card nor its level is
-named until it has turned, to a screen reader either. Nothing else on this screen moves or makes a sound.
+level, then its art, its chime and its confetti. One you already had gets no
+confetti, and reduced motion takes away the climb and the confetti both. Neither
+the card nor its level is named until it has turned, to a screen reader either.
+Nothing else on this screen moves or makes a sound.
 
 **Notifications and badges.** The Shop tab carries no dot, ever. Nothing about
 dust is a notification.
