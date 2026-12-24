@@ -107,7 +107,7 @@ export function PackScene(props: React.ComponentProps<typeof PackOpening>) {
           standby={shown === "plain"}
           onTear={tear("foil")}
           onDone={onDone}
-          onReady={() => setReadyKey(key)}
+          onReady={setReadyKey}
           onFail={() => setFailed(true)}
         />
       )}

@@ -254,7 +254,9 @@ describe("what changes around it", () => {
     expect(stages[1].canvas).not.toBe(stages[0].canvas);
     expect(stages[1].seed).toBe(change.seed ?? "day:me");
     expect(torn()).toBeUndefined();
-    expect(onReady).toHaveBeenCalledTimes(2);
+    // Each says which pack it drew, so the word of the old one is never taken for the new.
+    const said = onReady.mock.calls.map(([key]) => key);
+    expect(new Set(said).size).toBe(2);
     expect(onFail).not.toHaveBeenCalled();
   });
 

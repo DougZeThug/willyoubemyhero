@@ -312,6 +312,13 @@ function PackPage() {
       goneRef.current = true;
     };
   }, []);
+  /** The pack on screen, for a run that may outlive it. */
+  const packRef = useRef(slots);
+  useEffect(() => {
+    packRef.current = slots;
+  }, [slots]);
+  /** When the stand was last sent the next card, which then has to get there. */
+  const steppedAtRef = useRef(-Infinity);
   /** Set while "Reveal all" owns the sequence, so nothing else can drive it. */
   const autoRef = useRef(false);
   const [autoRunning, setAutoRunning] = useState(false);
@@ -1128,12 +1135,17 @@ function PackPage() {
       // second caller. A run that did not wait would walk past cards and leave them unturned.
       while (revealingRef.current) await wait(50);
       for (let i = cursor; i < slots.length; i++) {
+        if (i !== cursor) steppedAtRef.current = performance.now();
         setCursor(i);
         // Let the card arrive face-down and paint before it turns. Without this
         // the cursor move and the reveal batch into one render, so the stand
         // mounts the next card already face-up and the flip — the thing being
         // animated — is skipped for every card the sequence advances to.
-        await wait(i === cursor ? AUTO_MOUNT_MS : AUTO_ARRIVE_MS);
+        const arrives = steppedAtRef.current + AUTO_ARRIVE_MS - performance.now();
+        await wait(Math.max(AUTO_MOUNT_MS, arrives));
+        // Sealed again meanwhile, for somebody else or for a new day. These are not the
+        // cards on the stand any more, and turning one would file it a second time.
+        if (packRef.current !== slots) return;
         await revealAt(i);
         await wait(AUTO_STEP_MS);
       }
@@ -1367,7 +1379,10 @@ function PackPage() {
               enteringFrom={entering}
               onEntered={() => setEntering(null)}
               onReveal={(i) => void revealAt(i)}
-              onAdvance={() => setCursor((c) => c + 1)}
+              onAdvance={() => {
+                steppedAtRef.current = performance.now();
+                setCursor((c) => c + 1);
+              }}
             />
 
             <div className="flex justify-center pt-2">

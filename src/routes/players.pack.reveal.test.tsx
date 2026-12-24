@@ -12,6 +12,7 @@ import { FIRST_STEP_MS, stepAt } from "@/lib/reveal-ladder";
 import { BEAT_MS, FACE_LANDS_AT, FLIP_MS, SECRET_FLIP_MS } from "@/lib/stand-view";
 
 const owned = vi.hoisted(() => ({ secrets: 0 }));
+const phone = vi.hoisted(() => ({ holder: "m:me" }));
 const openPack = vi.hoisted(() => vi.fn());
 const loadPackState = vi.hoisted(() => vi.fn());
 const collectCard = vi.hoisted(() => vi.fn(() => Promise.resolve()));
@@ -54,11 +55,15 @@ vi.mock("@/lib/member-token", async (importOriginal) => {
 });
 vi.mock("@/hooks/use-daily-secret", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, useSecretActor: () => "m:me", useMySecrets: () => ({ data: undefined }) };
+  return {
+    ...actual,
+    useSecretActor: () => phone.holder,
+    useMySecrets: () => ({ data: undefined }),
+  };
 });
 vi.mock("@/lib/device-id", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, deviceId: () => "device", usePackIdentity: () => "m:me" };
+  return { ...actual, deviceId: () => "device", usePackIdentity: () => phone.holder };
 });
 vi.mock("@/lib/card-collection", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -163,6 +168,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
   owned.secrets = 0;
+  phone.holder = "m:me";
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -283,6 +289,36 @@ describe("Reveal all", () => {
     expect(waited).toHaveLength(3);
     expect(waited[0]).toBeLessThan(400);
     for (const ms of waited.slice(1)) expect(ms).toBeGreaterThan(900);
+  });
+
+  it("gives a card you have only just stepped on to the same time", async () => {
+    const plain = (id: string) => roster(id, { heldBefore: 2, editionBefore: "gold" });
+    await onTheStand([plain("ep-1"), plain("ep-2")]);
+    tap();
+    await pass(2000);
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    await pass(100);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    await pass(800);
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    await pass(100);
+    expect(playReveal).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops when the phone changes hands, and files nothing twice", async () => {
+    const { rerender } = await onTheStand([roster("ep-1", { edition: "platinum" }), roster("ep-2"), roster("ep-3")]); // prettier-ignore
+    tap();
+    await pass(1000);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    // Nothing torn today by the person holding it now.
+    loadPackState.mockResolvedValue(null);
+    phone.holder = "m:them";
+    rerender(<PackPage />);
+    // In small steps: nothing is drawn, and no effect runs, until one is over.
+    for (let ms = 0; ms < 12_000; ms += 50) await pass(50);
+    expect(step()).toBeNull();
+    expect(screen.getByRole("button", { name: /tear the pack open/i })).toBeInTheDocument();
+    expect(collectCard.mock.calls.map(([id]: unknown[]) => id)).toEqual(["ep-1"]);
   });
 
   const platinum = roster("ep-1", { edition: "platinum" });

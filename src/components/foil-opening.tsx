@@ -64,7 +64,7 @@ export function FoilOpening({
   /** `from` is where the deck was left, or null for a skip. */
   onDone: (from: PackHandoff | null) => void;
   /** The foil is on screen. */
-  onReady?: () => void;
+  onReady?: (key: string) => void;
   /** This browser cannot draw it. The caller shows the CSS pack instead. */
   onFail: () => void;
 }) {
@@ -167,7 +167,7 @@ export function FoilOpening({
       stage.frame(Math.min(dt, 0.05));
       if (!ready) {
         ready = true;
-        callbacks.current.onReady?.();
+        callbacks.current.onReady?.(pack.key);
       }
     };
     const loop = (now: number) => {
