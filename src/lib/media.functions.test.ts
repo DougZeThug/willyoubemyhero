@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, memberHeaders } from "@/test/server-fn";
 import { signAdminToken, signMemberToken } from "./session.server";
-import type { ImageUrlSet } from "./media";
+import { buildIntroFile, TINY_WEBP } from "./intro/build-intro-file";
+import { MAX_INTRO_BYTES, type ImageUrlSet } from "./media";
 
 let mock = createSupabaseMock();
 
@@ -43,6 +44,8 @@ const cardRow = (id: string, front: string | null, back: string | null = null) =
 });
 /** The two files a front may have beside it. */
 const layerFiles = (cardPath: string) => [`${cardPath}.maps.webp`, `${cardPath}.backdrop.webp`];
+/** Those, and the introduction film. */
+const frontFiles = (cardPath: string) => [...layerFiles(cardPath), `${cardPath}.intro.webp`];
 const signed = (url: string) => ({ data: { signedUrl: url }, error: null });
 const urlSet = (url: string) => ({ thumb: url, medium: url, large: url });
 
@@ -308,32 +311,45 @@ describe("card layers in getEventCardUrls", () => {
       cardRow("ep-3", null),
     ]);
     await reader(await freshModule())();
-    expect(bucket.asked).toEqual([[...layerFiles("cards/1.webp"), ...layerFiles("cards/2.webp")]]);
+    expect(bucket.asked).toEqual([[...frontFiles("cards/1.webp"), ...frontFiles("cards/2.webp")]]);
   });
 
-  it("does not sign a layer again inside the reuse window, but keeps asking after a miss", async () => {
-    const bucket = bucketWith(...layerFiles("cards/1.webp"));
+  it("does not sign a file again inside the reuse window, but keeps asking after a miss", async () => {
+    const bucket = bucketWith(...frontFiles("cards/1.webp"));
     roster(bucket.response, [cardRow("ep-1", "cards/1.webp"), cardRow("ep-2", "cards/2.webp")]);
     const read = reader(await freshModule());
     const first = await read();
     const second = await read();
     expect(second["ep-1"].front).toEqual(first["ep-1"].front);
     expect(second["ep-1"].front).toHaveProperty("layers");
-    expect(bucket.asked[1]).toEqual(layerFiles("cards/2.webp"));
+    expect(bucket.asked[1]).toEqual(frontFiles("cards/2.webp"));
 
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 7 * 60 * 60_000);
     await read();
-    expect(bucket.asked[2]).toEqual([...layerFiles("cards/1.webp"), ...layerFiles("cards/2.webp")]);
+    expect(bucket.asked[2]).toEqual([...frontFiles("cards/1.webp"), ...frontFiles("cards/2.webp")]);
   });
 
-  it("makes no call at all once every layer is signed", async () => {
-    const bucket = bucketWith(...layerFiles(FRONT));
+  it("makes no call at all once every file is signed", async () => {
+    const bucket = bucketWith(...frontFiles(FRONT));
     roster(bucket.response);
     const read = reader(await freshModule());
     await read();
     await read();
     expect(bucket.asked).toHaveLength(1);
+  });
+
+  it.each([
+    ["with depth", layerFiles(FRONT), true],
+    ["without depth", [], false],
+  ])("gives a front %s its introduction url when there is one", async (_label, others, layered) => {
+    roster(bucketWith(...others, `${FRONT}.intro.webp`).response, [
+      cardRow(CARD_ID, FRONT, "cards/own.webp"),
+    ]);
+    const urls = await reader(await freshModule())();
+    expect(urls[CARD_ID].front?.intro).toBe(`https://cdn/${FRONT}.intro.webp?t=1`);
+    expect("layers" in (urls[CARD_ID].front ?? {})).toBe(layered);
+    expect(urls[CARD_ID].back).not.toHaveProperty("intro");
   });
 
   it("signs afresh after an upload wrote new bytes to the same paths", async () => {
@@ -462,6 +478,140 @@ describe("uploadCardLayers", () => {
     await expect(upload()).rejects.toMatchObject({ message: "bucket full" });
     expect(mock.storageBucket.remove).toHaveBeenCalledTimes(1);
     expect(mock.storageBucket.remove).toHaveBeenCalledWith(layerFiles(FRONT));
+  });
+});
+
+describe("AC 12: uploadCardIntro", () => {
+  const FRONT = "cards/front-1.webp";
+  const FILM_PATH = `${FRONT}.intro.webp`;
+  const FILM = buildIntroFile();
+  const dataUrl = (bytes: Uint8Array, type = "image/webp") =>
+    `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
+  const upload = (
+    over: Record<string, unknown> = {},
+    headers: Record<string, string> = asAdmin(),
+  ) =>
+    call(
+      "uploadCardIntro",
+      { eventId: EVENT_ID, eventParticipantId: CARD_ID, file: dataUrl(FILM), ...over },
+      headers,
+    );
+  const nothingStored = () => {
+    expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+    expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
+  };
+
+  beforeEach(() =>
+    withDb({ ...OK_STORAGE, "event_participants.select": { data: { card_path: FRONT } } }),
+  );
+
+  it.each([
+    ["no token", {}],
+    ["a member token", memberHeaders(signMemberToken(PARTICIPANT_ID).token)],
+    ["an admin for a different event", asAdmin(OTHER_EVENT_ID)],
+  ])("refuses %s before reading or uploading anything", async (_label, headers) => {
+    await expect(upload({}, headers)).rejects.toThrow("Admin PIN required");
+    expect(mock.calls).toHaveLength(0);
+    nothingStored();
+  });
+
+  it.each([
+    ["a plain picture", dataUrl(TINY_WEBP)],
+    ["a film cut short", dataUrl(FILM.subarray(0, FILM.length - 9))],
+    ["a film calling itself a png", dataUrl(FILM, "image/png")],
+  ])("refuses %s", async (_label, file) => {
+    await expect(upload({ file })).rejects.toThrow("no introduction in that file");
+    nothingStored();
+  });
+
+  it("refuses a film over the limit", async () => {
+    await expect(upload({ file: dataUrl(new Uint8Array(MAX_INTRO_BYTES + 1)) })).rejects.toThrow(
+      "An introduction can be 2.5 MB at most.",
+    );
+    nothingStored();
+  });
+
+  it.each([
+    ["a roster row of another event", null, "not part of this event"],
+    ["a player with no card front", { card_path: null }, "card front before the introduction"],
+  ])("refuses %s", async (_label, data, says) => {
+    withDb({ ...OK_STORAGE, "event_participants.select": { data } });
+    await expect(upload()).rejects.toThrow(says);
+    const [lookup] = mock.callsFor("event_participants", "select");
+    expect(mock.eqValue(lookup, "id")).toBe(CARD_ID);
+    expect(mock.eqValue(lookup, "event_id")).toBe(EVENT_ID);
+    nothingStored();
+  });
+
+  it("stores the exact bytes under the path the row names, and touches the row so screens refetch", async () => {
+    // A path in the payload is ignored: it would decide which file gets overwritten.
+    await expect(upload({ card_path: "cards/somebody-else.webp" })).resolves.toEqual({ ok: true });
+    const [[path, body, options]] = mock.storageBucket.upload.mock.calls;
+    expect(path).toBe(FILM_PATH);
+    expect(body).toEqual(FILM);
+    expect(options).toEqual({ contentType: "image/webp", upsert: true });
+    const [touch, ...more] = mock.callsFor("event_participants", "update");
+    expect(more).toHaveLength(0);
+    expect(touch.payload).toEqual({ card_path: FRONT });
+    expect(mock.eqValue(touch, "id")).toBe(CARD_ID);
+    expect(mock.eqValue(touch, "event_id")).toBe(EVENT_ID);
+    expect(mock.eqValue(touch, "card_path")).toBe(FRONT);
+    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+  });
+
+  it("takes the film back when the card was replaced while it went up", async () => {
+    withDb({
+      ...OK_STORAGE,
+      "event_participants.select": { data: { card_path: FRONT } },
+      "event_participants.update": { data: [] },
+    });
+    await expect(upload()).rejects.toThrow("That card changed");
+    expect(mock.storageBucket.remove).toHaveBeenCalledExactlyOnceWith([FILM_PATH]);
+  });
+
+  it("does not touch the row when storage refuses the file", async () => {
+    withDb({
+      ...OK_STORAGE,
+      "event_participants.select": { data: { card_path: FRONT } },
+      "storage.upload": { error: { message: "bucket full" } },
+    });
+    await expect(upload()).rejects.toMatchObject({ message: "bucket full" });
+    expect(mock.callsFor("event_participants", "update")).toHaveLength(0);
+  });
+
+  // The server half of keeping films out of every box for pictures; the browser half is in
+  // image-encode.test.ts.
+  it.each([
+    ["uploadParticipantCard front", "uploadParticipantCard", { side: "front" }],
+    ["uploadParticipantCard back", "uploadParticipantCard", { side: "back" }],
+    ["uploadParticipantPhoto", "uploadParticipantPhoto", {}],
+    ["uploadEventCardBack", "uploadEventCardBack", {}],
+  ] as const)("AC 11: %s refuses a film as a picture", async (_label, fn, extra) => {
+    await expect(
+      call(fn, {
+        eventId: EVENT_ID,
+        eventParticipantId: CARD_ID,
+        dataUrls: threeSizes(dataUrl(FILM)),
+        ...extra,
+      }),
+    ).rejects.toThrow("That is an introduction, not a picture");
+    nothingStored();
+  });
+
+  it("AC 11: the bulk card upload refuses a film as a picture", async () => {
+    const res = await call<{ ok: boolean; results: { error?: string }[] }>(
+      "uploadParticipantCardsBulk",
+      {
+        eventId: EVENT_ID,
+        items: [
+          { eventParticipantId: CARD_ID, side: "front", dataUrls: threeSizes(dataUrl(FILM)) },
+        ],
+      },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.results[0].error).toContain("That is an introduction, not a picture");
+    nothingStored();
   });
 });
 
@@ -617,8 +767,8 @@ describe("deletes", () => {
       data: { eventId: EVENT_ID, eventParticipantId: CARD_ID, side: "front" },
       row: { id: CARD_ID, ...columns("card_path", OLD), ...sized("card_back_path", null) },
       prefix: "card_path",
-      // A front takes its layers with it. See "layers leave with the front" below.
-      files: [...OLD, ...layerFiles(OLD[0])],
+      // A front takes its extras with it. See "layers and introduction leave with the front".
+      files: [...OLD, ...frontFiles(OLD[0])],
     },
     {
       fn: "deleteEventCardBack",
@@ -812,11 +962,11 @@ describe("replacing art reclaims the files it replaced", () => {
   };
 
   /** What a front takes with it, beyond its own three sizes. */
-  const ALSO = { photo: [], card_front: layerFiles(REPLACED.card_front[0]), card_back: [] };
+  const ALSO = { photo: [], card_front: frontFiles(REPLACED.card_front[0]), card_back: [] };
 
   beforeEach(() => withDb({ "event_participants.select": { data: FULL_ROW }, ...OK_STORAGE }));
 
-  describe("layers leave with the front", () => {
+  describe("AC 12: layers and introduction leave with the front", () => {
     const face = (side: string) => ({ eventId: EVENT_ID, eventParticipantId: CARD_ID, side });
     const replace = (side: string) =>
       call("uploadParticipantCard", { ...face(side), dataUrls: threeSizes(PNG) });
@@ -825,15 +975,18 @@ describe("replacing art reclaims the files it replaced", () => {
     it.each([
       ["replacing", replace],
       ["deleting", remove],
-    ])("%s a front removes its two layer files, and a back removes none", async (_label, act) => {
-      await act("front");
-      expect(mock.storageBucket.remove).toHaveBeenLastCalledWith([
-        ...REPLACED.card_front,
-        ...ALSO.card_front,
-      ]);
-      await act("back");
-      expect(mock.storageBucket.remove).toHaveBeenLastCalledWith(REPLACED.card_back);
-    });
+    ])(
+      "%s a front removes its layers and its introduction, and a back removes none",
+      async (_label, act) => {
+        await act("front");
+        expect(mock.storageBucket.remove).toHaveBeenLastCalledWith([
+          ...REPLACED.card_front,
+          ...ALSO.card_front,
+        ]);
+        await act("back");
+        expect(mock.storageBucket.remove).toHaveBeenLastCalledWith(REPLACED.card_back);
+      },
+    );
 
     it.each([
       ["replacing", replace],

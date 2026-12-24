@@ -1,11 +1,12 @@
 // The `?vs=` share link must land on the head-to-head. The `comparing` flag is seeded once at
 // mount, while the card is still locked loading the collection, so this pins the sheet across that.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Route } from "./players.$id";
 import { setTiltWanted } from "@/lib/gyro";
 import { createQueryWrapper } from "@/test/query";
+import { resetIntroductions } from "@/test/introductions";
 import { EVENT_ID, makeBundle, makeParticipant, resetFixtureIds, uuid } from "@/test/fixtures";
 
 /** The page off the route, not a default export: a second export defeats code splitting and pulls
@@ -81,8 +82,10 @@ vi.mock("@/hooks/use-my-collection", () => ({
   useMyCollection: (...args: unknown[]) => useMyCollection(...args),
 }));
 
+const cardUrls = vi.hoisted(() => ({ data: undefined as Record<string, unknown> | undefined }));
+vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
 vi.mock("@/hooks/use-photo-urls", () => ({
-  useEventCardUrls: () => ({ data: undefined }),
+  useEventCardUrls: () => cardUrls,
   useEventCardBack: () => ({ data: undefined }),
   useEventPhotoUrls: () => ({ data: undefined }),
 }));
@@ -245,5 +248,54 @@ describe("the page card while the viewer is over it", () => {
     search.mockReturnValue({});
     rerender(<PlayerCardPage />);
     await waitFor(() => expect(pageCard.current).toMatchObject(on));
+  });
+});
+
+describe("AC 14: the introduction on a player's page", () => {
+  beforeEach(() => {
+    resetFixtureIds();
+    resetIntroductions();
+    Element.prototype.scrollTo = vi.fn();
+    search.mockReturnValue({});
+  });
+  afterEach(() => {
+    cardUrls.data = undefined;
+    vi.unstubAllGlobals();
+    delete (Element.prototype as Partial<Element>).scrollTo;
+  });
+
+  /** Alice has a film. This device holds the cards named. */
+  function openAlice(holds: "alice" | "bob") {
+    const { alice, bob } = setupRoster();
+    params.mockReturnValue({ id: alice.id });
+    const front = { thumb: null, medium: null, large: "/a.webp", intro: "/a.webp.intro.webp" };
+    cardUrls.data = { [alice.id]: { front, back: null } };
+    useMyCollection.mockReturnValue(
+      collectionOnce([holds === "alice" ? alice.id : bob.id]).settled,
+    );
+    render(<PlayerCardPage />, { wrapper: createQueryWrapper().wrapper });
+  }
+  const chip = () => screen.queryByRole("button", { name: "Introduction" });
+
+  it("is offered on a card this device holds, plays over the page and comes back to the chip", async () => {
+    openAlice("alice");
+    fireEvent.click(chip() as HTMLElement);
+    expect(screen.getByRole("dialog", { name: "Introducing Alice" })).toBeInTheDocument();
+    // Out of reach behind it, and out of the light.
+    expect(chip()?.closest("[inert]")).not.toBeNull();
+    expect(pageCard.current).toMatchObject({ interactive: false });
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Introducing Alice" })).toBeNull();
+    expect(chip()).toHaveFocus();
+    expect(pageCard.current).toMatchObject({ interactive: true });
+    // Let the engine's promises land on a page that has moved on.
+    await act(async () => undefined);
+  });
+
+  it("is not offered on one it has not packed, film or no film", () => {
+    openAlice("bob");
+    expect(chip()).toBeNull();
+    expect(screen.getByRole("button", { name: "View full screen" })).toBeInTheDocument();
   });
 });

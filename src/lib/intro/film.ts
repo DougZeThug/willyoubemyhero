@@ -1,0 +1,323 @@
+// One introduction on one canvas: gets it ready, keeps its time, and gives everything back.
+//
+// This is the way into the engine, and the rest of it hangs off this file. Reach it through
+// import() only: it is a page of shaders and sound that most screens never run.
+import { isIntroOpening, type IntroFile } from "./intro-file";
+import { OPENINGS } from "./openings";
+import { decodeIntroPictures } from "./pictures";
+import { renderSound } from "./sound";
+import { createStage, type Stage } from "./stage";
+import { T } from "./timeline";
+import type { Scene } from "./types";
+import type { Place } from "./lens";
+
+export type IntroFilm = {
+  /** From the beginning, also when it has played before. */
+  play(): void;
+  /** Straight to the finished card. Also shows that card without playing anything first. */
+  skip(): void;
+  /**
+   * Stops it and gives everything back, for good: the canvas can never be drawn on again, so
+   * another film needs another canvas. Safe to call twice.
+   */
+  dispose(): void;
+};
+
+/** Where the finished card stands: as large as fits, with room under it for a row of buttons. */
+export function introPlace(w: number, h: number, card: { W: number; H: number }): Place {
+  const cw = Math.min(w * 0.88, 460, ((h - 132) * card.W) / card.H);
+  const ch = (cw * card.H) / card.W;
+  return { w: cw, h: ch, x: (w - cw) / 2, y: Math.max(16, (h - 84 - ch) / 2) };
+}
+
+/** What a file plays, or null for an opening this version of the app does not have. */
+export function introScene({ opening, look, meta }: IntroFile): Scene | null {
+  return isIntroOpening(opening) ? { act: OPENINGS[opening](meta), look, meta } : null;
+}
+
+/** Every kind of frame there is, so that none is met for the first time in the middle. */
+const WARM_UP = [1.6, 2.3, 4.4, 5.6, 8.2, 8.9];
+const FINISHED = T.end + 0.2;
+
+type Options = {
+  /** Fills its parent. The film watches the size of that itself. */
+  canvas: HTMLCanvasElement;
+  file: IntroFile;
+  /**
+   * Null is silent, and then no sound is made at all. Whoever made the context starts it; here it
+   * is only listened to, so a switch that suspends it keeps its word.
+   */
+  audio: AudioContext | null;
+  /** It ran to its end or was skipped: the canvas holds the finished card. */
+  onEnd: () => void;
+  /** The context was lost or a draw threw. Nothing more is drawn. */
+  onLost: () => void;
+  /** Gives up on getting ready, and gives back whatever there is by then. */
+  signal?: AbortSignal;
+};
+
+/**
+ * A film ready to start at once, holding its first frame. Null without WebGL2, for an opening
+ * this version does not have, and when a picture does not decode. Never rejects.
+ */
+export async function createIntroFilm(options: Options): Promise<IntroFilm | null> {
+  let stage: Stage | null = null;
+  try {
+    const scene = introScene(options.file);
+    if (!scene || options.signal?.aborted) return null;
+    // First, so the shaders are built while the pictures decode.
+    stage = createStage(options.canvas);
+    const film = stage && (await load(stage, scene, options));
+    if (film) return film;
+  } catch (e) {
+    console.error("introduction not ready", e);
+  }
+  stage?.dispose();
+  return null;
+}
+
+async function load(stage: Stage, scene: Scene, options: Options): Promise<IntroFilm | null> {
+  const { file, audio, signal } = options;
+  const [{ pictures, release }, sound] = await Promise.all([
+    decodeIntroPictures(file),
+    // A film without its sound is better than none.
+    audio && renderSound(scene).catch(() => null),
+  ]);
+  try {
+    if (signal?.aborted || !stage.load(scene, pictures)) return null;
+    return project(stage, options, audio && sound && createVoice(audio, sound));
+  } finally {
+    release();
+  }
+}
+
+type Voice = {
+  running: () => boolean;
+  /** Plays from `at` seconds into it. */
+  start: (at: number) => void;
+  /** How much of it has been heard, or null when it was never started or has been stopped. */
+  heard: () => number | null;
+  fade: (seconds: number) => void;
+};
+
+function createVoice(audio: AudioContext, buffer: AudioBuffer): Voice {
+  let now: { source: AudioBufferSourceNode; gain: GainNode; began: number } | null = null;
+  // A Bluetooth speaker is heard a good while after it is told to play.
+  const late = () => Math.min(0.35, audio.outputLatency || audio.baseLatency || 0);
+  return {
+    running: () => audio.state === "running",
+    start(at) {
+      const source = audio.createBufferSource();
+      const gain = audio.createGain();
+      source.buffer = buffer;
+      source.connect(gain).connect(audio.destination);
+      const when = audio.currentTime + 0.05;
+      // Joining halfway, it has to be ahead of the picture by as long as it takes to be heard.
+      const from = at > 0 ? at + 0.05 + late() : 0;
+      source.start(when, from);
+      now = { source, gain, began: when - from };
+    },
+    heard: () => now && audio.currentTime - now.began - late(),
+    fade(seconds) {
+      if (!now) return;
+      const { source, gain } = now;
+      now = null;
+      gain.gain.cancelScheduledValues(audio.currentTime);
+      gain.gain.setTargetAtTime(0, audio.currentTime, seconds / 3);
+      source.stop(audio.currentTime + seconds * 2);
+    },
+  };
+}
+
+/**
+ * Seconds into the film. The sound leads: it can start late, and be heard later still, so the
+ * picture falls in with it while the screen is dark and then runs on by itself.
+ */
+function createClock(voice: Voice | null) {
+  let from = 0;
+  let synced = false;
+  const start = (at: number) => {
+    try {
+      voice?.start(at);
+    } catch {
+      voice = null; // no sound, then
+    }
+  };
+  return {
+    restart(now: number) {
+      from = now;
+      synced = false;
+      voice?.fade(0.05);
+      start(0);
+    },
+    at(now: number) {
+      const t = (now - from) / 1000;
+      if (!voice) return t;
+      if (!voice.running()) {
+        if (!synced && t < 0.4) return 0;
+        synced = true;
+        // Left alone it would go on from here whenever the context does, behind the picture.
+        voice.fade(0);
+        return t;
+      }
+      const heard = voice.heard();
+      if (heard === null) {
+        start(t);
+        return t;
+      }
+      if (!synced) {
+        synced = true;
+        from = now - heard * 1000;
+        return heard;
+      }
+      if (t < 0.45) from += (t - heard) * 1000 * 0.12;
+      return t;
+    },
+    fade: (seconds: number) => voice?.fade(seconds),
+  };
+}
+
+/** Plays a loaded stage. Null if its context was lost on the way here. */
+function project(
+  stage: Stage,
+  { canvas, file, onEnd, onLost }: Options,
+  voice: Voice | null,
+): IntroFilm | null {
+  const box = canvas.parentElement ?? canvas;
+  const clock = createClock(voice);
+  const size = { w: 0, h: 0, dpr: Math.min(2, devicePixelRatio || 1) };
+  let raf = 0;
+  let playing = false;
+  let finished = false;
+  /** Disposed, or lost. */
+  let over = false;
+  let disposed = false;
+  /** The moment on the canvas. */
+  let shown = 0;
+  let last = 0;
+  let slow = 0;
+
+  /** Takes on the size there is now. True if that wiped the canvas. */
+  function fit(dpr = size.dpr) {
+    const w = box.clientWidth;
+    const h = box.clientHeight;
+    // Not laid out, or too low to hold a card: the size it had will do until that changes.
+    if (w < 1 || h <= 132) return false;
+    if (w === size.w && h === size.h && dpr === size.dpr) return false;
+    Object.assign(size, { w, h, dpr });
+    stage.resize(w, h, dpr, introPlace(w, h, file.meta));
+    return true;
+  }
+  const paint = (t: number) => {
+    shown = t;
+    stage.draw(t);
+  };
+
+  function halt() {
+    cancelAnimationFrame(raf);
+    playing = false;
+  }
+  function release() {
+    halt();
+    over = true;
+    watcher.disconnect();
+    document.removeEventListener("visibilitychange", onVisibility);
+    canvas.removeEventListener("webglcontextlost", lose);
+  }
+  function lose() {
+    if (over) return;
+    release();
+    clock.fade(0.12);
+    onLost();
+  }
+  /** Every draw goes through here once the film is out: one that throws is the end of it. */
+  function attempt(draw: () => void) {
+    if (over) return false;
+    try {
+      draw();
+      return true;
+    } catch (e) {
+      console.error("introduction stopped", e);
+      lose();
+      return false;
+    }
+  }
+
+  /** A skip cuts the sound short; a film that ran to its end lets the last notes ring. */
+  function finish(skipped: boolean) {
+    halt();
+    if (skipped) clock.fade(0.12);
+    if (!attempt(() => paint(FINISHED))) return;
+    finished = true;
+    onEnd();
+  }
+
+  function tick(now: number) {
+    const t = clock.at(now);
+    // A phone that cannot keep up gets fewer pixels, not fewer frames.
+    const gap = now - last;
+    last = now;
+    slow = gap > 26 && gap < 200 ? slow + 1 : Math.max(0, slow - 0.25);
+    const tired = slow > 7 && size.dpr > 1;
+    if (tired) slow = 0;
+    if (t >= T.end) {
+      finish(false);
+      return;
+    }
+    const drawn = attempt(() => {
+      if (tired) fit(Math.max(1, size.dpr - 0.5));
+      paint(Math.max(0, t));
+    });
+    if (drawn) raf = requestAnimationFrame(tick);
+  }
+
+  // Frames stop on a hidden page, so the film would hang where it was.
+  const onVisibility = () => {
+    if (document.hidden && playing) finish(true);
+  };
+  const watcher = new ResizeObserver(() =>
+    // Now rather than with the next frame: after the end there is none, and until it comes the
+    // screen would be black.
+    attempt(() => {
+      if (fit()) paint(shown);
+    }),
+  );
+  const film: IntroFilm = {
+    play() {
+      if (over) return;
+      halt();
+      finished = false;
+      playing = true;
+      if (document.hidden) {
+        // Not before this has returned: the end may not come ahead of the beginning.
+        void Promise.resolve().then(onVisibility);
+        return;
+      }
+      last = performance.now();
+      slow = 0;
+      clock.restart(last);
+      raf = requestAnimationFrame(tick);
+    },
+    skip() {
+      if (!over && !finished) finish(true);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      release();
+      stage.dispose();
+      // Over the finished card this goes slowly, or it would bite off the last chord.
+      clock.fade(finished ? 1.2 : 0.12);
+    },
+  };
+
+  fit();
+  for (const t of WARM_UP) stage.draw(t);
+  stage.finish();
+  paint(0);
+  if (stage.lost()) return null;
+  watcher.observe(box);
+  document.addEventListener("visibilitychange", onVisibility);
+  canvas.addEventListener("webglcontextlost", lose);
+  return film;
+}

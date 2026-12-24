@@ -112,20 +112,30 @@ export function cardLayerPaths(cardPath: string): CardLayers {
 }
 
 /**
- * Sign the layers of every front that has both, keyed by its card path.
+ * Where a card front's introduction film lives, beside the art for the same reason: a
+ * new front can never play the film that was cut from the old one.
  *
- * One call for the whole list, because a card without layers is the ordinary case and a
- * request per missing file would be dozens of round trips to learn nothing. A miss
- * is not cached, so layers show up on the next read after they are uploaded. It never
- * throws: a card without depth is still a card.
+ * Not one of cardLayerPaths, because secret cards share those and have no film.
  */
-export async function signCardLayers(cardPaths: string[]): Promise<Map<string, CardLayers>> {
-  const wanted = cardPaths.map((path) => ({ path, files: cardLayerPaths(path) }));
-  // Kept for this call alone. Reading the cache back at the end would lose the depth of
+export function cardIntroPath(cardPath: string): string {
+  return `${cardPath}.intro.webp`;
+}
+
+/**
+ * Sign a list of files that may not exist, in one call, and leave out the ones that do
+ * not.
+ *
+ * One call for the whole list, because a card without them is the ordinary case and a
+ * request per missing file would be dozens of round trips to learn nothing. A miss
+ * is not cached, so a file shows up on the next read after it is uploaded. It never
+ * throws: a card without its extras is still a card.
+ */
+async function signExisting(paths: string[]): Promise<Map<string, string>> {
+  // Kept for this call alone. Reading the cache back at the end would lose the files of
   // whatever a long list had pushed out of it by then.
   const urls = new Map<string, string>();
   const unsigned = new Set<string>();
-  for (const file of wanted.flatMap(({ files }) => [files.maps, files.backdrop])) {
+  for (const file of paths) {
     const hit = cachedUrl(file);
     if (hit) urls.set(file, hit);
     else unsigned.add(file);
@@ -145,16 +155,48 @@ export async function signCardLayers(cardPaths: string[]): Promise<Map<string, C
         urls.set(path, held ?? signedUrl);
       }
     } catch {
-      /* flat cards, and whatever was already signed keeps its depth */
+      /* flat cards, and whatever was already signed keeps its extras */
     }
   }
+  return urls;
+}
+
+/** A front's layers, when both of them were signed: one without the other is no depth. */
+function layersIn(urls: Map<string, string>, cardPath: string): CardLayers | undefined {
+  const files = cardLayerPaths(cardPath);
+  const maps = urls.get(files.maps);
+  const backdrop = urls.get(files.backdrop);
+  return maps && backdrop ? { maps, backdrop } : undefined;
+}
+
+/** Sign the layers of every front that has both, keyed by its card path. */
+export async function signCardLayers(cardPaths: string[]): Promise<Map<string, CardLayers>> {
+  const urls = await signExisting(cardPaths.flatMap((path) => Object.values(cardLayerPaths(path))));
   const signed = new Map<string, CardLayers>();
-  for (const { path, files } of wanted) {
-    const maps = urls.get(files.maps);
-    const backdrop = urls.get(files.backdrop);
-    if (maps && backdrop) signed.set(path, { maps, backdrop });
+  for (const path of cardPaths) {
+    const layers = layersIn(urls, path);
+    if (layers) signed.set(path, layers);
   }
   return signed;
+}
+
+/**
+ * Everything a player's front may have beside it, from that same one call: its layers and
+ * its introduction. Only what is there has a key, as ImageUrlSet promises.
+ */
+export async function signFrontExtras(
+  cardPaths: string[],
+): Promise<Map<string, Pick<ImageUrlSet, "layers" | "intro">>> {
+  const urls = await signExisting(
+    cardPaths.flatMap((path) => [...Object.values(cardLayerPaths(path)), cardIntroPath(path)]),
+  );
+  return new Map(
+    cardPaths.map((path) => {
+      const layers = layersIn(urls, path);
+      const intro = urls.get(cardIntroPath(path));
+      return [path, { ...(layers && { layers }), ...(intro && { intro }) }];
+    }),
+  );
 }
 
 /**

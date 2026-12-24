@@ -112,6 +112,7 @@ export function TimingConsole() {
 
       {!run ? (
         <StartCard
+          event={event}
           participants={participants}
           selectedParticipantId={selectedParticipantId}
           onSelect={setSelected}

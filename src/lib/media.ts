@@ -45,6 +45,13 @@ export const MAX_LAYER_BYTES =
 export const MAX_LAYER_MB = Math.floor(MAX_LAYER_BYTES / 100_000) / 10;
 
 /**
+ * The biggest introduction film, in bytes. It goes up as it is, and every phone on /live
+ * fetches it while somebody is walking up to the start line.
+ */
+export const MAX_INTRO_BYTES = 2_500_000;
+export const MAX_INTRO_MB = MAX_INTRO_BYTES / 1_000_000;
+
+/**
  * What gives a full-size card its depth, for card-light.tsx. `maps` is data
  * and not a picture (heights and a mask, one per channel), so it is never resized
  * or re-encoded; `backdrop` is the art with what the player and frame hide painted in.
@@ -54,6 +61,8 @@ export type CardLayers = { maps: string; backdrop: string };
 export type ImageUrlSet = Record<ImageSize, string | null> & {
   /** Only on a card front that has both files. Left out otherwise, never undefined. */
   layers?: CardLayers;
+  /** The athlete's introduction film, on a card front that has one. Left out otherwise. */
+  intro?: string;
 };
 
 export type SizedPhotoUrls = Record<string, ImageUrlSet>;

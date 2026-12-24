@@ -10,6 +10,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { feedReadError, readFailedMessage } from "@/lib/feed-read";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventPhotoUrls, useEventCardUrls } from "@/hooks/use-photo-urls";
+import { usePageAudio } from "@/hooks/use-page-audio";
+import { IntroductionScreen } from "@/components/introduction-screen";
 import { ParticipantAvatar } from "@/components/participant-avatar";
 import { formatTime } from "@/lib/format";
 import { useStandingsRows } from "@/hooks/use-standings-rows";
@@ -29,12 +31,13 @@ export const Route = createFileRoute("/tv")({
   component: TvPage,
 });
 
-// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function TvPage() {
-  const { event, bundle, loading, error, failedTables, realtimeDegraded, refetch } =
-    useEventBundle();
-  const photos = useEventPhotoUrls(event?.id ?? null);
-  const cards = useEventCardUrls(event?.id ?? null);
+  const feed = useEventBundle();
+  const { event, bundle, loading, error, failedTables, realtimeDegraded, refetch } = feed;
+  const eventId = event?.id ?? null;
+  const sound = usePageAudio();
+  const photos = useEventPhotoUrls(eventId);
+  const cards = useEventCardUrls(eventId);
 
   // The same standings the board and the tier rules read. Ranking official *runs*
   // put a re-timed athlete on the big screen twice -- pushing a real finisher off
@@ -95,16 +98,19 @@ function TvPage() {
             Draft Combine {event?.year ?? ""}
           </h1>
         </div>
-        {current && (
-          <div className="text-right">
-            <div className="text-[11px] uppercase tracking-[0.4em] text-muted-foreground">
-              {onClock ? "On the Clock" : "Up Next"}
+        <div className="flex items-end gap-6">
+          <SoundButton {...sound} />
+          {current && (
+            <div className="text-right">
+              <div className="text-[11px] uppercase tracking-[0.4em] text-muted-foreground">
+                {onClock ? "On the Clock" : "Up Next"}
+              </div>
+              <div className="font-display text-3xl font-black uppercase text-primary">
+                {current.participant.name}
+              </div>
             </div>
-            <div className="font-display text-3xl font-black uppercase text-primary">
-              {current.participant.name}
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </header>
 
       <div className="grid grid-cols-2 gap-4">
@@ -175,7 +181,18 @@ function TvPage() {
           </div>
         )}
       </div>
+      <IntroductionScreen eventId={eventId} feed={feed} cards={cards.data} audio={sound.audio} />
     </div>
+  );
+}
+
+/** Sound for the introductions. The press is also what the browser wants before it makes any. */
+function SoundButton({ available, on, toggle }: ReturnType<typeof usePageAudio>) {
+  if (!available) return null;
+  return (
+    <button type="button" onClick={toggle} className="neon-btn-quiet shrink-0">
+      {on ? "Sound on" : "Sound off"}
+    </button>
   );
 }
 

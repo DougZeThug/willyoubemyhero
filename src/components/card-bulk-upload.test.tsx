@@ -5,17 +5,23 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { MAX_IMAGE_BYTES } from "@/components/admin/image-limits";
-import { MAX_LAYER_BYTES } from "@/lib/media";
+import { MAX_INTRO_BYTES, MAX_LAYER_BYTES } from "@/lib/media";
+import { buildIntroFile, TINY_WEBP, wrapIntroPayload } from "@/lib/intro/build-intro-file";
 import { encodeUploadImageVariants } from "@/lib/image-encode";
 import { CardBulkUpload } from "./card-bulk-upload";
 
 const bulkUpload = vi.fn();
 const layerUpload = vi.fn();
+const introUpload = vi.fn();
 
 vi.mock("@/lib/media.functions", () => ({
   uploadParticipantCardsBulk: (...args: unknown[]) => bulkUpload(...(args as [])),
   uploadCardLayers: (...args: unknown[]) => layerUpload(...(args as [])),
+  uploadCardIntro: (...args: unknown[]) => introUpload(...(args as [])),
 }));
+
+const cardUrls = vi.hoisted(() => ({ data: undefined as Record<string, unknown> | undefined }));
+vi.mock("@/hooks/use-photo-urls", () => ({ useEventCardUrls: () => cardUrls }));
 
 vi.mock("@/lib/image-encode", async (importOriginal) => ({
   // Real for the layers: what they send has to be the file's own bytes.
@@ -30,8 +36,9 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
   return { ...actual, useServerFn: (fn: unknown) => fn };
 });
 
+const invalidated = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn(() => Promise.resolve()) }),
+  useQueryClient: () => ({ invalidateQueries: invalidated }),
 }));
 
 vi.mock("@/components/admin-section", () => ({
@@ -74,6 +81,8 @@ beforeEach(() => {
   revoked.length = 0;
   bulkUpload.mockReset();
   layerUpload.mockReset().mockResolvedValue({ ok: true });
+  introUpload.mockReset().mockResolvedValue({ ok: true });
+  cardUrls.data = undefined;
   vi.mocked(encodeUploadImageVariants).mockClear();
   // Named after the file so an assertion can say which preview was released.
   vi.stubGlobal("URL", {
@@ -319,5 +328,166 @@ describe("depth files", () => {
     await send();
     await waitFor(() => expect(screen.queryByText("alice-maps.webp")).not.toBeInTheDocument());
     expect(screen.getByText("bob-bison-maps.webp")).toBeInTheDocument();
+  });
+});
+
+/** Stage files that may not all be ready, so the button is no signal. */
+async function stageAny(...files: File[]) {
+  render(<CardBulkUpload eventId="event-1" targets={TARGETS} />);
+  const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+  fireEvent.change(input, { target: { files } });
+  await screen.findByText(files[0].name);
+}
+const uploadButton = () => screen.getByRole("button", { name: /^Upload \d/ });
+
+describe("AC 13: introductions", () => {
+  const film = (name: string, bytes = buildIntroFile()) =>
+    new File([bytes], name, { type: "image/webp" });
+  const picture = (name: string) => film(name, TINY_WEBP.slice());
+  const base64 = (bytes: Uint8Array) =>
+    `data:image/webp;base64,${btoa(String.fromCharCode(...bytes))}`;
+
+  it.each([
+    "alice-ace-introduction.webp",
+    "introduction-alice-ace (1).webp",
+    "Alice Ace INTRO.webp",
+    // Known by what is in it. As a face it would delete Alice's real card.
+    "alice-ace-front.webp",
+    "alice-ace.webp",
+  ])("sends %s to its player as a film, and never as a card", async (name) => {
+    await stageAny(film(name));
+    expect(screen.getByText("Introduction")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "front" })).not.toBeInTheDocument();
+    await userEvent.click(uploadButton());
+    await waitFor(() => expect(introUpload).toHaveBeenCalledTimes(1));
+    expect(introUpload).toHaveBeenCalledWith({
+      data: {
+        eventId: "event-1",
+        eventParticipantId: "ep-alice",
+        file: base64(buildIntroFile()),
+      },
+    });
+    expect(bulkUpload).not.toHaveBeenCalled();
+    expect(layerUpload).not.toHaveBeenCalled();
+    expect(encodeUploadImageVariants).not.toHaveBeenCalled();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Uploaded 1 introduction"));
+    expect(screen.queryByText(name)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["has lost its film on the way", picture("alice-ace-introduction.webp"), /send the original as a file/i], // prettier-ignore
+    ["is damaged", film("alice-ace.webp", wrapIntroPayload(new Uint8Array(8))), /damaged/i],
+  ])("holds back a file that %s, and says what to do", async (_label, file, says) => {
+    await stageAny(file);
+    expect(screen.getByText("Introduction")).toHaveTextContent(says);
+    expect(uploadButton()).toBeDisabled();
+  });
+
+  it("holds back a second one for the same player, and one that is too big", async () => {
+    const big = film("bob-bison-introduction.webp");
+    Object.defineProperty(big, "size", { value: MAX_INTRO_BYTES + 1 });
+    await stageAny(film("alice-introduction.webp"), film("alice-introduction (1).webp"), big);
+    expect(screen.getAllByText(/two introductions/i)).toHaveLength(2);
+    expect(screen.getByText(/over 2\.5 mb/i)).toBeInTheDocument();
+    expect(uploadButton()).toBeDisabled();
+  });
+
+  it("goes after the new card it was made for, one request each", async () => {
+    const order: string[] = [];
+    bulkUpload.mockImplementation(async () => {
+      order.push("faces");
+      return { results: [{ ok: true, eventParticipantId: "ep-alice", side: "front" }] };
+    });
+    introUpload.mockImplementation(async ({ data }) => {
+      order.push(data.eventParticipantId);
+      return { ok: true };
+    });
+    await stageAny(
+      film("alice-introduction.webp"),
+      film("bob-bison-introduction.webp"),
+      png("front"),
+    );
+    await userEvent.click(uploadButton());
+    await waitFor(() => expect(order).toEqual(["faces", "ep-alice", "ep-bob"]));
+    const [{ data }] = bulkUpload.mock.calls[0] as [{ data: { items: unknown[] } }];
+    expect(data.items).toHaveLength(1);
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Uploaded 1 card and 2 introductions"),
+    );
+  });
+
+  it("waits with the player whose card did not go up", async () => {
+    bulkUpload.mockResolvedValue({
+      results: [{ ok: false, eventParticipantId: "ep-alice", side: "front", error: "no room" }],
+    });
+    await stageAny(png("front"), film("alice-introduction.webp"));
+    await userEvent.click(uploadButton());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("1 of 1 failed: no room"));
+    expect(introUpload).not.toHaveBeenCalled();
+    expect(screen.getByText("alice-introduction.webp")).toBeInTheDocument();
+  });
+
+  it("stays on screen when it was refused, with the reason", async () => {
+    introUpload.mockRejectedValueOnce(new Error("That card changed"));
+    await stageAny(film("alice-introduction.webp"));
+    await userEvent.click(uploadButton());
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("1 of 1 failed: That card changed"),
+    );
+    expect(screen.getByText("alice-introduction.webp")).toBeInTheDocument();
+  });
+});
+
+describe("what a card has beside its picture", () => {
+  const front = (over: object = {}) => ({ large: "/card.webp", ...over });
+  const LAYERS = { layers: { maps: "/m", backdrop: "/b" } };
+  const INTRO = { intro: "/i" };
+  const show = (alice: object | null, bob: object | null) => {
+    cardUrls.data = { "ep-alice": { front: alice }, "ep-bob": { front: bob } };
+    return render(<CardBulkUpload eventId="event-1" targets={TARGETS} />);
+  };
+
+  it("AC 13: says how many are covered and names who is missing", () => {
+    show(front({ ...LAYERS, ...INTRO }), front(LAYERS));
+    expect(
+      screen.getByText("Layered look on 2 of 2 cards. Introductions on 1 of 2: missing Bob Bison."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not count somebody with no card yet, and says nothing before there is one", () => {
+    const { unmount } = show(front(), null);
+    expect(
+      screen.getByText(
+        "Layered look on 0 of 1 cards: missing Alice Ace. Introductions on 0 of 1: missing Alice Ace.",
+      ),
+    ).toBeInTheDocument();
+    unmount();
+    show(null, null);
+    expect(screen.queryByText(/Layered look/)).not.toBeInTheDocument();
+  });
+
+  it("asks for the card urls again after an upload, which is what the line is read from", async () => {
+    await stageAny(new File([buildIntroFile()], "alice-introduction.webp", { type: "image/webp" }));
+    await userEvent.click(uploadButton());
+    await waitFor(() =>
+      expect(invalidated).toHaveBeenCalledWith({ queryKey: ["card-urls", "event-1"] }),
+    );
+  });
+
+  it("warns that a new front takes the depth and introduction of the old one with it", async () => {
+    cardUrls.data = { "ep-alice": { front: front({ ...LAYERS, ...INTRO }) } };
+    await stageAny(png("front"), png("back"));
+    expect(
+      screen.getAllByText("Replacing this card also removes its depth and introduction."),
+    ).toHaveLength(1);
+  });
+
+  it("does not warn about what is being replaced in the same batch", async () => {
+    cardUrls.data = { "ep-alice": { front: front({ ...LAYERS, ...INTRO }) } };
+    await stageAny(
+      png("front"),
+      new File([buildIntroFile()], "alice-introduction.webp", { type: "image/webp" }),
+    );
+    expect(screen.getByText("Replacing this card also removes its depth.")).toBeInTheDocument();
   });
 });

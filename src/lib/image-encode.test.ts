@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { encodeUploadImageVariants, imageTypeOf, snapshotFile } from "./image-encode";
+import {
+  encodeUploadImage,
+  encodeUploadImageVariants,
+  imageTypeOf,
+  snapshotFile,
+} from "./image-encode";
+import { buildIntroFile, TINY_WEBP } from "./intro/build-intro-file";
 
 // The server accepts exactly these four, per decodeImageDataUrl in media.functions.
 const SERVER_ACCEPTS = /^data:image\/(png|jpeg|jpg|webp);base64,/;
@@ -94,6 +100,25 @@ describe("encodeUploadImageVariants", () => {
       expect(createImageBitmap).not.toHaveBeenCalled();
     },
   );
+
+  it.each(["alice-introduction.webp", "alice-front.webp", "card.png"])(
+    "AC 11: refuses an introduction film called %s, and every picture box comes through here",
+    async (name) => {
+      decodesAs(1, 1);
+      const film = new File([buildIntroFile()], name, { type: "image/webp" });
+      await expect(encodeUploadImageVariants(film)).rejects.toThrow(
+        `${name} is an introduction, not a picture. Use Bulk Card Upload for it`,
+      );
+      await expect(encodeUploadImage(film)).rejects.toThrow("is an introduction");
+      expect(createImageBitmap).not.toHaveBeenCalled();
+    },
+  );
+
+  it("takes a plain WebP picture whatever its name says", async () => {
+    decodesAs(1, 1);
+    const face = new File([Uint8Array.from(TINY_WEBP)], "the-intro.webp", { type: "image/webp" });
+    expect((await encodeUploadImageVariants(face)).large).toMatch(SERVER_ACCEPTS);
+  });
 
   it("still takes a touched-up copy of the downloaded art", async () => {
     decodesAs(1, 1);

@@ -14,6 +14,7 @@
  */
 
 import { readExportName } from "./art-export";
+import { isIntroduction } from "./intro-upload";
 
 const MAX_EDGE_LARGE = 1600;
 const MAX_EDGE_MEDIUM = 800;
@@ -157,9 +158,13 @@ function resizeCanvas(source: CanvasImageSource, width: number, height: number):
  * that.
  */
 export async function encodeUploadImageVariants(input: File): Promise<EncodedImageSizes> {
-  // Every picker that takes card art comes through here, and a secret's depth file put in
-  // one would replace the real art, which deletes it. The downloaded art itself is fine:
-  // that is how a touched-up copy goes back.
+  // Every picker that takes a face comes through here. An introduction looks like its card
+  // in any viewer, and taken for one it would replace the real art, which deletes it.
+  if (await isIntroduction(input)) {
+    throw new Error(`${input.name} is an introduction, not a picture. Use Bulk Card Upload for it`);
+  }
+  // The same goes for a secret's depth file. The downloaded art itself is fine: that is how
+  // a touched-up copy goes back.
   if (readExportName(input.name)?.layer) {
     throw new Error(
       `${input.name} is a depth file, not card art. Use Add depth files in Secret Cards`,

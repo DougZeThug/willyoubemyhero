@@ -7,9 +7,11 @@ import { useEventPhotoUrls, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { ParticipantAvatar } from "@/components/participant-avatar";
 import { HudTimer } from "@/components/hud-timer";
 import { FinishCelebration } from "@/components/finish-celebration";
+import { IntroductionScreen } from "@/components/introduction-screen";
 import { formatTime } from "@/lib/format";
 import { Card, CardContent } from "@/components/ui/card";
 import { useFinishWatcher, type FinishPayload } from "@/hooks/use-finish-watcher";
+import { INTRODUCTIONS_ON_LIVE } from "@/lib/introductions";
 import { currentAthlete, idleFieldState } from "@/lib/current-athlete";
 import { standingsRows } from "@/hooks/use-standings-rows";
 import { outOfContention } from "@/lib/standings";
@@ -64,8 +66,8 @@ type PhotoUrls = ReturnType<typeof useEventPhotoUrls>;
 type Leader = { run: Bundle["runs"][number]; place: number; ep: EventParticipant | undefined };
 
 function LivePage() {
-  const { event, bundle, loading, error, failedTables, realtimeDegraded, refetch } =
-    useEventBundle();
+  const feed = useEventBundle();
+  const { event, bundle, loading, error, failedTables, realtimeDegraded, refetch } = feed;
   const read = feedReadError(failedTables);
   const eventId = event?.id ?? null;
   const photos = useEventPhotoUrls(eventId);
@@ -186,6 +188,16 @@ function LivePage() {
         deltaMs={currentCelebration?.deltaMs ?? null}
         onDone={() => setCelebrationQueue((q) => q.slice(1))}
       />
+      {INTRODUCTIONS_ON_LIVE && (
+        <IntroductionScreen
+          eventId={eventId}
+          feed={feed}
+          cards={cards.data}
+          // A garden full of phones, each a moment behind the next. The sound is on the TV.
+          audio={null}
+          hold={currentCelebration !== null}
+        />
+      )}
     </div>
   );
 }

@@ -12,12 +12,20 @@ import {
   type CardUrls,
   type SizedPhotoUrls,
 } from "./media";
-import { cardLayerPaths, signCardLayers, signPath, signSet } from "./media-sign.server";
+import {
+  cardIntroPath,
+  cardLayerPaths,
+  signFrontExtras,
+  signPath,
+  signSet,
+} from "./media-sign.server";
 import {
   decodeCardLayers,
   decodeImageDataUrl,
+  decodeIntro,
   removePaths,
   storeCardLayers,
+  storeIntro,
 } from "./media-store.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -92,10 +100,14 @@ export type SizedDataUrls = {
 
 type StoredSizes = [large: string | null, thumb: string | null, medium: string | null];
 
-/** Every file behind one piece of art. A card front also has the layers beside it. */
+/**
+ * Every file behind one piece of art. A card front also has the layers and the
+ * introduction beside it.
+ */
 function filesBehind(isFront: boolean, sizes: StoredSizes): (string | null)[] {
   const [large] = sizes;
-  return isFront && large ? [...sizes, ...Object.values(cardLayerPaths(large))] : sizes;
+  if (!isFront || !large) return sizes;
+  return [...sizes, ...Object.values(cardLayerPaths(large)), cardIntroPath(large)];
 }
 
 async function uploadSized(
@@ -216,7 +228,7 @@ export const getEventCardUrls = createServerFn({ method: "GET" })
     const rows = eps.filter((r) => r.card_path || r.card_back_path || universalPaths.large);
     if (rows.length === 0) return {};
 
-    const layersOf = signCardLayers(rows.flatMap((r) => r.card_path ?? []));
+    const extrasOf = signFrontExtras(rows.flatMap((r) => r.card_path ?? []));
     const out: Record<string, CardUrls> = {};
     await Promise.all(
       rows.map(async (r) => {
@@ -232,8 +244,7 @@ export const getEventCardUrls = createServerFn({ method: "GET" })
             large: r.card_back_path,
           }),
         ]);
-        const layers = r.card_path ? (await layersOf).get(r.card_path) : undefined;
-        if (layers) front.layers = layers;
+        if (r.card_path) Object.assign(front, (await extrasOf).get(r.card_path));
         out[r.id] = {
           front: front.large ? front : null,
           back: (ownBack.large ? ownBack : universalSet).large
@@ -438,6 +449,55 @@ export const uploadCardLayers = createServerFn({ method: "POST" })
     if (!row.card_path) throw new Error("Upload that athlete's card front before its layers.");
 
     await storeCardLayers(supabaseAdmin, row.card_path, files);
+    return { ok: true };
+  });
+
+/** One introduction film a request: a batch of them would be tens of megabytes. */
+export const uploadCardIntro = createServerFn({ method: "POST" })
+  .validator((d: unknown) =>
+    z
+      .object({
+        eventId: zuuid(),
+        eventParticipantId: zuuid(),
+        file: z.string().min(32).max(MAX_IMAGE_DATA_URL_LENGTH),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    await requireAdmin(data.eventId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const bytes = decodeIntro(data.file);
+
+    // Scoped to the event, and the path taken off the row, as uploadCardLayers does.
+    const { data: row, error: lookupError } = await supabaseAdmin
+      .from("event_participants")
+      .select("card_path")
+      .eq("id", data.eventParticipantId)
+      .eq("event_id", data.eventId)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!row) throw new Error("That athlete is not part of this event.");
+    if (!row.card_path)
+      throw new Error("Upload that athlete's card front before the introduction.");
+
+    await storeIntro(supabaseAdmin, row.card_path, bytes);
+
+    // The same value written back. Open screens only sign their cards again when a
+    // roster row changes, and nothing else here would tell them there is a film now.
+    const { data: touched, error: touchError } = await supabaseAdmin
+      .from("event_participants")
+      .update({ card_path: row.card_path })
+      .eq("id", data.eventParticipantId)
+      .eq("event_id", data.eventId)
+      .eq("card_path", row.card_path)
+      .select("id");
+    if (touchError) throw touchError;
+    // A new front arrived meanwhile and its clean-up may already have run, so this file
+    // is ours to take away: it was cut from a card that is gone.
+    if (touched.length === 0) {
+      await removePaths(supabaseAdmin, [cardIntroPath(row.card_path)]);
+      throw new Error("That card changed while the introduction was going up. Send it again.");
+    }
     return { ok: true };
   });
 

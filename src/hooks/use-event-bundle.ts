@@ -115,6 +115,12 @@ export function useEventBundle() {
      * one — which is how /live ended up congratulating nobody on being done.
      */
     failedTables: bundle.data?.failed ?? [],
+    /**
+     * The last read failed and the query is trying again on its own. `error` stays null
+     * for all of its tries, some seven seconds, and what this hook hands out until then is
+     * the last good answer. Fine for a board; not for a film that must not cover a clock.
+     */
+    retrying: bundle.failureCount > 0,
     realtimeDegraded,
     refetch,
   };

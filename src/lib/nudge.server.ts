@@ -18,6 +18,7 @@
 // topic could learn "this person has trade activity" and could forge a spurious
 // refetch, which hands the victim back their own member-guarded truth. Keep the
 // payload empty and that stays true. Put an offer id in it and it stops being.
+import { broadcast } from "./realtime-broadcast.server";
 import { hmac } from "./session.server";
 import { TRADE_NUDGE_EVENT } from "./trades";
 
@@ -38,72 +39,23 @@ export function tradeNudgeTopic(participantId: string): string {
   return `nudge:v1:${hmac(`trade-nudge:${participantId}`, secret).slice(0, 16)}`;
 }
 
-/** New Supabase API keys are opaque strings, not bearer JWTs. */
-function isNewSupabaseApiKey(value: string): boolean {
-  return value.startsWith("sb_publishable_") || value.startsWith("sb_secret_");
-}
-
-/** A nudge may never hold a trade open. Realtime is not on the critical path. */
-const SEND_TIMEOUT_MS = 2_000;
-
 /**
  * Poke one participant's topic. Never throws, whatever happens.
  *
- * The REST endpoint rather than `supabaseAdmin.channel(t).send(...)`: supabase-js
- * does fall back to this same URL for an unsubscribed channel, but it builds a
- * RealtimeChannel bound to the socket and leaves it in the client's registry —
- * machinery a Worker isolate that is about to be torn down has no use for.
- *
- * Awaited rather than left floating. The isolate can be reclaimed the moment the
- * response is sent and there is no `waitUntil` reachable from a server function, so
- * a floating promise may simply never flush. The abort signal is what keeps that
- * honest: a Realtime that hangs costs the trade two seconds, not the trade.
+ * Awaited by its callers, and it can cost a trade the two seconds `broadcast` waits
+ * and never the trade. A dropped nudge is slow, not broken: the badge and
+ * useTradeOffers' focus refetch are the backstop.
  */
 export async function sendTradeNudge(participantId: string): Promise<void> {
   try {
-    const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !key) return;
-
-    const headers: Record<string, string> = {
-      "content-type": "application/json",
-      apikey: key,
-    };
-    // Same distinction client.server.ts makes, and for the same reason: an opaque
-    // key presented as a bearer token is rejected.
-    if (!isNewSupabaseApiKey(key)) headers.Authorization = `Bearer ${key}`;
-
-    const res = await fetch(`${url}/realtime/v1/api/broadcast`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        messages: [
-          {
-            topic: tradeNudgeTopic(participantId),
-            event: TRADE_NUDGE_EVENT,
-            // EMPTY, and it stays empty. See the header.
-            payload: {},
-            // Public, because private channels authorize through RLS on
-            // realtime.messages against a per-user session this app does not have.
-            // Stated explicitly rather than left to default, so somebody changing
-            // the posture has to read it.
-            private: false,
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    await broadcast("nudge", {
+      topic: tradeNudgeTopic(participantId),
+      event: TRADE_NUDGE_EVENT,
+      // EMPTY, and it stays empty. See the header.
+      payload: {},
     });
-    // Never leave a body unread in a Worker isolate.
-    await res.body?.cancel();
-    if (!res.ok) {
-      // Warn rather than throw: the badge and useTradeOffers' focus refetch are
-      // the backstop, so a dropped nudge is slow, not broken.
-      //
-      // The status and NOTHING ELSE. A log line carrying a topic beside the
-      // participant id it was derived from would undo the point of deriving it.
-      console.warn(`[nudge] broadcast refused: ${res.status}`);
-    }
   } catch (error) {
+    // No SESSION_SECRET, so no topic to send to.
     console.warn("[nudge] broadcast failed", error);
   }
 }

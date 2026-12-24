@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
 import { bucketWith, layerFiles, layersOf } from "@/test/layer-bucket";
+import { buildIntroFile } from "./intro/build-intro-file";
 import { signAdminToken, signGuestToken, signMemberToken } from "./session.server";
 
 let mock = createSupabaseMock();
@@ -494,6 +495,12 @@ describe("the admin catalogue", () => {
     const removeOrder = mock.storageBucket.remove.mock.invocationCallOrder[0];
     const uploadOrder = mock.storageBucket.upload.mock.invocationCallOrder[0];
     expect(uploadOrder).toBeLessThan(removeOrder);
+  });
+
+  it("AC 11: rejects a player's introduction film as art", async () => {
+    const film = Buffer.from(buildIntroFile()).toString("base64");
+    await expect(upload("image/webp", film)).rejects.toThrow("That is an introduction");
+    expect(mock.storageBucket.upload).not.toHaveBeenCalled();
   });
 
   it.each(["image/svg+xml", "image/gif", "application/pdf"])("rejects %s", async (mime) => {
