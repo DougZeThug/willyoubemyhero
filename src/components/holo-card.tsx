@@ -432,7 +432,8 @@ function HoloCardImpl({
       */}
       <div
         ref={tiltRef}
-        className="h-full w-full [transform-style:preserve-3d]"
+        // Mounted settled, so the first touch eases in like every one after it.
+        className="holo-settle h-full w-full [transform-style:preserve-3d]"
         style={{
           // translateZ leads: the lift is toward the viewer along the scene's Z,
           // not along the card's own normal after it has already rotated. It rides

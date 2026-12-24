@@ -94,8 +94,8 @@ describe("the card", () => {
   });
 });
 
-describe("re-grabbing a settling card", () => {
-  it("catches for 100ms instead of snapping, then tracks 1:1", () => {
+describe("grabbing a card that is flat or settling", () => {
+  it("catches for 100ms instead of snapping, first touch included, then tracks 1:1", () => {
     vi.useFakeTimers();
     try {
       const { container } = render(
@@ -120,7 +120,7 @@ describe("re-grabbing a settling card", () => {
 
       move(20);
       expect(layer).not.toHaveClass("holo-settle");
-      expect(layer).not.toHaveClass("holo-catch");
+      expect(layer).toHaveClass("holo-catch");
 
       fireEvent.pointerLeave(scene, { pointerType: "mouse" });
       expect(layer).toHaveClass("holo-settle");

@@ -551,13 +551,15 @@ const FX_VARIANTS = new Map<string, Rarity>();
  *
  * `tier` is the level that was rolled for a specific pull, so it belongs here
  * and not in the card's stored look: the same card is a common to one person and
- * a mythic to another. Two things ride on it, both from §8's "rarity by rank":
+ * a mythic to another. Three things ride on it:
  *
  * - **Legendary and mythic glow.** A shelf where every secret bloomed had no top
  *   to it; now the top two rungs are the only ones that do.
  * - **Mythic forces the ring's shimmer**, over whatever the admin picked for the
  *   card. Hero-only falls out for free — holo-card.tsx only applies
  *   BORDER_FX_CLASS at hero size, so a vault grid never starts shimmering.
+ * - **Rare and up add foil of their own**, in the colours picked for the card. The
+ *   light on a full-size card draws it from `level`; a common is the look untouched.
  *
  * Callers with no level at all — the admin set editor, previewing a card nobody
  * has pulled — omit it and get the card's own look untouched.
@@ -579,14 +581,16 @@ export function secretFoil(
   // change it takes the base object unchanged — same fallback contract as an
   // unknown id.
   const plainFx = !fx || fx === "spin" || !BORDER_FX_IDS.has(fx);
-  if (plainFx && !glow) return base;
-  const key = `${known ? id : "rosette"}.${plainFx ? "spin" : fx}.${glow ? "glow" : "flat"}`;
+  const richer = level === "common" ? null : level;
+  if (plainFx && !richer) return base;
+  const key = `${known ? id : "rosette"}.${plainFx ? "spin" : fx}.${richer ?? "plain"}`;
   let variant = FX_VARIANTS.get(key);
   if (!variant) {
     variant = {
       ...base,
       ...(plainFx ? null : { borderFx: fx as BorderFx }),
       ...(glow && { glow }),
+      ...(richer && { level: richer }),
     };
     FX_VARIANTS.set(key, variant);
   }

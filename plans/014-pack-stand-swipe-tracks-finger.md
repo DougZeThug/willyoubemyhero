@@ -111,3 +111,12 @@ Exploration before execution corrected parts of the design above; the shipped co
 - A short, fast flick also commits (more than half of `SWIPE.dist` and faster than 0.11 px/ms, horizontal-dominant). Thresholds in `src/lib/zoom.ts` are unchanged.
 - Known rough edges: no dead zone, so a tap with 1-2px of horizontal jitter nudges the card and springs back; an advance from the keyboard mid-drag leaves the gesture attached to the new card. `layoutId` projection under a moving `x` parent is unverified.
 - Adds one lint warning (`react-hooks/set-state-in-effect` on the `setExitX` effect, same pattern as the existing `setSettled(false)` effect); `onExitComplete={() => setExitX(EXIT_X)}` would avoid it.
+
+## After the phone check (2026-12-24)
+
+Doug's phone showed the card jumping while it was moved about in the hand. The move
+handler asked on every event whether the finger still read as a swipe and wrote nothing
+when it did not, so a circling finger froze the card and then jumped it across the gap,
+about 70px in one frame. The hook now decides once per touch: the card slides after 8px of
+sideways travel in the first 700ms, follows until the finger lifts or turns back 24px, and
+then only leans. That also closes the dead-zone and arrow-key rough edges above.

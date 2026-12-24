@@ -214,9 +214,16 @@ from assistive technology — they are decoration and nothing else.
 - **A trackpad pinch and a wheel** both zoom; once magnified, an ordinary scroll
   over the card keeps zooming rather than scrolling the page out from under it.
 - **A card thrown sideways** steps to the next card on the surfaces that offer
-  one. On the pack's reveal stand the same throw turns the card over instead, and
-  a throw that the system interrupts — an app switch, an incoming call — is
-  deliberately not completed, because it is an interaction the user abandoned.
+  one. On the pack's reveal stand only a throw to the left does, and only once the
+  card is face up. The card follows the finger through it, as long as the finger
+  sets off sideways soon after landing. One that rests on the card first only leans
+  it, though a quick throw from there still steps on when it lifts. A finger that
+  turns back by more than a wobble, about 24px, is moving the card about instead:
+  the card returns to its place and leans until you lift. Under reduced motion the
+  card never follows and turning back is not noticed, so only where the finger lifts,
+  and how soon, counts. A throw that the system interrupts — an app switch, an
+  incoming call — is deliberately not completed, because it is an interaction the
+  user abandoned.
 - **A secret opened from the vault swipes to the next secret you hold** rather
   than to a roster card, and always arrives face up however the last one was
   left.
@@ -239,6 +246,8 @@ from assistive technology — they are decoration and nothing else.
 - Tilt reporting success on a device with no motion sensor was read from the
   feature detection and not observed. A chip that lights up and does nothing is
   worth a product decision.
+- That a card on the reveal stand moves without jumping was measured in a desktop
+  browser with synthetic touches, not on a phone.
 - Whether the tilt genuinely tracks without lag on an older phone, with the foil
   layers mounted, has not been measured.
 - Whether the overshoot at the end of a turn reads as mass rather than as a

@@ -21,6 +21,7 @@ import {
   expect,
   PLAYERS,
   packResponse,
+  SECRET_CARD,
   sealedPack,
   stubServerFns,
   tearPack,
@@ -199,6 +200,19 @@ const toSummary = async (page: Page) => {
   // The fixed sound toggle sits at the bottom-left; if the summary scrolls, the
   // last controls are under it only once scrolled to the end, so go there.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+};
+
+/** Hold the open card at a lean once its depth is up, which is the only time depth shows. */
+const leanLayered = async (page: Page) => {
+  // Tolerant: the before tree has no depth, nor does a browser with no WebGL2.
+  await page
+    .locator("[data-layered] canvas")
+    .waitFor({ timeout: 8_000 })
+    .catch(() => undefined);
+  const box = await page.getByTestId("card-viewer").locator(".holo-scene").first().boundingBox(); // prettier-ignore
+  if (!box) return;
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.move(box.x + box.width * 0.88, box.y + box.height * 0.4, { steps: 4 });
 };
 
 const PACK = {
@@ -557,17 +571,39 @@ const SCENES: Scene[] = [
       await expect(page.getByTestId("card-viewer").locator("img").first()).toBeVisible({ timeout: 40_000 }); // prettier-ignore
     },
     act: async (page) => {
-      // Tolerant: the before tree has no depth, nor does a browser with no WebGL2.
-      await page
-        .locator("[data-layered] canvas")
-        .waitFor({ timeout: 8_000 })
-        .catch(() => undefined);
-      const box = await page.getByTestId("card-viewer").locator(".holo-scene").first().boundingBox(); // prettier-ignore
-      if (!box) return;
-      await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
-      await page.mouse.move(box.x + box.width * 0.88, box.y + box.height * 0.4, { steps: 4 });
+      await leanLayered(page);
     },
   },
+  // One secret at each level, held at the same lean. Only the foil may differ.
+  ...["common", "rare", "epic", "legendary", "mythic"].map((tier): Scene => ({
+    name: `secret-${tier}`,
+    motion: true,
+    arrange: (server) =>
+      server.set("getMySecrets", {
+        pulled: 1,
+        cards: [
+          {
+            ...SECRET_CARD,
+            foil: "aurora",
+            borderFx: "steady",
+            artUrl: DEEP_URL,
+            layers: { maps: MAPS_URL, backdrop: BACKDROP_URL },
+            tier,
+            firstPulledOn: "2026-07-28",
+            count: 1,
+            ownerCount: 1,
+          },
+        ],
+      }),
+    act: async (page) => {
+      await page
+        .getByRole("button", { name: /^Gary The Grill/ })
+        .first()
+        .click();
+      await expect(page.getByTestId("card-viewer").locator("img").first()).toBeVisible({ timeout: 40_000 }); // prettier-ignore
+      await leanLayered(page);
+    },
+  })),
   {
     // The only toast with an Undo action on a richColors (success) surface; the
     // pin toast above is the plain one.

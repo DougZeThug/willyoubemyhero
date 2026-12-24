@@ -13,6 +13,34 @@ import { SWIPE, swipeDirection } from "@/lib/zoom";
 const TRACK_SWIPE: boolean = true; // skipcq: JS-0331
 /** Where the card leaves to when nothing dragged it anywhere. */
 const EXIT_X = -64;
+/** Travel before the card slides at all, so the wobble of a tap leaves it where it is. */
+const DEAD = 8;
+/** Coming back this far says the finger is moving the card about, not throwing it. */
+const TURN = SWIPE.dist / 2;
+
+/** One finger on the stand, from landing to lifting. */
+type Gesture = {
+  id: number;
+  x: number;
+  y: number;
+  at: number;
+  /** The furthest it has been towards the next card. Never above 0. */
+  furthest: number;
+  /** It went that way and came back, so for the rest of the touch the card only leans. */
+  turned: boolean;
+  /** Set once the card follows it: the travel the slide began at, and where the card was then. */
+  slide: { from: number; base: number } | null;
+};
+
+/**
+ * Whether a finger that has not slid the card yet has started to.
+ *
+ * Only while it could still be a throw. After that somebody is looking at the card,
+ * and it should lean under the finger and stay where it is.
+ */
+function startsSlide(dx: number, dy: number, ms: number): boolean {
+  return ms <= SWIPE.ms && Math.abs(dx) >= DEAD && Math.abs(dx) >= Math.abs(dy) * SWIPE.bias;
+}
 
 /**
  * The stand's step gesture: swiping the card away is how you move on.
@@ -36,7 +64,7 @@ export function useStandSwipe({
 }) {
   // The step gesture. Swiping the card away is how you move on — there is no
   // Next button — so the whole stand reads the throw, not just the card.
-  const swipeRef = useRef<{ id: number; x: number; y: number; at: number } | null>(null);
+  const swipeRef = useRef<Gesture | null>(null);
   // A swipe can end in a click the browser synthesises over whatever the finger
   // lifted on, and the card underneath must not also treat that as a tap —
   // same trap useCardZoom swallows. Cleared again on the next pointerdown,
@@ -49,9 +77,9 @@ export function useStandSwipe({
   const dragX = useMotionValue(0);
   // The spring-back, held so the next touch can stop it rather than fight it.
   const settleRef = useRef<ReturnType<typeof animate> | null>(null);
-  // Whether this gesture moved the card. A tap must not spring back a card that
-  // is still arriving on its entrance, which is also `dragX`.
-  const draggedRef = useRef(false);
+  // Whether the card is off its mark because of a finger. A tap must not spring back
+  // a card that is still arriving on its entrance, which is also `dragX`.
+  const displacedRef = useRef(false);
   // Where the card on its way out is headed. A swipe sets it to wherever the
   // finger left the card, so the exit carries on from there rather than gliding
   // back to the default while it fades; the arrow key leaves it alone.
@@ -60,40 +88,82 @@ export function useStandSwipe({
   // is still exiting on this same value and snap it to 0. The incoming card
   // resets `dragX` itself — motion sets a style motion value to the element's
   // `initial` when it mounts.
+  // The last card is still on its way out, on this same `dragX`. A slide would stop
+  // that exit for good, and the next card, which waits for it, would never arrive.
+  const leavingRef = useRef(false);
+  const lastKeyRef = useRef(shownKey);
   useEffect(() => {
     setExitX(EXIT_X);
+    if (lastKeyRef.current !== shownKey) leavingRef.current = true;
+    lastKeyRef.current = shownKey;
+    // A finger still down when the arrow key steps on was holding the last card, not this one.
+    swipeRef.current = null;
+    settleRef.current = null;
+    displacedRef.current = false;
   }, [shownKey]);
 
-  function settle() {
-    settleRef.current = animate(dragX, 0, { type: "spring", duration: 0.4, bounce: 0.2 });
+  /** Send the card home: a snap when the finger lets go, a glide while it is still down. */
+  function settle(how: "snap" | "glide") {
+    if (!displacedRef.current || settleRef.current) return;
+    settleRef.current = animate(dragX, 0, {
+      ...(how === "snap"
+        ? { type: "spring", duration: 0.4, bounce: 0.2 }
+        : { duration: 0.6, ease: "easeInOut" }),
+      // Only on arrival. A touch that stops it halfway leaves the card displaced, and
+      // lifting has to send it home again.
+      onComplete: () => {
+        displacedRef.current = false;
+        settleRef.current = null;
+      },
+    });
   }
 
   function handleSwipeDown(e: React.PointerEvent) {
     swallowClickRef.current = false;
     settleRef.current?.stop();
-    draggedRef.current = false;
-    swipeRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: Date.now() };
+    settleRef.current = null;
+    swipeRef.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      at: Date.now(),
+      furthest: 0,
+      turned: false,
+      slide: null,
+    };
   }
   function handleSwipeMove(e: React.PointerEvent) {
     // Reduced motion and a card that cannot step stay exactly as they were: the
     // throw is read on release and nothing slides.
     if (!TRACK_SWIPE || reduced || !canAdvance) return;
-    const start = swipeRef.current;
-    if (!start || start.id !== e.pointerId) return;
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-    // Tracked only while it is reading as a swipe, so a vertical scroll that
-    // starts on the card does not drag it sideways.
-    if (Math.abs(dx) < Math.abs(dy) * SWIPE.bias) return;
-    draggedRef.current = true;
+    const gesture = swipeRef.current;
+    if (!gesture || gesture.id !== e.pointerId || gesture.turned || leavingRef.current) return;
+    const dx = e.clientX - gesture.x;
+    gesture.furthest = Math.min(gesture.furthest, dx);
+    if (gesture.furthest <= -DEAD && dx - gesture.furthest > TURN) {
+      gesture.turned = true;
+      settle("glide");
+      return;
+    }
+    // Asked once per touch, never again on every move: a finger circling on the card
+    // passes in and out of "reads as a swipe" all the way round, and a card that slides
+    // only while it does jumps across the gap each time.
+    if (!gesture.slide) {
+      if (!startsSlide(dx, e.clientY - gesture.y, Date.now() - gesture.at)) return;
+      // From where the card is, which may be halfway through its entrance.
+      gesture.slide = { from: dx, base: dragX.get() };
+      displacedRef.current = true;
+    }
+    const travel = dx - gesture.slide.from;
     // Away from the next card it resists, so it reads as the wrong way.
     // `jump`, not `set`: it also stops an animation still running on the value.
-    dragX.jump(dx < 0 ? dx * 0.9 : dx * 0.25);
+    dragX.jump(gesture.slide.base + (travel < 0 ? travel * 0.9 : travel * 0.25));
   }
   function handleSwipeUp(e: React.PointerEvent) {
+    // The finger that landed last has the card, here as in useCardTilt.
     const start = swipeRef.current;
-    swipeRef.current = null;
     if (!start || start.id !== e.pointerId) return;
+    swipeRef.current = null;
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
     const ms = Date.now() - start.at;
@@ -107,24 +177,24 @@ export function useStandSwipe({
       Math.abs(dx) >= Math.abs(dy) * SWIPE.bias &&
       Math.abs(dx) / Math.max(ms, 1) > 0.11;
     if (flick) dir = 1;
-    const committed = dir === 1 && canAdvance;
+    // A finger that turned back was moving the card about, wherever it happened to lift.
+    const committed = dir === 1 && canAdvance && !start.turned;
     if (committed) {
       // Batched with the advance below, so the exit sees it as its `custom`.
       if (TRACK_SWIPE && !reduced) setExitX(Math.min(dragX.get(), EXIT_X));
-    } else if (TRACK_SWIPE && draggedRef.current) {
-      settle();
+    } else {
+      settle("snap");
     }
-    draggedRef.current = false;
     if (dir === 0) return;
     // Swallowed for either direction, advanced or not: a throw across a
     // face-down card must not fall through and run the reveal ceremony.
     swallowClickRef.current = true;
     if (committed) onAdvance();
   }
-  function handleSwipeCancel() {
+  function handleSwipeCancel(e: React.PointerEvent) {
+    if (swipeRef.current && swipeRef.current.id !== e.pointerId) return;
     swipeRef.current = null;
-    if (TRACK_SWIPE && draggedRef.current) settle();
-    draggedRef.current = false;
+    settle("snap");
   }
   function handleSwipeClickCapture(e: React.MouseEvent) {
     if (!swallowClickRef.current) return;
@@ -136,6 +206,10 @@ export function useStandSwipe({
   return {
     dragX,
     exitX,
+    /** For the stand's AnimatePresence: the last card has gone and the mark is free. */
+    onExited: () => {
+      leavingRef.current = false;
+    },
     handlers: {
       onPointerDown: handleSwipeDown,
       onPointerMove: handleSwipeMove,

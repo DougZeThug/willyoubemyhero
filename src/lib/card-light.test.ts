@@ -12,8 +12,9 @@ import {
   type Follow,
 } from "./card-light";
 import { FRAG } from "./card-light-shader";
-import { rarityStyle } from "./card-rarity";
-import { SECRET_RARITY } from "./secret-cards";
+import { rarityStyle, type Rarity } from "./card-rarity";
+import { SECRET_RARITY, secretFoil } from "./secret-cards";
+import { SECRET_TIER_ORDER } from "./secret-rarity";
 import { EDITION_ORDER } from "./card-edition";
 import { installFakeWebGl, type FakeWebGl } from "@/test/fake-webgl";
 
@@ -34,6 +35,18 @@ describe("what a card tells the shader", () => {
   it("has no nameplate to stamp on a secret", () => {
     expect(cardLook(SECRET_RARITY, "standard").plate).toBe(0);
     expect(cardLook(rarityStyle("champion"), "standard").plate).toBe(1);
+  });
+
+  it("counts a secret's level up from common, and leaves every player card at nothing", () => {
+    const levels = SECRET_TIER_ORDER.map((t) => cardLook(secretFoil("ember", null, t), "standard").level); // prettier-ignore
+    expect(levels).toEqual([4, 3, 2, 1, 0]);
+    expect(cardLook(rarityStyle("champion"), "gold").level).toBe(0);
+  });
+
+  it("changes nothing but the level between two copies of one secret", () => {
+    const { level: _common, ...common } = cardLook(secretFoil("onyx", null, "common"), "standard");
+    const { level: _mythic, ...mythic } = cardLook(secretFoil("onyx", null, "mythic"), "standard");
+    expect(mythic).toEqual(common);
   });
 
   it("hands colours over in display space, 0 to 1", () => {
@@ -206,11 +219,11 @@ describe("depth", () => {
   });
 
   /** A lit card that has drawn its first frame and gone quiet, unless its tier drifts. */
-  function start(tier: Parameters<typeof rarityStyle>[0] = "base") {
+  function start(rarity: Rarity = rarityStyle("base")) {
     const made = createCardLight(vi.fn());
     if (!made) throw new Error("expected an engine");
     engine = made;
-    engine.setLook(rarityStyle(tier), "standard");
+    engine.setLook(rarity, "standard");
     engine.setArt(picture("/art"));
     engine.mount(document.createElement("div"));
     engine.setRunning(true);
@@ -350,6 +363,46 @@ describe("depth", () => {
     expect(gl().canvas.width).toBe(600);
   });
 
+  it("keeps a secret's level on battery saver, and gives it up for good on a phone that crawls", () => {
+    start(secretFoil("jade", null, "mythic"));
+    deepen();
+    expect(gl().uniforms.uLevel).toBe(4);
+
+    // Low power mode draws at 30fps on the fastest phone there is.
+    frameTime(33);
+    handle();
+    handle();
+    expect(gl().canvas.width).toBe(600);
+    expect(gl().uniforms.uLevel).toBe(4);
+
+    frameTime(50);
+    handle();
+    expect(gl().uniforms.uLevel).toBe(0);
+
+    frameTime(16);
+    engine.setLook(secretFoil("jade", null, "epic"), "standard");
+    expect(gl().uniforms.uLevel).toBe(0);
+  });
+
+  it("never goes back to the bigger canvas once the level has gone", () => {
+    // Held while the depth is still on its way, so only the level is there to give up.
+    start(secretFoil("jade", null, "rare"));
+    frameTime(50);
+    handle();
+    expect(gl().uniforms.uLevel).toBe(0);
+    frameTime(16);
+    deepen();
+    expect(gl().canvas.width).toBe(600);
+  });
+
+  it("does not hold a slow player card against the secret after it", () => {
+    start();
+    frameTime(50);
+    handle();
+    engine.setLook(secretFoil("jade", null, "epic"), "standard");
+    expect(gl().uniforms.uLevel).toBe(2);
+  });
+
   it("does not take a few slow frames for a slow phone", () => {
     start();
     deepen();
@@ -366,11 +419,12 @@ describe("depth", () => {
   });
 
   it("never steps down for drifting, which is slow on purpose", () => {
-    start("champion");
+    start(secretFoil("jade", null, "mythic"));
     deepen();
-    frameTime(33);
+    frameTime(50);
     vi.advanceTimersByTime(3000);
     expect(gl().canvas.width).toBe(900);
+    expect(gl().uniforms.uLevel).toBe(4);
   });
 
   it("flattens with exactly one more frame, drawn there and then", () => {

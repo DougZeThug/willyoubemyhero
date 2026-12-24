@@ -11,6 +11,7 @@
 import type { FoilPattern, Rarity } from "./card-rarity";
 import { editionStyle, type Edition } from "./card-edition";
 import { oklchToHex } from "./color";
+import { secretTierLevel } from "./secret-rarity";
 import { FRAG, VERT } from "./card-light-shader";
 
 type Rgb = readonly [number, number, number];
@@ -49,6 +50,8 @@ export function cardLook(rarity: Rarity, edition: Edition) {
     // an admin uploaded, so stamping its bottom quarter would press metal into a
     // picture. The prism edge is what marks a secret across every foil.
     plate: rarity.prismEdge ? 0 : 1,
+    // Counted from 0 at common, which adds nothing, as on every player card.
+    level: secretTierLevel(rarity.level) - 1,
     idle: rarity.idle,
   };
 }
@@ -126,6 +129,8 @@ const SHOW_S = 0.3;
 
 /** A frame slower than this is one a 60Hz screen missed. */
 const SLOW_FRAME_MS = 22;
+/** Slower than a phone on battery saver, which draws at 30fps however little there is to draw. */
+const CRAWL_FRAME_MS = 42;
 /** This many in a row is the GPU and not a hiccup. */
 const SLOW_FRAMES = 12;
 
@@ -214,6 +219,7 @@ function uniformsOf(gl: WebGL2RenderingContext, program: WebGLProgram) {
     metalB: at("uMetalB"),
     metalSpec: at("uMetalSpec"),
     plate: at("uPlate"),
+    level: at("uLevel"),
     height: at("uHeight"),
     back: at("uBack"),
     sharp: at("uSharp"),
@@ -299,6 +305,8 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
   let show = 0;
   let onShown: (() => void) | null = null;
   let layeredDpr = MAX_DPR_LAYERED;
+  /** False once this phone has shown that it cannot afford a level's own foil. */
+  let levels = true;
   let slowFrames = 0;
 
   const visible = () => running && mounted && onScreen && !document.hidden && box.w > 0;
@@ -326,6 +334,7 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
     gl.uniform3fv(uniforms.metalB, l.metalB);
     gl.uniform3fv(uniforms.metalSpec, l.metalSpec);
     gl.uniform1f(uniforms.plate, l.plate);
+    gl.uniform1i(uniforms.level, levels ? l.level : 0);
   }
 
   function paint(size: { w: number; h: number }) {
@@ -349,12 +358,24 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
   }
 
   /**
-   * Depth costs a phone far more than light does. One that cannot keep up in the hand
-   * gets the smaller canvas for good, rather than one that keeps changing its mind.
+   * Depth costs a phone far more than light does, and a secret's level comes on top. One
+   * that cannot keep up in the hand gives something up for good, rather than keep
+   * changing its mind: first the bigger canvas, which saves the most and shows the
+   * least, and the level only if it still crawls.
    */
-  function watchSpeed(elapsed: number) {
-    slowFrames = layered && elapsed > SLOW_FRAME_MS ? slowFrames + 1 : 0;
-    if (slowFrames >= SLOW_FRAMES) layeredDpr = MAX_DPR;
+  function watchSpeed(elapsed: number, l: ReturnType<typeof cardLook>) {
+    const sharper = layered && layeredDpr > MAX_DPR;
+    const richer = levels && l.level > 0;
+    const limit = sharper ? SLOW_FRAME_MS : CRAWL_FRAME_MS;
+    slowFrames = (sharper || richer) && elapsed > limit ? slowFrames + 1 : 0;
+    if (slowFrames < SLOW_FRAMES) return;
+    slowFrames = 0;
+    // Also when it is the level that goes: the depth may not have landed yet, and a
+    // phone that crawls without it has no use for the bigger canvas.
+    layeredDpr = MAX_DPR;
+    if (sharper) return;
+    levels = false;
+    applyLook(l);
   }
 
   /** Whether the depth needs no more frames, telling whoever asked for it once it is there. */
@@ -380,7 +401,7 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
       return;
     }
     // A drift frame is slow by design, and one with an upload in it proves nothing.
-    watchSpeed(drifting || uploading ? 0 : elapsed);
+    watchSpeed(drifting || uploading ? 0 : elapsed, look);
     previous = uploading ? null : now;
     const dt = Math.min(elapsed, 50) / 1000;
     if (drifting) driftSeconds += dt;

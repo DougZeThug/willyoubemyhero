@@ -123,7 +123,16 @@ export function useCardTilt({
   const catchTimer = useRef<number | null>(null);
   const perspRef = useRef(0);
   const pendingRef = useRef<{ px: number; py: number } | null>(null);
-  const dragRef = useRef<{ id: number; px: number; py: number; at: number } | null>(null);
+  // `rect` is where the card was when the finger landed. On the reveal stand the card slides
+  // with a throw, and a point measured against the moving card would feed that slide back
+  // into the lean.
+  const dragRef = useRef<{
+    id: number;
+    px: number;
+    py: number;
+    at: number;
+    rect: DOMRect;
+  } | null>(null);
   // Set when a pointerup was a flick, and consumed by the click that follows it,
   // so throwing the card over doesn't also register as a tap and flip it twice.
   const flickedRef = useRef(false);
@@ -295,11 +304,17 @@ export function useCardTilt({
     };
   }, [gyro, interactive, reduced, schedule, resetTilt, syncPerspective, t]);
 
-  function localPoint(e: React.PointerEvent<HTMLDivElement>) {
-    const r = e.currentTarget.getBoundingClientRect();
-    if (!r.width || !r.height) return null;
-    syncPerspective(r.width);
-    return { px: (e.clientX - r.left) / r.width, py: (e.clientY - r.top) / r.height };
+  function localPoint(
+    e: React.PointerEvent<HTMLDivElement>,
+    rect = e.currentTarget.getBoundingClientRect(),
+  ) {
+    if (!rect.width || !rect.height) return null;
+    syncPerspective(rect.width);
+    return {
+      px: (e.clientX - rect.left) / rect.width,
+      py: (e.clientY - rect.top) / rect.height,
+      rect,
+    };
   }
 
   // The landing point sets the lean the instant you press; the drag adds amplified
@@ -324,7 +339,7 @@ export function useCardTilt({
     // all, which would leave the flag armed to swallow the next real tap.
     // Clearing it here bounds that to the gesture it belongs to.
     flickedRef.current = false;
-    dragRef.current = { id: e.pointerId, px: p.px, py: p.py, at: Date.now() };
+    dragRef.current = { id: e.pointerId, ...p, at: Date.now() };
     // Capture so the tilt keeps tracking once the finger slides past the card's
     // edge, and so a drag that started here isn't handed off mid-gesture.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no pointer capture
@@ -346,15 +361,15 @@ export function useCardTilt({
     // Hover tilts on a mouse; touch and pen only tilt while a finger is down,
     // otherwise a stray move event would leave the card cocked over.
     if (e.pointerType !== "mouse" && (!drag || drag.id !== e.pointerId)) return;
-    const p = localPoint(e);
-    if (!p) return;
+    const point = localPoint(e, drag?.rect);
+    if (!point) return;
     setEngaged(true);
     if (drag) {
-      const target = touchTarget(drag, p.px, p.py);
+      const target = touchTarget(drag, point.px, point.py);
       schedule(target.px, target.py);
       return;
     }
-    schedule(p.px, p.py);
+    schedule(point.px, point.py);
   }
 
   // pointerup and pointercancel deliberately share this. Both should return the
@@ -382,10 +397,10 @@ export function useCardTilt({
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
     if (drag && drag.id === e.pointerId && flick) {
-      const p = localPoint(e);
-      if (p) {
-        const dx = p.px - drag.px;
-        const dy = p.py - drag.py;
+      const point = localPoint(e, drag.rect);
+      if (point) {
+        const dx = point.px - drag.px;
+        const dy = point.py - drag.py;
         const flicked =
           Math.abs(dx) >= FLICK.dist &&
           Math.abs(dx) >= Math.abs(dy) * FLICK.bias &&
