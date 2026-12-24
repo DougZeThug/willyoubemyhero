@@ -125,6 +125,8 @@ describe("the turn of a bought card", () => {
     async (backUrl) => {
       const page = async (level: Partial<SecretCardView>, ms: number) => {
         const { container, unmount } = render(reveal({ ...level, backUrl }));
+        // Or the first page is read before the light's code is in, and the second after.
+        await act(() => vi.dynamicImportSettled());
         await pass(ms);
         const html = container.innerHTML.replace(/aria-labelledby="[^"]*"| id="[^"]*"/g, "");
         unmount();

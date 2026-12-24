@@ -1,6 +1,6 @@
 // The reveal stand's contract. Motion does not tick in jsdom, so this pins what the flight must
 // never do (offer a card early, strand the route) and that a secret is a step like any other.
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackStand } from "./pack-stand";
@@ -302,6 +302,16 @@ describe("face down, whatever the card is", () => {
       rarity: rarityStyle(edition === "platinum" ? "champion" : "base"),
     });
 
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(async () => {
+    // Motion's last frame, before the clock that owes it goes away.
+    cleanup();
+    await vi.advanceTimersByTimeAsync(100);
+    vi.useRealTimers();
+  });
+
   /** What is on the page, without what is allowed to differ: which card it is, its files, and how
    * far its entrance has slid. */
   async function markup(slot: StandSlot, peeking: boolean) {
@@ -312,8 +322,15 @@ describe("face down, whatever the card is", () => {
       cards: { [slot.slot.id]: { front: { thumb: front, medium: front, large: front }, back: null } }, // prettier-ignore
       peeking,
     });
-    if (peeking) await waitFor(() => expect(playLadderStep).toHaveBeenCalledWith(1));
-    else await screen.findByRole("button", { name: /your next card/i });
+    // The light's code is fetched once, by whichever card is first, and the glow that stands in
+    // for it here only comes after. A card read before that is not the page anybody compares.
+    await act(async () => {
+      await vi.dynamicImportSettled();
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(vi.mocked(playLadderStep).mock.calls).toEqual(peeking ? [[1]] : []);
+    expect(container.querySelectorAll("canvas + .transition-shadow")).toHaveLength(peeking ? 1 : 0);
+    expect(screen.queryAllByRole("button", { name: /your next card/i })).toHaveLength(1);
     const page = container.cloneNode(true) as HTMLElement;
     for (const el of page.querySelectorAll<HTMLElement>("*")) {
       for (const name of ["src", "srcset", "id", "aria-labelledby"]) el.removeAttribute(name);
