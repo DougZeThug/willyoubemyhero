@@ -276,7 +276,7 @@ describe("Reveal all", () => {
     const waited: number[] = [];
     for (let at = 0; at < 20_000 && step() !== null; at += 20) {
       came[step()!] ??= at;
-      if (playReveal.mock.calls.length > waited.length) waited.push(at - came[step()!]!);
+      if (vi.mocked(playReveal).mock.calls.length > waited.length) waited.push(at - came[step()!]!);
       await pass(20);
     }
     // The first is on the stand already. The last one takes 650ms to leave for the others.
