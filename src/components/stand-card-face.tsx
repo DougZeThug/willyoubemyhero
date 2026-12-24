@@ -1,10 +1,12 @@
+import { useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { HoloCard, NO_FLICK, NO_FLICK_GYRO, type HoloGestures } from "@/components/holo-card";
 import { SealedBack } from "@/components/pack-card-back";
 import { CardBackPanel } from "@/components/card-back-panel";
 import { SecretBackPanel } from "@/components/secret-back-panel";
 import type { StandParticipant } from "@/lib/stand-view";
-import type { Rarity } from "@/lib/card-rarity";
+import { rarityStyle, type Rarity } from "@/lib/card-rarity";
+import { NEUTRAL_LIGHT, type LightStep } from "@/lib/reveal-ladder";
 import type { Edition } from "@/lib/card-edition";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { secretFront, type SecretCardView } from "@/lib/secret-cards";
@@ -27,30 +29,45 @@ function gesturesFor(tapRefused: boolean, gyro: boolean): HoloGestures {
  * expressed in CSSProperties.
  */
 function standStyle(args: {
-  peeking: boolean;
+  climb: LightStep;
   onSecret: boolean;
   isRevealed: boolean;
   rarity: Rarity;
 }): React.CSSProperties {
-  const { peeking, onSecret, isRevealed, rarity } = args;
-  const style: Record<string, string> = { "--seal-edge": rarity.border };
-  if (peeking && !onSecret) {
-    style.boxShadow = `inset 0 0 0 6px ${rarity.border}, 0 0 40px ${rarity.border}`;
+  const { climb, onSecret, isRevealed, rarity } = args;
+  // Face down, the edge is the colour the light has climbed to and no more. It used
+  // to be the card's own, which told you a mythic from across the garden.
+  const style: Record<string, string> = { "--seal-edge": climb?.colour ?? NEUTRAL_LIGHT };
+  if (climb && !isRevealed && !onSecret) {
+    style.boxShadow = `0 0 0 2px ${climb.colour}`;
   } else if (onSecret && isRevealed) {
     style.boxShadow = `0 0 60px -10px ${rarity.border}`;
   }
   return style;
 }
 
+/**
+ * What a face-down card is dressed in, whatever is on the other side of it.
+ *
+ * The bezel, the metal frame, the prism ring and the bloom are drawn on both faces,
+ * so a card wearing its own would have given itself away before it was turned.
+ */
+const FACE_DOWN: Rarity = {
+  ...rarityStyle("base"),
+  label: "Face-down",
+  border: "oklch(0.86 0.015 230 / 40%)",
+};
+
+/** How hard the card strains at each step, in degrees. */
+const STRAIN = 3;
+
 function faceClassName(args: {
   landing: boolean;
   onSecret: boolean;
   isRevealed: boolean;
   isDupe: boolean;
-  peeking: boolean;
-  reduced: boolean;
 }) {
-  const { landing, onSecret, isRevealed, isDupe, peeking, reduced } = args;
+  const { landing, onSecret, isRevealed, isDupe } = args;
   return cn(
     "relative rounded-xl",
     // Mounted from the first frame so the front art decodes while
@@ -70,7 +87,6 @@ function faceClassName(args: {
     // A wink, not a parade. An upgraded copy is not a plain
     // duplicate and does not shimmer like one.
     onSecret && isRevealed && isDupe && "secret-dupe-shimmer",
-    peeking && !onSecret && !reduced && "animate-pulse",
   );
 }
 
@@ -128,7 +144,7 @@ export function StandCardFace({
   slotId,
   shownIndex,
   onSecret,
-  peeking,
+  climb,
   reduced,
   landing,
   isRevealed,
@@ -152,7 +168,8 @@ export function StandCardFace({
   slotId: string;
   shownIndex: number;
   onSecret: boolean;
-  peeking: boolean;
+  /** The step the light behind it has climbed to, or null at rest. */
+  climb: LightStep;
   reduced: boolean;
   landing: boolean;
   isRevealed: boolean;
@@ -174,68 +191,88 @@ export function StandCardFace({
   bundle: StatsBundle | null | undefined;
   onReveal: (i: number) => void;
 }) {
+  const step = isRevealed || reduced ? 0 : (climb?.step ?? 0);
+  // Each step shoves the card from behind, a little harder than the last, to one
+  // side and then the other. Played straight on the element: it is over in a quarter
+  // of a second and nothing else needs to know.
+  const strainRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (step === 0) return;
+    const lean = (step % 2 ? 1 : -1) * (STRAIN + step * 1.6);
+    const at = (y: number, turn: number) => ({
+      transform: `perspective(900px) translateY(${y}px) rotateY(${turn}deg) rotateZ(${turn * 0.12}deg)`,
+    });
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom has no animate
+    strainRef.current?.animate?.([at(0, 0), at(-step * 1.5, lean), at(1, -lean * 0.35), at(0, 0)], {
+      duration: 340,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+    });
+  }, [step]);
+
   return (
     <motion.div
       // The layout id is what carries this card into its column when the
       // sequence ends. On a wrapper, never on HoloCard itself, whose
       // subtree is preserve-3d and projects badly.
       layoutId={`pack-card-${slotId}`}
-      animate={onSecret && peeking && !reduced ? { scale: 1.06 } : { scale: 1 }}
-      transition={{ duration: 0.9 }}
-      className={faceClassName({ landing, onSecret, isRevealed, isDupe, peeking, reduced })}
-      style={standStyle({ peeking, onSecret, isRevealed, rarity })}
+      animate={{ scale: 1 + step * 0.012 }}
+      transition={{ type: "spring", stiffness: 420, damping: 22 }}
+      className={faceClassName({ landing, onSecret, isRevealed, isDupe })}
+      style={standStyle({ climb, onSecret, isRevealed, rarity })}
     >
-      <HoloCard
-        edition={edition ?? "standard"}
-        // Mounted while the card is still face-down, so the art is
-        // decoded before the turn rather than during it. The front face
-        // is backface-hidden and explicitly `invisible` until the flip
-        // passes edge-on, so nothing shows through early.
-        frontUrl={frontUrlFor({ onSecret, secret, ep, cards })}
-        backUrl={backUrlFor({ showStats, onSecret, ep, cards, universalBack })}
-        name={name}
-        rarity={rarity}
-        tilt="hero"
-        flipMs={flipMsFor(onSecret)}
-        // A held pull sweeps when it blooms rather than when it
-        // lands: fired under the scrim, the sweep would be spent on
-        // a card nobody can see.
-        shineDelayMs={
-          beat === "none" ? undefined : Math.round(flipMsFor(onSecret) * FACE_LANDS_AT) + BEAT_MS
-        }
-        faceDown={!isRevealed}
-        flipped={isRevealed ? flipped : false}
-        onFlippedChange={isRevealed ? setFlipped : undefined}
-        backContent={backContentFor({
-          showStats,
-          onSecret,
-          secret,
-          ep,
-          bundle,
-          rarity,
-          edition,
-        })}
-        // A card still face-down owns its tap: turning it has to run the
-        // ceremony, not just rotate quietly. Handing the tap back once
-        // revealed is what re-arms HoloCard's own flip, so examining the
-        // back needs no code here.
-        //
-        // Dropped during the hold, while the automatic run owns the
-        // sequence, and while the card before this one is still being
-        // revealed. A card holds face-down for 900ms (1600ms for a
-        // secret) before it turns, and every tap in that window used to
-        // start another ceremony over the same card.
-        onClick={isRevealed || tapRefused ? undefined : () => onReveal(shownIndex)}
-        // And refused rather than merely unhandled. Without this a tap
-        // in those windows falls through to HoloCard's own flip and
-        // turns a face-down card to its sealed back — the card would
-        // answer, just not with the thing it offered.
-        //
-        // A horizontal throw is the stand's own gesture now — it means
-        // "next card", read by the wrapper above — so the card must not
-        // also answer to it. Same split as the player detail page.
-        gestures={gesturesFor(tapRefused, gyro)}
-      />
+      <div ref={strainRef}>
+        <HoloCard
+          edition={isRevealed ? (edition ?? "standard") : "standard"}
+          // Mounted while the card is still face-down, so the art is
+          // decoded before the turn rather than during it. The front face
+          // is backface-hidden and explicitly `invisible` until the flip
+          // passes edge-on, so nothing shows through early.
+          frontUrl={frontUrlFor({ onSecret, secret, ep, cards })}
+          backUrl={backUrlFor({ showStats, onSecret, ep, cards, universalBack })}
+          name={isRevealed ? name : "Your next card"}
+          rarity={isRevealed ? rarity : FACE_DOWN}
+          tilt="hero"
+          flipMs={flipMsFor(onSecret)}
+          // A held pull sweeps when it blooms rather than when it
+          // lands: fired under the scrim, the sweep would be spent on
+          // a card nobody can see.
+          shineDelayMs={
+            beat === "none" ? undefined : Math.round(flipMsFor(onSecret) * FACE_LANDS_AT) + BEAT_MS
+          }
+          faceDown={!isRevealed}
+          flipped={isRevealed ? flipped : false}
+          onFlippedChange={isRevealed ? setFlipped : undefined}
+          backContent={backContentFor({
+            showStats,
+            onSecret,
+            secret,
+            ep,
+            bundle,
+            rarity,
+            edition,
+          })}
+          // A card still face-down owns its tap: turning it has to run the
+          // ceremony, not just rotate quietly. Handing the tap back once
+          // revealed is what re-arms HoloCard's own flip, so examining the
+          // back needs no code here.
+          //
+          // Dropped during the hold, while the automatic run owns the
+          // sequence, and while the card before this one is still being
+          // revealed. A card holds face-down for 900ms (1600ms for a
+          // secret) before it turns, and every tap in that window used to
+          // start another ceremony over the same card.
+          onClick={isRevealed || tapRefused ? undefined : () => onReveal(shownIndex)}
+          // And refused rather than merely unhandled. Without this a tap
+          // in those windows falls through to HoloCard's own flip and
+          // turns a face-down card to its sealed back — the card would
+          // answer, just not with the thing it offered.
+          //
+          // A horizontal throw is the stand's own gesture now — it means
+          // "next card", read by the wrapper above — so the card must not
+          // also answer to it. Same split as the player detail page.
+          gestures={gesturesFor(tapRefused, gyro)}
+        />
+      </div>
     </motion.div>
   );
 }

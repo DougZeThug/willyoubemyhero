@@ -57,7 +57,7 @@ const surfaces: [string, (card: SecretCardView) => React.ReactElement][] = [
         slotId="s"
         shownIndex={0}
         onSecret
-        peeking={false}
+        climb={null}
         reduced
         landing={false}
         isRevealed

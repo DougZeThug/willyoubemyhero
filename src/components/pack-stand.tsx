@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { StandCardFace } from "@/components/stand-card-face";
 import { StandHeader } from "@/components/stand-header";
@@ -7,6 +7,9 @@ import { DeckBehind, SecretScrim, SlamFlash, StandCardOverlays } from "@/compone
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
 import { editionEarnsTheBeat, type Edition } from "@/lib/card-edition";
 import { RevealAmbience } from "@/components/reveal-ambience";
+import { RevealLight } from "@/components/reveal-light";
+import { useLadder } from "@/hooks/use-ladder";
+import { ladderFor, NEUTRAL_LIGHT } from "@/lib/reveal-ladder";
 import { ambienceStrength } from "@/lib/reveal-ambience";
 import { burst } from "@/lib/card-confetti";
 import { cue, playEditionShine } from "@/lib/card-sfx";
@@ -160,7 +163,7 @@ export function PackStand({
   /** Which slot is on the stand. Clamped, because the cursor may be past it. */
   const shownIndex = Math.min(cursor, slots.length - 1);
   const current = slots[shownIndex];
-  const { onSecret, ep, secret, rarity, edition, name, outcome, isDupe, standCopies, climbed } =
+  const { onSecret, ep, secret, rarity, edition, name, isDupe, standCopies, climbed } =
     resolveStand(current);
   const isRevealed = revealed.includes(shownIndex);
   /**
@@ -180,6 +183,13 @@ export function PackStand({
    * the same card in the same slot cannot fire it twice.
    */
   const shownKey = current?.slot.id ?? String(shownIndex);
+  const steps = useMemo(
+    () => (current ? (ladderFor(current.slot, current.outcome)?.steps ?? null) : null),
+    [current],
+  );
+  const climb = useLadder(steps, peeking && !reduced, shownKey);
+  /** What a secret's heading and dots are printed in: nothing told before the turn. */
+  const accent = isRevealed ? rarity.accent : NEUTRAL_LIGHT;
   /** How many cards are still waiting behind the one on the stand. */
   const behind = slots.length - shownIndex - 1;
 
@@ -429,12 +439,7 @@ export function PackStand({
           it: the card already carries a bezel, a foil and an edge light, and a
           fourth glow on the same 280 pixels is how a reveal ends up busy rather
           than big. */}
-      <RevealAmbience
-        rarity={rarity}
-        secret={onSecret}
-        revealed={isRevealed}
-        anticipating={peeking}
-      />
+      <RevealAmbience rarity={rarity} secret={onSecret} revealed={isRevealed} climb={climb} />
 
       {/* The shake lives on the card column and nowhere above it.
           Everything rendered above is `position: fixed` and has to stay fixed to
@@ -466,12 +471,11 @@ export function PackStand({
       >
         <StandHeader
           heading={heading}
-          accent={rarity.accent}
-          peeking={peeking}
+          accent={accent}
+          quiet={peeking || (isRevealed && !settled)}
           onSecret={onSecret}
           isRevealed={isRevealed}
           tapRefused={tapRefused}
-          outcome={outcome}
         />
 
         {/* The slot, not the card.
@@ -501,6 +505,7 @@ export function PackStand({
           className="relative aspect-[5/7] w-full max-w-[min(320px,max(10rem,calc((100svh-21rem)*5/7)))]"
         >
           <DeckBehind reduced={reduced} count={behind} art={universalBack} slot={slot} />
+          {!reduced && <RevealLight at={climb} turned={isRevealed} flipMs={flipMsFor(onSecret)} />}
 
           {/* `mode="wait"` serialises the two mounts, so the card leaving and the
               card arriving never share the mark. */}
@@ -534,7 +539,7 @@ export function PackStand({
                   slotId={current.slot.id}
                   shownIndex={shownIndex}
                   onSecret={onSecret}
-                  peeking={peeking}
+                  climb={climb}
                   reduced={reduced}
                   landing={landing}
                   isRevealed={isRevealed}
@@ -575,7 +580,7 @@ export function PackStand({
         {/* Reserved height, so turning a card never shunts the dots below it. */}
         <div className="flex min-h-12 flex-col items-center justify-start gap-0.5 text-center">
           <AnimatePresence>
-            {isRevealed && current && (
+            {showStats && current && (
               <StandCaption
                 name={name}
                 onSecret={onSecret}
@@ -595,7 +600,7 @@ export function PackStand({
         <StepDots
           total={slots.length}
           at={shownIndex}
-          accent={onSecret ? rarity.accent : "oklch(0.82 0.14 210)"}
+          accent={onSecret ? accent : "oklch(0.82 0.14 210)"}
         />
 
         {/* A real control for the step, not just a swipe and an unannounced
