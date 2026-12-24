@@ -113,9 +113,11 @@ rim around the subject. From Epic up some of the glitter stays. All of it is in 
 colours and the pattern picked for that card, so a Mythic Onyx is still an Onyx. Where a
 card is mostly printed panel, the foil shows mostly through the dark ink, so the small
 type can still be read. On artwork without depth files there is no behind, so the foil
-comes in from the edges instead. A phone far too slow to draw it in the hand drops the
-level's foil until the card is closed, and keeps everything else. A phone on battery
-saver is not too slow.
+comes in from the edges instead. A phone too slow to draw it in the hand drops the
+level's foil until the card is closed. Where the art has depth it draws the light less
+sharply first, and drops the level only if that is not enough. Too slow for the level
+means a run of frames over about 42ms each, so a phone that battery saver holds to 30 frames a second
+keeps the level.
 
 It is only ever on the front, only at full size, and it goes out while the card is
 magnified. On a device that cannot do it, on art that cannot be read for it, and
@@ -320,6 +322,8 @@ technology.
   outdoors, which is where this app is used.
 - Whether an admin tier override survives a later result that would have earned a
   different tier was read as "an override always wins" and not tested.
+- How smoothly a level's foil runs on a real phone, and what battery saver does to
+  it, was worked out from the frame limits in the source and not watched on one.
 - Assumption: no screen displays a secret set's total. This was checked across
   the vault, the pack and the trading post at this commit.
 
