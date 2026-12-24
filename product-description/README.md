@@ -285,7 +285,7 @@ decision was to fix, fixed.
 | ----------------------------------------- | ------- |
 | glossary.md                               | drafted |
 | bug-triage.md                             | triaged |
-| verification/ (8 checklists, 1164 items)  | drafted |
+| verification/ (8 checklists, 1166 items)  | drafted |
 | foundations/identity-and-sessions.md      | drafted |
 | foundations/the-card.md                   | drafted |
 | foundations/the-collection.md             | drafted |

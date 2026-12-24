@@ -318,6 +318,10 @@ test.describe("a player's card", () => {
 test.describe("opening a pack", () => {
   const PACK_SIZE = 3;
 
+  /** A drawn back for the foil, which is only used where there is one. */
+  const BACK_URL = "https://card-art.test/back.svg";
+  const BACK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="750" height="1050"><rect width="750" height="1050" fill="#12345c"/><circle cx="375" cy="525" r="200" fill="#b0413e"/></svg>`;
+
   /**
    * Today's pack row straight out of IndexedDB, or null if nothing is stored.
    *
@@ -426,6 +430,59 @@ test.describe("opening a pack", () => {
     await expect(pack).toBeHidden();
   });
 
+  test("tears the foil pack a little, then the rest of the way", async ({ page, server }) => {
+    // The one test with a picture for the pack, so the one that gets the foil: with
+    // none, or no WebGL2, the plain pack every other test here opens is the whole of
+    // it. When it falls back, and that it always opens, is in pack-scene.test.tsx.
+    test.slow();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.route(BACK_URL, (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        headers: { "access-control-allow-origin": "*" },
+        body: BACK_SVG,
+      }),
+    );
+    server.set("getEventCardBack", {
+      urls: { thumb: BACK_URL, medium: BACK_URL, large: BACK_URL },
+    });
+    await page.goto("/players/pack");
+    // Not every CI Chromium has one.
+    const webgl2 = await page.evaluate(
+      () => document.createElement("canvas").getContext("webgl2") !== null,
+    );
+    test.skip(!webgl2, "This browser has no WebGL2.");
+
+    const foil = page.getByTestId("foil-pack");
+    const pack = sealedPack(page);
+    await expect(foil).toBeVisible();
+    // One pack, whichever it is.
+    await expect(pack).toHaveCount(1);
+    await expect(page.getByTestId("collected-count")).not.toHaveText(/—/);
+
+    const box = (await pack.boundingBox())!;
+    const y = box.y + box.height * TEAR_LINE;
+    const drag = async (from: number, to: number) => {
+      await page.mouse.move(box.x + box.width * from, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * to, y, { steps: 8 });
+      await page.mouse.up();
+    };
+
+    // Unlike the plain pack, foil torn this far stays torn.
+    await drag(0.1, 0.4);
+    await expect(pack).toBeVisible();
+    const torn = Number(await pack.getAttribute("data-torn"));
+    expect(torn).toBeGreaterThan(0.2);
+    expect(torn).toBeLessThan(0.6);
+
+    // And the second go starts from there: this much alone would not have opened it.
+    await drag(0.1, 0.45);
+    await expect(pack).toBeHidden();
+    await expect(standStep(page)).toHaveText("1 / 3", { timeout: 60_000 });
+    await expect(page.locator('[data-face-down="true"]')).toHaveCount(1);
+  });
+
   test("plays the opening ceremony over the torn pack", async ({ page }) => {
     await page.goto("/players/pack");
     await tearPack(page);
@@ -504,7 +561,19 @@ test.describe("opening a pack", () => {
     await expect(swipeHint(page)).toBeVisible();
   });
 
-  test("counts a card once however many times it is tapped mid-ceremony", async ({ page }) => {
+  test("counts a card once however many times it is tapped mid-ceremony", async ({
+    page,
+    server,
+  }) => {
+    // A platinum last, for the longest climb there is: two seconds of it to tap in.
+    server.set(
+      "openPack",
+      packResponse([
+        rosterSlot("ep-alice"),
+        rosterSlot("ep-bob"),
+        rosterSlot("ep-carol", { edition: "platinum" }),
+      ]),
+    );
     await page.goto("/players/pack");
     await tearPack(page);
 
@@ -521,14 +590,14 @@ test.describe("opening a pack", () => {
     }
     await expect(standStep(page)).toHaveText("3 / 3");
 
-    // It stays face-down and tappable for the whole 900ms hold. Every tap in
-    // that window used to start another ceremony over the same card.
+    // It stays face-down and tappable for the whole climb. Every tap in that
+    // window used to start another ceremony over the same card.
     //
     // The first tap has to actually start that hold, or all three bounce off the
     // previous card's celebration — `revealAt` holds the very latch this test is
     // about for the whole of it — and nothing below is testing anything.
     //
-    // "New card…" is that hold on screen: it renders for exactly as long as the
+    // `data-holding` is that hold on screen: it is there for exactly as long as the
     // card is held face-down. Pressing until it appears is safe in a way the same
     // loop would NOT be around the walk above, and the difference is worth
     // stating. Here an extra press lands on a card that is still face-down and is
@@ -538,7 +607,7 @@ test.describe("opening a pack", () => {
     // nothing to throw away. That is not hypothetical: it is what this test did
     // on CI when the walk was written that way.
     const card = standCard(page);
-    const holding = page.getByText(/new card…/i);
+    const holding = page.locator('[data-holding="true"]');
     await expect
       .poll(
         async () => {
@@ -554,10 +623,10 @@ test.describe("opening a pack", () => {
     await card.click({ force: true });
 
     await expect(swipeHint(page)).toBeVisible({ timeout: 15_000 });
-    // Long enough for a second and third 900ms hold to have finished too. The
+    // Long enough for a second and third hold to have finished too. The
     // first ceremony completing is what makes the button appear, so reading
     // straight away would sample the row before any duplicate could land in it.
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(5_000);
 
     const state = (await readPackState(page))!;
     expect(state.revealed).toEqual([...new Set(state.revealed)]);

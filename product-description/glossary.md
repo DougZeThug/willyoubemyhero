@@ -170,7 +170,11 @@ reveal stand owns the screen for the whole of the _revealing_ stage, one card at
 a time, and hands over to the columns when you walk off the end of it.
 
 **Tear.** The drag across the sealed wrapper that opens a pack. It commits at
-60% of a travel worth 80% of the pack's width; short of that it springs back.
+60% of a travel worth 80% of the pack's width. Short of that nothing is dealt: the
+foil pack stays as torn as it is and the plain one springs shut.
+
+**The climb.** The light that builds up behind a face-down card before it turns,
+one step for each finish or level up to the card's own.
 
 **Ceremony.** Any full-screen moment the app takes the device for: a pack
 opening, a milestone's bonus secret, a set closing. Every one of them raises

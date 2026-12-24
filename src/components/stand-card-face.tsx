@@ -5,8 +5,8 @@ import { SealedBack } from "@/components/pack-card-back";
 import { CardBackPanel } from "@/components/card-back-panel";
 import { SecretBackPanel } from "@/components/secret-back-panel";
 import type { StandParticipant } from "@/lib/stand-view";
-import { rarityStyle, type Rarity } from "@/lib/card-rarity";
-import { NEUTRAL_LIGHT, type LightStep } from "@/lib/reveal-ladder";
+import type { Rarity } from "@/lib/card-rarity";
+import { FACE_DOWN, NEUTRAL_LIGHT, type LightStep } from "@/lib/reveal-ladder";
 import type { Edition } from "@/lib/card-edition";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { secretFront, type SecretCardView } from "@/lib/secret-cards";
@@ -45,18 +45,6 @@ function standStyle(args: {
   }
   return style;
 }
-
-/**
- * What a face-down card is dressed in, whatever is on the other side of it.
- *
- * The bezel, the metal frame, the prism ring and the bloom are drawn on both faces,
- * so a card wearing its own would have given itself away before it was turned.
- */
-const FACE_DOWN: Rarity = {
-  ...rarityStyle("base"),
-  label: "Face-down",
-  border: "oklch(0.86 0.015 230 / 40%)",
-};
 
 /** How hard the card strains at each step, in degrees. */
 const STRAIN = 3;
@@ -258,9 +246,9 @@ export function StandCardFace({
           //
           // Dropped during the hold, while the automatic run owns the
           // sequence, and while the card before this one is still being
-          // revealed. A card holds face-down for 900ms (1600ms for a
-          // secret) before it turns, and every tap in that window used to
-          // start another ceremony over the same card.
+          // revealed. A card holds face-down while the light behind it
+          // climbs, and every tap in that window used to start another
+          // ceremony over the same card.
           onClick={isRevealed || tapRefused ? undefined : () => onReveal(shownIndex)}
           // And refused rather than merely unhandled. Without this a tap
           // in those windows falls through to HoloCard's own flip and

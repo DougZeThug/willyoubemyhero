@@ -32,9 +32,9 @@ _Day 3 — streak alive._
 You rip the pack, walk the cards, and the summary at the end has a new block in
 it: a flame, "Day 3", and a button reading **Claim Three Days**. You tap it. The
 screen goes dark, the flame swells, a number climbs to 3, and a card lands
-face-down and turns over. It is a secret you did not have. One button — "Nice" —
-and you are back on the summary, where the block now says _Streak alive. Come
-back tomorrow._ and, under it, _Day 7 pays Rare or better._
+face-down, lights up from behind and turns over. It is a secret you did not have.
+One button — "Nice" — and you are back on the summary, where the block now says
+_Streak alive. Come back tomorrow._ and, under it, _Day 7 pays Rare or better._
 
 Miss a day and the flame reads the same number for one more day, with the line
 changed to _open today's pack to keep it alive_. Miss two and it is gone.
@@ -162,7 +162,9 @@ Then the reveal takes the screen. The flame grows and a number counts up to the
 run's length over about a second, with the rung's promise printed under it —
 _Legendary or better_ — because under a card this rung guaranteed, the card's own
 base odds would be the odds of the thing that did not happen. Then the card
-arrives face-down, holds for a beat, and turns onto its art.
+arrives face-down, [light climbs behind it](opening-a-pack.md#the-climb) to its
+level, and it turns onto its art. The promise is the only thing on screen about
+its level before that: the card, its glow and the room say nothing.
 
 A duplicate still gets the reveal, because it was bought with a month of showing
 up, but it gets its own quieter chime and no confetti, and the button underneath
@@ -193,7 +195,7 @@ connection, and it means the card is already theirs.
 | Who you are (guest · member · account · commissioner)             | A guest builds a real streak and sees the flame, the line and the block; so does a member. Neither can cash a rung until they have an account, and that is still durability rather than a permission level — the guard on the claim reads the same guest or member token as everything else, and the account is a condition on the reward, because a card has to survive the handset. The commissioner's streak is an ordinary member's. | Claiming a player carries the days across, so the flame does not move. Signing up turns the sign-in prompt into a Claim button. |
 | The event's state (before the combine · running · finished)       | No effect on the streak. The active event is stamped on a claim for flavour only, and a streak out of season is fine.                                                                                                                                                                                                                                                                                                                    | No effect.                                                                                                                      |
 | Dust switched on or off                                           | No effect. A milestone pays a card, never dust, and a duplicate credits nothing at the moment it lands.                                                                                                                                                                                                                                                                                                                                  | No effect.                                                                                                                      |
-| The device (phone · desktop · reduced motion · presentation mode) | The flame sits in a header row that keeps its height when the pack tears, so nothing slides on the frame the rip is meant to own. Reduced motion skips the count-up and puts the card straight on screen.                                                                                                                                                                                                                                | The reveal takes the whole screen and fades the nav out under it.                                                               |
+| The device (phone · desktop · reduced motion · presentation mode) | The flame sits in a header row that keeps its height when the pack tears, so nothing slides on the frame the rip is meant to own. Reduced motion skips the count-up and the climb and puts the card straight on screen, face up.                                                                                                                                                                                                         | The reveal takes the whole screen and fades the nav out under it.                                                               |
 
 ## Cancel and interrupt
 
@@ -240,10 +242,10 @@ pays dust and never costs any. A duplicate that rolled better becomes the copy
 you own, with the old one kept as a spare, which is what stops sixty days being
 spent on a card you own.
 
-**Motion and sound.** A rising tone under the flame, then the secret chime — or
-the duplicate's quieter one — as the card turns, and confetti on anything that is
-not a duplicate. The flame in the header pulses only while today's pack is
-already in the run.
+**Motion and sound.** A rising tone under the flame, a note for each step of the
+climb, then the secret chime — or the duplicate's quieter one — as the card turns,
+and confetti, once its face is there, on anything that is not a duplicate. The
+flame in the header pulses only while today's pack is already in the run.
 
 **Notifications and badges.** No dot on the nav for a claimable rung. The nudges
 are the flame and the sentence under "Today's Pack", both of which are on screens

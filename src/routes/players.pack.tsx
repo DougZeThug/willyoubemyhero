@@ -20,9 +20,9 @@ import { useEnsureGuestSession } from "@/hooks/use-guest-session";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
 import { usePackStatus } from "@/hooks/use-pack-status";
-import { PackOpening } from "@/components/pack-opening";
+import { PackScene } from "@/components/pack-scene";
 import { PackStand } from "@/components/pack-stand";
-import type { StandSlot } from "@/lib/stand-view";
+import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandSlot } from "@/lib/stand-view";
 import { PresentationMode, PresentationStage } from "@/components/presentation-mode";
 import { PackSummary } from "@/components/pack-summary";
 import { SoundToggle } from "@/components/sound-toggle";
@@ -46,7 +46,7 @@ import { useMyCollection } from "@/hooks/use-my-collection";
 import { usePackSignals } from "@/hooks/use-pack-signals";
 import { useTradeSpares } from "@/hooks/use-trades";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
-import { playReveal, playSecretRiser, playTear } from "@/lib/card-sfx";
+import { playReveal, playTear } from "@/lib/card-sfx";
 import { celebrate, celebrateSecret, celebrateUpgrade } from "@/lib/card-confetti";
 import { openPack } from "@/lib/pack.functions";
 import { leagueDay } from "@/lib/league-day";
@@ -55,13 +55,9 @@ import { SECRET_CHIME, SECRET_DUPE_CHIME } from "@/lib/secret-cards";
 import { clearMemberToken, useMemberSession } from "@/lib/member-token";
 import { deviceId, usePackIdentity } from "@/lib/device-id";
 import { copiesAfterSale, packStage, type PackSlot } from "@/lib/pack";
-import {
-  celebrationFor,
-  peekMs,
-  SECRET_RISER_AT_MS,
-  upgradeLabel,
-  type LocalBefore,
-} from "@/lib/pack-outcome";
+import { celebrationFor, upgradeLabel, type LocalBefore } from "@/lib/pack-outcome";
+import { ladderFor } from "@/lib/reveal-ladder";
+import { prefersReducedMotionNow } from "@/lib/motion";
 import { editionStyle } from "@/lib/card-edition";
 import { dustLive } from "@/lib/dust";
 import { secretTierStyle } from "@/lib/secret-rarity";
@@ -179,7 +175,7 @@ function PackPage() {
   const [slots, setSlots] = useState<PackSlot[] | null>(null);
   const [stateLoaded, setStateLoaded] = useState(false);
   const [revealed, setRevealed] = useState<number[]>([]);
-  /** Which slot is holding on its glowing edge, or null for none. */
+  /** Which slot is holding while the light behind it climbs, or null for none. */
   const [peeking, setPeeking] = useState<number | null>(null);
   /**
    * The opening ceremony is playing.
@@ -284,10 +280,10 @@ function PackPage() {
   /**
    * A ceremony is running.
    *
-   * Also the re-entrancy latch. A card holds for 900ms (1600ms for a secret)
-   * before it turns, and for all of that time it is still face-down and still
-   * answering taps — so a second tap used to start a whole second ceremony on
-   * the same card: two holds, two chimes, two confetti bursts, two writes into
+   * Also the re-entrancy latch. A card holds while the light behind it climbs,
+   * up to two seconds of it, and for all of that time it is still face-down and
+   * still answering taps — so a second tap used to start a whole second ceremony
+   * on the same card: two holds, two chimes, two confetti bursts, two writes into
    * the collection, and the index pushed into `revealed` twice.
    */
   const revealingRef = useRef(false);
@@ -932,23 +928,19 @@ function PackPage() {
     revealingRef.current = true;
     setRevealing(true);
     try {
-      // Hold on the glowing edge before a card worth waiting for lands. The
+      // Hold while the light behind the card climbs to what the card is. The
       // pause is the whole trick — and a duplicate secret you have seen three
-      // times does not need the full production.
+      // times does not need the full production. The stand plays the climb; with
+      // reduced motion it draws none, so there would be nothing to wait for.
+      const reduce = prefersReducedMotionNow();
       const skipHold =
         isSecret &&
         outcome === "duplicate" &&
         (status.data?.secretsOwned ?? 0) > DUPE_CEREMONY_LIMIT;
-      const hold = skipHold ? null : peekMs(slot, outcome);
-      if (hold) {
+      const ladder = skipHold || reduce ? null : ladderFor(slot, outcome);
+      if (ladder) {
         setPeeking(i);
-        if (isSecret) {
-          await wait(SECRET_RISER_AT_MS);
-          playSecretRiser(0.9);
-          await wait(hold - SECRET_RISER_AT_MS);
-        } else {
-          await wait(hold);
-        }
+        await wait(ladder.ms);
         setPeeking(null);
       }
 
@@ -994,6 +986,10 @@ function PackPage() {
           })();
         }
       }
+
+      // The face has to be there before anything celebrates it, and before
+      // "Reveal all" moves on from it.
+      if (!reduce) await wait(flipMsFor(isSecret) * FACE_LANDS_AT + BEAT_MS);
 
       // Which burst, if any: the tier's own for a champion or a good finish, the
       // framed shot for a new secret, the lift for a rung climbed.
@@ -1303,9 +1299,9 @@ function PackPage() {
               )}
             </motion.div>
 
-            <PackOpening
-              // Only the jitter is seeded off this — which way each card leans as
-              // it leaves the pack. Nothing about which cards they are.
+            <PackScene
+              // Only the look is seeded off this — how the pack tears, and which way
+              // each card leans as it leaves. Nothing about which cards they are.
               seed={`${dayKey}:${identity ?? ""}`}
               artUrl={packBack.data?.urls ?? null}
               packSize={PACK_SIZE}

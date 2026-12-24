@@ -24,7 +24,7 @@ export function RevealAmbience({
   revealed,
   /** The card is holding face-down before its hit lands. */
   anticipating = false,
-  /** On the pack stand instead of `anticipating`: only what the light has said so far. */
+  /** The step the light behind the card is on: the room says only what the light has said. */
   climb = null,
 }: {
   rarity: Rarity;

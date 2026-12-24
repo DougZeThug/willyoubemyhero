@@ -1,10 +1,15 @@
-// A full-screen dialog must announce itself as modal and own focus, or Tab falls through to the
-// nav.
+// The card a purchase bought: it keeps its level to itself until it turns, and turns itself. And a
+// full-screen dialog must announce itself as modal and own focus, or Tab falls through to the nav.
 import { createElement, type ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setMatchMedia } from "@/test/setup";
+import { find } from "@/test/dom";
 import { BoughtPullReveal } from "./bought-pull-reveal";
+import { secretLadder } from "@/lib/reveal-ladder";
 import type { SecretCardView } from "@/lib/secret-cards";
+import { secretTierStyle } from "@/lib/secret-rarity";
+import { FACE_LANDS_AT, FLIP_MS } from "@/lib/stand-view";
 
 vi.mock("motion/react", () => ({
   motion: new Proxy(
@@ -20,7 +25,14 @@ vi.mock("motion/react", () => ({
 }));
 
 vi.mock("@/lib/card-confetti", () => ({ celebrateSecret: vi.fn() }));
-vi.mock("@/lib/card-sfx", () => ({ cue: vi.fn(), playReveal: vi.fn() }));
+vi.mock("@/lib/card-sfx", () => ({
+  cue: vi.fn(),
+  playFlip: vi.fn(),
+  playLadderStep: vi.fn(),
+  playReveal: vi.fn(),
+}));
+import { celebrateSecret } from "@/lib/card-confetti";
+import { cue, playLadderStep, playReveal } from "@/lib/card-sfx";
 
 const card = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -30,6 +42,94 @@ const card = {
   artUrl: "https://example.com/art.jpg",
   backUrl: "https://example.com/back.jpg",
 } as unknown as SecretCardView;
+
+const reveal = (over: Partial<SecretCardView> = {}, duplicate = false) => (
+  <BoughtPullReveal card={{ ...card, ...over }} duplicate={duplicate} onDone={vi.fn()} />
+);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("the turn of a bought card", () => {
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  /** From the turn to its face being there. */
+  const LANDS = FLIP_MS * FACE_LANDS_AT;
+  const caption = () => find(screen.getByRole("dialog"), ".text-badge");
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    setMatchMedia(() => false);
+  });
+
+  it("climbs to the card's level and then turns it", async () => {
+    render(reveal({ tier: "epic" }));
+    const { ms } = secretLadder("epic");
+    await pass(ms - 1);
+    expect(vi.mocked(playLadderStep).mock.calls).toEqual([[1], [2], [3]]);
+    expect(caption()).toHaveTextContent(/^\s*$/);
+    expect(cue).not.toHaveBeenCalled();
+
+    await pass(1);
+    expect(caption()).toHaveTextContent(secretTierStyle("epic").label);
+    expect(cue).toHaveBeenCalledExactlyOnceWith("secretImpact");
+    expect(playReveal).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the confetti until there is a face to throw it for, and throws it once", async () => {
+    render(reveal());
+    await pass(secretLadder("legendary").ms);
+    await pass(LANDS - 1);
+    expect(celebrateSecret).not.toHaveBeenCalled();
+    await pass(1);
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+    await pass(5000);
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+    expect(playReveal).toHaveBeenCalledTimes(1);
+  });
+
+  it("climbs for a duplicate too, and throws nothing", async () => {
+    render(reveal({}, true));
+    await pass(secretLadder("legendary").ms);
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    await pass(5000);
+    expect(playLadderStep).toHaveBeenCalledTimes(4);
+    expect(celebrateSecret).not.toHaveBeenCalled();
+  });
+
+  it("turns it at once with reduced motion", async () => {
+    setMatchMedia((q) => q.includes("reduce"));
+    render(reveal());
+    expect(caption()).toHaveTextContent("Legendary");
+    expect(cue).toHaveBeenCalledWith("secretImpact");
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+    await pass(5000);
+    expect(playLadderStep).not.toHaveBeenCalled();
+  });
+
+  // The generated back, which prints the level, is what an event with no shared back shows.
+  it.each([["https://example.com/back.jpg"], [null]])(
+    "says and shows nothing of the level until then, with a back of %s",
+    async (backUrl) => {
+      const page = async (level: Partial<SecretCardView>, ms: number) => {
+        const { container, unmount } = render(reveal({ ...level, backUrl }));
+        await pass(ms);
+        const html = container.innerHTML.replace(/aria-labelledby="[^"]*"| id="[^"]*"/g, "");
+        unmount();
+        return html;
+      };
+      const best = { tier: "mythic", foil: "ember" as const };
+      const plain = { tier: "common", foil: "gold" as const };
+      // While the one step every card has is lit, and as the picture is still to come.
+      expect(await page(best, 100)).toBe(await page(plain, 100));
+      expect(await page(best, 100)).not.toMatch(/mythic/i);
+      expect(await page(best, secretLadder("mythic").ms + LANDS)).toMatch(/mythic/i);
+    },
+  );
+});
 
 describe("BoughtPullReveal accessibility", () => {
   it("announces itself as a modal dialog", () => {

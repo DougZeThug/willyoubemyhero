@@ -18,7 +18,8 @@ You put a thumb on the tear strip at the top and drag sideways. The seam lights,
 the foil starts to part behind your thumb, and somewhere past halfway it goes:
 the rip finishes on its own and the pack opens.
 
-If you let go before that, the strip springs back and nothing has happened.
+If you let go before that, the pack stays torn as far as you got it and is still
+sealed. Put your thumb back and carry on.
 
 Come back later the same day and the wrapper is gone — you are returned to the
 card you were looking at, not to the start. Come back tomorrow and there is a
@@ -45,6 +46,31 @@ A duplicate is a duplicate, and a duplicate that beats the copy you hold is an
 > had dealt. One Postgres function deals the whole pack now, keyed on the league
 > day, and the phone only ever asks for it.
 
+## Two packs
+
+The pack is a piece of foil: printed with the event's card back, crimped at both
+ends, catching the light as the phone or the finger moves, and torn exactly where
+the thumb takes it. It needs three things. The event has a card back, the browser
+can draw it (WebGL2), and motion is on.
+
+Everywhere else there is the plain pack, which is the one the app has always had.
+It is on the screen first even where the foil is coming, and it can be torn at
+once: nobody waits for the foil. The foil gets ready behind it and takes its
+place between one frame and the next, at the same size and on the same spot. It
+never does that under a finger.
+
+There is only ever one pack to tear, for a thumb, a keyboard or a screen reader.
+Whichever of the two is torn is the pack from then on. If the browser loses its
+graphics while the pack is sealed, the plain one is back in its place.
+
+|                    | The foil pack                                        | The plain pack                                    |
+| ------------------ | ---------------------------------------------------- | ------------------------------------------------- |
+| Commits at         | 60% of the full travel                               | Same                                              |
+| Let go before that | Stays torn as far as it got                          | Springs shut                                      |
+| Let go before 15%  | Closes again                                         | Springs shut                                      |
+| While it tears     | Crinkles as it goes                                  | Silent until it gives                             |
+| After              | [The foil ceremony](opening-a-pack.md#the-foil-pack) | [The plain one](opening-a-pack.md#the-plain-pack) |
+
 ## The interaction, event by event
 
 ```mermaid
@@ -53,7 +79,7 @@ stateDiagram-v2
     loading --> sealed : today's pack has not been torn
     loading --> resuming : today's pack was already torn
     sealed --> dragging : thumb down on the strip
-    dragging --> sealed : released short of the threshold (discard)
+    dragging --> sealed : released short of the threshold (nothing dealt)
     dragging --> torn : travel passes the threshold (commit: the pack is dealt)
     resuming --> [*] : straight to the card you were on
     torn --> [*] : the ceremony takes over
@@ -98,7 +124,14 @@ the pointer against the pack's own top edge, which meant a single tap below that
 line opened the pack with no drag at all.
 
 Full travel is 80% of the pack's width. The rip commits at 60% of that. Short of
-it, the strip springs back.
+it, nothing is dealt: the foil stays as torn as it is and the plain pack springs
+shut.
+
+On the foil the next pull carries on from where the last one stopped, so two short
+pulls open it as surely as one long one. The pull that opens it has to travel a
+tenth of the pack's width itself, so a pack already torn most of the way is not
+opened by a tap. A tear never closes under the finger that is making it, and a
+drag to the left does nothing.
 
 One thing is decided at the instant it commits: **the server is asked for the
 pack.** The request goes out at the rip rather than at the end of the ceremony,
@@ -120,8 +153,11 @@ pack always tears the same way. Two people opening the same pack see the same
 rip, and a re-render mid-drag cannot re-roll the edge underneath the animation
 playing over it.
 
-Letting go short of the threshold springs the strip back and leaves the pack
-exactly as it was. Nothing has been dealt and nothing recorded.
+Letting go short of the threshold deals nothing and records nothing. What it
+leaves on screen depends on [which pack it is](#two-packs).
+
+A rip that arrives before the pack can be dealt is refused. The foil stays torn
+to just short of the threshold, so a short pull is enough a moment later.
 
 ### It settles
 
@@ -174,7 +210,7 @@ latched before the rip commits.
 | Back, or closing a sheet                    | Nothing dealt, nothing recorded. The pack is sealed when you return.                                                               | The pack is torn. You resume where you were.                                                                                           |
 | Navigating away inside the app              | Same.                                                                                                                              | Same.                                                                                                                                  |
 | Reload                                      | Same — a sealed pack is sealed.                                                                                                    | Resumes on the card you were on.                                                                                                       |
-| Backgrounded                                | The drag ends wherever it was; short of the threshold it springs back.                                                             | The ceremony continues or is past; the position is already written.                                                                    |
+| Backgrounded                                | The drag ends wherever it was; short of the threshold nothing is dealt.                                                            | The ceremony continues or is past; the position is already written.                                                                    |
 | Network lost mid-request                    | The wrapper is not tearable until the server has answered, so a dead connection on arrival means a pack that cannot be opened yet. | The deal is in the air. The stand shows a pulsing back, then an inline retry; the pack is still yours and the retry gets the same one. |
 | The request fails or times out              | The pack stays untearable and the screen shows nothing has been dealt.                                                             | An inline retry where the first card would be. Nothing is lost: the server answers the same pack to the retry.                         |
 | The token expires or is cleared             | A member whose token has gone is dealt a device pack instead.                                                                      | No effect on a pack already dealt.                                                                                                     |
@@ -202,7 +238,8 @@ revealed and reconciled against the server's record separately. See
 **The card economy.** The finish on each roster card and the level on each
 secret are decided by Postgres at the deal, and arrive with the pack.
 
-**Motion and sound.** The tear has no sound. The ceremony does; see
+**Motion and sound.** The foil crinkles as it tears; the plain pack makes no sound
+until it gives. The ceremony has plenty; see
 [motion and sound](../cross-cutting/motion-and-sound.md).
 
 **Notifications and badges.** The Pack tab and the vault's button carry a dot
@@ -224,6 +261,12 @@ film.
 
 ## Edge cases
 
+- **The foil cannot be drawn** — no WebGL2, a card back that will not load, or a
+  browser that gives up part-way — and the plain pack is there instead. No message
+  is shown, because nothing is missing that a person needs.
+- **The card back's address is replaced** every so often for the same picture. The
+  foil on screen, and any tear in it, stays. A different picture, or a new day's
+  pack, is a new pack.
 - **A tap with no drag** does not open the pack. This was a real bug, fixed by
   measuring travel rather than position. Enter and Space are the deliberate
   exception: a key has no travel to measure, so it commits the rip outright.
@@ -246,6 +289,8 @@ film.
 
 - The exact feel of the 60% threshold — whether a hesitant drag reads as
   unresponsive — can only be judged on a phone and has not been.
+- Whether the plain pack turning into the foil one is noticed on a slow
+  connection has not been watched on a phone.
 - The behavior at midnight was read from the polling effect; a tab genuinely left
   open across the boundary has not been observed.
 - Whether a guest who claims mid-pack sees anything change on the three roster

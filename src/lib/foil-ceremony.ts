@@ -46,6 +46,16 @@ export function strokeFront(args: {
   return { front, commits: true };
 }
 
+/**
+ * Which pack this is: whose, and with which picture on it.
+ *
+ * Without the signature on the picture's address, which is replaced every so often
+ * for the same picture.
+ */
+export function packKey(seed: string, art: string | null): string {
+  return `${seed} ${art?.split("?")[0] ?? ""}`;
+}
+
 /** Milliseconds from the moment the pack is dealt. */
 export const FOIL_AT = {
   /** The strip is off, from edge to edge. */

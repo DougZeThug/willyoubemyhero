@@ -28,13 +28,6 @@ export type PackOutcome = "new" | "upgrade" | "duplicate";
  */
 export type Celebration = "tier" | "secret" | "upgrade" | "quiet";
 
-/** Hold on the glowing edge before a card worth waiting for lands. */
-export const PEEK_MS = 900;
-/** A secret holds longer. It is the only card here nobody has seen. */
-export const SECRET_PEEK_MS = 1600;
-/** Where in that hold the riser starts, so it lands on the chime's bottom note. */
-export const SECRET_RISER_AT_MS = 700;
-
 /**
  * What the collection held before this pack, for a roster slot.
  *
@@ -93,20 +86,6 @@ export function copiesAfter(slot: PackSlot, local?: LocalBefore | null): number 
   if (slot.kind === "secret") return null;
   const before = slot.heldBefore ?? local?.heldBefore ?? null;
   return before == null ? null : before + 1;
-}
-
-/**
- * How long the card sits on its glowing edge before it turns, or null for no
- * hold at all.
- *
- * The pause is the whole trick, and it is spent only on a card worth the
- * wait: every secret, and any roster card that is new or better than yours. A
- * plain duplicate turns straight over — staring at a pulsing card while your
- * friends look at theirs is a tax.
- */
-export function peekMs(slot: PackSlot, outcome: PackOutcome): number | null {
-  if (slot.kind === "secret") return SECRET_PEEK_MS;
-  return outcome === "duplicate" ? null : PEEK_MS;
 }
 
 /**

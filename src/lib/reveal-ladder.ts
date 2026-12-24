@@ -6,12 +6,26 @@
 // never pretends to stop: a step seen is a step earned.
 
 import { EDITION_ORDER, editionStyle, toEdition } from "./card-edition";
+import { rarityStyle, type Rarity } from "./card-rarity";
 import type { PackSlot } from "./pack";
 import type { PackOutcome } from "./pack-outcome";
 import { SECRET_TIER_ORDER, secretTierLevel, secretTierStyle } from "./secret-rarity";
+import { nth } from "./utils";
 
 /** What every card starts in, whatever it is. */
 export const NEUTRAL_LIGHT = "oklch(0.86 0.015 230)";
+
+/**
+ * What a face-down card is dressed in, whatever is on the other side of it.
+ *
+ * The bezel, the metal frame, the prism ring and the bloom are drawn on both faces,
+ * so a card wearing its own would have given itself away before it was turned.
+ */
+export const FACE_DOWN: Rarity = {
+  ...rarityStyle("base"),
+  label: "Face-down",
+  border: "oklch(0.86 0.015 230 / 40%)",
+};
 
 /** How far the light behind the card may reach past it, as a share of its width. */
 export const LEAK_REACH = 0.62;
@@ -35,9 +49,27 @@ export function stepAt(i: number): number {
   return i <= 0 ? 0 : FIRST_STEP_MS + (i - 1) * STEP_MS;
 }
 
-/** The level accents and the finish accents, from the lowest rung up. */
-const SECRET_STEPS = [...SECRET_TIER_ORDER].reverse().map((tier) => secretTierStyle(tier).accent);
-const FINISH_STEPS = [...EDITION_ORDER].reverse().map((edition) => editionStyle(edition).accent);
+/**
+ * Every climb there is, lowest rung first.
+ *
+ * Built once. A climb starts again when its steps are a different array, and the
+ * stand's slots are rebuilt whenever a query behind them answers, which can be in the
+ * middle of one.
+ */
+function climbs(accents: readonly string[]): readonly Ladder[] {
+  return accents.map((_, i) => ({
+    steps: [NEUTRAL_LIGHT, ...accents.slice(1, i + 1)],
+    ms: stepAt(i + 1),
+  }));
+}
+
+const SECRET_CLIMBS = climbs([...SECRET_TIER_ORDER].reverse().map((t) => secretTierStyle(t).accent)); // prettier-ignore
+const FINISH_CLIMBS = climbs([...EDITION_ORDER].reverse().map((e) => editionStyle(e).accent));
+
+/** The build-up a secret of this level gets, wherever it is turned over. */
+export function secretLadder(tier: string | null | undefined): Ladder {
+  return nth(SECRET_CLIMBS, secretTierLevel(tier) - 1);
+}
 
 /**
  * The build-up this card gets, or null when it turns straight over.
@@ -50,14 +82,8 @@ const FINISH_STEPS = [...EDITION_ORDER].reverse().map((edition) => editionStyle(
  * your friends look at their cards is a tax.
  */
 export function ladderFor(slot: PackSlot, outcome: PackOutcome): Ladder | null {
-  if (slot.kind === "roster" && outcome === "duplicate") return null;
-  const rung =
-    slot.kind === "secret"
-      ? secretTierLevel(slot.card.tier)
-      : EDITION_ORDER.length - EDITION_ORDER.indexOf(toEdition(slot.edition));
-  const colours = slot.kind === "secret" ? SECRET_STEPS : FINISH_STEPS;
-  return {
-    steps: [NEUTRAL_LIGHT, ...colours.slice(1, rung)],
-    ms: stepAt(rung),
-  };
+  if (slot.kind === "secret") return secretLadder(slot.card.tier);
+  if (outcome === "duplicate") return null;
+  const rung = EDITION_ORDER.length - EDITION_ORDER.indexOf(toEdition(slot.edition));
+  return nth(FINISH_CLIMBS, rung - 1);
 }

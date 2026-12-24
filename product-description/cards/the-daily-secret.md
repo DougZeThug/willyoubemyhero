@@ -17,7 +17,8 @@ to [the card](../foundations/the-card.md#what-a-secret-card-is).
 
 You tear a pack. Three identical backs fly out. On the stand the second card
 sits face-down, and the room goes dark around it: its edge starts to breathe.
-That is the first you hear of it. You turn it. A rainbow prism edge, a foil the
+That is the first you hear of it. You tap it, light climbs behind it as far as the
+level goes, and it turns. A rainbow prism edge, a foil the
 commissioner chose, and under it the level of _your_ copy — Mythic, Legendary,
 Epic, Rare or Common.
 
@@ -78,7 +79,7 @@ which is the whole point of a level belonging to the copy rather than the card.
 | Who you are (guest · member · account · commissioner)             | A member's secret slots are filed against their name; a guest's against a server-minted identity. A member's secrets follow them to a new phone, a guest's follow the token. | Claiming mid-pack moves everything the guest pulled onto the participant — secrets, packs, and the streak milestones those packs already paid. |
 | The event's state                                                 | The roster half of the pool is the active event's. Out of season the pool is the secrets alone, and a pack is still dealt.                                                   | No effect on a pack already dealt.                                                                                                             |
 | Dust switched on or off                                           | A duplicate credits nothing either way. Its worth is realised only when somebody sells it, and the stand says what it would fetch.                                           | No effect.                                                                                                                                     |
-| The device (phone · desktop · reduced motion · presentation mode) | Reduced motion drops the breathing ring's motion and the slam; the dark room still arrives, because that is what says "secret".                                              | No effect.                                                                                                                                     |
+| The device (phone · desktop · reduced motion · presentation mode) | Reduced motion drops the breathing ring's motion, the climb and the slam; the dark room still arrives, because that is what says "secret".                                   | No effect.                                                                                                                                     |
 
 ## Cancel and interrupt
 

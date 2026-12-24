@@ -120,7 +120,7 @@ export function PackStand({
   revealed: number[];
   universalBack: ImageUrlSet | null;
   pullCounts: Record<string, number> | undefined;
-  /** The card on the stand is holding on its glowing edge before it turns. */
+  /** The light behind the card is climbing, and the card has yet to turn. */
   peeking: boolean;
   /** True while "Reveal all" is driving, so a tap cannot cut across it. */
   busy: boolean;
@@ -521,6 +521,8 @@ export function PackStand({
                 // started telling the truth: it is blank whenever the tap would
                 // be refused, and during "Reveal all" every card's would be.
                 data-face-down={isRevealed ? undefined : "true"}
+                // And the light behind it is climbing, which no words say either.
+                data-holding={peeking ? "true" : undefined}
                 // While the deck is landing the entrance owns every pixel of motion
                 // and the card underneath simply waits. `false` rather than a
                 // zeroed initial, so nothing here animates at all and there is no

@@ -17,16 +17,20 @@ alone.
 
 ## The simple case
 
-You drag the wrapper open. The pack takes the strain, the seam rises, the rip
-travels across it in six crinkles that tighten as they go, the foil lets go, and
-the cards fly up, fan out and square themselves into a deck on the stand. Under
-two seconds, eleven distinct sounds, each with its own small buzz.
+You drag the wrapper open. The foil crinkles as it parts, the rip runs on across
+it, the strip comes off, and the cards rise, fan out and square themselves into a
+deck on the stand while the empty wrapper crumples and falls. About three seconds
+of it, and every sound has its own small buzz. Where the browser cannot draw the
+foil, [the plain pack](../cards/the-sealed-pack.md#two-packs) plays its own version
+with the same sounds: the pack takes the strain, the seam rises, and the rip
+travels across in six crinkles that tighten as they go.
 
-Then one card at a time. A card lands, you turn it, and on the frame its face
-arrives you get a spray of light, a chime pitched to its tier, and a tap on the
-handset — one event, not three. A rare finish lays a rising two-note shine over
-the top. The last roster card holds face-down for most of a second before it
-turns, because the pause is the trick.
+Then one card at a time. A card lands, you tap it, light climbs behind it a step
+and a note at a time until it reaches what the card is, and it turns. On the frame
+its face arrives you get a spray of light, a chime pitched to its tier, and a tap
+on the handset — one event, not three. A rare finish lays a rising two-note shine over
+the top. The climb is half a second for a plain card and just over two for the
+best there is, because the pause is the trick.
 
 Turn reduced motion on and none of that happens. The pack still deals, the cards
 are still yours, and the stand is on screen the instant the rip commits.
@@ -102,6 +106,13 @@ which is what "there is more of this" sounds like. A duplicate secret gets the
 top half of that same bell. And a finished set gets the resolution: the same
 notes with the third the bell has been missing dropped into the middle of it.
 
+**The climb is a scale.** Five notes at most, each higher than the last, one for
+each step of the [light behind a face-down card](../cards/opening-a-pack.md#the-climb).
+The fifth is only ever heard under a platinum or a mythic.
+
+**The foil costs little at rest.** It is drawn at half rate while the pack is only
+lying there, and not at all when the app is in the background.
+
 **The haptic is not the sound.** Every cue buzzes as well as chimes, and muting
 does not stop the buzz. The commonest reason to reach for mute is standing in a
 garden next to somebody else's phone, which is a reason to silence the chimes and
@@ -138,7 +149,8 @@ about motion or sound is written anywhere except the mute flag.
 The pack ceremony outright: the rip still deals the pack and the stand takes over
 in the same tick, which is exactly what the screen did before the ceremony
 existed. Also: all sound, all haptics, all confetti, the fake ending, the
-secret's blackout-flash-shake, the camera shake, the card's tilt and gyro, the
+secret's blackout-flash-shake, the climb behind a face-down card and the hold that
+goes with it, the foil pack, the camera shake, the card's tilt and gyro, the
 light on a full-size card, the idle shimmer and sparkle, the blur behind presentation mode, and the flip
 animation — a card turns instantly instead of over half a second.
 
@@ -219,9 +231,8 @@ genuinely inert rather than merely invisible.
   in a garden has to leave the pack, open a card, find the overflow and come
   back.
 - **Muting does not stop the buzzing.** Deliberate, and stated in the code.
-- **Reduced motion does not shorten the reveal holds.** The last roster card
-  still waits most of a second face-down, and the secret still waits over a
-  second and a half — with no sound and no animation to fill it.
+- **Reduced motion leaves no hold to sit through.** The hold is as long as the
+  climb, and with no climb to watch the card turns on the tap.
 - **A phone with no vibration motor** loses every haptic with no fallback, which
   on a desktop browser is most of the pack's second channel.
 - **A ceremony interrupted by a route change** clears its timers; one interrupted
@@ -238,8 +249,6 @@ genuinely inert rather than merely invisible.
   is the only environment that matters for it.
 - Whether the haptic patterns read as intended on Android and on iOS — the
   vibration API behaves differently on each — was not tested.
-- Whether reduced motion's long unfilled holds feel broken rather than calm is a
-  judgement that needs a person with the preference on.
 - That the sound toggle exists on exactly one screen was read from the source; it
   is raised as a likely gap rather than described as a design.
 - Assumption: no other component raises presentation mode. Only the pack and the

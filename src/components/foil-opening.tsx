@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { PackCardBack } from "@/components/pack-card-back";
+import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { cue, playTearTick } from "@/lib/card-sfx";
 import {
   cardLayer,
   createFoilDirector,
   FOIL_AT,
   FOIL_TEAR,
+  packKey,
   strokeFront,
   type FoilDirector,
 } from "@/lib/foil-ceremony";
@@ -46,6 +48,7 @@ export function FoilOpening({
   seed,
   artUrl,
   slots,
+  standby = false,
   onTear,
   onDone,
   onReady,
@@ -54,6 +57,8 @@ export function FoilOpening({
   seed: string;
   artUrl: ImageUrlSet | null;
   slots: number;
+  /** Getting ready behind the pack that is on screen: drawn, but not seen or reached. */
+  standby?: boolean;
   /** Deal the pack. False when there is nothing to deal yet. */
   onTear: () => boolean;
   /** `from` is where the deck was left, or null for a skip. */
@@ -73,10 +78,16 @@ export function FoilOpening({
   const paceRef = useRef(1.5);
   const doneRef = useRef(false);
   const [opening, setOpening] = useState(false);
+  const reduced = usePrefersReducedMotion();
   // Read by the frame loop, which outlives the render that started it.
   const callbacks = useRef({ onTear, onDone, onReady, onFail });
   callbacks.current = { onTear, onDone, onReady, onFail };
-  const art = urlFromSet(artUrl);
+  // The pack on screen, kept while its address is signed again, and kept whatever
+  // happens once it is torn: the cards are dealt, and this has to end in them.
+  const key = packKey(seed, urlFromSet(artUrl));
+  const [pack, setPack] = useState({ key, seed, artUrl });
+  if (!opening && pack.key !== key) setPack({ key, seed, artUrl });
+  const art = urlFromSet(pack.artUrl);
 
   function finish(hand: boolean) {
     if (doneRef.current) return;
@@ -104,29 +115,34 @@ export function FoilOpening({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !art) return;
+    packRef.current?.removeAttribute("data-torn");
     // An object, so the check after an await is not taken for one that cannot change.
     const life = { on: true };
     let frame = 0;
     let last = 0;
+    let lastTop = 0;
     let ready = false;
 
     const lost = () => {
       if (!life.on) return;
+      life.on = false;
+      cancelAnimationFrame(frame);
       // Sealed, there is another pack to show. Torn, the cards are dealt already.
       if (directorRef.current?.at == null) callbacks.current.onFail();
       else finish(false);
     };
 
     const draw = (now: number) => {
-      frame = requestAnimationFrame(draw);
       const stage = stageRef.current;
       const director = directorRef.current;
       const box = packRef.current?.getBoundingClientRect();
       if (!stage || !director || !box || box.width === 0) return;
       const resting = director.at == null && !strokeRef.current && !stage.cloth.restless;
-      if (last && resting && now - last < RESTING_FRAME_MS) return;
+      // The page scrolling under it is not rest: the canvas does not scroll with the page.
+      if (last && resting && box.top === lastTop && now - last < RESTING_FRAME_MS) return;
       const dt = last ? Math.min((now - last) / 1000, 0.25) : 1 / 60;
       last = now;
+      lastTop = box.top;
       const cx = box.left + box.width / 2;
       const cy = box.top + box.height / 2;
       stage.place({ cx, cy, w: box.width }, { w: window.innerWidth, h: window.innerHeight });
@@ -153,6 +169,14 @@ export function FoilOpening({
         callbacks.current.onReady?.();
       }
     };
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop);
+      try {
+        draw(now);
+      } catch {
+        lost();
+      }
+    };
 
     const image = new Image();
     image.crossOrigin = "anonymous";
@@ -164,20 +188,20 @@ export function FoilOpening({
           image.decode(),
         ]);
         if (!life.on) return;
-        const stage = createFoilStage(canvas, printOf(image), seed);
+        const stage = createFoilStage(canvas, printOf(image), pack.seed);
         if (!stage) throw new Error("no WebGL2");
         stageRef.current = stage;
         directorRef.current = createFoilDirector({
           actor: stage,
-          seed,
+          seed: pack.seed,
           count: slots,
           onCue: cue,
           onDone: () => finish(true),
         });
         canvas.addEventListener("webglcontextlost", lost);
-        frame = requestAnimationFrame(draw);
+        frame = requestAnimationFrame(loop);
       } catch {
-        if (life.on) callbacks.current.onFail();
+        lost();
       }
     })();
 
@@ -188,14 +212,25 @@ export function FoilOpening({
       stageRef.current?.stop();
       stageRef.current = null;
       directorRef.current = null;
+      strokeRef.current = null;
     };
     // One pack, one stage. `slots` cannot change without the seed changing too.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [art, seed]);
+  }, [pack.key]);
 
   useEffect(() => {
     if (opening) skipRef.current?.focus({ preventScroll: true });
   }, [opening]);
+
+  // Asked for halfway through, less motion means the end of this one.
+  useEffect(() => {
+    if (opening && reduced) finish(false);
+  }, [opening, reduced]);
+
+  /** Leave the tear's position where a browser test can read it. */
+  function mark(front: number) {
+    packRef.current?.setAttribute("data-torn", front.toFixed(2));
+  }
 
   function open() {
     const director = directorRef.current;
@@ -204,6 +239,7 @@ export function FoilOpening({
     if (stageRef.current) stageRef.current.finger = null;
     if (!callbacks.current.onTear()) {
       director.refuse();
+      mark(FOIL_TEAR.refused);
       return;
     }
     director.commit(paceRef.current);
@@ -264,19 +300,28 @@ export function FoilOpening({
     const stage = stageRef.current;
     if (!stage) return;
     stage.finger = null;
-    directorRef.current?.hold(null, stage.cloth.front);
+    const { front } = stage.cloth;
+    directorRef.current?.hold(null, front);
+    mark(front < FOIL_TEAR.keeps ? 0 : front);
   }
 
   return (
     <>
-      <div className="relative z-10 w-full max-w-[260px]">
+      <div
+        data-testid="foil-pack"
+        inert={standby}
+        className={cn(
+          "z-10 w-full max-w-[260px]",
+          standby ? "invisible absolute inset-x-0 top-0 mx-auto" : "relative",
+        )}
+      >
         <button
           ref={packRef}
           type="button"
-          aria-label={opening ? undefined : "Tear the pack open"}
-          aria-hidden={opening || undefined}
+          // Named only while it is the pack: there is never a second one to tear.
+          aria-label={opening || standby ? undefined : "Tear the pack open"}
+          aria-hidden={opening || standby || undefined}
           tabIndex={opening ? -1 : 0}
-          data-tear-keeps={FOIL_TEAR.keeps}
           onKeyDown={(e) => {
             if (e.key !== "Enter" && e.key !== " ") return;
             e.preventDefault();
@@ -305,14 +350,19 @@ export function FoilOpening({
             data-testid="opening-card"
             className="invisible pointer-events-none absolute left-1/2 top-1/2 aspect-[5/7] w-[84%] rounded-xl border border-primary/30 shadow-[0_18px_34px_-14px_oklch(0_0_0/75%)] will-change-transform"
           >
-            <PackCardBack art={artUrl} />
+            <PackCardBack art={pack.artUrl} />
           </div>
         ))}
       </div>
       <canvas
+        // A canvas whose WebGL has been stopped cannot be drawn on again.
+        key={pack.key}
         ref={canvasRef}
         aria-hidden
-        className="pointer-events-none fixed inset-0 z-20 h-full w-full"
+        className={cn(
+          "pointer-events-none fixed inset-0 z-20 h-full w-full",
+          standby && "invisible",
+        )}
       />
       {opening && (
         <>
