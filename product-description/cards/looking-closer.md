@@ -214,8 +214,10 @@ from assistive technology — they are decoration and nothing else.
 - **A trackpad pinch and a wheel** both zoom; once magnified, an ordinary scroll
   over the card keeps zooming rather than scrolling the page out from under it.
 - **A card thrown sideways** steps to the next card on the surfaces that offer
-  one. On the pack's reveal stand the same throw turns the card over instead, and
-  a throw that the system interrupts — an app switch, an incoming call — is
+  one. On the pack's reveal stand only a throw to the left does, and the card
+  follows the finger through it. A finger that turns back is moving the card about
+  instead: the card returns to its place and leans until you lift. A throw that the
+  system interrupts — an app switch, an incoming call — is
   deliberately not completed, because it is an interaction the user abandoned.
 - **A secret opened from the vault swipes to the next secret you hold** rather
   than to a roster card, and always arrives face up however the last one was

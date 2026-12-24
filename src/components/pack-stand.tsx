@@ -378,7 +378,12 @@ export function PackStand({
   const canAdvance = isRevealed && !busy && !peeking;
 
   // The step gesture, and the card following the finger through it.
-  const { dragX, exitX, handlers } = useStandSwipe({ reduced, canAdvance, onAdvance, shownKey });
+  const { dragX, exitX, onExited, handlers } = useStandSwipe({
+    reduced,
+    canAdvance,
+    onAdvance,
+    shownKey,
+  });
 
   // Desktop has no natural swipe; the arrow key is the same step.
   useEffect(() => {
@@ -499,7 +504,7 @@ export function PackStand({
 
           {/* `mode="wait"` serialises the two mounts, so the card leaving and the
               card arriving never share the mark. */}
-          <AnimatePresence mode="wait" custom={exitX}>
+          <AnimatePresence mode="wait" custom={exitX} onExitComplete={onExited}>
             {current && (
               <motion.div
                 key={shownKey}

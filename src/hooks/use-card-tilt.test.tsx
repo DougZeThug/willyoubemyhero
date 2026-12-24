@@ -92,6 +92,16 @@ describe("leaning with the phone", () => {
     expect(told).toHaveBeenLastCalledWith(1, 0.5, 1);
   });
 
+  it("leans by the finger's own travel when the card slides along under it", () => {
+    const { scene } = mount();
+    fireEvent.pointerDown(scene, at(50, 70));
+    // The reveal stand moves the card with a throw.
+    scene.getBoundingClientRect = () => ({ left: -9, top: 0, width: 100, height: 140 }) as DOMRect;
+    fireEvent.pointerMove(scene, at(40, 70));
+    vi.advanceTimersByTime(20);
+    expect(told).toHaveBeenLastCalledWith(expect.closeTo(0.29), 0.5, 1);
+  });
+
   it("stays with the finger that landed last when the other one lifts", () => {
     const { scene } = mount();
     fireEvent.pointerDown(scene, at(50, 70));
