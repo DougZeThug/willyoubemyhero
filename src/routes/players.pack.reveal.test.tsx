@@ -2,7 +2,7 @@
 // waits for. The clock is the test here, so it is a fake one and its own file: the others are on
 // real timers.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import PackPage from "./players.pack";
 import { setMatchMedia } from "@/test/setup";
@@ -170,7 +170,12 @@ beforeEach(() => {
   owned.secrets = 0;
   phone.holder = "m:me";
 });
-afterEach(() => {
+afterEach(async () => {
+  // Motion keeps one frame loop for the whole file. A frame it has asked for and
+  // never gets, because the fake clock went away first, stops it for good, and
+  // the next test's cards never leave the stand.
+  cleanup();
+  await vi.advanceTimersByTimeAsync(100);
   vi.useRealTimers();
   setMatchMedia(() => false);
 });
@@ -348,6 +353,32 @@ describe("Reveal all", () => {
     expect(playReveal).toHaveBeenCalledTimes(3);
     const recorded = [first, ...rest].filter((c) => c.kind === "roster").map((c) => c.id);
     expect(collectCard.mock.calls.map(([id]: unknown[]) => id)).toEqual(recorded);
+  });
+});
+
+describe("stepping on before the face has landed", () => {
+  it.each<[string, PackSlot]>([
+    ["a new secret", secret("mythic")],
+    ["a platinum", roster("ep-1", { edition: "platinum" })],
+  ])("leaves the burst of %s off the next card", async (_, card) => {
+    await onTheStand([card, roster("ep-2")]);
+    tap();
+    await pass(stepAt(5) + 60);
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    for (let ms = 0; ms < 3000; ms += 50) await pass(50);
+    expect(step()).toBe("2 / 2");
+    for (const thrown of [celebrate, celebrateSecret]) expect(thrown).not.toHaveBeenCalled();
+    // And the next one is there to be turned.
+    tap();
+    for (let ms = 0; ms < 2000; ms += 50) await pass(50);
+    expect(faceDown()).toBe(false);
+  });
+
+  it("keeps it when the card is still there", async () => {
+    await onTheStand([secret("mythic"), roster("ep-2")]);
+    tap();
+    for (let ms = 0; ms < 5000; ms += 50) await pass(50);
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
   });
 });
 

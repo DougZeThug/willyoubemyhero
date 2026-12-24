@@ -207,6 +207,11 @@ function PackPage() {
   // not move it on, because a card you have not looked at yet is not a card you
   // are finished with.
   const [cursor, setCursor] = useState(0);
+  /** The same, for a reveal still finishing after somebody has stepped on. */
+  const cursorRef = useRef(cursor);
+  useEffect(() => {
+    cursorRef.current = cursor;
+  }, [cursor]);
 
   const me = useMemberSession();
   const qc = useQueryClient();
@@ -1010,8 +1015,10 @@ function PackPage() {
       if (goneRef.current) return;
 
       // Which burst, if any: the tier's own for a champion or a good finish, the
-      // framed shot for a new secret, the lift for a rung climbed.
-      const burst = celebrationFor({ slot, outcome, tier: rarity.tier });
+      // framed shot for a new secret, the lift for a rung climbed. None for a card
+      // already stepped past, or it would go off over the next one, still face down.
+      const burst =
+        cursorRef.current === i ? celebrationFor({ slot, outcome, tier: rarity.tier }) : "quiet";
       if (burst === "tier") {
         await celebrate(rarity, slot.kind === "roster" ? (slot.edition ?? "standard") : "standard");
       } else if (burst === "secret") {

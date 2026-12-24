@@ -174,7 +174,8 @@ nav bars are faded and inert because a ceremony has the device.
 ### It settles
 
 The card turns, the chime plays, and the pull is written into this device's
-collection. The confetti waits for the face to be there. The cursor does **not**
+collection. The confetti waits for the face to be there, and a card
+stepped past before then gets none. The cursor does **not**
 move: a card you have not looked at yet is
 not a card you are done with, so the run waits for Next.
 
