@@ -361,15 +361,15 @@ export function useCardTilt({
     // Hover tilts on a mouse; touch and pen only tilt while a finger is down,
     // otherwise a stray move event would leave the card cocked over.
     if (e.pointerType !== "mouse" && (!drag || drag.id !== e.pointerId)) return;
-    const p = localPoint(e, drag?.rect);
-    if (!p) return;
+    const point = localPoint(e, drag?.rect);
+    if (!point) return;
     setEngaged(true);
     if (drag) {
-      const target = touchTarget(drag, p.px, p.py);
+      const target = touchTarget(drag, point.px, point.py);
       schedule(target.px, target.py);
       return;
     }
-    schedule(p.px, p.py);
+    schedule(point.px, point.py);
   }
 
   // pointerup and pointercancel deliberately share this. Both should return the
@@ -397,10 +397,10 @@ export function useCardTilt({
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
     if (drag && drag.id === e.pointerId && flick) {
-      const p = localPoint(e, drag.rect);
-      if (p) {
-        const dx = p.px - drag.px;
-        const dy = p.py - drag.py;
+      const point = localPoint(e, drag.rect);
+      if (point) {
+        const dx = point.px - drag.px;
+        const dy = point.py - drag.py;
         const flicked =
           Math.abs(dx) >= FLICK.dist &&
           Math.abs(dx) >= Math.abs(dy) * FLICK.bias &&

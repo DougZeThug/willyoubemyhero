@@ -136,28 +136,28 @@ export function useStandSwipe({
     // Reduced motion and a card that cannot step stay exactly as they were: the
     // throw is read on release and nothing slides.
     if (!TRACK_SWIPE || reduced || !canAdvance) return;
-    const g = swipeRef.current;
-    if (!g || g.id !== e.pointerId || g.turned || leavingRef.current) return;
-    const dx = e.clientX - g.x;
-    g.furthest = Math.min(g.furthest, dx);
-    if (g.furthest <= -DEAD && dx - g.furthest > TURN) {
-      g.turned = true;
+    const gesture = swipeRef.current;
+    if (!gesture || gesture.id !== e.pointerId || gesture.turned || leavingRef.current) return;
+    const dx = e.clientX - gesture.x;
+    gesture.furthest = Math.min(gesture.furthest, dx);
+    if (gesture.furthest <= -DEAD && dx - gesture.furthest > TURN) {
+      gesture.turned = true;
       settle("glide");
       return;
     }
     // Asked once per touch, never again on every move: a finger circling on the card
     // passes in and out of "reads as a swipe" all the way round, and a card that slides
     // only while it does jumps across the gap each time.
-    if (!g.slide) {
-      if (!startsSlide(dx, e.clientY - g.y, Date.now() - g.at)) return;
+    if (!gesture.slide) {
+      if (!startsSlide(dx, e.clientY - gesture.y, Date.now() - gesture.at)) return;
       // From where the card is, which may be halfway through its entrance.
-      g.slide = { from: dx, base: dragX.get() };
+      gesture.slide = { from: dx, base: dragX.get() };
       displacedRef.current = true;
     }
-    const travel = dx - g.slide.from;
+    const travel = dx - gesture.slide.from;
     // Away from the next card it resists, so it reads as the wrong way.
     // `jump`, not `set`: it also stops an animation still running on the value.
-    dragX.jump(g.slide.base + (travel < 0 ? travel * 0.9 : travel * 0.25));
+    dragX.jump(gesture.slide.base + (travel < 0 ? travel * 0.9 : travel * 0.25));
   }
   function handleSwipeUp(e: React.PointerEvent) {
     // The finger that landed last has the card, here as in useCardTilt.
