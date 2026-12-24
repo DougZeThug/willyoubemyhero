@@ -4,11 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   celebrationFor,
   copiesAfter,
-  peekMs,
-  PEEK_MS,
   rosterOutcome,
-  SECRET_PEEK_MS,
-  SECRET_RISER_AT_MS,
   secretOutcome,
   slotOutcome,
   upgradeLabel,
@@ -123,28 +119,6 @@ describe("copiesAfter", () => {
 
   it("leaves a secret's count to the server", () => {
     expect(copiesAfter(secret())).toBeNull();
-  });
-});
-
-describe("peekMs", () => {
-  it("holds every secret, new or not", () => {
-    expect(peekMs(secret(), "new")).toBe(SECRET_PEEK_MS);
-    expect(peekMs(secret({ duplicate: true }), "duplicate")).toBe(SECRET_PEEK_MS);
-  });
-
-  it("holds a roster card that is new or better than yours", () => {
-    expect(peekMs(roster(), "new")).toBe(PEEK_MS);
-    expect(peekMs(roster(), "upgrade")).toBe(PEEK_MS);
-  });
-
-  it("turns a plain duplicate straight over", () => {
-    expect(peekMs(roster(), "duplicate")).toBeNull();
-  });
-
-  it("pins the beats the chime is tuned to", () => {
-    expect(PEEK_MS).toBe(900);
-    expect(SECRET_PEEK_MS).toBe(1600);
-    expect(SECRET_RISER_AT_MS).toBeLessThan(SECRET_PEEK_MS);
   });
 });
 

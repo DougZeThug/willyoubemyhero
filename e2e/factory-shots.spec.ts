@@ -21,8 +21,10 @@ import {
   expect,
   PLAYERS,
   packResponse,
+  rosterSlot,
   SECRET_CARD,
   sealedPack,
+  secretSlot,
   stubServerFns,
   tearPack,
   test,
@@ -137,6 +139,7 @@ const ART_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="112
 const DEEP_URL = "https://card-art.test/deep.svg";
 const MAPS_URL = "https://card-art.test/deep-maps.svg";
 const BACKDROP_URL = "https://card-art.test/deep-backdrop.svg";
+const BACK_URL = "https://card-art.test/back.svg";
 const FAR_SCENE = `<rect width="800" height="1120" fill="#12345c"/>
   ${[80, 240, 400, 560, 720].map((x) => `<rect x="${x - 45}" y="90" width="90" height="780" fill="#b0413e"/>`).join("")}`;
 const FIGURE = '<circle cx="400" cy="400" r="170"/><path d="M170 880 400 520l230 360z"/>';
@@ -155,6 +158,11 @@ const PICTURES: Record<string, string> = {
     `<rect width="800" height="1120" fill="rgb(10,10,0)"/><g fill="rgb(100,10,0)">${FIGURE}</g><g fill="rgb(128,10,255)">${SURFACE}</g>`,
   ),
   [BACKDROP_URL]: drawing(1, FAR_SCENE),
+  [BACK_URL]: drawing(
+    1,
+    `<rect width="800" height="1120" fill="#12345c"/><path d="M60 60h680v1000H60z" fill="none" stroke="#e8c9a0" stroke-width="16"/>
+    <path d="M400 250 640 560 400 870 160 560z" fill="#b0413e"/><circle cx="400" cy="560" r="110" fill="#e8c9a0"/>`,
+  ),
 };
 
 type Scene = {
@@ -191,6 +199,25 @@ const toStand = async (page: Page) => {
   await tearPack(page);
   await expect(page.getByTestId("stand-step")).toHaveText("1 / 3", { timeout: 20_000 });
   await expect(page.getByRole("button", { name: /reveal all/i })).toBeEnabled();
+};
+
+/** The event's own back, which is what the foil pack is printed with. */
+const withBack = (server: ServerFnMock) => {
+  server.set("getEventCardBack", { urls: { thumb: BACK_URL, medium: BACK_URL, large: BACK_URL } });
+};
+
+/** Half torn, with the finger still down: the plain pack springs shut when it lifts. */
+const halfTorn = async (page: Page) => {
+  // Tolerant: the before tree has no foil, nor does a browser with no WebGL2.
+  await page
+    .getByTestId("foil-pack")
+    .waitFor({ timeout: 8_000 })
+    .catch(() => undefined);
+  const box = await sealedPack(page).boundingBox();
+  if (!box) return;
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.15);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.12, { steps: 12 });
 };
 
 const toSummary = async (page: Page) => {
@@ -695,6 +722,39 @@ const SCENES: Scene[] = [
       const add = page.getByRole("button", { name: "Add name" });
       if (await add.count()) await add.click();
       await expect(page.getByPlaceholder("Your name")).toBeVisible();
+    },
+  },
+  {
+    ...PACK,
+    name: "pack-foil",
+    motion: true,
+    arrange: (server: ServerFnMock) => {
+      PACK.arrange(server);
+      withBack(server);
+    },
+    act: halfTorn,
+  },
+  {
+    // A mythic part of the way up its light, which is all there is to see of it yet.
+    ...PACK,
+    name: "pack-climb",
+    motion: true,
+    arrange: (server: ServerFnMock) => {
+      server.set(
+        "openPack",
+        packResponse([
+          secretSlot({ card: { ...SECRET_CARD, tier: "mythic" } }),
+          rosterSlot("ep-alice"),
+          rosterSlot("ep-bob"),
+        ]),
+      );
+      withBack(server);
+    },
+    act: async (page) => {
+      await toStand(page);
+      await turnCard(page);
+      // On top of the settle every shot has, this lands inside both trees' holds.
+      await page.waitForTimeout(400);
     },
   },
   {

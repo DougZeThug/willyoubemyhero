@@ -3,17 +3,21 @@ import { useModalSurface } from "@/hooks/use-modal-surface";
 import { motion } from "motion/react";
 import { Flame } from "lucide-react";
 import { HoloCard } from "@/components/holo-card";
+import { SealedBack } from "@/components/pack-card-back";
 import { RevealAmbience } from "@/components/reveal-ambience";
+import { RevealLight } from "@/components/reveal-light";
 import { SecretBackPanel } from "@/components/secret-back-panel";
 import { useCountUp } from "@/hooks/use-count-up";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { prefersReducedMotionNow } from "@/lib/motion";
 import { useSecretRevealTurn } from "@/components/secret-reveal-turn";
 import { playSecretRiser } from "@/lib/card-sfx";
+import { FACE_DOWN } from "@/lib/reveal-ladder";
 import { secretFoil, secretFront } from "@/lib/secret-cards";
 import { EASE_OUT } from "@/lib/motion";
 import type { SecretCardView } from "@/lib/secret-cards";
 import { secretTierFloorLabel, secretTierStyle, type SecretTier } from "@/lib/secret-rarity";
+import { FLIP_MS } from "@/lib/stand-view";
 import type { ImageUrlSet } from "@/lib/media";
 
 /**
@@ -66,7 +70,14 @@ export function MilestoneReveal({
   const [flipped, setFlipped] = useState(false);
   const rarity = secretFoil(card.foil, card.borderFx, card.tier);
   const days = useCountUp(phase === "flare" ? streak : null, COUNT_MS);
-  const revealed = useSecretRevealTurn(duplicate, rarity, phase === "card");
+  const { revealed, landed, climb } = useSecretRevealTurn({
+    tier: card.tier,
+    duplicate,
+    rarity,
+    enabled: phase === "card",
+  });
+  /** What the card and the room are dressed in: nothing of its level before the turn. */
+  const shown = revealed ? rarity : FACE_DOWN;
 
   // Driven by timeouts rather than motion callbacks, for the same reason
   // pack-ceremony.ts is: motion does not tick under jsdom, and a ceremony nobody
@@ -101,10 +112,11 @@ export function MilestoneReveal({
       aria-label={`Day ${milestone} streak reward`}
     >
       <RevealAmbience
-        rarity={rarity}
+        rarity={shown}
         secret
-        revealed={phase === "card"}
-        anticipating={phase === "flare"}
+        revealed={revealed}
+        anticipating={!revealed}
+        climb={climb}
       />
 
       <div className="relative z-10 text-center">
@@ -150,16 +162,18 @@ export function MilestoneReveal({
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.35, ease: EASE_OUT }}
         >
+          {!reduced && <RevealLight at={climb} turned={revealed} flipMs={FLIP_MS} />}
           <HoloCard
             frontUrl={secretFront(card)}
             backUrl={universalBack ?? card.backUrl}
-            name={card.name}
-            rarity={rarity}
+            // Its name would tell a screen reader which card it is before anybody can see it.
+            name={revealed ? card.name : "Your new card"}
+            rarity={shown}
             tilt="hero"
             faceDown={!revealed}
             flipped={revealed ? flipped : false}
             onFlippedChange={revealed ? setFlipped : undefined}
-            backContent={<SecretBackPanel card={card} rarity={rarity} />}
+            backContent={landed ? <SecretBackPanel card={card} rarity={rarity} /> : <SealedBack />}
           />
         </motion.div>
       )}

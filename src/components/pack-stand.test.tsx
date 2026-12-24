@@ -1,6 +1,6 @@
 // The reveal stand's contract. Motion does not tick in jsdom, so this pins what the flight must
 // never do (offer a card early, strand the route) and that a secret is a step like any other.
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackStand } from "./pack-stand";
@@ -8,7 +8,9 @@ import type { StandSlot } from "@/lib/stand-view";
 import { rarityStyle } from "@/lib/card-rarity";
 import type { PackHandoff } from "@/lib/pack-handoff";
 import type { PackRosterSlot, PackSecretSlot } from "@/lib/pack";
-import { playEditionShine } from "@/lib/card-sfx";
+import { playEditionShine, playLadderStep } from "@/lib/card-sfx";
+import { secretFoil } from "@/lib/secret-cards";
+import { NEUTRAL_LIGHT, secretLadder, stepAt } from "@/lib/reveal-ladder";
 import { find } from "@/test/dom";
 import { setMatchMedia } from "@/test/setup";
 import { hasLiveGyro, requestGyroAccess, setTiltWanted } from "@/lib/gyro";
@@ -35,6 +37,7 @@ vi.mock("@/lib/card-sfx", () => ({
   cue: vi.fn(),
   playEditionShine: vi.fn(),
   playFlip: vi.fn(),
+  playLadderStep: vi.fn(),
 }));
 
 const PACK = [
@@ -131,12 +134,20 @@ function renderStand(over: Partial<React.ComponentProps<typeof PackStand>> = {})
   return { ...view, onEntered };
 }
 
+/** Wait for the face: what the stand prints under a card waits for it, by 540ms for a roster card
+ * and 1140ms for a secret. */
+const faceUp = () => screen.findByText(/swipe for the next card/i, {}, { timeout: 4000 });
+/** The lines under the card, apart from the same words printed on the card itself. */
+const caption = () => find(document.body, ".min-h-12");
+
 describe("mounting without a ceremony behind it", () => {
   it("shows the card straight away and reports nothing to land", () => {
     // A resumed pack, a skipped ceremony, or reduced motion. All of them mount
     // the stand with no geometry, and all of them must simply be a card.
     const { onEntered } = renderStand();
-    expect(screen.getByRole("button", { name: /alice ace/i })).toBeInTheDocument();
+    // Which card it is waits for the turn, for a screen reader as much as for an eye.
+    expect(screen.getByRole("button", { name: /your next card/i })).toBeInTheDocument();
+    expect(screen.queryByText(/alice ace/i)).toBeNull();
     expect(onEntered).toHaveBeenCalledTimes(1);
   });
 
@@ -273,22 +284,152 @@ describe("a secret in its slot", () => {
     );
     expect(container.querySelector(".secret-dupe-shimmer")).toBeNull();
   });
+});
 
-  it("holds on 'Something else…' while it peeks", () => {
-    withSecretSecond({ peeking: true });
-    expect(screen.getByText("Something else…")).toBeInTheDocument();
+/** The climb is the only thing that may tell, one step at a time. The stand used to say how good
+ * the card was in words, in its ring and in its frame, all before the tap. */
+describe("face down, whatever the card is", () => {
+  const level = (tier: string) =>
+    secret({
+      slot: { id: `id-${tier}`, card: { ...(secret().slot as PackSecretSlot).card, id: `id-${tier}`, name: `The ${tier}`, foil: tier === "mythic" ? "ember" : "rosette", artUrl: `/${tier}.webp`, tier } }, // prettier-ignore
+      rarity: secretFoil(tier === "mythic" ? "ember" : "rosette", "spin", tier),
+    });
+  const finish = (edition: "platinum" | "standard") =>
+    roster(edition === "platinum" ? 0 : 1, {
+      outcome: "new",
+      copies: 1,
+      slot: { edition },
+      rarity: rarityStyle(edition === "platinum" ? "champion" : "base"),
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(async () => {
+    // Motion's last frame, before the clock that owes it goes away.
+    cleanup();
+    await vi.advanceTimersByTimeAsync(100);
+    vi.useRealTimers();
+  });
+
+  /** What is on the page, without what is allowed to differ: which card it is, its files, and how
+   * far its entrance has slid. */
+  async function markup(slot: StandSlot, peeking: boolean) {
+    vi.mocked(playLadderStep).mockClear();
+    const front = `/${slot.slot.id}.webp`;
+    const { container, unmount } = renderStand({
+      slots: [slot],
+      cards: { [slot.slot.id]: { front: { thumb: front, medium: front, large: front }, back: null } }, // prettier-ignore
+      peeking,
+    });
+    // The light's code is fetched once, by whichever card is first, and the glow that stands in
+    // for it here only comes after. A card read before that is not the page anybody compares.
+    await act(async () => {
+      await vi.dynamicImportSettled();
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(vi.mocked(playLadderStep).mock.calls).toEqual(peeking ? [[1]] : []);
+    expect(container.querySelectorAll("canvas + .transition-shadow")).toHaveLength(peeking ? 1 : 0);
+    expect(screen.queryAllByRole("button", { name: /your next card/i })).toHaveLength(1);
+    const page = container.cloneNode(true) as HTMLElement;
+    for (const el of page.querySelectorAll<HTMLElement>("*")) {
+      for (const name of ["src", "srcset", "id", "aria-labelledby"]) el.removeAttribute(name);
+      for (const name of ["opacity", "transform"]) el.style.removeProperty(name);
+      if (!el.style.length) el.removeAttribute("style");
+    }
+    expect(container.querySelector('[data-face-down="true"]')).not.toBeNull();
+    unmount();
+    return page.innerHTML;
+  }
+
+  it.each([
+    ["a mythic secret like a common one", level("mythic"), level("common")],
+    ["a platinum champion like a standard base card", finish("platinum"), finish("standard")],
+  ])("looks and reads the same: %s", async (_, best, plain) => {
+    const sealed = await markup(best, false);
+    expect(sealed).toBe(await markup(plain, false));
+    expect(sealed).not.toMatch(/mythic|platinum|champion/i);
+    // And still does while the first step is lit, which every card has.
+    expect(await markup(best, true)).toBe(await markup(plain, true));
+  });
+
+  it("says nothing while it holds: no word for what is coming, and no offer of a tap", () => {
+    for (const slots of [
+      [secret()],
+      [roster(0, { outcome: "new" })],
+      [roster(0, { outcome: "upgrade" })],
+    ]) {
+      const { container, unmount } = renderStand({ slots, peeking: true });
+      expect(find(container, '[data-testid="stand-step"] + p')).toBeEmptyDOMElement();
+      unmount();
+    }
+  });
+
+  it("marks the card that is holding, for the suite that has to catch it", () => {
+    const { container, unmount } = renderStand({ peeking: true });
+    expect(container.querySelector('[data-face-down="true"][data-holding="true"]')).not.toBeNull();
+    unmount();
+    renderStand();
+    expect(document.querySelector("[data-holding]")).toBeNull();
   });
 });
 
-describe("the peek line", () => {
-  it("promises a new card, or a better one", () => {
-    renderStand({ slots: [roster(0, { outcome: "new" })], peeking: true });
-    expect(screen.getByText("New card…")).toBeInTheDocument();
+describe("the climb", () => {
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const rare = () =>
+    secret({ slot: { card: { ...(secret().slot as PackSecretSlot).card, tier: "rare" } } });
+  const edge = (container: HTMLElement) =>
+    find(container, ".secret-seal").style.getPropertyValue("--seal-edge");
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it("says a better copy is coming", () => {
-    renderStand({ slots: [roster(0, { outcome: "upgrade" })], peeking: true });
-    expect(screen.getByText("Better than yours…")).toBeInTheDocument();
+  it("starts in the light every card starts in, and arrives at the card's own", async () => {
+    const { container } = renderStand({ slots: [rare()], peeking: true });
+    expect(edge(container)).toBe(NEUTRAL_LIGHT);
+    await pass(0);
+    expect(edge(container)).toBe(NEUTRAL_LIGHT);
+    await pass(stepAt(1));
+    expect(edge(container)).toBe(secretLadder("rare").steps[1]);
+    await pass(5000);
+    expect(vi.mocked(playLadderStep).mock.calls).toEqual([[1], [2]]);
+  });
+
+  it("goes on through a refresh of the pack behind it", async () => {
+    // The route builds the slots again whenever a query answers, which can be mid-climb.
+    const props = { bundle: null, cursor: 0, cards: undefined, revealed: [], universalBack: null, pullCounts: undefined, peeking: true, busy: false, revealing: true, onReveal: () => {}, onAdvance: () => {} }; // prettier-ignore
+    const { rerender } = render(<PackStand slots={[rare()]} {...props} />);
+    await pass(300);
+    rerender(<PackStand slots={[rare()]} {...props} />);
+    await pass(300);
+    expect(vi.mocked(playLadderStep).mock.calls).toEqual([[1], [2]]);
+  });
+
+  it("does not play for a card that turns straight over, or with reduced motion", async () => {
+    renderStand({ slots: [roster(0, { outcome: "duplicate" })], peeking: true }).unmount();
+    setMatchMedia((q) => q.includes("reduce"));
+    const { container } = renderStand({ slots: [rare()], peeking: true });
+    await pass(5000);
+    expect(playLadderStep).not.toHaveBeenCalled();
+    expect(edge(container)).toBe(NEUTRAL_LIGHT);
+    expect(container.querySelector("canvas")).toBeNull();
+  });
+
+  it("stops shoving the card the moment somebody asks for less motion", async () => {
+    const cancel = vi.fn();
+    Element.prototype.animate = vi.fn(() => ({ cancel }) as unknown as Animation);
+    const props = { bundle: null, cursor: 0, cards: undefined, revealed: [], universalBack: null, pullCounts: undefined, peeking: true, busy: false, revealing: true, onReveal: () => {}, onAdvance: () => {} }; // prettier-ignore
+    const { rerender } = render(<PackStand slots={[rare()]} {...props} />);
+    await pass(100);
+    expect(cancel).not.toHaveBeenCalled();
+    setMatchMedia((q) => q.includes("reduce"));
+    rerender(<PackStand slots={[rare()]} {...props} />);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    Reflect.deleteProperty(Element.prototype, "animate");
   });
 });
 
@@ -354,14 +495,22 @@ describe("a tap the stand will not take", () => {
 describe("the level on the stand", () => {
   const onSecret = { slots: [secret()], cursor: 0, revealed: [0] };
 
-  it("announces the level beside the pips on a fresh pull", () => {
+  it("says nothing under the card until its face is there", async () => {
+    renderStand(onSecret);
+    expect(caption()).toBeEmptyDOMElement();
+    await faceUp();
+    expect(caption()).toHaveTextContent("Pickles");
+  });
+
+  it("announces the level beside the pips on a fresh pull", async () => {
     // The caption already says the tier, so the pips add only the rank, or a screen reader hears it
     // twice.
     renderStand(onSecret);
+    await faceUp();
     expect(screen.getByRole("img", { name: /^Level \d of \d$/ })).toBeInTheDocument();
   });
 
-  it("still names the level when a duplicate replaces the caption", () => {
+  it("still names the level when a duplicate replaces the caption", async () => {
     // The regression: a duplicate's caption never says the level, so the pips must, or it goes
     // unheard.
     renderStand({
@@ -369,52 +518,55 @@ describe("the level on the stand", () => {
       cursor: 0,
       revealed: [0],
     });
+    await faceUp();
     expect(screen.getByText(/already yours/i)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /^Common, \d of \d$/ })).toBeInTheDocument();
   });
 
-  it("keeps the level line on an upgrade", () => {
+  it("keeps the level line on an upgrade", async () => {
     renderStand({
       slots: [secret({ outcome: "upgrade", copies: 2, slot: { duplicate: true, tierBefore: "common" } })], // prettier-ignore
       cursor: 0,
       revealed: [0],
     });
+    await faceUp();
     expect(screen.queryByText(/already yours/i)).toBeNull();
-    expect(screen.getByText(/0\.5%|common ·/i)).toBeInTheDocument();
+    expect(caption()).toHaveTextContent("Common · 70%");
   });
 });
 
 describe("the finish on the stand", () => {
-  /** The printed chip only. HoloCard's sr-only title names tier and finish before the turn too, so
-   * the art decodes in time; the visible badge is what the ceremony withholds. */
-  const chips = (pattern: RegExp) =>
-    screen.queryAllByText(pattern).filter((el) => !el.closest(".sr-only"));
+  /** The chip under the card only: its own title and its back name the finish too, once turned. */
+  const chips = (pattern: RegExp) => within(caption()).queryAllByText(pattern);
 
   it.each([
     // The whole reason a pack is worth opening. A badge on a face-down card
     // spends the reveal before it happens.
     ["prints no badge before the card is turned over", "platinum", [], 0],
     ["names the finish once the card is revealed", "platinum", [0], 1],
-  ] as const)("%s", (_, edition, revealed, badges) => {
+  ] as const)("%s", async (_, edition, revealed, badges) => {
     renderStand({ slots: [roster(0, { slot: { edition } })], revealed: [...revealed] });
+    if (revealed.length > 0) await faceUp();
     expect(chips(/^Platinum$/i)).toHaveLength(badges);
   });
 
   it.each([
     ["says nothing at all for a standard finish", [roster(0, { slot: { edition: "standard" } })]],
     ["renders a standard card for a finish the server has not decided", THREE],
-  ])("%s", (_, slots) => {
+  ])("%s", async (_, slots) => {
     renderStand({ slots, revealed: [0] });
+    await faceUp();
     expect(chips(/^(Platinum|Gold|Silver|Bronze)$/i)).toHaveLength(0);
     expect(screen.getByRole("button", { name: /alice ace/i })).toBeInTheDocument();
   });
 
-  it("reads the finish for the card actually on the stand", () => {
+  it("reads the finish for the card actually on the stand", async () => {
     renderStand({
       slots: [roster(0, { slot: { edition: "platinum" } }), roster(1, { slot: { edition: "bronze" } })], // prettier-ignore
       cursor: 1,
       revealed: [1],
     });
+    await faceUp();
     expect(chips(/^Bronze$/i)).toHaveLength(1);
     expect(chips(/^Platinum$/i)).toHaveLength(0);
   });
@@ -556,25 +708,28 @@ describe("the sell hint", () => {
   const worth = () =>
     screen.queryAllByText(/^Sell for \d+$/).filter((el) => !el.closest(".sr-only"));
 
-  it("offers a price for a spare when dust is on", () => {
+  it("offers a price for a spare when dust is on", async () => {
     renderStand({ slots: [roster(0, { copies: 2, sellValue: 40 })], revealed: [0] });
+    await faceUp();
     expect(worth()).toHaveLength(1);
     expect(worth()[0]).toHaveTextContent("Sell for 40");
   });
 
-  it("prices a duplicate secret beside the wink", () => {
+  it("prices a duplicate secret beside the wink", async () => {
     renderStand({
       slots: [secret({ outcome: "duplicate", copies: 2, sellValue: 30, slot: { duplicate: true } })], // prettier-ignore
       cursor: 0,
       revealed: [0],
     });
+    await faceUp();
     expect(worth()[0]).toHaveTextContent("Sell for 30");
   });
 
-  it("stays quiet when the route offers no price", () => {
+  it("stays quiet when the route offers no price", async () => {
     // Which covers all three of the route's gates at once — a first copy, a
     // guest, and dust switched off all arrive here as null.
     renderStand({ slots: [roster(0, { outcome: "new", copies: 1 })], revealed: [0] });
+    await faceUp();
     expect(worth()).toHaveLength(0);
   });
 });

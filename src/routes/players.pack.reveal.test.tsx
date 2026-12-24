@@ -1,0 +1,406 @@
+// How long a card holds before it turns, what is written down when it does, and what "Reveal all"
+// waits for. The clock is the test here, so it is a fake one and its own file: the others are on
+// real timers.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import PackPage from "./players.pack";
+import { setMatchMedia } from "@/test/setup";
+import { leagueDay } from "@/lib/league-day";
+import type { PackRosterSlot, PackSecretSlot, PackSlot } from "@/lib/pack";
+import { FIRST_STEP_MS, stepAt } from "@/lib/reveal-ladder";
+import { BEAT_MS, FACE_LANDS_AT, FLIP_MS, SECRET_FLIP_MS } from "@/lib/stand-view";
+
+const owned = vi.hoisted(() => ({ secrets: 0 }));
+const phone = vi.hoisted(() => ({ holder: "m:me" }));
+const openPack = vi.hoisted(() => vi.fn());
+const loadPackState = vi.hoisted(() => vi.fn());
+const collectCard = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const markCollected = vi.hoisted(() => vi.fn());
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    Link: (props: { to: string; children: ReactNode }) => <a href={props.to}>{props.children}</a>,
+  };
+});
+vi.mock("@tanstack/react-start", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return { ...actual, useServerFn: (fn: unknown) => fn };
+});
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: () => ({ data: undefined }),
+  useQueryClient: () => ({
+    setQueryData: vi.fn(),
+    invalidateQueries: () => Promise.resolve(),
+    getQueryData: vi.fn(),
+  }),
+}));
+vi.mock("@/lib/pack.functions", () => ({ openPack }));
+vi.mock("@/lib/card-confetti", () => ({
+  burst: vi.fn(async () => {}),
+  celebrate: vi.fn(async () => {}),
+  celebrateSecret: vi.fn(async () => {}),
+  celebrateUpgrade: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/card-sfx", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/card-sfx")>();
+  return { ...actual, playReveal: vi.fn() };
+});
+vi.mock("@/lib/member-token", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  const session = { participantId: "me", expiresAt: Number.MAX_SAFE_INTEGER, token: "m.me.x.y", name: null }; // prettier-ignore
+  return { ...actual, clearMemberToken: vi.fn(), useMemberSession: () => session };
+});
+vi.mock("@/hooks/use-daily-secret", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    useSecretActor: () => phone.holder,
+    useMySecrets: () => ({ data: undefined }),
+  };
+});
+vi.mock("@/lib/device-id", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return { ...actual, deviceId: () => "device", usePackIdentity: () => phone.holder };
+});
+vi.mock("@/lib/card-collection", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return { ...actual, collectCard, loadPackState, savePackState: vi.fn(() => Promise.resolve()) };
+});
+vi.mock("@/hooks/use-event-bundle", async () => {
+  const { EVENT_ID, makeBundle, makeParticipant } = await import("@/test/fixtures");
+  const view = {
+    event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
+    bundle: makeBundle({ participants: ["ep-1", "ep-2", "ep-3"].map((id) => makeParticipant({ id })) }), // prettier-ignore
+    loading: false,
+    error: null,
+    failedTables: [] as string[],
+    realtimeDegraded: false,
+    refetch: vi.fn(() => Promise.resolve()),
+  };
+  return { useEventBundle: () => view };
+});
+vi.mock("@/hooks/use-my-collection", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  const mine = { collection: {}, collectedCount: 0, packsOpened: 0, dupes: 0, firstPackOn: null, ready: true, isMember: true, markCollected }; // prettier-ignore
+  return { ...actual, useMyCollection: () => mine };
+});
+vi.mock("@/hooks/use-photo-urls", () => ({
+  useEventCardUrls: () => ({ data: undefined }),
+  useEventCardBack: () => ({ data: undefined }),
+}));
+vi.mock("@/hooks/use-guest-session", () => ({ useEnsureGuestSession: vi.fn() }));
+vi.mock("@/hooks/use-pack-status", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return { ...actual, usePackStatus: () => ({ data: { secretsOwned: owned.secrets } }) };
+});
+vi.mock("@/hooks/use-streak", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return { ...actual, useStreakStatus: () => ({ data: null }) };
+});
+vi.mock("@/hooks/use-card-pulls", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return { ...actual, useCardPullCounts: () => ({ data: undefined }) };
+});
+
+import { burst, celebrate, celebrateSecret, celebrateUpgrade } from "@/lib/card-confetti";
+import { playReveal } from "@/lib/card-sfx";
+
+const roster = (id: string, over: Partial<PackRosterSlot> = {}): PackRosterSlot => ({
+  kind: "roster",
+  id,
+  edition: "standard",
+  heldBefore: 0,
+  editionBefore: null,
+  ...over,
+});
+const secret = (tier: string, over: Partial<PackSecretSlot> = {}): PackSecretSlot => ({
+  kind: "secret",
+  id: "sec-1",
+  card: { id: "sec-1", name: "Pickles", flavour: null, foil: "rosette", borderFx: "spin", collection: null, artUrl: null, backUrl: null, tier }, // prettier-ignore
+  duplicate: false,
+  tierBefore: null,
+  completedCollection: null,
+  ...over,
+});
+
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+/** Today's pack, torn earlier and none of it turned, back on the stand. */
+async function onTheStand(cards: PackSlot[]) {
+  const ids = cards.map((c) => c.id);
+  loadPackState.mockResolvedValue({
+    dayKey: leagueDay(),
+    identity: "m:me",
+    ids,
+    cards: cards.map((c) => ({ kind: c.kind, id: c.id })),
+    revealed: [],
+    cursor: 0,
+  });
+  openPack.mockResolvedValue({ ok: true, day: leagueDay(), fresh: false, packsOpened: 1, cards });
+  const view = render(<PackPage />);
+  await pass(50);
+  expect(step()).toBe(`1 / ${cards.length}`);
+  return view;
+}
+
+const step = () => screen.queryByTestId("stand-step")?.textContent ?? null;
+const faceDown = () => document.querySelector('[data-face-down="true"]') !== null;
+const holding = () => document.querySelector("[data-holding]") !== null;
+const tap = () => fireEvent.click(screen.getByRole("button", { name: /your next card/i }));
+
+/** Taps the card and says how long it stayed face down, to the nearest `every`. */
+async function holdOf(every = 20) {
+  tap();
+  let held = 0;
+  await pass(0);
+  while (faceDown() && held < 5000) {
+    expect(holding()).toBe(true);
+    await pass(every);
+    held += every;
+  }
+  return held;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers();
+  owned.secrets = 0;
+  phone.holder = "m:me";
+});
+afterEach(async () => {
+  // Motion keeps one frame loop for the whole file. A frame it has asked for and
+  // never gets, because the fake clock went away first, stops it for good, and
+  // the next test's cards never leave the stand.
+  cleanup();
+  await vi.advanceTimersByTimeAsync(100);
+  vi.useRealTimers();
+  setMatchMedia(() => false);
+});
+
+describe("the hold before a card turns", () => {
+  it.each<[string, PackSlot, number]>([
+    ["a common secret", secret("common"), 1],
+    ["a mythic secret", secret("mythic"), 5],
+    ["a secret you have", secret("rare", { duplicate: true, tierBefore: "rare" }), 2],
+    ["a new roster card", roster("ep-1"), 1],
+    ["a new platinum", roster("ep-1", { edition: "platinum" }), 5],
+    ["a better finish", roster("ep-1", { edition: "gold", heldBefore: 1, editionBefore: "standard" }), 4], // prettier-ignore
+  ])("is as long as the card's climb: %s", async (_, card, steps) => {
+    await onTheStand([card]);
+    const held = await holdOf();
+    expect(held).toBe(stepAt(steps));
+  });
+
+  it("is none for a roster card no better than yours", async () => {
+    await onTheStand([roster("ep-1", { edition: "gold", heldBefore: 2, editionBefore: "gold" })]);
+    expect(await holdOf()).toBe(0);
+  });
+
+  it("is none for a duplicate secret once you have had three", async () => {
+    const again = secret("mythic", { duplicate: true, tierBefore: "mythic" });
+    owned.secrets = 3;
+    const { unmount } = await onTheStand([again]);
+    expect(await holdOf()).toBe(stepAt(5));
+    unmount();
+    owned.secrets = 4;
+    await onTheStand([again]);
+    expect(await holdOf()).toBe(0);
+  });
+
+  it("is none with reduced motion, whatever the card", async () => {
+    setMatchMedia((q) => q.includes("reduce"));
+    const { unmount } = await onTheStand([secret("mythic")]);
+    expect(await holdOf()).toBe(0);
+    // And nothing is waited for after it either: there is no turn to watch.
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+    unmount();
+    await onTheStand([roster("ep-1", { edition: "platinum" })]);
+    expect(await holdOf()).toBe(0);
+    expect(celebrate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what a turn does, and when", () => {
+  it("writes the card down as it turns, and celebrates once its face is there", async () => {
+    await onTheStand([roster("ep-1", { edition: "platinum", heldBefore: 1, editionBefore: "gold" })]); // prettier-ignore
+    tap();
+    await pass(stepAt(5) - 1);
+    expect(collectCard).not.toHaveBeenCalled();
+    expect(markCollected).not.toHaveBeenCalled();
+
+    await pass(1);
+    expect(collectCard).toHaveBeenCalledExactlyOnceWith("ep-1", "base", "platinum");
+    expect(markCollected).toHaveBeenCalledExactlyOnceWith("ep-1", "base", "platinum", 2);
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    expect(celebrate).not.toHaveBeenCalled();
+
+    await pass(FLIP_MS * FACE_LANDS_AT + BEAT_MS);
+    expect(celebrate).toHaveBeenCalledTimes(1);
+    expect(collectCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a second tap during the climb as nothing at all", async () => {
+    await onTheStand([roster("ep-1", { edition: "platinum" })]);
+    tap();
+    await pass(FIRST_STEP_MS);
+    tap();
+    await pass(10_000);
+    expect(collectCard).toHaveBeenCalledTimes(1);
+    expect(playReveal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Reveal all", () => {
+  it("shows every face, landed and named, before the next card", async () => {
+    await onTheStand([roster("ep-1"), roster("ep-2", { heldBefore: 2, editionBefore: "gold" }), secret("rare")]); // prettier-ignore
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+
+    // The line under the card is printed when its face has landed, and not before. How long each
+    // card had it, by the step it was on.
+    const EVERY = 20;
+    const read: Record<string, number> = {};
+    const turned: Record<string, number> = {};
+    for (let at = 0; at < 20_000 && step() !== null; at += EVERY) {
+      const on = step()!;
+      if (!faceDown()) turned[on] = (turned[on] ?? 0) + EVERY;
+      if (document.querySelector(".min-h-12")?.textContent) read[on] = (read[on] ?? 0) + EVERY;
+      await pass(EVERY);
+    }
+    expect(step()).toBeNull();
+    expect(Object.keys(read)).toEqual(["1 / 3", "2 / 3", "3 / 3"]);
+    for (const ms of Object.values(read)) expect(ms).toBeGreaterThan(350);
+    // The secret takes its whole turn, which is longer than the wait between two cards.
+    expect(turned["3 / 3"]).toBeGreaterThan(SECRET_FLIP_MS);
+    expect(collectCard.mock.calls.map(([id]: unknown[]) => id)).toEqual(["ep-1", "ep-2"]);
+  });
+
+  it("lets the next card arrive before anything happens to it", async () => {
+    // Cards that turn straight over, so the turn is the first thing that happens.
+    const plain = (id: string) => roster(id, { heldBefore: 2, editionBefore: "gold" });
+    await onTheStand([plain("ep-1"), plain("ep-2"), plain("ep-3")]);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+
+    const came: Record<string, number> = {};
+    const waited: number[] = [];
+    for (let at = 0; at < 20_000 && step() !== null; at += 20) {
+      came[step()!] ??= at;
+      if (vi.mocked(playReveal).mock.calls.length > waited.length) waited.push(at - came[step()!]!);
+      await pass(20);
+    }
+    // The first is on the stand already. The last one takes 650ms to leave for the others.
+    expect(waited).toHaveLength(3);
+    expect(waited[0]).toBeLessThan(400);
+    for (const ms of waited.slice(1)) expect(ms).toBeGreaterThan(900);
+  });
+
+  it("gives a card you have only just stepped on to the same time", async () => {
+    const plain = (id: string) => roster(id, { heldBefore: 2, editionBefore: "gold" });
+    await onTheStand([plain("ep-1"), plain("ep-2")]);
+    tap();
+    await pass(2000);
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    await pass(100);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    await pass(800);
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    await pass(100);
+    expect(playReveal).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops when the phone changes hands, and files nothing twice", async () => {
+    const { rerender } = await onTheStand([roster("ep-1", { edition: "platinum" }), roster("ep-2"), roster("ep-3")]); // prettier-ignore
+    tap();
+    await pass(1000);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    // Nothing torn today by the person holding it now.
+    loadPackState.mockResolvedValue(null);
+    phone.holder = "m:them";
+    rerender(<PackPage />);
+    // In small steps: nothing is drawn, and no effect runs, until one is over.
+    for (let ms = 0; ms < 12_000; ms += 50) await pass(50);
+    expect(step()).toBeNull();
+    expect(screen.getByRole("button", { name: /tear the pack open/i })).toBeInTheDocument();
+    expect(collectCard.mock.calls.map(([id]: unknown[]) => id)).toEqual(["ep-1"]);
+  });
+
+  const platinum = roster("ep-1", { edition: "platinum" });
+  it.each<[string, PackSlot, number]>([
+    ["while the light is climbing", platinum, 1000],
+    ["as the card turns", platinum, stepAt(5) + 100],
+    ["once its face is there", platinum, stepAt(5) + FLIP_MS],
+    ["while a mythic secret climbs", secret("mythic"), 1000],
+    ["as that secret turns", secret("mythic"), stepAt(5) + 100],
+  ])("waits for the card already on its way, pressed %s", async (_, first, at) => {
+    const rest = [roster("ep-2"), roster("ep-3")];
+    await onTheStand([first, ...rest]);
+    tap();
+    await pass(at);
+    const all = screen.getByRole("button", { name: "Reveal all" });
+    expect(all).toBeEnabled();
+    fireEvent.click(all);
+    expect(all).toBeDisabled();
+
+    const turned = new Set<string>();
+    for (let ms = 0; ms < 20_000 && step() !== null; ms += 20) {
+      if (!faceDown()) turned.add(step()!);
+      await pass(20);
+    }
+    expect(step()).toBeNull();
+    expect([...turned]).toEqual(["1 / 3", "2 / 3", "3 / 3"]);
+    expect(playReveal).toHaveBeenCalledTimes(3);
+    const recorded = [first, ...rest].filter((c) => c.kind === "roster").map((c) => c.id);
+    expect(collectCard.mock.calls.map(([id]: unknown[]) => id)).toEqual(recorded);
+  });
+});
+
+describe("stepping on before the face has landed", () => {
+  it.each<[string, PackSlot]>([
+    ["a new secret", secret("mythic")],
+    ["a platinum", roster("ep-1", { edition: "platinum" })],
+  ])("leaves the burst of %s off the next card", async (_, card) => {
+    await onTheStand([card, roster("ep-2")]);
+    tap();
+    await pass(stepAt(5) + 60);
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    for (let ms = 0; ms < 3000; ms += 50) await pass(50);
+    expect(step()).toBe("2 / 2");
+    for (const thrown of [celebrate, celebrateSecret]) expect(thrown).not.toHaveBeenCalled();
+    // And the next one is there to be turned.
+    tap();
+    for (let ms = 0; ms < 2000; ms += 50) await pass(50);
+    expect(faceDown()).toBe(false);
+  });
+
+  it("keeps it when the card is still there", async () => {
+    await onTheStand([secret("mythic"), roster("ep-2")]);
+    tap();
+    for (let ms = 0; ms < 5000; ms += 50) await pass(50);
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("leaving the screen", () => {
+  it.each<[string, PackSlot, number]>([
+    ["a platinum climbs", roster("ep-1", { edition: "platinum" }), 1000],
+    ["a platinum turns", roster("ep-1", { edition: "platinum" }), stepAt(5) + 100],
+    ["a mythic secret climbs", secret("mythic"), 1000],
+    ["an upgrade turns", roster("ep-1", { edition: "bronze", heldBefore: 1, editionBefore: "standard" }), stepAt(2) + 100], // prettier-ignore
+  ])(
+    "while %s, throws nothing on the next one, and still finishes the card",
+    async (_, card, at) => {
+      const { unmount } = await onTheStand([card]);
+      tap();
+      await pass(at);
+      unmount();
+      await pass(10_000);
+      for (const thrown of [burst, celebrate, celebrateSecret, celebrateUpgrade]) {
+        expect(thrown).not.toHaveBeenCalled();
+      }
+      expect(playReveal).toHaveBeenCalledTimes(1);
+      expect(collectCard).toHaveBeenCalledTimes(card.kind === "roster" ? 1 : 0);
+    },
+  );
+});

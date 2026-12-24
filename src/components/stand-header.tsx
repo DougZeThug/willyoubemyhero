@@ -1,4 +1,3 @@
-import type { PackOutcome } from "@/lib/pack-outcome";
 import { cn } from "@/lib/utils";
 
 /**
@@ -10,20 +9,19 @@ import { cn } from "@/lib/utils";
 export function StandHeader({
   heading,
   accent,
-  peeking,
+  quiet,
   onSecret,
   isRevealed,
   tapRefused,
-  outcome,
 }: {
   heading: string;
-  /** The card's own colour, which the heading and the peek line borrow for a secret. */
+  /** What the heading is printed in for a secret: its own colour once it is turned. */
   accent: string;
-  peeking: boolean;
+  /** The card is building up or turning, and has the floor. */
+  quiet: boolean;
   onSecret: boolean;
   isRevealed: boolean;
   tapRefused: boolean;
-  outcome: PackOutcome;
 }) {
   return (
     <div className="text-center">
@@ -42,7 +40,7 @@ export function StandHeader({
           e2e suite both read to know what the card wants — but dimmed to the
           edge of legibility once there is a card to look at instead. */}
       <p className="mt-1 h-5 text-meta leading-snug text-muted-foreground/70">
-        {peeking
+        {quiet
           ? ""
           : onSecret
             ? isRevealed
@@ -57,17 +55,6 @@ export function StandHeader({
                 ? ""
                 : "Tap the card to turn it"}
       </p>
-      {peeking && (
-        <p className="mt-1 text-label font-semibold" style={{ color: accent }}>
-          {/* The hold is only ever spent on a card worth it — see peekMs —
-              so the line under it can say why. */}
-          {onSecret
-            ? "Something else…"
-            : outcome === "upgrade"
-              ? "Better than yours…"
-              : "New card…"}
-        </p>
-      )}
     </div>
   );
 }

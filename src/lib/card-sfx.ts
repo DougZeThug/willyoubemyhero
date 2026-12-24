@@ -430,6 +430,41 @@ export function playSecretRiser(durationSec = 0.9) {
   osc.stop(start + durationSec + 0.05);
 }
 
+// An open climb with no third in it until the top, where the last note is the
+// octave of the first: five steps that each ask for the next one.
+const LADDER_NOTES = [329.63, 440, 493.88, 659.25, 880];
+
+/**
+ * One step of the light behind a face-down card.
+ *
+ * Higher and a little louder each time, and the same length whichever step it is:
+ * a note that rang longer on the last one would say so before the card did.
+ */
+export function playLadderStep(step: number) {
+  buzz([5 + step * 3]);
+  const ac = audio();
+  if (!ac) return;
+  const note = LADDER_NOTES[Math.min(step, LADDER_NOTES.length) - 1];
+  if (note === undefined) return;
+  noiseBurst(0.16, 700 + step * 350, 2600 + step * 500, 0.02 + step * 0.006);
+  for (const [ratio, gain] of [
+    [1, 0.07],
+    [2.01, 0.022],
+  ] as const) {
+    const osc = ac.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.value = note * ratio;
+    const amp = ac.createGain();
+    const start = ac.currentTime;
+    amp.gain.setValueAtTime(0.0001, start);
+    amp.gain.exponentialRampToValueAtTime(gain * (0.7 + step * 0.1), start + 0.012);
+    amp.gain.exponentialRampToValueAtTime(0.0001, start + 0.55);
+    osc.connect(amp).connect(ac.destination);
+    osc.start(start);
+    osc.stop(start + 0.6);
+  }
+}
+
 /** Rarity reveal chime — three or four detuned sines with an exponential tail. */
 export function playReveal(tier: string) {
   const ac = audio();
