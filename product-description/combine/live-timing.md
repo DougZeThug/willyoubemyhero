@@ -151,6 +151,15 @@ stops moving when the combine does. Once the last athlete is through the ring
 holds a silhouette at `00:00` in amber, the message reads "Every athlete is
 done. Nice work.", and the top five is the final one.
 
+## An introduction
+
+A phone on this screen plays [the same introduction as the television](the-tv-board.md#an-introduction)
+when the commissioner presses Introduce, and with the same rules. It ends on the
+athlete's card at full size, whether or not the person holding the phone has packed it.
+A tap ends it. The commissioner's own phone, the one that pressed the button, does not
+play it: they need their controls. One that arrives during a finish celebration waits for
+that to clear, for up to ten seconds.
+
 ## The finish celebration
 
 It fires once per official run that was not in the bundle when you arrived,

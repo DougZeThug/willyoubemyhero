@@ -30,6 +30,21 @@ face, anything ambiguous is left for you to pick from a dropdown, and "Upload 12
 sends the lot, downscaled in your browser on the way out. A moment later the cards
 are live in everybody's vault.
 
+## Introductions
+
+An introduction is one more file per player, dropped on the same Bulk Card Upload box as
+the art. It looks like a small picture of the card and carries the whole film inside, so
+it is recognised by what is in it, never by its name; the name only says whose it is.
+It is made outside the app, needs that player's card front to be up first, and shows as
+"Introduction" in the staged list. A line under the box says how many of the field have
+one.
+
+- It belongs to the artwork it was cut from. Replacing a player's front leaves the
+  introduction behind, and the player has none until a new one is uploaded.
+- A copy that went through a chat app or a photo library has usually lost the film. It is
+  refused with a sentence that says so, instead of replacing the player's card with it.
+- The other upload boxes refuse an introduction, for the same reason.
+
 ## The interaction, event by event
 
 ```mermaid

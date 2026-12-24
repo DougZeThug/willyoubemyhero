@@ -43,6 +43,28 @@ on the machine driving the big screen.
 The board also asks search engines not to index it — one of three screens that
 do, alongside the claim screen and the admin console.
 
+## An introduction
+
+When the commissioner presses
+[Introduce](../admin/running-the-clock.md#introducing-an-athlete), the board goes dark,
+says "Introducing" over the athlete's name, and plays that athlete's own introduction:
+about nine seconds in which something of theirs happens in the dark, the lights come up
+on them, their name lands in big letters, and the card closes round them. Then the board
+is back. Nobody has to touch the laptop.
+
+- **Something is missing.** If the film is not there, cannot be loaded within four
+  seconds, or the browser cannot draw it, the card itself stands there for five seconds
+  instead. Reduced motion always gets the card.
+- **Somebody is on the clock.** Nothing plays, and an introduction already on screen
+  ends at once: it never covers a running clock. A board that could not read the roster
+  just now plays nothing either.
+- **Ending it early.** A click anywhere or Escape. The first third of a second is
+  ignored, so the press that was already on its way does not end it.
+- **Sound.** Browsers keep a page silent until somebody has pressed something on it, so
+  the header has a "Sound off" / "Sound on" button. Press it once when the board goes up
+  on the television. It says what the sound is really doing, and a reload starts at off.
+- **Late arrivals.** A board opened after the press does not catch up on it.
+
 ## How a screen takes the whole device — and why this one does not
 
 The app does have a mechanism for a screen claiming the whole device. A screen
@@ -100,10 +122,10 @@ of its own to lose.
 
 ### The tap that starts something
 
-Nothing on this screen writes. There are exactly two things to press: "Try again"
-on the unreachable state, which asks for the combine again, and a player's name,
-which opens [their card](../cards/a-player-card.md) — useful on a laptop, and a
-trap on a television nobody can navigate back on.
+Nothing on this screen writes. There are exactly three things to press: "Try again"
+on the unreachable state, which asks for the combine again, the sound button in the
+header, and a player's name, which opens [their card](../cards/a-player-card.md) —
+useful on a laptop, and a trap on a television nobody can navigate back on.
 
 ### While it runs
 
@@ -123,12 +145,12 @@ complete" state. The board simply becomes the result.
 
 ## Modifiers
 
-| Modifier                                                          | At arrival                                                                                                                                                                                                                                                                                           | Changed during                                                                                                                                                                                                                                  |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Who you are (guest · member · account · commissioner)             | No effect. Everything on the board is public and identical for everybody. The commissioner sees no extra controls here; the clock is run from [the admin screens](../admin/running-the-clock.md) on a phone.                                                                                         | No effect.                                                                                                                                                                                                                                      |
-| The event's state (before the combine · running · finished)       | This is the axis the board exists for. Before the first official time it shows its empty panel; during, it reorders as people finish; after, it holds the final order.                                                                                                                               | Changes arrive live and in place. Nothing needs reloading between phases.                                                                                                                                                                       |
-| Dust switched on or off                                           | No effect on the board. The bottom bar showing underneath it gains or loses the Shop tab.                                                                                                                                                                                                            | No effect beyond that reflow.                                                                                                                                                                                                                   |
-| The device (phone · desktop · reduced motion · presentation mode) | Everything is sized for distance and none of it scales to the screen: the same two columns and the same enormous type appear on a phone, where the board is cramped and mostly unusable. Nothing on the board animates, so reduced motion changes nothing. The board never raises presentation mode. | If the browser driving the television is signed in as a member and a set completes, the trophy ceremony takes the whole screen — including this one — because that ceremony lives above every route. It hands the screen back when it finishes. |
+| Modifier                                                          | At arrival                                                                                                                                                                                                                                                                                                                               | Changed during                                                                                                                                                                                                                                  |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Who you are (guest · member · account · commissioner)             | No effect. Everything on the board is public and identical for everybody. The commissioner sees no extra controls here; the clock is run from [the admin screens](../admin/running-the-clock.md) on a phone.                                                                                                                             | No effect.                                                                                                                                                                                                                                      |
+| The event's state (before the combine · running · finished)       | This is the axis the board exists for. Before the first official time it shows its empty panel; during, it reorders as people finish; after, it holds the final order.                                                                                                                                                                   | Changes arrive live and in place. Nothing needs reloading between phases.                                                                                                                                                                       |
+| Dust switched on or off                                           | No effect on the board. The bottom bar showing underneath it gains or loses the Shop tab.                                                                                                                                                                                                                                                | No effect beyond that reflow.                                                                                                                                                                                                                   |
+| The device (phone · desktop · reduced motion · presentation mode) | Everything is sized for distance and none of it scales to the screen: the same two columns and the same enormous type appear on a phone, where the board is cramped and mostly unusable. Nothing on the board itself animates; with reduced motion an introduction shows the card and no film. The board never raises presentation mode. | If the browser driving the television is signed in as a member and a set completes, the trophy ceremony takes the whole screen — including this one — because that ceremony lives above every route. It hands the screen back when it finishes. |
 
 ## Cancel and interrupt
 
@@ -165,7 +187,8 @@ player's card front is used as their avatar, falling back to their photograph an
 then to their initials on a generated colour. A player with no artwork is never
 missing from the board, only plainer.
 
-**Motion and sound.** Silent, and still. Rows appear and disappear without
+**Motion and sound.** Silent, and still, except for [an introduction](#an-introduction).
+Rows appear and disappear without
 transitions and nothing chimes when somebody finishes — a board that is watched
 rather than operated does not need to attract attention to itself.
 

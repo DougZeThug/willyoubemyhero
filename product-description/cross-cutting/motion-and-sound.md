@@ -151,7 +151,7 @@ The pack ceremony outright: the rip still deals the pack and the stand takes ove
 in the same tick, which is exactly what the screen did before the ceremony
 existed. Also: all sound, all haptics, all confetti, the fake ending, the
 secret's blackout-flash-shake, the climb behind a face-down card and the hold that
-goes with it, the foil pack, the camera shake, the card's tilt and gyro, the
+goes with it, the foil pack, the introduction films, the camera shake, the card's tilt and gyro, the
 light on a full-size card, the idle shimmer and sparkle, the blur behind presentation mode, and the flip
 animation — a card turns instantly instead of over half a second.
 
