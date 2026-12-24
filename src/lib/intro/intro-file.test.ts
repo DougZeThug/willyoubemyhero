@@ -97,6 +97,17 @@ describe("telling a film from a picture", () => {
     expect(readIntroFile(bytes)).toBeNull();
   });
 
+  // Seen for real: the place the films are handed over from adds where a picture was made.
+  it("reads one that was given another chunk on the way", () => {
+    const whole = buildIntroFile({ last: "Stamped" });
+    const stamped = join(whole, "C2PA\x05\0\0\0where\0");
+    const film = readIntroFile(withUint32(stamped, 4, stamped.length - 8));
+    expect(film).toEqual(readIntroFile(whole));
+    expect(film?.last).toBe("Stamped");
+    // Cut off inside what was added is still cut off.
+    expect(readIntroFile(stamped.subarray(0, stamped.length - 3))).toBeNull();
+  });
+
   // An upload box for card art has to refuse it whatever state it is in.
   it("knows a broken one for what it is", () => {
     const whole = buildIntroFile();
@@ -126,8 +137,11 @@ describe("a damaged file", () => {
         expect(() => readIntroFile(patched(whole, i, value)), `byte ${i}`).not.toThrow();
   });
 
-  it("reads as no film when something follows it", () => {
-    expect(readIntroFile(join(buildIntroFile(), "\0\0"))).toBeNull();
+  it("reads as no film when something that is not a chunk follows it", () => {
+    const whole = buildIntroFile();
+    const more = join(whole, "\0\0");
+    expect(readIntroFile(more)).toBeNull();
+    expect(readIntroFile(withUint32(more, 4, more.length - 8))).toBeNull();
   });
 
   it("reads as no film when a size does not agree with the rest", () => {

@@ -1,5 +1,5 @@
-// One athlete's introduction as a file: an ordinary WebP preview of the card with one extra RIFF
-// chunk at the end, so any viewer shows the card and only this app finds the film in it.
+// One athlete's introduction as a file: an ordinary WebP preview of the card with an extra RIFF
+// chunk behind it, so any viewer shows the card and only this app finds the film in it.
 //
 // The chunk, `INTR`: uint32 LE length of a JSON header, the header, then the pictures end to end.
 // Read by the server when a film is uploaded and by the phone before it plays, so: no DOM here, and
@@ -146,15 +146,22 @@ export function hasIntroChunk(bytes: Uint8Array): boolean {
   return introChunkAt(bytes) >= 0;
 }
 
-/** The payload of a file whose sizes all agree with each other, to the byte. */
+/**
+ * The payload of a file whose sizes all agree with each other, to the byte. Other chunks may follow
+ * the film: what stores or passes on a picture may add its own, such as where it came from.
+ */
 function payloadOf(bytes: Uint8Array): Uint8Array | null {
   const at = introChunkAt(bytes);
   if (at < 0 || !saysAt(bytes, 12, "VP8X")) return null;
   const data = view(bytes);
-  const size = data.getUint32(at + 4, true);
-  const end = at + 8 + size + (size % 2);
-  if (end !== bytes.length || data.getUint32(4, true) + 8 !== bytes.length) return null;
-  return bytes.subarray(at + 8, at + 8 + size);
+  if (data.getUint32(4, true) + 8 !== bytes.length) return null;
+  let end = at;
+  while (end + 8 <= bytes.length) {
+    const size = data.getUint32(end + 4, true);
+    end += 8 + size + (size % 2);
+  }
+  if (end !== bytes.length) return null;
+  return bytes.subarray(at + 8, at + 8 + data.getUint32(at + 4, true));
 }
 
 // The checks below throw on the first thing that is out of place; readIntroFile catches it.
