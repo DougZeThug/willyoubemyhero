@@ -40,7 +40,8 @@ const film = { play: vi.fn(), skip: vi.fn(), dispose: vi.fn() };
 /** The engine as the last film was made with it. */
 export const engine = {
   createIntroFilm: vi.fn<(options: FilmOptions) => Promise<typeof film | null>>(),
-  introPlace: () => ({ x: 20, y: 30, w: 300, h: 420 }),
+  // Taller than 5:7, as most of the art is, while the live card never is.
+  introPlace: () => ({ x: 20, y: 30, w: 300, h: 440 }),
   film,
   last: () => {
     const options = engine.createIntroFilm.mock.lastCall?.[0];

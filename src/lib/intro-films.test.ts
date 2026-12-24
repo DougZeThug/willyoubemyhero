@@ -22,12 +22,39 @@ afterEach(() => {
 });
 
 describe("loadIntroFilm", () => {
-  it("fetches a film once however often its address is signed again", async () => {
+  const upload = (time: string, film = buildIntroFile()) =>
+    new Response(film, { headers: { "last-modified": time } });
+
+  it("reads a film once, however often its address is signed again", async () => {
+    const same = upload("Mon, 04 Jan 2027 10:00:00 GMT");
+    const read = vi.spyOn(same, "arrayBuffer");
+    fetched
+      .mockResolvedValueOnce(upload("Mon, 04 Jan 2027 10:00:00 GMT"))
+      .mockResolvedValueOnce(same);
     const first = await films.loadIntroFilm("https://bucket/alice.intro.webp?token=one");
     const again = await films.loadIntroFilm("https://bucket/alice.intro.webp?token=two");
     expect(first?.opening).toBeTruthy();
     expect(again).toBe(first);
-    expect(urls()).toHaveLength(1);
+    expect(read).not.toHaveBeenCalled();
+    await films.loadIntroFilm("https://bucket/alice.intro.webp?token=two");
+    expect(urls()).toHaveLength(2);
+  });
+
+  it("plays the new film after a card's introduction was replaced", async () => {
+    fetched
+      .mockResolvedValueOnce(upload("Mon, 04 Jan 2027 10:00:00 GMT"))
+      .mockResolvedValueOnce(
+        upload("Mon, 04 Jan 2027 10:05:00 GMT", buildIntroFile({ first: "Second take" })),
+      );
+    await films.loadIntroFilm("https://bucket/alice.intro.webp?token=one");
+    const film = await films.loadIntroFilm("https://bucket/alice.intro.webp?token=two");
+    expect(film?.first).toBe("Second take");
+  });
+
+  it("keeps the film it has when a new address cannot be reached", async () => {
+    const first = await films.loadIntroFilm("/a?token=1");
+    fetched.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(films.loadIntroFilm("/a?token=2")).resolves.toBe(first);
   });
 
   it("keeps two films and lets go of the one wanted longest ago", async () => {
@@ -75,7 +102,7 @@ describe("loadIntroFilm", () => {
 describe("loadIntroAhead", () => {
   it("has the film here before it is asked for", async () => {
     films.loadIntroAhead("/a?token=1");
-    await films.loadIntroFilm("/a?token=2");
+    await films.loadIntroFilm("/a?token=1");
     expect(urls()).toEqual(["/a?token=1"]);
   });
 

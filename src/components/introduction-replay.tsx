@@ -241,7 +241,11 @@ function PlacedCard({ place, children }: { place: RunningFilm["placeCard"]; chil
   return (
     <div ref={frame} className="absolute inset-0">
       {at && (
-        <div className="absolute" style={{ left: at.x, top: at.y, width: at.w }}>
+        // The live card is always 5:7, and the art is not quite: the two share a middle.
+        <div
+          className="absolute"
+          style={{ left: at.x, top: at.y + (at.h - (at.w * 7) / 5) / 2, width: at.w }}
+        >
           {children}
         </div>
       )}

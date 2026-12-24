@@ -100,7 +100,7 @@ export function IntroductionTakeover({
       )}
     >
       <PresentationMode active />
-      <span className="absolute inset-0 flex flex-col items-center justify-center gap-5 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <span className="absolute inset-0 flex flex-col items-center justify-center gap-5 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:gap-8">
         {stage === "still" && <StillCard card={card} />}
         <IntroductionTitle name={name} team={team} />
       </span>
@@ -117,16 +117,25 @@ export function IntroductionTakeover({
   );
 }
 
-/** What the dark says before a film. Spans, because the takeover it is in is a button. */
+/**
+ * What the dark says before a film. Spans, because the takeover it is in is a button.
+ *
+ * A phone held sideways is as wide as a small TV and a third as tall, so the big sizes
+ * ask for height as well.
+ */
 export function IntroductionTitle({ name, team }: { name: string; team: string | null }) {
   return (
     <span className="max-w-full text-center">
-      <span className="block text-section font-semibold text-primary sm:text-2xl">Introducing</span>
-      <span className="mt-1 block text-balance font-display text-5xl font-black uppercase leading-none [overflow-wrap:anywhere] sm:text-7xl">
+      <span className="block text-section font-semibold text-primary [@media(min-width:640px)_and_(min-height:501px)]:text-2xl">
+        Introducing
+      </span>
+      <span className="mt-1 block text-balance font-display text-5xl font-black uppercase leading-none [overflow-wrap:anywhere] [@media(min-width:640px)_and_(min-height:501px)]:text-7xl">
         {name}
       </span>
       {team && (
-        <span className="mt-2 block text-body text-muted-foreground sm:text-2xl">{team}</span>
+        <span className="mt-2 block text-body text-muted-foreground [@media(min-width:640px)_and_(min-height:501px)]:text-2xl">
+          {team}
+        </span>
       )}
     </span>
   );
@@ -143,7 +152,7 @@ function StillCard({ card }: { card: ImageUrlSet | null }) {
       onError={art.onError}
       alt=""
       // Off the height, like every full-size card here: a short phone has to keep the name.
-      className="max-h-[58svh] max-w-full rounded-xl object-contain"
+      className="max-h-[58svh] max-w-full rounded-xl object-contain [@media(max-height:500px)]:max-h-full"
     />
   );
 }

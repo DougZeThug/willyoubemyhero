@@ -51,7 +51,9 @@ export async function storeIntro(
   const path = cardIntroPath(artPath);
   const { error } = await supabaseAdmin.storage
     .from("participant-photos")
-    .upload(path, bytes, { contentType: "image/webp", upsert: true });
+    // Browsers keep a stored file for an hour by default, and a better take of a film
+    // goes to the same address: the commissioner puts it up and wants to see it now.
+    .upload(path, bytes, { contentType: "image/webp", upsert: true, cacheControl: "60" });
   if (error) throw error;
   // Same path, new bytes: the cached url would keep serving the old film.
   forgetSignedPath(path);

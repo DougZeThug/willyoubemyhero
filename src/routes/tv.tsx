@@ -89,7 +89,7 @@ function TvPage() {
           Couldn&apos;t read the roster just now — retrying
         </div>
       )}
-      <header className="mb-6 flex items-end justify-between">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
           <div className="font-display text-xs font-black uppercase tracking-[0.5em] text-primary">
             Will YOU Be My Hero?
@@ -98,7 +98,7 @@ function TvPage() {
             Draft Combine {event?.year ?? ""}
           </h1>
         </div>
-        <div className="flex items-end gap-6">
+        <div className="flex min-w-0 flex-wrap items-end gap-x-6 gap-y-3">
           <SoundButton {...sound} />
           {current && (
             <div className="text-right">

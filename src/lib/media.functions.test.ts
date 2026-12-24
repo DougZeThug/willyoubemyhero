@@ -550,7 +550,7 @@ describe("AC 12: uploadCardIntro", () => {
     const [[path, body, options]] = mock.storageBucket.upload.mock.calls;
     expect(path).toBe(FILM_PATH);
     expect(body).toEqual(FILM);
-    expect(options).toEqual({ contentType: "image/webp", upsert: true });
+    expect(options).toEqual({ contentType: "image/webp", upsert: true, cacheControl: "60" });
     const [touch, ...more] = mock.callsFor("event_participants", "update");
     expect(more).toHaveLength(0);
     expect(touch.payload).toEqual({ card_path: FRONT });

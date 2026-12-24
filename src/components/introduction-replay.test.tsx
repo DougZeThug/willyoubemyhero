@@ -142,7 +142,7 @@ describe("the replay", () => {
     expect(shown.card).toMatchObject({ edition: "platinum", rarity: GOLD, tilt: "hero" });
     expect(screen.getByTestId("live-card").parentElement).toHaveStyle({
       left: "20px",
-      top: "30px",
+      top: "40px",
       width: "300px",
     });
     expect(document.querySelector("canvas")).toBeNull();
