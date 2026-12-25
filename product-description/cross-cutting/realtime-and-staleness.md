@@ -6,9 +6,9 @@ Most of what changes in this app is changed by somebody else: a run finishing, a
 tier flipping, a trade landing, a set closing. This document owns the answer to
 "will I see that without doing anything", screen by screen. The short version is
 that the combine arrives live, the collection arrives live in the places where a
-stranger can move your cards, and everything else waits for you to come back to
-the tab. Where the live feed is down, five screens say so and the rest quietly
-poll instead.
+stranger can move your cards, an introduction arrives live on the crowd screens,
+and everything else waits for you to come back to the tab. Where the live feed is
+down, five screens say so and the rest quietly poll instead.
 
 ## The simple case
 
@@ -104,6 +104,10 @@ nobody.
   closed by an admin grant or by the far side of a trade still gets its ceremony.
 - **An offer waiting for you**, by a different route: a _nudge_, described in
   [notifications and badges](notifications-and-badges.md).
+- **An introduction**, by a different route again: a public broadcast on its own
+  topic, played by the [TV board](../combine/the-tv-board.md#an-introduction) and
+  by phones on Live when the commissioner presses
+  [Introduce](../admin/running-the-clock.md#introducing-an-athlete).
 
 ## What does not
 
