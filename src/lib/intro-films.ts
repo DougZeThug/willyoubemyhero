@@ -10,8 +10,15 @@ export const loadIntroEngine = () => import("./intro/film");
 /** The one on screen and the one after it. Each is over a megabyte. */
 const KEEP = 2;
 
-/** A film, the address it came from, and which edition of the file that was. */
-type Fetched = { url: string; edition: string; file: IntroFile | null };
+/**
+ * How long a film is taken to be the current take. A better one goes to the same path, and
+ * a server other than the one that took it may hand out the old signed address for hours:
+ * that an address has not changed says nothing about the file.
+ */
+export const ASK_AGAIN_MS = 5 * 60_000;
+
+/** A film, the address it came from, which edition of the file that was, and when we asked. */
+type Fetched = { url: string; edition: string; file: IntroFile | null; askedAt: number };
 
 const kept = new Map<string, Promise<Fetched>>();
 
@@ -23,15 +30,17 @@ const editionOf = ({ headers }: Response) =>
   `${headers.get("last-modified") ?? ""} ${headers.get("content-length") ?? ""}`.trim();
 
 async function fetchFilm(url: string, held?: Fetched): Promise<Fetched> {
+  const askedAt = Date.now();
   const res = await fetch(url);
   const edition = editionOf(res);
-  // A newly signed address is usually the same file. It can also be a better take the
-  // commissioner has just put in its place, so the headers decide and the body is left.
-  if (res.ok && held?.file && edition && edition === held.edition) {
+  // Usually the same file. It can also be a better take the commissioner has just put in
+  // its place, so the headers decide and the body is left.
+  // An answer that is no film at all, from an address that has run out, changes nothing.
+  if (held?.file && (!res.ok || (edition && edition === held.edition))) {
     await res.body?.cancel();
-    return { ...held, url };
+    return { ...held, url, askedAt };
   }
-  return { url, edition, file: await readFilm(res) };
+  return { url, edition, file: await readFilm(res), askedAt };
 }
 
 async function readFilm(res: Response): Promise<IntroFile | null> {
@@ -45,18 +54,28 @@ async function readFilm(res: Response): Promise<IntroFile | null> {
   return bytes.length > MAX_INTRO_BYTES ? null : readIntroFile(bytes);
 }
 
+/** Looks for a better take beside the one in use, which nobody has to wait for. */
+async function refresh(key: string, held: Fetched) {
+  held.askedAt = Date.now();
+  const now = await fetchFilm(held.url, held);
+  if ((await kept.get(key)) === held) kept.set(key, Promise.resolve(now));
+}
+
 /** What is kept for this path, when it came from this very address. Otherwise asked for. */
-async function current(url: string, held: Promise<Fetched> | undefined): Promise<Fetched> {
+async function current(key: string, url: string, held: Promise<Fetched> | undefined) {
   const had = await held;
-  if (had?.url === url && had.file) return had;
+  if (had?.url === url && had.file) {
+    if (Date.now() - had.askedAt >= ASK_AGAIN_MS) refresh(key, had).catch(() => undefined);
+    return had;
+  }
   // With no signal, the film that is here is better than none.
-  return fetchFilm(url, had).catch(() => had ?? { url, edition: "", file: null });
+  return fetchFilm(url, had).catch(() => had ?? { url, edition: "", file: null, askedAt: 0 });
 }
 
 /** The film at `url`, or null when there is none to play. Never rejects. */
 export async function loadIntroFilm(url: string): Promise<IntroFile | null> {
   const key = keyOf(url);
-  const film = current(url, kept.get(key));
+  const film = current(key, url, kept.get(key));
   // Put back at the end, so what goes is what was wanted longest ago.
   kept.delete(key);
   kept.set(key, film);

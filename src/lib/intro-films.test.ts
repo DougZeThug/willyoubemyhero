@@ -17,6 +17,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", fetched);
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "connection");
 });
@@ -49,6 +50,35 @@ describe("loadIntroFilm", () => {
     await films.loadIntroFilm("https://bucket/alice.intro.webp?token=one");
     const film = await films.loadIntroFilm("https://bucket/alice.intro.webp?token=two");
     expect(film?.first).toBe("Second take");
+  });
+
+  // A server other than the one that took the upload goes on handing out the old address.
+  it("looks for a better take now and then, beside the film and never before it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let arrive: (film: Response) => void = () => undefined;
+    fetched
+      .mockResolvedValueOnce(upload("Mon, 04 Jan 2027 10:00:00 GMT"))
+      .mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    const first = await films.loadIntroFilm("/a?token=1");
+    const get = () => films.loadIntroFilm("/a?token=1");
+    vi.setSystemTime(Date.now() + films.ASK_AGAIN_MS - 1);
+    await expect(get()).resolves.toBe(first);
+    expect(urls()).toHaveLength(1);
+
+    vi.setSystemTime(Date.now() + 1);
+    await expect(get()).resolves.toBe(first);
+    await expect(get()).resolves.toBe(first);
+    expect(urls()).toHaveLength(2);
+
+    arrive(upload("Mon, 04 Jan 2027 10:05:00 GMT", buildIntroFile({ first: "Second take" })));
+    await vi.waitFor(async () => expect((await get())?.first).toBe("Second take"));
+    expect(urls()).toHaveLength(2);
+  });
+
+  it("keeps the film it has when the address has run out", async () => {
+    const first = await films.loadIntroFilm("/a?token=1");
+    fetched.mockResolvedValueOnce(new Response("expired", { status: 400 }));
+    await expect(films.loadIntroFilm("/a?token=2")).resolves.toBe(first);
   });
 
   it("keeps the film it has when a new address cannot be reached", async () => {
