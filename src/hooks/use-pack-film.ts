@@ -4,14 +4,22 @@ import { useRevealFilm } from "@/hooks/use-reveal-film";
 import { cardAudio } from "@/lib/card-sfx";
 import { loadIntroAhead } from "@/lib/intro-films";
 import { FILMS_AT_FIRST_PULL } from "@/lib/introductions";
+import type { CardUrls } from "@/lib/media";
 import type { PackSlot } from "@/lib/pack";
 import { introOf, type OwnedSecret } from "@/lib/secret-cards";
 import type { StandFilm, StandSlot } from "@/lib/stand-view";
 
-/** Films are for the first copy only, and only the owner's own collection has them. */
-function filmOf(stand: StandSlot | undefined, mine: readonly OwnedSecret[] | undefined) {
-  if (stand?.slot.kind !== "secret" || stand.outcome !== "new") return null;
-  return introOf(mine, stand.slot.id) ?? null;
+/** Where the films are: a secret's in its owner's collection and nowhere else, an athlete's beside their art. */
+type Films = {
+  mine: readonly OwnedSecret[] | undefined;
+  cards: Record<string, CardUrls> | undefined;
+};
+
+/** Films are for the first copy only. */
+function filmOf(stand: StandSlot | undefined, { mine, cards }: Films) {
+  if (stand?.outcome !== "new") return null;
+  const { kind, id } = stand.slot;
+  return (kind === "secret" ? introOf(mine, id) : cards?.[id]?.front?.intro) ?? null;
 }
 
 /**
@@ -26,7 +34,8 @@ export function usePackFilm({
   onStand,
   automatic,
   mine,
-}: {
+  cards,
+}: Films & {
   /** The pack as it was dealt, which is a new array for every deal. `slots` is made from it. */
   dealt: PackSlot[] | null;
   slots: StandSlot[];
@@ -36,7 +45,6 @@ export function usePackFilm({
   onStand: boolean;
   /** "Reveal all" has the pack. It turns cards over, and nobody asked it for a film. */
   automatic: boolean;
-  mine: readonly OwnedSecret[] | undefined;
 }) {
   /** The card somebody turned by hand. Its film stays, whatever is pressed while it climbs. */
   const [tapped, setTapped] = useState<string | null>(null);
@@ -45,7 +53,8 @@ export function usePackFilm({
   const current = slots[cursor];
   const id = current?.slot.id ?? null;
   const due = onStand && !revealed.includes(cursor) && (!automatic || tapped === id);
-  const film = useRevealFilm({ cardId: due ? id : null, url: filmOf(current, mine) });
+  const url = filmOf(current, { mine, cards });
+  const film = useRevealFilm({ cardId: due ? id : null, url });
 
   // The page can stay open over midnight, and tomorrow's pack may hold the same card.
   const [pack, setPack] = useState(dealt);
@@ -56,8 +65,8 @@ export function usePackFilm({
   }
 
   const ahead = useCanPlayIntroductions() && FILMS_AT_FIRST_PULL;
-  const first = revealed.includes(cursor) ? null : filmOf(current, mine);
-  const next = filmOf(slots[cursor + 1], mine);
+  const first = revealed.includes(cursor) ? null : url;
+  const next = filmOf(slots[cursor + 1], { mine, cards });
   useEffect(() => {
     if (!ahead) return;
     if (first) loadIntroAhead(first);

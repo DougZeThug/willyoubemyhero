@@ -168,7 +168,7 @@ its level until that light starts: the card, its glow and the room say nothing,
 and the climb gives it away a step at a time.
 
 A card you did not have, and that has
-[an introduction](opening-a-pack.md#a-secrets-introduction), plays it between the climb and
+[an introduction](opening-a-pack.md#an-introduction), plays it between the climb and
 its face. "Nice" is not there until that is over, or a tap on it would cost you both.
 
 A duplicate still gets the reveal, because it was bought with a month of showing

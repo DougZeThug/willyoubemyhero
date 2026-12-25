@@ -12,11 +12,11 @@ import { feedReadError } from "./feed-read";
 export const INTRODUCTIONS_ON_LIVE: boolean = true;
 
 /**
- * Whether a secret card's film plays by itself the first time somebody pulls that card:
- * out of a pack, as a streak reward and from the shop.
+ * Whether a card's film plays by itself the first time somebody pulls that card: an
+ * athlete's or a secret's out of a pack, and a secret's as a streak reward and from the shop.
  *
- * The switch for where those films play. Set to false, every secret turns over as one
- * without a film does, and the button on a card already owned is the only way to them.
+ * The switch for all of those. Set to false, every card turns over as one without a film
+ * does, and the button on a card already owned is the way to see one again.
  */
 export const FILMS_AT_FIRST_PULL: boolean = true;
 

@@ -282,7 +282,7 @@ above it reads "Not on the roster. Yours for good." That is all that is said
 before the turn: it is a secret, and nothing about which level. The light climbs
 by the level, exactly as a roster card's does by its finish. The turn is more
 than twice the house length, unless the card has
-[an introduction](#a-secrets-introduction). As the face lands the screen goes black, flashes
+[an introduction](#an-introduction). As the face lands the screen goes black, flashes
 white through the secret's own colour, and the whole column jolts. Then the level
 pips, the caption, and the burst the outcome earned.
 
@@ -292,28 +292,31 @@ pips, the caption, and the burst the outcome earned.
 > the production kept everything that belonged to the card and dropped
 > everything that belonged to its position.
 
-## A secret's introduction
+## An introduction
 
-Some secrets have an introduction: a film of their own, about nine seconds long, that
-ends on the card. The first time you pull one, it plays where the turn would have been.
-The light climbs as always, the film takes the whole screen, and its last picture shrinks
-onto the card on the stand, which now lies face up with its name and its level. The
-confetti waits for that. A tap anywhere, or Escape, goes straight to the card.
+A roster card and a secret can both have an introduction: a film of their own, about nine
+seconds long, that ends on the card. The first time you pull one, it plays where the turn
+would have been. The light climbs as always, the film takes the whole screen, and its last
+picture shrinks onto the card on the stand, which now lies face up with its name and its
+finish or level. The confetti waits for that. A tap anywhere, or Escape, goes straight to
+the card.
 
 - **Only a first copy.** A duplicate turns as it always has, and so does one that came
-  with a better level.
+  with a better finish or level.
 - **Only a card somebody turned.** "Reveal all" plays none.
 - **It never holds the card up.** The film is fetched while the card lies there. If it is
   not ready a second and a half after the climb, or cannot be loaded, the card turns the
   usual way and nothing is said about it. One that breaks off halfway ends on the card.
 - **Not on every phone.** Reduced motion, Data Saver and a browser that cannot draw it
   all get the usual turn.
-- **It replaces the slam.** After a film there is no blackout, no flash and no jolt: the
-  card has been on screen for seconds. A film that played to its end had music of its own,
-  so the card's chime stays silent too. It plays when the film was cut short.
-- **It has been seen once it starts.** Leaving in the middle leaves the card face up, and
-  the film does not play over it again. It is in
-  [the vault](the-vault.md#a-secrets-introduction) from then on.
+- **It replaces the landing.** After a film a secret has no blackout, no flash and no jolt:
+  the card has been on screen for seconds. A film that played to its end had music of its
+  own, so the card's chime stays silent too. It plays when the film was cut short. A
+  special finish keeps its own cue, because the film says nothing about the finish.
+- **It has been seen once it starts.** The card is yours from the film's first frame.
+  Leaving in the middle leaves it face up, and the film does not play over it again. From
+  then on a secret's is in [the vault](the-vault.md#a-secrets-introduction) and a roster
+  card's on [its own page](a-player-card.md).
 
 A secret [a streak paid for](pack-streaks.md) and one
 [bought in the shop](../dust/the-shop.md) do the same.

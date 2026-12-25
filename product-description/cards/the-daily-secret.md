@@ -117,7 +117,7 @@ pay bonus secrets, granted rather than dealt, so they never cost a pack.
 derived from a tier — the value the app stores on a secret's look is a
 placeholder that nothing may branch on. A plain duplicate has a quieter chime of
 its own; an upgrade gets the fresh one, because the level is the news. A secret with
-[an introduction](opening-a-pack.md#a-secrets-introduction) plays that the first time it
+[an introduction](opening-a-pack.md#an-introduction) plays that the first time it
 is pulled.
 
 **Notifications and badges.** The Pack tab and the vault's button carry a dot

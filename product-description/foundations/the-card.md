@@ -209,8 +209,9 @@ Two things describe it:
   [adds to the foil](#how-a-full-size-card-catches-the-light); a small tile shows it
   with the word, the pips and, for Legendary and Mythic, a glow.
 
-Some also have [an introduction](../cards/opening-a-pack.md#a-secrets-introduction), a
-short film of their own that plays the first time you pull them.
+Some secrets, and some roster cards, also have
+[an introduction](../cards/opening-a-pack.md#an-introduction), a short film of their own
+that plays the first time you pull them.
 
 A secret is filed into a _set_, or into none, in which case it shows under
 "Secrets". See [secret sets](../cards/secret-sets.md).

@@ -144,7 +144,7 @@ precisely so a shelf does not visibly spring back under the thumb that moved it.
 
 ## A secret's introduction
 
-A secret you own that has [an introduction](opening-a-pack.md#a-secrets-introduction)
+A secret you own that has [an introduction](opening-a-pack.md#an-introduction)
 carries an "Introduction" button under it when it is open full screen, between Flip and
 More; on a narrow phone it says "Intro". It plays the film again, with sound if the app's
 sound is on, and ends on your own copy, at your level, with "Play again" and "Done". Done

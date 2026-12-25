@@ -15,6 +15,8 @@ const owned = vi.hoisted(() => ({
   secrets: 0,
   /** What getMySecrets says of the introductions, by card id. */
   films: {} as Record<string, string | undefined>,
+  /** And what is beside the athletes' art, by roster id. */
+  athletes: {} as Record<string, string>,
   filmsOn: true,
 }));
 const phone = vi.hoisted(() => ({ holder: "m:me" }));
@@ -54,7 +56,7 @@ vi.mock("@/lib/card-confetti", () => ({
 }));
 vi.mock("@/lib/card-sfx", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/card-sfx")>();
-  return { ...actual, cardAudio: vi.fn(() => null), cue: vi.fn(), playReveal: vi.fn() };
+  return { ...actual, cardAudio: vi.fn(() => null), cue: vi.fn(), playEditionShine: vi.fn(), playReveal: vi.fn() }; // prettier-ignore
 });
 vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
 vi.mock("@/lib/introductions", () => ({
@@ -104,7 +106,11 @@ vi.mock("@/hooks/use-my-collection", async (importOriginal) => {
   return { ...actual, useMyCollection: () => mine };
 });
 vi.mock("@/hooks/use-photo-urls", () => ({
-  useEventCardUrls: () => ({ data: undefined }),
+  useEventCardUrls: () => ({
+    data: Object.fromEntries(
+      Object.entries(owned.athletes).map(([id, intro]) => [id, { front: { original: `/${id}.webp`, intro }, back: null }]), // prettier-ignore
+    ),
+  }),
   useEventCardBack: () => ({ data: undefined }),
 }));
 vi.mock("@/hooks/use-guest-session", () => ({ useEnsureGuestSession: vi.fn() }));
@@ -126,7 +132,7 @@ vi.mock("@/hooks/use-card-pulls", async (importOriginal) => {
 
 import { savePackState, type PackState } from "@/lib/card-collection";
 import { burst, celebrate, celebrateSecret, celebrateUpgrade } from "@/lib/card-confetti";
-import { cardAudio, cue, playReveal } from "@/lib/card-sfx";
+import { cardAudio, cue, playEditionShine, playReveal } from "@/lib/card-sfx";
 import { FILM_LANDS_MS } from "@/lib/film-landing";
 import { FILM_GRACE_MS } from "@/hooks/use-reveal-film";
 import { engine, loadIntroAhead, loadIntroFilm, resetIntroductions, savesData } from "@/test/introductions"; // prettier-ignore
@@ -193,6 +199,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   owned.secrets = 0;
   owned.films = {};
+  owned.athletes = {};
   phone.holder = "m:me";
   claimed.reveal = null;
 });
@@ -681,5 +688,112 @@ describe("a new secret with an introduction", () => {
     expect(loadIntroFilm).toHaveBeenCalledExactlyOnceWith(FILM);
     for (let ms = 0; ms < 8_000 && !film(); ms += 50) await pass(50);
     expect(film()).toBeInTheDocument();
+  });
+});
+
+describe("a new athlete with an introduction", () => {
+  const FILM = "/ep-1.webp.intro.webp?token=one";
+  const film = () => screen.queryByRole("dialog", { name: "Your new card" });
+  const platinum = roster("ep-1", { edition: "platinum" });
+  const climb = stepAt(5);
+  const saved = () => vi.mocked(savePackState).mock.lastCall?.[0];
+  async function playing(cards: PackSlot[] = [platinum]) {
+    const view = await onTheStand(cards);
+    await pass(500);
+    tap();
+    await pass(climb);
+    expect(film()).toBeInTheDocument();
+    return view;
+  }
+
+  beforeEach(() => {
+    resetIntroductions();
+    vi.setSystemTime(new Date());
+    owned.athletes = { "ep-1": FILM };
+    owned.filmsOn = true;
+    engine.film.skip.mockImplementation(() => engine.last().onEnd());
+  });
+  afterEach(() => {
+    engine.film.skip.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("plays where the turn would have been, and leaves the finish its own moment", async () => {
+    await playing();
+    expect(loadIntroFilm).toHaveBeenCalledWith(FILM);
+    await pass(9_000);
+    expect(faceDown()).toBe(true);
+    expect(playEditionShine).not.toHaveBeenCalled();
+
+    act(() => engine.last().onEnd());
+    expect(faceDown()).toBe(false);
+    await pass(FILM_LANDS_MS);
+    expect(film()).toBeNull();
+    expect(playEditionShine).toHaveBeenCalledExactlyOnceWith("platinum");
+    expect(celebrate).toHaveBeenCalledTimes(1);
+    await pass(3_000);
+    // The film had music of its own, and nothing landed: the card was there all along.
+    expect(playReveal).not.toHaveBeenCalled();
+    expect(cue).not.toHaveBeenCalledWith("cardFace");
+  });
+
+  it("is theirs from the first frame, once, whatever becomes of the phone", async () => {
+    const { unmount } = await onTheStand([platinum]);
+    await pass(500);
+    tap();
+    await pass(climb - 1);
+    expect(collectCard).not.toHaveBeenCalled();
+    await pass(1);
+    expect(collectCard).toHaveBeenCalledExactlyOnceWith("ep-1", "base", "platinum");
+    expect(markCollected).toHaveBeenCalledExactlyOnceWith("ep-1", "base", "platinum", 1);
+    expect(saved()).toMatchObject({ revealed: [0] });
+
+    unmount();
+    await pass(5_000);
+    expect(collectCard).toHaveBeenCalledTimes(1);
+    expect(playReveal).not.toHaveBeenCalled();
+  });
+
+  it("gets its usual chime when somebody taps the film away", async () => {
+    await playing();
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    await pass(FILM_LANDS_MS + 100);
+    expect(film()).toBeNull();
+    expect(playReveal).toHaveBeenCalledExactlyOnceWith("base");
+    expect(collectCard).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, PackRosterSlot, () => void]>([
+    ["another copy", { ...platinum, heldBefore: 1, editionBefore: "platinum" }, () => undefined],
+    ["a better finish", { ...platinum, heldBefore: 1, editionBefore: "gold" }, () => undefined],
+    ["an athlete with none", platinum, () => (owned.athletes = {})],
+    ["anybody with the switch off", platinum, () => (owned.filmsOn = false)],
+  ])("has no film for %s, whose turn is what it was", async (_, slot, arrange) => {
+    arrange();
+    await onTheStand([slot]);
+    await pass(500);
+    await holdOf();
+    expect(playReveal).toHaveBeenCalledExactlyOnceWith("base");
+    expect(collectCard).toHaveBeenCalledTimes(1);
+    await pass(FLIP_MS);
+    expect(cue).toHaveBeenCalledWith("cardFace");
+    expect(engine.createIntroFilm).not.toHaveBeenCalled();
+    expect(loadIntroAhead).not.toHaveBeenCalled();
+  });
+
+  it("plays one after another when a whole pack is new, each fetched while the last is up", async () => {
+    owned.athletes = { "ep-1": FILM, "ep-2": "/ep-2.webp.intro.webp" };
+    await playing([platinum, roster("ep-2")]);
+    expect(loadIntroAhead).toHaveBeenCalledWith("/ep-2.webp.intro.webp");
+    act(() => engine.last().onEnd());
+    await pass(2_000);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await pass(1_000);
+    expect(step()).toBe("2 / 2");
+    tap();
+    await pass(stepAt(1));
+    expect(film()).toBeInTheDocument();
+    expect(loadIntroFilm).toHaveBeenLastCalledWith("/ep-2.webp.intro.webp");
+    expect(engine.film.play).toHaveBeenCalledTimes(2);
   });
 });

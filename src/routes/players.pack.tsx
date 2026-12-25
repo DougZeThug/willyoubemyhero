@@ -33,7 +33,7 @@ import { MilestoneReveal } from "@/components/milestone-reveal";
 import { CollectionComplete } from "@/components/collection-complete";
 import { markTrophiesCelebrated, trophyKey } from "@/lib/trophy-seen";
 import type { CompletedCollection } from "@/lib/collection-trophies";
-import { rarityMap } from "@/lib/card-rarity";
+import { rarityMap, type Rarity } from "@/lib/card-rarity";
 import {
   addUnrecorded,
   clearPackDealt,
@@ -56,7 +56,7 @@ import { adoptCollection } from "@/lib/card-pulls.functions";
 import { introOf, SECRET_CHIME, SECRET_DUPE_CHIME } from "@/lib/secret-cards";
 import { clearMemberToken, useMemberSession } from "@/lib/member-token";
 import { deviceId, usePackIdentity } from "@/lib/device-id";
-import { copiesAfterSale, packStage, type PackSlot } from "@/lib/pack";
+import { copiesAfterSale, packStage, type PackRosterSlot, type PackSlot } from "@/lib/pack";
 import { celebrationFor, upgradeLabel, type LocalBefore } from "@/lib/pack-outcome";
 import { ladderFor } from "@/lib/reveal-ladder";
 import { prefersReducedMotionNow } from "@/lib/motion";
@@ -945,7 +945,41 @@ function PackPage() {
     onStand: !opening && entering === null,
     automatic: autoRunning,
     mine: mySecretCards,
+    cards: cards.data,
   });
+
+  /** Writes a roster card into the collection, on the phone and where it has to be on the server. */
+  function fileRosterCard(slot: PackRosterSlot, tier: Rarity["tier"]) {
+    const edition = slot.edition ?? "standard";
+    void collectCard(slot.id, tier, edition);
+    // Optimistic, and held apart from the reconciled collection: a card the
+    // server has not vouched for is exactly what the merge would prune, so
+    // without this a guest's card would light up as they flipped it and then
+    // vanish. Counted from the snapshot the pack was dealt against.
+    const before = slot.heldBefore ?? localBefore[slot.id]?.heldBefore ?? 0;
+    mine.markCollected(slot.id, tier, edition, before + 1);
+    // A carried pack's card the claim's adoption never saw. The server
+    // minted nothing for a guest, and this is the only thing that will ever
+    // file it — protected by the unrecorded row until it lands, because the
+    // merge deletes anything the server cannot vouch for.
+    if (
+      carriedFromRef.current &&
+      me?.participantId &&
+      !carriedAdoptedRef.current.includes(slot.id)
+    ) {
+      carriedAdoptedRef.current = [...carriedAdoptedRef.current, slot.id];
+      void (async () => {
+        await addUnrecorded({ dayKey, identity: identity ?? undefined, ids: [slot.id] });
+        try {
+          await adopt({ data: { eventParticipantIds: [slot.id] } });
+          await qc.invalidateQueries({ queryKey: myCardStatsKey(event?.id, me.participantId) });
+          await retireUnrecorded([slot.id]);
+        } catch {
+          /* the row keeps protecting it; the next claim adopts it */
+        }
+      })();
+    }
+  }
 
   // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
   async function revealAt(i: number, automatic = false) {
@@ -981,54 +1015,25 @@ function PackPage() {
         setPeeking(null);
         revealedRef.current = [...revealedRef.current, i];
         setRevealed(revealedRef.current);
+        // With the turn and not after it. The row says this card has been turned, so a phone
+        // that dies during its film would never file it again.
+        if (slot.kind === "roster") fileRosterCard(slot, rarity.tier);
       };
       // The film goes where the turn would have been, and the card counts as turned from
       // its first frame: somebody who leaves in the middle has seen it. The stand hears of
       // it once the film is over. See usePackFilm.
       const filmed = await packFilm.film.play({ onStart: turn });
       if (!filmed) turn();
-      if (isSecret) {
+      // A film that ran to its end has only just finished on music of its own.
+      if (!filmed || (filmed === "cut" && !goneRef.current)) {
         // Not a tier: a secret's rarity carries tier "base" so it satisfies the
         // type, and nothing may branch on that. The chime is named explicitly.
-        // An upgrade gets the fresh chime: the level is the news. And a film that ran to
-        // its end has only just finished on music of its own.
-        if (!filmed || (filmed === "cut" && !goneRef.current)) {
-          playReveal(outcome === "duplicate" ? SECRET_DUPE_CHIME : SECRET_CHIME);
-        }
-      } else {
-        playReveal(rarity.tier);
+        // An upgrade gets the fresh chime: the level is the news.
+        const secretChime = outcome === "duplicate" ? SECRET_DUPE_CHIME : SECRET_CHIME;
         // The finish's own cue is deliberately not fired here. It belongs to the
         // beat *after* the card lands, and PackStand fires it on the frame the
         // metal comes up.
-        const edition = slot.edition ?? "standard";
-        void collectCard(slot.id, rarity.tier, edition);
-        // Optimistic, and held apart from the reconciled collection: a card the
-        // server has not vouched for is exactly what the merge would prune, so
-        // without this a guest's card would light up as they flipped it and then
-        // vanish. Counted from the snapshot the pack was dealt against.
-        const before = slot.heldBefore ?? localBefore[slot.id]?.heldBefore ?? 0;
-        mine.markCollected(slot.id, rarity.tier, edition, before + 1);
-        // A carried pack's card the claim's adoption never saw. The server
-        // minted nothing for a guest, and this is the only thing that will ever
-        // file it — protected by the unrecorded row until it lands, because the
-        // merge deletes anything the server cannot vouch for.
-        if (
-          carriedFromRef.current &&
-          me?.participantId &&
-          !carriedAdoptedRef.current.includes(slot.id)
-        ) {
-          carriedAdoptedRef.current = [...carriedAdoptedRef.current, slot.id];
-          void (async () => {
-            await addUnrecorded({ dayKey, identity: identity ?? undefined, ids: [slot.id] });
-            try {
-              await adopt({ data: { eventParticipantIds: [slot.id] } });
-              await qc.invalidateQueries({ queryKey: myCardStatsKey(event?.id, me.participantId) }); // prettier-ignore
-              await retireUnrecorded([slot.id]);
-            } catch {
-              /* the row keeps protecting it; the next claim adopts it */
-            }
-          })();
-        }
+        playReveal(isSecret ? secretChime : rarity.tier);
       }
 
       // The face has to be there before anything celebrates it, and before

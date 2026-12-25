@@ -107,8 +107,8 @@ which is what "there is more of this" sounds like. A duplicate secret gets the
 top half of that same bell. And a finished set gets the resolution: the same
 notes with the third the bell has been missing dropped into the middle of it.
 
-**An introduction brings its own music.** So a secret whose
-[film](../cards/opening-a-pack.md#a-secrets-introduction) has just ended has no chime and
+**An introduction brings its own music.** So a card whose
+[film](../cards/opening-a-pack.md#an-introduction) has just ended has no chime and
 no impact of its own, only its confetti. A film that is tapped away, or breaks, never got
 to its ending, and there the chime plays. Muted, the film plays in silence.
 
