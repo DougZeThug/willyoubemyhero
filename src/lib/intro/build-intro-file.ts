@@ -1,5 +1,6 @@
 // Makes introduction files for tests. Nothing in the app imports this.
 import { introPictureNames, type IntroFile } from "./intro-file";
+import type { Reel } from "./reel-script";
 
 const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
@@ -73,6 +74,81 @@ const META: IntroFile["meta"] = {
   ],
 };
 
+/** An opening of every kind of part there is, for a card with one loose piece. */
+export const TINY_REEL: Reel = {
+  beats: [0.2, 1],
+  plip: 2.2,
+  thuds: [[1, 0.8]],
+  blur: [0, 1, 0.5, 0],
+  camera: { fx: 360, fy: [0, 400, 2.75, 420], zoom: 1.4, ex: 360, ey: 430, ez: 1500 },
+  pool: { x: 360, y: 500, r: 120, shape: 1.9, k: [0, 0, 0.2, 1] },
+  warm: [1.1, 1, 0.8],
+  spots: [{ x: 300, y: 200, r: 80, shape: 1, k: [0, 0, 1, 1], color: [0.4, 0.6, 1.2], edge: 1 }],
+  player: { x: 0, y: 0, z: -40 },
+  enter: [0, 20, -300],
+  digits: {
+    quad: [
+      [300, 100],
+      [380, 100],
+      [300, 130],
+    ],
+    shows: [
+      [0, "00:00"],
+      [1, "00:01"],
+    ],
+  },
+  things: [
+    {
+      prop: 0,
+      show: [0.2, 12],
+      x: [0.2, 100, 1, 300],
+      y: [0.2, 600, 1, 420],
+      z: 60,
+      scale: [0.2, 1.5, 1, 1],
+      turn: 0.2,
+      alpha: [0.2, 0, 0.3, 1],
+      light: 0.3,
+      held: true,
+      shadow: { x: 300, y: 500, z: -20, size: 40, k: 0.5 },
+      wipe: { way: [1, 0], k: [0.2, 0, 1, 1], soft: 0.1 },
+    },
+    { prop: "pong", show: [0.5, 1.5], x: [0.5, 100, 1.5, 300], y: 300, z: 10, r: 12, behind: true },
+  ],
+  sprays: [
+    {
+      at: 1,
+      over: 0.5,
+      n: 6,
+      seed: 3,
+      x: [1, 300, 1.5, 340],
+      y: 420,
+      z: 20,
+      area: [10, 4],
+      aim: 0,
+      fan: 0.8,
+      power: 200,
+      even: 0.4,
+      g: 600,
+      drag: 1.6,
+      life: 0.8,
+      size: [4, 1],
+      colors: [
+        [1, 0.8, 0.3],
+        [1, 1, 1],
+      ],
+      alpha: 1,
+      fade: [0.1, 0.5],
+      kind: 1,
+      stretch: -1,
+      spin: 0,
+    },
+  ],
+  sounds: [
+    { make: "tone", at: 0.2, dur: 0.3, peak: 0.5, f0: 200, f1: 90, type: "triangle", heavy: true },
+    { make: "hiss", at: 1, dur: 0.1, peak: 0.4, f0: 1800, f1: 600, q: 0.8, wet: 0.4, pan: -0.5 },
+  ],
+};
+
 /** The header and the picture bytes of a valid film, before they are put together. */
 export function introParts(over: Partial<IntroFile> = {}) {
   const meta = over.meta ?? META;
@@ -96,6 +172,7 @@ export function introParts(over: Partial<IntroFile> = {}) {
     look: over.look ?? LOOK,
     meta,
     pictures: spans,
+    reel: over.reel,
   };
   return { header, body: join(Object.values(pictures)) };
 }

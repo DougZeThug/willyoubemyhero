@@ -3,7 +3,7 @@
 // This is the way into the engine, and the rest of it hangs off this file. Reach it through
 // import() only: it is a page of shaders and sound that most screens never run.
 import { isIntroOpening, type IntroFile } from "./intro-file";
-import { OPENINGS } from "./openings";
+import { introAct } from "./openings";
 import { decodeIntroPictures } from "./pictures";
 import { renderSound } from "./sound";
 import { createStage, type Stage } from "./stage";
@@ -31,8 +31,9 @@ export function introPlace(w: number, h: number, card: { W: number; H: number })
 }
 
 /** What a file plays, or null for an opening this version of the app does not have. */
-export function introScene({ opening, look, meta }: IntroFile): Scene | null {
-  return isIntroOpening(opening) ? { act: OPENINGS[opening](meta), look, meta } : null;
+export function introScene(file: IntroFile): Scene | null {
+  const act = isIntroOpening(file.opening) ? introAct(file.opening, file) : null;
+  return act && { act, look: file.look, meta: file.meta };
 }
 
 /** Every kind of frame there is, so that none is met for the first time in the middle. */

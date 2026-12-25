@@ -115,11 +115,13 @@ export const GLYPH_ATTRIBUTES = [
 export function nameGlyphs(f: Frame, scene: Scene, lens: Lens): number[] {
   if (f.t < T.name[0] - 0.16 || f.printed >= 1) return [];
   const both = nameLines(scene.meta, lens);
+  const { fine = 1 } = scene.meta;
+  const margin = MARGIN / fine;
   const all = scene.meta.letters.map((_, i) => glyph(i, f, scene, lens, both));
   const rows: number[] = [];
   const put = (g: Glyph, side: number, dx: number, dy: number, scale: number) => {
     const [x, y, w, h] = g.box;
-    rows.push(...g.tag, x - MARGIN, y - MARGIN, w + 2 * MARGIN, h + 2 * MARGIN);
+    rows.push(...g.tag, x - margin, y - margin, w + 2 * margin, h + 2 * margin);
     rows.push(g.x + dx, g.y + dy, g.s * scale, g.roll, side, g.a, g.heat, g.printed);
   };
   for (let d = DEEP; d > 0; d--)
@@ -129,7 +131,7 @@ export function nameGlyphs(f: Frame, scene: Scene, lens: Lens): number[] {
           g,
           d / DEEP,
           (lens.w / 2 - g.x) * 0.0022 * d * g.depth,
-          1.15 * d * g.s * 0.62 * g.depth,
+          (1.15 * d * g.s * 0.62 * g.depth) / fine,
           1 - 0.0022 * d * g.depth,
         );
   for (const g of all) if (g.a > 0) put(g, 0, 0, 0, 1);

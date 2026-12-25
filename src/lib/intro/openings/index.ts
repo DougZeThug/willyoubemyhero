@@ -1,5 +1,5 @@
-import type { IntroOpening } from "../intro-file";
-import type { Make } from "../types";
+import type { IntroFile, IntroOpening } from "../intro-file";
+import type { Act, Make } from "../types";
 import { bag } from "./bag";
 import { can } from "./can";
 import { cone } from "./cone";
@@ -12,6 +12,7 @@ import { headlights } from "./headlights";
 import { paper } from "./paper";
 import { playbook } from "./playbook";
 import { rain } from "./rain";
+import { reel } from "./reel";
 import { rim } from "./rim";
 import { sign } from "./sign";
 import { sink } from "./sink";
@@ -20,7 +21,7 @@ import { sprint } from "./sprint";
 import { swish } from "./swish";
 
 /** A Record, so an opening a file may name cannot be left without one. */
-export const OPENINGS: Record<IntroOpening, Make> = {
+export const OPENINGS: Record<Exclude<IntroOpening, "reel">, Make> = {
   paper,
   "cup-slide": cupSlide,
   rim,
@@ -40,3 +41,9 @@ export const OPENINGS: Record<IntroOpening, Make> = {
   playbook,
   rain,
 };
+
+/** What a file plays, or null where it names an opening and brings nothing to play it with. */
+export function introAct(opening: IntroOpening, { meta, reel: script }: IntroFile): Act | null {
+  if (opening !== "reel") return OPENINGS[opening](meta);
+  return script ? reel(script) : null;
+}

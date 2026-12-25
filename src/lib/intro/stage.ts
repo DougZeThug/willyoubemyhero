@@ -11,6 +11,7 @@ import type { Scene } from "./types";
 export type Pictures = Record<Layer, HTMLImageElement> & {
   table?: HTMLImageElement;
   fx?: HTMLImageElement;
+  blank?: HTMLImageElement;
   props: HTMLImageElement[];
 };
 
@@ -56,6 +57,7 @@ function loadTextures(gl: WebGL2RenderingContext, p: Pictures): Textures {
     name: texture(gl, p.name, { mip: true }),
     table: p.table ? texture(gl, p.table, art) : null,
     fx: p.fx ? texture(gl, p.fx, art) : null,
+    blank: p.blank ? texture(gl, p.blank, art) : null,
     props: p.props.map((prop) => texture(gl, prop, art)),
   };
 }

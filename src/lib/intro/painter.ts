@@ -22,6 +22,7 @@ export type Layer =
 export type Textures = Record<Layer, WebGLTexture> & {
   table: WebGLTexture | null;
   fx: WebGLTexture | null;
+  blank: WebGLTexture | null;
   props: WebGLTexture[];
 };
 
@@ -46,6 +47,10 @@ export type Gear = {
 };
 
 const BLACK = [0, 0, 0] as const;
+const BULB = [1, 0.72, 0.36] as const;
+const WARM = [1.12, 0.98, 0.78] as const;
+/** Where the floodlights hang: left, right, and the one in the middle. */
+const LAMPS = [226, 92, 494, 104, 360, 40] as const;
 const FLAT = [1, 0, 0, 1] as const;
 
 /** The parts of the card's own frame, by the shade each has in the frame's map. */
@@ -63,6 +68,8 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
   const { plate, lit, air, dark, ball, name } = gear.programs;
   const { act, look, meta } = scene;
   const whole: Rect = [0, 0, meta.W, meta.H];
+  const lamps = look.lamps ?? LAMPS;
+  const [darkL, darkT, darkR, darkB] = look.dark ?? [214, -40, 484, 720];
 
   function begin(p: Program) {
     gl.useProgram(p.program);
@@ -123,6 +130,9 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform3fv(p.u("uTintC"), look.tint.c);
     gl.uniform3f(p.u("uLamps"), f.lampL, f.lampR, f.lampC);
     gl.uniform1f(p.u("uDx"), f.dx);
+    gl.uniform4f(p.u("uLampAt"), lamps[0], lamps[1], lamps[2], lamps[3]);
+    gl.uniform2f(p.u("uLampC"), lamps[4], lamps[5]);
+    gl.uniform4f(p.u("uLampX"), lamps[0] + 9, lamps[2] - 4, look.dark ? 110 : 70, 0);
     gl.uniform1f(p.u("uTime"), f.t);
   }
   function lights(p: Program, f: Frame) {
@@ -130,7 +140,8 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform3f(p.u("uAmb"), f.ambient * 0.8, f.ambient * 0.95, f.ambient * 1.15);
     gl.uniform4f(p.u("uPool"), f.pool.x, f.pool.y, f.pool.r, f.pool.k);
     gl.uniform1f(p.u("uPoolY"), f.pool.shape ?? 1.9);
-    gl.uniform3f(p.u("uPoolCol"), 1.12, 0.98, 0.78);
+    gl.uniform3fv(p.u("uPoolCol"), act.open.warm ?? WARM);
+    spots(p, f.t);
     const g = act.open.glow;
     gl.uniform4fv(p.u("uGlowAt"), g?.at ?? [0, 0, 1, 1]);
     gl.uniform3fv(p.u("uGlowCol"), g ? g.color.map((v) => v * f.glow) : BLACK);
@@ -142,6 +153,19 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform1f(p.u("uShade"), 1);
     gl.uniform1f(p.u("uCut"), 1e5);
     gl.uniform4f(p.u("uHole"), 0, 0, 0, 0);
+    gl.uniform3f(p.u("uWipe"), 0, 0, 0);
+  }
+  /** The lights an opening brings along; one with no edge is not there. */
+  function spots(p: Program, t: number) {
+    const at = new Float32Array(16);
+    const colors = new Float32Array(16);
+    for (const [i, s] of (act.spots?.(t) ?? []).slice(0, 4).entries()) {
+      if (s.k <= 0) continue;
+      at.set([s.x, s.y, Math.max(s.r, 0.1), s.shape], i * 4);
+      colors.set([...s.color.map((v) => v * s.k), s.edge], i * 4);
+    }
+    gl.uniform4fv(p.u("uSpot[0]"), at);
+    gl.uniform4fv(p.u("uSpotCol[0]"), colors);
   }
   /** Ready to draw something with no relief of its own. */
   function plain(t: WebGLTexture, f: Frame) {
@@ -175,6 +199,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform1f(plate.u("uBlur"), f.blur);
     gl.uniform1f(plate.u("uEdge"), look.edge);
     gl.uniform1f(plate.u("uStrings"), f.strings);
+    gl.uniform3fv(plate.u("uBulb"), look.bulb ?? BULB);
     gl.uniform1f(plate.u("uBoard"), f.board);
     gl.uniform3fv(plate.u("uBoardCol"), meta.board?.color ?? BLACK);
     gl.uniform1f(plate.u("uCount"), clock ? 1.15 * smooth(ramp(f.t, 0.02, 0.14)) : 0);
@@ -233,7 +258,11 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform1f(lit.u("uOwn"), light * (1 - f.real));
     if (o.hole) gl.uniform4fv(lit.u("uHole"), o.hole);
     if (o.cut) gl.uniform1f(lit.u("uCut"), o.cut);
-    layer(lit, rect, BLACK, [o.z, 0, 0]);
+    if (o.wipe) {
+      gl.uniform3f(lit.u("uWipe"), o.wipe.k, o.wipe.soft, 0);
+      gl.uniform2fv(lit.u("uWay"), o.wipe.way);
+    }
+    layer(lit, rect, o.held ? f.player.at : BLACK, [o.z, 0, 0]);
   }
 
   /** The front lip of the cup it is going into hides it. */
@@ -300,10 +329,10 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     const k = clamp(f.closing * 1.25);
     gl.uniform4f(
       dark.u("uHole"),
-      mix(214 + f.dx, 0, k),
-      mix(-40, 0, k),
-      mix(484 + f.dx, meta.W, k),
-      mix(720, meta.H, k),
+      mix(darkL + f.dx, 0, k),
+      mix(darkT, 0, k),
+      mix(darkR + f.dx, meta.W, k),
+      mix(darkB, meta.H, k),
     );
     gl.uniform1f(dark.u("uSoft"), mix(116, 0, k));
     gl.uniform1f(dark.u("uRound"), mix(60, 24, k));
@@ -322,6 +351,8 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     bind(p, "uId", 1, tex["frame-id"]);
     bind(p, "uName", 2, tex.name);
     bind(p, "uHeightTex", 3, tex["player-z"]);
+    if (tex.blank) bind(p, "uBlank", 4, tex.blank);
+    gl.uniform1f(p.u("uHasBlank"), +!!tex.blank);
     gl.uniform1i(p.u("uHeightCh"), -1);
     gl.uniform4fv(p.u("uNameRect"), meta.name);
     gl.uniform1f(p.u("uPrinted"), f.printed);
@@ -357,6 +388,8 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     bind(name, "uName", 0, tex.name);
     bind(name, "uTex", 1, tex.frame);
     gl.uniform1f(name.u("uInk"), look.ink ?? 0);
+    gl.uniform4fv(name.u("uFace"), look.face ? [...look.face, 1] : [0, 0, 0, 0]);
+    gl.uniform1f(name.u("uFine"), meta.fine ?? 1);
     gl.uniform4fv(name.u("uNameRect"), meta.name);
     gl.uniform1f(name.u("uGleam"), mix(1.7, 3.9, ramp(f.t, T.name[1] + 0.25, T.name[1] + 1.35)));
     gl.uniform2f(name.u("uTilt"), 0, 0.05 * Math.sin(f.t * 1.7));

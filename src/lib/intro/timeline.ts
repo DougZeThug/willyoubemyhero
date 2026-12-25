@@ -185,7 +185,7 @@ export function frameAt(t: number, scene: Scene) {
         : (0.35 + 0.65 * clamp(lampL)) *
           mix(1, 0.34, smooth(ramp(t, T.boom[2] + 0.1, T.step[1] - 0.6)))) * show,
     real: smooth(ramp(t, T.close[0] + 0.25, T.close[1] + 0.1)),
-    blur: opening ? (open.blur ?? 1) : mix(0.75, 0.28, near) * show,
+    blur: opening ? blurAt(open, t) : mix(0.75, 0.28, near) * show,
     flick: t < T.flick ? 0 : outCubic(ramp(t, T.flick, T.name[0])),
     flash: Math.min(
       0.75,
@@ -198,6 +198,8 @@ export function frameAt(t: number, scene: Scene) {
     printed: ramp(t, T.stamp - 0.02, T.stamp + 0.1),
   };
 }
+
+const blurAt = ({ blur = 1 }: Opening, t: number) => (typeof blur === "number" ? blur : blur(t));
 
 /** Dark, then flickering, then on. */
 function scoreboard(t: number) {

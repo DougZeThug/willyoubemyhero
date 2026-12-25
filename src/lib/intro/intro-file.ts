@@ -5,6 +5,9 @@
 // Read by the server when a film is uploaded and by the phone before it plays, so: no DOM here, and
 // nothing from the engine.
 
+import { list, maybe, need, number, object, text } from "./checks";
+import { readReel, type Reel } from "./reel-script";
+
 export type Rect = [number, number, number, number];
 export type V3 = [number, number, number];
 
@@ -27,6 +30,16 @@ export type IntroLook = {
   slam?: number;
   /** How much of the card's own lettering colour the big name keeps. */
   ink?: number;
+  /** Left, top, right, bottom of what the dark leaves free. Missing: room for one person. */
+  dark?: Rect;
+  /** Where the floodlights hang: the left one, the right one, the middle one, x then y. */
+  lamps?: [number, number, number, number, number, number];
+  /** The colour of the lights on a string. */
+  bulb?: V3;
+  /** What the big letters are made of, where the card prints them too dark to go by. */
+  face?: V3;
+  /** Nobody takes pictures here. */
+  quiet?: boolean;
   /** 1 softens and darkens the place past the edges of its picture. */
   edge: 0 | 1;
 };
@@ -46,6 +59,10 @@ export type IntroMeta = {
   fx?: Rect;
   board?: { rect: Rect; color: V3 };
   name: Rect;
+  /** It comes with a picture of the card without its name, as large as `name`. */
+  blank?: boolean;
+  /** How many units its picture counts to one of the card's; small names count in more. */
+  fine?: number;
   /** Left, top, right, bottom of each letter, then its line: 0 the first name, 1 the last. */
   letters: [number, number, number, number, number][];
 };
@@ -57,6 +74,8 @@ export type IntroFile = {
   look: IntroLook;
   meta: IntroMeta;
   pictures: Record<string, Uint8Array>;
+  /** The opening itself, for the one kind that is written down in the file. */
+  reel?: Reel;
 };
 
 /** Every opening there is, and how many loose pieces its card has to come with. */
@@ -79,6 +98,8 @@ export const INTRO_OPENINGS = {
   sign: 1,
   playbook: 18,
   rain: 2,
+  /** Written down in the file, with as many pieces as it says. */
+  reel: null,
 } as const;
 
 export type IntroOpening = keyof typeof INTRO_OPENINGS;
@@ -100,16 +121,20 @@ const LAYERS = [
 ] as const;
 
 /** The names of the pictures a card with these measurements has to come with. */
-export function introPictureNames(meta: Pick<IntroMeta, "table" | "fx" | "props">): string[] {
+export function introPictureNames(
+  meta: Pick<IntroMeta, "table" | "fx" | "props" | "blank">,
+): string[] {
   return [
     ...LAYERS,
     ...(meta.table ? ["table"] : []),
     ...(meta.fx ? ["fx"] : []),
+    ...(meta.blank ? ["blank"] : []),
     ...meta.props.map((_, i) => `prop${i}`),
   ];
 }
 
 const MAX_HEADER_BYTES = 64 * 1024;
+const MAX_PIECES = 48;
 /** The name picture marks each letter with a tenth of a byte, so there is no 27th. */
 const MAX_LETTERS = 26;
 const FAR = 8192;
@@ -164,38 +189,6 @@ function payloadOf(bytes: Uint8Array): Uint8Array | null {
   return bytes.subarray(at + 8, at + 8 + data.getUint32(at + 4, true));
 }
 
-// The checks below throw on the first thing that is out of place; readIntroFile catches it.
-
-type Json = Record<string, unknown>;
-
-function need(ok: boolean, what: string): asserts ok {
-  if (!ok) throw new Error(`introduction file: ${what}`);
-}
-
-function object(v: unknown, what: string): Json {
-  need(typeof v === "object" && v !== null && !Array.isArray(v), what);
-  return Object.fromEntries(Object.entries(v));
-}
-
-function list(v: unknown, what: string): unknown[] {
-  need(Array.isArray(v), what);
-  return v;
-}
-
-function number(v: unknown, low: number, high: number, what: string): number {
-  need(typeof v === "number" && v >= low && v <= high, what);
-  return v;
-}
-
-function text(v: unknown, what: string): string {
-  need(typeof v === "string" && v.trim() !== "" && v.length <= 60, what);
-  return v;
-}
-
-function maybe<T>(v: unknown, read: (v: unknown) => T): T | undefined {
-  return v === undefined ? undefined : read(v);
-}
-
 function pair(v: unknown, what: string): [number, number] {
   const [a, b, ...rest] = list(v, what);
   need(rest.length === 0, what);
@@ -228,6 +221,18 @@ function corners(v: unknown, what: string): Rect {
   return r;
 }
 
+function flag(v: unknown, what: string): boolean {
+  need(typeof v === "boolean", what);
+  return v;
+}
+
+function lamps(v: unknown): NonNullable<IntroLook["lamps"]> {
+  const all = list(v, "lamps");
+  need(all.length === 6, "lamps");
+  const [l, t, r, b] = four(all.slice(0, 4), "lamps");
+  return [l, t, r, b, ...pair(all.slice(4), "lamps")];
+}
+
 function letter(v: unknown): IntroMeta["letters"][number] {
   const all = list(v, "letters");
   need(all.length === 5, "letters");
@@ -241,7 +246,6 @@ function readLook(v: unknown): IntroLook {
   const o = object(v, "look");
   const tint = object(o.tint, "tint");
   need(o.edge === 0 || o.edge === 1, "edge");
-  need(o.stays === undefined || typeof o.stays === "boolean", "stays");
   const between = (low: number, high: number, what: string) => (n: unknown) =>
     number(n, low, high, what);
   return {
@@ -251,18 +255,23 @@ function readLook(v: unknown): IntroLook {
     crowd: maybe(o.crowd, (p) => pair(p, "crowd")),
     aim: maybe(o.aim, (p) => pair(p, "aim")),
     zoom: maybe(o.zoom, between(0.1, 10, "zoom")),
-    stays: o.stays,
+    stays: maybe(o.stays, (b) => flag(b, "stays")),
     reach: maybe(o.reach, between(0, 10, "reach")),
     slam: maybe(o.slam, between(0, 10, "slam")),
     ink: maybe(o.ink, between(0, 1, "ink")),
+    dark: maybe(o.dark, (r) => corners(r, "dark")),
+    lamps: maybe(o.lamps, lamps),
+    bulb: maybe(o.bulb, (c) => colour(c, "bulb")),
+    face: maybe(o.face, (c) => colour(c, "face")),
+    quiet: maybe(o.quiet, (b) => flag(b, "quiet")),
     edge: o.edge,
   };
 }
 
-function readMeta(v: unknown, pieces: number): IntroMeta {
+function readMeta(v: unknown, pieces: number | null): IntroMeta {
   const o = object(v, "meta");
   const props = list(o.props, "props").map((r) => rect(r, "props"));
-  need(props.length === pieces, "props");
+  need(pieces === null ? props.length <= MAX_PIECES : props.length === pieces, "props");
   const letters = list(o.letters, "letters").map(letter);
   need(letters.length <= MAX_LETTERS, "letters");
   need(
@@ -281,6 +290,8 @@ function readMeta(v: unknown, pieces: number): IntroMeta {
     fx: maybe(o.fx, (r) => rect(r, "fx")),
     board: board && { rect: rect(board.rect, "board"), color: colour(board.color, "board") },
     name: rect(o.name, "name"),
+    blank: maybe(o.blank, (b) => flag(b, "blank")),
+    fine: maybe(o.fine, (n) => number(n, 0.1, 10, "fine")),
     letters,
   };
 }
@@ -341,6 +352,7 @@ function readPayload(payload: Uint8Array): IntroFile {
     look: readLook(o.look),
     meta,
     pictures: readPictures(o.pictures, payload.subarray(4 + size), introPictureNames(meta)),
+    reel: o.opening === "reel" ? readReel(o.reel, meta.props.length) : undefined,
   };
 }
 

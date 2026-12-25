@@ -32,11 +32,20 @@ void main(){
 
 const NOISE = `uniform sampler2D uNoise;`;
 
+/** Up to four more lights: place, reach and flatness; then colour and how sharp the edge is. */
+const SPOTS = `
+uniform vec4 uSpot[4],uSpotCol[4];
+vec3 spots(vec2 at){
+  vec3 sum=vec3(0.);
+  for(int i=0;i<4;i++)if(uSpotCol[i].w>0.){float d=length((at-uSpot[i].xy)*vec2(1.,uSpot[i].w))/uSpot[i].z;sum+=uSpotCol[i].rgb*exp(-pow(max(d*d,1e-6),uSpotCol[i].w));}
+  return sum;
+}`;
+
 export const PLATE_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv,vArt;out vec4 o;
 uniform sampler2D uTex,uSoft,uAux,uDigits;
-uniform float uBlur,uStrings,uBoard,uReal,uTime,uDx,uPoolY,uCount,uEdge;uniform vec3 uAmb,uPoolCol,uTintL,uTintR,uTintC,uBoardCol;uniform mat3 uDigitsAt;uniform vec4 uPool;uniform vec3 uLamps;
+uniform float uBlur,uStrings,uBoard,uReal,uTime,uDx,uPoolY,uCount,uEdge;uniform vec3 uAmb,uPoolCol,uTintL,uTintR,uTintC,uBoardCol;uniform mat3 uDigitsAt;uniform vec3 uBulb;uniform vec4 uPool;uniform vec3 uLamps;uniform vec4 uLampX;${SPOTS}
 float hash(float n){return fract(sin(n*91.7)*43758.5);}
 void main(){
   // past the edges the picture is turned round: soft there, so no lettering can be read backwards
@@ -49,14 +58,14 @@ void main(){
   float turn=mix(hash(at),hash(at+1.),k);
   float on=smoothstep(-.12,.16,uStrings*1.16-turn)*(.9+.1*sin(uTime*7.+turn*40.));
   float d=length((vArt-uPool.xy)*vec2(1.,uPoolY))/uPool.z,X=vArt.x-uDx;
-  vec3 light=uAmb+uPoolCol*exp(-d*d)*uPool.w;
+  vec3 light=uAmb+uPoolCol*exp(-d*d)*uPool.w+spots(vArt);
   // the floodlights stand behind them and rake the ground and the crowd's edges
   float ground=smoothstep(300.,470.,vArt.y);
-  light+=vec3(.75,.95,1.)*uTintL*uLamps.x*(.16+.5*exp(-abs(X-235.)/70.))*(.55+.6*ground);
-  light+=vec3(1.,.84,.62)*uTintR*uLamps.y*(.16+.5*exp(-abs(X-490.)/70.))*(.55+.6*ground);
+  light+=vec3(.75,.95,1.)*uTintL*uLamps.x*(.16+.5*exp(-abs(X-uLampX.x)/uLampX.z))*(.55+.6*ground);
+  light+=vec3(1.,.84,.62)*uTintR*uLamps.y*(.16+.5*exp(-abs(X-uLampX.y)/uLampX.z))*(.55+.6*ground);
   light+=vec3(.7,.9,1.)*uTintC*uLamps.z*.3;
   vec3 lit=c*light*(1.-.92*a.r)*(1.-.94*min(1.,a.g+halo*1.5));
-  lit+=vec3(1.,.72,.36)*a.r*on*1.15+uBoardCol*(a.g*1.15+halo*.22)*uBoard;
+  lit+=uBulb*a.r*on*1.15+uBoardCol*(a.g*1.15+halo*.22)*uBoard;
   if(uCount>0.){vec2 g=(uDigitsAt*vec3(vArt,1.)).xy;if(all(greaterThan(g,vec2(0.)))&&all(lessThan(g,vec2(1.)))){float n=texture(uDigits,g).r;lit+=mix(uBoardCol,vec3(1.),n*n*.3)*n*uCount;}}
   lit*=1.-.8*smoothstep(0.,mix(.2,.1,uEdge),over);lit*=1.-.96*smoothstep(-.01,.05,vUv.y-1.);
   o=vec4(mix(lit,c,uReal),1.);
@@ -66,14 +75,15 @@ export const LIT_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv,vArt,vAt;in float vZ;out vec4 o;
 uniform sampler2D uTex,uNorm;
-uniform float uReal,uKey,uPop,uHasNorm,uFoot,uFootY,uDx,uPoolY,uOwn,uAlpha,uCut,uShade;uniform vec3 uAmb,uPoolCol,uGlowCol,uTintL,uTintR,uTintC;uniform vec4 uGlowAt,uHole;uniform vec4 uPool;uniform vec3 uLamps;
+uniform float uReal,uKey,uPop,uHasNorm,uFoot,uFootY,uDx,uPoolY,uOwn,uAlpha,uCut,uShade;uniform vec3 uAmb,uPoolCol,uGlowCol,uTintL,uTintR,uTintC;uniform vec4 uGlowAt,uHole;uniform vec4 uPool;uniform vec3 uLamps,uWipe;uniform vec2 uWay;${SPOTS}
 void main(){
   vec4 t=texture(uTex,vUv);
   if(t.a<.004||vArt.y>uCut)discard;
   if(uHole.z>0.){float k=(vAt.x-uHole.x)/uHole.z;if(abs(k)>=1.?vAt.y>uHole.y:vAt.y>uHole.y+uHole.w*sqrt(1.-k*k))discard;}
+  if(uWipe.y>0.){vec2 w=vUv-.5;float s=dot(uWay,uWay)>0.?dot(w,uWay)/(abs(uWay.x)+abs(uWay.y))+.5:fract(atan(w.x,-w.y)/6.2832);t*=1.-smoothstep(uWipe.x-uWipe.y,uWipe.x,s);if(t.a<.004)discard;}
   vec3 c=t.rgb/max(t.a,.004);
   float d=length((vAt-uPool.xy)*vec2(1.,uPoolY))/uPool.z,X=vAt.x-uDx;
-  vec3 light=uAmb+uPoolCol*exp(-d*d)*uPool.w+uOwn;
+  vec3 light=uAmb+uPoolCol*exp(-d*d)*uPool.w+uOwn+spots(vAt);
   vec3 add=vec3(0.);
   if(uHasNorm>.5){
     vec3 m=texture(uNorm,vUv).rgb;vec2 n=m.rg*2.-1.;float nz=sqrt(max(0.,1.-dot(n,n)));
@@ -117,7 +127,7 @@ void main(){
 export const AIR_FRAG = `#version 300 es
 precision highp float;
 in vec2 vQ,vS;out vec4 o;${NOISE}
-uniform vec3 uLamps,uTintL,uTintR,uTintC;uniform float uTime,uSmoke,uFront,uShift,uDx;uniform vec4 uScreen;
+uniform vec3 uLamps,uTintL,uTintR,uTintC;uniform float uTime,uSmoke,uFront,uShift,uDx;uniform vec4 uScreen,uLampAt;uniform vec2 uLampC;
 vec3 lamp(vec2 q,vec2 at,vec2 dir,float k,vec3 col,float fog,float wide){
   vec2 v=q-at;float r=length(v),a=acos(clamp(dot(v,dir)/max(r,.001),-1.,1.));
   float cone=exp(-a*a/(wide*wide))*exp(-r/330.)*(.18+.17*uSmoke+.9*fog*(.35+.65*uSmoke));
@@ -135,9 +145,9 @@ void main(){
     vec3 col=vec3(.55,.8,.86)*uTintL*uLamps.x*exp(-max(0.,v.x-190.)/210.)+vec3(.95,.62,.34)*uTintR*uLamps.y*exp(-max(0.,530.-v.x)/210.)+vec3(.6,.8,.9)*uTintC*uLamps.z*.4;
     o=vec4(col*fog*low*uSmoke*.17,0.);return;
   }
-  vec3 c=lamp(q,vec2(226.,92.),normalize(vec2(.36,1.)),uLamps.x,vec3(.66,.95,1.)*uTintL,fog,.34)
-        +lamp(q,vec2(494.,104.),normalize(vec2(-.36,1.)),uLamps.y,vec3(1.,.83,.6)*uTintR,fog,.34)
-        +lamp(q,vec2(360.,40.),vec2(0.,1.),uLamps.z*.62,vec3(.74,.93,1.)*uTintC,fog,.5);
+  vec3 c=lamp(q,uLampAt.xy,normalize(vec2(.36,1.)),uLamps.x,vec3(.66,.95,1.)*uTintL,fog,.34)
+        +lamp(q,uLampAt.zw,normalize(vec2(-.36,1.)),uLamps.y,vec3(1.,.83,.6)*uTintR,fog,.34)
+        +lamp(q,uLampC,vec2(0.,1.),uLamps.z*.62,vec3(.74,.93,1.)*uTintC,fog,.5);
   float body=smoothstep(60.,420.,v.y)*.7+.3;
   c+=(vec3(.36,.6,.68)*uTintL*uLamps.x+vec3(.56,.34,.15)*uTintR*uLamps.y+vec3(.34,.5,.58)*uTintC*uLamps.z)*fog*body*uSmoke*.27;
   // before the lights: a little haze over the table
@@ -166,7 +176,7 @@ void main(){
 export const FRAME_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv,vArt;out vec4 o;
-uniform sampler2D uTex,uId,uName;uniform float uPiece,uAlpha,uGlow,uPrinted;uniform vec4 uNameRect;uniform vec2 uHalf;uniform vec3 uAccent;
+uniform sampler2D uTex,uId,uName,uBlank;uniform float uPiece,uAlpha,uGlow,uPrinted,uHasBlank;uniform vec4 uNameRect;uniform vec2 uHalf;uniform vec3 uAccent;
 void main(){
   float id=texture(uId,vUv).r*255.;
   if(abs(id-uPiece)>20.)discard;
@@ -174,7 +184,10 @@ void main(){
   vec2 q=abs(vArt-uHalf)-uHalf+vec2(26.2,26.6);
   float corner=1.-smoothstep(-.6,.6,length(max(q,0.))+min(max(q.x,q.y),0.)-24.);
   vec3 c=t.rgb/max(t.a,.01);
-  if(uPiece>190.){ // the nameplate waits empty for the name
+  if(uHasBlank>.5){ // where the name will be, the card as it is without it
+    vec2 n=(vArt-uNameRect.xy)/uNameRect.zw;
+    if(n.x>0.&&n.x<1.&&n.y>0.&&n.y<1.){vec4 b=texture(uBlank,n);t=mix(b,t,uPrinted);c=t.rgb/max(t.a,.01);}
+  }else if(uPiece>190.){ // the nameplate waits empty for the name
     vec2 n=(vArt-uNameRect.xy)/uNameRect.zw;
     if(n.x>0.&&n.x<1.&&n.y>0.&&n.y<1.){
       float ink=smoothstep(-.9,.1,(texture(uName,n).r-.502)*16.06);
@@ -275,7 +288,7 @@ void main(){
 export const NAME_FRAG = `#version 300 es
 precision highp float;
 in vec2 vArt;in vec4 vLook;in vec3 vRow;out vec4 o;
-uniform sampler2D uName,uTex;uniform vec4 uNameRect;uniform float uGleam,uInk;uniform vec2 uTilt,uHalf;uniform vec3 uAccent;
+uniform sampler2D uName,uTex;uniform vec4 uNameRect;uniform float uGleam,uInk,uFine;uniform vec4 uFace;uniform vec2 uTilt,uHalf;uniform vec3 uAccent;
 float far(vec2 a){return (texture(uName,(a-uNameRect.xy)/uNameRect.zw).r-.502)*16.06;}
 void main(){
   // slanted letters reach into each other's boxes; each shows only its own part
@@ -286,7 +299,7 @@ void main(){
   if(vLook.x>.0){ // the sides, going back into the dark
     float a=edge*vLook.y;o=vec4(mix(uAccent*.52,uAccent*.05,vLook.x)*a,a);return;
   }
-  vec2 e=vec2(.8,0.);vec2 g=vec2(far(vArt+e.xy)-far(vArt-e.xy),far(vArt+e.yx)-far(vArt-e.yx))/1.6;
+  vec2 e=vec2(.8/uFine,0.);vec2 g=vec2(far(vArt+e.xy)-far(vArt-e.xy),far(vArt+e.yx)-far(vArt-e.yx))/1.6;
   float bevel=1.-smoothstep(.2,1.9,d);
   vec2 n=-g*bevel*.95;
   float y=(vArt.y-vRow.y)/vRow.z;
@@ -298,7 +311,7 @@ void main(){
   metal=mix(metal,vec3(.16,.2,.22),smoothstep(.10,.0,abs(up-.30))*.55);
   metal+=vec3(1.,.72,.4)*max(0.,n.x)*.45+vec3(.45,.95,1.)*max(0.,-n.x)*.4;
   float line=vArt.x*.0032+vArt.y*.0012-uGleam;metal+=vec3(1.)*exp(-line*line*900.)*.85;
-  metal*=mix(1.,clamp(grit,.5,1.15),.62)*mix(vec3(1.),print/max(top,.2),uInk);
+  metal*=uFace.a>.5?uFace.rgb*(.9+.2*(1.-top)):mix(1.,clamp(grit,.5,1.15),.62)*mix(vec3(1.),print/max(top,.2),uInk);
   metal+=vec3(1.,.8,.5)*vLook.z*1.4;
   vec3 ring=mix(vec3(.0,.015,.02),uAccent,smoothstep(-1.1,-1.5,d)*smoothstep(-2.5,-2.,d));
   vec3 c=mix(ring,mix(metal,print,vLook.w),fill);

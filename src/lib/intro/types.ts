@@ -34,11 +34,17 @@ export type Thing = {
   shadow?: { x: number; y: number; z: number; size: number; k: number };
   /** Behind the player. */
   behind?: boolean;
+  /** Goes with the player, however far off they are. */
+  held?: boolean;
   /** Untouched by the lights. */
   asPrinted?: boolean;
+  /** Shows only up to `k` along `way`, or round its middle when there is no way. */
+  wipe?: { way: [number, number]; k: number; soft: number };
 };
 
 export type Pool = { x: number; y: number; r: number; shape?: number; k?: number };
+/** One more light, of its own colour. `edge` 1 is soft; higher draws a sharper circle. */
+export type Spot = Required<Pool> & { color: V3; edge: number };
 export type Shot = { fx: number; fy: number; zoom: number; eye: V3 };
 
 /** Everything up to the floodlights. */
@@ -48,7 +54,9 @@ export type Opening = {
   /** The last sound; the light goes with it. */
   plip: number;
   thuds?: readonly (readonly [number, number])[];
-  blur?: number;
+  blur?: number | ((t: number) => number);
+  /** The colour of the pool of light. */
+  warm?: V3;
   /** The player is there in the dark already, this far from home. */
   withPlayer?: (t: number) => V3;
   camera: (t: number) => Shot;
@@ -78,6 +86,8 @@ export type Act = {
   open: Opening;
   /** How far from home the player is while they walk in. */
   enter?: (near: number, walk: number) => V3;
+  /** Up to four, for the whole film. */
+  spots?: (t: number) => Spot[];
   things: (t: number, f: Frame) => Thing[];
   bits?: (t: number, f: Frame, put: Put) => void;
 };

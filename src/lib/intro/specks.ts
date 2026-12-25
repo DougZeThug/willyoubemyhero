@@ -24,9 +24,9 @@ const SPOTS = [
   [585, 175],
 ] as const;
 
-export function cameraFlashes(f: Frame, { crowd }: IntroLook, lens: Lens): Bit[] {
+export function cameraFlashes(f: Frame, { crowd, quiet }: IntroLook, lens: Lens): Bit[] {
   const out: Bit[] = [];
-  if (f.t < T.boom[2] || f.closing > 0.6) return out;
+  if (quiet || f.t < T.boom[2] || f.closing > 0.6) return out;
   for (let i = 0; i < 34; i++) {
     const after =
       i < 20
@@ -97,8 +97,10 @@ export function nameSparks(f: Frame, meta: IntroMeta, lens: Lens): Bit[] {
     return { x0: lens.w / 2 - half, x1: lens.w / 2 + half, y: l.cy };
   };
   const mid = meta.name[1] + meta.name[3] / 2;
-  const [x0, y] = onScreen(lens, 60, mid);
-  const [x1] = onScreen(lens, meta.W - 59, mid);
+  // off the plate it is printed on, which reaches from side to side, or off the name alone
+  const plate = meta.blank ? [meta.name[0], meta.name[0] + meta.name[2]] : [60, meta.W - 59];
+  const [x0, y] = onScreen(lens, nth(plate, 0), mid);
+  const [x1] = onScreen(lens, nth(plate, 1), mid);
   return [
     ...burst(f.t, { at: T.name[0], ...across(first), count: 46, seed: 10, power: lens.w * 1.5 }),
     ...burst(f.t, { at: T.name[1], ...across(last), count: 74, seed: 300, power: lens.w * 1.9 }),
