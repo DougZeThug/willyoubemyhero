@@ -271,7 +271,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
   function shadeOf({ shade, held, behind }: Thing, f: Frame, real: number) {
     if (shade !== undefined) return mix(shade, 1, real);
     // hanging from their hand: as dark as they are until the light has climbed to them
-    if (held && behind) return f.figure.shade * mix(0.2, 1, Math.max(f.key ** 2, real));
+    if (held && behind) return f.figure.shade * mix(0.04, 1, Math.max(f.key ** 2, real));
     return 1;
   }
   function drawPiece(o: Thing, f: Frame) {
@@ -454,7 +454,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
 
     drawPlace(f);
     const wake = drawThings(
-      things.filter((o) => o.behind),
+      things.filter((o) => o.behind && !o.held),
       f,
     );
     const [far, near]: [Bit[], Bit[]] = [[], []];
@@ -465,6 +465,11 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     const nameBehind = t < (show?.letters.behind ?? 0);
     if (nameBehind) drawName(f);
     drawBits(far);
+    // what they hold hangs in front of the lamps' air, as they do
+    const swung = drawThings(
+      things.filter((o) => o.behind && o.held),
+      f,
+    );
     if (f.player.on) drawPlayer(f);
 
     // what stands in front of them
@@ -473,7 +478,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
       things.filter((o) => !o.behind),
       f,
     );
-    drawBits([...loose, ...near]);
+    drawBits([...swung, ...loose, ...near]);
     if (f.lampL + f.lampR > 0.004) drawAir(f, 1);
 
     drawDark(f);

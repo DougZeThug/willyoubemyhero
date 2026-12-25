@@ -183,13 +183,13 @@ export const playbook: Make = (m) => {
     things(t) {
       const out = chalk(t, m);
       if (t >= GO && t < T.boom[0]) out.push(thrownBall(t));
-      // and it comes back out of the dark into the hand on the card
+      // and it comes back out of the dark, over his cap, to where the card has it
       const k = ramp(t, T.flick - 0.08, T.name[0] - 0.04);
       if (k > 0 || t < 0)
         out.push({
           prop: 0,
-          x: mix(660, ball[0], outCubic(k)),
-          y: mix(250, ball[1], outCubic(k)),
+          x: mix(600, ball[0], outCubic(k)),
+          y: mix(-110, ball[1], outCubic(k)),
           z: mix(160, -80, k),
           scale: mix(2.6, 1, outCubic(k)) * (1 + 0.1 * hit(t, T.name[0], 0.06) * +(t >= T.name[0])),
           turn: 9 * (1 - k),
