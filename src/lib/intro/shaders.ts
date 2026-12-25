@@ -73,6 +73,8 @@ void main(){
   vec3 lit=c*light*(1.-.92*a.r)*(1.-.94*min(1.,a.g+halo*1.5));
   lit+=uBulb*a.r*on*1.15+uBoardCol*(a.g*1.15+halo*.22)*uBoard;
   if(uCount>0.){vec2 g=(uDigitsAt*vec3(vArt,1.)).xy;if(all(greaterThan(g,vec2(0.)))&&all(lessThan(g,vec2(1.)))){float n=texture(uDigits,g).r;lit+=mix(uBoardCol,vec3(1.),n*n*.3)*n*uCount;}}
+  // all of it gone before the picture ends, or the dark shows where
+  lit*=(1.-smoothstep(.2,.34,-vUv.y))*(1.-smoothstep(.09,.145,past.x));
   lit*=1.-.8*smoothstep(0.,mix(.2,.1,uEdge),over);lit*=1.-.96*smoothstep(-.01,.05,vUv.y-1.);
   o=vec4(mix(lit,printed,uReal),1.);
 }`;

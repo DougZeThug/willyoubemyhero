@@ -2,7 +2,7 @@
 // came before it, with no depth buffer to put a mistake right.
 import type { Rect } from "./intro-file";
 import { onto, type Many, type Mesh, type Program } from "./gl";
-import { aim, onScreen, throughEye, type Lens } from "./lens";
+import { aim, depthOf, onScreen, throughEye, type Lens } from "./lens";
 import { nameGlyphs } from "./letters";
 import { cameraFlashes, nameSparks, type Bit } from "./specks";
 import { beatsOf, frameOf, piecesAt } from "./show";
@@ -218,6 +218,10 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     layer(plate, meta.plate, BLACK, [-620, 575, 0], slab);
   }
 
+  /** How much of their depth they are drawn with; what they hold goes with them. */
+  const depthNow = (f: Frame) =>
+    show ? depthOf(lens, meta.player, f.player.at[2], 150 * (look.reach ?? 1)) : 1;
+
   function drawPlayer(f: Frame) {
     begin(lit);
     lights(lit, f);
@@ -235,7 +239,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform1f(lit.u("uShade"), shade);
     gl.uniform1f(lit.u("uPop"), f.pop);
     // stored -0.6..1.1; a hand held out reaches 150
-    const reach = look.reach ?? 1;
+    const reach = (look.reach ?? 1) * depthNow(f);
     layer(lit, meta.player, f.player.at, [-60 - 90 * reach, 255 * reach, 0], fine);
   }
 
@@ -294,7 +298,8 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
       gl.uniform3f(lit.u("uWipe"), o.wipe.k, o.wipe.soft, 0);
       gl.uniform2fv(lit.u("uWay"), o.wipe.way);
     }
-    layer(lit, rect, o.held ? f.player.at : BLACK, [o.z, 0, 0]);
+    const z = o.held ? mix(-60, o.z, depthNow(f)) : o.z;
+    layer(lit, rect, o.held ? f.player.at : BLACK, [z, 0, 0]);
   }
 
   /** The front lip of the cup it is going into hides it. */

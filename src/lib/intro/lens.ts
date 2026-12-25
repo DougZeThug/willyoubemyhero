@@ -1,6 +1,9 @@
 import type { IntroMeta, Rect, V3 } from "./intro-file";
 import { mix, type Frame } from "./timeline";
 
+/** So far may that hand slide, in the card's own pixels. */
+const SLIDE = 9;
+
 /** Where the finished card stands, in CSS pixels. */
 export type Place = { x: number; y: number; w: number; h: number };
 
@@ -81,4 +84,16 @@ export function throughEye(
   const ly = home[1] + ((y - home[1]) * (home[2] - z)) / home[2];
   const k = eye[2] / Math.max(eye[2] - z, 60);
   return [eye[0] + (lx - eye[0]) * k, eye[1] + (ly - eye[1]) * k, k];
+}
+
+/**
+ * How deep someone may be drawn. A hand held out slides across the body behind it as the eye leaves
+ * its place, and what it uncovers was never painted: the print there is only pulled long. So the
+ * further the eye goes, the flatter they become. `reach` is how far that hand comes forward.
+ */
+export function depthOf(lens: Lens, [x, y, w, h]: Rect, z: number, reach: number): number {
+  const at = [x + w / 2, y + 0.4 * h] as const;
+  const [nearX, nearY] = throughEye(lens, ...at, z + reach);
+  const [farX, farY] = throughEye(lens, ...at, z);
+  return Math.min(1, SLIDE / Math.max(Math.hypot(nearX - farX, nearY - farY), 1e-6));
 }
