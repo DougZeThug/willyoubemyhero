@@ -11,7 +11,7 @@ import type { Edition } from "@/lib/card-edition";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { secretFront, type SecretCardView } from "@/lib/secret-cards";
 import type { StatsBundle } from "@/lib/card-stats";
-import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandBeat } from "@/lib/stand-view";
+import { turnOf, type StandBeat, type StandFilm } from "@/lib/stand-view";
 import { cn } from "@/lib/utils";
 
 const TAP_REFUSED: HoloGestures = { ...NO_FLICK, tapDisabled: true };
@@ -54,8 +54,9 @@ function faceClassName(args: {
   onSecret: boolean;
   isRevealed: boolean;
   isDupe: boolean;
+  film: StandFilm;
 }) {
-  const { landing, onSecret, isRevealed, isDupe } = args;
+  const { landing, onSecret, isRevealed, isDupe, film } = args;
   return cn(
     "relative rounded-xl",
     // Mounted from the first frame so the front art decodes while
@@ -70,8 +71,9 @@ function faceClassName(args: {
     // looking at is a notification badge, not anticipation. This
     // ring is the first thing that says "secret" — the pack's own
     // backs are identical, so the room going dark and the edge
-    // starting to breathe are the whole reveal that one is here.
-    onSecret && !isRevealed && "secret-seal",
+    // starting to breathe are the whole reveal that one is here. Not under its
+    // film, where it would be painted for nobody.
+    onSecret && !isRevealed && !film && "secret-seal",
     // A wink, not a parade. An upgraded copy is not a plain
     // duplicate and does not shimmer like one.
     onSecret && isRevealed && isDupe && "secret-dupe-shimmer",
@@ -141,6 +143,7 @@ export function StandCardFace({
   gyro,
   showStats,
   beat,
+  film = null,
   flipped,
   setFlipped,
   rarity,
@@ -167,7 +170,9 @@ export function StandCardFace({
   gyro: boolean;
   showStats: boolean;
   beat: StandBeat;
-  flipped: boolean;
+  film?: StandFilm;
+  /** Null until somebody turns it by hand. */
+  flipped: boolean | null;
   setFlipped: (next: boolean) => void;
   rarity: Rarity;
   edition: Edition | null;
@@ -211,7 +216,7 @@ export function StandCardFace({
       layoutId={`pack-card-${slotId}`}
       animate={{ scale: 1 + step * 0.012 }}
       transition={{ type: "spring", stiffness: 420, damping: 22 }}
-      className={faceClassName({ landing, onSecret, isRevealed, isDupe })}
+      className={faceClassName({ landing, onSecret, isRevealed, isDupe, film })}
       style={standStyle({ climb, onSecret, isRevealed, rarity })}
     >
       <div ref={strainRef}>
@@ -226,15 +231,9 @@ export function StandCardFace({
           name={isRevealed ? name : "Your next card"}
           rarity={isRevealed ? rarity : FACE_DOWN}
           tilt="hero"
-          flipMs={flipMsFor(onSecret)}
-          // A held pull sweeps when it blooms rather than when it
-          // lands: fired under the scrim, the sweep would be spent on
-          // a card nobody can see.
-          shineDelayMs={
-            beat === "none" ? undefined : Math.round(flipMsFor(onSecret) * FACE_LANDS_AT) + BEAT_MS
-          }
+          {...turnOf({ onSecret, filmed: film === "landed" && flipped === null, beat })}
           faceDown={!isRevealed}
-          flipped={isRevealed ? flipped : false}
+          flipped={isRevealed && flipped === true}
           onFlippedChange={isRevealed ? setFlipped : undefined}
           backContent={backContentFor({
             showStats,

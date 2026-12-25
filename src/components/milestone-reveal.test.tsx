@@ -6,6 +6,9 @@ import { MilestoneReveal } from "./milestone-reveal";
 import { secretLadder } from "@/lib/reveal-ladder";
 import type { SecretCardView } from "@/lib/secret-cards";
 import { FACE_LANDS_AT, FLIP_MS } from "@/lib/stand-view";
+import { FILM_LANDS_MS } from "@/lib/film-landing";
+import { FILM_GRACE_MS } from "@/hooks/use-reveal-film";
+import { engine, loadIntroFilm, resetIntroductions } from "@/test/introductions";
 
 // jsdom has no canvas, and canvas-confetti throws on a null 2d context.
 vi.mock("@/lib/card-confetti", () => ({
@@ -13,7 +16,10 @@ vi.mock("@/lib/card-confetti", () => ({
   celebrate: vi.fn(async () => {}),
   celebrateSecret: vi.fn(async () => {}),
 }));
+vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
 vi.mock("@/lib/card-sfx", () => ({
+  cardAudio: () => null,
+  useCardSfx: () => ({ muted: false }),
   cue: vi.fn(),
   playFlip: vi.fn(),
   playLadderStep: vi.fn(),
@@ -177,6 +183,101 @@ describe("MilestoneReveal", () => {
     // noise, so the line is absent rather than empty.
     const { queryByText } = renderReveal({ milestone: 3, streak: 3, tierFloor: null });
     expect(queryByText(/or better|guaranteed/)).toBeNull();
+  });
+});
+
+describe("a first copy with an introduction", () => {
+  const FILM = "/ghost.webp.intro.webp?token=one";
+  const film = () => screen.queryByRole("dialog", { name: "Your new card" });
+  const done = () => screen.getByTestId("milestone-done");
+  const face = () => screen.queryByRole("button", { name: /^The Ghost/, hidden: true });
+
+  beforeEach(() => {
+    resetIntroductions();
+    engine.film.skip.mockImplementation(() => engine.last().onEnd());
+  });
+  afterEach(() => {
+    engine.film.skip.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("plays after the climb and leaves the card face up, with nothing to press before", async () => {
+    renderReveal({ film: FILM });
+    expect(done()).toHaveClass("invisible");
+    await toCard();
+    expect(film()).toBeNull();
+    await toTurn();
+    expect(film()).toBeInTheDocument();
+    expect(engine.film.play).toHaveBeenCalledTimes(1);
+    expect(face()).toBeNull();
+    expect(playReveal).not.toHaveBeenCalled();
+
+    act(() => engine.last().onEnd());
+    expect(face()).toBeInTheDocument();
+    expect(find(document.body, ".holo-scene").style.getPropertyValue("--holo-flip-ms")).toBe("0ms");
+    expect(celebrateSecret).not.toHaveBeenCalled();
+    expect(done()).toHaveClass("invisible");
+    await tick(FILM_LANDS_MS + 60);
+    expect(film()).toBeNull();
+    expect(done()).not.toHaveClass("invisible");
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+    // The film had music of its own, and the card was not slammed down.
+    expect(playReveal).not.toHaveBeenCalled();
+    expect(cue).not.toHaveBeenCalledWith("secretImpact");
+  });
+
+  it("uses an address that comes in during the flare", async () => {
+    const { rerender } = renderReveal();
+    expect(done()).not.toHaveClass("invisible");
+    await tick(300);
+    rerender(
+      <MilestoneReveal milestone={7} streak={7} card={CARD} tierFloor="rare" duplicate={false} film={FILM} onDone={vi.fn()} />, // prettier-ignore
+    );
+    await toCard();
+    await toTurn();
+    expect(loadIntroFilm).toHaveBeenCalledWith(FILM);
+    expect(film()).toBeInTheDocument();
+  });
+
+  it("leaves one skip on the card, with its chime, not turned and not dismissed", async () => {
+    const { onDone } = renderReveal({ film: FILM });
+    await toCard();
+    await toTurn();
+    const skip = screen.getByRole("button", { name: "Skip" });
+    fireEvent.click(skip);
+    fireEvent.click(skip);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowRight" });
+    await tick(FILM_LANDS_MS + 60);
+    expect(face()).toHaveAttribute("aria-pressed", "false");
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+    fireEvent.click(face()!);
+    expect(find(document.body, ".holo-scene").style.getPropertyValue("--holo-flip-ms")).toBe(
+      `${FLIP_MS}ms`,
+    );
+  });
+
+  it("turns the card as ever when its film is not ready in time", async () => {
+    loadIntroFilm.mockReturnValue(new Promise(() => undefined));
+    renderReveal({ film: FILM });
+    await toCard();
+    await toTurn();
+    expect(face()).toBeNull();
+    expect(film()).toBeNull();
+    await tick(FILM_GRACE_MS);
+    expect(face()).toBeInTheDocument();
+    expect(cue).toHaveBeenCalledWith("secretImpact");
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    expect(done()).not.toHaveClass("invisible");
+  });
+
+  it("has none for a duplicate, whose button is there throughout", async () => {
+    renderReveal({ film: FILM, duplicate: true });
+    expect(done()).not.toHaveClass("invisible");
+    await toFace();
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    expect(engine.createIntroFilm).not.toHaveBeenCalled();
   });
 });
 

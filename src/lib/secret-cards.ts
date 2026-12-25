@@ -86,6 +86,11 @@ export type OwnedSecret = SecretCardView & {
    * SecretCardView is what a secret slot renders mid-reveal.
    */
   ownerCount: number;
+  /**
+   * The card's introduction film, when it has one. Here and not on SecretCardView for the
+   * same reason: a film names and shows its card, and only getMySecrets ever signs one.
+   */
+  intro?: string;
 };
 
 /**
@@ -99,6 +104,14 @@ export function secretFront(
 ): ImageUrlSet | string | null {
   if (!card.layers || !card.artUrl) return card.artUrl;
   return { thumb: null, medium: null, large: card.artUrl, layers: card.layers };
+}
+
+/** The film of a card this person owns, out of their own collection: it is in no other answer. */
+export function introOf(
+  mine: readonly Pick<OwnedSecret, "id" | "intro">[] | undefined,
+  id: string,
+): string | undefined {
+  return mine?.find((c) => c.id === id)?.intro;
 }
 
 /**

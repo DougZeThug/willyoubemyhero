@@ -70,10 +70,15 @@ export async function loadIntroFilm(url: string): Promise<IntroFile | null> {
   return file;
 }
 
+/** Somebody on a tight plan has asked for less data. A film nobody pressed for can wait. */
+export function savesData(): boolean {
+  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+  return connection?.saveData === true;
+}
+
 /** Have both the engine and one film here before anybody presses the button. */
 export function loadIntroAhead(url: string) {
-  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
-  if (connection?.saveData) return;
+  if (savesData()) return;
   loadIntroEngine().catch(() => undefined);
   void loadIntroFilm(url);
 }

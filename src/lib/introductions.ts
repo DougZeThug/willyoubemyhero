@@ -11,6 +11,15 @@ import { feedReadError } from "./feed-read";
  */
 export const INTRODUCTIONS_ON_LIVE: boolean = true;
 
+/**
+ * Whether a secret card's film plays by itself the first time somebody pulls that card:
+ * out of a pack, as a streak reward and from the shop.
+ *
+ * The switch for where those films play. Set to false, every secret turns over as one
+ * without a film does, and the button on a card already owned is the only way to them.
+ */
+export const FILMS_AT_FIRST_PULL: boolean = true;
+
 export const INTRO_EVENT = "introduction";
 
 /**

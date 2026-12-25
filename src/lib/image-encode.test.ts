@@ -95,7 +95,7 @@ describe("encodeUploadImageVariants", () => {
       decodesAs(1, 1);
       const layer = new File([new Uint8Array([1])], name, { type: "image/webp" });
       await expect(encodeUploadImageVariants(layer)).rejects.toThrow(
-        `${name} is a depth file, not card art. Use Add depth files in Secret Cards`,
+        `${name} is a depth file, not card art. Use Add files in Secret Cards`,
       );
       expect(createImageBitmap).not.toHaveBeenCalled();
     },
@@ -113,6 +113,19 @@ describe("encodeUploadImageVariants", () => {
       expect(createImageBitmap).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    // By its name first, so one that lost its film on the way is still not taken for art.
+    [`${SECRET}-introduction.webp`, TINY_WEBP, "is an introduction, not card art. Use Add files in Secret Cards"], // prettier-ignore
+    [`${SECRET}-introduction (1).webp`, buildIntroFile(), "is an introduction, not card art. Use Add files in Secret Cards"], // prettier-ignore
+    // Renamed to look like the art itself. What is in it gives it away.
+    [`${SECRET}.webp`, buildIntroFile(), "is an introduction, not a picture. Use Add files in Secret Cards for it"], // prettier-ignore
+  ])("sends a secret's own film %s to Secret Cards", async (name, bytes, says) => {
+    decodesAs(1, 1);
+    const film = new File([Uint8Array.from(bytes)], name, { type: "image/webp" });
+    await expect(encodeUploadImageVariants(film)).rejects.toThrow(`${name} ${says}`);
+    expect(createImageBitmap).not.toHaveBeenCalled();
+  });
 
   it("takes a plain WebP picture whatever its name says", async () => {
     decodesAs(1, 1);

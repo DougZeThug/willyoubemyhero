@@ -5,8 +5,8 @@
 The app makes noise, buzzes the handset and takes the whole screen for about
 eight seconds a day. All of it belongs to one place — the pack — with a handful
 of smaller echoes elsewhere: a card flipping, a milestone, a set closing, an
-athlete finishing. This document owns what plays, when, what the two switches
-turn off, and the one rule that governs the whole area: **reduced motion
+athlete finishing, an introduction. This document owns what plays, when, what the
+two switches turn off, and the one rule that governs the whole area: **reduced motion
 silences the ceremony, but it never skips a handover that is correctness rather
 than choreography.**
 
@@ -64,8 +64,8 @@ system settings while the app is open takes effect without a reload.
 
 > Technical note: nothing is downloaded. Every sound is synthesised at the moment
 > it plays, so there is nothing to host, nothing to wait for, and sound works
-> offline. Confetti is the exception — its code is fetched the first time
-> something is won.
+> offline. There are two exceptions: confetti's code is fetched the first time something
+> is won, and an introduction's film while its card waits to be turned.
 
 ### Leave without acting
 
@@ -106,6 +106,11 @@ stacked fifths and octaves with no third in it, so it rings instead of landing �
 which is what "there is more of this" sounds like. A duplicate secret gets the
 top half of that same bell. And a finished set gets the resolution: the same
 notes with the third the bell has been missing dropped into the middle of it.
+
+**An introduction brings its own music.** So a secret whose
+[film](../cards/opening-a-pack.md#a-secrets-introduction) has just ended has no chime and
+no impact of its own, only its confetti. A film that is tapped away, or breaks, never got
+to its ending, and there the chime plays. Muted, the film plays in silence.
 
 **The climb is a scale.** Five notes at most, each higher than the last, one for
 each step of the [light behind a face-down card](../cards/opening-a-pack.md#the-climb).

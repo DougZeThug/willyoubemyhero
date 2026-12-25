@@ -19,12 +19,14 @@ import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEnsureGuestSession } from "@/hooks/use-guest-session";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
+import { usePackFilm } from "@/hooks/use-pack-film";
 import { usePackStatus } from "@/hooks/use-pack-status";
 import { PackScene } from "@/components/pack-scene";
 import { PackStand } from "@/components/pack-stand";
 import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandSlot } from "@/lib/stand-view";
 import { PresentationMode, PresentationStage } from "@/components/presentation-mode";
 import { PackSummary } from "@/components/pack-summary";
+import { RevealFilm } from "@/components/reveal-film";
 import { SoundToggle } from "@/components/sound-toggle";
 import { StreakFlame } from "@/components/streak-flame";
 import { MilestoneReveal } from "@/components/milestone-reveal";
@@ -51,7 +53,7 @@ import { celebrate, celebrateSecret, celebrateUpgrade } from "@/lib/card-confett
 import { openPack } from "@/lib/pack.functions";
 import { leagueDay } from "@/lib/league-day";
 import { adoptCollection } from "@/lib/card-pulls.functions";
-import { SECRET_CHIME, SECRET_DUPE_CHIME } from "@/lib/secret-cards";
+import { introOf, SECRET_CHIME, SECRET_DUPE_CHIME } from "@/lib/secret-cards";
 import { clearMemberToken, useMemberSession } from "@/lib/member-token";
 import { deviceId, usePackIdentity } from "@/lib/device-id";
 import { copiesAfterSale, packStage, type PackSlot } from "@/lib/pack";
@@ -935,8 +937,17 @@ function PackPage() {
     ],
   );
 
+  const packFilm = usePackFilm({
+    slots: standSlots,
+    cursor,
+    revealed,
+    onStand: !opening && entering === null,
+    automatic: autoRunning,
+    mine: mySecretCards,
+  });
+
   // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
-  async function revealAt(i: number) {
+  async function revealAt(i: number, automatic = false) {
     // Both guards read refs, not state. A tap during a hold, and a second tap in
     // the same tick as the first, are the two ways this used to run twice over
     // one card — and neither is visible in `revealed` yet.
@@ -946,6 +957,7 @@ function PackPage() {
     const { slot, rarity, outcome } = stand;
     const isSecret = slot.kind === "secret";
 
+    if (!automatic) packFilm.tap(slot.id);
     revealingRef.current = true;
     setRevealing(true);
     try {
@@ -962,16 +974,26 @@ function PackPage() {
       if (ladder) {
         setPeeking(i);
         await wait(ladder.ms);
-        setPeeking(null);
       }
 
-      revealedRef.current = [...revealedRef.current, i];
-      setRevealed(revealedRef.current);
+      const turn = () => {
+        setPeeking(null);
+        revealedRef.current = [...revealedRef.current, i];
+        setRevealed(revealedRef.current);
+      };
+      // The film goes where the turn would have been, and the card counts as turned from
+      // its first frame: somebody who leaves in the middle has seen it. The stand hears of
+      // it once the film is over. See usePackFilm.
+      const filmed = await packFilm.film.play({ onStart: turn });
+      if (!filmed) turn();
       if (isSecret) {
         // Not a tier: a secret's rarity carries tier "base" so it satisfies the
         // type, and nothing may branch on that. The chime is named explicitly.
-        // An upgrade gets the fresh chime: the level is the news.
-        playReveal(outcome === "duplicate" ? SECRET_DUPE_CHIME : SECRET_CHIME);
+        // An upgrade gets the fresh chime: the level is the news. And a film that ran to
+        // its end has only just finished on music of its own.
+        if (!filmed || (filmed === "cut" && !goneRef.current)) {
+          playReveal(outcome === "duplicate" ? SECRET_DUPE_CHIME : SECRET_CHIME);
+        }
       } else {
         playReveal(rarity.tier);
         // The finish's own cue is deliberately not fired here. It belongs to the
@@ -1009,8 +1031,8 @@ function PackPage() {
       }
 
       // The face has to be there before anything celebrates it, and before
-      // "Reveal all" moves on from it.
-      if (!reduce) await wait(flipMsFor(isSecret) * FACE_LANDS_AT + BEAT_MS);
+      // "Reveal all" moves on from it. After a film it is there already.
+      if (!reduce && !filmed) await wait(flipMsFor(isSecret) * FACE_LANDS_AT + BEAT_MS);
       // The confetti is drawn over whatever screen is up, and this card is not on it.
       if (goneRef.current) return;
 
@@ -1153,7 +1175,7 @@ function PackPage() {
         // Sealed again meanwhile, for somebody else or for a new day. These are not the
         // cards on the stand any more, and turning one would file it a second time.
         if (packRef.current !== slots) return;
-        await revealAt(i);
+        await revealAt(i, true);
         await wait(AUTO_STEP_MS);
       }
       setCursor(slots.length);
@@ -1241,6 +1263,7 @@ function PackPage() {
           card={milestoneReveal.card}
           tierFloor={milestoneReveal.tierFloor}
           duplicate={milestoneReveal.duplicate}
+          film={introOf(mySecretCards, milestoneReveal.card.id)}
           universalBack={universalBack(packBack.data?.urls)}
           onDone={dismissMilestone}
         />
@@ -1376,12 +1399,14 @@ function PackPage() {
               bundle={bundle}
               cursor={cursor}
               cards={cards.data}
-              revealed={revealed}
+              revealed={packFilm.shown}
               universalBack={universalBack(packBack.data?.urls)}
               pullCounts={pullCounts.data}
               peeking={peeking === cursor}
               busy={autoRunning}
               revealing={revealing}
+              film={packFilm.stand}
+              boxRef={packFilm.boxRef}
               fromPack={ceremonyRanRef.current}
               enteringFrom={entering}
               onEntered={() => setEntering(null)}
@@ -1459,6 +1484,9 @@ function PackPage() {
           />
         )}
       </div>
+      {/* Out here and not in the stand, whose card column has a transform on it at all
+          times. PresentationMode above goes on holding the chrome while it plays. */}
+      <RevealFilm film={packFilm.film} target={packFilm.boxRef} />
     </div>
   );
 }

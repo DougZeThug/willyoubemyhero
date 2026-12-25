@@ -1,12 +1,18 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { PresentationContext, usePresentationControl } from "@/hooks/use-presentation";
+import { PresentationContext, usePresentationClaim } from "@/hooks/use-presentation";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 
 export function PresentationProvider({ children }: { children: ReactNode }) {
-  const [active, setActive] = useState(false);
+  // How many screens want the device. Counted, because one can lie over another: an
+  // introduction over the card viewer must not hand back the nav the viewer still covers.
+  const [claims, setClaims] = useState(0);
+  const claim = useCallback(() => {
+    setClaims((n) => n + 1);
+    return () => setClaims((n) => n - 1);
+  }, []);
   return (
-    <PresentationContext.Provider value={{ active, setActive }}>
+    <PresentationContext.Provider value={{ active: claims > 0, claim }}>
       {children}
     </PresentationContext.Provider>
   );
@@ -19,15 +25,12 @@ export function PresentationProvider({ children }: { children: ReactNode }) {
  * sit inside the presenting route's own stacking context — see PresentationStage.
  */
 export function PresentationMode({ active }: { active: boolean }) {
-  const setActive = usePresentationControl();
+  const claim = usePresentationClaim();
 
-  useEffect(() => {
-    setActive(active);
-    // Navigating away mid-ceremony — a back gesture out of the pack — would
-    // otherwise leave the nav faded out and inert on every screen after it, with
-    // no way back to it.
-    return () => setActive(false);
-  }, [active, setActive]);
+  // The claim is given back on unmount as well. Navigating away mid-ceremony — a
+  // back gesture out of the pack — would otherwise leave the nav faded out and
+  // inert on every screen after it, with no way back to it.
+  useEffect(() => (active ? claim() : undefined), [active, claim]);
 
   return null;
 }

@@ -62,6 +62,31 @@ describe("presentation mode", () => {
   });
 });
 
+describe("two screens at once", () => {
+  // An introduction over the vault's viewer: the one underneath still wants the device.
+  function Shell({ under, over }: { under: boolean; over: boolean }) {
+    return (
+      <PresentationProvider>
+        <Chrome />
+        {under && <PresentationMode active />}
+        {over && <PresentationMode active />}
+      </PresentationProvider>
+    );
+  }
+
+  it.each([
+    ["the one on top", { under: true, over: false }],
+    ["the one underneath", { under: false, over: true }],
+  ])("keeps the chrome away when %s goes first", (_, left) => {
+    const { rerender } = render(<Shell under over />);
+    expect(chrome()).toBe("hidden");
+    rerender(<Shell {...left} />);
+    expect(chrome()).toBe("hidden");
+    rerender(<Shell under={false} over={false} />);
+    expect(chrome()).toBe("shown");
+  });
+});
+
 describe("the stage", () => {
   it("is not in the tree at all until something is being presented", () => {
     const { container } = render(<PresentationStage active={false} />);

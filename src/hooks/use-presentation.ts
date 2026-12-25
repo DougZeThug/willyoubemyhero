@@ -19,15 +19,16 @@ import { createContext, useContext } from "react";
  */
 export const PresentationContext = createContext<{
   active: boolean;
-  setActive: (on: boolean) => void;
-}>({ active: false, setActive: () => {} });
+  /** Takes the screen, and answers with what gives it back. */
+  claim: () => () => void;
+}>({ active: false, claim: () => () => {} });
 
 /** Read by the shell, to get out of the way. */
 export function useIsPresenting(): boolean {
   return useContext(PresentationContext).active;
 }
 
-/** Claim or release the screen. Used by `<PresentationMode>`, not by routes. */
-export function usePresentationControl(): (on: boolean) => void {
-  return useContext(PresentationContext).setActive;
+/** Claim the screen. Used by `<PresentationMode>`, not by routes. */
+export function usePresentationClaim(): () => () => void {
+  return useContext(PresentationContext).claim;
 }

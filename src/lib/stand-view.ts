@@ -6,6 +6,7 @@
 // and a handful of facts out, so it lives here where a test can exhaust it.
 import type { Variants } from "motion/react";
 import type { Edition } from "@/lib/card-edition";
+import { FILM_LANDS_MS, FILM_TURN } from "@/lib/film-landing";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
 import type { PackSlot } from "@/lib/pack";
 import { upgradeLabel, type PackOutcome } from "@/lib/pack-outcome";
@@ -97,6 +98,34 @@ export type StandBeat = "none" | "held" | "bloomed";
 /** How long a turn takes: the house speed, or the secret's own. */
 export function flipMsFor(onSecret: boolean): number {
   return onSecret ? SECRET_FLIP_MS : FLIP_MS;
+}
+
+/**
+ * The introduction over the card on the stand: it has the screen, or it has just shown
+ * the card and is on its way down onto it. Null for every other card.
+ */
+export type StandFilm = "up" | "landed" | null;
+
+/** From the start of a turn to its face being there, and to the turn being over. */
+export function turnTimes(onSecret: boolean, filmed: boolean) {
+  if (filmed) return { lands: FILM_LANDS_MS, settles: FILM_LANDS_MS };
+  const ms = flipMsFor(onSecret);
+  return { lands: ms * FACE_LANDS_AT, settles: ms + 40 };
+}
+
+/** What the card on the stand is told about its turn, and when its shine may sweep. */
+export function turnOf(args: {
+  onSecret: boolean;
+  /** Its film has shown it, and nobody has turned it by hand since. */
+  filmed: boolean;
+  beat: StandBeat;
+}): { flipMs: number; shineDelayMs?: number } {
+  if (args.filmed) return FILM_TURN;
+  const flipMs = flipMsFor(args.onSecret);
+  if (args.beat === "none") return { flipMs };
+  // A held pull sweeps when it blooms rather than when it lands: fired under the scrim,
+  // the sweep would be spent on a card nobody can see.
+  return { flipMs, shineDelayMs: Math.round(flipMs * FACE_LANDS_AT) + BEAT_MS };
 }
 
 /**

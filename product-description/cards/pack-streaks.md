@@ -167,6 +167,10 @@ level, and it turns onto its art. The promise is the only thing on screen about
 its level until that light starts: the card, its glow and the room say nothing,
 and the climb gives it away a step at a time.
 
+A card you did not have, and that has
+[an introduction](opening-a-pack.md#a-secrets-introduction), plays it between the climb and
+its face. "Nice" is not there until that is over, or a tap on it would cost you both.
+
 A duplicate still gets the reveal, because it was bought with a month of showing
 up, but it gets its own quieter chime and no confetti, and the button underneath
 reads "Another one for the pile" instead of "Nice".
@@ -244,8 +248,9 @@ you own, with the old one kept as a spare, which is what stops sixty days being
 spent on a card you own.
 
 **Motion and sound.** A rising tone under the flame, a note for each step of the
-climb, then the secret chime — or the duplicate's quieter one — as the card turns,
-and confetti, once its face is there, on anything that is not a duplicate. The
+climb, then the secret chime — or the duplicate's quieter one — as the card turns, or
+the card's own film with its own music, and confetti, once its face is there, on
+anything that is not a duplicate. The
 flame in the header pulses only while today's pack is already in the run.
 
 **Notifications and badges.** No dot on the nav for a claimable rung. The nudges

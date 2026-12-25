@@ -12,6 +12,8 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
   useServerFn: () => claimFn,
 }));
 
+vi.mock("@/lib/card-sfx", () => ({ cardAudio: vi.fn() }));
+import { cardAudio } from "@/lib/card-sfx";
 import { useMilestoneClaim } from "./use-milestone-claim";
 
 const CARD = { id: "s-1", name: "The Gazebo", tier: "rare" } as never;
@@ -227,6 +229,15 @@ describe("claiming", () => {
       await result.current.claim(3);
     });
     expect(result.current.claimError).toMatch(/no signal/i);
+  });
+
+  it("wakes the sound in the tap itself, for a reward that comes with a film", () => {
+    vi.mocked(cardAudio).mockClear();
+    claimFn.mockReset().mockReturnValue(new Promise(() => undefined));
+    const { result } = mount("m:alice", streak({ current: 3 }));
+    act(() => void result.current.claim(3));
+    // Before the server is asked: an iPhone lets no sound begin once the tap is over.
+    expect(cardAudio).toHaveBeenCalledBefore(claimFn);
   });
 
   it("asks again for every cache the claim moved, the history list included", async () => {

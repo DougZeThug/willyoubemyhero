@@ -11,7 +11,12 @@ import type { PackRosterSlot, PackSecretSlot, PackSlot } from "@/lib/pack";
 import { FIRST_STEP_MS, stepAt } from "@/lib/reveal-ladder";
 import { BEAT_MS, FACE_LANDS_AT, FLIP_MS, SECRET_FLIP_MS } from "@/lib/stand-view";
 
-const owned = vi.hoisted(() => ({ secrets: 0 }));
+const owned = vi.hoisted(() => ({
+  secrets: 0,
+  /** What getMySecrets says of the introductions, by card id. */
+  films: {} as Record<string, string | undefined>,
+  filmsOn: true,
+}));
 const phone = vi.hoisted(() => ({ holder: "m:me" }));
 const openPack = vi.hoisted(() => vi.fn());
 const loadPackState = vi.hoisted(() => vi.fn());
@@ -41,13 +46,20 @@ vi.mock("@/lib/pack.functions", () => ({ openPack }));
 vi.mock("@/lib/card-confetti", () => ({
   burst: vi.fn(async () => {}),
   celebrate: vi.fn(async () => {}),
+  celebrateCollection: vi.fn(async () => {}),
   celebrateSecret: vi.fn(async () => {}),
   celebrateUpgrade: vi.fn(async () => {}),
 }));
 vi.mock("@/lib/card-sfx", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/card-sfx")>();
-  return { ...actual, playReveal: vi.fn() };
+  return { ...actual, cardAudio: vi.fn(() => null), cue: vi.fn(), playReveal: vi.fn() };
 });
+vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
+vi.mock("@/lib/introductions", () => ({
+  get FILMS_AT_FIRST_PULL() {
+    return owned.filmsOn;
+  },
+}));
 vi.mock("@/lib/member-token", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const session = { participantId: "me", expiresAt: Number.MAX_SAFE_INTEGER, token: "m.me.x.y", name: null }; // prettier-ignore
@@ -58,7 +70,9 @@ vi.mock("@/hooks/use-daily-secret", async (importOriginal) => {
   return {
     ...actual,
     useSecretActor: () => phone.holder,
-    useMySecrets: () => ({ data: undefined }),
+    useMySecrets: () => ({
+      data: { cards: Object.entries(owned.films).map(([id, intro]) => ({ id, intro })) },
+    }),
   };
 });
 vi.mock("@/lib/device-id", async (importOriginal) => {
@@ -105,8 +119,12 @@ vi.mock("@/hooks/use-card-pulls", async (importOriginal) => {
   return { ...actual, useCardPullCounts: () => ({ data: undefined }) };
 });
 
+import { savePackState, type PackState } from "@/lib/card-collection";
 import { burst, celebrate, celebrateSecret, celebrateUpgrade } from "@/lib/card-confetti";
-import { playReveal } from "@/lib/card-sfx";
+import { cardAudio, cue, playReveal } from "@/lib/card-sfx";
+import { FILM_LANDS_MS } from "@/lib/film-landing";
+import { FILM_GRACE_MS } from "@/hooks/use-reveal-film";
+import { engine, loadIntroAhead, loadIntroFilm, resetIntroductions, savesData } from "@/test/introductions"; // prettier-ignore
 
 const roster = (id: string, over: Partial<PackRosterSlot> = {}): PackRosterSlot => ({
   kind: "roster",
@@ -129,7 +147,7 @@ const secret = (tier: string, over: Partial<PackSecretSlot> = {}): PackSecretSlo
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 /** Today's pack, torn earlier and none of it turned, back on the stand. */
-async function onTheStand(cards: PackSlot[]) {
+async function onTheStand(cards: PackSlot[], row: Partial<PackState> = {}) {
   const ids = cards.map((c) => c.id);
   loadPackState.mockResolvedValue({
     dayKey: leagueDay(),
@@ -138,6 +156,7 @@ async function onTheStand(cards: PackSlot[]) {
     cards: cards.map((c) => ({ kind: c.kind, id: c.id })),
     revealed: [],
     cursor: 0,
+    ...row,
   });
   openPack.mockResolvedValue({ ok: true, day: leagueDay(), fresh: false, packsOpened: 1, cards });
   const view = render(<PackPage />);
@@ -168,6 +187,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
   owned.secrets = 0;
+  owned.films = {};
   phone.holder = "m:me";
 });
 afterEach(async () => {
@@ -403,4 +423,219 @@ describe("leaving the screen", () => {
       expect(collectCard).toHaveBeenCalledTimes(card.kind === "roster" ? 1 : 0);
     },
   );
+});
+
+describe("a new secret with an introduction", () => {
+  const FILM = "/sec-1.webp.intro.webp?token=one";
+  const film = () => screen.queryByRole("dialog", { name: "Your new card" });
+  const card = () => document.querySelector<HTMLElement>(".holo-scene [aria-pressed]")!;
+  const flip = () =>
+    document.querySelector<HTMLElement>(".holo-scene")!.style.getPropertyValue("--holo-flip-ms");
+  const saved = () => vi.mocked(savePackState).mock.lastCall?.[0];
+  const climb = stepAt(5);
+  /** Up on the stand long enough to be ready, tapped, and the climb over. */
+  async function playing(cards: PackSlot[] = [secret("mythic"), roster("ep-2")]) {
+    const view = await onTheStand(cards);
+    await pass(500);
+    tap();
+    await pass(climb);
+    expect(film()).toBeInTheDocument();
+    return view;
+  }
+  const quiet = () => {
+    for (const heard of [playReveal, celebrateSecret, burst]) expect(heard).not.toHaveBeenCalled();
+    expect(cue).not.toHaveBeenCalledWith("secretImpact");
+  };
+
+  beforeEach(() => {
+    resetIntroductions();
+    vi.setSystemTime(new Date());
+    owned.films = { "sec-1": FILM };
+    owned.filmsOn = true;
+    engine.film.skip.mockImplementation(() => engine.last().onEnd());
+  });
+  afterEach(() => {
+    engine.film.skip.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("plays where the turn would have been, and lands on the card without a second impact", async () => {
+    await onTheStand([secret("mythic"), roster("ep-2")]);
+    await pass(500);
+    expect(engine.createIntroFilm).toHaveBeenCalledTimes(1);
+    vi.mocked(cardAudio).mockClear();
+    tap();
+    // In the tap itself: an iPhone lets no later moment start the sound.
+    expect(cardAudio).toHaveBeenCalled();
+    await pass(climb - 1);
+    expect(film()).toBeNull();
+    expect(saved()).toMatchObject({ revealed: [] });
+
+    await pass(1);
+    expect(engine.film.play).toHaveBeenCalledTimes(1);
+    // Written down from its first frame. The stand hears of it when the film is over.
+    expect(saved()).toMatchObject({ revealed: [0] });
+    await pass(9_000);
+    expect(faceDown()).toBe(true);
+    quiet();
+
+    act(() => engine.last().onEnd());
+    expect(faceDown()).toBe(false);
+    expect(flip()).toBe("0ms");
+    await pass(FILM_LANDS_MS - 1);
+    quiet();
+    await pass(1);
+    expect(film()).toBeNull();
+    expect(burst).toHaveBeenCalledTimes(1);
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".min-h-12")).toHaveTextContent(/Pickles.*Mythic/);
+    await pass(3_000);
+    // It has only just finished on music of its own.
+    expect(playReveal).not.toHaveBeenCalled();
+    expect(cue).not.toHaveBeenCalledWith("secretImpact");
+    expect(saved()).toMatchObject({ revealed: [0] });
+  });
+
+  it("takes a tap, another one and an arrow as one skip, and leaves the card to be looked at", async () => {
+    await playing();
+    const held = vi.fn();
+    const look = async (ms: number) => {
+      for (let at = 0; at < ms; at += 20) {
+        if (screen.queryByTestId("reveal-beat")) held();
+        await pass(20);
+      }
+    };
+    const skip = screen.getByRole("button", { name: "Skip" });
+    fireEvent.click(skip);
+    await look(100);
+    fireEvent.click(skip);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowRight" });
+    await look(FILM_LANDS_MS);
+    expect(step()).toBe("1 / 2");
+    expect(card()).toHaveAttribute("aria-pressed", "false");
+    // Cut off from its own ending, so the card gets its usual chime.
+    expect(playReveal).toHaveBeenCalledExactlyOnceWith("secret");
+    await look(2_000);
+    expect(held).not.toHaveBeenCalled();
+
+    // Its own card from here on, at the usual speed.
+    fireEvent.click(card());
+    expect(card()).toHaveAttribute("aria-pressed", "true");
+    expect(flip()).toBe(`${SECRET_FLIP_MS}ms`);
+    fireEvent.click(card());
+    expect(flip()).toBe(`${SECRET_FLIP_MS}ms`);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(step()).toBe("2 / 2");
+  });
+
+  it.each<[string, PackSecretSlot, () => void]>([
+    ["a duplicate", secret("mythic", { duplicate: true, tierBefore: "mythic" }), () => undefined],
+    ["an upgrade", secret("mythic", { duplicate: true, tierBefore: "rare" }), () => undefined],
+    ["a card with none", secret("mythic"), () => (owned.films = { "sec-1": undefined })],
+    ["a phone without WebGL2", secret("mythic"), () => vi.unstubAllGlobals()],
+    ["anybody with the switch off", secret("mythic"), () => (owned.filmsOn = false)],
+    ["somebody saving data", secret("mythic"), () => savesData.mockReturnValue(true)],
+  ])("has no film for %s, whose turn is what it was", async (_, slot, arrange) => {
+    arrange();
+    await onTheStand([slot]);
+    await pass(500);
+    expect(await holdOf()).toBe(climb);
+    expect(flip()).toBe(`${SECRET_FLIP_MS}ms`);
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    await pass(SECRET_FLIP_MS);
+    expect(cue).toHaveBeenCalledWith("secretImpact");
+    expect(engine.createIntroFilm).not.toHaveBeenCalled();
+  });
+
+  it("has none with reduced motion, and turns at once", async () => {
+    setMatchMedia((q) => q.includes("reduce"));
+    await onTheStand([secret("mythic")]);
+    await pass(500);
+    expect(await holdOf()).toBe(0);
+    expect(engine.createIntroFilm).not.toHaveBeenCalled();
+    expect(loadIntroAhead).not.toHaveBeenCalled();
+  });
+
+  it("is not for Reveal all, but stays with the card that was already tapped", async () => {
+    owned.films = { "sec-1": FILM, "sec-2": "/two.webp" };
+    const two = secret("rare", { id: "sec-2", card: { ...secret("rare").card, id: "sec-2" } });
+    await onTheStand([secret("mythic"), two]);
+    await pass(500);
+    tap();
+    await pass(1_000);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    await pass(climb - 1_000);
+    expect(film()).toBeInTheDocument();
+    act(() => engine.last().onEnd());
+    for (let ms = 0; ms < 12_000 && step() !== null; ms += 50) await pass(50);
+    expect(step()).toBeNull();
+    expect(engine.film.play).toHaveBeenCalledTimes(1);
+    expect(saved()).toMatchObject({ revealed: [0, 1] });
+  });
+
+  it.each<[string, () => void, number]>([
+    ["is not ready in time", () => loadIntroFilm.mockReturnValue(new Promise(() => undefined)), climb + FILM_GRACE_MS], // prettier-ignore
+    ["does not load", () => loadIntroFilm.mockResolvedValue(null), climb],
+  ])("turns the card as ever when it %s", async (_, breakIt, held) => {
+    breakIt();
+    await onTheStand([secret("mythic")]);
+    await pass(500);
+    expect(await holdOf()).toBe(held);
+    expect(film()).toBeNull();
+    await pass(3_000);
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+    expect(cue).toHaveBeenCalledWith("secretImpact");
+    expect(saved()).toMatchObject({ revealed: [0] });
+  });
+
+  it("ends on the card, with its chime, when it breaks halfway", async () => {
+    await playing();
+    await pass(3_000);
+    act(() => engine.last().onLost());
+    expect(faceDown()).toBe(false);
+    await pass(FILM_LANDS_MS);
+    expect(film()).toBeNull();
+    expect(playReveal).toHaveBeenCalledExactlyOnceWith("secret");
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses an address that comes in during the climb", async () => {
+    owned.films = {};
+    const { rerender } = await onTheStand([secret("mythic")]);
+    tap();
+    await pass(1_000);
+    owned.films = { "sec-1": FILM };
+    rerender(<PackPage />);
+    await pass(climb - 1_000);
+    expect(film()).toBeInTheDocument();
+    expect(loadIntroFilm).toHaveBeenCalledWith(FILM);
+  });
+
+  it("fetches the next card's film while this one is on the stand", async () => {
+    owned.films = { "sec-1": FILM };
+    await onTheStand([roster("ep-1"), secret("mythic")]);
+    expect(loadIntroAhead.mock.calls).toEqual([[FILM]]);
+    await pass(5_000);
+    expect(engine.createIntroFilm).not.toHaveBeenCalled();
+  });
+
+  it("has been seen by somebody who leaves in the middle, set and all", async () => {
+    const last = secret("mythic", { completedCollection: { collection: "pets", label: "Pets", size: 4, completedOn: leagueDay() } }); // prettier-ignore
+    const { unmount } = await playing([last]);
+    unmount();
+    await pass(5_000);
+    quiet();
+    const row = saved()!;
+    expect(row).toMatchObject({ revealed: [0], pendingCompletions: [0] });
+
+    // And its set is still celebrated when they are back.
+    await onTheStand([last], {
+      revealed: row.revealed,
+      pendingCompletions: row.pendingCompletions,
+    });
+    await pass(100);
+    expect(screen.getByRole("dialog", { name: /pets/i })).toBeInTheDocument();
+    expect(film()).toBeNull();
+  });
 });

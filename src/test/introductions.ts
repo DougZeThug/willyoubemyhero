@@ -52,6 +52,7 @@ export const engine = {
 export const loadIntroEngine = vi.fn();
 export const loadIntroFilm = vi.fn();
 export const loadIntroAhead = vi.fn();
+export const savesData = vi.fn<() => boolean>();
 
 let days = 0;
 
@@ -65,6 +66,8 @@ export function resetIntroductions() {
   engine.createIntroFilm.mockReset().mockResolvedValue(film);
   loadIntroEngine.mockReset().mockResolvedValue(engine);
   loadIntroFilm.mockReset().mockResolvedValue({ meta: { W: 560, H: 784 } });
+  loadIntroAhead.mockReset();
+  savesData.mockReset().mockReturnValue(false);
   openIntroduction.mockReset().mockResolvedValue({ ok: false });
   introduceAthlete.mockReset().mockResolvedValue({ ok: true });
 }

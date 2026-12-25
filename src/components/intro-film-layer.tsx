@@ -24,12 +24,15 @@ export type RunningFilm = {
 export function IntroFilmLayer({
   url,
   audio,
+  hold = false,
   onStart,
   onEnd,
   onFail,
 }: {
   url: string;
   audio: AudioContext | null;
+  /** Get it ready and no further: it waits, unseen, and starts when this goes false. */
+  hold?: boolean;
   onStart: (film: RunningFilm) => void;
   /** The last frame is drawn, and stays. */
   onEnd: () => void;
@@ -45,6 +48,15 @@ export function IntroFilmLayer({
   useEffect(() => {
     tell.current = { onStart, onEnd, onFail };
   });
+  const holding = useRef(hold);
+  /** Starts the film that is ready and being held. */
+  const release = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    holding.current = hold;
+    if (hold) return;
+    release.current?.();
+    release.current = null;
+  }, [hold]);
 
   useEffect(() => {
     const leaving = new AbortController();
@@ -83,17 +95,22 @@ export function IntroFilmLayer({
         return;
       }
       film = made;
-      made.play();
-      setPlaying(true);
-      tell.current.onStart({
-        skip: () => made.skip(),
-        placeCard: (width, height) => engine.introPlace(width, height, file.meta),
-      });
+      const start = () => {
+        made.play();
+        setPlaying(true);
+        tell.current.onStart({
+          skip: () => made.skip(),
+          placeCard: (width, height) => engine.introPlace(width, height, file.meta),
+        });
+      };
+      if (holding.current) release.current = start;
+      else start();
     };
     open().catch(onLost);
 
     return () => {
       leaving.abort();
+      release.current = null;
       film?.dispose();
       canvas.remove();
     };
@@ -105,7 +122,8 @@ export function IntroFilmLayer({
       aria-hidden
       className={cn(
         "absolute inset-0 transition-opacity duration-150",
-        // What the engine draws while it warms up is not for anybody to see.
+        // What the engine draws while it warms up is not for anybody to see, nor is the
+        // first frame of a film that is being held.
         !playing && "opacity-0",
       )}
     />

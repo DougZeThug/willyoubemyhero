@@ -4,11 +4,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackStand } from "./pack-stand";
-import type { StandSlot } from "@/lib/stand-view";
+import { SECRET_FLIP_MS, type StandSlot } from "@/lib/stand-view";
+import { burst } from "@/lib/card-confetti";
+import { FILM_LANDS_MS } from "@/lib/film-landing";
 import { rarityStyle } from "@/lib/card-rarity";
 import type { PackHandoff } from "@/lib/pack-handoff";
 import type { PackRosterSlot, PackSecretSlot } from "@/lib/pack";
-import { playEditionShine, playLadderStep } from "@/lib/card-sfx";
+import { cue, playEditionShine, playLadderStep } from "@/lib/card-sfx";
 import { secretFoil } from "@/lib/secret-cards";
 import { NEUTRAL_LIGHT, secretLadder, stepAt } from "@/lib/reveal-ladder";
 import { find } from "@/test/dom";
@@ -816,5 +818,70 @@ describe("leaning with the phone", () => {
     await pass(700);
     expect(await leans(container)).toBe(false);
     expect(requestGyroAccess).not.toHaveBeenCalled();
+  });
+});
+
+describe("a secret with an introduction", () => {
+  const filmed = (over: Partial<React.ComponentProps<typeof PackStand>> = {}) => (
+    <PackStand
+      slots={[secret()]}
+      bundle={null}
+      cursor={0}
+      cards={undefined}
+      revealed={[]}
+      universalBack={null}
+      pullCounts={undefined}
+      peeking={false}
+      busy={false}
+      revealing
+      onEntered={() => {}}
+      onReveal={() => {}}
+      onAdvance={() => {}}
+      {...over}
+    />
+  );
+  const flip = () => find(document.body, ".holo-scene").style.getPropertyValue("--holo-flip-ms");
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(cue).mockClear();
+    vi.mocked(burst).mockClear();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("goes dark while the film is up, whatever the ladder still says", async () => {
+    const { rerender, container } = render(filmed({ peeking: true }));
+    // Or the glow of a browser without WebGL2 is not in yet.
+    await act(() => vi.dynamicImportSettled());
+    await pass(secretLadder("common").ms);
+    const lights = () => container.querySelectorAll(".secret-seal, .transition-shadow.z-0");
+    expect(lights()).toHaveLength(2);
+    rerender(filmed({ film: "up" }));
+    expect(lights()).toHaveLength(0);
+    expect(screen.getByRole("button", { name: /your next card/i })).toBeInTheDocument();
+  });
+
+  it("is face up at once, with no second beat and no impact, and turns as usual by hand", async () => {
+    const { rerender } = render(filmed({ film: "up" }));
+    rerender(filmed({ film: "landed", revealed: [0] }));
+    expect(flip()).toBe("0ms");
+    expect(screen.queryByTestId("reveal-beat")).toBeNull();
+    await pass(FILM_LANDS_MS - 1);
+    expect(burst).not.toHaveBeenCalled();
+    await pass(1);
+    expect(burst).toHaveBeenCalledTimes(1);
+    expect(caption()).toHaveTextContent("Pickles");
+    await pass(3_000);
+    expect(burst).toHaveBeenCalledTimes(1);
+    expect(cue).not.toHaveBeenCalledWith("secretImpact");
+
+    // Changing the speed while it lies there would make the browser run the turn again.
+    expect(flip()).toBe("0ms");
+    fireEvent.click(screen.getByRole("button", { name: /^pickles/i }));
+    expect(flip()).toBe(`${SECRET_FLIP_MS}ms`);
   });
 });

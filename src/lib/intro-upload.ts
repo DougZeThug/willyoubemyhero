@@ -23,6 +23,12 @@ export async function isIntroduction(file: File): Promise<boolean> {
  */
 export type IntroState = "ready" | "broken" | "stripped";
 
+/** What to do about one that cannot be played. */
+export const INTRO_PROBLEM: Record<Exclude<IntroState, "ready">, string> = {
+  stripped: "Only the picture is left in this file. Send the original as a file, not as a photo",
+  broken: "This file is damaged. Download it again",
+};
+
 /**
  * As loose about the word as the depth files are, for the same reason: a stripped film
  * taken for a card face would replace the player's real art, which deletes it.

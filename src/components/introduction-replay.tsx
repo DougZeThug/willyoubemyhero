@@ -11,7 +11,7 @@ import type { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import { useBodyScrollLock, useEscape, useModalSurface } from "@/hooks/use-modal-surface";
 import type { Edition } from "@/lib/card-edition";
 import type { Rarity } from "@/lib/card-rarity";
-import type { CardUrls } from "@/lib/media";
+import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
 type Replay = ReturnType<typeof useIntroductionReplay>;
@@ -55,8 +55,8 @@ const DEADLINES: Partial<Record<Stage, { ms: number; next: Stage }>> = {
 const LEANING: HoloGestures = { gyro: true };
 
 /**
- * The introduction over the player page, ending on this person's own copy of the card:
- * its tier, its finish, and in their hand again.
+ * The introduction over the player page, or over the viewer in the vault, ending on this
+ * person's own copy of the card: its tier, its finish or level, and in their hand again.
  */
 export function IntroductionReplay({
   replay,
@@ -85,16 +85,18 @@ function ReplayScreen({
   name,
   card,
   rarity,
-  edition,
+  edition = "standard",
   backContent,
 }: {
   playing: NonNullable<Replay["playing"]>;
   onAgain: () => void;
   onDone: () => void;
   name: string;
-  card: CardUrls | undefined;
+  /** A secret's art is one address, where an athlete's comes in sizes. */
+  card: { front: ImageUrlSet | string | null; back: ImageUrlSet | null } | undefined;
   rarity: Rarity;
-  edition: Edition;
+  /** Left out for a secret, which has a level and no finish. */
+  edition?: Edition;
   backContent: ReactNode;
 }) {
   const [stage, setStage] = useState<Stage>("waiting");

@@ -46,10 +46,13 @@ const VIEWPORTS = [
   { name: "desktop", width: 1280, height: 800, phone: false },
 ];
 
-// Only for scenes that list it in `viewports`: the smallest phone the pack page
-// is expected to survive. Kept out of VIEWPORTS so existing scenes' file sets
-// do not change.
-const EXTRA_VIEWPORTS = [{ name: "320x568", width: 320, height: 568, phone: true }];
+// Only for scenes that list one in `viewports`: the smallest phone the pack page is
+// expected to survive, and the width most Android phones have. Kept out of VIEWPORTS so
+// existing scenes' file sets do not change.
+const EXTRA_VIEWPORTS = [
+  { name: "320x568", width: 320, height: 568, phone: true },
+  { name: "360", width: 360, height: 780, phone: true },
+];
 
 const MEMBER_KEY = "wwbh:member-token";
 
@@ -675,6 +678,69 @@ const SCENES: Scene[] = [
       await leanLayered(page);
     },
   })),
+  // The four controls under a secret with an introduction, at their widest once the card
+  // is over and "Flip" says "Front". The button needs WebGL2 and motion, as the film does.
+  ...[false, true].map((flipped): Scene => ({
+    name: flipped ? "secret-introduction-flipped" : "secret-introduction",
+    motion: true,
+    viewports: ["360"],
+    arrange: (server) =>
+      server.set("getMySecrets", {
+        pulled: 1,
+        cards: [
+          {
+            ...SECRET_CARD,
+            tier: "epic",
+            artUrl: ART_URL,
+            intro: FILM_URL,
+            firstPulledOn: "2026-07-28",
+            count: 1,
+            ownerCount: 1,
+          },
+        ],
+      }),
+    act: async (page) => {
+      await page
+        .getByRole("button", { name: /^Gary The Grill/ })
+        .first()
+        .click();
+      const viewer = page.getByTestId("card-viewer");
+      await expect(viewer.locator("img").first()).toBeVisible({ timeout: 40_000 });
+      if (flipped) await viewer.getByRole("button", { name: "Flip", exact: true }).click();
+    },
+  })),
+  {
+    // The commissioner's box for depth files and introductions, with some of each in.
+    name: "secret-files",
+    admin: true,
+    path: "/admin",
+    arrange: (server) => {
+      const row = (id: string, name: string, hasDepth: boolean, hasIntro: boolean) => ({ ...SECRET_CARD, id, name, active: true, weight: 1, hasArt: true, artUrl: ART_URL, hasDepth, hasIntro, ownerCount: 0 }); // prettier-ignore
+      server.set("listSecretCards", {
+        cards: [
+          row("secret-gary", "Gary The Grill", true, true),
+          row("secret-gazebo", "The Gazebo", true, false),
+          row("secret-barks", "Sir Barks A Lot", false, false),
+        ],
+        claimedMembers: 0,
+        exhausted: false,
+      });
+      // Every panel of the console is mounted and asks at once.
+      server.set("listCardPromptTemplates", { templates: [] });
+      server.set("listCardPromptRuns", { runs: [] });
+      server.set("listMemberClaims", []);
+      server.set("getAwardTally", { tally: {}, totalVotes: 0 });
+      server.set("getOwnershipAudit", { players: [], stranded: [] });
+    },
+    ready: async (page) => {
+      // Not until the list is in: there is no art to download before that.
+      await expect(page.getByRole("button", { name: "Download art" })).toBeEnabled({ timeout: 40_000 }); // prettier-ignore
+    },
+    act: async (page) => {
+      const download = page.getByRole("button", { name: "Download art" });
+      await download.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    },
+  },
   {
     // The only toast with an Undo action on a richColors (success) surface; the
     // pin toast above is the plain one.

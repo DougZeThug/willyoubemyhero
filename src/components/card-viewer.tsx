@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ChevronUp,
+  Clapperboard,
   GitCompareArrows,
   Handshake,
   MoreHorizontal,
@@ -109,6 +110,8 @@ export function CardViewer({
   onCompare,
   onOffer,
   onAsk,
+  introduction,
+  over,
 }: {
   cards: ViewerCard[];
   index: number;
@@ -125,6 +128,14 @@ export function CardViewer({
   onOffer?: () => void;
   /** Go asking for it. Offered only on a card you have not packed. */
   onAsk?: () => void;
+  /** Plays the card's introduction. Left out for a card with none, or a phone that cannot. */
+  introduction?: Introduction;
+  /**
+   * Something that has the screen for now: the introduction playing. Drawn inside this
+   * surface, so the viewer keeps its place, its dark room and the focus it has to give
+   * back, and stands still underneath.
+   */
+  over?: ReactNode;
 }) {
   const card = cards[index] ?? null;
   const [flipped, setFlipped] = useState(false);
@@ -136,6 +147,7 @@ export function CardViewer({
   // to it: Escape over an open menu means "shut the menu", and the arrow keys
   // mean "move down it" — neither of them means "leave the card".
   const [menuOpen, setMenuOpen] = useState(false);
+  const covered = Boolean(over);
   const favourites = useVaultFavourites();
   const { gyro, toggle: toggleGyro } = useCardGyro();
   // role="dialog" and aria-modal describe an overlay; they do not confine one.
@@ -173,7 +185,7 @@ export function CardViewer({
   // one for free — so it is spelled out here rather than assumed. Capture, so a
   // control inside the viewer cannot swallow it first.
   useEffect(() => {
-    if (menuOpen) return;
+    if (menuOpen || covered) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -186,7 +198,7 @@ export function CardViewer({
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [cards.length, index, menuOpen, onClose, onStep]);
+  }, [cards.length, index, menuOpen, covered, onClose, onStep]);
 
   // The page underneath is still a very long one on the details page: a drag over
   // the card's margins would scroll the stats around behind the viewer.
@@ -311,7 +323,10 @@ export function CardViewer({
           is a grouping property and would flatten the hero tilt into a cutout. */}
       <PresentationStage active />
 
-      <div className="relative z-10 flex h-full flex-col items-center justify-center gap-3 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]">
+      <div
+        inert={covered}
+        className="relative z-10 flex h-full flex-col items-center justify-center gap-3 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]"
+      >
         {/*
           Sized off the viewport's HEIGHT, the way the reveal stand is
           (pack-stand.tsx). HoloCard derives its height from its width via
@@ -359,8 +374,9 @@ export function CardViewer({
                     flipped={flipped}
                     onFlippedChange={setFlipped}
                     // While magnified the frame owns the pointer; a card leaning
-                    // under a pan would make the thing you are reading move.
-                    interactive={!zoomed}
+                    // under a pan would make the thing you are reading move. And under
+                    // a film it gives its light's WebGL context back, for the film's own.
+                    interactive={!zoomed && !covered}
                     // The horizontal throw means "next card" here.
                     gestures={gyro ? NO_FLICK_GYRO : NO_FLICK}
                     backContent={card.back}
@@ -387,7 +403,15 @@ export function CardViewer({
           )}
         </div>
 
-        <div className="grid w-full max-w-[28rem] grid-cols-3 items-center">
+        <div
+          className={
+            // Thirds are too narrow once there are four: on a 320px phone each control
+            // gets what its own word needs.
+            introduction
+              ? "flex w-full max-w-[28rem] items-center justify-between gap-2"
+              : "grid w-full max-w-[28rem] grid-cols-3 items-center"
+          }
+        >
           <ViewerButton label="Close" onClick={onClose} className="justify-self-start">
             <X className="h-5 w-5" />
           </ViewerButton>
@@ -401,6 +425,7 @@ export function CardViewer({
             <RotateCw className="h-4 w-4" aria-hidden />
             {flipped ? "Front" : "Flip"}
           </button>
+          {introduction && <IntroductionButton {...introduction} />}
           {/* Not modal: the viewer already owns the screen, and a second layer
               juggling the body's pointer-events over the top of it is how a menu
               ends up leaving the page inert after it has closed. */}
@@ -456,7 +481,30 @@ export function CardViewer({
           </button>
         )}
       </div>
+      {over}
     </TierScope>
+  );
+}
+
+type Introduction = {
+  /** For whoever plays it, to put the focus back here afterwards. */
+  ref: Ref<HTMLButtonElement>;
+  play: () => void;
+};
+
+function IntroductionButton({ ref, play }: Introduction) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      aria-label="Introduction"
+      onClick={play}
+      className="inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border-strong bg-background/70 px-3 text-label font-semibold text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
+    >
+      <Clapperboard className="h-4 w-4" aria-hidden />
+      <span className="min-[400px]:hidden">Intro</span>
+      <span className="hidden min-[400px]:inline">Introduction</span>
+    </button>
   );
 }
 

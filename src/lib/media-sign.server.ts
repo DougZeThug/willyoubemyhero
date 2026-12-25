@@ -10,7 +10,7 @@ const SIGNED_TTL_S = 8 * 60 * 60;
 const SIGNED_REUSE_MS = 6 * 60 * 60_000;
 /**
  * Bounded so a long-lived server process can't accumulate every event ever. Roomy
- * enough for a roster and a vault of secrets, each with its sizes and two layers.
+ * enough for a roster and a vault of secrets, each with its sizes, two layers and a film.
  */
 const SIGNED_CACHE_MAX = 2000;
 
@@ -115,11 +115,19 @@ export function cardLayerPaths(cardPath: string): CardLayers {
  * Where a card front's introduction film lives, beside the art for the same reason: a
  * new front can never play the film that was cut from the old one.
  *
- * Not one of cardLayerPaths, because secret cards share those and have no film.
+ * Not one of cardLayerPaths. Those are signed wherever a card is shown full size, and a
+ * secret's film names and shows its card, so only its owner may ever be handed one.
  */
 export function cardIntroPath(cardPath: string): string {
   return `${cardPath}.intro.webp`;
 }
+
+/** Every file a front may have beside it. */
+export function extraPaths(cardPath: string): string[] {
+  return [...Object.values(cardLayerPaths(cardPath)), cardIntroPath(cardPath)];
+}
+
+type FrontExtras = Pick<ImageUrlSet, "layers" | "intro">;
 
 /**
  * Sign a list of files that may not exist, in one call, and leave out the ones that do
@@ -181,15 +189,11 @@ export async function signCardLayers(cardPaths: string[]): Promise<Map<string, C
 }
 
 /**
- * Everything a player's front may have beside it, from that same one call: its layers and
- * its introduction. Only what is there has a key, as ImageUrlSet promises.
+ * Everything a front may have beside it, from that same one call: its layers and its
+ * introduction. Only what is there has a key, as ImageUrlSet promises.
  */
-export async function signFrontExtras(
-  cardPaths: string[],
-): Promise<Map<string, Pick<ImageUrlSet, "layers" | "intro">>> {
-  const urls = await signExisting(
-    cardPaths.flatMap((path) => [...Object.values(cardLayerPaths(path)), cardIntroPath(path)]),
-  );
+export async function signFrontExtras(cardPaths: string[]): Promise<Map<string, FrontExtras>> {
+  const urls = await signExisting(cardPaths.flatMap(extraPaths));
   return new Map(
     cardPaths.map((path) => {
       const layers = layersIn(urls, path);
@@ -199,39 +203,52 @@ export async function signFrontExtras(
   );
 }
 
+type LookUp<T> = (cardPath: string | null) => Promise<T | undefined>;
+
 /**
  * That same one call, already under way, as something to look a card up in. Start it,
  * sign the art, and await it last: the layers then cost no round trip of their own.
+ *
+ * A film is never among them, so this is the one for every answer but the vault's.
  */
-export function startCardLayers(
-  cardPaths: (string | null)[],
-): (cardPath: string | null) => Promise<CardLayers | undefined> {
+export function startCardLayers(cardPaths: (string | null)[]): LookUp<CardLayers> {
   const signing = signCardLayers(cardPaths.flatMap((path) => path ?? []));
   return async (path) => (path ? (await signing).get(path) : undefined);
 }
 
+/** The same with the introduction in it. A secret's may only go to somebody who owns it. */
+export function startFrontExtras(cardPaths: (string | null)[]): LookUp<FrontExtras> {
+  const signing = signFrontExtras(cardPaths.flatMap((path) => path ?? []));
+  return async (path) => (path ? (await signing).get(path) : undefined);
+}
+
 /**
- * Which of these fronts have both layer files, or null when storage would not say.
+ * What each of these fronts has beside it, or null when storage would not say.
  *
- * For the admin's count, where "none" and "could not ask" must read differently.
- * signCardLayers answers both with a flat card.
+ * For the admin's counts, where "none" and "could not ask" must read differently.
+ * signFrontExtras answers both with a flat card.
  */
-export async function cardsWithLayers(cardPaths: string[]): Promise<Set<string> | null> {
-  if (cardPaths.length === 0) return new Set();
-  const files = cardPaths.flatMap((path) => Object.values(cardLayerPaths(path)));
+export async function cardsWithExtras(
+  cardPaths: string[],
+): Promise<Map<string, { depth: boolean; intro: boolean }> | null> {
+  if (cardPaths.length === 0) return new Map();
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // Signing is the one bulk question storage answers about files in many folders. The
     // urls themselves are thrown away.
     const { data, error } = await supabaseAdmin.storage
       .from("participant-photos")
-      .createSignedUrls(files, 60);
+      .createSignedUrls(cardPaths.flatMap(extraPaths), 60);
     if (error) return null;
     const there = new Set(data.flatMap((file) => (file.signedUrl ? (file.path ?? []) : [])));
-    return new Set(
-      cardPaths.filter((path) =>
-        Object.values(cardLayerPaths(path)).every((file) => there.has(file)),
-      ),
+    return new Map(
+      cardPaths.map((path) => [
+        path,
+        {
+          depth: Object.values(cardLayerPaths(path)).every((file) => there.has(file)),
+          intro: there.has(cardIntroPath(path)),
+        },
+      ]),
     );
   } catch {
     return null;

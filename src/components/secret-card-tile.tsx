@@ -19,6 +19,8 @@ export type SecretCardAdminRow = {
   artUrl: string | null;
   /** Whether both depth files are there. Null when storage could not be asked. */
   hasDepth: boolean | null;
+  /** The same for its introduction. */
+  hasIntro: boolean | null;
   ownerCount: number;
 };
 

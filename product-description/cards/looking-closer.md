@@ -186,7 +186,9 @@ on both faces.
 its own tap. The Sound chip on a player's page mutes every card sound in the app
 for this device, and unmuting is itself the tap that unlocks audio on browsers
 that keep it suspended. Reduced motion silences everything and flattens the turn
-to an instant change of face.
+to an instant change of face. While
+[an introduction](the-vault.md#a-secrets-introduction) plays over the card, the card
+itself does not lean, turn or step.
 
 **Notifications and badges.** None.
 

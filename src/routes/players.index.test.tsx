@@ -2,12 +2,14 @@
 // a number, never on a finished set. Two of those rules live at the render site.
 import { finishSheetExit } from "@/test/sheet";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps, ReactNode } from "react";
 import PlayersPage from "./players.index";
 import { rosterFavouriteId, setVaultFavourites } from "@/lib/vault-favourites";
 import { setVaultLayout, type VaultFilter } from "@/lib/vault-layout";
+import { engine, resetIntroductions } from "@/test/introductions";
+import { setMatchMedia } from "@/test/setup";
 import { EVENT_ID, makeBundle, makeParticipant, resetFixtureIds } from "@/test/fixtures";
 
 /** The fronts handed to a full-size HoloCard, which stays the real one. */
@@ -20,6 +22,8 @@ vi.mock("@/components/holo-card", async (importOriginal) => {
   };
   return { ...actual, HoloCard };
 });
+
+vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
 
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast }));
@@ -348,6 +352,105 @@ describe("a secret open in the viewer", () => {
     view.rerender(<PlayersPage />);
 
     expect(screen.queryByTestId("card-viewer")).toBeNull();
+  });
+});
+
+describe("the introduction of a secret in the viewer", () => {
+  const FILM = "/gazebo.intro.webp?token=one";
+  const vault = (over: object[] = [{}, { intro: FILM }]) => {
+    const cards = over.map((extra, i) => ({ ...PETS[i], ...extra }));
+    useMySecrets.mockReturnValue({ data: { cards, pulled: cards.length } });
+  };
+  const tile = (name: RegExp) => screen.getByRole("button", { name, hidden: true });
+  const viewer = (name = "The Gazebo") => screen.queryByRole("dialog", { name });
+  const film = () => screen.queryByRole("dialog", { name: "Introducing The Gazebo" });
+  const control = () => screen.queryByRole("button", { name: "Introduction" });
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    setVaultFavourites([]);
+    resetIntroductions();
+    vault();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setMatchMedia(() => false);
+  });
+
+  async function openGazebo() {
+    const view = render(<PlayersPage />);
+    await userEvent.click(tile(/^The Gazebo/));
+    expect(viewer()).toBeInTheDocument();
+    return view;
+  }
+  async function playing() {
+    const view = await openGazebo();
+    await userEvent.click(control()!);
+    await waitFor(() => expect(engine.film.play).toHaveBeenCalledTimes(1));
+    expect(film()).toBeInTheDocument();
+    return view;
+  }
+
+  it("is only on a card that has one", async () => {
+    await openGazebo();
+    expect(control()).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(viewer("Gary The Grill")).toBeInTheDocument();
+    expect(control()).toBeNull();
+  });
+
+  it.each<[string, () => void]>([
+    ["cannot draw it", () => vi.unstubAllGlobals()],
+    ["was asked for less motion", () => setMatchMedia((q) => q.includes("reduce"))],
+  ])("is not on a phone that %s", async (_, arrange) => {
+    arrange();
+    await openGazebo();
+    expect(control()).toBeNull();
+  });
+
+  it("plays over the viewer, goes back to it, and leaves the focus where it was", async () => {
+    await playing();
+    // The viewer lies still underneath: these keys are the film's.
+    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    act(() => engine.last().onEnd());
+    await userEvent.click(await screen.findByRole("button", { name: "Done" }));
+    expect(film()).toBeNull();
+    expect(viewer()).toBeInTheDocument();
+    expect(control()).toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+    expect(viewer()).toBeNull();
+    expect(tile(/^The Gazebo/)).toHaveFocus();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("is what Escape leaves, and not the viewer", async () => {
+    await playing();
+    await userEvent.keyboard("{Escape}");
+    expect(film()).toBeNull();
+    expect(viewer()).toBeInTheDocument();
+    expect(control()).toHaveFocus();
+    // Nothing starts again by itself on a card somebody comes back to.
+    await userEvent.keyboard("{ArrowLeft}{ArrowRight}");
+    expect(viewer()).toBeInTheDocument();
+    expect(film()).toBeNull();
+  });
+
+  it("goes with its card, and does not come back with it", async () => {
+    const view = await playing();
+    // Traded away on another phone.
+    vault([{}]);
+    view.rerender(<PlayersPage />);
+    expect(film()).toBeNull();
+    expect(screen.queryByTestId("card-viewer")).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+
+    vault();
+    view.rerender(<PlayersPage />);
+    if (!viewer()) await userEvent.click(tile(/^The Gazebo/));
+    expect(viewer()).toBeInTheDocument();
+    expect(film()).toBeNull();
+    expect(engine.film.play).toHaveBeenCalledTimes(1);
   });
 });
 

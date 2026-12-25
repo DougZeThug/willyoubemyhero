@@ -231,8 +231,10 @@ describe("depth files", () => {
 
     // Each of these would match Alice by name, and her card's files are open to everybody.
     it.each([
-      [`${SECRET}-maps.webp`, "1 depth file left out. Use Add depth files in Secret Cards"],
-      [`${SECRET}.backdrop (1).webp`, "1 depth file left out. Use Add depth files in Secret Cards"],
+      [`${SECRET}-maps.webp`, "1 depth file left out. Use Add files in Secret Cards"],
+      [`${SECRET}.backdrop (1).webp`, "1 depth file left out. Use Add files in Secret Cards"],
+      // Taken for Alice's, it would play a secret to the whole garden.
+      [`${SECRET}-introduction.webp`, "1 introduction left out. Use Add files in Secret Cards"],
       [`${SECRET}.webp`, "1 file left out: art of a secret card you already have. Edit that card and use Replace art"], // prettier-ignore
     ])("refuses %s and points to its own button", async (name, says) => {
       pick(webp(name), webp("bob-bison.webp"));

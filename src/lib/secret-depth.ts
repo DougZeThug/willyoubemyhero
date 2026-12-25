@@ -1,9 +1,9 @@
-// The commissioner's round trip for card depth: every card's art out as one zip, and the
-// finished pairs of files back in. Its own module for the reason secret-set-edit.ts gives:
-// only one admin panel reads it, and no player should download it.
-import { exportName, readExportName, type LayerKind } from "./art-export";
+// The commissioner's round trip for what goes with a card: every card's art out as one zip,
+// and the finished depth pairs and introductions back in. Its own module for the reason
+// secret-set-edit.ts gives: only one admin panel reads it, and no player should download it.
+import { exportName, readExportName, type ExportedKind, type LayerKind } from "./art-export";
 import { imageTypeOf } from "./image-encode";
-import { MAX_LAYER_BYTES, MAX_LAYER_MB } from "./media";
+import { MAX_INTRO_BYTES, MAX_INTRO_MB, MAX_LAYER_BYTES, MAX_LAYER_MB } from "./media";
 import { storeZip } from "./zip-store";
 
 export type ArtFile = {
@@ -60,25 +60,28 @@ export async function zipArt(
   };
 }
 
-export type DepthPair = { id: string; name: string; version: string } & Record<LayerKind, File>;
+type CardOf = { id: string; name: string; version: string };
+export type DepthPair = CardOf & Record<LayerKind, File>;
+export type IntroUpload = CardOf & { film: File };
 
 const LABEL: Record<LayerKind, string> = { maps: "depth map", backdrop: "backdrop" };
 
 /** What is wrong with one file by itself, or null. */
-function fileProblem(file: File): string | null {
+function fileProblem({ file, kind }: Part): string | null {
   if (imageTypeOf(file) !== "image/webp") return `${file.name} has to be a WebP file`;
-  if (file.size > MAX_LAYER_BYTES) return `${file.name} is over ${MAX_LAYER_MB} MB`;
-  return null;
+  const [bytes, mb] =
+    kind === "intro" ? [MAX_INTRO_BYTES, MAX_INTRO_MB] : [MAX_LAYER_BYTES, MAX_LAYER_MB];
+  return file.size > bytes ? `${file.name} is over ${mb} MB` : null;
 }
 
-type Half = { file: File; version: string; layer: LayerKind };
+type Part = { file: File; version: string; kind: NonNullable<ExportedKind> };
 
 /** The pair one card's files make, or why they make none. */
-function pairUp(card: { id: string; name: string }, halves: Half[]): DepthPair | string {
-  const bad = halves.flatMap(({ file }) => fileProblem(file) ?? []);
+function pairUp(card: { id: string; name: string }, halves: Part[]): DepthPair | string {
+  const bad = halves.flatMap((half) => fileProblem(half) ?? []);
   if (bad.length > 0) return `${card.name}: ${bad.join(", ")}`;
-  const [maps, ...moreMaps] = halves.filter((half) => half.layer === "maps");
-  const [backdrop, ...moreBackdrops] = halves.filter((half) => half.layer === "backdrop");
+  const [maps, ...moreMaps] = halves.filter((half) => half.kind === "maps");
+  const [backdrop, ...moreBackdrops] = halves.filter((half) => half.kind === "backdrop");
   if (moreMaps.length > 0) return `${card.name}: two ${LABEL.maps} files`;
   if (moreBackdrops.length > 0) return `${card.name}: two ${LABEL.backdrop} files`;
   if (!maps) return `${card.name}: missing its ${LABEL.maps} file`;
@@ -89,37 +92,64 @@ function pairUp(card: { id: string; name: string }, halves: Half[]): DepthPair |
   return { ...card, version: maps.version, maps: maps.file, backdrop: backdrop.file };
 }
 
+/** One card's introduction, or why it cannot go up. It is whole by itself: no partner. */
+function onlyIntro(
+  card: { id: string; name: string },
+  film: Part,
+  others: number,
+): IntroUpload | string {
+  if (others > 0) return `${card.name}: two introduction files`;
+  const bad = fileProblem(film);
+  return bad ? `${card.name}: ${bad}` : { ...card, version: film.version, film: film.file };
+}
+
 /**
- * Sort a pile of depth files into cards, by the id in each name and nothing else.
+ * Sort a pile of files into cards, by the id in each name and nothing else.
  *
  * Never a guess from the card's own name: a pair on the wrong card looks broken to
- * everybody who owns it. Whatever cannot go up comes back as a line that says why.
+ * everybody who owns it, and a film there shows them a secret they have not pulled.
+ * Whatever cannot go up comes back as a line that says why.
  */
-export function pairDepthFiles(
+export function sortCardFiles(
   files: File[],
   cards: { id: string; name: string }[],
-): { pairs: DepthPair[]; problems: Problem[] } {
+): { pairs: DepthPair[]; intros: IntroUpload[]; problems: Problem[] } {
   const known = new Map(cards.map((card) => [card.id.toLowerCase(), card]));
-  const byCard = new Map<string, Half[]>();
+  const byCard = new Map<string, Part[]>();
   const problems: Problem[] = [];
   for (const file of files) {
     const mark = readExportName(file.name);
-    if (!mark?.layer) {
-      problems.push({ key: file.name, text: `${file.name}: not named like a depth file` });
+    if (!mark?.kind) {
+      problems.push({
+        key: file.name,
+        text: `${file.name}: not named like a depth file or an introduction`,
+      });
     } else if (known.has(mark.id)) {
-      const half = { file, version: mark.version, layer: mark.layer };
-      byCard.set(mark.id, [...(byCard.get(mark.id) ?? []), half]);
+      const part = { file, version: mark.version, kind: mark.kind };
+      byCard.set(mark.id, [...(byCard.get(mark.id) ?? []), part]);
     } else {
       problems.push({ key: file.name, text: `${file.name}: no card with that id` });
     }
   }
   const pairs: DepthPair[] = [];
-  for (const [id, halves] of byCard) {
-    const card = known.get(id);
-    if (!card) continue;
-    const made = pairUp({ id: card.id, name: card.name }, halves);
-    if (typeof made === "string") problems.push({ key: id, text: made });
-    else pairs.push(made);
+  const intros: IntroUpload[] = [];
+  for (const [id, parts] of byCard) {
+    const found = known.get(id);
+    if (!found) continue;
+    const card = { id: found.id, name: found.name };
+    const halves = parts.filter((part) => part.kind !== "intro");
+    if (halves.length > 0) {
+      const pair = pairUp(card, halves);
+      if (typeof pair === "string") problems.push({ key: id, text: pair });
+      else pairs.push(pair);
+    }
+    const [film, ...more] = parts.filter((part) => part.kind === "intro");
+    if (film) {
+      const intro = onlyIntro(card, film, more.length);
+      // Its own key: the same card can be in the list for its depth as well.
+      if (typeof intro === "string") problems.push({ key: `${id} film`, text: intro });
+      else intros.push(intro);
+    }
   }
-  return { pairs, problems };
+  return { pairs, intros, problems };
 }

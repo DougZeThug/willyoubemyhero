@@ -1,0 +1,72 @@
+import { useEffect, useRef, useState } from "react";
+import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
+import { useRevealFilm } from "@/hooks/use-reveal-film";
+import { cardAudio } from "@/lib/card-sfx";
+import { loadIntroAhead } from "@/lib/intro-films";
+import { FILMS_AT_FIRST_PULL } from "@/lib/introductions";
+import { introOf, type OwnedSecret } from "@/lib/secret-cards";
+import type { StandFilm, StandSlot } from "@/lib/stand-view";
+
+/** Films are for the first copy only, and only the owner's own collection has them. */
+function filmOf(stand: StandSlot | undefined, mine: readonly OwnedSecret[] | undefined) {
+  if (stand?.slot.kind !== "secret" || stand.outcome !== "new") return null;
+  return introOf(mine, stand.slot.id) ?? null;
+}
+
+/**
+ * The introduction over the pack: which card's is due, what the stand is told about it,
+ * and the one behind it fetched while there is time.
+ */
+export function usePackFilm({
+  slots,
+  cursor,
+  revealed,
+  onStand,
+  automatic,
+  mine,
+}: {
+  slots: StandSlot[];
+  cursor: number;
+  revealed: number[];
+  /** The ceremony is over and the card it handed over has landed. */
+  onStand: boolean;
+  /** "Reveal all" has the pack. It turns cards over, and nobody asked it for a film. */
+  automatic: boolean;
+  mine: readonly OwnedSecret[] | undefined;
+}) {
+  /** The card somebody turned by hand. Its film stays, whatever is pressed while it climbs. */
+  const [tapped, setTapped] = useState<string | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  const current = slots[cursor];
+  const id = current?.slot.id ?? null;
+  const due = onStand && !revealed.includes(cursor) && (!automatic || tapped === id);
+  const film = useRevealFilm({ cardId: due ? id : null, url: filmOf(current, mine) });
+
+  const ahead = useCanPlayIntroductions() && FILMS_AT_FIRST_PULL;
+  const first = revealed.includes(cursor) ? null : filmOf(current, mine);
+  const next = filmOf(slots[cursor + 1], mine);
+  useEffect(() => {
+    if (!ahead) return;
+    if (first) loadIntroAhead(first);
+    if (next) loadIntroAhead(next);
+  }, [ahead, first, next]);
+
+  const stand: StandFilm =
+    id === null ? null : film.up === id ? "up" : film.landed === id ? "landed" : null;
+  return {
+    film,
+    boxRef,
+    stand,
+    /** The cards the stand may show as turned: not the one whose film is still on. */
+    shown: stand === "up" ? revealed.filter((i) => i !== cursor) : revealed,
+    /**
+     * Call it in the tap itself, before anything is awaited: that is the only moment an
+     * iPhone lets a sound begin, and the film's comes seconds later.
+     */
+    tap: (cardId: string) => {
+      cardAudio();
+      setTapped(cardId);
+    },
+  };
+}

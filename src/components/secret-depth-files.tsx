@@ -9,57 +9,100 @@ import type { SecretCardAdminRow } from "@/components/secret-card-tile";
 import { useAdminAction } from "@/hooks/use-admin-action";
 import { errorMessage } from "@/lib/errors";
 import { snapshotFile, untouchedDataUrl } from "@/lib/image-encode";
+import { INTRO_PROBLEM, readIntroUpload } from "@/lib/intro-upload";
 import { secretCardsKey } from "@/lib/query-keys";
 import { saveBlob } from "@/lib/save-blob";
-import { getSecretArtFiles, uploadSecretCardLayers } from "@/lib/secret-cards.functions";
-import { pairDepthFiles, zipArt, type DepthPair, type Problem } from "@/lib/secret-depth";
+import {
+  getSecretArtFiles,
+  uploadSecretCardIntro,
+  uploadSecretCardLayers,
+} from "@/lib/secret-cards.functions";
+import {
+  sortCardFiles,
+  zipArt,
+  type DepthPair,
+  type IntroUpload,
+  type Problem,
+} from "@/lib/secret-depth";
 
-/** "Depth on 3 of 12 cards", or nothing when storage could not be asked. */
-function depthCount(cards: SecretCardAdminRow[]): string | null {
+/** "Depth on 3 of 12 cards · Introductions on 1", or nothing when storage could not be asked. */
+function extrasCount(cards: SecretCardAdminRow[]): string | null {
   const withArt = cards.filter((card) => card.hasArt);
-  if (withArt.length === 0 || withArt.some((card) => card.hasDepth === null)) return null;
+  const unknown = withArt.some((card) => card.hasDepth === null || card.hasIntro === null);
+  if (withArt.length === 0 || unknown) return null;
   const deep = withArt.filter((card) => card.hasDepth).length;
-  return `Depth on ${deep} of ${plural(withArt.length, "card")}`;
+  const films = withArt.filter((card) => card.hasIntro).length;
+  return `Depth on ${deep} of ${plural(withArt.length, "card")} · Introductions on ${films}`;
+}
+
+/** What went up: "depth to 3 cards and 4 introductions". Empty when nothing did. */
+function addedText(depth: number, intros: number): string {
+  return [
+    depth > 0 ? `depth to ${plural(depth, "card")}` : [],
+    intros > 0 ? plural(intros, "introduction") : [],
+  ]
+    .flat()
+    .join(" and ");
+}
+
+type Upload = DepthPair | IntroUpload;
+
+/** The same upload with its bytes in memory. Throws when they cannot be read or played. */
+async function readUpload(upload: Upload): Promise<Upload> {
+  if ("film" in upload) {
+    const film = await snapshotFile(upload.film);
+    const { intro } = await readIntroUpload(film);
+    if (intro !== "ready") throw new Error(INTRO_PROBLEM[intro ?? "stripped"]);
+    return { ...upload, film };
+  }
+  const [maps, backdrop] = await Promise.all([
+    snapshotFile(upload.maps),
+    snapshotFile(upload.backdrop),
+  ]);
+  return { ...upload, maps, backdrop };
 }
 
 /**
- * Every pair's bytes, copied before the first upload. Android can take a picked file back
- * at any moment, and the last card of a long batch waits behind all the others.
+ * Every upload's bytes, copied before the first of them is sent. Android can take a picked
+ * file back at any moment, and the last card of a long batch waits behind all the others.
  */
-async function readPairs(pairs: DepthPair[]) {
+async function readUploads(uploads: Upload[]) {
   const unreadable: Problem[] = [];
-  const read: DepthPair[] = [];
-  for (const pair of pairs) {
+  const read: Upload[] = [];
+  for (const upload of uploads) {
     try {
-      const [maps, backdrop] = await Promise.all([
-        snapshotFile(pair.maps),
-        snapshotFile(pair.backdrop),
-      ]);
-      read.push({ ...pair, maps, backdrop });
+      read.push(await readUpload(upload));
     } catch (e) {
-      unreadable.push({ key: pair.id, text: `${pair.name}: ${errorMessage(e, "unreadable")}` });
+      unreadable.push(problemWith(upload, errorMessage(e, "unreadable")));
     }
   }
   return { read, unreadable };
 }
 
+/** A card can be in the list twice, for its depth and for its film. */
+function problemWith(upload: Upload, text: string): Problem {
+  const key = "film" in upload ? `${upload.id} film` : upload.id;
+  return { key, text: `${upload.name}: ${text}` };
+}
+
 /**
- * Art out, depth files back in, for the whole set at once.
+ * Art out, depth files and introductions back in, for the whole set at once.
  *
  * The files are made somewhere else, by hand, so this is the two ends of that trip and
- * nothing in between. One request per card: a pair that fails costs only itself.
+ * nothing in between. One request per pair and per film: one that fails costs only itself.
  */
 export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
   const qc = useQueryClient();
   const artFn = useServerFn(getSecretArtFiles);
   const layersFn = useServerFn(uploadSecretCardLayers);
+  const introFn = useServerFn(uploadSecretCardIntro);
   const { busy, run } = useAdminAction();
   const inputRef = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<string | null>(null);
   // Kept on screen rather than only in a toast: a list of files to go and fix has to
   // outlast the few seconds a toast does.
   const [problems, setProblems] = useState<Problem[]>([]);
-  const count = depthCount(cards);
+  const count = extrasCount(cards);
   // Also true while the list is loading, when no file could be matched to a card.
   const nothingToDo = !cards.some((card) => card.hasArt);
 
@@ -80,30 +123,37 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
     setProgress(null);
   }
 
-  async function addDepth(files: File[]) {
-    const { pairs, problems: leftOut } = pairDepthFiles(files, cards);
+  async function send(upload: Upload) {
+    const { id, version } = upload;
+    if ("film" in upload) {
+      await introFn({ data: { id, version, file: await untouchedDataUrl(upload.film) } });
+      return;
+    }
+    const maps = await untouchedDataUrl(upload.maps);
+    const backdrop = await untouchedDataUrl(upload.backdrop);
+    await layersFn({ data: { id, version, maps, backdrop } });
+  }
+
+  async function addFiles(files: File[]) {
+    const { pairs, intros, problems: leftOut } = sortCardFiles(files, cards);
     setProblems(leftOut);
-    // Its own list: adding to the one React is holding would change it under a render.
-    const found = [...leftOut];
+    setProgress("Checking the files…");
     await run("Upload failed", async () => {
-      let added = 0;
+      const found = [...leftOut];
+      const added = { depth: 0, intros: 0 };
       try {
-        const { read, unreadable } = await readPairs(pairs);
+        const { read, unreadable } = await readUploads([...pairs, ...intros]);
         found.push(...unreadable);
-        for (const [index, pair] of read.entries()) {
-          setProgress(`Uploading ${index + 1} of ${read.length}`);
+        // A film that is gone or broken is named before anything is sent. In a copy: adding
+        // to the list React is holding would change it under a render.
+        setProblems([...found]);
+        for (const [index, upload] of read.entries()) {
+          setProgress(`Uploading ${index + 1} of ${read.length}. Keep this page open.`);
           try {
-            await layersFn({
-              data: {
-                id: pair.id,
-                version: pair.version,
-                maps: await untouchedDataUrl(pair.maps),
-                backdrop: await untouchedDataUrl(pair.backdrop),
-              },
-            });
-            added += 1;
+            await send(upload);
+            added["film" in upload ? "intros" : "depth"] += 1;
           } catch (e) {
-            found.push({ key: pair.id, text: `${pair.name}: ${errorMessage(e, "upload failed")}` });
+            found.push(problemWith(upload, errorMessage(e, "upload failed")));
           }
         }
       } finally {
@@ -112,12 +162,9 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
         await qc.invalidateQueries({ queryKey: secretCardsKey() });
       }
       setProblems(found);
-      if (found.length === 0) return `Added depth to ${plural(added, "card")}`;
-      toast.error(
-        added > 0
-          ? `Added depth to ${plural(added, "card")}, but not everything went up`
-          : "No depth was added",
-      );
+      const done = addedText(added.depth, added.intros);
+      if (found.length === 0) return `Added ${done}`;
+      toast.error(done ? `Added ${done}, but not everything went up` : "Nothing was added");
       return undefined;
     });
     setProgress(null);
@@ -128,7 +175,7 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
       <p className="text-meta leading-snug text-muted-foreground">
         Depth files make a card&apos;s subject stand out from its background. Download the art, make
         a <code>-maps</code> and a <code>-backdrop</code> WebP for each card, and keep the rest of
-        the filename as it is.
+        the filename as it is. An <code>-introduction</code> file is the film of a card.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button
@@ -151,19 +198,19 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
           onClick={() => inputRef.current?.click()}
         >
           <Layers aria-hidden />
-          Add depth files
+          Add files
         </Button>
         <input
           ref={inputRef}
           type="file"
           multiple
           accept=".webp,image/webp"
-          aria-label="Depth files"
+          aria-label="Depth files and introductions"
           className="hidden"
           onChange={(e) => {
             const files = Array.from(e.target.files ?? []);
             e.target.value = "";
-            if (files.length > 0) addDepth(files).catch(() => undefined);
+            if (files.length > 0) addFiles(files).catch(() => undefined);
           }}
         />
         {count && <span className="text-label text-muted-foreground">{count}</span>}

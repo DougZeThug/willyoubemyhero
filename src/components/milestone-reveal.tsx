@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useModalSurface } from "@/hooks/use-modal-surface";
 import { motion } from "motion/react";
 import { Flame } from "lucide-react";
 import { HoloCard } from "@/components/holo-card";
 import { SealedBack } from "@/components/pack-card-back";
 import { RevealAmbience } from "@/components/reveal-ambience";
+import { RevealFilm } from "@/components/reveal-film";
 import { RevealLight } from "@/components/reveal-light";
 import { SecretBackPanel } from "@/components/secret-back-panel";
 import { useCountUp } from "@/hooks/use-count-up";
@@ -19,6 +20,7 @@ import type { SecretCardView } from "@/lib/secret-cards";
 import { secretTierFloorLabel, secretTierStyle, type SecretTier } from "@/lib/secret-rarity";
 import { FLIP_MS } from "@/lib/stand-view";
 import type { ImageUrlSet } from "@/lib/media";
+import { cn } from "@/lib/utils";
 
 /**
  * The milestone payoff: a flame that counts the days up, then the card it bought.
@@ -44,6 +46,7 @@ export function MilestoneReveal({
   card,
   tierFloor,
   duplicate,
+  film: intro,
   universalBack = null,
   onDone,
 }: {
@@ -53,6 +56,11 @@ export function MilestoneReveal({
   /** What this rung guaranteed. Null on day 3, which promises nothing. */
   tierFloor: SecretTier | null;
   duplicate: boolean;
+  /**
+   * The card's introduction, out of the caller's own copy of this person's collection.
+   * It is not on `card`, and it comes in a moment later than the card does.
+   */
+  film?: string;
   /**
    * The event's shared card back, same as the pack stand uses. Secret cards
    * almost never carry a back of their own, so `card.backUrl` alone left the
@@ -65,17 +73,19 @@ export function MilestoneReveal({
   // settles a tick later, which is invisible there.
   const reduced = usePrefersReducedMotion();
   const [phase, setPhase] = useState<Phase>("flare");
-  // The card lands face-down and turns onto its ART. `flipped` is only the
-  // tap-to-read stats panel afterwards, exactly like the daily pull.
-  const [flipped, setFlipped] = useState(false);
   const rarity = secretFoil(card.foil, card.borderFx, card.tier);
   const days = useCountUp(phase === "flare" ? streak : null, COUNT_MS);
-  const { revealed, landed, climb } = useSecretRevealTurn({
+  // The card lands face-down and turns onto its ART. Afterwards a tap turns it to the
+  // stats panel and back, exactly like the daily pull.
+  const { revealed, landed, climb, turn, film } = useSecretRevealTurn({
+    id: card.id,
     tier: card.tier,
     duplicate,
     rarity,
+    intro,
     enabled: phase === "card",
   });
+  const boxRef = useRef<HTMLDivElement>(null);
   /** What the card and the room are dressed in: nothing of its level before the turn. */
   const shown = revealed ? rarity : FACE_DOWN;
 
@@ -157,6 +167,7 @@ export function MilestoneReveal({
 
       {phase === "card" && (
         <motion.div
+          ref={boxRef}
           className="relative z-10 w-full max-w-[280px]"
           initial={reduced ? false : { opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -170,17 +181,21 @@ export function MilestoneReveal({
             name={revealed ? card.name : "Your new card"}
             rarity={shown}
             tilt="hero"
-            faceDown={!revealed}
-            flipped={revealed ? flipped : false}
-            onFlippedChange={revealed ? setFlipped : undefined}
+            {...turn}
             backContent={landed ? <SecretBackPanel card={card} rarity={rarity} /> : <SealedBack />}
           />
         </motion.div>
       )}
 
-      <button onClick={onDone} className="neon-btn-sm relative z-10" data-testid="milestone-done">
+      {/* Out while a film is due, or somebody would press it and lose both. */}
+      <button
+        onClick={onDone}
+        className={cn("neon-btn-sm relative z-10", film.expected && "invisible")}
+        data-testid="milestone-done"
+      >
         {duplicate ? "Another one for the pile" : "Nice"}
       </button>
+      <RevealFilm film={film} target={boxRef} />
     </div>
   );
 }

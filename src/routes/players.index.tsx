@@ -33,6 +33,9 @@ import { dustLive } from "@/lib/dust";
 import { packedByLabel } from "@/lib/card-pulls";
 import { formatDay } from "@/lib/format";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
+import { IntroductionReplay } from "@/components/introduction-replay";
+import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
+import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import { SecretBackPanel } from "@/components/secret-back-panel";
 import { setTradeIntent } from "@/lib/trade-intent";
 import { VaultSection } from "@/components/vault-section";
@@ -46,6 +49,7 @@ import { FavouriteButton } from "@/components/favourite-button";
 import { LevelPips } from "@/components/level-pips";
 import {
   groupBySecretCollection,
+  introOf,
   secretFoil,
   secretFront,
   SECRET_RARITY,
@@ -145,6 +149,30 @@ function useVaultStreak(actor: string | null) {
   // a milestone cannot pay twice or show its reveal on two screens at once.
   const milestone = useMilestoneClaim(actor, streak);
   return { streak, streakPending, milestone };
+}
+
+/**
+ * The introduction of the secret in the viewer: the button that plays it, and the film
+ * over the viewer while it does. Neither on a card without one, nor on a phone that
+ * cannot draw it.
+ */
+function useViewerIntroduction(card: ViewerCard | undefined, mine: readonly OwnedSecret[]) {
+  const canPlay = useCanPlayIntroductions();
+  const replay = useIntroductionReplay(card?.id ?? "", true);
+  if (!card) return null;
+  const film = canPlay ? introOf(mine, card.id) : undefined;
+  return {
+    introduction: film ? { ref: replay.chipRef, play: () => replay.play(film) } : undefined,
+    over: replay.playing && (
+      <IntroductionReplay
+        replay={replay}
+        name={card.name}
+        card={{ front: card.frontUrl, back: card.backUrl }}
+        rarity={card.rarity}
+        backContent={card.back}
+      />
+    ),
+  };
 }
 
 /**
@@ -748,6 +776,10 @@ function PlayersPage() {
     const at = openSecretCards.findIndex((c) => c.id === openSecret.id);
     return at >= 0 ? at : null;
   })();
+  const viewerIntroduction = useViewerIntroduction(
+    openSecretIndex === null ? undefined : openSecretCards[openSecretIndex],
+    ownedSecrets,
+  );
 
   /**
    * The secrets the "new since" strip is showing, in the order it shows them.
@@ -1255,6 +1287,7 @@ function PlayersPage() {
             });
             void navigate({ to: "/players/trade" });
           }}
+          {...viewerIntroduction}
         />
       )}
       <div className="mx-auto max-w-6xl px-page-x py-6" inert={openSecretIndex !== null}>
@@ -1277,6 +1310,7 @@ function PlayersPage() {
             card={milestone.milestoneReveal.card}
             tierFloor={milestone.milestoneReveal.tierFloor}
             duplicate={milestone.milestoneReveal.duplicate}
+            film={introOf(ownedSecrets, milestone.milestoneReveal.card.id)}
             universalBack={universalBack(cardBack.data?.urls)}
             onDone={milestone.dismiss}
           />

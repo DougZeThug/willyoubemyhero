@@ -1,7 +1,12 @@
 import type { SupabaseResponses } from "./supabase-mock";
 
-/** The two files a front may have beside it. */
+/** The two depth files a front may have beside it. */
 export const layerFiles = (artPath: string) => [`${artPath}.maps.webp`, `${artPath}.backdrop.webp`];
+
+export const introFile = (artPath: string) => `${artPath}.intro.webp`;
+
+/** Everything a front may have beside it. In the bucket, so a film sent to the wrong person shows. */
+export const extraFiles = (artPath: string) => [...layerFiles(artPath), introFile(artPath)];
 
 /** What a card with depth carries when storage answers through `bucketWith`. */
 export const layersOf = (artPath: string) => ({

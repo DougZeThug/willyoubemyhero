@@ -1,9 +1,10 @@
 // The names secret card art is downloaded under, and how to know one when it comes back.
 //
-// A card's depth files are made by hand from its art, so the filename is all that says
-// which card they belong to: `gary-the-grill--<card id>--<version>.webp` goes out, and
-// the same name with `maps` or `backdrop` after it comes back. Every upload box reads it
-// from here, because a depth file taken for a card face or for a new card does damage.
+// A card's depth files and its introduction are made by hand from its art, so the filename
+// is all that says which card they belong to: `gary-the-grill--<card id>--<version>.webp`
+// goes out, and the same name with `maps`, `backdrop` or `introduction` after it comes back.
+// Every upload box reads it from here, because one of those taken for a card face or for a
+// new card does damage.
 import type { CardLayers } from "./media";
 
 /** Which half of a card's depth a file is. */
@@ -11,9 +12,12 @@ export type LayerKind = keyof CardLayers;
 
 const MARKER = /--([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})--(.+)$/i;
 /** Loose about spelling, for the reason card-bulk-upload.tsx gives. Not mid-word: "roadmap". */
-const LAYER_WORD = /(?:^|[^a-z])(maps?|back[^a-z0-9]*drops?)/i;
+const KIND_WORD = /(?:^|[^a-z])(maps?|back[^a-z0-9]*drops?|intro(?:duction)?s?)/i;
 
-export type ExportedName = { id: string; version: string; layer: LayerKind | null };
+/** What a file adds to its card. Null is the art itself, so nothing else may ever be null. */
+export type ExportedKind = LayerKind | "intro" | null;
+
+export type ExportedName = { id: string; version: string; kind: ExportedKind };
 
 /**
  * Which version of a card's art a stored path is, and the file's extension.
@@ -45,19 +49,20 @@ export function readExportName(filename: string): ExportedName | null {
   const mark = MARKER.exec(filename);
   if (!mark) return null;
   const [, id = "", rest = ""] = mark;
-  const word = LAYER_WORD.exec(rest);
-  const [matched = "", layerWord = ""] = word ?? [];
+  const word = KIND_WORD.exec(rest);
+  const [matched = "", kindWord = ""] = word ?? [];
   // The match can start one character early, on whatever stands before the word.
-  const before = word ? rest.slice(0, word.index + matched.length - layerWord.length) : rest;
+  const before = word ? rest.slice(0, word.index + matched.length - kindWord.length) : rest;
   const version =
     /^\d+(?![a-z0-9])/i.exec(before)?.[0] ??
     before
       .replace(/\.(png|jpe?g|webp).*$/i, "")
       .replace(/\s*\(\d+\)/g, "")
       .replace(/[^a-z0-9]+$/i, "");
-  return { id: id.toLowerCase(), version, layer: word ? layerKind(layerWord) : null };
+  return { id: id.toLowerCase(), version, kind: word ? kindOf(kindWord.toLowerCase()) : null };
 }
 
-function layerKind(word: string): LayerKind {
-  return word.toLowerCase().startsWith("back") ? "backdrop" : "maps";
+function kindOf(word: string): ExportedKind {
+  if (word.startsWith("intro")) return "intro";
+  return word.startsWith("back") ? "backdrop" : "maps";
 }

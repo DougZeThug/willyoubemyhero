@@ -545,7 +545,8 @@ function HoloCardImpl({
                 edition={edition}
                 interactive={interactive}
                 facing={!showBack}
-                flipMs={flipMs}
+                // A card its film has turned over takes no time at all, and is still landing.
+                flipMs={flipMs || FLIP_MS}
                 tiltListenerRef={tiltListenerRef}
               >
                 {foil}

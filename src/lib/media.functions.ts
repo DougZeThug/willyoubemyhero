@@ -12,13 +12,7 @@ import {
   type CardUrls,
   type SizedPhotoUrls,
 } from "./media";
-import {
-  cardIntroPath,
-  cardLayerPaths,
-  signFrontExtras,
-  signPath,
-  signSet,
-} from "./media-sign.server";
+import { cardIntroPath, extraPaths, signFrontExtras, signPath, signSet } from "./media-sign.server";
 import {
   decodeCardLayers,
   decodeImageDataUrl,
@@ -107,7 +101,7 @@ type StoredSizes = [large: string | null, thumb: string | null, medium: string |
 function filesBehind(isFront: boolean, sizes: StoredSizes): (string | null)[] {
   const [large] = sizes;
   if (!isFront || !large) return sizes;
-  return [...sizes, ...Object.values(cardLayerPaths(large)), cardIntroPath(large)];
+  return [...sizes, ...extraPaths(large)];
 }
 
 async function uploadSized(

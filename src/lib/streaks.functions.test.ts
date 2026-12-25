@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
-import { bucketWith, layerFiles, layersOf } from "@/test/layer-bucket";
+import { bucketWith, extraFiles, layerFiles, layersOf } from "@/test/layer-bucket";
 import { signAdminToken, signGuestToken, signMemberToken } from "./session.server";
 import type { StreakStatus } from "./streaks.functions";
 import { previousDay, STREAK_MILESTONES } from "./streaks";
@@ -263,6 +263,14 @@ describe("claimStreakMilestone", () => {
       const card = await paidCard(path, bucketWith(...layerFiles(path)));
       expect(card.layers).toEqual(layersOf(path));
       expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
+    });
+
+    it("never comes with its introduction, nor asks for one", async () => {
+      const path = "secrets/claim-film/art-1.webp";
+      const json = JSON.stringify(await paidCard(path, bucketWith(...extraFiles(path))));
+      expect(json).toContain(`https://signed/${path}.maps.webp`);
+      expect(json).not.toContain(".intro.webp");
+      expect(mock.storageBucket.createSignedUrls.mock.calls[0][0]).toEqual(layerFiles(path));
     });
 
     it("has no such key with only one of them", async () => {
