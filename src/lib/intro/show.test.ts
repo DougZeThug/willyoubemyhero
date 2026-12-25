@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { TINY_SHOW, introParts } from "./build-intro-file";
 import { headlights } from "./openings/headlights";
-import { beatsOf, frameOf, piecesAt } from "./show";
+import { beatsOf, frameOf, piecesAt, seamAt } from "./show";
 import { BEATS, frameAt } from "./timeline";
 import { trackAt } from "./tracks";
 import type { Scene } from "./types";
@@ -99,6 +99,14 @@ describe("a film with one", () => {
     expect(f.grade[3]).toBe(0);
     for (const p of piecesAt(9, own))
       expect(p).toMatchObject({ off: [0, 0, 0], turn: 0, sx: 1, sy: 1, alpha: 1, glow: 0 });
+  });
+
+  it("changes over in the dark, and is dark nowhere else", () => {
+    const { from } = own.show!;
+    for (const t of [0, from - 0.3, from + 0.15, 9]) expect(seamAt(t, own)).toBe(1);
+    expect(seamAt(from - 0.01, own)).toBe(0);
+    expect(seamAt(from, own)).toBe(0);
+    expect(seamAt(from, { show: undefined })).toBe(1);
   });
 
   it("does not draw a part of the frame before it comes in", () => {

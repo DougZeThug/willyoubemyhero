@@ -320,6 +320,7 @@ export function readShow(v: unknown, letters: number): Show {
   need(first(made.closing) === 0, "closing");
   ends(made.closing, 1, "closing");
   ends(made.real, 1, "real");
+  ends(made.camera.roll, 0, "camera");
   ends(made.air.flash, 0, "air");
   if (made.warp) {
     ends(made.warp.x, 1, "warp");

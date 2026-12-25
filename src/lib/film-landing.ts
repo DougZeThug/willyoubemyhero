@@ -1,8 +1,11 @@
 // How a film gives way to the card it was about: the numbers, apart from the screen that
 // draws them, because where one box ends up on another can be checked without a browser.
 
-/** From the film's last frame to the card lying there by itself. */
-export const FILM_LANDS_MS = 360;
+/**
+ * From the film's last frame to the card lying there by itself. The card crosses a good
+ * part of the screen in the first 0.4 s of it, and in less than that it looks like a cut.
+ */
+export const FILM_LANDS_MS = 560;
 
 /**
  * How a card turns when its film has already shown it: it simply lies there face up, and

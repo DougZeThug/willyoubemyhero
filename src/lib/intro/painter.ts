@@ -5,7 +5,7 @@ import { onto, type Many, type Mesh, type Program } from "./gl";
 import { aim, depthOf, onScreen, throughEye, type Lens } from "./lens";
 import { nameGlyphs } from "./letters";
 import { cameraFlashes, nameSparks, type Bit } from "./specks";
-import { beatsOf, frameOf, piecesAt } from "./show";
+import { beatsOf, frameOf, piecesAt, seamAt } from "./show";
 import { T, clamp, mix, ramp, smooth, type Frame } from "./timeline";
 import type { Opening, Scene, Speck, Thing } from "./types";
 
@@ -392,6 +392,14 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     mesh(quad);
   }
 
+  /** Takes light from everything drawn so far, whatever it is. */
+  function dim(left: number) {
+    begin(dark);
+    gl.blendColor(left, left, left, 1);
+    gl.blendFunc(gl.ZERO, gl.CONSTANT_COLOR);
+    mesh(quad);
+  }
+
   function drawFrame(f: Frame) {
     const p = gear.programs.frame;
     begin(p);
@@ -488,5 +496,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     }
     drawBits(nameSparks(f, scene, lens));
     if (!nameBehind) drawName(f);
+    const seam = seamAt(t, scene);
+    if (seam < 1) dim(seam);
   };
 }

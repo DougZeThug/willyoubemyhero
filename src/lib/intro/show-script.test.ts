@@ -94,6 +94,7 @@ describe("a film that would not end on the printed card", () => {
     ["the card is closed from the start", { closing: [6, 1, 6.8, 1] }],
     ["the picture stays lit by the film", { real: 0.5 }],
     ["the card stays turned", { warp: { x: [6, 1, 6.8, -1], y: 1 } }],
+    ["the card stays tilted", { camera: { ...camera, roll: [6, 0, 6.8, 0.3] } }],
     ["a flash never goes out", { air: { ...air, flash: 1 } }],
     ["a letter never gets to its place", everyLetter({ go: [7, 0, 7.6, 0.8] })],
     ["a letter stays tilted", everyLetter({ roll: 0.2 })],
@@ -106,6 +107,7 @@ describe("a film that would not end on the printed card", () => {
     ["a letter is still on its way", everyLetter({ go: [7, 0, 9.4, 1] })],
     ["the card is still closing", { closing: [6, 0, 11, 1] }],
     ["the card is still turning", { warp: { x: [6, -1, 11, 1], y: 1 } }],
+    ["the card is still being dealt", { camera: { ...camera, roll: [6, -6.283, 11, 0] } }],
     ["the light is still the film's", { real: [6, 0, 11, 1] }],
     ["a flash is still going out", { air: { ...air, flash: [8, 1, 11, 0] } }],
   ];

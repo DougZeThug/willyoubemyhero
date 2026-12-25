@@ -27,7 +27,8 @@ function shown(t: number, scene: Scene, show: Show): Frame {
       eye: [trackAt(camera.ex, t), trackAt(camera.ey, t), trackAt(camera.ez, t)],
       jx: shake * Math.sin(t * 91),
       jy: shake * Math.cos(t * 113 + 1),
-      roll: trackAt(camera.roll, t) * open,
+      // a card that is dealt goes on turning when it is a whole card already
+      roll: trackAt(camera.roll, t),
     },
     strings: trackAt(air.strings, t),
     ambient: trackAt(show.ambient.k, t),
@@ -77,6 +78,17 @@ function shown(t: number, scene: Scene, show: Show): Frame {
     sweep: ramp(t, beats.sweep[0], beats.sweep[1]),
     printed: ramp(t, beats.stamp - 0.02, beats.stamp + 0.1),
   };
+}
+
+/**
+ * How much of the picture shows where the opening hands over to the show. Camera, light and paper all
+ * change there at once, so the one goes dark and the other comes out of the same dark.
+ */
+export function seamAt(t: number, { show }: Pick<Scene, "show">): number {
+  if (!show) return 1;
+  const gone = smooth(ramp(t, show.from - 0.26, show.from - 0.02));
+  const back = smooth(ramp(t, show.from, show.from + 0.12));
+  return t < show.from ? 1 - gone : back;
 }
 
 /** Everything the stage draws at time `t`, whichever way this film tells its second half. */
