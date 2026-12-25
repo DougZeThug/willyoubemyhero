@@ -6,7 +6,7 @@ import { readIntroFile, type IntroFile } from "../intro-file";
 import type { Kit } from "../sound";
 import { frameAt } from "../timeline";
 import type { Scene, Speck } from "../types";
-import { trackAt } from "./reel";
+import { trackAt } from "../tracks";
 
 const props: IntroFile["meta"]["props"] = [[240, 420, 60, 48]];
 const file = readIntroFile(

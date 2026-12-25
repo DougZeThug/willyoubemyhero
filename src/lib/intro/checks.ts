@@ -29,3 +29,8 @@ export function text(v: unknown, what: string): string {
 export function maybe<T>(v: unknown, read: (v: unknown) => T): T | undefined {
   return v === undefined ? undefined : read(v);
 }
+
+export function yes(v: unknown, what: string): boolean {
+  need(v === true || v === false, what);
+  return v;
+}

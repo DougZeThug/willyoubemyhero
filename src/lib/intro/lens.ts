@@ -16,6 +16,8 @@ export type Lens = {
   /** Where that middle is on the screen, and the screen's size. */
   screen: Rect;
   eye: V3;
+  /** The whole picture made narrower or lower, round its middle. */
+  warp: readonly [number, number];
 };
 
 export function createLens(): Lens {
@@ -27,12 +29,14 @@ export function createLens(): Lens {
     view: [0, 0, 1, 0],
     screen: [0, 0, 1, 1],
     eye: [350, 430, 1500],
+    warp: [1, 1],
   };
 }
 
 /** Points it where this frame looks from, on its way to the finished card in its place. */
 export function aim(lens: Lens, f: Frame, meta: IntroMeta) {
   const { w, h, card, home } = lens;
+  lens.warp = f.warp;
   // Wide screens keep the whole height of the picture and let the dark have the sides.
   const full = Math.min(Math.max(w / 300, h / 560), h / 548);
   const cardZoom = card.w / meta.W;
@@ -54,12 +58,16 @@ export function aim(lens: Lens, f: Frame, meta: IntroMeta) {
   lens.eye = [mix(x, home[0], k), mix(y, home[1], k), mix(z, home[2], k)];
 }
 
-export function onScreen({ view, screen }: Lens, x: number, y: number): readonly [number, number] {
+export function onScreen(
+  { view, screen, warp }: Lens,
+  x: number,
+  y: number,
+): readonly [number, number] {
   const sx = (x - view[0]) * view[2];
   const sy = (y - view[1]) * view[2];
   const c = Math.cos(view[3]);
   const k = Math.sin(view[3]);
-  return [sx * c - sy * k + screen[0], sx * k + sy * c + screen[1]];
+  return [(sx * c - sy * k) * warp[0] + screen[0], (sx * k + sy * c) * warp[1] + screen[1]];
 }
 
 /** Where a point at that depth is seen on the card's plane, and how much larger. */

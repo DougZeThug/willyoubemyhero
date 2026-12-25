@@ -1,4 +1,5 @@
-import type { Opening, Scene, V3 } from "./types";
+import type { Beats } from "./show-script";
+import type { Opening, P, Scene, V3 } from "./types";
 
 // What happens when, in seconds. The picture, the sound and the particles all read this one
 // table, so a beat moved here moves everywhere. Each opening ends before `boom`.
@@ -13,6 +14,14 @@ export const T = {
   sweep: [8.66, 9.5],
   end: 9.3, // the live card takes over
 } as const;
+/** The part of it that a film can have at moments of its own. */
+export const BEATS: Beats = {
+  names: T.name,
+  close: T.close,
+  stamp: T.stamp,
+  sweep: T.sweep,
+  end: T.end,
+};
 
 export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -43,7 +52,7 @@ export function lastPassed(moments: readonly number[], t: number): number {
   return i;
 }
 
-export type Frame = ReturnType<typeof frameAt>;
+export type Frame = Omit<ReturnType<typeof frameAt>, keyof Manner> & Manner;
 
 /** A floodlight coming on: a hard strike, a short stutter, then steady. */
 function lamp(t: number, at: number) {
@@ -104,6 +113,35 @@ function mainShot({ look }: Scene, dx: number, at: ReturnType<typeof approach>) 
   };
 }
 
+/** What a film's own second half can have otherwise; every other film has it like this. */
+export type Manner = {
+  /** How far the left and the right beam are swung, in radians. */
+  tilt: readonly [number, number];
+  ambientColor: Triple;
+  keyLight: { k: number; color: Triple; from: Triple; way: Triple; round?: Triple };
+  figure: { turn: number; sx: number; sy: number; alpha: number; shade: number; pivot: P };
+  /** Left, top, right, bottom of what the dark leaves free, how soft, how round. */
+  iris?: readonly [number, number, number, number, number, number];
+  vig: number;
+  flashColor: Triple;
+  /** One colour for the whole world, and how much of it. */
+  grade: readonly [number, number, number, number];
+  lines: number;
+  warp: readonly [number, number];
+};
+type Triple = readonly [number, number, number];
+const AS_EVER: Omit<Manner, "vig"> = {
+  tilt: [0, 0],
+  ambientColor: [0.8, 0.95, 1.15],
+  // rises from the hand to the face, a little from the left
+  keyLight: { k: 1, color: [1, 0.97, 0.92], from: [-0.42, -0.38, 0.82], way: [0, -1, 1] },
+  figure: { turn: 0, sx: 1, sy: 1, alpha: 1, shade: 1, pivot: [0, 0] },
+  flashColor: [0.86, 0.97, 1],
+  grade: [1, 1, 1, 0],
+  lines: 0,
+  warp: [1, 1],
+};
+
 /** Whether the player is there at all, and how far from home. */
 function whereabouts(
   t: number,
@@ -143,6 +181,8 @@ export function frameAt(t: number, scene: Scene) {
   const pool = open.pool(t);
 
   return {
+    ...AS_EVER,
+    vig: 0.62 * (1 - closing),
     t,
     dx,
     closing,

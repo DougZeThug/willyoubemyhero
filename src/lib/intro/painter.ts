@@ -5,7 +5,8 @@ import { onto, type Many, type Mesh, type Program } from "./gl";
 import { aim, onScreen, throughEye, type Lens } from "./lens";
 import { nameGlyphs } from "./letters";
 import { cameraFlashes, nameSparks, type Bit } from "./specks";
-import { T, clamp, frameAt, hit, mix, outCubic, ramp, smooth, type Frame } from "./timeline";
+import { beatsOf, frameOf, piecesAt } from "./show";
+import { T, clamp, mix, ramp, smooth, type Frame } from "./timeline";
 import type { Opening, Scene, Speck, Thing } from "./types";
 
 export type Layer =
@@ -53,20 +54,18 @@ const WARM = [1.12, 0.98, 0.78] as const;
 const LAMPS = [226, 92, 494, 104, 360, 40] as const;
 const FLAT = [1, 0, 0, 1] as const;
 
-/** The parts of the card's own frame, by the shade each has in the frame's map. */
-const PIECES = [
-  { id: 0, at: T.pieces.edge, from: [0, 0, 520] },
-  { id: 50, at: T.pieces.column, from: [-420, 40, 380] },
-  { id: 100, at: T.pieces.tag, from: [-300, -260, 420] },
-  { id: 150, at: T.pieces.crest, from: [320, -260, 460] },
-  { id: 200, at: T.pieces.plate, from: [0, 420, 380] },
-  { id: 250, at: T.pieces.plate + 0.1, from: [0, 0, 0] }, // print that lies over the edge of the picture
-] as const;
+/** Turned first and then squashed, so a bag lies flat whichever way it points. */
+function turned(turn: number, wide: number, tall: number) {
+  const c = Math.cos(turn);
+  const n = Math.sin(turn);
+  return [c * wide, n * tall, -n * wide, c * tall];
+}
 
 export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
   const { gl, lens, quad, fine, slab, bits, glyphs } = gear;
   const { plate, lit, air, dark, ball, name } = gear.programs;
-  const { act, look, meta } = scene;
+  const { act, look, meta, show } = scene;
+  const beats = beatsOf(scene);
   const whole: Rect = [0, 0, meta.W, meta.H];
   const lamps = look.lamps ?? LAMPS;
   const [darkL, darkT, darkR, darkB] = look.dark ?? [214, -40, 484, 720];
@@ -77,6 +76,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform4fv(p.u("uScreen"), lens.screen);
     gl.uniform3fv(p.u("uEye"), lens.eye);
     gl.uniform3fv(p.u("uHome"), lens.home);
+    gl.uniform2fv(p.u("uWarp"), lens.warp);
     gl.uniformMatrix2fv(p.u("uTurn"), false, FLAT);
     gl.uniform4f(p.u("uMove"), 0, 0, 0, 0);
     gl.uniform4f(p.u("uSpan"), 0, 0, 1, 1);
@@ -137,14 +137,16 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
   }
   function lights(p: Program, f: Frame) {
     tints(p, f);
-    gl.uniform3f(p.u("uAmb"), f.ambient * 0.8, f.ambient * 0.95, f.ambient * 1.15);
+    const [r, g, b] = f.ambientColor;
+    gl.uniform3f(p.u("uAmb"), f.ambient * r, f.ambient * g, f.ambient * b);
+    gl.uniform4fv(p.u("uGrade"), f.grade);
     gl.uniform4f(p.u("uPool"), f.pool.x, f.pool.y, f.pool.r, f.pool.k);
     gl.uniform1f(p.u("uPoolY"), f.pool.shape ?? 1.9);
     gl.uniform3fv(p.u("uPoolCol"), act.open.warm ?? WARM);
     spots(p, f.t);
-    const g = act.open.glow;
-    gl.uniform4fv(p.u("uGlowAt"), g?.at ?? [0, 0, 1, 1]);
-    gl.uniform3fv(p.u("uGlowCol"), g ? g.color.map((v) => v * f.glow) : BLACK);
+    const its = act.open.glow;
+    gl.uniform4fv(p.u("uGlowAt"), its?.at ?? [0, 0, 1, 1]);
+    gl.uniform3fv(p.u("uGlowCol"), its ? its.color.map((v) => v * f.glow) : BLACK);
     gl.uniform1f(p.u("uReal"), f.real);
     gl.uniform1f(p.u("uFootY"), meta.win[3] - 51);
     gl.uniform1f(p.u("uFoot"), 0);
@@ -155,12 +157,20 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform4f(p.u("uHole"), 0, 0, 0, 0);
     gl.uniform3f(p.u("uWipe"), 0, 0, 0);
   }
-  /** The lights an opening brings along; one with no edge is not there. */
+  /** The light in front of them. */
+  function keyLight({ key, keyLight: { k, color, from, way, round } }: Frame) {
+    gl.uniform1f(lit.u("uKey"), key);
+    gl.uniform3f(lit.u("uKeyCol"), color[0] * k, color[1] * k, color[2] * k);
+    gl.uniform3fv(lit.u("uKeyFrom"), from);
+    gl.uniform3fv(lit.u("uKeyWay"), way);
+    gl.uniform3fv(lit.u("uKeyRound"), round ?? BLACK);
+  }
+  /** The lights an opening brings along, four of them at a time; one with no edge is not there. */
   function spots(p: Program, t: number) {
     const at = new Float32Array(16);
     const colors = new Float32Array(16);
-    for (const [i, s] of (act.spots?.(t) ?? []).slice(0, 4).entries()) {
-      if (s.k <= 0) continue;
+    const lit = (act.spots?.(t) ?? []).filter((s) => s.k > 0.004);
+    for (const [i, s] of lit.slice(0, 4).entries()) {
       at.set([s.x, s.y, Math.max(s.r, 0.1), s.shape], i * 4);
       colors.set([...s.color.map((v) => v * s.k), s.edge], i * 4);
     }
@@ -176,14 +186,14 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     bind(lit, "uHeightTex", 2, tex["player-z"]);
     gl.uniform1i(lit.u("uHeightCh"), -1);
     gl.uniform1f(lit.u("uHasNorm"), 0);
-    gl.uniform1f(lit.u("uKey"), f.key);
+    keyLight(f);
   }
 
   // --- the place, and everything in it
 
   /** The clock on the scoreboard, while there is an opening for it to run in. */
   function clockAt(t: number): Opening["digits"] {
-    return t < T.boom[2] - 0.02 && t > 0 ? act.open.digits : undefined;
+    return t < (show?.from ?? T.boom[2] - 0.02) && t > 0 ? act.open.digits : undefined;
   }
   function drawPlace(f: Frame) {
     const clock = clockAt(f.t);
@@ -216,7 +226,12 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     bind(lit, "uHeightTex", 2, tex["player-z"]);
     gl.uniform1i(lit.u("uHeightCh"), 0);
     gl.uniform1f(lit.u("uHasNorm"), 1);
-    gl.uniform1f(lit.u("uKey"), f.key);
+    keyLight(f);
+    const { turn, sx, sy, alpha, shade, pivot } = f.figure;
+    gl.uniformMatrix2fv(lit.u("uTurn"), false, turned(turn, sx, sy));
+    gl.uniform4f(lit.u("uMove"), pivot[0], pivot[1], pivot[0], pivot[1]);
+    gl.uniform1f(lit.u("uAlpha"), alpha);
+    gl.uniform1f(lit.u("uShade"), shade);
     gl.uniform1f(lit.u("uPop"), f.pop);
     // stored -0.6..1.1; a hand held out reaches 150
     const reach = look.reach ?? 1;
@@ -226,7 +241,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
   function drawTable(f: Frame) {
     if (!tex.table || !meta.table) return;
     plain(tex.table, f);
-    gl.uniform1f(lit.u("uFoot"), +(f.t < T.boom[0]));
+    gl.uniform1f(lit.u("uFoot"), +(f.t < (show?.from ?? T.boom[0])));
     layer(lit, meta.table, BLACK, [-25, 0, 0.7 * meta.table[3]], slab);
   }
 
@@ -240,18 +255,25 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     const i = o.prop ?? -1;
     return { rect: meta.props[i], t: tex.props[i] };
   }
+  /** Where something they hold is, however they are turned and squashed. */
+  function carried({ x, y }: Thing, { figure: { turn, sx, sy, pivot } }: Frame) {
+    const [a = 1, b = 0, c = 0, d = 1] = turned(turn, sx, sy);
+    const dx = x - pivot[0];
+    const dy = y - pivot[1];
+    return [pivot[0] + a * dx + c * dy, pivot[1] + b * dx + d * dy] as const;
+  }
   function drawPiece(o: Thing, f: Frame) {
     const { rect, t } = pieceOf(o);
     if (!rect || !t) return;
     const { scale = 1, sx = 1, sy = 1, turn = 0, alpha = 1, light = 0 } = o;
     plain(t, f);
-    const wide = scale * sx;
-    const tall = scale * sy;
-    const c = Math.cos(turn);
-    const n = Math.sin(turn);
-    // turned first and then squashed, so a bag lies flat whichever way it points
-    gl.uniformMatrix2fv(lit.u("uTurn"), false, [c * wide, n * tall, -n * wide, c * tall]);
-    gl.uniform4f(lit.u("uMove"), rect[0] + rect[2] / 2, rect[1] + rect[3] / 2, o.x, o.y);
+    gl.uniformMatrix2fv(
+      lit.u("uTurn"),
+      false,
+      turned(turn + (o.held ? f.figure.turn : 0), scale * sx, scale * sy),
+    );
+    const [x, y] = o.held ? carried(o, f) : [o.x, o.y];
+    gl.uniform4f(lit.u("uMove"), rect[0] + rect[2] / 2, rect[1] + rect[3] / 2, x, y);
     gl.uniform1f(lit.u("uAlpha"), alpha);
     if (o.shade !== undefined) gl.uniform1f(lit.u("uShade"), mix(o.shade, 1, f.real));
     if (o.asPrinted) gl.uniform1f(lit.u("uReal"), 1);
@@ -318,28 +340,39 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     begin(air);
     bind(air, "uNoise", 0, gear.noise);
     tints(air, f);
+    gl.uniform2fv(air.u("uTilt"), f.tilt);
     gl.uniform1f(air.u("uSmoke"), f.smoke);
     gl.uniform1f(air.u("uFront"), front);
     gl.uniform1f(air.u("uShift"), (lens.eye[0] - lens.home[0]) * 0.3);
     mesh(quad);
   }
 
+  /**
+   * The part of the picture that is not dark: sides, softness and corners. An iris opens as far as
+   * the place itself and no further, or a wide screen would show where the place ends.
+   */
+  function opening({ iris, dx }: Frame): [number, number, number, number, number, number] {
+    const [L, T, R, B] = [darkL + dx, darkT, darkR + dx, darkB];
+    if (!iris) return [L, T, R, B, 116, 60];
+    const [l, t, r, b, soft, round] = iris;
+    const past = clamp(Math.min(L - l, T - t, r - R, b - B) / 60);
+    const sides = [Math.max(l, L), Math.max(t, T), Math.min(r, R), Math.min(b, B)] as const;
+    return [...sides, mix(soft, 116, past), mix(round, 60, past)];
+  }
+
   function drawDark(f: Frame) {
     begin(dark);
     const k = clamp(f.closing * 1.25);
-    gl.uniform4f(
-      dark.u("uHole"),
-      mix(darkL + f.dx, 0, k),
-      mix(darkT, 0, k),
-      mix(darkR + f.dx, meta.W, k),
-      mix(darkB, meta.H, k),
-    );
-    gl.uniform1f(dark.u("uSoft"), mix(116, 0, k));
-    gl.uniform1f(dark.u("uRound"), mix(60, 24, k));
+    const [l, t, r, b, soft, round] = opening(f);
+    gl.uniform4f(dark.u("uHole"), mix(l, 0, k), mix(t, 0, k), mix(r, meta.W, k), mix(b, meta.H, k));
+    gl.uniform1f(dark.u("uSoft"), mix(soft, 0, k));
+    gl.uniform1f(dark.u("uRound"), mix(round, 24, k));
     gl.uniform1f(dark.u("uGrain"), f.grain);
     gl.uniform1f(dark.u("uFlash"), f.flash);
+    gl.uniform3fv(dark.u("uFlashCol"), f.flashColor);
+    gl.uniform1f(dark.u("uLines"), f.lines);
     gl.uniform1f(dark.u("uTime"), f.t);
-    gl.uniform1f(dark.u("uVig"), 0.62 * (1 - f.closing));
+    gl.uniform1f(dark.u("uVig"), f.vig);
     gl.uniform3f(dark.u("uRoom"), 0.028 * f.closing, 0.052 * f.closing, 0.064 * f.closing);
     mesh(quad);
   }
@@ -356,19 +389,13 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform1i(p.u("uHeightCh"), -1);
     gl.uniform4fv(p.u("uNameRect"), meta.name);
     gl.uniform1f(p.u("uPrinted"), f.printed);
-    for (const { id, at, from } of PIECES) {
-      const k = ramp(f.t, at - 0.42, at);
-      if (k <= 0) continue;
-      const away = 1 - outCubic(k) * 0.35 - 0.65 * k * k * k;
+    for (const { id, off, turn, sx, sy, pivot, alpha, glow } of piecesAt(f.t, scene)) {
       gl.uniform1f(p.u("uPiece"), id);
-      gl.uniform1f(p.u("uAlpha"), smooth(clamp(k * 2.2)));
-      gl.uniform1f(p.u("uGlow"), hit(f.t, at, 0.055) * 0.42);
-      layer(
-        p,
-        whole,
-        from.map((v) => v * away),
-        BLACK,
-      );
+      gl.uniform1f(p.u("uAlpha"), alpha);
+      gl.uniform1f(p.u("uGlow"), glow);
+      gl.uniformMatrix2fv(p.u("uTurn"), false, turned(turn, sx, sy));
+      gl.uniform4f(p.u("uMove"), pivot[0], pivot[1], pivot[0], pivot[1]);
+      layer(p, whole, off, BLACK);
     }
   }
   function drawSweep(f: Frame) {
@@ -391,13 +418,17 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform4fv(name.u("uFace"), look.face ? [...look.face, 1] : [0, 0, 0, 0]);
     gl.uniform1f(name.u("uFine"), meta.fine ?? 1);
     gl.uniform4fv(name.u("uNameRect"), meta.name);
-    gl.uniform1f(name.u("uGleam"), mix(1.7, 3.9, ramp(f.t, T.name[1] + 0.25, T.name[1] + 1.35)));
+    const [, stands] = beats.names;
+    gl.uniform1f(name.u("uGleam"), mix(1.7, 3.9, ramp(f.t, stands + 0.25, stands + 1.35)));
+    const [one, other] = show?.letters.kinds ?? [0, 0];
+    gl.uniform3i(name.u("uKinds"), one, other, meta.letters.filter((l) => l[4] === 0).length);
+    gl.uniform3fv(name.u("uColors[0]"), show?.letters.colors.flat() ?? new Float32Array(6));
     gl.uniform2f(name.u("uTilt"), 0, 0.05 * Math.sin(f.t * 1.7));
     copies(glyphs, new Float32Array(rows));
   }
 
   return function draw(t: number) {
-    const f = frameAt(t, scene);
+    const f = frameOf(t, scene);
     aim(lens, f, meta);
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
     gl.clearColor(0, 0, 0, 1);
@@ -411,9 +442,11 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
       things.filter((o) => o.behind),
       f,
     );
-    drawBits([...wake, ...cameraFlashes(f, look, lens)]);
+    drawBits([...wake, ...cameraFlashes(f, scene, lens)]);
     // the lamps and what hangs in the air
     if (f.lampL + f.lampR + f.lampC + f.smoke > 0.004) drawAir(f, 0);
+    const nameBehind = t < (show?.letters.behind ?? 0);
+    if (nameBehind) drawName(f);
     if (f.player.on) drawPlayer(f);
 
     // what stands in front of them
@@ -427,11 +460,11 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     if (f.lampL + f.lampR > 0.004) drawAir(f, 1);
 
     drawDark(f);
-    if (t > T.close[0]) {
+    if (t > beats.close[0]) {
       drawFrame(f);
       drawSweep(f);
     }
-    drawBits(nameSparks(f, meta, lens));
-    drawName(f);
+    drawBits(nameSparks(f, scene, lens));
+    if (!nameBehind) drawName(f);
   };
 }

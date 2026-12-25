@@ -1,4 +1,5 @@
 import type { IntroLook, IntroMeta, Rect, V3 } from "./intro-file";
+import type { Show } from "./show-script";
 import type { Kit } from "./sound";
 import type { Frame } from "./timeline";
 
@@ -93,5 +94,5 @@ export type Act = {
 };
 export type Make = (m: IntroMeta) => Act;
 
-/** One film, ready to be asked for any of its moments. */
-export type Scene = { act: Act; look: IntroLook; meta: IntroMeta };
+/** One film, ready to be asked for any of its moments. `show` is a second half of its own. */
+export type Scene = { act: Act; look: IntroLook; meta: IntroMeta; show?: Show };

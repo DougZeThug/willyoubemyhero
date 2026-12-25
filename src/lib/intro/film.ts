@@ -7,7 +7,7 @@ import { introAct } from "./openings";
 import { decodeIntroPictures } from "./pictures";
 import { renderSound } from "./sound";
 import { createStage, type Stage } from "./stage";
-import { T } from "./timeline";
+import { beatsOf } from "./show";
 import type { Scene } from "./types";
 import type { Place } from "./lens";
 
@@ -33,12 +33,23 @@ export function introPlace(w: number, h: number, card: { W: number; H: number })
 /** What a file plays, or null for an opening this version of the app does not have. */
 export function introScene(file: IntroFile): Scene | null {
   const act = isIntroOpening(file.opening) ? introAct(file.opening, file) : null;
-  return act && { act, look: file.look, meta: file.meta };
+  return act && { act, look: file.look, meta: file.meta, show: file.show };
 }
 
 /** Every kind of frame there is, so that none is met for the first time in the middle. */
-const WARM_UP = [1.6, 2.3, 4.4, 5.6, 8.2, 8.9];
-const FINISHED = T.end + 0.2;
+function warmUp(scene: Scene): number[] {
+  const { names, close, stamp, sweep } = beatsOf(scene);
+  if (!scene.show) return [1.6, 2.3, 4.4, 5.6, 8.2, 8.9];
+  return [
+    1.6,
+    2.3,
+    names[0] - 0.8,
+    names[1] + 0.04,
+    (close[0] + close[1]) / 2,
+    stamp,
+    sweep[0] + 0.2,
+  ];
+}
 
 type Options = {
   /** Fills its parent. The film watches the size of that itself. */
@@ -86,7 +97,7 @@ async function load(stage: Stage, scene: Scene, options: Options): Promise<Intro
   ]);
   try {
     if (signal?.aborted || !stage.load(scene, pictures)) return null;
-    return project(stage, options, audio && sound && createVoice(audio, sound));
+    return project(stage, scene, options, audio && sound && createVoice(audio, sound));
   } finally {
     release();
   }
@@ -181,10 +192,12 @@ function createClock(voice: Voice | null) {
 /** Plays a loaded stage. Null if its context was lost on the way here. */
 function project(
   stage: Stage,
+  scene: Scene,
   { canvas, file, onEnd, onLost }: Options,
   voice: Voice | null,
 ): IntroFilm | null {
   const box = canvas.parentElement ?? canvas;
+  const { end } = beatsOf(scene);
   const clock = createClock(voice);
   const size = { w: 0, h: 0, dpr: Math.min(2, devicePixelRatio || 1) };
   let raf = 0;
@@ -248,7 +261,7 @@ function project(
   function finish(skipped: boolean) {
     halt();
     if (skipped) clock.fade(0.12);
-    if (!attempt(() => paint(FINISHED))) return;
+    if (!attempt(() => paint(end + 0.2))) return;
     finished = true;
     onEnd();
   }
@@ -261,7 +274,7 @@ function project(
     slow = gap > 26 && gap < 200 ? slow + 1 : Math.max(0, slow - 0.25);
     const tired = slow > 7 && size.dpr > 1;
     if (tired) slow = 0;
-    if (t >= T.end) {
+    if (t >= end) {
       finish(false);
       return;
     }
@@ -313,7 +326,7 @@ function project(
   };
 
   fit();
-  for (const t of WARM_UP) stage.draw(t);
+  for (const t of warmUp(scene)) stage.draw(t);
   stage.finish();
   paint(0);
   if (stage.lost()) return null;

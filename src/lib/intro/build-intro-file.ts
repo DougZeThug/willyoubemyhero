@@ -1,6 +1,7 @@
 // Makes introduction files for tests. Nothing in the app imports this.
 import { introPictureNames, type IntroFile } from "./intro-file";
 import type { Reel } from "./reel-script";
+import type { Show } from "./show-script";
 
 const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
@@ -149,6 +150,134 @@ export const TINY_REEL: Reel = {
   ],
 };
 
+const piece = (over: Partial<Show["pieces"][number]> = {}): Show["pieces"][number] => ({
+  x: 0,
+  y: 0,
+  z: [6.1, 400, 6.5, 0],
+  turn: 0,
+  sx: 1,
+  sy: 1,
+  alpha: [6.1, 0, 6.2, 1],
+  glow: 0,
+  pivot: [0, 0],
+  ...over,
+});
+
+/** A second half of every kind of part there is, for the five letters of the same card. */
+export const TINY_SHOW: Show = {
+  from: 2.7,
+  beats: { names: [4.4, 4.9], close: [6, 6.8], stamp: 7.6, sweep: [7.7, 8.4], end: 9 },
+  closing: [6, 0, 6.8, 1],
+  real: [6.4, 0, 7, 1],
+  camera: {
+    fx: 360,
+    fy: 420,
+    zoom: [2.7, 1.2, 4.4, 1],
+    ex: 360,
+    ey: 430,
+    ez: 1500,
+    roll: 0,
+    shake: 0,
+  },
+  warp: { x: [6, 1, 6.4, 0, 6.8, 1], y: 1 },
+  lamps: { l: [2.7, 0, 3, 1], r: 0.4, c: 0, tiltL: 0, tiltR: 0 },
+  ambient: { k: [2.7, 0, 5, 0.12], color: [1, 0.9, 0.7] },
+  key: {
+    climb: [3, 0, 4, 1],
+    k: 1,
+    color: [1.1, 1, 0.9],
+    from: [-0.4, -0.4, 0.8],
+    way: [0, -1, 1],
+    round: [0.5, 0.2, 1.4],
+  },
+  figure: {
+    x: [2.7, -300, 4, 0],
+    y: 0,
+    z: 40,
+    turn: [2.7, 0.3, 4, 0],
+    sx: [4, 1, 4.1, 1.1, 4.3, 1],
+    sy: 1,
+    alpha: 1,
+    shade: [2.7, 0, 3.4, 1],
+    pivot: [360, 600],
+  },
+  air: {
+    smoke: 0.6,
+    strings: 1,
+    board: 1,
+    blur: [2.7, 0.6, 4.4, 0.2],
+    grain: 0.07,
+    vig: 0.6,
+    flash: [4.4, 0.8, 4.6, 0],
+    flashColor: [1, 1, 0.9],
+  },
+  grade: { k: [2.7, 1, 5, 0], color: [1, 0.8, 0.5] },
+  lines: [2.7, 0.5, 5, 0],
+  iris: {
+    l: [2.7, 300, 4, -340],
+    t: [2.7, 140, 4, -500],
+    r: [2.7, 420, 4, 1060],
+    b: [2.7, 260, 4, 900],
+    soft: [2.7, 6, 4, 116],
+    round: 60,
+  },
+  letters: {
+    kinds: [3, 1],
+    colors: [
+      [1.2, 1, 0.5],
+      [0.3, 0.8, 1.5],
+    ],
+    deep: 1,
+    halo: 0.3,
+    behind: 4.2,
+    lines: [
+      { x: 0, y: 0.7, s: 1, roll: -0.04 },
+      { x: 0.02, s: 0.9, roll: 0 },
+    ],
+    each: Array.from({ length: 5 }, (_, i) => ({
+      x: 0,
+      y: [4 + i / 10, -3, 4.2 + i / 10, 0],
+      s: 1,
+      roll: 0,
+      a: [4 + i / 10, 0, 4.1 + i / 10, 1],
+      heat: 0,
+      go: [7, 0, 7.6, 1],
+      thin: [4 + i / 10, 0.9, 4.2 + i / 10, 0],
+    })),
+  },
+  pieces: [piece(), piece({ z: 0, x: [6.1, -400, 6.5, 0] }), piece(), piece(), piece(), piece()],
+  bursts: [
+    {
+      at: 4.4,
+      who: 0,
+      n: 12,
+      seed: 3,
+      power: 1.5,
+      g: 700,
+      up: 0.5,
+      drag: 3,
+      life: 0.8,
+      size: 2,
+      colors: [[1, 0.8, 0.3]],
+      kind: 0,
+      streak: true,
+    },
+  ],
+  photos: [3, 6],
+  crowd: [2.7, 0, 4.4, 1, 9, 0.2],
+  chords: [
+    {
+      at: 4.4,
+      notes: [220, 330],
+      dur: 0.6,
+      peak: 0.2,
+      bright: 2200,
+      attack: 0.02,
+      type: "sawtooth",
+    },
+  ],
+};
+
 /** The header and the picture bytes of a valid film, before they are put together. */
 export function introParts(over: Partial<IntroFile> = {}) {
   const meta = over.meta ?? META;
@@ -173,6 +302,7 @@ export function introParts(over: Partial<IntroFile> = {}) {
     meta,
     pictures: spans,
     reel: over.reel,
+    show: over.show,
   };
   return { header, body: join(Object.values(pictures)) };
 }

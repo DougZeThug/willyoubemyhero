@@ -7,6 +7,7 @@
 
 import { list, maybe, need, number, object, text } from "./checks";
 import { readReel, type Reel } from "./reel-script";
+import { readShow, type Show } from "./show-script";
 
 export type Rect = [number, number, number, number];
 export type V3 = [number, number, number];
@@ -76,6 +77,8 @@ export type IntroFile = {
   pictures: Record<string, Uint8Array>;
   /** The opening itself, for the one kind that is written down in the file. */
   reel?: Reel;
+  /** A second half of its own. Without one it has the half that `timeline.ts` tells. */
+  show?: Show;
 };
 
 /** Every opening there is, and how many loose pieces its card has to come with. */
@@ -133,7 +136,7 @@ export function introPictureNames(
   ];
 }
 
-const MAX_HEADER_BYTES = 64 * 1024;
+const MAX_HEADER_BYTES = 128 * 1024;
 const MAX_PIECES = 48;
 /** The name picture marks each letter with a tenth of a byte, so there is no 27th. */
 const MAX_LETTERS = 26;
@@ -353,6 +356,7 @@ function readPayload(payload: Uint8Array): IntroFile {
     meta,
     pictures: readPictures(o.pictures, payload.subarray(4 + size), introPictureNames(meta)),
     reel: o.opening === "reel" ? readReel(o.reel, meta.props.length) : undefined,
+    show: maybe(o.show, (s) => readShow(s, meta.letters.length)),
   };
 }
 

@@ -60,7 +60,7 @@ describe("a part out of place", () => {
     ["a track longer than any film's", { blur: Array.from({ length: 3002 }, () => 1) }],
     ["a light of two colours", { spots: [{ ...spot, color: [1, 1] }] }],
     ["a light with no edge", { spots: [{ ...spot, edge: 0 }] }],
-    ["more lights than are drawn", { spots: Array.from({ length: 5 }, () => spot) }],
+    ["more lights than anybody wrote", { spots: Array.from({ length: 11 }, () => spot) }],
     ["a player who is nowhere", { player: { x: 0, y: 0 } }],
     ["a clock with letters on it", { digits: { ...TINY_REEL.digits, shows: [[0, "NOW"]] } }],
     ["a clock that shows nothing", { digits: { ...TINY_REEL.digits, shows: [] } }],
@@ -94,7 +94,7 @@ describe("a part out of place", () => {
     ["a hiss with a wave's name", { sounds: [{ ...hiss, type: "sine" }] }],
     ["a pitch of nothing", { sounds: [{ ...tone, f1: 0 }] }],
     ["a sound louder than any", { sounds: [{ ...tone, peak: 40 }] }],
-    ["too many sounds", { sounds: Array.from({ length: 401 }, () => tone) }],
+    ["too many sounds", { sounds: Array.from({ length: 501 }, () => tone) }],
   ];
   it.each(cases)("%s", (_, over) => {
     expect(() => readReel({ ...TINY_REEL, ...over }, 1)).toThrow("introduction file");

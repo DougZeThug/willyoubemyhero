@@ -1,25 +1,9 @@
 // Plays an opening that is written down in the film's own file.
-import type { Reel, ReelPool, ReelSpray, ReelThing, Track } from "../reel-script";
+import type { Reel, ReelPool, ReelSpray, ReelThing } from "../reel-script";
 import type { Kit } from "../sound";
 import { clamp, lastPassed, mix, nth, ramp, rnd, smooth } from "../timeline";
+import { trackAt, type Track } from "../tracks";
 import type { Act, Pool, Put, Spot, Thing } from "../types";
-
-/** What a track says at `t`: its first value before it begins, its last after it ends. */
-export function trackAt(track: Track, t: number): number {
-  if (typeof track === "number") return track;
-  let low = 0;
-  let high = track.length / 2 - 1;
-  if (!(t > nth(track, 0))) return nth(track, 1);
-  if (t >= nth(track, high * 2)) return nth(track, high * 2 + 1);
-  while (high - low > 1) {
-    const mid = (low + high) >> 1;
-    if (nth(track, mid * 2) <= t) low = mid;
-    else high = mid;
-  }
-  const from = nth(track, low * 2);
-  const to = nth(track, high * 2);
-  return mix(nth(track, low * 2 + 1), nth(track, high * 2 + 1), clamp((t - from) / (to - from)));
-}
 
 const poolAt = (p: ReelPool, t: number): Required<Pool> => ({
   x: trackAt(p.x, t),

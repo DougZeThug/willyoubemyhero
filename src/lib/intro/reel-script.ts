@@ -1,12 +1,11 @@
 // An opening written down rather than programmed: where everything is at which moment, what glows,
 // what flies and what is heard. It travels in the film's own file, so a card nobody has found yet
 // is not described anywhere in the app.
-import { list, maybe, need, number, object, text } from "./checks";
+import { list, maybe, need, number, object, text, yes } from "./checks";
+import { FAR, LAST, at, colour, moving, numbers, some, three, track, two } from "./tracks";
+import type { Track, V3 } from "./tracks";
 
-type V3 = [number, number, number];
-
-/** A number, or one that moves: time, value, time, value, with straight lines between them. */
-export type Track = number | number[];
+export type { Track } from "./tracks";
 
 export type ReelPool = {
   x: Track;
@@ -120,45 +119,8 @@ export type Reel = {
   sounds: ReelSound[];
 };
 
-const FAR = 8192;
-const LAST = 12;
 /** More than any film needs; past it a phone would be drawing one file for good. */
-const MOST = { things: 60, spots: 4, sprays: 60, specks: 240, sounds: 400, numbers: 3000 };
-
-const some = (v: unknown, most: number, what: string) => {
-  const all = list(v, what);
-  need(all.length <= most, what);
-  return all;
-};
-const at = (v: unknown, what: string) => number(v, -1, LAST, what);
-const yes = (v: unknown, what: string) => {
-  need(v === true || v === false, what);
-  return v;
-};
-
-function track(v: unknown, what: string): Track {
-  if (typeof v === "number") return number(v, -FAR, FAR, what);
-  const all = some(v, MOST.numbers, what).map((n) => number(n, -FAR, FAR, what));
-  need(all.length >= 2 && all.length % 2 === 0, what);
-  for (let i = 2; i < all.length; i += 2) need((all[i] ?? 0) >= (all[i - 2] ?? 0), what);
-  return all;
-}
-const moving = (what: string) => (v: unknown) => track(v, what);
-
-function numbers(v: unknown, count: number, what: string, low = -FAR, high = FAR): number[] {
-  const all = list(v, what).map((n) => number(n, low, high, what));
-  need(all.length === count, what);
-  return all;
-}
-function two(v: unknown, what: string, low = -FAR, high = FAR): [number, number] {
-  const [a = 0, b = 0] = numbers(v, 2, what, low, high);
-  return [a, b];
-}
-function three(v: unknown, what: string, low = -FAR, high = FAR): V3 {
-  const [a = 0, b = 0, c = 0] = numbers(v, 3, what, low, high);
-  return [a, b, c];
-}
-const colour = (v: unknown, what: string) => three(v, what, 0, 8);
+const MOST = { things: 60, spots: 10, sprays: 60, specks: 240, sounds: 500 };
 
 function pool(v: unknown, what: string): ReelPool {
   const o = object(v, what);
