@@ -80,6 +80,18 @@ real write: it tells the league that this person is up, stamps the moment they
 stepped up, and starts the crowd's unofficial clock on every spectator screen.
 Clearing it is another. Neither starts the timer, and neither produces a run.
 
+### Introducing an athlete
+
+**Introduce** sits beside the athlete picker, on the Live bar and on the console. It
+plays the picked athlete's introduction on [the TV board](../combine/the-tv-board.md#an-introduction)
+and on phones that have the Live screen open, and does nothing else: no run, no clock, no
+record that it happened. The button counts the twelve seconds down as "Playing", and can
+be pressed again after that.
+
+It is off while anybody is on the clock, and says so. An athlete with no introduction
+uploaded can still be introduced; the screens show their card. If the message cannot be
+sent, a toast says it did not go out.
+
 ### The tap that starts something
 
 Start. At that instant the run is stamped with a wall-clock moment, given an

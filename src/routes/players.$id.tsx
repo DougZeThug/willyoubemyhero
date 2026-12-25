@@ -31,11 +31,13 @@ import {
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventCardBack, useEventPhotoUrls, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { HoloCard, NO_FLICK, type HoloGestures } from "@/components/holo-card";
+import { IntroductionChip, IntroductionReplay } from "@/components/introduction-replay";
 import { TierScope } from "@/components/tier-scope";
 import { LockedCard, LOCKED_RARITY, LOCKED_EDITION } from "@/components/locked-card";
 import { cardBadge, editionRank, editionStyle, toEdition } from "@/lib/card-edition";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
 import { useCardGyro } from "@/hooks/use-card-gyro";
+import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import { ShareCard, type ShareCardData } from "@/components/share-card-graphic";
 import { CardBackPanel } from "@/components/card-back-panel";
 import { CardSocial } from "@/components/card-social";
@@ -141,9 +143,12 @@ function PlayerCardPage() {
   const favourites = useVaultFavourites();
 
   const [flipped, setFlipped] = useState(false);
-  // Off while the viewer is over this page: the card up there is the one in the
+  const replay = useIntroductionReplay(id, viewing);
+  // The viewer or the introduction.
+  const { covered } = replay;
+  // Off while something is over this page: the card up there is the one in the
   // hand, and this one would be leaning behind it for nobody.
-  const { gyro, toggle: toggleGyro } = useCardGyro(!viewing);
+  const { gyro, toggle: toggleGyro } = useCardGyro(!covered);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   // Seeded from the search parameter, which is the whole reason it exists:
   // `?vs=` is a link you drop in the group chat, and the recipient used to
@@ -178,14 +183,14 @@ function PlayerCardPage() {
       if (sharing) return;
       // The viewer keeps its own keyboard: `go` drops `?view=1`, so an arrow key
       // pressed over the full-screen card would step to the next player and shut
-      // the viewer on the same keystroke.
-      if (viewing) return;
+      // the viewer on the same keystroke. The introduction likewise.
+      if (covered) return;
       if (e.key === "ArrowLeft") go(prev?.id);
       if (e.key === "ArrowRight") go(next?.id);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, prev?.id, next?.id, sharing, viewing]);
+  }, [go, prev?.id, next?.id, sharing, covered]);
 
   const rarities = useMemo(() => rarityMap(bundle), [bundle]);
 
@@ -583,7 +588,7 @@ function PlayerCardPage() {
         // `inert` rather than unmounting — a page that unmounts and remounts on
         // every Details tap loses its scroll position and refires its queries.
         // Same tool site-nav.tsx reaches for while a ceremony has the screen.
-        inert={viewing}
+        inert={covered}
       >
         {/* The same banner five other screens show. This one watches the event
           channel too and said nothing when it went down — a frozen screen
@@ -681,7 +686,7 @@ function PlayerCardPage() {
                         // While magnified the frame owns the pointer; a card leaning
                         // under a pan would make the thing you are reading move.
                         // And while the viewer is up, this card is behind it.
-                        interactive={!zoomed && !viewing}
+                        interactive={!zoomed && !covered}
                         backContent={
                           <CardBackPanel
                             ep={ep}
@@ -715,11 +720,12 @@ function PlayerCardPage() {
           {/* The way back up. §6 makes the viewer the default for a tap, but a
             /players/$id link dropped in the group chat lands here, and the card
             is still the thing somebody opened it for. */}
-          <div className="mt-4 flex justify-center">
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
             <button type="button" onClick={openViewer} className="neon-btn-sm">
               <Maximize2 className="h-4 w-4" />
               View full screen
             </button>
+            <IntroductionChip replay={replay} locked={locked} card={urls} />
           </div>
 
           <div className="mt-4 text-center">
@@ -991,6 +997,14 @@ function PlayerCardPage() {
           onAsk={(pullCounts.data?.[ep.id] ?? 0) > 0 ? () => goTrade("want") : undefined}
         />
       )}
+      <IntroductionReplay
+        replay={replay}
+        name={name}
+        card={urls}
+        rarity={rarity}
+        edition={edition}
+        backContent={<CardBackPanel ep={ep} bundle={bundle} rarity={rarity} edition={edition} />}
+      />
     </>
   );
 }

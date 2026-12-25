@@ -2,6 +2,7 @@
 // one, and a dead socket must be visible.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { createQueryWrapper } from "@/test/query";
 import { makeBundle } from "@/test/fixtures";
 import type { ChannelHealth, EventChannelSubscriber } from "@/lib/event-channel";
@@ -49,9 +50,9 @@ beforeEach(() => {
 });
 
 describe("useEventBundle", () => {
-  async function mount() {
+  async function mount(...made: Parameters<typeof createQueryWrapper>) {
     const { useEventBundle } = await import("./use-event-bundle");
-    const { wrapper, client } = createQueryWrapper();
+    const { wrapper, client } = createQueryWrapper(...made);
     const view = renderHook(() => useEventBundle(), { wrapper });
     return { ...view, client };
   }
@@ -91,6 +92,19 @@ describe("useEventBundle", () => {
     await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
     expect((result.current.error as Error).message).toBe("offline");
     expect(result.current.bundle).toBeUndefined();
+  });
+
+  it("says a read is failing from the first try, long before it is an error", async () => {
+    // Retried as the app's own client does, so `error` is seconds away and the last good
+    // roster is still what everybody gets.
+    const { result } = await mount(new QueryClient());
+    await waitFor(() => expect(result.current.bundle).toEqual(BUNDLE));
+    expect(result.current.retrying).toBe(false);
+    getEventBundle.mockRejectedValue(new Error("offline"));
+    act(() => void result.current.refetch());
+    await waitFor(() => expect(result.current.retrying).toBe(true));
+    expect(result.current.error).toBeNull();
+    expect(result.current.bundle).toEqual(BUNDLE);
   });
 
   it("reports the tables the bundle could not read", async () => {

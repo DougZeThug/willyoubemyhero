@@ -1,0 +1,404 @@
+// Draws any moment of one film. The order below is the picture: everything is laid over what
+// came before it, with no depth buffer to put a mistake right.
+import type { Rect } from "./intro-file";
+import { onto, type Many, type Mesh, type Program } from "./gl";
+import { aim, onScreen, throughEye, type Lens } from "./lens";
+import { nameGlyphs } from "./letters";
+import { cameraFlashes, nameSparks, type Bit } from "./specks";
+import { T, clamp, frameAt, hit, mix, outCubic, ramp, smooth, type Frame } from "./timeline";
+import type { Opening, Scene, Speck, Thing } from "./types";
+
+export type Layer =
+  | "plate"
+  | "plate-soft"
+  | "plate-aux"
+  | "player"
+  | "player-n"
+  | "player-z"
+  | "frame"
+  | "frame-id"
+  | "name";
+
+export type Textures = Record<Layer, WebGLTexture> & {
+  table: WebGLTexture | null;
+  fx: WebGLTexture | null;
+  props: WebGLTexture[];
+};
+
+/** What a stage has whoever is on it. */
+export type Gear = {
+  gl: WebGL2RenderingContext;
+  lens: Lens;
+  programs: Record<
+    "plate" | "lit" | "frame" | "sweep" | "air" | "dark" | "ball" | "bits" | "name",
+    Program
+  >;
+  /** The same rectangle, whole, in many cells and in fewer. */
+  quad: Mesh;
+  fine: Mesh;
+  slab: Mesh;
+  bits: Many;
+  glyphs: Many;
+  noise: WebGLTexture;
+  digits: WebGLTexture;
+  /** Puts this on the scoreboard clock. */
+  setClock: (text: string) => void;
+};
+
+const BLACK = [0, 0, 0] as const;
+const FLAT = [1, 0, 0, 1] as const;
+
+/** The parts of the card's own frame, by the shade each has in the frame's map. */
+const PIECES = [
+  { id: 0, at: T.pieces.edge, from: [0, 0, 520] },
+  { id: 50, at: T.pieces.column, from: [-420, 40, 380] },
+  { id: 100, at: T.pieces.tag, from: [-300, -260, 420] },
+  { id: 150, at: T.pieces.crest, from: [320, -260, 460] },
+  { id: 200, at: T.pieces.plate, from: [0, 420, 380] },
+  { id: 250, at: T.pieces.plate + 0.1, from: [0, 0, 0] }, // print that lies over the edge of the picture
+] as const;
+
+export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
+  const { gl, lens, quad, fine, slab, bits, glyphs } = gear;
+  const { plate, lit, air, dark, ball, name } = gear.programs;
+  const { act, look, meta } = scene;
+  const whole: Rect = [0, 0, meta.W, meta.H];
+
+  function begin(p: Program) {
+    gl.useProgram(p.program);
+    gl.uniform4fv(p.u("uView"), lens.view);
+    gl.uniform4fv(p.u("uScreen"), lens.screen);
+    gl.uniform3fv(p.u("uEye"), lens.eye);
+    gl.uniform3fv(p.u("uHome"), lens.home);
+    gl.uniformMatrix2fv(p.u("uTurn"), false, FLAT);
+    gl.uniform4f(p.u("uMove"), 0, 0, 0, 0);
+    gl.uniform4f(p.u("uSpan"), 0, 0, 1, 1);
+    gl.uniform2f(p.u("uHalf"), meta.W / 2, meta.H / 2);
+    gl.uniform3fv(p.u("uAccent"), look.accent);
+  }
+  function bind(p: Program, sampler: string, unit: number, t: WebGLTexture) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.uniform1i(p.u(sampler), unit);
+  }
+  function mesh(m: Mesh) {
+    gl.bindVertexArray(m.vao);
+    gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0);
+  }
+  /** `deep` is what its depth is made of: the same everywhere, by its height map, and by height. */
+  function layer(p: Program, rect: Rect, off: Iterable<number>, deep: Iterable<number>, m = quad) {
+    gl.uniform4fv(p.u("uRect"), rect);
+    gl.uniform3fv(p.u("uOff"), off);
+    gl.uniform3fv(p.u("uDeep"), deep);
+    mesh(m);
+  }
+  function copies(m: Many, data: Float32Array) {
+    gl.bindVertexArray(m.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0, data.length / m.floats);
+  }
+
+  function drawBits(loose: readonly Bit[]) {
+    if (!loose.length) return;
+    const data = new Float32Array(loose.length * bits.floats);
+    loose.forEach(({ x, y, size, angle = 0, color, alpha, kind, stretch = 1 }, i) =>
+      data.set([x, y, size, angle, ...color, alpha, kind, stretch], i * bits.floats),
+    );
+    begin(gear.programs.bits);
+    copies(bits, data);
+  }
+  /** Carries a speck on the card to where it is on the screen. */
+  function seen(b: Speck): Bit {
+    const [qx, qy, k] = throughEye(lens, b.x, b.y, b.z);
+    const [x, y] = onScreen(lens, qx, qy);
+    return { ...b, x, y, size: b.size * k * lens.view[2] };
+  }
+
+  // --- the light
+
+  function tints(p: Program, f: Frame) {
+    gl.uniform3fv(p.u("uTintL"), look.tint.l);
+    gl.uniform3fv(p.u("uTintR"), look.tint.r);
+    gl.uniform3fv(p.u("uTintC"), look.tint.c);
+    gl.uniform3f(p.u("uLamps"), f.lampL, f.lampR, f.lampC);
+    gl.uniform1f(p.u("uDx"), f.dx);
+    gl.uniform1f(p.u("uTime"), f.t);
+  }
+  function lights(p: Program, f: Frame) {
+    tints(p, f);
+    gl.uniform3f(p.u("uAmb"), f.ambient * 0.8, f.ambient * 0.95, f.ambient * 1.15);
+    gl.uniform4f(p.u("uPool"), f.pool.x, f.pool.y, f.pool.r, f.pool.k);
+    gl.uniform1f(p.u("uPoolY"), f.pool.shape ?? 1.9);
+    gl.uniform3f(p.u("uPoolCol"), 1.12, 0.98, 0.78);
+    const g = act.open.glow;
+    gl.uniform4fv(p.u("uGlowAt"), g?.at ?? [0, 0, 1, 1]);
+    gl.uniform3fv(p.u("uGlowCol"), g ? g.color.map((v) => v * f.glow) : BLACK);
+    gl.uniform1f(p.u("uReal"), f.real);
+    gl.uniform1f(p.u("uFootY"), meta.win[3] - 51);
+    gl.uniform1f(p.u("uFoot"), 0);
+    gl.uniform1f(p.u("uOwn"), 0);
+    gl.uniform1f(p.u("uAlpha"), 1);
+    gl.uniform1f(p.u("uShade"), 1);
+    gl.uniform1f(p.u("uCut"), 1e5);
+    gl.uniform4f(p.u("uHole"), 0, 0, 0, 0);
+  }
+  /** Ready to draw something with no relief of its own. */
+  function plain(t: WebGLTexture, f: Frame) {
+    begin(lit);
+    lights(lit, f);
+    bind(lit, "uTex", 0, t);
+    bind(lit, "uNorm", 1, tex["player-n"]);
+    bind(lit, "uHeightTex", 2, tex["player-z"]);
+    gl.uniform1i(lit.u("uHeightCh"), -1);
+    gl.uniform1f(lit.u("uHasNorm"), 0);
+    gl.uniform1f(lit.u("uKey"), f.key);
+  }
+
+  // --- the place, and everything in it
+
+  /** The clock on the scoreboard, while there is an opening for it to run in. */
+  function clockAt(t: number): Opening["digits"] {
+    return t < T.boom[2] - 0.02 && t > 0 ? act.open.digits : undefined;
+  }
+  function drawPlace(f: Frame) {
+    const clock = clockAt(f.t);
+    if (clock) gear.setClock(clock.text(f.t));
+    begin(plate);
+    lights(plate, f);
+    bind(plate, "uTex", 0, tex.plate);
+    bind(plate, "uSoft", 1, tex["plate-soft"]);
+    bind(plate, "uAux", 2, tex["plate-aux"]);
+    bind(plate, "uHeightTex", 2, tex["plate-aux"]);
+    bind(plate, "uDigits", 3, gear.digits);
+    gl.uniform1i(plate.u("uHeightCh"), 2);
+    gl.uniform1f(plate.u("uBlur"), f.blur);
+    gl.uniform1f(plate.u("uEdge"), look.edge);
+    gl.uniform1f(plate.u("uStrings"), f.strings);
+    gl.uniform1f(plate.u("uBoard"), f.board);
+    gl.uniform3fv(plate.u("uBoardCol"), meta.board?.color ?? BLACK);
+    gl.uniform1f(plate.u("uCount"), clock ? 1.15 * smooth(ramp(f.t, 0.02, 0.14)) : 0);
+    if (clock) gl.uniformMatrix3fv(plate.u("uDigitsAt"), false, onto(clock.quad));
+    gl.uniform4f(plate.u("uSpan"), -0.15, -0.35, 1.15, 1.15);
+    layer(plate, meta.plate, BLACK, [-620, 575, 0], slab);
+  }
+
+  function drawPlayer(f: Frame) {
+    begin(lit);
+    lights(lit, f);
+    bind(lit, "uTex", 0, tex.player);
+    bind(lit, "uNorm", 1, tex["player-n"]);
+    bind(lit, "uHeightTex", 2, tex["player-z"]);
+    gl.uniform1i(lit.u("uHeightCh"), 0);
+    gl.uniform1f(lit.u("uHasNorm"), 1);
+    gl.uniform1f(lit.u("uKey"), f.key);
+    gl.uniform1f(lit.u("uPop"), f.pop);
+    // stored -0.6..1.1; a hand held out reaches 150
+    const reach = look.reach ?? 1;
+    layer(lit, meta.player, f.player.at, [-60 - 90 * reach, 255 * reach, 0], fine);
+  }
+
+  function drawTable(f: Frame) {
+    if (!tex.table || !meta.table) return;
+    plain(tex.table, f);
+    gl.uniform1f(lit.u("uFoot"), +(f.t < T.boom[0]));
+    layer(lit, meta.table, BLACK, [-25, 0, 0.7 * meta.table[3]], slab);
+  }
+
+  function shadowOf(s: NonNullable<Thing["shadow"]>, f: Frame): Bit {
+    const alpha = s.k * Math.min(1, f.opening ? f.pool.k : 0);
+    return seen({ ...s, color: [0, 0, 0], alpha, kind: 5, stretch: 2.7 });
+  }
+
+  function pieceOf(o: Thing) {
+    if (o.prop === "fx") return { rect: meta.fx, t: tex.fx };
+    const i = o.prop ?? -1;
+    return { rect: meta.props[i], t: tex.props[i] };
+  }
+  function drawPiece(o: Thing, f: Frame) {
+    const { rect, t } = pieceOf(o);
+    if (!rect || !t) return;
+    const { scale = 1, sx = 1, sy = 1, turn = 0, alpha = 1, light = 0 } = o;
+    plain(t, f);
+    const wide = scale * sx;
+    const tall = scale * sy;
+    const c = Math.cos(turn);
+    const n = Math.sin(turn);
+    // turned first and then squashed, so a bag lies flat whichever way it points
+    gl.uniformMatrix2fv(lit.u("uTurn"), false, [c * wide, n * tall, -n * wide, c * tall]);
+    gl.uniform4f(lit.u("uMove"), rect[0] + rect[2] / 2, rect[1] + rect[3] / 2, o.x, o.y);
+    gl.uniform1f(lit.u("uAlpha"), alpha);
+    if (o.shade !== undefined) gl.uniform1f(lit.u("uShade"), mix(o.shade, 1, f.real));
+    if (o.asPrinted) gl.uniform1f(lit.u("uReal"), 1);
+    gl.uniform1f(lit.u("uOwn"), light * (1 - f.real));
+    if (o.hole) gl.uniform4fv(lit.u("uHole"), o.hole);
+    if (o.cut) gl.uniform1f(lit.u("uCut"), o.cut);
+    layer(lit, rect, BLACK, [o.z, 0, 0]);
+  }
+
+  /** The front lip of the cup it is going into hides it. */
+  function ballHole(o: Thing): Rect {
+    if (!o.hole) return [0, 0, 0, 0];
+    const [x, y, k] = throughEye(lens, o.hole[0], o.hole[1], o.z - 15);
+    return [x, y, o.hole[2] * k, o.hole[3] * k];
+  }
+  function ballLight(o: Thing, { pool, lights: left }: Frame) {
+    if (o.ball !== "basket") return Math.max(0, Math.min(1.05, pool.k * 1.15));
+    const d = Math.hypot(o.x - pool.x, (o.y - pool.y) * 0.8) / (pool.r * 1.35);
+    return Math.max(0.05 * left, Math.min(1.05, pool.k * 1.15 * Math.exp(-d * d)));
+  }
+  function drawBall(o: Thing, f: Frame) {
+    const { r = 0, dir = [0, 0], sy = 1, turn = 0 } = o;
+    const [x, y, k] = throughEye(lens, o.x, o.y, o.z);
+    begin(ball);
+    gl.uniform4f(ball.u("uBall"), x, y, r * k, sy);
+    gl.uniform2f(ball.u("uDir"), dir[0], dir[1]);
+    gl.uniform4fv(ball.u("uClip"), ballHole(o));
+    gl.uniform1f(ball.u("uBasket"), +(o.ball === "basket"));
+    gl.uniform1f(ball.u("uSpin"), turn);
+    gl.uniform1f(ball.u("uLight"), ballLight(o, f));
+    mesh(quad);
+  }
+
+  /** Draws them in order. The air behind a ball that is still to be drawn is given back. */
+  function drawThings(things: readonly Thing[], f: Frame): Bit[] {
+    const wake: Bit[] = [];
+    for (const o of things) {
+      if (o.shadow && o.shadow.k > 0) drawBits([...wake.splice(0), shadowOf(o.shadow, f)]);
+      if (o.ball && o.light === -1)
+        wake.push(
+          seen({
+            x: o.x,
+            y: o.y,
+            z: o.z,
+            size: o.r ?? 0,
+            color: [0.9, 0.96, 1],
+            alpha: (o.alpha ?? 1) * f.pool.k,
+            kind: 0,
+          }),
+        );
+      else if (o.ball) drawBall(o, f);
+      else drawPiece(o, f);
+    }
+    return wake;
+  }
+
+  // --- the air, the dark, the card and the name
+
+  function drawAir(f: Frame, front: number) {
+    begin(air);
+    bind(air, "uNoise", 0, gear.noise);
+    tints(air, f);
+    gl.uniform1f(air.u("uSmoke"), f.smoke);
+    gl.uniform1f(air.u("uFront"), front);
+    gl.uniform1f(air.u("uShift"), (lens.eye[0] - lens.home[0]) * 0.3);
+    mesh(quad);
+  }
+
+  function drawDark(f: Frame) {
+    begin(dark);
+    const k = clamp(f.closing * 1.25);
+    gl.uniform4f(
+      dark.u("uHole"),
+      mix(214 + f.dx, 0, k),
+      mix(-40, 0, k),
+      mix(484 + f.dx, meta.W, k),
+      mix(720, meta.H, k),
+    );
+    gl.uniform1f(dark.u("uSoft"), mix(116, 0, k));
+    gl.uniform1f(dark.u("uRound"), mix(60, 24, k));
+    gl.uniform1f(dark.u("uGrain"), f.grain);
+    gl.uniform1f(dark.u("uFlash"), f.flash);
+    gl.uniform1f(dark.u("uTime"), f.t);
+    gl.uniform1f(dark.u("uVig"), 0.62 * (1 - f.closing));
+    gl.uniform3f(dark.u("uRoom"), 0.028 * f.closing, 0.052 * f.closing, 0.064 * f.closing);
+    mesh(quad);
+  }
+
+  function drawFrame(f: Frame) {
+    const p = gear.programs.frame;
+    begin(p);
+    bind(p, "uTex", 0, tex.frame);
+    bind(p, "uId", 1, tex["frame-id"]);
+    bind(p, "uName", 2, tex.name);
+    bind(p, "uHeightTex", 3, tex["player-z"]);
+    gl.uniform1i(p.u("uHeightCh"), -1);
+    gl.uniform4fv(p.u("uNameRect"), meta.name);
+    gl.uniform1f(p.u("uPrinted"), f.printed);
+    for (const { id, at, from } of PIECES) {
+      const k = ramp(f.t, at - 0.42, at);
+      if (k <= 0) continue;
+      const away = 1 - outCubic(k) * 0.35 - 0.65 * k * k * k;
+      gl.uniform1f(p.u("uPiece"), id);
+      gl.uniform1f(p.u("uAlpha"), smooth(clamp(k * 2.2)));
+      gl.uniform1f(p.u("uGlow"), hit(f.t, at, 0.055) * 0.42);
+      layer(
+        p,
+        whole,
+        from.map((v) => v * away),
+        BLACK,
+      );
+    }
+  }
+  function drawSweep(f: Frame) {
+    if (f.sweep <= 0 || f.sweep >= 1) return;
+    const p = gear.programs.sweep;
+    begin(p);
+    gl.uniform1i(p.u("uHeightCh"), -1);
+    bind(p, "uHeightTex", 3, tex["player-z"]);
+    gl.uniform1f(p.u("uSweep"), smooth(f.sweep));
+    layer(p, whole, BLACK, BLACK);
+  }
+
+  function drawName(f: Frame) {
+    const rows = nameGlyphs(f, scene, lens);
+    if (!rows.length) return;
+    begin(name);
+    bind(name, "uName", 0, tex.name);
+    bind(name, "uTex", 1, tex.frame);
+    gl.uniform1f(name.u("uInk"), look.ink ?? 0);
+    gl.uniform4fv(name.u("uNameRect"), meta.name);
+    gl.uniform1f(name.u("uGleam"), mix(1.7, 3.9, ramp(f.t, T.name[1] + 0.25, T.name[1] + 1.35)));
+    gl.uniform2f(name.u("uTilt"), 0, 0.05 * Math.sin(f.t * 1.7));
+    copies(glyphs, new Float32Array(rows));
+  }
+
+  return function draw(t: number) {
+    const f = frameAt(t, scene);
+    aim(lens, f, meta);
+    gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const things = act.things(t, f);
+
+    drawPlace(f);
+    const wake = drawThings(
+      things.filter((o) => o.behind),
+      f,
+    );
+    drawBits([...wake, ...cameraFlashes(f, look, lens)]);
+    // the lamps and what hangs in the air
+    if (f.lampL + f.lampR + f.lampC + f.smoke > 0.004) drawAir(f, 0);
+    if (f.player.on) drawPlayer(f);
+
+    // what stands in front of them
+    drawTable(f);
+    const loose = drawThings(
+      things.filter((o) => !o.behind),
+      f,
+    );
+    act.bits?.(t, f, (b) => loose.push(seen(b)));
+    drawBits(loose);
+    if (f.lampL + f.lampR > 0.004) drawAir(f, 1);
+
+    drawDark(f);
+    if (t > T.close[0]) {
+      drawFrame(f);
+      drawSweep(f);
+    }
+    drawBits(nameSparks(f, meta, lens));
+    drawName(f);
+  };
+}

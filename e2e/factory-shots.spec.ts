@@ -17,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { devices, type Page } from "@playwright/test";
 import {
+  EVENT_ID,
   BUNDLE,
   expect,
   PLAYERS,
@@ -122,6 +123,8 @@ async function openSortSheet(page: Page) {
  * base commit and an import the base does not have would fail its half of the run.
  */
 const ART_URL = "https://card-art.test/alice.svg";
+/** Never fetched: these scenes show what offers an introduction, not the film. */
+const FILM_URL = "https://card-art.test/film.webp";
 const ART_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1120" viewBox="0 0 800 1120">
   <defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#12345c"/><stop offset="1" stop-color="#b0413e"/></linearGradient></defs>
   <rect width="800" height="1120" fill="url(#g)"/>
@@ -179,6 +182,8 @@ type Scene = {
   viewports?: string[];
   /** False for a guest: no member token. Defaults to true. */
   member?: boolean;
+  /** Hold the commissioner's token as well, for the controls only they see. */
+  admin?: boolean;
   /** Seed a signed-in Supabase account that is not a member yet (the signup gate). */
   signedIn?: boolean;
   /**
@@ -601,6 +606,45 @@ const SCENES: Scene[] = [
       await leanLayered(page);
     },
   },
+  {
+    // The commissioner's bar, with somebody in the queue to introduce.
+    name: "introduce-button",
+    admin: true,
+    path: "/live",
+    arrange: (server) => {
+      const front = { thumb: ART_URL, medium: ART_URL, large: ART_URL, intro: FILM_URL };
+      server.set("getEventBundle", {
+        ...BUNDLE,
+        participants: BUNDLE.participants.map((p) => ({ ...p, participation_status: "queued" })),
+        runs: [],
+        splits: [],
+      });
+      server.set("getEventCardUrls", {
+        "ep-alice": { front, back: null },
+        "ep-bob": { front, back: null },
+        "ep-carol": { front, back: null },
+      });
+    },
+    ready: async (page) => {
+      await expect(page.getByRole("button", { name: /start timer/i })).toBeVisible({ timeout: 40_000 }); // prettier-ignore
+    },
+  },
+  {
+    // The chip that plays the film again. It needs WebGL2 and motion, as the film does.
+    name: "introduction-chip",
+    motion: true,
+    path: "/players/ep-alice",
+    arrange: (server) =>
+      server.set("getEventCardUrls", {
+        "ep-alice": {
+          front: { thumb: ART_URL, medium: ART_URL, large: ART_URL, intro: FILM_URL },
+          back: null,
+        },
+      }),
+    ready: async (page) => {
+      await expect(page.getByRole("heading", { name: /alice/i }).first()).toBeVisible({ timeout: 40_000 }); // prettier-ignore
+    },
+  },
   // One secret at each level, held at the same lean. Only the foil may differ.
   ...["common", "rare", "epic", "legendary", "mythic"].map((tier): Scene => ({
     name: `secret-${tier}`,
@@ -869,6 +913,14 @@ test.describe("factory screenshots", () => {
         );
         const server = await stubServerFns(page);
         if (scene.member !== false) await asMember(page);
+        if (scene.admin) {
+          await page.addInitScript(
+            (token) => localStorage.setItem("wwbh:admin-token", token),
+            `${EVENT_ID}.${Date.now() + 60 * 60_000}.signature`,
+          );
+          // The console's own reads, which no other scene makes.
+          server.allowUnmatched();
+        }
         if (scene.signedIn) {
           await asSignedInGuest(page);
           // A signed-in session fires syncAccountSession, which has no stub; left

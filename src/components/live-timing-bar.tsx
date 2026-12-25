@@ -13,6 +13,7 @@ import { Flag, Pause, Pencil, Play, Radio, RotateCcw, Trash2 } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EditResultSheet } from "@/components/edit-result-sheet";
+import { IntroduceButton } from "@/components/introduce-button";
 import { SplitStrip } from "@/components/admin/split-strip";
 import { formatTime } from "@/lib/format";
 import { awaitingRun, currentAthlete } from "@/lib/current-athlete";
@@ -71,29 +72,30 @@ export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
 
       {!run ? (
         <div className="space-y-2">
-          <div className="flex gap-2">
-            <select
-              aria-label="Athlete on deck"
-              value={pick}
-              onChange={(e) => setSelected(e.target.value)}
-              className="min-h-11 min-w-0 flex-1 rounded-md border border-border-strong bg-white/5 px-2 py-2 text-base font-semibold uppercase pointer-fine:min-h-0 pointer-fine:text-sm"
-            >
-              {queued.map((p) => (
-                <option key={p.id} value={p.participant_id}>
-                  {p.running_order}. {p.participant.name}
-                </option>
-              ))}
-              {queued.length === 0 && <option value="">No athletes left</option>}
-            </select>
+          <select
+            aria-label="Athlete on deck"
+            value={pick}
+            onChange={(e) => setSelected(e.target.value)}
+            className="min-h-11 w-full rounded-md border border-border-strong bg-white/5 px-2 py-2 text-base font-semibold uppercase pointer-fine:min-h-0 pointer-fine:text-sm"
+          >
+            {queued.map((p) => (
+              <option key={p.id} value={p.participant_id}>
+                {p.running_order}. {p.participant.name}
+              </option>
+            ))}
+            {queued.length === 0 && <option value="">No athletes left</option>}
+          </select>
+          <IntroduceButton eventId={eventId} participants={participants} participantId={pick}>
             <Button
               size="sm"
               variant="secondary"
+              className="flex-1"
               onClick={() => setOnClock(slot.onClock ? null : pick)}
               disabled={!pick && !slot.onClock}
             >
               {slot.onClock ? "Clear" : "On clock"}
             </Button>
-          </div>
+          </IntroduceButton>
           {/* `pick`, not the hook's selection: the picker below defaults to the
               next athlete without committing that to state, so the button has to
               hand the athlete across the same way the On-clock button above it

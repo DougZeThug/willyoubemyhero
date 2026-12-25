@@ -223,6 +223,12 @@ export const DEFAULT_RESPONSES: Responses = {
   uploadCardLayers: { ok: true },
   // The same for a secret card, and the art the commissioner makes them from.
   uploadSecretCardLayers: { ok: true },
+  // Introductions: the film's upload, the commissioner's button, and the check a crowd
+  // screen makes before it plays one. No spec broadcasts, so the last is never asked; a
+  // no is the answer that would leave every screen as it was.
+  uploadCardIntro: { ok: true },
+  introduceAthlete: { ok: true },
+  openIntroduction: { ok: false },
   getSecretArtFiles: [],
   getAllParticipants: PLAYERS.map((p) => ({ id: p.pid, name: p.name, nickname: null })),
   getAllTimeRecords: [],

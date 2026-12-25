@@ -3,11 +3,12 @@
 // one way.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { MAX_IMAGE_DATA_URL_LENGTH, type CardLayers } from "./media";
-import { cardLayerPaths, forgetSignedPath } from "./media-sign.server";
+import { hasIntroChunk, readIntroFile } from "./intro/intro-file";
+import { MAX_IMAGE_DATA_URL_LENGTH, MAX_INTRO_BYTES, MAX_INTRO_MB, type CardLayers } from "./media";
+import { cardIntroPath, cardLayerPaths, forgetSignedPath } from "./media-sign.server";
 import { nth } from "./utils";
 
-export function decodeImageDataUrl(dataUrl: string) {
+function decodeDataUrl(dataUrl: string) {
   if (dataUrl.length > MAX_IMAGE_DATA_URL_LENGTH) throw new Error("Image is too large");
   const match = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp));base64,(.+)$/);
   if (!match) throw new Error("Unsupported image format");
@@ -16,6 +17,46 @@ export function decodeImageDataUrl(dataUrl: string) {
     ext: nth(match, 2) === "jpg" ? "jpeg" : nth(match, 2),
     bytes: Uint8Array.from(atob(nth(match, 3)), (char) => char.charCodeAt(0)),
   };
+}
+
+/** A picture, for every place that stores one. */
+export function decodeImageDataUrl(dataUrl: string) {
+  const image = decodeDataUrl(dataUrl);
+  // An introduction opens as a small picture of its card, so it would pass for art and
+  // replace the real thing, which deletes it.
+  if (hasIntroChunk(image.bytes)) {
+    throw new Error("That is an introduction, not a picture. Use Bulk Card Upload for it.");
+  }
+  return image;
+}
+
+/** An introduction film, as the bytes to store. Refuses anything this app could not play. */
+export function decodeIntro(dataUrl: string): Uint8Array {
+  const { contentType, bytes } = decodeDataUrl(dataUrl);
+  if (bytes.length > MAX_INTRO_BYTES) {
+    throw new Error(`An introduction can be ${MAX_INTRO_MB} MB at most.`);
+  }
+  if (contentType !== "image/webp" || !readIntroFile(bytes)) {
+    throw new Error("There is no introduction in that file that this app can play.");
+  }
+  return bytes;
+}
+
+/** Store a card's introduction beside its art, over any that was there. */
+export async function storeIntro(
+  supabaseAdmin: SupabaseClient<Database>,
+  artPath: string,
+  bytes: Uint8Array,
+) {
+  const path = cardIntroPath(artPath);
+  const { error } = await supabaseAdmin.storage
+    .from("participant-photos")
+    // Browsers keep a stored file for an hour by default, and a better take of a film
+    // goes to the same address: the commissioner puts it up and wants to see it now.
+    .upload(path, bytes, { contentType: "image/webp", upsert: true, cacheControl: "60" });
+  if (error) throw error;
+  // Same path, new bytes: the cached url would keep serving the old film.
+  forgetSignedPath(path);
 }
 
 export async function removePaths(

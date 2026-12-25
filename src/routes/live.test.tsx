@@ -1,11 +1,13 @@
 // The spectator screen behind the QR code, where the Top 5 and the done counter
 // sit one above the other and must agree.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import LivePage from "./live";
 import { ACTIVE_RUN_VERSION } from "@/lib/active-run";
 import { EVENT_ID, makeBundle, makeParticipant, makeRun, resetFixtureIds } from "@/test/fixtures";
+import { engine, hearIntroduction, resetIntroductions } from "@/test/introductions";
+import type { FinishPayload } from "@/hooks/use-finish-watcher";
 
 const useEventBundle = vi.fn();
 const { useRunConsole, useAdminSession } = vi.hoisted(() => ({
@@ -17,12 +19,25 @@ vi.mock("@/hooks/use-event-bundle", () => ({
   useEventBundle: (...args: unknown[]) => useEventBundle(...args),
 }));
 
+const cardUrls = vi.hoisted(() => ({ data: {} as Record<string, unknown> }));
 vi.mock("@/hooks/use-photo-urls", () => ({
   useEventPhotoUrls: () => ({ data: {} }),
-  useEventCardUrls: () => ({ data: {} }),
+  useEventCardUrls: () => cardUrls,
 }));
 
-vi.mock("@/hooks/use-finish-watcher", () => ({ useFinishWatcher: () => {} }));
+vi.mock("@/lib/intro-channel", () => import("@/test/introductions"));
+vi.mock("@/lib/intro.functions", () => import("@/test/introductions"));
+vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
+vi.mock("@tanstack/react-start", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useServerFn: (fn: unknown) => fn,
+}));
+const watcher = vi.hoisted(() => ({ finish: (_: FinishPayload) => undefined as void }));
+vi.mock("@/hooks/use-finish-watcher", () => ({
+  useFinishWatcher: (_: unknown, onFinish: (finish: FinishPayload) => void) => {
+    watcher.finish = onFinish;
+  },
+}));
 vi.mock("@/hooks/use-run-console", () => ({ useRunConsole: () => useRunConsole() }));
 vi.mock("@/lib/admin-token", () => ({ useAdminSession: () => useAdminSession() }));
 vi.mock("@/hooks/use-account", () => ({ useAuthUser: () => ({ user: null, loading: false }) }));
@@ -44,7 +59,11 @@ vi.mock("@/components/hud-timer", () => ({
   ),
 }));
 vi.mock("@/components/finish-celebration", () => ({
-  FinishCelebration: () => <div data-stub="finish-celebration" />,
+  FinishCelebration: (props: { name: string | null; onDone: () => void }) => (
+    <div data-stub="finish-celebration">
+      {props.name && <button onClick={props.onDone}>{props.name} finished</button>}
+    </div>
+  ),
 }));
 vi.mock("@/components/live-timing-bar", () => ({
   LiveTimingBar: () => <div data-stub="live-timing-bar" />,
@@ -70,12 +89,16 @@ vi.mock("lucide-react", async (importOriginal) => {
   return stubs;
 });
 
-function showBundle(over: Parameters<typeof makeBundle>[0], failedTables: string[] = []) {
+function showBundle(
+  over: Parameters<typeof makeBundle>[0],
+  failedTables: string[] = [],
+  error: Error | null = null,
+) {
   useEventBundle.mockReturnValue({
     event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
     bundle: makeBundle({ ...over, failed: failedTables }),
     loading: false,
-    error: null,
+    error,
     failedTables,
     realtimeDegraded: false,
     refetch: vi.fn(async () => {}),
@@ -121,10 +144,14 @@ beforeEach(() => {
   useRunConsole.mockReturnValue({ run: null });
   useAdminSession.mockReset();
   useAdminSession.mockReturnValue(null);
+  resetIntroductions();
+  cardUrls.data = {};
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("LivePage standings", () => {
@@ -271,5 +298,44 @@ describe("LivePage crowd clock", () => {
     now.mockReturnValue(T0 + 70_000);
     rerender(<LivePage />);
     expect(ring().dataset.base).toBe("65000");
+  });
+});
+
+describe("LivePage introductions", () => {
+  const next = athlete("p-next", "Cara Carter", "queued", { id: "ep-next" });
+  const other = (status: string) => athlete("p-other", "Bob Bison", status, { id: "ep-other" });
+  const film = () => screen.queryByRole("dialog", { name: "Introducing Cara Carter" });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    cardUrls.data = { "ep-next": { front: { large: "/c.webp", intro: "/c.intro.webp" } } };
+    showBundle({ participants: [next, other("queued")] });
+  });
+
+  it.each<[string, () => void]>([
+    ["somebody goes on the clock", () => showBundle({ participants: [next, other("running")] })],
+    ["the roster cannot be read", () => showBundle({ participants: [] }, ["event_participants"])],
+    ["the read fails", () => showBundle({ participants: [next] }, [], new Error("offline"))],
+  ])("AC 5: plays one without sound, and is gone when %s", async (_label, badNews) => {
+    const { rerender } = render(<LivePage />);
+    await hearIntroduction("ep-next");
+    expect(film()).toBeInTheDocument();
+    expect(engine.last().audio).toBeNull();
+
+    badNews();
+    rerender(<LivePage />);
+    expect(film()).toBeNull();
+    expect(engine.film.dispose).toHaveBeenCalled();
+  });
+
+  it("waits until the finish before it has been celebrated", async () => {
+    render(<LivePage />);
+    act(() =>
+      watcher.finish({ runId: "run-1", name: "Bob Bison", timeMs: 61_000, deltaMs: 0 } as never),
+    );
+    await hearIntroduction("ep-next");
+    expect(film()).toBeNull();
+    act(() => screen.getByRole("button", { name: "Bob Bison finished" }).click());
+    expect(film()).toBeInTheDocument();
   });
 });

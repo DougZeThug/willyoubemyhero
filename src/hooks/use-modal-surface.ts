@@ -83,6 +83,27 @@ export function useModalSurface<T extends HTMLElement>(active = true) {
 }
 
 /**
+ * Escape, for a surface that lies over everything else. Capture and no further, so that
+ * neither something in it nor the page under it hears the same key.
+ */
+export function useEscape(onEscape: () => void) {
+  // Through a ref: a new function every render must not mean a new listener every render.
+  const latest = useRef(onEscape);
+  useEffect(() => {
+    latest.current = onEscape;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      latest.current();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, []);
+}
+
+/**
  * Stops the page behind a fixed overlay scrolling under a thumb. Restored rather
  * than cleared, so whatever the body had before — including another surface's
  * lock, vaul's own — is what it goes back to.

@@ -606,6 +606,8 @@ test.describe("the vault's secret shelf", () => {
 
     const headings = page.getByRole("heading", { level: 2 });
     await expect(headings.filter({ hasText: "Complete" })).toBeVisible();
+    // The shelves arrive one request at a time, so the order is only read once both are up.
+    await expect(headings.filter({ hasText: /^Secrets$/ })).toBeVisible();
     const order = await headings.allTextContents();
     expect(order.indexOf("Complete")).toBeLessThan(order.indexOf("Secrets"));
     // And the roster last, so the sets you are collecting lead the page.

@@ -3,18 +3,21 @@ import { type useEventBundle } from "@/hooks/use-event-bundle";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { IntroduceButton } from "@/components/introduce-button";
 import { ParticipantAvatar } from "@/components/participant-avatar";
 import { Play, Radio } from "lucide-react";
 import { awaitingRun, currentAthlete } from "@/lib/current-athlete";
 import { cn } from "@/lib/utils";
 
 export function StartCard({
+  event,
   participants,
   selectedParticipantId,
   onSelect,
   onStart,
   onSetOnClock,
 }: {
+  event: ReturnType<typeof useEventBundle>["event"];
   participants: NonNullable<ReturnType<typeof useEventBundle>["bundle"]>["participants"];
   selectedParticipantId: string;
   onSelect: (id: string) => void;
@@ -103,12 +106,20 @@ export function StartCard({
             </div>
           )}
         </div>
+        <div className="mt-4">
+          <IntroduceButton
+            eventId={event?.id ?? null}
+            participants={participants}
+            participantId={selectedParticipantId}
+            named
+          />
+        </div>
         {/* Wrapped, not passed by reference: startRun now reads its first
             argument as the athlete to start, and a bare reference would hand it
             React's click event. This card seeds the selection above instead, so
             it has nothing to pass. */}
         <Button
-          className="mt-4 w-full"
+          className="mt-3 w-full"
           size="lg"
           disabled={!selectedParticipantId}
           onClick={() => onStart()}

@@ -1,0 +1,355 @@
+// One athlete's introduction as a file: an ordinary WebP preview of the card with an extra RIFF
+// chunk behind it, so any viewer shows the card and only this app finds the film in it.
+//
+// The chunk, `INTR`: uint32 LE length of a JSON header, the header, then the pictures end to end.
+// Read by the server when a film is uploaded and by the phone before it plays, so: no DOM here, and
+// nothing from the engine.
+
+export type Rect = [number, number, number, number];
+export type V3 = [number, number, number];
+
+/** What makes one athlete's film theirs, beyond which opening it has. */
+export type IntroLook = {
+  accent: V3;
+  /** Multiplies the colour of the left, right and centre floodlight. */
+  tint: { l: V3; r: V3; c: V3 };
+  /** Semitones the brass is moved by. */
+  tone: number;
+  /** The heights camera flashes come from. Missing: the stage has its own spots. */
+  crowd?: [number, number];
+  aim?: [number, number];
+  zoom?: number;
+  /** They are there in the dark from the start and the camera goes to them. */
+  stays?: boolean;
+  /** How far the near parts of them stand out, 1 being an arm held out. */
+  reach?: number;
+  /** How much too big the first name flies in. */
+  slam?: number;
+  /** How much of the card's own lettering colour the big name keeps. */
+  ink?: number;
+  /** 1 softens and darkens the place past the edges of its picture. */
+  edge: 0 | 1;
+};
+
+/** Where everything is on the card, in the card's own pixels. A `Rect` is x, y, width, height. */
+export type IntroMeta = {
+  W: number;
+  H: number;
+  /** Left, top, right, bottom of the picture window. Not a width and a height. */
+  win: Rect;
+  plate: Rect;
+  player: Rect;
+  table?: Rect;
+  /** Pieces cut loose from the picture. */
+  props: Rect[];
+  /** The strokes or the splash drawn round what happens. */
+  fx?: Rect;
+  board?: { rect: Rect; color: V3 };
+  name: Rect;
+  /** Left, top, right, bottom of each letter, then its line: 0 the first name, 1 the last. */
+  letters: [number, number, number, number, number][];
+};
+
+export type IntroFile = {
+  opening: string;
+  first: string;
+  last: string;
+  look: IntroLook;
+  meta: IntroMeta;
+  pictures: Record<string, Uint8Array>;
+};
+
+/** Every opening there is, and how many loose pieces its card has to come with. */
+export const INTRO_OPENINGS = {
+  paper: 3,
+  "cup-slide": 1,
+  rim: 1,
+  bag: 1,
+  swish: 1,
+  can: 0,
+  dribble: 0,
+  flips: 2,
+  sink: 1,
+  headlights: 0,
+  footsteps: 0,
+  "slow-flip": 1,
+  sprint: 0,
+  cone: 1,
+  crown: 1,
+  sign: 1,
+  playbook: 18,
+  rain: 2,
+} as const;
+
+export type IntroOpening = keyof typeof INTRO_OPENINGS;
+
+export function isIntroOpening(id: unknown): id is IntroOpening {
+  return typeof id === "string" && Object.hasOwn(INTRO_OPENINGS, id);
+}
+
+const LAYERS = [
+  "plate",
+  "plate-soft",
+  "plate-aux",
+  "player",
+  "player-n",
+  "player-z",
+  "frame",
+  "frame-id",
+  "name",
+] as const;
+
+/** The names of the pictures a card with these measurements has to come with. */
+export function introPictureNames(meta: Pick<IntroMeta, "table" | "fx" | "props">): string[] {
+  return [
+    ...LAYERS,
+    ...(meta.table ? ["table"] : []),
+    ...(meta.fx ? ["fx"] : []),
+    ...meta.props.map((_, i) => `prop${i}`),
+  ];
+}
+
+const MAX_HEADER_BYTES = 64 * 1024;
+/** The name picture marks each letter with a tenth of a byte, so there is no 27th. */
+const MAX_LETTERS = 26;
+const FAR = 8192;
+
+const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+function saysAt(bytes: Uint8Array, at: number, text: string) {
+  if (at + text.length > bytes.length) return false;
+  for (let i = 0; i < text.length; i++) if (bytes[at + i] !== text.charCodeAt(i)) return false;
+  return true;
+}
+
+const isWebp = (b: Uint8Array) => saysAt(b, 0, "RIFF") && saysAt(b, 8, "WEBP");
+const isPng = (b: Uint8Array) => saysAt(b, 0, "\x89PNG\r\n\x1a\n");
+
+/** Where the film's chunk starts, or -1. Goes from chunk to chunk and never looks inside one. */
+function introChunkAt(bytes: Uint8Array): number {
+  if (!isWebp(bytes)) return -1;
+  const data = view(bytes);
+  let at = 12;
+  while (at + 8 <= bytes.length) {
+    if (saysAt(bytes, at, "INTR")) return at;
+    const size = data.getUint32(at + 4, true);
+    at += 8 + size + (size % 2);
+  }
+  return -1;
+}
+
+/**
+ * Whether this is an introduction rather than a plain picture. Also true for a broken one, so an
+ * upload box for card art can refuse it whatever state it is in.
+ */
+export function hasIntroChunk(bytes: Uint8Array): boolean {
+  return introChunkAt(bytes) >= 0;
+}
+
+/**
+ * The payload of a file whose sizes all agree with each other, to the byte. Other chunks may follow
+ * the film: what stores or passes on a picture may add its own, such as where it came from.
+ */
+function payloadOf(bytes: Uint8Array): Uint8Array | null {
+  const at = introChunkAt(bytes);
+  if (at < 0 || !saysAt(bytes, 12, "VP8X")) return null;
+  const data = view(bytes);
+  if (data.getUint32(4, true) + 8 !== bytes.length) return null;
+  let end = at;
+  while (end + 8 <= bytes.length) {
+    const size = data.getUint32(end + 4, true);
+    end += 8 + size + (size % 2);
+  }
+  if (end !== bytes.length) return null;
+  return bytes.subarray(at + 8, at + 8 + data.getUint32(at + 4, true));
+}
+
+// The checks below throw on the first thing that is out of place; readIntroFile catches it.
+
+type Json = Record<string, unknown>;
+
+function need(ok: boolean, what: string): asserts ok {
+  if (!ok) throw new Error(`introduction file: ${what}`);
+}
+
+function object(v: unknown, what: string): Json {
+  need(typeof v === "object" && v !== null && !Array.isArray(v), what);
+  return Object.fromEntries(Object.entries(v));
+}
+
+function list(v: unknown, what: string): unknown[] {
+  need(Array.isArray(v), what);
+  return v;
+}
+
+function number(v: unknown, low: number, high: number, what: string): number {
+  need(typeof v === "number" && v >= low && v <= high, what);
+  return v;
+}
+
+function text(v: unknown, what: string): string {
+  need(typeof v === "string" && v.trim() !== "" && v.length <= 60, what);
+  return v;
+}
+
+function maybe<T>(v: unknown, read: (v: unknown) => T): T | undefined {
+  return v === undefined ? undefined : read(v);
+}
+
+function pair(v: unknown, what: string): [number, number] {
+  const [a, b, ...rest] = list(v, what);
+  need(rest.length === 0, what);
+  return [number(a, -FAR, FAR, what), number(b, -FAR, FAR, what)];
+}
+
+function colour(v: unknown, what: string): V3 {
+  const [r, g, b, ...rest] = list(v, what);
+  need(rest.length === 0, what);
+  return [number(r, 0, 8, what), number(g, 0, 8, what), number(b, 0, 8, what)];
+}
+
+function four(v: unknown, what: string): Rect {
+  const [a, b, c, d, ...rest] = list(v, what);
+  need(rest.length === 0, what);
+  const at = (n: unknown) => number(n, -FAR, FAR, what);
+  return [at(a), at(b), at(c), at(d)];
+}
+
+function rect(v: unknown, what: string): Rect {
+  const r = four(v, what);
+  need(r[2] > 0 && r[3] > 0, what);
+  return r;
+}
+
+/** Two corners rather than a corner and a size. */
+function corners(v: unknown, what: string): Rect {
+  const r = four(v, what);
+  need(r[2] > r[0] && r[3] > r[1], what);
+  return r;
+}
+
+function letter(v: unknown): IntroMeta["letters"][number] {
+  const all = list(v, "letters");
+  need(all.length === 5, "letters");
+  const [x0, y0, x1, y1] = corners(all.slice(0, 4), "letters");
+  const row = all[4];
+  need(row === 0 || row === 1, "letters");
+  return [x0, y0, x1, y1, row];
+}
+
+function readLook(v: unknown): IntroLook {
+  const o = object(v, "look");
+  const tint = object(o.tint, "tint");
+  need(o.edge === 0 || o.edge === 1, "edge");
+  need(o.stays === undefined || typeof o.stays === "boolean", "stays");
+  const between = (low: number, high: number, what: string) => (n: unknown) =>
+    number(n, low, high, what);
+  return {
+    accent: colour(o.accent, "accent"),
+    tint: { l: colour(tint.l, "tint"), r: colour(tint.r, "tint"), c: colour(tint.c, "tint") },
+    tone: number(o.tone, -24, 24, "tone"),
+    crowd: maybe(o.crowd, (p) => pair(p, "crowd")),
+    aim: maybe(o.aim, (p) => pair(p, "aim")),
+    zoom: maybe(o.zoom, between(0.1, 10, "zoom")),
+    stays: o.stays,
+    reach: maybe(o.reach, between(0, 10, "reach")),
+    slam: maybe(o.slam, between(0, 10, "slam")),
+    ink: maybe(o.ink, between(0, 1, "ink")),
+    edge: o.edge,
+  };
+}
+
+function readMeta(v: unknown, pieces: number): IntroMeta {
+  const o = object(v, "meta");
+  const props = list(o.props, "props").map((r) => rect(r, "props"));
+  need(props.length === pieces, "props");
+  const letters = list(o.letters, "letters").map(letter);
+  need(letters.length <= MAX_LETTERS, "letters");
+  need(
+    [0, 1].every((row) => letters.some((l) => l[4] === row)),
+    "letters",
+  );
+  const board = maybe(o.board, (b) => object(b, "board"));
+  return {
+    W: number(o.W, 64, 4096, "W"),
+    H: number(o.H, 64, 4096, "H"),
+    win: corners(o.win, "win"),
+    plate: rect(o.plate, "plate"),
+    player: rect(o.player, "player"),
+    table: maybe(o.table, (r) => rect(r, "table")),
+    props,
+    fx: maybe(o.fx, (r) => rect(r, "fx")),
+    board: board && { rect: rect(board.rect, "board"), color: colour(board.color, "board") },
+    name: rect(o.name, "name"),
+    letters,
+  };
+}
+
+/** Each picture's bytes. They have to lie end to end, from the header to the end of the chunk. */
+function readPictures(v: unknown, body: Uint8Array, names: string[]): Record<string, Uint8Array> {
+  const spans = Object.entries(object(v, "pictures")).map(([name, at]) => {
+    const [offset, length] = span(at, body.length);
+    return { name, offset, length };
+  });
+  let end = 0;
+  const found = new Map<string, Uint8Array>();
+  for (const { name, offset, length } of spans.sort((a, b) => a.offset - b.offset)) {
+    need(offset === end, name);
+    end += length;
+    need(end <= body.length, name);
+    const bytes = body.subarray(offset, end);
+    need(isWebp(bytes) || isPng(bytes), name);
+    found.set(name, bytes);
+  }
+  need(end === body.length, "pictures");
+  return Object.fromEntries(
+    names.map((name) => {
+      const bytes = found.get(name);
+      need(bytes !== undefined, name);
+      return [name, bytes];
+    }),
+  );
+}
+
+/** Where a picture starts and how long it is, in whole bytes. */
+function span(v: unknown, most: number): [number, number] {
+  const [offset, length, ...rest] = list(v, "pictures");
+  need(rest.length === 0, "pictures");
+  const whole = (n: unknown, low: number) => {
+    const bytes = number(n, low, most, "pictures");
+    need(Number.isInteger(bytes), "pictures");
+    return bytes;
+  };
+  return [whole(offset, 0), whole(length, 1)];
+}
+
+function readPayload(payload: Uint8Array): IntroFile {
+  need(payload.length > 4, "header");
+  const size = view(payload).getUint32(0, true);
+  need(size <= MAX_HEADER_BYTES && 4 + size <= payload.length, "header");
+  const json: unknown = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(payload.subarray(4, 4 + size)),
+  );
+  const o = object(json, "header");
+  need(o.v === 1, "version");
+  need(isIntroOpening(o.opening), "opening");
+  const meta = readMeta(o.meta, INTRO_OPENINGS[o.opening]);
+  return {
+    opening: o.opening,
+    first: text(o.first, "first"),
+    last: text(o.last, "last"),
+    look: readLook(o.look),
+    meta,
+    pictures: readPictures(o.pictures, payload.subarray(4 + size), introPictureNames(meta)),
+  };
+}
+
+/** The film in a file, or null if anything at all about it is out of place. Never throws. */
+export function readIntroFile(bytes: Uint8Array): IntroFile | null {
+  try {
+    const payload = payloadOf(bytes);
+    return payload && readPayload(payload);
+  } catch {
+    return null;
+  }
+}

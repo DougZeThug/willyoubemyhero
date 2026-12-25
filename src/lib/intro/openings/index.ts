@@ -1,0 +1,42 @@
+import type { IntroOpening } from "../intro-file";
+import type { Make } from "../types";
+import { bag } from "./bag";
+import { can } from "./can";
+import { cone } from "./cone";
+import { crown } from "./crown";
+import { cupSlide } from "./cup-slide";
+import { dribble } from "./dribble";
+import { flips } from "./flips";
+import { footsteps } from "./footsteps";
+import { headlights } from "./headlights";
+import { paper } from "./paper";
+import { playbook } from "./playbook";
+import { rain } from "./rain";
+import { rim } from "./rim";
+import { sign } from "./sign";
+import { sink } from "./sink";
+import { slowFlip } from "./slow-flip";
+import { sprint } from "./sprint";
+import { swish } from "./swish";
+
+/** A Record, so an opening a file may name cannot be left without one. */
+export const OPENINGS: Record<IntroOpening, Make> = {
+  paper,
+  "cup-slide": cupSlide,
+  rim,
+  bag,
+  swish,
+  can,
+  dribble,
+  flips,
+  sink,
+  headlights,
+  footsteps,
+  "slow-flip": slowFlip,
+  sprint,
+  cone,
+  crown,
+  sign,
+  playbook,
+  rain,
+};

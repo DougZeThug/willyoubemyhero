@@ -10,6 +10,7 @@ import { createDeviceStore, parseFlag } from "./device-store";
 import { STORAGE_KEYS } from "./storage-keys";
 import { editionCelebrates } from "./card-edition";
 import { prefersReducedMotionNow } from "./motion";
+import { webAudio } from "./web-audio";
 
 let ctx: AudioContext | null = null;
 
@@ -26,11 +27,7 @@ let ctx: AudioContext | null = null;
 function audio(): AudioContext | null {
   if (typeof window === "undefined" || isCardSfxMuted()) return null;
   if (!ctx) {
-    // Either can be missing: old Safari has only the prefixed one, jsdom neither.
-    const win = window as unknown as Partial<
-      Record<"AudioContext" | "webkitAudioContext", typeof AudioContext>
-    >;
-    const Ctor = win.AudioContext ?? win.webkitAudioContext;
+    const Ctor = webAudio();
     if (!Ctor) return null;
     try {
       ctx = new Ctor();
@@ -42,6 +39,12 @@ function audio(): AudioContext | null {
   if (ctx.state === "suspended") void ctx.resume();
   return ctx;
 }
+
+/**
+ * The app's one AudioContext, for sound that is not one of the cues here: an introduction
+ * replayed on the player page. Null when the person has muted the app. Call it from a tap.
+ */
+export { audio as cardAudio };
 
 const muteStore = createDeviceStore<boolean>({
   key: STORAGE_KEYS.sfxMuted,

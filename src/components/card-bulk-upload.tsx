@@ -5,8 +5,22 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Upload, X, CheckCircle2, AlertTriangle } from "lucide-react";
-import { uploadCardLayers, uploadParticipantCardsBulk } from "@/lib/media.functions";
-import { MAX_LAYER_BYTES, MAX_LAYER_MB, type CardLayers, type CardSide } from "@/lib/media";
+import {
+  uploadCardIntro,
+  uploadCardLayers,
+  uploadParticipantCardsBulk,
+} from "@/lib/media.functions";
+import {
+  MAX_INTRO_BYTES,
+  MAX_INTRO_MB,
+  MAX_LAYER_BYTES,
+  MAX_LAYER_MB,
+  type CardLayers,
+  type CardSide,
+  type CardUrls,
+} from "@/lib/media";
+import { readIntroUpload, type IntroState } from "@/lib/intro-upload";
+import { useEventCardUrls } from "@/hooks/use-photo-urls";
 import type { LayerKind } from "@/lib/art-export";
 import {
   encodeUploadImageVariants,
@@ -15,6 +29,7 @@ import {
   type EncodedImageSizes,
 } from "@/lib/image-encode";
 import { AdminSection } from "@/components/admin-section";
+import { CardCoverage } from "@/components/card-coverage";
 import { ImageDropZone } from "@/components/admin/image-drop-zone";
 import { leaveOutExports } from "@/components/admin/leave-out-exports";
 import { isUploadImage, MAX_IMAGE_BYTES, MAX_IMAGE_MB } from "@/components/admin/image-limits";
@@ -33,6 +48,8 @@ type Candidate = {
   side: CardSide;
   /** Which depth file this is, or null for a card face. See `detectLayer`. */
   layer: LayerKind | null;
+  /** What became of an introduction film, or null for a file that never was one. */
+  intro: IntroState | null;
   /** True when the filename matched a player automatically. */
   autoMatched: boolean;
   oversize: boolean;
@@ -104,8 +121,11 @@ function scoreMatch(fileTokens: string[], target: BulkTarget): number {
   return score;
 }
 
-function bestMatch(filename: string, targets: BulkTarget[]) {
-  const { layer, rest: name } = detectLayer(filename);
+/** `named` is the file's name without the word that says it is an introduction, if it is. */
+function bestMatch(named: string, intro: IntroState | null, targets: BulkTarget[]) {
+  const { layer, rest: name } = intro
+    ? { layer: null, rest: normalize(named) }
+    : detectLayer(named);
   const { side, rest } = detectSide(name);
   const tokens = rest.split(" ").filter(Boolean);
   let best: { id: string; score: number } | null = null;
@@ -128,8 +148,12 @@ function bestMatch(filename: string, targets: BulkTarget[]) {
   return { side, layer, id: best && !tied && best.score >= 2 ? best.id : null };
 }
 
-/** A layer goes up as it is, so it gets less room than a face, which is re-encoded first. */
-function sizeCap(layer: LayerKind | null): { bytes: number; mb: number } {
+/** One of the two pictures of a card, and not something that goes with them. */
+const isFace = (item: Candidate) => !item.layer && !item.intro;
+
+/** Only a face is re-encoded first. The rest goes up as it is, so it gets less room. */
+function sizeCap({ layer, intro }: Pick<Candidate, "layer" | "intro">) {
+  if (intro) return { bytes: MAX_INTRO_BYTES, mb: MAX_INTRO_MB };
   return layer
     ? { bytes: MAX_LAYER_BYTES, mb: MAX_LAYER_MB }
     : { bytes: MAX_IMAGE_BYTES, mb: MAX_IMAGE_MB };
@@ -153,18 +177,58 @@ function layerProblem(item: Candidate, layer: LayerKind, items: Candidate[]): st
   if (partners.length > 1 || partners.some((p) => p.oversize || p.file.type !== "image/webp")) {
     return `Fix the ${LAYER_LABEL[other].toLowerCase()} file first`;
   }
-  // Depth drawn for the new art must not land on the old art it is replacing, and an
-  // unmatched face could be anybody's.
-  if (theirs.some((i) => !i.layer && i.oversize)) return "Fix this player's card file first";
-  if (items.some((i) => !i.layer && !i.eventParticipantId)) return "Match the card files first";
+  return faceProblem(theirs, items);
+}
+
+/**
+ * What a card's extras wait for. Made for the new art, they must not land on the old art
+ * it is replacing, and an unmatched face could be anybody's.
+ */
+function faceProblem(theirs: Candidate[], items: Candidate[]): string | null {
+  if (theirs.some((i) => isFace(i) && i.oversize)) return "Fix this player's card file first";
+  if (items.some((i) => isFace(i) && !i.eventParticipantId)) return "Match the card files first";
   return null;
+}
+
+/** Why an introduction cannot go up yet, or null when it can. */
+function introProblem(item: Candidate, items: Candidate[]): string | null {
+  if (item.intro === "stripped") {
+    return "Only the picture is left in this file. Send the original as a file, not as a photo";
+  }
+  if (item.intro === "broken") return "This file is damaged. Download it again";
+  if (!item.eventParticipantId) return null;
+  const theirs = items.filter((i) => i.eventParticipantId === item.eventParticipantId);
+  if (theirs.filter((i) => i.intro).length > 1) return "Two introductions. Remove one";
+  return faceProblem(theirs, items);
+}
+
+/** What is in the way of a file that is not a face, whichever kind it is. */
+function extraProblem(item: Candidate, items: Candidate[]): string | null {
+  if (item.intro) return introProblem(item, items);
+  return item.layer ? layerProblem(item, item.layer, items) : null;
+}
+
+/** What goes with the card this new front replaces, unless its successor is staged too. */
+function lostWithCard(
+  item: Candidate,
+  items: Candidate[],
+  cards: Record<string, CardUrls> | undefined,
+): string | null {
+  if (!isFace(item) || item.side !== "front" || !item.eventParticipantId) return null;
+  const current = cards?.[item.eventParticipantId]?.front;
+  const theirs = items.filter((i) => i.eventParticipantId === item.eventParticipantId);
+  const lost = [
+    current?.layers && !theirs.some((i) => i.layer) && "depth",
+    current?.intro && !theirs.some((i) => i.intro) && "introduction",
+  ].filter(Boolean);
+  return lost.length ? `Replacing this card also removes its ${lost.join(" and ")}.` : null;
 }
 
 type Matched = Candidate & { eventParticipantId: string };
 
 function isReady(item: Candidate, items: Candidate[]): item is Matched {
   if (!item.eventParticipantId || item.oversize) return false;
-  return item.layer === null || layerProblem(item, item.layer, items) === null;
+  return extraProblem(item, items) === null;
 }
 
 type FaceUpload = { eventParticipantId: string; side: CardSide; dataUrls: EncodedImageSizes };
@@ -227,18 +291,40 @@ async function sendLayers(
   return { sent, failures };
 }
 
-function uploadedMessage(cards: number, depths: number): string {
+/** One request each: together they would be over what the server takes in one. */
+async function sendIntros(
+  intros: Matched[],
+  upload: (intro: { eventParticipantId: string; file: string }) => Promise<unknown>,
+): Promise<Outcome> {
+  const sent = new Set<string>();
+  const failures: string[] = [];
+  for (const { id, eventParticipantId, file } of intros) {
+    try {
+      await upload({ eventParticipantId, file: await untouchedDataUrl(file) });
+      sent.add(id);
+    } catch (e) {
+      failures.push(errorMessage(e, "Introduction upload failed"));
+    }
+  }
+  return { sent, failures };
+}
+
+function uploadedMessage(cards: number, depths: number, intros: number): string {
   const parts = [
     cards > 0 ? plural(cards, "card") : null,
     depths > 0 ? `depth for ${plural(depths, "card")}` : null,
-  ];
-  return `Uploaded ${parts.filter(Boolean).join(" and ")}`;
+    intros > 0 ? plural(intros, "introduction") : null,
+  ].filter((part) => part !== null);
+  const last = parts.pop();
+  return `Uploaded ${parts.length ? `${parts.join(", ")} and ${last}` : last}`;
 }
 
 export function CardBulkUpload({ eventId, targets }: { eventId: string; targets: BulkTarget[] }) {
   const qc = useQueryClient();
   const bulkFn = useServerFn(uploadParticipantCardsBulk);
   const layersFn = useServerFn(uploadCardLayers);
+  const introFn = useServerFn(uploadCardIntro);
+  const cards = useEventCardUrls(eventId).data;
   const [items, setItems] = useState<Candidate[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -261,7 +347,10 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
           toast.error(errorMessage(e, `Couldn't read ${file.name}`));
           continue;
         }
-        const { side, layer, id } = bestMatch(file.name, targets);
+        // Off the bytes, before the name is asked anything: a film has a picture in it, and
+        // taken for a card face it would replace the player's real art.
+        const { intro, rest: named } = await readIntroUpload(staged);
+        const { side, layer, id } = bestMatch(named, intro, targets);
         next.push({
           id: `${file.name}-${file.size}-${file.lastModified}`,
           file: staged,
@@ -269,8 +358,9 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
           eventParticipantId: id,
           side,
           layer,
+          intro,
           autoMatched: !!id,
-          oversize: file.size > sizeCap(layer).bytes,
+          oversize: file.size > sizeCap({ layer, intro }).bytes,
         });
       }
       if (next.length === 0) {
@@ -321,29 +411,36 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
     if (ready.length === 0) return;
     setBusy(true);
     try {
-      // Faces first: a new front has a new path, and layers are filed under whichever
-      // front the row points at when they arrive.
-      const faces = await sendFaces(
-        ready.filter((i) => !i.layer),
-        (items) => bulkFn({ data: { eventId, items } }),
+      // Faces first: a new front has a new path, and layers and introductions are filed
+      // under whichever front the row points at when they arrive.
+      const faces = await sendFaces(ready.filter(isFace), (items) =>
+        bulkFn({ data: { eventId, items } }),
+      );
+      const extras = ready.filter(
+        (i) => !isFace(i) && !faces.failedPlayers.has(i.eventParticipantId),
       );
       const layers = await sendLayers(
-        ready.filter((i) => i.layer && !faces.failedPlayers.has(i.eventParticipantId)),
+        extras.filter((i) => i.layer),
         (pair) => layersFn({ data: { eventId, ...pair } }),
+      );
+      const intros = await sendIntros(
+        extras.filter((i) => i.intro),
+        (intro) => introFn({ data: { eventId, ...intro } }),
       );
       await qc.invalidateQueries({ queryKey: cardUrlsKey(eventId) });
 
-      const failures = [...faces.failures, ...layers.failures];
+      const failures = [...faces.failures, ...layers.failures, ...intros.failures];
+      const counts = [faces.sent.size, layers.sent.size / 2, intros.sent.size] as const;
       if (failures.length === 0) {
-        toast.success(uploadedMessage(faces.sent.size, layers.sent.size / 2));
+        toast.success(uploadedMessage(...counts));
       } else {
-        const tried = faces.sent.size + layers.sent.size / 2 + failures.length;
+        const tried = counts.reduce((sum, n) => sum + n, failures.length);
         toast.error(`${failures.length} of ${tried} failed: ${failures[0]}`);
       }
       // Only what is on the server leaves, so a failure, a skipped layer and a row
       // that was never ready are all still there to deal with. One predicate for
       // both halves, so the rows dropped and the previews released cannot drift apart.
-      const done = (p: Candidate) => faces.sent.has(p.id) || layers.sent.has(p.id);
+      const done = (p: Candidate) => [faces, layers, intros].some(({ sent }) => sent.has(p.id));
       setItems((prev) => {
         prev.filter(done).forEach((p) => URL.revokeObjectURL(p.previewUrl));
         return prev.filter((p) => !done(p));
@@ -369,9 +466,11 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
         <p className="mt-1 text-meta text-muted-foreground">
           Names are matched automatically. Add <code>-front</code> or <code>-back</code> to a
           filename to set the side. The <code>-maps</code> and <code>-backdrop</code> files give a
-          card depth, and go up as a pair.
+          card depth, and go up as a pair. An <code>-introduction</code> file is the film of a
+          player.
         </p>
       </ImageDropZone>
+      <CardCoverage cards={cards} targets={targets} />
 
       {items.length > 0 && (
         <>
@@ -400,8 +499,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
                       {/* The number, from the constant, rather than a hand-typed one that had
     drifted: it read "Over 12 MB" against an 8.8 MB cap, so a 10 MB file
     was correctly rejected and then labelled with a number it is under. */}
-                      <AlertTriangle className="h-3 w-3 shrink-0" /> Over {sizeCap(item.layer).mb}{" "}
-                      MB
+                      <AlertTriangle className="h-3 w-3 shrink-0" /> Over {sizeCap(item).mb} MB
                     </div>
                   ) : (
                     // text-base below sm: anything under 16px makes iOS Safari
@@ -432,15 +530,15 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
 
                 {/* Side toggle and remove wrap to their own line on phones. */}
                 <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
-                  {item.layer ? (
-                    <LayerNote item={item} layer={item.layer} items={items} />
-                  ) : (
+                  {isFace(item) ? (
                     <SideToggle
                       side={item.side}
                       onChange={(side) =>
                         setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, side } : p)))
                       }
                     />
+                  ) : (
+                    <ExtraNote item={item} items={items} />
                   )}
 
                   {item.autoMatched && isReady(item, items) && (
@@ -454,6 +552,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
+                <LostNote text={lostWithCard(item, items, cards)} />
               </div>
             ))}
           </div>
@@ -510,21 +609,18 @@ function SideToggle({ side, onChange }: { side: CardSide; onChange: (side: CardS
   );
 }
 
-/** Stands where a face has its front/back toggle. A layer has no side to choose. */
-function LayerNote({
-  item,
-  layer,
-  items,
-}: {
-  item: Candidate;
-  layer: LayerKind;
-  items: Candidate[];
-}) {
-  const problem = item.oversize ? null : layerProblem(item, layer, items);
+/** Stands where a face has its front/back toggle. These have no side to choose. */
+function ExtraNote({ item, items }: { item: Candidate; items: Candidate[] }) {
+  const problem = item.oversize ? null : extraProblem(item, items);
   return (
-    <span className="mr-auto text-label font-semibold text-muted-foreground sm:mr-0">
-      {LAYER_LABEL[layer]}
+    <span className="mr-auto min-w-0 text-label font-semibold text-muted-foreground sm:mr-0">
+      {item.layer ? LAYER_LABEL[item.layer] : "Introduction"}
       {problem && <span className="text-warn"> · {problem}</span>}
     </span>
   );
+}
+
+function LostNote({ text }: { text: string | null }) {
+  if (!text) return null;
+  return <p className="w-full text-label font-semibold text-warn">{text}</p>;
 }
