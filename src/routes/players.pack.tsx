@@ -938,6 +938,7 @@ function PackPage() {
   );
 
   const packFilm = usePackFilm({
+    dealt: slots,
     slots: standSlots,
     cursor,
     revealed,

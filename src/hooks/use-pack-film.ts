@@ -4,6 +4,7 @@ import { useRevealFilm } from "@/hooks/use-reveal-film";
 import { cardAudio } from "@/lib/card-sfx";
 import { loadIntroAhead } from "@/lib/intro-films";
 import { FILMS_AT_FIRST_PULL } from "@/lib/introductions";
+import type { PackSlot } from "@/lib/pack";
 import { introOf, type OwnedSecret } from "@/lib/secret-cards";
 import type { StandFilm, StandSlot } from "@/lib/stand-view";
 
@@ -18,6 +19,7 @@ function filmOf(stand: StandSlot | undefined, mine: readonly OwnedSecret[] | und
  * and the one behind it fetched while there is time.
  */
 export function usePackFilm({
+  dealt,
   slots,
   cursor,
   revealed,
@@ -25,6 +27,8 @@ export function usePackFilm({
   automatic,
   mine,
 }: {
+  /** The pack as it was dealt, which is a new array for every deal. `slots` is made from it. */
+  dealt: PackSlot[] | null;
   slots: StandSlot[];
   cursor: number;
   revealed: number[];
@@ -42,6 +46,14 @@ export function usePackFilm({
   const id = current?.slot.id ?? null;
   const due = onStand && !revealed.includes(cursor) && (!automatic || tapped === id);
   const film = useRevealFilm({ cardId: due ? id : null, url: filmOf(current, mine) });
+
+  // The page can stay open over midnight, and tomorrow's pack may hold the same card.
+  const [pack, setPack] = useState(dealt);
+  if (pack !== dealt) {
+    setPack(dealt);
+    setTapped(null);
+    film.forget();
+  }
 
   const ahead = useCanPlayIntroductions() && FILMS_AT_FIRST_PULL;
   const first = revealed.includes(cursor) ? null : filmOf(current, mine);

@@ -156,6 +156,11 @@ export function useRevealFilm({ cardId, url }: { cardId: string | null; url: str
     /** The card a film has last turned over. */
     landed,
     play,
+    /** Another pack is on the stand, and the same card in it is a new one. */
+    forget: () => {
+      setSpent(null);
+      setLanded(null);
+    },
     /** For `RevealFilm`. */
     layer: drawn && { ...drawn, onStart: started, onEnd: () => land("ended"), onFail: failed, onSkip: cut }, // prettier-ignore
   };

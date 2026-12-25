@@ -18,6 +18,8 @@ const owned = vi.hoisted(() => ({
   filmsOn: true,
 }));
 const phone = vi.hoisted(() => ({ holder: "m:me" }));
+/** The rung just claimed, which is what puts the streak reward over the pack. */
+const claimed = vi.hoisted(() => ({ reveal: null as object | null }));
 const openPack = vi.hoisted(() => vi.fn());
 const loadPackState = vi.hoisted(() => vi.fn());
 const collectCard = vi.hoisted(() => vi.fn(() => Promise.resolve()));
@@ -114,6 +116,9 @@ vi.mock("@/hooks/use-streak", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, useStreakStatus: () => ({ data: null }) };
 });
+vi.mock("@/hooks/use-milestone-claim", () => ({
+  useMilestoneClaim: () => ({ milestoneReveal: claimed.reveal, claim: vi.fn(), claiming: false, dismiss: vi.fn() }), // prettier-ignore
+}));
 vi.mock("@/hooks/use-card-pulls", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, useCardPullCounts: () => ({ data: undefined }) };
@@ -189,6 +194,7 @@ beforeEach(() => {
   owned.secrets = 0;
   owned.films = {};
   phone.holder = "m:me";
+  claimed.reveal = null;
 });
 afterEach(async () => {
   // Motion keeps one frame loop for the whole file. A frame it has asked for and
@@ -637,5 +643,43 @@ describe("a new secret with an introduction", () => {
     await pass(100);
     expect(screen.getByRole("dialog", { name: /pets/i })).toBeInTheDocument();
     expect(film()).toBeNull();
+  });
+
+  it.each<[string, PackSecretSlot, number]>([
+    ["a second copy turns as any other does", secret("mythic", { duplicate: true, tierBefore: "mythic" }), 1], // prettier-ignore
+    ["a first copy for somebody new has its film", secret("mythic"), 2],
+  ])("starts afresh with a pack dealt while the page stayed open: %s", async (_, again, films) => {
+    // The film's card on the stand at midnight, and the same card in the next pack.
+    await playing([secret("mythic")]);
+    act(() => engine.last().onEnd());
+    await pass(3_000);
+    vi.mocked(cue).mockClear();
+
+    vi.setSystemTime(Date.now() + 24 * 60 * 60_000);
+    const row = { dayKey: leagueDay(), identity: "m:me", ids: ["sec-1"], cards: [{ kind: "secret", id: "sec-1" }], revealed: [], cursor: 0 }; // prettier-ignore
+    loadPackState.mockResolvedValue(row);
+    openPack.mockResolvedValue({ ok: true, day: leagueDay(), fresh: false, packsOpened: 2, cards: [again] }); // prettier-ignore
+    fireEvent(document, new Event("visibilitychange"));
+    await pass(600);
+    expect(faceDown()).toBe(true);
+    tap();
+    await pass(climb);
+    expect(engine.film.play).toHaveBeenCalledTimes(films);
+    if (films === 2) {
+      expect(film()).toBeInTheDocument();
+      return;
+    }
+    expect(flip()).toBe(`${SECRET_FLIP_MS}ms`);
+    await pass(SECRET_FLIP_MS);
+    expect(cue).toHaveBeenCalledWith("secretImpact");
+  });
+
+  it("gives the streak reward the introduction of the card it bought", async () => {
+    claimed.reveal = { milestone: 3, streak: 3, card: secret("rare").card, tierFloor: null, duplicate: false }; // prettier-ignore
+    await onTheStand([roster("ep-1")]);
+    await pass(500);
+    expect(loadIntroFilm).toHaveBeenCalledExactlyOnceWith(FILM);
+    for (let ms = 0; ms < 8_000 && !film(); ms += 50) await pass(50);
+    expect(film()).toBeInTheDocument();
   });
 });

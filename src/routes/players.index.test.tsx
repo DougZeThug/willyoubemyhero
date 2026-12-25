@@ -8,7 +8,7 @@ import type { ComponentProps, ReactNode } from "react";
 import PlayersPage from "./players.index";
 import { rosterFavouriteId, setVaultFavourites } from "@/lib/vault-favourites";
 import { setVaultLayout, type VaultFilter } from "@/lib/vault-layout";
-import { engine, resetIntroductions } from "@/test/introductions";
+import { engine, loadIntroFilm, resetIntroductions } from "@/test/introductions";
 import { setMatchMedia } from "@/test/setup";
 import { EVENT_ID, makeBundle, makeParticipant, resetFixtureIds } from "@/test/fixtures";
 
@@ -553,6 +553,24 @@ describe("the degraded-feed banner", () => {
     });
     render(<PlayersPage />);
     expect(screen.queryByText(BANNER)).toBeNull();
+  });
+
+  it("gives a milestone reveal the introduction of the card it bought", async () => {
+    resetIntroductions();
+    const [gary] = PETS;
+    useMySecrets.mockReturnValue({
+      data: { cards: [{ ...gary, intro: "/gary.webp" }], pulled: 1 },
+    });
+    useMilestoneClaim.mockReturnValue({
+      milestoneReveal: { milestone: 3, streak: 3, card: gary, tierFloor: null, duplicate: false },
+      claim: vi.fn(),
+      dismiss: vi.fn(),
+      claiming: false,
+    });
+    render(<PlayersPage />);
+    // Got ready from the start, long before the flame has counted its days up.
+    await waitFor(() => expect(loadIntroFilm).toHaveBeenCalledWith("/gary.webp"));
+    vi.unstubAllGlobals();
   });
 });
 
