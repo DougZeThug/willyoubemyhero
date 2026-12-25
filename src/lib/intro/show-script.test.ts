@@ -49,6 +49,7 @@ describe("a part out of place", () => {
     ["no beats", { beats: undefined }],
     ["a card that is closed before it closes", { beats: { ...beats, close: [6.8, 6] } }],
     ["a name that lands after the end", { beats: { ...beats, stamp: 9.5 } }],
+    ["a shine that is not off the card in time", { beats: { ...beats, sweep: [8.9, 11] } }],
     ["a film without an end in sight", { beats: { ...beats, end: 60 } }],
     ["a camera with a leg missing", { camera: { ...camera, fy: undefined } }],
     ["a track that goes back in time", { camera: { ...camera, fy: [1, 0, 0.5, 1] } }],

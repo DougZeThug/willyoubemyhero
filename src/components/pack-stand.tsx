@@ -382,14 +382,15 @@ export function PackStand({
     };
     // Nothing is held back, so there is nothing to release — but a cue is not a
     // motion setting (see the note at the top of card-sfx.ts) and it still belongs
-    // to this card, so it lands on the beat the card was turned. Nor is anything held
-    // back after a film, which has said what the card is.
-    if (reduced || filmed) {
+    // to this card, so it lands on the beat the card was turned.
+    if (reduced) {
       fire();
       return;
     }
-    setBeat("held");
-    const t = setTimeout(fire, turnTimes(onSecret, false).lands + BEAT_MS);
+    // Nor is anything held back after a film, which has said what the card is. The finish
+    // still waits its beat: a film cut short is followed by the card's chime, and comes first.
+    if (!filmed) setBeat("held");
+    const t = setTimeout(fire, turnTimes(onSecret, filmed).lands + BEAT_MS);
     return () => clearTimeout(t);
     // Deliberately the same deps as the burst above, and `beat` is not among them:
     // this effect only writes that value, and listing it would re-run the effect on

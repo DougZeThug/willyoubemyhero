@@ -729,6 +729,8 @@ describe("a new athlete with an introduction", () => {
     expect(faceDown()).toBe(false);
     await pass(FILM_LANDS_MS);
     expect(film()).toBeNull();
+    expect(playEditionShine).not.toHaveBeenCalled();
+    await pass(BEAT_MS);
     expect(playEditionShine).toHaveBeenCalledExactlyOnceWith("platinum");
     expect(celebrate).toHaveBeenCalledTimes(1);
     await pass(3_000);
@@ -754,13 +756,46 @@ describe("a new athlete with an introduction", () => {
     expect(playReveal).not.toHaveBeenCalled();
   });
 
-  it("gets its usual chime when somebody taps the film away", async () => {
+  it("gets its usual chime when somebody taps the film away, and then its finish", async () => {
     await playing();
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     await pass(FILM_LANDS_MS + 100);
     expect(film()).toBeNull();
     expect(playReveal).toHaveBeenCalledExactlyOnceWith("base");
+    expect(playEditionShine).not.toHaveBeenCalled();
+    await pass(BEAT_MS);
+    expect(playEditionShine).toHaveBeenCalledTimes(1);
     expect(collectCard).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, number]>([
+    ["during the climb", climb - 500],
+    ["while the film is still on its way", climb + 500],
+  ])("is filed and noted as turned when somebody leaves %s", async (_, at) => {
+    loadIntroFilm.mockReturnValue(new Promise(() => undefined));
+    const { unmount } = await onTheStand([platinum]);
+    loadPackState.mockResolvedValue(saved());
+    await pass(500);
+    tap();
+    await pass(at);
+    expect(faceDown()).toBe(true);
+    unmount();
+    await pass(5_000);
+    expect(collectCard).toHaveBeenCalledTimes(1);
+    // Otherwise it would lie there face down again, to be turned and counted twice.
+    expect(saved()).toMatchObject({ revealed: [0], identity: "m:me", cards: [{ id: "ep-1" }] });
+  });
+
+  it.each([
+    ["a first copy has its film", 0, 1],
+    ["a second has none", 1, 0],
+  ])("goes by the phone's own count for a guest: %s", async (_, heldBefore, films) => {
+    const card = { kind: "roster" as const, id: "ep-1", heldBefore };
+    await onTheStand([roster("ep-1", { edition: null, heldBefore: null })], { cards: [card] });
+    await pass(500);
+    tap();
+    await pass(stepAt(1));
+    expect(engine.film.play).toHaveBeenCalledTimes(films);
   });
 
   it.each<[string, PackRosterSlot, () => void]>([

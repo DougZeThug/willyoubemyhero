@@ -128,6 +128,18 @@ function slotRef(slot: PackSlot, local: LocalBefore | undefined): PackSlotRef {
   return ref;
 }
 
+/**
+ * Notes a card as turned on the stored row, for a page that has been left and saves no more.
+ *
+ * The card is filed all the same, and a guest's copies are counted on the phone: a row that
+ * still had it face down would have it turned, and counted, a second time.
+ */
+async function saveTurnFromAway(dayKey: string, identity: string | null, i: number) {
+  const row = await loadPackState();
+  if (row?.dayKey !== dayKey || row.identity !== (identity ?? undefined)) return;
+  if (!row.revealed.includes(i)) await savePackState({ ...row, revealed: [...row.revealed, i] });
+}
+
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function PackPage() {
   const {
@@ -1015,6 +1027,7 @@ function PackPage() {
         setPeeking(null);
         revealedRef.current = [...revealedRef.current, i];
         setRevealed(revealedRef.current);
+        if (goneRef.current) void saveTurnFromAway(dayKey, identity, i);
         // With the turn and not after it. The row says this card has been turned, so a phone
         // that dies during its film would never file it again.
         if (slot.kind === "roster") fileRosterCard(slot, rarity.tier);

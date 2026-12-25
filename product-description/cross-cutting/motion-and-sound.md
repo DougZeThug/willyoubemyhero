@@ -109,7 +109,7 @@ notes with the third the bell has been missing dropped into the middle of it.
 
 **An introduction brings its own music.** So a card whose
 [film](../cards/opening-a-pack.md#an-introduction) has just ended has no chime and
-no impact of its own, only its confetti. A film that is tapped away, or breaks, never got
+no impact of its own, only its confetti and the cue of a special finish. A film that is tapped away, or breaks, never got
 to its ending, and there the chime plays. Muted, the film plays in silence.
 
 **The climb is a scale.** Five notes at most, each higher than the last, one for

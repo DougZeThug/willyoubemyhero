@@ -146,6 +146,8 @@ function beats(v: unknown): Beats {
   };
   need(made.close[0] < made.close[1] && made.close[1] <= made.end, "beats");
   need(made.stamp <= made.end && made.sweep[0] < made.sweep[1], "beats");
+  // Past the last picture it would stop halfway across the card.
+  need(made.sweep[1] <= made.end + AT_REST + 1e-6, "beats");
   return made;
 }
 
