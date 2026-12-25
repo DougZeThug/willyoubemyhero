@@ -3,7 +3,8 @@
 // tells it. Everything ends on the printed card whatever is written here: the reader refuses a
 // track that would not.
 import { list, maybe, need, number, object } from "./checks";
-import { LAST, at, colour, moving, some, three, two, type Track, type V3 } from "./tracks";
+import { AT_REST } from "./timeline";
+import { LAST, at, colour, moving, some, three, trackAt, two, type Track, type V3 } from "./tracks";
 
 /** When things happen that more than one part of the film listens for. */
 export type Beats = {
@@ -125,10 +126,14 @@ const all = <K extends string>(v: unknown, keys: readonly K[], what: string): Mo
   const read = moving(what);
   return Object.fromEntries(keys.map((key) => [key, read(o[key])])) as Moving<K>;
 };
-const last = (track: Track) => (typeof track === "number" ? track : (track.at(-1) ?? NaN));
 const first = (track: Track) => (typeof track === "number" ? track : (track[1] ?? NaN));
-const ends = (track: Track, on: number, what: string) =>
-  need(Math.abs(last(track) - on) < 0.004, what);
+/**
+ * Asks what a track says in the last picture, not what it says last: one that only gets there after
+ * the film is over leaves a part of the card where it was.
+ */
+const endsBy = (rest: number) => (track: Track, on: number, what: string) =>
+  need(Math.abs(trackAt(track, rest) - on) < 0.004, what);
+type Ends = ReturnType<typeof endsBy>;
 
 function beats(v: unknown): Beats {
   const o = object(v, "beats");
@@ -154,7 +159,7 @@ function line(v: unknown): ShowLine {
   };
 }
 
-function letter(v: unknown): ShowLetter {
+function letter(v: unknown, ends: Ends): ShowLetter {
   const o = object(v, "letters");
   const made = {
     ...all(o, ["x", "y", "s", "roll", "a", "heat", "go"], "letters"),
@@ -167,7 +172,7 @@ function letter(v: unknown): ShowLetter {
   return made;
 }
 
-function piece(v: unknown): ShowPiece {
+function piece(v: unknown, ends: Ends): ShowPiece {
   const o = object(v, "pieces");
   const made = all(o, ["x", "y", "z", "turn", "sx", "sy", "alpha", "glow"], "pieces");
   for (const off of ["x", "y", "z", "turn", "glow"] as const) ends(made[off], 0, "pieces");
@@ -219,13 +224,13 @@ function chord(v: unknown): ShowChord {
   };
 }
 
-function readLetters(v: unknown, count: number): Show["letters"] {
+function readLetters(v: unknown, count: number, ends: Ends): Show["letters"] {
   const o = object(v, "letters");
   const kinds = two(o.kinds, "letters", 0, LETTER_KINDS - 1);
   need(kinds.every(Number.isInteger), "letters");
   const [color, lastColor] = list(o.colors, "letters").map((c) => colour(c, "letters"));
   need(color !== undefined && lastColor !== undefined, "letters");
-  const each = list(o.each, "letters").map(letter);
+  const each = list(o.each, "letters").map((l) => letter(l, ends));
   need(each.length === count, "letters");
   const lines = list(o.lines, "lines").map(line);
   const [one, other] = lines;
@@ -263,11 +268,13 @@ export function readShow(v: unknown, letters: number): Show {
   const o = object(v, "show");
   const air = object(o.air, "air");
   const ambient = object(o.ambient, "ambient");
-  const pieces = list(o.pieces, "pieces").map(piece);
+  const times = beats(o.beats);
+  const ends = endsBy(times.end + AT_REST);
+  const pieces = list(o.pieces, "pieces").map((p) => piece(p, ends));
   need(pieces.length === PIECES, "pieces");
   const made: Show = {
     from: number(o.from, 0.5, 2.7, "from"),
-    beats: beats(o.beats),
+    beats: times,
     closing: moving("closing")(o.closing),
     real: moving("real")(o.real),
     camera: all(o.camera, ["fx", "fy", "zoom", "ex", "ey", "ez", "roll", "shake"], "camera"),
@@ -286,7 +293,7 @@ export function readShow(v: unknown, letters: number): Show {
     }),
     lines: maybe(o.lines, moving("lines")),
     iris: maybe(o.iris, (i) => all(i, ["l", "t", "r", "b", "soft", "round"], "iris")),
-    letters: readLetters(o.letters, letters),
+    letters: readLetters(o.letters, letters, ends),
     pieces,
     bursts: some(o.bursts, 12, "bursts").map(burst),
     photos: maybe(o.photos, (p) => two(p, "photos", 0, LAST)),

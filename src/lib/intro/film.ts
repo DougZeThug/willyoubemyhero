@@ -8,6 +8,7 @@ import { decodeIntroPictures } from "./pictures";
 import { renderSound } from "./sound";
 import { createStage, type Stage } from "./stage";
 import { beatsOf } from "./show";
+import { AT_REST } from "./timeline";
 import type { Scene } from "./types";
 import type { Place } from "./lens";
 
@@ -261,7 +262,7 @@ function project(
   function finish(skipped: boolean) {
     halt();
     if (skipped) clock.fade(0.12);
-    if (!attempt(() => paint(end + 0.2))) return;
+    if (!attempt(() => paint(end + AT_REST))) return;
     finished = true;
     onEnd();
   }

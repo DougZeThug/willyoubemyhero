@@ -22,6 +22,8 @@ export const BEATS: Beats = {
   sweep: T.sweep,
   end: T.end,
 };
+/** The last picture of a film, the one that stays, is drawn as of this long after its end. */
+export const AT_REST = 0.2;
 
 export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k;

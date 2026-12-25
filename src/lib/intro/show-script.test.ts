@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { TINY_REEL, TINY_SHOW, buildIntroFile, introParts } from "./build-intro-file";
 import { readIntroFile, type IntroFile } from "./intro-file";
 import { readShow, type Show } from "./show-script";
+import { AT_REST } from "./timeline";
 
 const film = (show: unknown, over: Partial<IntroFile> = {}) =>
   readIntroFile(buildIntroFile({ show: show as Show, ...over }));
@@ -90,9 +91,20 @@ describe("a film that would not end on the printed card", () => {
     ["a part of the frame stays away", everyPiece({ x: [6, -400, 6.5, -20] })],
     ["a part of the frame stays narrow", everyPiece({ sx: 0.8 })],
     ["a part of the frame never shows", everyPiece({ alpha: 0 })],
+    ["a part of the frame is still on its way", everyPiece({ x: [6, -400, 11, 0] })],
+    ["a letter is still on its way", everyLetter({ go: [7, 0, 9.4, 1] })],
+    ["the card is still closing", { closing: [6, 0, 11, 1] }],
+    ["the card is still turning", { warp: { x: [6, -1, 11, 1], y: 1 } }],
+    ["the light is still the film's", { real: [6, 0, 11, 1] }],
+    ["a flash is still going out", { air: { ...air, flash: [8, 1, 11, 0] } }],
   ];
   it.each(cases)("%s", (_, over) => {
     expect(film({ ...TINY_SHOW, ...over })).toBeNull();
+  });
+
+  it("is told apart from one that gets there between its end and its last picture", () => {
+    const late = beats.end + AT_REST - 0.02;
+    expect(film({ ...TINY_SHOW, ...everyPiece({ x: [6, -400, late, 0] }) })).not.toBeNull();
   });
 
   it("is told apart from one that only looks like it for a rounding", () => {
