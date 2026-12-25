@@ -65,7 +65,7 @@ system settings while the app is open takes effect without a reload.
 > Technical note: nothing is downloaded. Every sound is synthesised at the moment
 > it plays, so there is nothing to host, nothing to wait for, and sound works
 > offline. Confetti is the exception — its code is fetched the first time
-> something is won.
+> something is won — and so are introduction films, which carry their own sound.
 
 ### Leave without acting
 
