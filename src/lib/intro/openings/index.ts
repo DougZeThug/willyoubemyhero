@@ -12,7 +12,7 @@ import { headlights } from "./headlights";
 import { paper } from "./paper";
 import { playbook } from "./playbook";
 import { rain } from "./rain";
-import { reel } from "./reel";
+import { along, reel } from "./reel";
 import { rim } from "./rim";
 import { sign } from "./sign";
 import { sink } from "./sink";
@@ -43,7 +43,7 @@ export const OPENINGS: Record<Exclude<IntroOpening, "reel">, Make> = {
 };
 
 /** What a file plays, or null where it names an opening and brings nothing to play it with. */
-export function introAct(opening: IntroOpening, { meta, reel: script }: IntroFile): Act | null {
-  if (opening !== "reel") return OPENINGS[opening](meta);
-  return script ? reel(script) : null;
+export function introAct(opening: IntroOpening, file: IntroFile): Act | null {
+  if (opening !== "reel") return along(OPENINGS[opening](file.meta), file.show);
+  return file.reel ? reel(file.reel) : null;
 }

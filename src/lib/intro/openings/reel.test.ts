@@ -1,12 +1,13 @@
 // Plays the opening that a file brings along, on a card nobody has.
 import { describe, expect, it } from "vitest";
-import { TINY_REEL, buildIntroFile, introParts } from "../build-intro-file";
+import { TINY_REEL, TINY_SHOW, buildIntroFile, introParts } from "../build-intro-file";
 import { introScene } from "../film";
 import { readIntroFile, type IntroFile } from "../intro-file";
 import type { Kit } from "../sound";
 import { frameAt } from "../timeline";
-import type { Scene, Speck } from "../types";
+import type { Act, Scene, Speck } from "../types";
 import { trackAt } from "../tracks";
+import { OPENINGS, introAct } from ".";
 
 const props: IntroFile["meta"]["props"] = [[240, 420, 60, 48]];
 const file = readIntroFile(
@@ -104,6 +105,56 @@ describe("the opening", () => {
       ["tone", 0.2, 200, 90, 0.3, 0.5, expect.objectContaining({ type: "triangle", heavy: true })],
       ["hiss", 1, 1800, 600, 0.1, 0.4, expect.objectContaining({ q: 0.8, wet: 0.4, pan: -0.5 })],
     ]);
+  });
+});
+
+describe("what a second half brings along behind an opening of the app's own", () => {
+  const made = readIntroFile(buildIntroFile({ show: TINY_SHOW }));
+  const plain = OPENINGS.headlights(introParts().header.meta);
+  function theAct(show = made?.show) {
+    const act = made && introAct("headlights", { ...made, show });
+    if (!act) throw new Error("the made-up film does not read");
+    return act;
+  }
+  const frame = (t: number) => frameAt(t, { ...rest, act: plain });
+  const bitsOf = (act: Act, t: number) => {
+    const seen: Speck[] = [];
+    act.bits?.(t, frame(t), (s) => seen.push(s));
+    return seen;
+  };
+  const heardOf = (act: Act) => {
+    const heard: number[] = [];
+    act.open.sound({ tone: (at) => heard.push(at), hiss: (at) => heard.push(at) });
+    return heard;
+  };
+
+  it("comes on top of what the opening shows and sounds like", () => {
+    const own = theAct();
+    expect(bitsOf(own, 1)).toEqual(bitsOf(plain, 1));
+    expect(bitsOf(own, 5.6).length).toBeGreaterThan(bitsOf(plain, 5.6).length);
+    expect(own.spots?.(4)).toEqual([
+      ...(plain.spots?.(4) ?? []),
+      expect.objectContaining({ x: 360, k: 0.6, color: [1, 0.4, 0.3] }),
+    ]);
+    expect(heardOf(own)).toEqual([...heardOf(plain), 5]);
+  });
+
+  it("is nothing where the film brings nothing", () => {
+    const own = theAct({ ...TINY_SHOW, spots: undefined, sprays: undefined, sounds: undefined });
+    for (const t of [1, 4, 5.6]) expect(bitsOf(own, t)).toEqual(bitsOf(plain, t));
+    expect(heardOf(own)).toEqual(heardOf(plain));
+  });
+
+  it("lets paper tumble behind them, never wider than a sheet and never quite gone", () => {
+    const sheets = Array.from({ length: 60 }, (_, i) => bitsOf(theAct(), 5 + i / 40)).flat();
+    const paper = sheets.filter((s) => s.kind === 6);
+    expect(paper.length).toBeGreaterThan(0);
+    expect(paper.every((s) => s.behind)).toBe(true);
+    const wide = paper.map((s) => s.stretch ?? 0);
+    expect(Math.min(...wide)).toBeGreaterThan(0);
+    expect(Math.min(...wide)).toBeLessThan(0.3);
+    expect(Math.max(...wide)).toBeGreaterThan(0.7);
+    expect(Math.max(...wide)).toBeLessThanOrEqual(0.8);
   });
 });
 

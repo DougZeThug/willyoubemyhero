@@ -14,6 +14,7 @@ function shown(t: number, scene: Scene, show: Show): Frame {
   const open = 1 - closing;
   const shake = trackAt(camera.shake, t);
   const whole = (n: number) => mix(n, 1, closing);
+  const real = trackAt(show.real, t);
   return {
     ...frameAt(t, scene),
     closing,
@@ -53,9 +54,10 @@ function shown(t: number, scene: Scene, show: Show): Frame {
       alpha: whole(trackAt(figure.alpha, t)),
       shade: whole(trackAt(figure.shade, t)),
       pivot: figure.pivot,
+      real: Math.max(real, trackAt(figure.printed ?? 0, t)),
     },
     smoke: trackAt(air.smoke, t) * open,
-    real: trackAt(show.real, t),
+    real,
     blur: trackAt(air.blur, t) * open,
     flash: trackAt(air.flash, t),
     flashColor: air.flashColor,

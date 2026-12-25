@@ -13,6 +13,9 @@ const [one] = letters.each;
 const [part] = TINY_SHOW.pieces;
 const [burst] = TINY_SHOW.bursts;
 const [chord] = TINY_SHOW.chords;
+const [spot] = TINY_SHOW.spots ?? [];
+const [paper] = TINY_SHOW.sprays ?? [];
+const [tone] = TINY_SHOW.sounds ?? [];
 const lettersWith = (over: object) => ({ letters: { ...letters, ...over } });
 const everyLetter = (over: object) =>
   lettersWith({ each: letters.each.map((it) => ({ ...it, ...over })) });
@@ -37,9 +40,11 @@ describe("a film that brings its second half along", () => {
   });
 
   it("may leave out what most films have no use for", () => {
-    const { warp, grade, lines, iris, photos, ...rest } = TINY_SHOW;
-    expect([warp, grade, lines, iris, photos]).not.toContain(undefined);
-    expect(film(rest)?.show).toEqual(rest);
+    const { warp, grade, lines, iris, photos, spots, sprays, sounds, ...rest } = TINY_SHOW;
+    expect([warp, grade, lines, iris, photos, spots, sprays, sounds]).not.toContain(undefined);
+    const { printed, ...stance } = rest.figure;
+    expect(printed).toBeDefined();
+    expect(film({ ...rest, figure: stance })?.show).toEqual({ ...rest, figure: stance });
   });
 });
 
@@ -58,6 +63,11 @@ describe("a part out of place", () => {
     ["a light of two colours", { key: { ...key, color: [1, 1] } }],
     ["a light brighter than any", { key: { ...key, color: [90, 1, 1] } }],
     ["a figure that turns round nothing", { figure: { ...figure, pivot: undefined } }],
+    ["a figure in half a print", { figure: { ...figure, printed: [3, 0, 5] } }],
+    ["a light in the air of two colours", { spots: [{ ...spot, color: [1, 1] }] }],
+    ["paper that may be behind them", { sprays: [{ ...paper, behind: "maybe" }] }],
+    ["paper that is none", { sprays: [{ ...paper, kind: 7 }] }],
+    ["a sound out of nothing", { sounds: [{ ...tone, make: "bang" }] }],
     ["letters of a stuff that nobody has", lettersWith({ kinds: [3, 9] })],
     ["letters of half a stuff", lettersWith({ kinds: [3, 1.5] })],
     ["one colour for two lines", lettersWith({ colors: [[1, 1, 1]] })],

@@ -77,6 +77,8 @@ export type ReelSpray = {
   /** How long it is drawn; below 0 it follows its speed. */
   stretch: number;
   spin: number;
+  /** Behind the player, so that nothing crosses a face. */
+  behind?: boolean;
 };
 
 type Heard = {
@@ -214,6 +216,7 @@ function spray(v: unknown): ReelSpray {
     kind: between(0, 6, o.kind),
     stretch: between(-1, 40, o.stretch),
     spin: between(-60, 60, o.spin),
+    behind: maybe(o.behind, (b) => yes(b, "sprays")),
   };
 }
 
@@ -252,6 +255,10 @@ function sound(v: unknown): ReelSound {
   return { ...heard, make: "hiss", type: maybe(o.type, oneOf(FILTERS)) };
 }
 
+export const readSpots = (v: unknown) => some(v, MOST.spots, "spots").map(spot);
+export const readSprays = (v: unknown) => some(v, MOST.sprays, "sprays").map(spray);
+export const readSounds = (v: unknown) => some(v, MOST.sounds, "sounds").map(sound);
+
 function digits(v: unknown): NonNullable<Reel["digits"]> {
   const o = object(v, "digits");
   const [a, b, c, ...rest] = list(o.quad, "digits").map((p) => two(p, "digits"));
@@ -289,7 +296,7 @@ export function readReel(v: unknown, pieces: number): Reel {
     },
     pool: pool(o.pool, "pool"),
     warm: maybe(o.warm, (c) => colour(c, "warm")),
-    spots: some(o.spots, MOST.spots, "spots").map(spot),
+    spots: readSpots(o.spots),
     player: maybe(o.player, (p) => {
       const it = object(p, "player");
       const read = moving("player");
@@ -298,7 +305,7 @@ export function readReel(v: unknown, pieces: number): Reel {
     enter: maybe(o.enter, (e) => three(e, "enter")),
     digits: maybe(o.digits, digits),
     things: some(o.things, MOST.things, "things").map((t) => thing(t, pieces)),
-    sprays: some(o.sprays, MOST.sprays, "sprays").map(spray),
-    sounds: some(o.sounds, MOST.sounds, "sounds").map(sound),
+    sprays: readSprays(o.sprays),
+    sounds: readSounds(o.sounds),
   };
 }

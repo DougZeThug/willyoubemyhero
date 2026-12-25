@@ -121,7 +121,7 @@ export type Manner = {
   tilt: readonly [number, number];
   ambientColor: Triple;
   keyLight: { k: number; color: Triple; from: Triple; way: Triple; round?: Triple };
-  figure: { turn: number; sx: number; sy: number; alpha: number; shade: number; pivot: P };
+  figure: Stance & { real: number };
   /** Left, top, right, bottom of what the dark leaves free, how soft, how round. */
   iris?: readonly [number, number, number, number, number, number];
   vig: number;
@@ -132,12 +132,13 @@ export type Manner = {
   warp: readonly [number, number];
 };
 type Triple = readonly [number, number, number];
-const AS_EVER: Omit<Manner, "vig"> = {
+type Stance = { turn: number; sx: number; sy: number; alpha: number; shade: number; pivot: P };
+const UPRIGHT: Stance = { turn: 0, sx: 1, sy: 1, alpha: 1, shade: 1, pivot: [0, 0] };
+const AS_EVER: Omit<Manner, "vig" | "figure"> = {
   tilt: [0, 0],
   ambientColor: [0.8, 0.95, 1.15],
   // rises from the hand to the face, a little from the left
   keyLight: { k: 1, color: [1, 0.97, 0.92], from: [-0.42, -0.38, 0.82], way: [0, -1, 1] },
-  figure: { turn: 0, sx: 1, sy: 1, alpha: 1, shade: 1, pivot: [0, 0] },
   flashColor: [0.86, 0.97, 1],
   grade: [1, 1, 1, 0],
   lines: 0,
@@ -181,6 +182,7 @@ export function frameAt(t: number, scene: Scene) {
   const shake = shaking(t, open, opening, slam);
   const shot = opening ? open.camera(t) : mainShot(scene, dx, coming);
   const pool = open.pool(t);
+  const real = smooth(ramp(t, T.close[0] + 0.25, T.close[1] + 0.1));
 
   return {
     ...AS_EVER,
@@ -226,7 +228,8 @@ export function frameAt(t: number, scene: Scene) {
         ? 0.16 * lights
         : (0.35 + 0.65 * clamp(lampL)) *
           mix(1, 0.34, smooth(ramp(t, T.boom[2] + 0.1, T.step[1] - 0.6)))) * show,
-    real: smooth(ramp(t, T.close[0] + 0.25, T.close[1] + 0.1)),
+    real,
+    figure: { ...UPRIGHT, real },
     blur: opening ? blurAt(open, t) : mix(0.75, 0.28, near) * show,
     flick: t < T.flick ? 0 : outCubic(ramp(t, T.flick, T.name[0])),
     flash: Math.min(

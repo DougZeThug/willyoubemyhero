@@ -227,7 +227,8 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform1i(lit.u("uHeightCh"), 0);
     gl.uniform1f(lit.u("uHasNorm"), 1);
     keyLight(f);
-    const { turn, sx, sy, alpha, shade, pivot } = f.figure;
+    const { turn, sx, sy, alpha, shade, pivot, real } = f.figure;
+    gl.uniform1f(lit.u("uReal"), real);
     gl.uniformMatrix2fv(lit.u("uTurn"), false, turned(turn, sx, sy));
     gl.uniform4f(lit.u("uMove"), pivot[0], pivot[1], pivot[0], pivot[1]);
     gl.uniform1f(lit.u("uAlpha"), alpha);
@@ -262,6 +263,13 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     const dy = y - pivot[1];
     return [pivot[0] + a * dx + c * dy, pivot[1] + b * dx + d * dy] as const;
   }
+  /** How much of the light reaches it. */
+  function shadeOf({ shade, held, behind }: Thing, f: Frame, real: number) {
+    if (shade !== undefined) return mix(shade, 1, real);
+    // hanging from their hand: as dark as they are until the light has climbed to them
+    if (held && behind) return f.figure.shade * mix(0.2, 1, Math.max(f.key ** 2, real));
+    return 1;
+  }
   function drawPiece(o: Thing, f: Frame) {
     const { rect, t } = pieceOf(o);
     if (!rect || !t) return;
@@ -275,9 +283,11 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     const [x, y] = o.held ? carried(o, f) : [o.x, o.y];
     gl.uniform4f(lit.u("uMove"), rect[0] + rect[2] / 2, rect[1] + rect[3] / 2, x, y);
     gl.uniform1f(lit.u("uAlpha"), alpha);
-    if (o.shade !== undefined) gl.uniform1f(lit.u("uShade"), mix(o.shade, 1, f.real));
-    if (o.asPrinted) gl.uniform1f(lit.u("uReal"), 1);
-    gl.uniform1f(lit.u("uOwn"), light * (1 - f.real));
+    // What they hold or throw is seen in the same light as they are.
+    const real = o.behind && !o.held ? f.real : f.figure.real;
+    gl.uniform1f(lit.u("uShade"), shadeOf(o, f, real));
+    gl.uniform1f(lit.u("uReal"), o.asPrinted ? 1 : real);
+    gl.uniform1f(lit.u("uOwn"), light * (1 - real));
     if (o.hole) gl.uniform4fv(lit.u("uHole"), o.hole);
     if (o.cut) gl.uniform1f(lit.u("uCut"), o.cut);
     if (o.wipe) {
@@ -442,11 +452,14 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
       things.filter((o) => o.behind),
       f,
     );
+    const [far, near]: [Bit[], Bit[]] = [[], []];
+    act.bits?.(t, f, (b) => (b.behind ? far : near).push(seen(b)));
     drawBits([...wake, ...cameraFlashes(f, scene, lens)]);
     // the lamps and what hangs in the air
     if (f.lampL + f.lampR + f.lampC + f.smoke > 0.004) drawAir(f, 0);
     const nameBehind = t < (show?.letters.behind ?? 0);
     if (nameBehind) drawName(f);
+    drawBits(far);
     if (f.player.on) drawPlayer(f);
 
     // what stands in front of them
@@ -455,8 +468,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
       things.filter((o) => !o.behind),
       f,
     );
-    act.bits?.(t, f, (b) => loose.push(seen(b)));
-    drawBits(loose);
+    drawBits([...loose, ...near]);
     if (f.lampL + f.lampR > 0.004) drawAir(f, 1);
 
     drawDark(f);

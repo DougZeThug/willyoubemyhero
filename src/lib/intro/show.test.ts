@@ -67,6 +67,18 @@ describe("a film with one", () => {
     expect(frameOf(4.4, own).flash).toBeCloseTo(0.8);
   });
 
+  it("shows them in the colours of their print before the place round them", () => {
+    const f = frameOf(5, own);
+    expect(f.figure.real).toBeCloseTo(0.7);
+    expect(f.real).toBe(0);
+    expect(frameOf(9, own).figure.real).toBe(1);
+    // and with the place, where a film says nothing about it
+    const { printed, ...stance } = TINY_SHOW.figure;
+    expect(printed).toBeDefined();
+    const both = frameOf(6.7, { ...own, show: { ...TINY_SHOW, figure: stance } });
+    expect(both.figure.real).toBe(both.real);
+  });
+
   it("ends on the card as printed: closed, unlit, upright, with nothing left in the air", () => {
     const f = frameOf(9, own);
     expect(f).toMatchObject({

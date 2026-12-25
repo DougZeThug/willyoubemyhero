@@ -3,6 +3,8 @@
 // tells it. Everything ends on the printed card whatever is written here: the reader refuses a
 // track that would not.
 import { list, maybe, need, number, object } from "./checks";
+import { readSounds, readSpots, readSprays } from "./reel-script";
+import type { ReelSound, ReelSpot, ReelSpray } from "./reel-script";
 import { AT_REST } from "./timeline";
 import { LAST, at, colour, moving, some, three, trackAt, two, type Track, type V3 } from "./tracks";
 
@@ -89,6 +91,8 @@ export type Show = {
   };
   figure: Moving<"x" | "y" | "z" | "turn" | "sx" | "sy" | "alpha" | "shade"> & {
     pivot: [number, number];
+    /** How far they stand in the colours of their print while the place round them does not yet. */
+    printed?: Track;
   };
   air: Moving<"smoke" | "strings" | "board" | "blur" | "grain" | "vig" | "flash"> & {
     flashColor: V3;
@@ -119,6 +123,10 @@ export type Show = {
   /** How loud the people are. */
   crowd: Track;
   chords: ShowChord[];
+  /** Behind an opening that is not written down in the file, which would hold these itself. */
+  spots?: ReelSpot[];
+  sprays?: ReelSpray[];
+  sounds?: ReelSound[];
 };
 
 const all = <K extends string>(v: unknown, keys: readonly K[], what: string): Moving<K> => {
@@ -251,7 +259,11 @@ function readLetters(v: unknown, count: number, ends: Ends): Show["letters"] {
 function figure(v: unknown): Show["figure"] {
   const o = object(v, "figure");
   const keys = ["x", "y", "z", "turn", "sx", "sy", "alpha", "shade"] as const;
-  return { ...all(o, keys, "figure"), pivot: two(o.pivot, "figure") };
+  return {
+    ...all(o, keys, "figure"),
+    pivot: two(o.pivot, "figure"),
+    printed: maybe(o.printed, moving("figure")),
+  };
 }
 
 function key(v: unknown): Show["key"] {
@@ -301,6 +313,9 @@ export function readShow(v: unknown, letters: number): Show {
     photos: maybe(o.photos, (p) => two(p, "photos", 0, LAST)),
     crowd: moving("crowd")(o.crowd),
     chords: some(o.chords, 60, "chords").map(chord),
+    spots: maybe(o.spots, readSpots),
+    sprays: maybe(o.sprays, readSprays),
+    sounds: maybe(o.sounds, readSounds),
   };
   need(first(made.closing) === 0, "closing");
   ends(made.closing, 1, "closing");

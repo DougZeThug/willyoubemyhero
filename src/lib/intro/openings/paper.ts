@@ -112,6 +112,7 @@ export const paper: Make = (m) => ({
         kind: 6,
         angle: Math.sin(s * 2.4 + i * 2) * 1.2,
         stretch: 0.45 + 0.9 * Math.abs(Math.sin(s * 4 + i)),
+        behind: true,
       });
     }
   },

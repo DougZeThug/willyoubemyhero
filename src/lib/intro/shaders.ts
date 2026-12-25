@@ -279,7 +279,11 @@ void main(){
   else if(vKind<3.5){a=1.-smoothstep(.72,.95,r);vec3 c=vCol.rgb*(.55+.9*(1.-smoothstep(.1,.5,length(vP+vec2(.25,.3)))));o=vec4(c*a*vCol.a,a*vCol.a);return;}
   else if(vKind<4.5)a=exp(-pow((r-.8)*9.,2.));
   else if(vKind<5.5){a=1.-smoothstep(.2,1.,r);o=vec4(0.,0.,0.,a*vCol.a);return;}
-  else {a=vCol.a;vec3 c=vCol.rgb*(.8+.2*vP.y)*(abs(fract(vP.y*3.5)-.5)<.12&&abs(vP.x)<.75?.55:1.);o=vec4(c*a,a);return;} // a loose sheet, ruled
+  else { // a loose sheet, ruled where it is large enough for lines
+    vec2 px=max(fwidth(vP),1e-4),e=1.-smoothstep(1.-px*1.5,vec2(1.),abs(vP));a=vCol.a*e.x*e.y;
+    float w=px.y*3.5,line=(1.-smoothstep(.12,.12+w,abs(fract(vP.y*3.5)-.5)))*step(abs(vP.x),.75)*(1.-smoothstep(.1,.3,w));
+    vec3 c=vCol.rgb*(.8+.2*vP.y)*(1.-.45*line);o=vec4(c*a,a);return;
+  }
   o=vec4(vCol.rgb*a*vCol.a,0.);
 }`;
 

@@ -79,6 +79,8 @@ export type Speck = {
   kind: number;
   angle?: number;
   stretch?: number;
+  /** Behind the player. */
+  behind?: boolean;
 };
 export type Put = (s: Speck) => void;
 

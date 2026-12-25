@@ -166,6 +166,18 @@ const piece = (over: Partial<Show["pieces"][number]> = {}): Show["pieces"][numbe
 /** A second half of every kind of part there is, for the five letters of the same card. */
 export const TINY_SHOW: Show = {
   from: 2.7,
+  spots: [{ x: 360, y: 300, r: 90, shape: 1, k: [3, 0, 4, 0.6], color: [1, 0.4, 0.3], edge: 1 }],
+  // sheets of paper, falling behind them
+  sprays: TINY_REEL.sprays.map((s) => ({
+    ...s,
+    at: 5,
+    over: 1,
+    kind: 6,
+    stretch: 0.8,
+    spin: 5,
+    behind: true,
+  })),
+  sounds: [{ make: "tone", at: 5, dur: 0.4, peak: 0.2, f0: 440, f1: 440, type: "sine" }],
   beats: { names: [4.4, 4.9], close: [6, 6.8], stamp: 7.6, sweep: [7.7, 8.4], end: 9 },
   closing: [6, 0, 6.8, 1],
   real: [6.4, 0, 7, 1],
@@ -200,6 +212,7 @@ export const TINY_SHOW: Show = {
     alpha: 1,
     shade: [2.7, 0, 3.4, 1],
     pivot: [360, 600],
+    printed: [3, 0, 5, 0.7],
   },
   air: {
     smoke: 0.6,
