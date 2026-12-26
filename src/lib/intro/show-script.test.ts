@@ -40,8 +40,8 @@ describe("a film that brings its second half along", () => {
   });
 
   it("may leave out what most films have no use for", () => {
-    const { warp, grade, lines, iris, photos, spots, sprays, sounds, ...rest } = TINY_SHOW;
-    expect([warp, grade, lines, iris, photos, spots, sprays, sounds]).not.toContain(undefined);
+    const { warp, grade, lines, iris, low, photos, spots, sprays, sounds, ...rest } = TINY_SHOW;
+    expect([warp, grade, lines, iris, low, photos, spots, sprays, sounds]).not.toContain(undefined);
     const { printed, ...stance } = rest.figure;
     expect(printed).toBeDefined();
     expect(film({ ...rest, figure: stance })?.show).toEqual({ ...rest, figure: stance });
@@ -64,6 +64,7 @@ describe("a part out of place", () => {
     ["a light brighter than any", { key: { ...key, color: [90, 1, 1] } }],
     ["a figure that turns round nothing", { figure: { ...figure, pivot: undefined } }],
     ["a figure in half a print", { figure: { ...figure, printed: [3, 0, 5] } }],
+    ["a dark that is there before it begins", { low: { from: 660, to: 560, k: 0 } }],
     ["a light in the air of two colours", { spots: [{ ...spot, color: [1, 1] }] }],
     ["paper that may be behind them", { sprays: [{ ...paper, behind: "maybe" }] }],
     ["paper that is none", { sprays: [{ ...paper, kind: 7 }] }],
@@ -95,6 +96,7 @@ describe("a film that would not end on the printed card", () => {
     ["the picture stays lit by the film", { real: 0.5 }],
     ["the card stays turned", { warp: { x: [6, 1, 6.8, -1], y: 1 } }],
     ["the card stays tilted", { camera: { ...camera, roll: [6, 0, 6.8, 0.3] } }],
+    ["the lower part of the card stays dark", { low: { from: 560, to: 660, k: 1 } }],
     ["a flash never goes out", { air: { ...air, flash: 1 } }],
     ["a letter never gets to its place", everyLetter({ go: [7, 0, 7.6, 0.8] })],
     ["a letter stays tilted", everyLetter({ roll: 0.2 })],

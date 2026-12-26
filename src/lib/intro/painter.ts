@@ -7,6 +7,7 @@ import { nameGlyphs } from "./letters";
 import { cameraFlashes, nameSparks, type Bit } from "./specks";
 import { beatsOf, frameOf, piecesAt, seamAt } from "./show";
 import { T, clamp, mix, ramp, smooth, type Frame } from "./timeline";
+import { trackAt } from "./tracks";
 import type { Opening, Scene, Speck, Thing } from "./types";
 
 export type Layer =
@@ -272,6 +273,9 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     if (shade !== undefined) return mix(shade, 1, real);
     // hanging from their hand: as dark as they are until the light has climbed to them
     if (held && behind) return f.figure.shade * mix(0.04, 1, Math.max(f.key ** 2, real));
+    // in front of them, about halfway up: the light is there sooner
+    if (held && show && f.t >= show.from)
+      return mix(0.08, 1, Math.max(clamp((f.key - 0.2) / 0.45), real));
     return 1;
   }
   function drawPiece(o: Thing, f: Frame) {
@@ -375,13 +379,42 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     return [...sides, mix(soft, 116, past), mix(round, 60, past)];
   }
 
+  /** Where it gets dark below them, wherever they stand by now: from there, all of it there, how much. */
+  function below({ t, player }: Frame): [number, number, number] {
+    if (!show?.low) return [0, 1, 0];
+    const { from, to, k } = show.low;
+    const [, y, z] = player.at;
+    const [, eye, far] = lens.eye;
+    const seenAt = (row: number) => eye + ((row + y - eye) * far) / Math.max(far - z, 60);
+    return [seenAt(from), seenAt(to), trackAt(k, t)];
+  }
+
+  /**
+   * The card's own edge on its way in. Nothing of the place is seen past it, and the place keeps its
+   * soft sides until it is there. Gives back how near it is: 1 is in its place.
+   */
+  function rim(t: number): number {
+    const edge = show?.pieces[0];
+    gl.uniform1f(dark.u("uShut"), edge ? trackAt(edge.alpha, t) : 0);
+    if (!edge) return 1;
+    const turn = trackAt(edge.turn, t);
+    const [sx, sy] = [trackAt(edge.sx, t) || 1, trackAt(edge.sy, t) || 1];
+    const [c, n] = [Math.cos(turn), Math.sin(turn)];
+    const [x, y] = edge.pivot;
+    gl.uniformMatrix2fv(dark.u("uEdgeTurn"), false, [c / sx, -n / sx, n / sy, c / sy]);
+    gl.uniform4f(dark.u("uEdge"), x, y, x + trackAt(edge.x, t), y + trackAt(edge.y, t));
+    gl.uniform2f(dark.u("uCard"), meta.W, meta.H);
+    return 1 - clamp((Math.max(sx, sy) - 1) / 0.3);
+  }
+
   function drawDark(f: Frame) {
     begin(dark);
-    const k = clamp(f.closing * 1.25);
+    const k = Math.min(clamp(f.closing * 1.25), rim(f.t));
     const [l, t, r, b, soft, round] = opening(f);
     gl.uniform4f(dark.u("uHole"), mix(l, 0, k), mix(t, 0, k), mix(r, meta.W, k), mix(b, meta.H, k));
     gl.uniform1f(dark.u("uSoft"), mix(soft, 0, k));
     gl.uniform1f(dark.u("uRound"), mix(round, 24, k));
+    gl.uniform3fv(dark.u("uLow"), below(f));
     gl.uniform1f(dark.u("uGrain"), f.grain);
     gl.uniform1f(dark.u("uFlash"), f.flash);
     gl.uniform3fv(dark.u("uFlashCol"), f.flashColor);

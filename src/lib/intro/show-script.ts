@@ -103,6 +103,11 @@ export type Show = {
   lines?: Track;
   /** What the dark leaves free, in the card's own pixels. */
   iris?: Moving<"l" | "t" | "r" | "b" | "soft" | "round">;
+  /**
+   * Below them it is dark: for somebody whose card hides their legs, which were never drawn. From
+   * this height of the card on, all of it from that one on, and how much. It goes where they go.
+   */
+  low?: { from: number; to: number; k: Track };
   letters: {
     /** What the first line and the last are made of, and in which colour. */
     kinds: [number, number];
@@ -277,6 +282,12 @@ function key(v: unknown): Show["key"] {
   };
 }
 
+function low(v: unknown): NonNullable<Show["low"]> {
+  const o = object(v, "low");
+  const from = number(o.from, 0, 4096, "low");
+  return { from, to: number(o.to, from + 1, 4096, "low"), k: moving("low")(o.k) };
+}
+
 /** `letters`: how many the card has. */
 export function readShow(v: unknown, letters: number): Show {
   const o = object(v, "show");
@@ -307,6 +318,7 @@ export function readShow(v: unknown, letters: number): Show {
     }),
     lines: maybe(o.lines, moving("lines")),
     iris: maybe(o.iris, (i) => all(i, ["l", "t", "r", "b", "soft", "round"], "iris")),
+    low: maybe(o.low, low),
     letters: readLetters(o.letters, letters, ends),
     pieces,
     bursts: some(o.bursts, 12, "bursts").map(burst),
@@ -322,6 +334,7 @@ export function readShow(v: unknown, letters: number): Show {
   ends(made.real, 1, "real");
   ends(made.camera.roll, 0, "camera");
   ends(made.air.flash, 0, "air");
+  if (made.low) ends(made.low.k, 0, "low");
   if (made.warp) {
     ends(made.warp.x, 1, "warp");
     ends(made.warp.y, 1, "warp");

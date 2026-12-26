@@ -169,15 +169,15 @@ void main(){
 export const DARK_FRAG = `#version 300 es
 precision highp float;
 in vec2 vQ,vS;out vec4 o;
-uniform vec4 uHole;uniform float uSoft,uRound,uGrain,uFlash,uTime,uVig,uLines;uniform vec3 uRoom,uFlashCol;uniform vec4 uScreen;
+uniform vec4 uHole;uniform float uSoft,uRound,uGrain,uFlash,uTime,uVig,uLines;uniform vec3 uRoom,uFlashCol,uLow;uniform vec4 uScreen,uEdge;uniform mat2 uEdgeTurn;uniform vec2 uCard;uniform float uShut;
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float outside(vec2 p,vec4 r,float round){vec2 d=abs(p-(r.xy+r.zw)*.5)-(r.zw-r.xy)*.5+round;return length(max(d,0.))+min(max(d.x,d.y),0.)-round;}
 void main(){
-  vec2 c=(uHole.xy+uHole.zw)*.5,h=(uHole.zw-uHole.xy)*.5-uRound;
-  vec2 d=abs(vQ-c)-h;float sd=length(max(d,0.))+min(max(d.x,d.y),0.)-uRound;
-  float dark=smoothstep(0.,max(uSoft,.35),sd);
+  float dark=smoothstep(0.,max(uSoft,.35),outside(vQ,uHole,uRound));
+  dark=max(dark,uShut*smoothstep(-1.4,-.4,outside(uEdgeTurn*(vQ-uEdge.zw)+uEdge.xy,vec4(0.,0.,uCard),24.)));
   vec2 s=vS-.5;float vig=uVig*smoothstep(.36,.86,length(s*vec2(1.,.92)));
   float room=exp(-dot((vS-vec2(.5,.45))*vec2(1.5,1.),(vS-vec2(.5,.45))*vec2(1.5,1.))*3.2);
-  float a=1.-(1.-dark)*(1.-vig);
+  float a=1.-(1.-dark)*(1.-vig)*(1.-uLow.z*smoothstep(uLow.x,uLow.y,vQ.y));
   vec3 col=mix(vec3(0.),uRoom*(.35+.65*room),dark);
   float g=(hash(gl_FragCoord.xy+floor(uTime*24.)*17.)-.5)*uGrain;
   if(uLines>0.){float y=vS.y*uScreen.w,roll=fract(vS.y*.8-uTime*.55);a=1.-(1.-a)*(1.-uLines*(.34*step(.5,fract(y/3.4))+.3*smoothstep(.0,.06,roll)*(1.-smoothstep(.06,.2,roll))));}

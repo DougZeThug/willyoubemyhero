@@ -234,6 +234,7 @@ export const TINY_SHOW: Show = {
     soft: [2.7, 6, 4, 116],
     round: 60,
   },
+  low: { from: 560, to: 660, k: [6.2, 1, 6.7, 0] },
   letters: {
     kinds: [3, 1],
     colors: [
