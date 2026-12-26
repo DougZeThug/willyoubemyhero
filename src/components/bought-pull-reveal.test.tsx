@@ -7,9 +7,12 @@ import { setMatchMedia } from "@/test/setup";
 import { find } from "@/test/dom";
 import { BoughtPullReveal } from "./bought-pull-reveal";
 import { secretLadder } from "@/lib/reveal-ladder";
-import type { SecretCardView } from "@/lib/secret-cards";
+import { SECRET_CHIME, type OwnedSecret, type SecretCardView } from "@/lib/secret-cards";
 import { secretTierStyle } from "@/lib/secret-rarity";
 import { FACE_LANDS_AT, FLIP_MS } from "@/lib/stand-view";
+import { FILM_LANDS_MS } from "@/lib/film-landing";
+import { FILM_GRACE_MS } from "@/hooks/use-reveal-film";
+import { engine, loadIntroFilm, resetIntroductions } from "@/test/introductions";
 
 vi.mock("motion/react", () => ({
   motion: new Proxy(
@@ -25,7 +28,10 @@ vi.mock("motion/react", () => ({
 }));
 
 vi.mock("@/lib/card-confetti", () => ({ celebrateSecret: vi.fn() }));
+vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
 vi.mock("@/lib/card-sfx", () => ({
+  cardAudio: () => null,
+  useCardSfx: () => ({ muted: false }),
   cue: vi.fn(),
   playFlip: vi.fn(),
   playLadderStep: vi.fn(),
@@ -43,7 +49,7 @@ const card = {
   backUrl: "https://example.com/back.jpg",
 } as unknown as SecretCardView;
 
-const reveal = (over: Partial<SecretCardView> = {}, duplicate = false) => (
+const reveal = (over: Partial<OwnedSecret> = {}, duplicate = false) => (
   <BoughtPullReveal card={{ ...card, ...over }} duplicate={duplicate} onDone={vi.fn()} />
 );
 
@@ -140,6 +146,99 @@ describe("the turn of a bought card", () => {
       expect(await page(best, secretLadder("mythic").ms + LANDS)).toMatch(/mythic/i);
     },
   );
+});
+
+describe("a bought card with an introduction", () => {
+  const FILM = "/bought.webp.intro.webp?token=one";
+  const climb = secretLadder("legendary").ms;
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const film = () => screen.queryByRole("dialog", { name: "Your new card" });
+  const done = () => screen.getByTestId("bought-pull-done");
+  const flip = () => find(document.body, ".holo-scene").style.getPropertyValue("--holo-flip-ms");
+  const caption = () => find(screen.getByTestId("bought-pull-reveal"), ".text-badge");
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetIntroductions();
+    engine.film.skip.mockImplementation(() => engine.last().onEnd());
+  });
+  afterEach(() => {
+    engine.film.skip.mockReset();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    setMatchMedia(() => false);
+  });
+
+  it("plays it after the climb, and celebrates once it is on the card", async () => {
+    render(reveal({ intro: FILM }));
+    expect(done()).toHaveClass("invisible");
+    await pass(climb - 1);
+    expect(film()).toBeNull();
+    await pass(1);
+    expect(film()).toBeInTheDocument();
+    expect(caption()).toHaveTextContent(/^\s*$/);
+    await pass(9_000);
+    act(() => engine.last().onEnd());
+    expect(caption()).toHaveTextContent("Legendary");
+    expect(flip()).toBe("0ms");
+    await pass(FILM_LANDS_MS - 1);
+    expect(celebrateSecret).not.toHaveBeenCalled();
+    expect(done()).toHaveClass("invisible");
+    await pass(1);
+    expect(film()).toBeNull();
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+    expect(done()).not.toHaveClass("invisible");
+    await pass(5_000);
+    expect(playReveal).not.toHaveBeenCalled();
+    expect(cue).not.toHaveBeenCalledWith("secretImpact");
+  });
+
+  it.each<[string, () => void]>([
+    ["is skipped", () => fireEvent.click(screen.getByRole("button", { name: "Skip" }))],
+    ["breaks halfway", () => engine.last().onLost()],
+  ])("ends on the card with its chime when it %s", async (_, end) => {
+    render(reveal({ intro: FILM }));
+    await pass(climb);
+    await pass(2_000);
+    act(end);
+    await pass(FILM_LANDS_MS);
+    expect(film()).toBeNull();
+    expect(playReveal).toHaveBeenCalledExactlyOnceWith(SECRET_CHIME);
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+    const face = screen.getByRole("button", { name: /^Test Card/ });
+    expect(face).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(face);
+    expect(flip()).toBe(`${FLIP_MS}ms`);
+  });
+
+  it.each<[string, () => void, number]>([
+    ["is not ready in time", () => loadIntroFilm.mockReturnValue(new Promise(() => undefined)), FILM_GRACE_MS], // prettier-ignore
+    ["does not load", () => loadIntroFilm.mockResolvedValue(null), 0],
+  ])("turns as ever when it %s", async (_, breakIt, late) => {
+    breakIt();
+    render(reveal({ intro: FILM }));
+    await pass(climb + late - 1);
+    expect(caption()).toHaveTextContent(/^\s*$/);
+    await pass(1);
+    expect(caption()).toHaveTextContent("Legendary");
+    expect(film()).toBeNull();
+    expect(cue).toHaveBeenCalledWith("secretImpact");
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    expect(done()).not.toHaveClass("invisible");
+  });
+
+  it.each<[string, boolean, () => void]>([
+    ["a duplicate", true, () => undefined],
+    ["reduced motion", false, () => setMatchMedia((q) => q.includes("reduce"))],
+    ["a phone without WebGL2", false, () => vi.unstubAllGlobals()],
+  ])("has none for %s, whose button is there from the start", async (_, duplicate, arrange) => {
+    arrange();
+    render(reveal({ intro: FILM }, duplicate));
+    expect(done()).not.toHaveClass("invisible");
+    await pass(climb);
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    expect(engine.createIntroFilm).not.toHaveBeenCalled();
+  });
 });
 
 describe("BoughtPullReveal accessibility", () => {

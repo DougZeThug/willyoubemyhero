@@ -232,3 +232,31 @@ describe("a replay that goes wrong", () => {
     expect((shown.card as { interactive?: boolean } | null)?.interactive).toBe(true);
   });
 });
+
+describe("a secret, over the viewer in the vault", () => {
+  function Viewer() {
+    const replay = useIntroductionReplay("sec-1", true);
+    return (
+      <>
+        <IntroductionChip replay={replay} locked={false} card={urls(FILM)} />
+        <IntroductionReplay
+          replay={replay}
+          name="Pickles"
+          card={{ front: "/pickles.webp", back: null }}
+          rarity={GOLD}
+          backContent={null}
+        />
+      </>
+    );
+  }
+
+  it("ends on art that is one address, with no finish of its own", async () => {
+    render(<Viewer />);
+    fireEvent.click(button("Introduction"));
+    await pass(50);
+    act(() => engine.last().onEnd());
+    await pass(300);
+    expect(shown.card).toMatchObject({ frontUrl: "/pickles.webp", edition: "standard" });
+    expect(screen.getByRole("dialog", { name: "Introducing Pickles" })).toBeInTheDocument();
+  });
+});

@@ -10,7 +10,7 @@ import { errorMessage } from "@/lib/errors";
 import type { SecretCollection } from "@/lib/secret-cards";
 import { plural } from "@/components/plural";
 import { ImageDropZone } from "@/components/admin/image-drop-zone";
-import { leaveOutExports, leaveOutRosterDepth } from "@/components/admin/leave-out-exports";
+import { leaveOutExports, leaveOutRosterExtras } from "@/components/admin/leave-out-exports";
 import { isUploadImage, MAX_IMAGE_BYTES, MAX_IMAGE_MB } from "@/components/admin/image-limits";
 import type { useAdminAction } from "@/hooks/use-admin-action";
 import { Button } from "@/components/ui/button";
@@ -89,7 +89,7 @@ export function SecretUploadDrafts({
 
   async function addFiles(files: File[]) {
     const next: Draft[] = [];
-    for (const file of leaveOutRosterDepth(leaveOutExports(files))) {
+    for (const file of leaveOutRosterExtras(leaveOutExports(files))) {
       if (!isUploadImage(file)) {
         toast.error(`${file.name}: card art must be a PNG, JPEG, or WebP`);
         continue;

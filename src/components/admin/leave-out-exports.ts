@@ -2,6 +2,12 @@ import { toast } from "sonner";
 import { plural } from "@/components/plural";
 import { readExportName } from "@/lib/art-export";
 
+/** One line per kind of file, however many there are of it. */
+function sayLeftOut(depth: number, intros: number, where: string) {
+  if (depth > 0) toast.error(`${plural(depth, "depth file")} left out. ${where}`);
+  if (intros > 0) toast.error(`${plural(intros, "introduction")} left out. ${where}`);
+}
+
 /**
  * Take a secret card's own files out of a drop, and say where they go instead.
  *
@@ -12,11 +18,10 @@ import { readExportName } from "@/lib/art-export";
  */
 export function leaveOutExports(files: File[]): File[] {
   const marks = files.map((file) => readExportName(file.name));
-  const depth = marks.filter((mark) => mark?.layer).length;
-  const art = marks.filter((mark) => mark && !mark.layer).length;
-  if (depth > 0) {
-    toast.error(`${plural(depth, "depth file")} left out. Use Add depth files in Secret Cards`);
-  }
+  const intros = marks.filter((mark) => mark?.kind === "intro").length;
+  const art = marks.filter((mark) => mark?.kind === null).length;
+  const depth = marks.filter(Boolean).length - intros - art;
+  sayLeftOut(depth, intros, "Use Add files in Secret Cards");
   if (art > 0) {
     toast.error(
       `${plural(art, "file")} left out: art of a secret card you already have. Edit that card and use Replace art`,
@@ -26,22 +31,19 @@ export function leaveOutExports(files: File[]): File[] {
 }
 
 /** "danielo-cancela-maps.webp", also as a second download names it: "... (1).webp". */
-const ROSTER_DEPTH = /[-_](?:maps|backdrop)(?:\s*\(\d+\))?\.[a-z0-9]+$/i;
+const ROSTER_EXTRA = /[-_](maps|backdrop|introduction)(?:\s*\(\d+\))?\.[a-z0-9]+$/i;
 
 /**
- * Take a player card's depth files out of a drop meant for new secret cards.
+ * Take a player card's depth files and introduction out of a drop meant for new secret cards.
  *
  * They carry no card id, so `leaveOutExports` lets them through, and the two boxes sit one
  * above the other. Only a hyphen or underscore counts: a card really called
  * "Treasure Maps" keeps its name by using a space.
  */
-export function leaveOutRosterDepth(files: File[]): File[] {
-  const rest = files.filter((file) => !ROSTER_DEPTH.test(file.name));
-  const depth = files.length - rest.length;
-  if (depth > 0) {
-    toast.error(
-      `${plural(depth, "depth file")} left out. Player cards take them in Bulk Card Upload`,
-    );
-  }
-  return rest;
+export function leaveOutRosterExtras(files: File[]): File[] {
+  const words = files.map((file) => ROSTER_EXTRA.exec(file.name)?.[1]?.toLowerCase());
+  const intros = words.filter((word) => word === "introduction").length;
+  const depth = words.filter(Boolean).length - intros;
+  sayLeftOut(depth, intros, "Player cards take them in Bulk Card Upload");
+  return files.filter((_, index) => !words[index]);
 }

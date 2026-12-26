@@ -295,6 +295,45 @@ describe("CardViewer, a locked card", () => {
   });
 });
 
+describe("CardViewer, a card with an introduction", () => {
+  const introduction = () => ({ ref: { current: null }, play: vi.fn() });
+  const lit = () => screen.getByTestId("card-viewer-card").querySelector(".holo-scene");
+
+  it("has a control for it, and none on a card that is not given one", async () => {
+    const given = introduction();
+    const { rerender, props } = renderViewer({ cards: [secret()], introduction: given });
+    await userEvent.click(screen.getByRole("button", { name: "Introduction" }));
+    expect(given.play).toHaveBeenCalledTimes(1);
+    expect(given.ref.current).toBe(screen.getByRole("button", { name: "Introduction" }));
+
+    rerender(<CardViewer {...props} introduction={undefined} />);
+    expect(screen.queryByRole("button", { name: "Introduction" })).toBeNull();
+    // And the row is the one every other card has.
+    expect(screen.getByRole("button", { name: "Close" }).parentElement).toHaveClass("grid-cols-3");
+  });
+
+  it("stands still under whatever lies over it", () => {
+    const { rerender, props } = renderViewer({ cards: [secret(), secret({ id: "two" })] });
+    const content = screen.getByTestId("card-viewer-card").closest(".relative.z-10.flex")!;
+    expect(content).not.toHaveAttribute("inert");
+    const loose = lit()?.outerHTML;
+
+    rerender(<CardViewer {...props} over={<p>the film</p>} />);
+    expect(content).toHaveAttribute("inert");
+    expect(content).not.toContainElement(screen.getByText("the film"));
+    // Not interactive: its light gives the film its WebGL context.
+    expect(lit()?.outerHTML).not.toBe(loose);
+    for (const key of ["ArrowRight", "ArrowLeft", "Escape"]) fireEvent.keyDown(document, { key });
+    expect(props.onStep).not.toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
+
+    rerender(<CardViewer {...props} />);
+    expect(content).not.toHaveAttribute("inert");
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    expect(props.onStep).toHaveBeenCalledExactlyOnceWith(1);
+  });
+});
+
 describe("CardViewer, the More menu", () => {
   async function openMenu() {
     await userEvent.click(screen.getByRole("button", { name: "More actions" }));

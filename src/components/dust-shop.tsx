@@ -22,6 +22,7 @@ import { ChevronDown } from "lucide-react";
 import { SectionTitle } from "@/components/section-title";
 import { ROW, ROW_LIST } from "@/components/shop-rows";
 import { settleDustMutation, useDustSpares } from "@/hooks/use-dust-cache";
+import { cardAudio } from "@/lib/card-sfx";
 import { SetChip } from "@/components/set-chip";
 import { PresentationMode } from "@/components/presentation-mode";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
@@ -353,7 +354,12 @@ export function DustShopPanel({
           className="neon-btn neon-btn-hero mt-3 w-full"
           disabled={!canAfford || buy.isPending || offline}
           {...offlineReason(offline)}
-          onClick={() => buy.mutate()}
+          onClick={() => {
+            // In the tap, before the server is asked: the card may come with a film, and
+            // an iPhone only lets sound begin from a tap.
+            cardAudio();
+            buy.mutate();
+          }}
         >
           {buy.isPending ? "Pulling…" : `Buy for ${DUST_PRICES.bonusPull}`}
         </button>

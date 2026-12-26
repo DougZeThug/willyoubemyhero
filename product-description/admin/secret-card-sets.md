@@ -40,12 +40,14 @@ set picker and a "Grant to…" control. The pencil opens a sheet with room to ty
 replace the art, fix the name, rewrite the joke, and — at the bottom, in red —
 "Remove from the set".
 
-Between the drop box and the sets is a short row about **depth**, the effect where a
-card's subject stands out in front of its scene (see
-[the card](../foundations/the-card.md#how-a-full-size-card-catches-the-light)). "Download
-art" saves every card's artwork as one zip. You make two files from each picture somewhere
-else, a depth map and a backdrop, and "Add depth files" takes the whole pile back at once.
-Beside the buttons it says how far you have got: "Depth on 3 of 12 cards".
+Between the drop box and the sets is a short row for the two things a card can have besides
+its art. **Depth** is the effect where a card's subject stands out in front of its scene (see
+[the card](../foundations/the-card.md#how-a-full-size-card-catches-the-light)); it takes two
+files, a depth map and a backdrop. An **introduction** is the card's own film, and is one
+file. "Download art" saves every card's artwork as one zip, you make the files from it
+somewhere else, and "Add files" takes the whole pile back at once, both kinds together.
+Beside the buttons it says how far you have got: "Depth on 3 of 12 cards · Introductions on
+1".
 
 ## The interaction, event by event
 
@@ -67,8 +69,8 @@ stateDiagram-v2
     granting --> browsing : in their vault (commit: a ledger row)
     browsing --> downloading : Download art
     downloading --> browsing : zip saved, or an error toast (nothing written)
-    browsing --> layering : Add depth files
-    layering --> browsing : card by card (commit: two files per card)
+    browsing --> adding : Add files
+    adding --> browsing : one by one (commit: a depth pair, or an introduction)
 ```
 
 ### Arrive
@@ -134,9 +136,10 @@ the moment you touch them rather than behind a Save button.
 - **Download art.** Fetches every card's stored picture, four at a time, into
   `secret-card-art.zip`. Nothing is written. Each file is named after its card, then
   the card's id, then a number that changes whenever the art does.
-- **Add depth files.** The id in the filename decides the card and nothing else does,
-  so the names have to keep it, with `-maps` or `-backdrop` added at the end. One
-  request goes up per card, both files together, exactly as they were made.
+- **Add files.** The id in the filename decides the card and nothing else does, so the
+  names have to keep it, with `-maps`, `-backdrop` or `-introduction` added at the end.
+  Every file is read and checked before the first one is sent. Then one request goes up
+  per depth pair and one per introduction, exactly as they were made.
 - **Grant.** Hands the chosen participant that card, marked as a grant, so it
   neither collides with nor spends their once-a-day pull.
 - **Remove from the set.** A confirm box that states the rule out loud: "Anyone
@@ -153,6 +156,9 @@ twenty-two.
 An upload batch is the one blocking operation: the drop zone dims, the button
 reads "Uploading…", and twelve full-size images are re-encoded before anything is
 sent.
+
+A pile of depth files and introductions goes up one after the other. A whole set of films can
+take minutes, so it counts: "Uploading 37 of 102. Keep this page open."
 
 ### It settles
 
@@ -178,11 +184,14 @@ duplicate", or "that finished _Pets_ for them". The last is the commissioner's
 copy of a ceremony they cannot see: the recipient is somewhere else in the garden
 holding their own phone, and finds out there.
 
-Depth files settle card by card. One that fails does not stop the rest, and every
-file that was left out stays listed under the buttons with its reason: no card with
-that id, only one of the two files, two of the same half, not a WebP, over 6.2 MB, or
-made from art that has been replaced since. A download that is missing a picture saves
-the rest and names the card.
+Depth files and introductions settle one by one, and the toast counts them: "Added depth to
+3 cards and 4 introductions". One that fails does not stop the rest, and every file that was
+left out stays listed under the buttons with its reason: no card with that id, only one of
+the two depth files, two of the same kind, not a WebP, over 6.2 MB (2.5 MB for an
+introduction), or made from art that has been replaced since. An introduction that was
+damaged on the way, or that a chat app or a photo library saved again as a plain picture, is
+named before anything is sent. A download that is missing a picture saves the rest and names
+the card.
 
 ## Modifiers
 
@@ -195,18 +204,18 @@ the rest and names the card.
 
 ## Cancel and interrupt
 
-| Event                                       | Before the first write                                                                                                                                                                          | After it                                                                                                                                                                                                                                                                                                        |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Back, or closing a sheet                    | Staged files, typed names and typed jokes are discarded whole. Closing the edit sheet with Cancel abandons the name and wording; the foil, border and set pickers inside it have already saved. | Nothing to undo. A retired card can only be un-retired outside this screen, and a deleted one is gone with its art.                                                                                                                                                                                             |
-| Navigating away inside the app              | Staging is lost. Nothing is recorded.                                                                                                                                                           | Writes already sent stand. An upload batch in flight keeps going. So does a pile of depth files, but its list of what was left out is gone.                                                                                                                                                                     |
-| Reload                                      | Everything staged is lost, previews included.                                                                                                                                                   | The catalogue is re-read; every saved change is there. Depth files stop at the card they had reached.                                                                                                                                                                                                           |
-| Backgrounded                                | No effect.                                                                                                                                                                                      | An in-flight upload continues; the toast may be missed and the panel still redraws correctly on the next read.                                                                                                                                                                                                  |
-| Network lost mid-request                    | Nothing was sent.                                                                                                                                                                               | An upload batch may have landed partly: rows for the cards it reached, art for fewer. The panel re-reads and shows exactly what survived, flagged "No art" where it did not.                                                                                                                                    |
-| The request fails or times out              | A download that cannot get the list of cards shows a red toast and saves nothing. Nothing was written.                                                                                          | A red toast with the server's words. Look, weight and set edits leave the old value on screen, because none of them is optimistic. A pair of depth files that fails is listed by card name; the pairs that went up stay up, and adding the whole pile again is safe, because a pair replaces the one before it. |
-| The token expires or is cleared             | For up to a minute after a 12-hour session ends the panel still looks live — the page re-checks the token once a minute — and the first tap in that window produces "Admin PIN required".       | An upload batch that expires part-way is the worst case: cards already inserted stay, the rest fail. Re-entering the PIN and re-dropping the remainder is the repair.                                                                                                                                           |
-| Changed by someone else                     | A second commissioner's edits are not seen at all: this query is cached for thirty minutes and does not refetch on focus. Your panel is as stale as your last save.                             | Last write wins, silently. Two people editing the same card's look keep whichever arrived second.                                                                                                                                                                                                               |
-| A second tab or device                      | Both hold their own thirty-minute cache and can disagree for that long.                                                                                                                         | A grant is not idempotent: granting the same card twice hands out a duplicate the second time rather than refusing.                                                                                                                                                                                             |
-| Reduced motion or presentation mode changes | No effect.                                                                                                                                                                                      | No effect.                                                                                                                                                                                                                                                                                                      |
+| Event                                       | Before the first write                                                                                                                                                                          | After it                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Back, or closing a sheet                    | Staged files, typed names and typed jokes are discarded whole. Closing the edit sheet with Cancel abandons the name and wording; the foil, border and set pickers inside it have already saved. | Nothing to undo. A retired card can only be un-retired outside this screen, and a deleted one is gone with its art.                                                                                                                                                                                                    |
+| Navigating away inside the app              | Staging is lost. Nothing is recorded.                                                                                                                                                           | Writes already sent stand. An upload batch in flight keeps going. So does a pile of depth files and introductions, but its list of what was left out is gone.                                                                                                                                                          |
+| Reload                                      | Everything staged is lost, previews included.                                                                                                                                                   | The catalogue is re-read; every saved change is there. A pile of depth files and introductions stops where it had got to, and the count beside the buttons says how far that was.                                                                                                                                      |
+| Backgrounded                                | No effect.                                                                                                                                                                                      | An in-flight upload continues; the toast may be missed and the panel still redraws correctly on the next read.                                                                                                                                                                                                         |
+| Network lost mid-request                    | Nothing was sent.                                                                                                                                                                               | An upload batch may have landed partly: rows for the cards it reached, art for fewer. The panel re-reads and shows exactly what survived, flagged "No art" where it did not.                                                                                                                                           |
+| The request fails or times out              | A download that cannot get the list of cards shows a red toast and saves nothing. Nothing was written.                                                                                          | A red toast with the server's words. Look, weight and set edits leave the old value on screen, because none of them is optimistic. A depth pair or an introduction that fails is listed by card name; the ones that went up stay up, and adding the whole pile again is safe, because each replaces the one before it. |
+| The token expires or is cleared             | For up to a minute after a 12-hour session ends the panel still looks live — the page re-checks the token once a minute — and the first tap in that window produces "Admin PIN required".       | An upload batch that expires part-way is the worst case: cards already inserted stay, the rest fail. Re-entering the PIN and re-dropping the remainder is the repair.                                                                                                                                                  |
+| Changed by someone else                     | A second commissioner's edits are not seen at all: this query is cached for thirty minutes and does not refetch on focus. Your panel is as stale as your last save.                             | Last write wins, silently. Two people editing the same card's look keep whichever arrived second.                                                                                                                                                                                                                      |
+| A second tab or device                      | Both hold their own thirty-minute cache and can disagree for that long.                                                                                                                         | A grant is not idempotent: granting the same card twice hands out a duplicate the second time rather than refusing.                                                                                                                                                                                                    |
+| Reduced motion or presentation mode changes | No effect.                                                                                                                                                                                      | No effect.                                                                                                                                                                                                                                                                                                             |
 
 ## Interactions with other systems
 
@@ -284,18 +293,18 @@ losing the vocabulary people argue about each other's cards with.
 - **Two files with the same name in one drop.** Both stage, and removing one no
   longer removes the other. An image over 8.8 MB, or one that is not a PNG, JPEG
   or WebP, is rejected on the device with its filename in the message.
-- **Replacing a card's art** drops its depth, because the old files were cut for the
-  old picture. It shows flat until a new pair is added. Deleting a card deletes its
-  depth files too; retiring one keeps them.
-- **Depth files in the wrong box.** The drop box for new cards, "Replace art" and the
-  roster's Bulk Card Upload all refuse them and say which button to use. A downloaded
-  picture is refused by the first and last of those, and accepted by "Replace art",
-  which is how a touched-up copy goes back in. A player card's depth files
-  (`danielo-cancela-maps.webp`) are refused by the drop box for new cards too, which
-  points to Bulk Card Upload. A secret really called "Treasure Maps" gets in by having a
-  space before the last word instead of a hyphen.
-- **The depth count is missing.** Storage could not be asked. The row says nothing
-  rather than "0 of 12".
+- **Replacing a card's art** drops its depth and its introduction, because they were made
+  from the old picture. It shows flat and has no film until new ones are added. Deleting a
+  card deletes those files too; retiring one keeps them.
+- **Depth files and introductions in the wrong box.** The drop box for new cards, "Replace
+  art" and the roster's Bulk Card Upload all refuse them and say which button to use. A
+  downloaded picture is refused by the first and last of those, and accepted by "Replace
+  art", which is how a touched-up copy goes back in. A player card's own files
+  (`danielo-cancela-maps.webp`, or the same with `-introduction`) are refused by the drop
+  box for new cards too, which points to Bulk Card Upload. A secret really called "Treasure
+  Maps" gets in by having a space before the last word instead of a hyphen.
+- **The counts are missing.** Storage could not be asked. The row says nothing rather than
+  "0 of 12".
 - **A pack when the set is empty.** Three cards and no fourth slot rather than an
   error: "Packs will just be three cards until there's at least one."
 

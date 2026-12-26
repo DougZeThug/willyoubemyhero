@@ -1,4 +1,5 @@
-import type { Opening, Scene, V3 } from "./types";
+import type { Beats } from "./show-script";
+import type { Opening, P, Scene, V3 } from "./types";
 
 // What happens when, in seconds. The picture, the sound and the particles all read this one
 // table, so a beat moved here moves everywhere. Each opening ends before `boom`.
@@ -13,6 +14,16 @@ export const T = {
   sweep: [8.66, 9.5],
   end: 9.3, // the live card takes over
 } as const;
+/** The part of it that a film can have at moments of its own. */
+export const BEATS: Beats = {
+  names: T.name,
+  close: T.close,
+  stamp: T.stamp,
+  sweep: T.sweep,
+  end: T.end,
+};
+/** The last picture of a film, the one that stays, is drawn as of this long after its end. */
+export const AT_REST = 0.2;
 
 export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -43,7 +54,7 @@ export function lastPassed(moments: readonly number[], t: number): number {
   return i;
 }
 
-export type Frame = ReturnType<typeof frameAt>;
+export type Frame = Omit<ReturnType<typeof frameAt>, keyof Manner> & Manner;
 
 /** A floodlight coming on: a hard strike, a short stutter, then steady. */
 function lamp(t: number, at: number) {
@@ -104,6 +115,36 @@ function mainShot({ look }: Scene, dx: number, at: ReturnType<typeof approach>) 
   };
 }
 
+/** What a film's own second half can have otherwise; every other film has it like this. */
+export type Manner = {
+  /** How far the left and the right beam are swung, in radians. */
+  tilt: readonly [number, number];
+  ambientColor: Triple;
+  keyLight: { k: number; color: Triple; from: Triple; way: Triple; round?: Triple };
+  figure: Stance & { real: number };
+  /** Left, top, right, bottom of what the dark leaves free, how soft, how round. */
+  iris?: readonly [number, number, number, number, number, number];
+  vig: number;
+  flashColor: Triple;
+  /** One colour for the whole world, and how much of it. */
+  grade: readonly [number, number, number, number];
+  lines: number;
+  warp: readonly [number, number];
+};
+type Triple = readonly [number, number, number];
+type Stance = { turn: number; sx: number; sy: number; alpha: number; shade: number; pivot: P };
+const UPRIGHT: Stance = { turn: 0, sx: 1, sy: 1, alpha: 1, shade: 1, pivot: [0, 0] };
+const AS_EVER: Omit<Manner, "vig" | "figure"> = {
+  tilt: [0, 0],
+  ambientColor: [0.8, 0.95, 1.15],
+  // rises from the hand to the face, a little from the left
+  keyLight: { k: 1, color: [1, 0.97, 0.92], from: [-0.42, -0.38, 0.82], way: [0, -1, 1] },
+  flashColor: [0.86, 0.97, 1],
+  grade: [1, 1, 1, 0],
+  lines: 0,
+  warp: [1, 1],
+};
+
 /** Whether the player is there at all, and how far from home. */
 function whereabouts(
   t: number,
@@ -141,8 +182,11 @@ export function frameAt(t: number, scene: Scene) {
   const shake = shaking(t, open, opening, slam);
   const shot = opening ? open.camera(t) : mainShot(scene, dx, coming);
   const pool = open.pool(t);
+  const real = smooth(ramp(t, T.close[0] + 0.25, T.close[1] + 0.1));
 
   return {
+    ...AS_EVER,
+    vig: 0.62 * (1 - closing),
     t,
     dx,
     closing,
@@ -184,8 +228,9 @@ export function frameAt(t: number, scene: Scene) {
         ? 0.16 * lights
         : (0.35 + 0.65 * clamp(lampL)) *
           mix(1, 0.34, smooth(ramp(t, T.boom[2] + 0.1, T.step[1] - 0.6)))) * show,
-    real: smooth(ramp(t, T.close[0] + 0.25, T.close[1] + 0.1)),
-    blur: opening ? (open.blur ?? 1) : mix(0.75, 0.28, near) * show,
+    real,
+    figure: { ...UPRIGHT, real },
+    blur: opening ? blurAt(open, t) : mix(0.75, 0.28, near) * show,
     flick: t < T.flick ? 0 : outCubic(ramp(t, T.flick, T.name[0])),
     flash: Math.min(
       0.75,
@@ -198,6 +243,8 @@ export function frameAt(t: number, scene: Scene) {
     printed: ramp(t, T.stamp - 0.02, T.stamp + 0.1),
   };
 }
+
+const blurAt = ({ blur = 1 }: Opening, t: number) => (typeof blur === "number" ? blur : blur(t));
 
 /** Dark, then flickering, then on. */
 function scoreboard(t: number) {

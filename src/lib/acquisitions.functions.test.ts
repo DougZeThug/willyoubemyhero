@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
-import { bucketWith, layerFiles } from "@/test/layer-bucket";
+import { bucketWith, extraFiles } from "@/test/layer-bucket";
 import { signAdminToken, signGuestToken, signMemberToken } from "./session.server";
 import type { RecentAcquisitions } from "./acquisitions.functions";
 
@@ -278,16 +278,16 @@ describe("getRecentAcquisitions — what it may say", () => {
     expect(res.secrets[0].artUrl).toBe("https://signed/art");
   });
 
-  it("never sends a secret's depth files", async () => {
+  it("never sends a secret's depth files or its film", async () => {
     const path = "secrets/acquisitions-deep/art-1.webp";
     withDb({
       "secret_card_pulls.select": { data: [pull()] },
       "secret_cards.select": { data: [card(CARD_ID, { art_path: path })] },
-      ...bucketWith(...layerFiles(path)),
+      ...bucketWith(...extraFiles(path)),
     });
     const res = await call();
     expect(res.secrets[0].artUrl).toBe(`https://signed/${path}`);
-    expect(JSON.stringify(res)).not.toMatch(/\.(maps|backdrop)\.webp/);
+    expect(JSON.stringify(res)).not.toMatch(/\.(maps|backdrop|intro)\.webp/);
   });
 
   it("skips a pull whose catalogue row has gone missing rather than half-drawing it", async () => {

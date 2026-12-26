@@ -77,7 +77,8 @@ and you have opened a pack, then the QR code.
 [introduction](../combine/the-tv-board.md#an-introduction) full screen, with sound if the
 app's sound is on. It is there when the card is packed on this device, the athlete has an
 introduction, and the phone can draw it with motion on. It ends on this person's own copy
-of the card, in their tier and finish, with "Play again" and "Done".
+of the card, in their tier and finish, with "Play again" and "Done". It also plays by
+itself [the first time they pull the card](opening-a-pack.md#an-introduction).
 
 ## The interaction, event by event
 

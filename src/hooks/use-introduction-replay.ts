@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { cardAudio } from "@/lib/card-sfx";
 
 type Playing = {
-  /** Whose page it was started from. */
+  /** The card it was started on. */
   id: string;
   url: string;
   audio: AudioContext | null;
@@ -11,14 +11,17 @@ type Playing = {
 };
 
 /**
- * One player page's replay of the introduction: whether it is up, and the page under it.
+ * One card's replay of its introduction, for a page or a viewer that shows one card at a
+ * time: whether it is up, and what is under it.
  *
  * `covered` is the page's own question, answered here for both things that can lie over
  * it, so that the two never disagree about what the page underneath must stop doing.
  */
 export function useIntroductionReplay(id: string, viewing: boolean) {
   const [started, setStarted] = useState<Playing | null>(null);
-  // The chevrons change the player without unmounting the page.
+  // The chevrons change the player without unmounting the page, and the vault steps from
+  // card to card. Forgotten and not only hidden, or coming back would start it by itself.
+  if (started && started.id !== id) setStarted(null);
   const playing = started?.id === id ? started : null;
   const open = playing !== null;
 

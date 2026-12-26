@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef } from "react";
 import { useModalSurface } from "@/hooks/use-modal-surface";
 import { motion } from "motion/react";
 import { HoloCard } from "@/components/holo-card";
 import { SealedBack } from "@/components/pack-card-back";
 import { RevealAmbience } from "@/components/reveal-ambience";
+import { RevealFilm } from "@/components/reveal-film";
 import { RevealLight } from "@/components/reveal-light";
 import { SecretBackPanel } from "@/components/secret-back-panel";
 import { useSecretRevealTurn } from "@/components/secret-reveal-turn";
@@ -11,10 +12,11 @@ import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { FACE_DOWN } from "@/lib/reveal-ladder";
 import { secretFoil, secretFront } from "@/lib/secret-cards";
 import { EASE_OUT } from "@/lib/motion";
-import type { SecretCardView } from "@/lib/secret-cards";
+import type { OwnedSecret, SecretCardView } from "@/lib/secret-cards";
 import { secretTierStyle } from "@/lib/secret-rarity";
 import { FLIP_MS } from "@/lib/stand-view";
 import type { ImageUrlSet } from "@/lib/media";
+import { cn } from "@/lib/utils";
 
 /**
  * The card a purchase bought, turned over in front of you.
@@ -36,7 +38,8 @@ export function BoughtPullReveal({
   universalBack = null,
   onDone,
 }: {
-  card: SecretCardView;
+  /** With its introduction, when it has one: the shop reads the card out of the vault. */
+  card: SecretCardView & Pick<OwnedSecret, "intro">;
   duplicate: boolean;
   /**
    * The event's shared back. Secret cards rarely carry one of their own, and
@@ -46,11 +49,17 @@ export function BoughtPullReveal({
   universalBack?: ImageUrlSet | string | null;
   onDone: () => void;
 }) {
-  const [flipped, setFlipped] = useState(false);
   const rarity = secretFoil(card.foil, card.borderFx, card.tier);
   const tier = secretTierStyle(card.tier);
   const reduced = usePrefersReducedMotion();
-  const { revealed, landed, climb } = useSecretRevealTurn({ tier: card.tier, duplicate, rarity });
+  const { revealed, landed, climb, turn, film } = useSecretRevealTurn({
+    id: card.id,
+    tier: card.tier,
+    duplicate,
+    rarity,
+    intro: card.intro,
+  });
+  const boxRef = useRef<HTMLDivElement>(null);
   /** What the card and the room are dressed in: nothing of its level before the turn. */
   const shown = revealed ? rarity : FACE_DOWN;
 
@@ -94,6 +103,7 @@ export function BoughtPullReveal({
       </div>
 
       <motion.div
+        ref={boxRef}
         className="relative z-10 w-full max-w-[280px]"
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -107,16 +117,20 @@ export function BoughtPullReveal({
           name={revealed ? card.name : "Your new card"}
           rarity={shown}
           tilt="hero"
-          faceDown={!revealed}
-          flipped={revealed ? flipped : false}
-          onFlippedChange={revealed ? setFlipped : undefined}
+          {...turn}
           backContent={landed ? <SecretBackPanel card={card} rarity={rarity} /> : <SealedBack />}
         />
       </motion.div>
 
-      <button onClick={onDone} className="neon-btn-sm relative z-10" data-testid="bought-pull-done">
+      {/* Out while a film is due, or somebody would press it and lose both. */}
+      <button
+        onClick={onDone}
+        className={cn("neon-btn-sm relative z-10", film.expected && "invisible")}
+        data-testid="bought-pull-done"
+      >
         {duplicate ? "Another one for the pile" : "Nice"}
       </button>
+      <RevealFilm film={film} target={boxRef} />
     </div>
   );
 }

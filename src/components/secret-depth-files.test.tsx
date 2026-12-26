@@ -1,11 +1,12 @@
-// The commissioner's round trip for depth: what is sent, what is left out and named, and that the
-// list is read again however the run ended.
+// The commissioner's round trip for depth and introductions: what is sent, what is left out and
+// named, and that the list is read again however the run ended.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { createQueryWrapper } from "@/test/query";
 import { exportName } from "@/lib/art-export";
+import { buildIntroFile, TINY_WEBP, wrapIntroPayload } from "@/lib/intro/build-intro-file";
 import { secretCardsKey } from "@/lib/query-keys";
 import { saveBlob } from "@/lib/save-blob";
 import type { SecretCardAdminRow } from "./secret-card-tile";
@@ -13,9 +14,11 @@ import { SecretDepthFiles } from "./secret-depth-files";
 
 const getSecretArtFiles = vi.fn();
 const uploadSecretCardLayers = vi.fn();
+const uploadSecretCardIntro = vi.fn();
 vi.mock("@/lib/secret-cards.functions", () => ({
   getSecretArtFiles: (...args: unknown[]) => getSecretArtFiles(...args),
   uploadSecretCardLayers: (...args: unknown[]) => uploadSecretCardLayers(...args),
+  uploadSecretCardIntro: (...args: unknown[]) => uploadSecretCardIntro(...args),
 }));
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -29,16 +32,17 @@ const TUCKER = "00000000-0000-4000-8000-00000000ce02";
 const ANNA = "00000000-0000-4000-8000-00000000ce03";
 
 const card = (id: string, name: string, over: Partial<SecretCardAdminRow> = {}) =>
-  ({ id, name, hasArt: true, hasDepth: false, ...over }) as SecretCardAdminRow;
+  ({ id, name, hasArt: true, hasDepth: false, hasIntro: false, ...over }) as SecretCardAdminRow;
 const CARDS = [card(GARY, "Gary"), card(TUCKER, "Tucker", { hasDepth: true })];
 
-const half = (id: string, kind: "maps" | "backdrop") => {
+const named = (id: string, kind: string, body: BlobPart) => {
   const name = exportName({ id, name: "x", version: "7", ext: "webp" });
-  return new File([`${kind} of ${id}`], name.replace(".webp", `-${kind}.webp`), {
-    type: "image/webp",
-  });
+  return new File([body], name.replace(".webp", `-${kind}.webp`), { type: "image/webp" });
 };
+const half = (id: string, kind: "maps" | "backdrop") => named(id, kind, `${kind} of ${id}`);
 const pair = (id: string) => [half(id, "maps"), half(id, "backdrop")];
+const FILM = buildIntroFile();
+const film = (id: string, bytes = FILM) => named(id, "introduction", bytes);
 const dataUrl = (body: string) => `data:image/webp;base64,${btoa(body)}`;
 
 function show(cards = CARDS) {
@@ -47,18 +51,22 @@ function show(cards = CARDS) {
   render(<SecretDepthFiles cards={cards} />, { wrapper });
   return { refetched };
 }
-const add = (files: File[]) => userEvent.upload(screen.getByLabelText("Depth files"), files);
+const add = (files: File[]) =>
+  userEvent.upload(screen.getByLabelText("Depth files and introductions"), files);
 
 beforeEach(() => {
   getSecretArtFiles.mockReset();
   uploadSecretCardLayers.mockReset().mockResolvedValue({ ok: true });
+  uploadSecretCardIntro.mockReset().mockResolvedValue({ ok: true });
 });
 
 describe("the count", () => {
+  const FILMED = card(ANNA, "Anna", { hasDepth: true, hasIntro: true });
   it.each([
-    ["counts cards with art", CARDS, "Depth on 1 of 2 cards"],
-    ["leaves out a card with no art", [...CARDS, card("c", "C", { hasArt: false })], "Depth on 1 of 2 cards"], // prettier-ignore
-    ["is hidden when storage could not be asked", [CARDS[0], card(TUCKER, "Tucker", { hasDepth: null })], null], // prettier-ignore
+    ["counts cards with art", CARDS, "Depth on 1 of 2 cards · Introductions on 0"],
+    ["counts films by themselves", [...CARDS, FILMED], "Depth on 2 of 3 cards · Introductions on 1"], // prettier-ignore
+    ["leaves out a card with no art", [...CARDS, card("c", "C", { hasArt: false })], "Depth on 1 of 2 cards · Introductions on 0"], // prettier-ignore
+    ["is hidden when storage could not be asked", [CARDS[0], card(TUCKER, "Tucker", { hasDepth: null, hasIntro: null })], null], // prettier-ignore
     ["is hidden with no art at all", [], null],
   ])("%s", (_label, cards, text) => {
     show(cards);
@@ -67,7 +75,7 @@ describe("the count", () => {
   });
 });
 
-describe("adding depth files", () => {
+describe("adding files", () => {
   it("sends one card's own bytes per request, with the art they were made from", async () => {
     const { refetched } = show();
     await add([...pair(GARY), ...pair(TUCKER).reverse()]);
@@ -96,11 +104,11 @@ describe("adding depth files", () => {
     );
     show();
     await add([...pair(GARY), ...pair(TUCKER)]);
-    expect(await screen.findByText("Uploading 1 of 2")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add depth files" })).toBeDisabled();
+    expect(await screen.findByText("Uploading 1 of 2. Keep this page open.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add files" })).toBeDisabled();
     finish();
     await waitFor(() => expect(screen.queryByText(/^Uploading/)).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Add depth files" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add files" })).toBeEnabled();
   });
 
   it("carries on past a card that fails, names it, and reads the list again", async () => {
@@ -123,7 +131,7 @@ describe("adding depth files", () => {
     // Android can take a picked file back while the cards before it are still going up.
     const events: string[] = [];
     const dead = half(ANNA, "maps");
-    const files = [...pair(GARY), ...pair(TUCKER), dead, half(ANNA, "backdrop")];
+    const files = [...pair(GARY), film(TUCKER), dead, half(ANNA, "backdrop")];
     for (const file of files) {
       const read = file.arrayBuffer.bind(file);
       file.arrayBuffer = () => {
@@ -131,15 +139,80 @@ describe("adding depth files", () => {
         return file === dead ? Promise.reject(new Error("NotReadableError")) : read();
       };
     }
-    uploadSecretCardLayers.mockImplementation(() => {
-      events.push("upload");
-      return Promise.resolve({ ok: true });
-    });
+    for (const upload of [uploadSecretCardLayers, uploadSecretCardIntro]) {
+      upload.mockImplementation(() => {
+        events.push("upload");
+        return Promise.resolve({ ok: true });
+      });
+    }
     show([...CARDS, card(ANNA, "Anna")]);
     await add(files);
-    expect(await screen.findByText(/^Anna: Couldn't read/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Added depth to 1 card and 1 introduction, but not everything went up",
+      ),
+    );
+    expect(screen.getByText(/^Anna: Couldn't read/)).toBeInTheDocument();
     expect(events).toEqual([...files.map(() => "read"), "upload", "upload"]);
-    expect(toast.error).toHaveBeenCalledWith("Added depth to 2 cards, but not everything went up");
+  });
+
+  it("sends a film's own bytes, one request each, beside the pairs of the same pile", async () => {
+    show([...CARDS, card(ANNA, "Anna")]);
+    await add([film(GARY), ...pair(TUCKER), film(TUCKER), film(ANNA)]);
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Added depth to 1 card and 3 introductions"),
+    );
+    expect(uploadSecretCardLayers).toHaveBeenCalledTimes(1);
+    const file = dataUrl(String.fromCharCode(...FILM));
+    expect(uploadSecretCardIntro.mock.calls).toEqual(
+      [GARY, TUCKER, ANNA].map((id) => [{ data: { id, version: "7", file } }]),
+    );
+  });
+
+  it("says only introductions when that is all it was", async () => {
+    show();
+    await add([film(GARY), film(TUCKER)]);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Added 2 introductions"));
+    expect(uploadSecretCardLayers).not.toHaveBeenCalled();
+  });
+
+  it("names a film that is gone or broken before anything is sent", async () => {
+    let finish: () => void = () => undefined;
+    uploadSecretCardIntro.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    show([...CARDS, card(ANNA, "Anna")]);
+    await add([
+      film(GARY, TINY_WEBP.slice()),
+      film(TUCKER, wrapIntroPayload(new Uint8Array(8))),
+      film(ANNA),
+    ]);
+    // Both lines are up while the good one is still on its way, which is the only one sent.
+    expect(await screen.findByText("Uploading 1 of 1. Keep this page open.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Gary: Only the picture is left in this file. Send the original as a file, not as a photo",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Tucker: This file is damaged. Download it again")).toBeInTheDocument();
+    finish();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Added 1 introduction, but not everything went up"),
+    );
+    expect(uploadSecretCardIntro).toHaveBeenCalledTimes(1);
+    expect(uploadSecretCardIntro.mock.calls[0][0]).toMatchObject({ data: { id: ANNA } });
+  });
+
+  it("says that nothing was added when every file failed, card by card", async () => {
+    uploadSecretCardLayers.mockRejectedValue(new Error("offline"));
+    uploadSecretCardIntro.mockRejectedValue(new Error("offline"));
+    show();
+    await add([...pair(GARY), film(GARY)]);
+    // The same card twice: once for its depth, once for its film.
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Nothing was added"));
+    expect(await screen.findAllByText("Gary: offline")).toHaveLength(2);
   });
 
   it("names what it left out and still sends the rest", async () => {

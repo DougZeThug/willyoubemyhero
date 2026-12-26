@@ -25,6 +25,7 @@ vi.mock("@/lib/secret-cards.functions", () => ({
   grantSecretCard: vi.fn(),
   uploadSecretCardArt: vi.fn(),
   uploadSecretCardLayers: vi.fn(),
+  uploadSecretCardIntro: vi.fn(),
   getSecretArtFiles: vi.fn(),
 }));
 
@@ -195,11 +196,13 @@ describe("a card's own files dropped where new art goes", () => {
   const GARY = "gary--00000000-0000-4000-8000-00000000ce01--1767225600000";
   // Each would have become a new secret card, dealt in packs under a name like "Gary Maps".
   it.each([
-    [`${GARY}-maps.webp`, "1 depth file left out. Use Add depth files in Secret Cards"],
+    [`${GARY}-maps.webp`, "1 depth file left out. Use Add files in Secret Cards"],
+    [`${GARY}-introduction.webp`, "1 introduction left out. Use Add files in Secret Cards"],
     [`${GARY}.webp`, "1 file left out: art of a secret card you already have. Edit that card and use Replace art"], // prettier-ignore
     // A player card's, which carry no id. All 26 were staged as "Danielo Cancela Maps" and so on.
     ["danielo-cancela-maps.webp", "1 depth file left out. Player cards take them in Bulk Card Upload"], // prettier-ignore
     ["danielo-cancela-backdrop (1).webp", "1 depth file left out. Player cards take them in Bulk Card Upload"], // prettier-ignore
+    ["alice-ace-introduction.webp", "1 introduction left out. Player cards take them in Bulk Card Upload"], // prettier-ignore
   ])("refuses %s and stages the rest", async (name, says) => {
     mount();
     const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
@@ -211,7 +214,7 @@ describe("a card's own files dropped where new art goes", () => {
     expect(toast.error).toHaveBeenCalledWith(says);
   });
 
-  it.each(["Treasure Maps.png", "roadmaps.png", "backdrop-bob.png"])(
+  it.each(["Treasure Maps.png", "roadmaps.png", "backdrop-bob.png", "First Introduction.png"])(
     "still takes %s as a new card",
     async (name) => {
       mount();

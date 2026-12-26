@@ -19,7 +19,7 @@ import {
   type CardSide,
   type CardUrls,
 } from "@/lib/media";
-import { readIntroUpload, type IntroState } from "@/lib/intro-upload";
+import { INTRO_PROBLEM, readIntroUpload, type IntroState } from "@/lib/intro-upload";
 import { useEventCardUrls } from "@/hooks/use-photo-urls";
 import type { LayerKind } from "@/lib/art-export";
 import {
@@ -192,10 +192,7 @@ function faceProblem(theirs: Candidate[], items: Candidate[]): string | null {
 
 /** Why an introduction cannot go up yet, or null when it can. */
 function introProblem(item: Candidate, items: Candidate[]): string | null {
-  if (item.intro === "stripped") {
-    return "Only the picture is left in this file. Send the original as a file, not as a photo";
-  }
-  if (item.intro === "broken") return "This file is damaged. Download it again";
+  if (item.intro && item.intro !== "ready") return INTRO_PROBLEM[item.intro];
   if (!item.eventParticipantId) return null;
   const theirs = items.filter((i) => i.eventParticipantId === item.eventParticipantId);
   if (theirs.filter((i) => i.intro).length > 1) return "Two introductions. Remove one";

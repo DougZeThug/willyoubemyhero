@@ -103,17 +103,26 @@ export function useEscape(onEscape: () => void) {
   }, []);
 }
 
+let scrollLocks = 0;
+let unlocked = "";
+
 /**
  * Stops the page behind a fixed overlay scrolling under a thumb. Restored rather
- * than cleared, so whatever the body had before — including another surface's
- * lock, vaul's own — is what it goes back to.
+ * than cleared, so whatever the body had before — vaul's own lock included — is
+ * what it goes back to.
+ *
+ * Counted, because surfaces lie inside each other and React takes a tree down from
+ * the outside in: each restoring what it found would end on the inner one, which
+ * found the outer one's lock, and leave the page stuck.
  */
 export function useBodyScrollLock() {
   useEffect(() => {
-    const previous = document.body.style.overflow;
+    if (scrollLocks === 0) unlocked = document.body.style.overflow;
+    scrollLocks += 1;
     document.body.style.overflow = "hidden";
     return () => {
-      document.body.style.overflow = previous;
+      scrollLocks -= 1;
+      if (scrollLocks === 0) document.body.style.overflow = unlocked;
     };
   }, []);
 }

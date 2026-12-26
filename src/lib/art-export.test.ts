@@ -17,9 +17,9 @@ describe("a downloaded name", () => {
     ["Road Maps", "secrets/x/old-roadmap.png", "old-roadmap"],
   ])("reads back what it wrote for %s", (name, path, version) => {
     const out = exportName({ id: ID, name, ...artFile(path) });
-    expect(readExportName(out)).toEqual({ id: ID, version, layer: null });
+    expect(readExportName(out)).toEqual({ id: ID, version, kind: null });
     const maps = out.replace(/\.\w+$/, "-maps.webp");
-    expect(readExportName(maps)).toEqual({ id: ID, version, layer: "maps" });
+    expect(readExportName(maps)).toEqual({ id: ID, version, kind: "maps" });
   });
 });
 
@@ -37,8 +37,15 @@ describe("a name coming back", () => {
     [`${base.toUpperCase()}-MAPS.WEBP`, "maps"],
     [`${base}-backdrop.webp`, "backdrop"],
     [`${base}_Back-Drop (2).webp`, "backdrop"],
-  ])("knows %s", (filename, layer) => {
-    expect(readExportName(filename)).toEqual({ id: ID, version: "1767225600000", layer });
+    // Taken for the art itself, any of these would replace the real one, which deletes it.
+    [`${base}-introduction.webp`, "intro"],
+    [`${base}-introduction (1).webp`, "intro"],
+    [`${base} (1)-introduction.webp`, "intro"],
+    [`${base}.webp.introduction.webp`, "intro"],
+    [`${base}-intro.webp`, "intro"],
+    [`${base.toUpperCase()}_INTRO.WEBP`, "intro"],
+  ])("knows %s", (filename, kind) => {
+    expect(readExportName(filename)).toEqual({ id: ID, version: "1767225600000", kind });
   });
 
   it.each([

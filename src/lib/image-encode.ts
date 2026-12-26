@@ -158,17 +158,18 @@ function resizeCanvas(source: CanvasImageSource, width: number, height: number):
  * that.
  */
 export async function encodeUploadImageVariants(input: File): Promise<EncodedImageSizes> {
-  // Every picker that takes a face comes through here. An introduction looks like its card
-  // in any viewer, and taken for one it would replace the real art, which deletes it.
-  if (await isIntroduction(input)) {
-    throw new Error(`${input.name} is an introduction, not a picture. Use Bulk Card Upload for it`);
+  // Every picker that takes a face comes through here. What goes with a card looks like the
+  // card in any viewer, and taken for one it would replace the real art, which deletes it.
+  // The name is asked first, because it is what tells a secret's film from a player's. The
+  // downloaded art itself is fine: that is how a touched-up copy goes back.
+  const mark = readExportName(input.name);
+  if (mark?.kind) {
+    const what = mark.kind === "intro" ? "an introduction" : "a depth file";
+    throw new Error(`${input.name} is ${what}, not card art. Use Add files in Secret Cards`);
   }
-  // The same goes for a secret's depth file. The downloaded art itself is fine: that is how
-  // a touched-up copy goes back.
-  if (readExportName(input.name)?.layer) {
-    throw new Error(
-      `${input.name} is a depth file, not card art. Use Add depth files in Secret Cards`,
-    );
+  if (await isIntroduction(input)) {
+    const place = mark ? "Add files in Secret Cards" : "Bulk Card Upload";
+    throw new Error(`${input.name} is an introduction, not a picture. Use ${place} for it`);
   }
   // Every passthrough below forwards the original bytes, and the server reads the
   // type off the data URL prefix — so the type has to be settled before the first

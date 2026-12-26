@@ -43,7 +43,9 @@ one.
   introduction behind, and the player has none until a new one is uploaded.
 - A copy that went through a chat app or a photo library has usually lost the film. It is
   refused with a sentence that says so, instead of replacing the player's card with it.
-- The other upload boxes refuse an introduction, for the same reason.
+- The other upload boxes refuse an introduction, for the same reason, and say where it goes.
+  A secret card's introduction is refused here in the same way: it belongs in
+  [Secret Cards](secret-card-sets.md#the-simple-case).
 
 ## The interaction, event by event
 

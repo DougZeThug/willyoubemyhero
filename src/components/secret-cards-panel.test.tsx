@@ -23,6 +23,7 @@ vi.mock("@/lib/secret-cards.functions", () => ({
   updateSecretCollectionLook: vi.fn(),
   uploadSecretCardArt: vi.fn(),
   uploadSecretCardLayers: vi.fn(),
+  uploadSecretCardIntro: vi.fn(),
   getSecretArtFiles: vi.fn(),
 }));
 
@@ -227,10 +228,10 @@ describe("the exhaustion banner", () => {
   });
 });
 
-describe("the depth files", () => {
+describe("the files that go with a card", () => {
   it("have their two buttons on the panel", async () => {
     await openPanel();
     expect(screen.getByRole("button", { name: "Download art" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Add depth files" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add files" })).toBeEnabled();
   });
 });

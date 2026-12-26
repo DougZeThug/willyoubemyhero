@@ -2,7 +2,7 @@
 // does none.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { useModalSurface } from "./use-modal-surface";
+import { useBodyScrollLock, useModalSurface } from "./use-modal-surface";
 
 function Surface({ active = true, buttons = 2 }: { active?: boolean; buttons?: number }) {
   const ref = useModalSurface<HTMLDivElement>(active);
@@ -71,5 +71,40 @@ describe("useModalSurface", () => {
     expect(document.activeElement).toBe(screen.getByTestId("surface"));
     rerender(<Harness open={false} />);
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("useBodyScrollLock", () => {
+  function Lock({ children }: { children?: React.ReactNode }) {
+    useBodyScrollLock();
+    return children;
+  }
+  const page = () => document.body.style.overflow;
+
+  it("holds the page and gives back what was there", () => {
+    document.body.style.overflow = "clip";
+    const { unmount } = render(<Lock />);
+    expect(page()).toBe("hidden");
+    unmount();
+    expect(page()).toBe("clip");
+    document.body.style.overflow = "";
+  });
+
+  // One surface over another: the film goes first, or both go when their card does.
+  it("holds it until the last of two is gone, and never forgets to let go", () => {
+    const { rerender, unmount } = render(
+      <Lock>
+        <Lock />
+      </Lock>,
+    );
+    rerender(<Lock />);
+    expect(page()).toBe("hidden");
+    rerender(
+      <Lock>
+        <Lock />
+      </Lock>,
+    );
+    unmount();
+    expect(page()).toBe("");
   });
 });

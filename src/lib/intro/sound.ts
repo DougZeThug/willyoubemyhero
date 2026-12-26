@@ -1,7 +1,9 @@
 // The whole introduction as one piece of sound, made on the phone before the film starts.
 // One finished buffer rather than live notes, so it cannot drift from the picture.
 import { drum } from "./noises";
+import type { Show } from "./show-script";
 import { T, nth, rnd } from "./timeline";
+import type { Track } from "./tracks";
 import type { Scene } from "./types";
 
 /** Longer than the film: the last notes ring on over the finished card. */
@@ -304,21 +306,23 @@ function drums(kit: Kit) {
   }
 }
 
-function brass(
+/** Two of every note, a hair apart, sliding up into it as horns do. */
+function chord(
   { ac, voice }: Desk,
-  key: number,
   at: number,
   notes: readonly number[],
   dur: number,
   peak: number,
   bright = 2600,
+  type: OscillatorType = "sawtooth",
+  attack = 0.018,
 ) {
   for (const [i, f] of notes.entries())
     for (const det of [-7, 5]) {
-      const into = voice(at, peak / notes.length, 0.018, dur, 0.4, i % 2 ? 0.3 : -0.3);
+      const into = voice(at, peak / notes.length, attack, dur, 0.4, i % 2 ? 0.3 : -0.3);
       const osc = ac.createOscillator();
-      osc.type = "sawtooth";
-      osc.frequency.value = f * key;
+      osc.type = type;
+      osc.frequency.value = f;
       osc.detune.setValueAtTime(det - 60, at);
       osc.detune.linearRampToValueAtTime(det, at + 0.05);
       const lp = ac.createBiquadFilter();
@@ -329,16 +333,17 @@ function brass(
       lp.frequency.exponentialRampToValueAtTime(420, at + dur);
       osc.connect(lp).connect(into);
       osc.start(at);
-      osc.stop(at + dur + 0.1);
+      osc.stop(at + attack + dur + 0.1);
     }
 }
 
 /** D, then up to F, then home. */
 function fanfare(desk: Desk, key: number) {
-  brass(desk, key, T.boom[2], [73.4, 146.8, 220], 1.5, 0.62, 1500);
-  brass(desk, key, T.name[0], [73.4, 146.8, 220, 293.7], 0.34, 0.95);
-  brass(desk, key, T.name[1], [87.3, 174.6, 261.6, 349.2], 1.35, 1.05, 3200);
-  brass(desk, key, T.stamp, [73.4, 146.8, 220, 293.7, 370], 1.9, 0.8, 3000);
+  const at = (...notes: number[]) => notes.map((f) => f * key);
+  chord(desk, T.boom[2], at(73.4, 146.8, 220), 1.5, 0.62, 1500);
+  chord(desk, T.name[0], at(73.4, 146.8, 220, 293.7), 0.34, 0.95);
+  chord(desk, T.name[1], at(87.3, 174.6, 261.6, 349.2), 1.35, 1.05, 3200);
+  chord(desk, T.stamp, at(73.4, 146.8, 220, 293.7, 370), 1.9, 0.8, 3000);
 }
 
 /** A slab of metal coming down. */
@@ -377,6 +382,24 @@ function nameAndCard(desk: Desk, key: number) {
   hiss(T.sweep[0], 0.5, 0.06, 6000, 11000, { attack: 0.4, q: 1.5, wet: 0.5 });
 }
 
+const levels = (track: Track): Level[] =>
+  typeof track === "number"
+    ? [
+        [0, track],
+        [LENGTH, track],
+      ]
+    : Array.from({ length: track.length / 2 }, (_, i) => [
+        nth(track, i * 2),
+        nth(track, i * 2 + 1),
+      ]);
+
+/** What a film writes down beyond single sounds: the people, and chords that open up and close. */
+function ownSound(desk: Desk, show: Show) {
+  crowd(desk, levels(show.crowd));
+  for (const c of show.chords)
+    chord(desk, c.at, c.notes, c.dur, c.peak, c.bright, c.type, c.attack);
+}
+
 /** Where everything lands at once a peak can go past full: then all of it a touch quieter. */
 function settle(heard: AudioBuffer) {
   const sides = [heard.getChannelData(0), heard.getChannelData(1)];
@@ -389,7 +412,7 @@ function settle(heard: AudioBuffer) {
 }
 
 export async function renderSound(
-  { act, look }: Pick<Scene, "act" | "look">,
+  { act, look, show }: Pick<Scene, "act" | "look" | "show">,
   rate = 44100,
 ): Promise<AudioBuffer> {
   const ac = new OfflineAudioContext(2, LENGTH * rate, rate);
@@ -397,6 +420,10 @@ export async function renderSound(
   const { plip } = act.open;
   const key = 2 ** (look.tone / 12);
   act.open.sound(desk);
+  if (show) {
+    ownSound(desk, show);
+    return settle(await ac.startRendering());
+  }
   people(desk, plip);
   pulls(desk, plip);
   floodlights(desk);

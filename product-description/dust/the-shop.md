@@ -192,8 +192,10 @@ selling. See [milling and selling](milling-and-selling.md).
 
 **Motion and sound.** A bought secret is turned over in front of you, full screen:
 face-down, [light climbing behind it](../cards/opening-a-pack.md#the-climb) to its
-level, then its art, its chime and its confetti. One you already had gets no
-confetti, and reduced motion takes away the climb and the confetti both. Neither
+level, then its art, its chime and its confetti. One you did not have, and that has
+[an introduction](../cards/opening-a-pack.md#an-introduction), plays it before its
+face is there, and the button to leave waits for it. One you already had gets no film and
+no confetti, and reduced motion takes away the climb, the film and the confetti. Neither
 the card nor its level is named until it has turned, to a screen reader either.
 Nothing else on this screen moves or makes a sound.
 

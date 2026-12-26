@@ -57,6 +57,7 @@ export async function decodeIntroPictures(
         name: at("name"),
         table: file.meta.table && at("table"),
         fx: file.meta.fx && at("fx"),
+        blank: file.meta.blank ? at("blank") : undefined,
         props: file.meta.props.map((_, i) => at(`prop${i}`)),
       },
       release,

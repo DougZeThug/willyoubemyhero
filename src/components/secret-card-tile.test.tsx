@@ -37,6 +37,7 @@ function tile(weight: number, savingWeight = false) {
     hasArt: true,
     artUrl: null,
     hasDepth: false,
+    hasIntro: false,
     ownerCount: 0,
   };
   return (

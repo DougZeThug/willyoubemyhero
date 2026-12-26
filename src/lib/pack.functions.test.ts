@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
-import { bucketWith, layerFiles, layersOf } from "@/test/layer-bucket";
+import { bucketWith, extraFiles, layerFiles, layersOf } from "@/test/layer-bucket";
 import { signAdminToken, signGuestToken, signMemberToken } from "./session.server";
 import type { OpenPackResponse, PackStatus } from "./pack";
 
@@ -232,6 +232,20 @@ describe("openPack", () => {
     expect(first).toHaveProperty("layers", layersOf(deep));
     expect(second).not.toHaveProperty("layers");
     expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
+  });
+
+  it("never sends a secret's introduction, nor asks for one", async () => {
+    // A pack is dealt before anything is turned over, and a film names its card.
+    const path = "secrets/pack-film/art-1.webp";
+    withDb({
+      "rpc.open_pack": dealt([secret(CARD_ID)]),
+      "secret_cards.select": { data: [card(CARD_ID, { art_path: path })] },
+      ...bucketWith(...extraFiles(path)),
+    });
+    const json = JSON.stringify(await open());
+    expect(json).toContain(`https://signed/${path}.maps.webp`);
+    expect(json).not.toContain(".intro.webp");
+    expect(mock.storageBucket.createSignedUrls.mock.calls[0][0]).toEqual(layerFiles(path));
   });
 
   it.each([

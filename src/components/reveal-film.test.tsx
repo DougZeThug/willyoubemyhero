@@ -1,0 +1,297 @@
+// The film over a card being revealed, by itself: when it is got ready, what it answers
+// however it goes, and that nothing under it moves. The three reveals test their own half.
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode, useRef } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RevealFilm } from "./reveal-film";
+import { FILM_GRACE_MS, useRevealFilm, type FilmAnswer } from "@/hooks/use-reveal-film";
+import { setCardSfxMuted } from "@/lib/card-sfx";
+import { FILM_LANDS_MS } from "@/lib/film-landing";
+import { engine, loadIntroFilm, resetIntroductions, savesData } from "@/test/introductions";
+import { setMatchMedia } from "@/test/setup";
+
+vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
+
+const sound = vi.hoisted(() => ({ context: { state: "running" } }));
+vi.mock("@/lib/card-sfx", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/card-sfx")>();
+  const muted = () => localStorage.getItem("wwbh:sfx-muted") === "1";
+  return { ...actual, cardAudio: () => (muted() ? null : sound.context) };
+});
+const switches = vi.hoisted(() => ({ films: true }));
+vi.mock("@/lib/introductions", () => ({
+  get FILMS_AT_FIRST_PULL() {
+    return switches.films;
+  },
+}));
+
+const FILM = "/card.intro.webp?token=one";
+const onStart = vi.fn();
+const onTurn = vi.fn();
+const answered = vi.fn<(how: FilmAnswer) => void>();
+
+function Reveal({ card = "sec-1" as string | null, url = FILM as string | null }) {
+  const film = useRevealFilm({ cardId: card, url });
+  const box = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <button onClick={() => void film.play({ onStart, onTurn }).then(answered)}>the card</button>
+      <p>{film.expected ? "expected" : "nothing to come"}</p>
+      <div ref={box} data-testid="box" />
+      <RevealFilm film={film} target={box} />
+    </>
+  );
+}
+
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const card = () => screen.getByRole("button", { name: "the card", hidden: true });
+const dialog = () => screen.queryByRole("dialog", { name: "Your new card" });
+const skip = () => screen.getByRole("button", { name: "Skip" });
+const never = () => new Promise<never>(() => undefined);
+
+/** Lies there long enough to be ready, and is then turned. */
+async function playing() {
+  const view = render(<Reveal />);
+  await pass(1_000);
+  card().focus();
+  fireEvent.click(card());
+  await pass(0);
+  return view;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  switches.films = true;
+  resetIntroductions();
+  engine.film.skip.mockImplementation(() => engine.last().onEnd());
+});
+afterEach(() => {
+  engine.film.skip.mockReset();
+  act(() => setCardSfxMuted(false));
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("getting ready", () => {
+  it("lets the card arrive first, and then holds the first frame out of sight", async () => {
+    render(<Reveal />);
+    await pass(399);
+    expect(loadIntroFilm).not.toHaveBeenCalled();
+    await pass(1);
+    expect(engine.createIntroFilm).toHaveBeenCalledTimes(1);
+    await pass(60_000);
+    expect(engine.film.play).not.toHaveBeenCalled();
+    expect(dialog()).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+    expect(screen.getByText("expected")).toBeInTheDocument();
+  });
+
+  it("goes by the card and not by the address, which is signed again for the same file", async () => {
+    const { rerender } = render(<Reveal />);
+    await pass(500);
+    rerender(<Reveal url="/card.intro.webp?token=two" />);
+    await pass(500);
+    expect(engine.createIntroFilm).toHaveBeenCalledTimes(1);
+    rerender(<Reveal card="sec-2" />);
+    await pass(500);
+    expect(engine.film.dispose).toHaveBeenCalledTimes(1);
+    expect(engine.createIntroFilm).toHaveBeenCalledTimes(2);
+  });
+
+  it("is silent for somebody who muted the app while it waited", async () => {
+    render(<Reveal />);
+    await pass(500);
+    expect(engine.last().audio).toBe(sound.context);
+    act(() => setCardSfxMuted(true));
+    await pass(0);
+    expect(engine.last().audio).toBeNull();
+    fireEvent.click(card());
+    await pass(0);
+    expect(engine.film.play).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, () => void]>([
+    ["on a card with none", () => undefined],
+    ["with the switch off", () => (switches.films = false)],
+    ["with reduced motion", () => setMatchMedia((q) => q.includes("reduce"))],
+    ["without WebGL2", () => vi.unstubAllGlobals()],
+    ["with Data Saver on", () => savesData.mockReturnValue(true)],
+  ])("is not there %s, and says so at once", async (label, arrange) => {
+    arrange();
+    render(<Reveal url={label === "on a card with none" ? null : FILM} />);
+    await pass(1_000);
+    expect(screen.getByText("nothing to come")).toBeInTheDocument();
+    fireEvent.click(card());
+    await pass(0);
+    expect(answered).toHaveBeenCalledExactlyOnceWith(null);
+    expect(loadIntroFilm).not.toHaveBeenCalled();
+    expect(onStart).not.toHaveBeenCalled();
+  });
+});
+
+describe("how it goes", () => {
+  it("runs to its end, turns the card under its last frame and is gone", async () => {
+    await playing();
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onTurn).not.toHaveBeenCalled();
+    act(() => engine.last().onEnd());
+    expect(onTurn).toHaveBeenCalledTimes(1);
+    await pass(FILM_LANDS_MS - 1);
+    expect(dialog()).toBeInTheDocument();
+    expect(answered).not.toHaveBeenCalled();
+    // Lost on its way out: the first answer stands.
+    act(() => engine.last().onLost());
+    await pass(1);
+    expect(answered).toHaveBeenCalledExactlyOnceWith("ended");
+    expect(dialog()).toBeNull();
+    expect(engine.film.dispose).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("nothing to come")).toBeInTheDocument();
+  });
+
+  it.each<[string, () => unknown]>([
+    ["a tap skips it", () => fireEvent.click(skip())],
+    ["Escape skips it", () => fireEvent.keyDown(document.body, { key: "Escape" })],
+    ["its context is lost", () => act(() => engine.last().onLost())],
+    ["it never says it is over", () => pass(11_000)],
+  ])("is cut short when %s", async (_, happens) => {
+    await playing();
+    await happens();
+    expect(onTurn).toHaveBeenCalledTimes(1);
+    await pass(FILM_LANDS_MS);
+    expect(answered).toHaveBeenCalledExactlyOnceWith("cut");
+    expect(dialog()).toBeNull();
+  });
+
+  it("is no film when it cannot be got ready, before the tap or after it", async () => {
+    loadIntroFilm.mockResolvedValue(null);
+    render(<Reveal />);
+    await pass(500);
+    // So the way out is not kept from anybody for a film that will never be.
+    expect(screen.getByText("nothing to come")).toBeInTheDocument();
+    fireEvent.click(card());
+    await pass(0);
+    expect(answered).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it("is no film when it is not ready in time, and nothing covers the wait", async () => {
+    loadIntroFilm.mockImplementation(never);
+    render(<Reveal />);
+    fireEvent.click(card());
+    await pass(FILM_GRACE_MS - 1);
+    expect(dialog()).toBeNull();
+    expect(answered).not.toHaveBeenCalled();
+    await pass(1);
+    expect(answered).toHaveBeenCalledExactlyOnceWith(null);
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("starts late rather than not at all when it is ready within that time", async () => {
+    let arrive: (file: unknown) => void = () => undefined;
+    loadIntroFilm.mockImplementation(() => new Promise((resolve) => (arrive = resolve)));
+    render(<Reveal />);
+    fireEvent.click(card());
+    await pass(FILM_GRACE_MS - 100);
+    arrive({ meta: { W: 5, H: 7 } });
+    await pass(0);
+    expect(engine.film.play).toHaveBeenCalledTimes(1);
+    await pass(5_000);
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  it.each<[string, FilmAnswer, () => void]>([
+    ["cut when it was on", "cut", () => undefined],
+    ["none when it had yet to start", null, () => void loadIntroFilm.mockImplementation(never)],
+  ])("answers %s and the page was left", async (_, how, arrange) => {
+    arrange();
+    const { unmount } = await playing();
+    unmount();
+    await pass(0);
+    expect(answered).toHaveBeenCalledExactlyOnceWith(how);
+    expect(onTurn).not.toHaveBeenCalled();
+  });
+
+  it("survives being mounted twice, as React does in development", async () => {
+    render(<Reveal />, { wrapper: StrictMode });
+    await pass(1_000);
+    fireEvent.click(card());
+    await pass(0);
+    expect(dialog()).toBeInTheDocument();
+  });
+});
+
+describe("while it is on", () => {
+  it("has the focus, holds the page and gives both back", async () => {
+    await playing();
+    expect(dialog()).toHaveFocus();
+    expect(dialog()).toHaveAttribute("aria-modal", "true");
+    expect(document.body.style.overflow).toBe("hidden");
+    fireEvent.click(skip());
+    await pass(FILM_LANDS_MS);
+    expect(card()).toHaveFocus();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("lets no key but Tab through to the page, until it has landed", async () => {
+    const heard: string[] = [];
+    const listen = (e: KeyboardEvent) => heard.push(e.key);
+    window.addEventListener("keydown", listen);
+    const press = () => {
+      for (const key of ["ArrowRight", "Escape", "Enter", "Tab"]) {
+        fireEvent.keyDown(document.activeElement ?? document.body, { key });
+      }
+    };
+    await playing();
+    press();
+    await pass(FILM_LANDS_MS - 1);
+    press();
+    expect(heard).toEqual(["Tab", "Tab"]);
+    await pass(1);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(heard).toContain("ArrowRight");
+    window.removeEventListener("keydown", listen);
+  });
+});
+
+describe("the way down", () => {
+  const animate = vi.fn<(frames: Keyframe[], how: KeyframeAnimationOptions) => Animation>();
+  const box = (left: number, top: number, width: number, height: number) =>
+    ({ left, top, width, height }) as DOMRect;
+  /** What was animated, as the last frame of each: the dark first and then the picture. */
+  const ends = () => animate.mock.calls.map(([frames]) => frames.at(-1));
+
+  beforeEach(() => {
+    Element.prototype.animate = animate as unknown as Element["animate"];
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.getAttribute("role") === "dialog") return box(0, 0, 390, 844);
+      // The film's card is 300 wide, at (20, 30) and 440 tall.
+      return this.getAttribute("data-testid") === "box" ? box(120, 200, 150, 210) : box(0, 0, 0, 0);
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, "animate");
+    vi.restoreAllMocks();
+  });
+
+  it("cuts the last frame down to its card and carries that onto the box", async () => {
+    await playing();
+    act(() => engine.last().onEnd());
+    expect(ends()).toEqual([
+      { opacity: 0 },
+      {
+        clipPath: "inset(40px 70px 384px 20px round 24px)",
+        transform: "translate(110px, 180px) scale(0.5)",
+        opacity: 0,
+      },
+    ]);
+    for (const [, how] of animate.mock.calls)
+      expect(how).toMatchObject({ duration: FILM_LANDS_MS });
+  });
+
+  it("only fades when there is no last frame to carry", async () => {
+    await playing();
+    act(() => engine.last().onLost());
+    expect(ends()).toEqual([{ opacity: 0 }, { opacity: 0 }]);
+  });
+});

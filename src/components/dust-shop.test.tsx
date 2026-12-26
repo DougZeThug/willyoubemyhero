@@ -8,12 +8,14 @@ import {
   tradeSparesKey,
 } from "@/lib/query-keys";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createQueryWrapper } from "@/test/query";
 import { DUST_PRICES, SELL_BY_SECRET_TIER } from "@/lib/dust";
 import { toast } from "sonner";
 import { DustShopPanel } from "./dust-shop";
+import { engine, resetIntroductions } from "@/test/introductions";
+import { secretLadder } from "@/lib/reveal-ladder";
 
 const ME = "11111111-1111-4111-8111-111111111111";
 const ACTOR = `m:${ME}`;
@@ -24,6 +26,7 @@ const millFn = vi.hoisted(() => vi.fn());
 const rerollFn = vi.hoisted(() => vi.fn());
 const sparesFn = vi.hoisted(() => vi.fn());
 const sellFn = vi.hoisted(() => vi.fn());
+const mineFn = vi.hoisted(() => vi.fn());
 
 // Sentinels let useServerFn tell the functions apart; a real createServerFn would reach the
 // network.
@@ -35,6 +38,18 @@ vi.mock("@/lib/dust.functions", () => ({
 }));
 
 vi.mock("@/lib/trades.functions", () => ({ getTradeSpares: "fn:spares" }));
+vi.mock("@/lib/secret-cards.functions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/secret-cards.functions")>()),
+  getMySecrets: "fn:mine",
+}));
+// jsdom has no canvas for it.
+vi.mock("@/lib/card-confetti", () => ({ celebrateSecret: vi.fn() }));
+vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
+vi.mock("@/lib/card-sfx", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/card-sfx")>()),
+  cardAudio: vi.fn(() => null),
+}));
+import { cardAudio } from "@/lib/card-sfx";
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-start")>()),
@@ -45,6 +60,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
       "fn:reroll": rerollFn,
       "fn:sell": sellFn,
       "fn:spares": sparesFn,
+      "fn:mine": mineFn,
     })[fn as string] ?? buyFn,
 }));
 
@@ -147,6 +163,21 @@ describe("buying a pull", () => {
   ])("%s", async (_, completedCollection, refreshed) => {
     const { invalidate } = await buy(bought({ completedCollection }));
     expect(keys(invalidate).includes(key(collectionTrophiesKey()))).toBe(refreshed);
+  });
+
+  it("shows the card it bought with its introduction, whose sound the tap has woken", async () => {
+    resetIntroductions();
+    vi.mocked(cardAudio).mockReturnValue(null);
+    const card = { id: "sc-new", name: "Pickles", flavour: null, foil: "rosette", borderFx: "spin", collection: null, artUrl: null, backUrl: null, tier: "common", firstPulledOn: "2026-07-28", count: 1, ownerCount: 1 }; // prettier-ignore
+    mineFn.mockResolvedValue({ cards: [{ ...card, intro: "/new.intro.webp" }], pulled: 1 });
+    await buy(bought({ duplicate: false, cardId: "sc-new" }));
+    expect(cardAudio).toHaveBeenCalledBefore(buyFn);
+    const film = await screen.findByRole("dialog", { name: "Your new card" }, { timeout: secretLadder("common").ms + 2_000 }); // prettier-ignore
+    expect(engine.film.play).toHaveBeenCalled();
+    act(() => engine.last().onEnd());
+    await waitFor(() => expect(film).not.toBeInTheDocument());
+    expect(screen.getByTestId("bought-pull-done")).not.toHaveClass("invisible");
+    vi.unstubAllGlobals();
   });
 
   it("refreshes nothing when the purchase was refused", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { StandCardFace } from "@/components/stand-card-face";
 import { StandHeader } from "@/components/stand-header";
@@ -22,8 +22,8 @@ import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { useStandSwipe } from "@/hooks/use-stand-swipe";
 import {
   BEAT_MS,
+  type StandFilm,
   type StandSlot,
-  FACE_LANDS_AT,
   SLAM_MS,
   type StandBeat,
   exitVariants,
@@ -31,6 +31,7 @@ import {
   gatheredInitial,
   resolveStand,
   steppedInitial,
+  turnTimes,
 } from "@/lib/stand-view";
 import { cn } from "@/lib/utils";
 
@@ -107,6 +108,8 @@ export function PackStand({
   peeking,
   busy,
   revealing,
+  film = null,
+  boxRef,
   fromPack = false,
   enteringFrom,
   onEntered,
@@ -134,6 +137,10 @@ export function PackStand({
    * the *next* card offering a tap that `revealAt`'s latch will discard.
    */
   revealing: boolean;
+  /** What the introduction of the card on the stand is doing. */
+  film?: StandFilm;
+  /** Filled with the box the card stands in, which is what a film comes down to. */
+  boxRef?: RefObject<HTMLDivElement | null>;
   /**
    * The stand is mounting straight out of the opening ceremony.
    *
@@ -187,7 +194,12 @@ export function PackStand({
     () => (current ? (ladderFor(current.slot, current.outcome)?.steps ?? null) : null),
     [current],
   );
-  const climb = useLadder(steps, peeking && !reduced, shownKey);
+  const ladder = useLadder(steps, peeking && !reduced, shownKey);
+  // Dark from the moment a film is up. The ladder keeps answering its last step, and the
+  // light draws until it is told to stop.
+  const climb = film ? null : ladder;
+  /** Its film has shown this card already, so it does not land the way the others do. */
+  const filmed = film === "landed";
   /** What a secret's heading and dots are printed in: nothing told before the turn. */
   const accent = isRevealed ? rarity.accent : NEUTRAL_LIGHT;
   /** How many cards are still waiting behind the one on the stand. */
@@ -199,7 +211,7 @@ export function PackStand({
   // the back is still facing the viewer for the first half of the turn. Held
   // until the card is front-on, so the swap happens somewhere nobody is looking.
   const [settled, setSettled] = useState(false);
-  const [flipped, setFlipped] = useState(false);
+  const [flipped, setFlipped] = useState<boolean | null>(null);
   /** Beat one holds the face at 60%; beat two lets it go. See the effect below. */
   const [beat, setBeat] = useState<StandBeat>("none");
   // Latched on the first render, so only the card the ceremony handed over gets
@@ -221,7 +233,8 @@ export function PackStand({
    * re-renders synchronously before the browser paints, so the empty commit is
    * never seen. Same precedent as holo-card.tsx measuring its own scene.
    */
-  const slotRef = useRef<HTMLDivElement>(null);
+  const ownRef = useRef<HTMLDivElement>(null);
+  const slotRef = boxRef ?? ownRef;
   const [entry, setEntry] = useState<{ from: PackHandoff; slot: SlotRect } | null>(null);
   // The stand's own measured box, held separately from any handoff.
   const [slot, setSlot] = useState<SlotRect | null>(null);
@@ -265,7 +278,7 @@ export function PackStand({
   // exactly once per card.
   useEffect(() => {
     setSettled(false);
-    setFlipped(false);
+    setFlipped(null);
     setBeat("none");
   }, [shownKey]);
 
@@ -275,10 +288,9 @@ export function PackStand({
       setSettled(true);
       return;
     }
-    const ms = flipMsFor(onSecret);
-    const t = setTimeout(() => setSettled(true), ms + 40);
+    const t = setTimeout(() => setSettled(true), turnTimes(onSecret, filmed).settles);
     return () => clearTimeout(t);
-  }, [isRevealed, onSecret, reduced]);
+  }, [isRevealed, onSecret, reduced, filmed]);
 
   /**
    * The spray of light a card throws as it lands.
@@ -314,13 +326,14 @@ export function PackStand({
     if (reduced || !isRevealed) return;
     // Once per card. `settled` flips back and forth across a step.
     if (burstFiredRef.current === shownKey) return;
-    const ms = flipMsFor(onSecret);
     const t = setTimeout(() => {
       burstFiredRef.current = shownKey;
       void burst(
         rarityRef.current,
         onSecret ? 1.5 : ambienceStrength(rarityRef.current.tier, editionRef.current),
       );
+      // The impact is a card slamming down, and this one has been on screen for seconds.
+      if (filmed) return;
       if (onSecret) {
         setSlam(true);
         // Picture, sound and haptic inside the same frame. That coincidence is
@@ -331,11 +344,11 @@ export function PackStand({
       } else {
         cue("cardFace");
       }
-    }, ms * FACE_LANDS_AT);
+    }, turnTimes(onSecret, filmed).lands);
     return () => clearTimeout(t);
     // `rarity` is read through a ref so a bundle arriving mid-flip cannot
     // re-schedule the burst and fire it twice.
-  }, [isRevealed, onSecret, reduced, shownKey]);
+  }, [isRevealed, onSecret, reduced, filmed, shownKey]);
 
   /**
    * The second beat.
@@ -374,15 +387,16 @@ export function PackStand({
       fire();
       return;
     }
-    setBeat("held");
-    const ms = flipMsFor(onSecret);
-    const t = setTimeout(fire, ms * FACE_LANDS_AT + BEAT_MS);
+    // Nor is anything held back after a film, which has said what the card is. The finish
+    // still waits its beat: a film cut short is followed by the card's chime, and comes first.
+    if (!filmed) setBeat("held");
+    const t = setTimeout(fire, turnTimes(onSecret, filmed).lands + BEAT_MS);
     return () => clearTimeout(t);
     // Deliberately the same deps as the burst above, and `beat` is not among them:
     // this effect only writes that value, and listing it would re-run the effect on
     // its own write — clearing the timeout it had just armed. `beatFiredRef` is
     // what keeps the beat to one per card without needing it in the list.
-  }, [isRevealed, onSecret, reduced, shownKey]);
+  }, [isRevealed, onSecret, reduced, filmed, shownKey]);
 
   // The card is mid-ceremony: turned over already in everything but appearance.
   const canAdvance = isRevealed && !busy && !peeking;
@@ -550,6 +564,7 @@ export function PackStand({
                   gyro={gyro}
                   showStats={showStats}
                   beat={beat}
+                  film={film}
                   flipped={flipped}
                   setFlipped={setFlipped}
                   rarity={rarity}

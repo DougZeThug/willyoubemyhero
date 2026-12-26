@@ -1,5 +1,5 @@
 // Putting image files into storage and taking them out again. Split from the handlers
-// in media.functions.ts so the roster and the secret cards write a card's depth files
+// in media.functions.ts so the roster and the secret cards write what goes with a card
 // one way.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -25,7 +25,9 @@ export function decodeImageDataUrl(dataUrl: string) {
   // An introduction opens as a small picture of its card, so it would pass for art and
   // replace the real thing, which deletes it.
   if (hasIntroChunk(image.bytes)) {
-    throw new Error("That is an introduction, not a picture. Use Bulk Card Upload for it.");
+    throw new Error(
+      "That is an introduction, not a picture. A player's goes in Bulk Card Upload, a secret card's in Add files under Secret Cards.",
+    );
   }
   return image;
 }

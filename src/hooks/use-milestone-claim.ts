@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { claimStreakMilestone, type StreakMilestoneStatus } from "@/lib/streaks.functions";
 import type { StreakStatus } from "@/lib/streaks.functions";
 import { streakMilestone } from "@/lib/streaks";
+import { cardAudio } from "@/lib/card-sfx";
 import type { SecretCardView } from "@/lib/secret-cards";
 import type { SecretTier } from "@/lib/secret-rarity";
 
@@ -134,6 +135,9 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
 
   const claim = useCallback(
     async (days: number) => {
+      // In the tap, before the server is asked: the reward may come with a film, and an
+      // iPhone only lets sound begin from a tap.
+      cardAudio();
       if (claimingRef.current) return;
       claimingRef.current = true;
       setClaiming(true);

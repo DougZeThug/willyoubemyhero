@@ -19,19 +19,21 @@ import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEnsureGuestSession } from "@/hooks/use-guest-session";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
+import { usePackFilm } from "@/hooks/use-pack-film";
 import { usePackStatus } from "@/hooks/use-pack-status";
 import { PackScene } from "@/components/pack-scene";
 import { PackStand } from "@/components/pack-stand";
 import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandSlot } from "@/lib/stand-view";
 import { PresentationMode, PresentationStage } from "@/components/presentation-mode";
 import { PackSummary } from "@/components/pack-summary";
+import { RevealFilm } from "@/components/reveal-film";
 import { SoundToggle } from "@/components/sound-toggle";
 import { StreakFlame } from "@/components/streak-flame";
 import { MilestoneReveal } from "@/components/milestone-reveal";
 import { CollectionComplete } from "@/components/collection-complete";
 import { markTrophiesCelebrated, trophyKey } from "@/lib/trophy-seen";
 import type { CompletedCollection } from "@/lib/collection-trophies";
-import { rarityMap } from "@/lib/card-rarity";
+import { rarityMap, type Rarity } from "@/lib/card-rarity";
 import {
   addUnrecorded,
   clearPackDealt,
@@ -51,10 +53,10 @@ import { celebrate, celebrateSecret, celebrateUpgrade } from "@/lib/card-confett
 import { openPack } from "@/lib/pack.functions";
 import { leagueDay } from "@/lib/league-day";
 import { adoptCollection } from "@/lib/card-pulls.functions";
-import { SECRET_CHIME, SECRET_DUPE_CHIME } from "@/lib/secret-cards";
+import { introOf, SECRET_CHIME, SECRET_DUPE_CHIME } from "@/lib/secret-cards";
 import { clearMemberToken, useMemberSession } from "@/lib/member-token";
 import { deviceId, usePackIdentity } from "@/lib/device-id";
-import { copiesAfterSale, packStage, type PackSlot } from "@/lib/pack";
+import { copiesAfterSale, packStage, type PackRosterSlot, type PackSlot } from "@/lib/pack";
 import { celebrationFor, upgradeLabel, type LocalBefore } from "@/lib/pack-outcome";
 import { ladderFor } from "@/lib/reveal-ladder";
 import { prefersReducedMotionNow } from "@/lib/motion";
@@ -124,6 +126,18 @@ function slotRef(slot: PackSlot, local: LocalBefore | undefined): PackSlotRef {
     if (local.editionBefore) ref.editionBefore = local.editionBefore;
   }
   return ref;
+}
+
+/**
+ * Notes a card as turned on the stored row, for a page that has been left and saves no more.
+ *
+ * The card is filed all the same, and a guest's copies are counted on the phone: a row that
+ * still had it face down would have it turned, and counted, a second time.
+ */
+async function saveTurnFromAway(dayKey: string, identity: string | null, i: number) {
+  const row = await loadPackState();
+  if (row?.dayKey !== dayKey || row.identity !== (identity ?? undefined)) return;
+  if (!row.revealed.includes(i)) await savePackState({ ...row, revealed: [...row.revealed, i] });
 }
 
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
@@ -935,8 +949,52 @@ function PackPage() {
     ],
   );
 
+  const packFilm = usePackFilm({
+    dealt: slots,
+    slots: standSlots,
+    cursor,
+    revealed,
+    onStand: !opening && entering === null,
+    automatic: autoRunning,
+    mine: mySecretCards,
+    cards: cards.data,
+  });
+
+  /** Writes a roster card into the collection, on the phone and where it has to be on the server. */
+  function fileRosterCard(slot: PackRosterSlot, tier: Rarity["tier"]) {
+    const edition = slot.edition ?? "standard";
+    void collectCard(slot.id, tier, edition);
+    // Optimistic, and held apart from the reconciled collection: a card the
+    // server has not vouched for is exactly what the merge would prune, so
+    // without this a guest's card would light up as they flipped it and then
+    // vanish. Counted from the snapshot the pack was dealt against.
+    const before = slot.heldBefore ?? localBefore[slot.id]?.heldBefore ?? 0;
+    mine.markCollected(slot.id, tier, edition, before + 1);
+    // A carried pack's card the claim's adoption never saw. The server
+    // minted nothing for a guest, and this is the only thing that will ever
+    // file it — protected by the unrecorded row until it lands, because the
+    // merge deletes anything the server cannot vouch for.
+    if (
+      carriedFromRef.current &&
+      me?.participantId &&
+      !carriedAdoptedRef.current.includes(slot.id)
+    ) {
+      carriedAdoptedRef.current = [...carriedAdoptedRef.current, slot.id];
+      void (async () => {
+        await addUnrecorded({ dayKey, identity: identity ?? undefined, ids: [slot.id] });
+        try {
+          await adopt({ data: { eventParticipantIds: [slot.id] } });
+          await qc.invalidateQueries({ queryKey: myCardStatsKey(event?.id, me.participantId) });
+          await retireUnrecorded([slot.id]);
+        } catch {
+          /* the row keeps protecting it; the next claim adopts it */
+        }
+      })();
+    }
+  }
+
   // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
-  async function revealAt(i: number) {
+  async function revealAt(i: number, automatic = false) {
     // Both guards read refs, not state. A tap during a hold, and a second tap in
     // the same tick as the first, are the two ways this used to run twice over
     // one card — and neither is visible in `revealed` yet.
@@ -946,6 +1004,7 @@ function PackPage() {
     const { slot, rarity, outcome } = stand;
     const isSecret = slot.kind === "secret";
 
+    if (!automatic) packFilm.tap(slot.id);
     revealingRef.current = true;
     setRevealing(true);
     try {
@@ -962,55 +1021,37 @@ function PackPage() {
       if (ladder) {
         setPeeking(i);
         await wait(ladder.ms);
-        setPeeking(null);
       }
 
-      revealedRef.current = [...revealedRef.current, i];
-      setRevealed(revealedRef.current);
-      if (isSecret) {
+      const turn = () => {
+        setPeeking(null);
+        revealedRef.current = [...revealedRef.current, i];
+        setRevealed(revealedRef.current);
+        if (goneRef.current) void saveTurnFromAway(dayKey, identity, i);
+        // With the turn and not after it. The row says this card has been turned, so a phone
+        // that dies during its film would never file it again.
+        if (slot.kind === "roster") fileRosterCard(slot, rarity.tier);
+      };
+      // The film goes where the turn would have been, and the card counts as turned from
+      // its first frame: somebody who leaves in the middle has seen it. The stand hears of
+      // it once the film is over. See usePackFilm.
+      const filmed = await packFilm.film.play({ onStart: turn });
+      if (!filmed) turn();
+      // A film that ran to its end has only just finished on music of its own.
+      if (!filmed || (filmed === "cut" && !goneRef.current)) {
         // Not a tier: a secret's rarity carries tier "base" so it satisfies the
         // type, and nothing may branch on that. The chime is named explicitly.
         // An upgrade gets the fresh chime: the level is the news.
-        playReveal(outcome === "duplicate" ? SECRET_DUPE_CHIME : SECRET_CHIME);
-      } else {
-        playReveal(rarity.tier);
+        const secretChime = outcome === "duplicate" ? SECRET_DUPE_CHIME : SECRET_CHIME;
         // The finish's own cue is deliberately not fired here. It belongs to the
         // beat *after* the card lands, and PackStand fires it on the frame the
         // metal comes up.
-        const edition = slot.edition ?? "standard";
-        void collectCard(slot.id, rarity.tier, edition);
-        // Optimistic, and held apart from the reconciled collection: a card the
-        // server has not vouched for is exactly what the merge would prune, so
-        // without this a guest's card would light up as they flipped it and then
-        // vanish. Counted from the snapshot the pack was dealt against.
-        const before = slot.heldBefore ?? localBefore[slot.id]?.heldBefore ?? 0;
-        mine.markCollected(slot.id, rarity.tier, edition, before + 1);
-        // A carried pack's card the claim's adoption never saw. The server
-        // minted nothing for a guest, and this is the only thing that will ever
-        // file it — protected by the unrecorded row until it lands, because the
-        // merge deletes anything the server cannot vouch for.
-        if (
-          carriedFromRef.current &&
-          me?.participantId &&
-          !carriedAdoptedRef.current.includes(slot.id)
-        ) {
-          carriedAdoptedRef.current = [...carriedAdoptedRef.current, slot.id];
-          void (async () => {
-            await addUnrecorded({ dayKey, identity: identity ?? undefined, ids: [slot.id] });
-            try {
-              await adopt({ data: { eventParticipantIds: [slot.id] } });
-              await qc.invalidateQueries({ queryKey: myCardStatsKey(event?.id, me.participantId) }); // prettier-ignore
-              await retireUnrecorded([slot.id]);
-            } catch {
-              /* the row keeps protecting it; the next claim adopts it */
-            }
-          })();
-        }
+        playReveal(isSecret ? secretChime : rarity.tier);
       }
 
       // The face has to be there before anything celebrates it, and before
-      // "Reveal all" moves on from it.
-      if (!reduce) await wait(flipMsFor(isSecret) * FACE_LANDS_AT + BEAT_MS);
+      // "Reveal all" moves on from it. After a film it is there already.
+      if (!reduce && !filmed) await wait(flipMsFor(isSecret) * FACE_LANDS_AT + BEAT_MS);
       // The confetti is drawn over whatever screen is up, and this card is not on it.
       if (goneRef.current) return;
 
@@ -1153,7 +1194,7 @@ function PackPage() {
         // Sealed again meanwhile, for somebody else or for a new day. These are not the
         // cards on the stand any more, and turning one would file it a second time.
         if (packRef.current !== slots) return;
-        await revealAt(i);
+        await revealAt(i, true);
         await wait(AUTO_STEP_MS);
       }
       setCursor(slots.length);
@@ -1241,6 +1282,7 @@ function PackPage() {
           card={milestoneReveal.card}
           tierFloor={milestoneReveal.tierFloor}
           duplicate={milestoneReveal.duplicate}
+          film={introOf(mySecretCards, milestoneReveal.card.id)}
           universalBack={universalBack(packBack.data?.urls)}
           onDone={dismissMilestone}
         />
@@ -1376,12 +1418,14 @@ function PackPage() {
               bundle={bundle}
               cursor={cursor}
               cards={cards.data}
-              revealed={revealed}
+              revealed={packFilm.shown}
               universalBack={universalBack(packBack.data?.urls)}
               pullCounts={pullCounts.data}
               peeking={peeking === cursor}
               busy={autoRunning}
               revealing={revealing}
+              film={packFilm.stand}
+              boxRef={packFilm.boxRef}
               fromPack={ceremonyRanRef.current}
               enteringFrom={entering}
               onEntered={() => setEntering(null)}
@@ -1459,6 +1503,9 @@ function PackPage() {
           />
         )}
       </div>
+      {/* Out here and not in the stand, whose card column has a transform on it at all
+          times. PresentationMode above goes on holding the chrome while it plays. */}
+      <RevealFilm film={packFilm.film} target={packFilm.boxRef} />
     </div>
   );
 }

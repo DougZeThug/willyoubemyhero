@@ -281,7 +281,8 @@ Face-down, the room dims, the card's edge breathes a slow white ring and the lin
 above it reads "Not on the roster. Yours for good." That is all that is said
 before the turn: it is a secret, and nothing about which level. The light climbs
 by the level, exactly as a roster card's does by its finish. The turn is more
-than twice the house length. As the face lands the screen goes black, flashes
+than twice the house length, unless the card has
+[an introduction](#an-introduction). As the face lands the screen goes black, flashes
 white through the secret's own colour, and the whole column jolts. Then the level
 pips, the caption, and the burst the outcome earned.
 
@@ -290,6 +291,35 @@ pips, the caption, and the burst the outcome earned.
 > because the secret was always last. It can be first, second or third now, so
 > the production kept everything that belonged to the card and dropped
 > everything that belonged to its position.
+
+## An introduction
+
+A roster card and a secret can both have an introduction: a film of their own, about nine
+seconds long, that ends on the card. The first time you pull one, it plays where the turn
+would have been. The light climbs as always, the film takes the whole screen, and its last
+picture shrinks onto the card on the stand, which now lies face up with its name and its
+finish or level. The confetti waits for that. A tap anywhere, or Escape, goes straight to
+the card.
+
+- **Only a first copy.** A duplicate turns as it always has, and so does one that came
+  with a better finish or level.
+- **Only a card somebody turned.** "Reveal all" plays none.
+- **It never holds the card up.** The film is fetched while the card lies there. If it is
+  not ready a second and a half after the climb, or cannot be loaded, the card turns the
+  usual way and nothing is said about it. One that breaks off halfway ends on the card.
+- **Not on every phone.** Reduced motion, Data Saver and a browser that cannot draw it
+  all get the usual turn.
+- **It replaces the landing.** After a film a secret has no blackout, no flash and no jolt:
+  the card has been on screen for seconds. A film that played to its end had music of its
+  own, so the card's chime stays silent too. It plays when the film was cut short. A
+  special finish keeps its own cue, because the film says nothing about the finish.
+- **It has been seen once it starts.** The card is yours from the film's first frame.
+  Leaving in the middle leaves it face up, and the film does not play over it again. From
+  then on a secret's is in [the vault](the-vault.md#a-secrets-introduction) and a roster
+  card's on [its own page](a-player-card.md).
+
+A secret [a streak paid for](pack-streaks.md) and one
+[bought in the shop](../dust/the-shop.md) do the same.
 
 ## Modifiers
 
@@ -307,7 +337,7 @@ pips, the caption, and the burst the outcome earned.
 | Back, or closing a sheet                    | The cards are already dealt. Returning resumes on the first unturned card.    | Returning lands on the card you were on, including one you had turned but not pressed Next on. |
 | Navigating away inside the app              | Same.                                                                         | Same. The position is written as it goes.                                                      |
 | Reload                                      | The ceremony does not replay. You land on the card you were on.               | Same.                                                                                          |
-| Backgrounded                                | The plain pack's clock keeps running; the foil waits where you left it.       | A card mid-hold completes.                                                                     |
+| Backgrounded                                | The plain pack's clock keeps running; the foil waits where you left it.       | A card mid-hold completes. A film ends, and its card is there on return.                       |
 | Network lost mid-request                    | The deal is in the air. The stand shows a pulsing back, then an inline retry. | Cards already on the stand turn normally. A reload needs the network again for the art.        |
 | The request fails or times out              | An inline retry where the first card would be; the retry gets the same pack.  | Same, on a reload.                                                                             |
 | The token expires or is cleared             | No effect on cards already dealt.                                             | Same.                                                                                          |

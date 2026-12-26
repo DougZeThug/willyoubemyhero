@@ -166,7 +166,7 @@ describe("a damaged file", () => {
   });
 
   it("reads as no film when the header is larger than any film's", () => {
-    expect(readIntroFile(packIntro({ ...header, more: "x".repeat(70_000) }, body))).toBeNull();
+    expect(readIntroFile(packIntro({ ...header, more: "x".repeat(135_000) }, body))).toBeNull();
   });
 });
 

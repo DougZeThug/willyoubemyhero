@@ -1,10 +1,10 @@
 // The commissioner's zip, read back by a parser that shares no code with the writer, and the
-// pairing of the files that come back.
+// sorting of the files that come back.
 import { crc32 } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { exportName } from "./art-export";
-import { MAX_IMAGE_DATA_URL_LENGTH, MAX_LAYER_BYTES } from "./media";
-import { pairDepthFiles, zipArt, type ArtFile } from "./secret-depth";
+import { MAX_IMAGE_DATA_URL_LENGTH, MAX_INTRO_BYTES, MAX_LAYER_BYTES } from "./media";
+import { sortCardFiles, zipArt, type ArtFile } from "./secret-depth";
 
 const ID_A = "00000000-0000-4000-8000-00000000ce01";
 const ID_B = "00000000-0000-4000-8000-00000000ce02";
@@ -122,7 +122,7 @@ describe("zipArt", () => {
   });
 });
 
-describe("pairDepthFiles", () => {
+describe("sortCardFiles", () => {
   const CARDS = [
     { id: ID_A, name: "Gary" },
     { id: ID_B, name: "Tucker" },
@@ -133,14 +133,40 @@ describe("pairDepthFiles", () => {
   };
   const maps = (id: string) => file(id, "-maps.webp");
   const backdrop = (id: string) => file(id, "-backdrop.webp");
+  const film = (id: string) => file(id, "-introduction.webp");
   const sized = (picked: File, size: number) => Object.defineProperty(picked, "size", { value: size }); // prettier-ignore
 
   it("pairs by the id in the name, whatever card the rest of it sounds like", () => {
-    const { pairs, problems } = pairDepthFiles([backdrop(ID_B), maps(ID_B)], CARDS);
+    const { pairs, problems } = sortCardFiles([backdrop(ID_B), maps(ID_B)], CARDS);
     expect(problems).toEqual([]);
     expect(pairs).toEqual([
       expect.objectContaining({ id: ID_B, name: "Tucker", version: "7", maps: expect.any(File) }),
     ]);
+  });
+
+  it("takes films in the same pile, with a pair or without one", () => {
+    const { pairs, intros, problems } = sortCardFiles(
+      [film(ID_B), maps(ID_A), film(ID_A), backdrop(ID_A)],
+      CARDS,
+    );
+    expect(problems).toEqual([]);
+    expect(pairs.map((pair) => pair.id)).toEqual([ID_A]);
+    expect(intros).toEqual([
+      { id: ID_B, name: "Tucker", version: "7", film: expect.any(File) },
+      { id: ID_A, name: "Gary", version: "7", film: expect.any(File) },
+    ]);
+  });
+
+  it("tells a card's bad film and its bad pair apart", () => {
+    const { problems } = sortCardFiles(
+      [maps(ID_A), film(ID_A), file(ID_A, "-introduction (1).webp")],
+      CARDS,
+    );
+    expect(problems.map(({ text }) => text)).toEqual([
+      "Gary: missing its backdrop file",
+      "Gary: two introduction files",
+    ]);
+    expect(new Set(problems.map(({ key }) => key)).size).toBe(2);
   });
 
   const STRANGER = "00000000-0000-4000-8000-00000000ffff";
@@ -171,14 +197,26 @@ describe("pairDepthFiles", () => {
     [
       "a name with no id",
       [new File(["x"], "gary-maps.webp", { type: "image/webp" })],
-      "gary-maps.webp: not named like a depth file",
+      "gary-maps.webp: not named like a depth file or an introduction",
     ],
-    ["the art itself", [file(ID_A, ".webp")], "not named like a depth file"],
+    ["the art itself", [file(ID_A, ".webp")], "not named like a depth file or an introduction"],
+    [
+      "a film that is not a WebP",
+      [file(ID_A, "-introduction.png", "image/png")],
+      "-introduction.png has to be a WebP file",
+    ],
+    [
+      "a film over its own cap, which is lower",
+      [sized(film(ID_A), MAX_INTRO_BYTES + 1)],
+      "-introduction.webp is over 2.5 MB",
+    ],
+    ["a film with an id nobody has", [film(STRANGER)], "no card with that id"],
   ])("sends nothing for %s, and says so", (_label, files, says) => {
     // prettier-ignore
-    const { pairs, problems } = pairDepthFiles([...files, maps(ID_B), backdrop(ID_B)], CARDS);
+    const { pairs, intros, problems } = sortCardFiles([...files, maps(ID_B), backdrop(ID_B)], CARDS);
     // The good pair beside it is never held up.
     expect(pairs.map((pair) => pair.id)).toEqual([ID_B]);
+    expect(intros).toEqual([]);
     expect(problems).toHaveLength(1);
     expect(problems[0].text).toContain(says);
   });

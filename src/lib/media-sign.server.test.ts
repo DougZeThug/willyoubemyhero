@@ -1,8 +1,8 @@
-// What signing a long list of layers must not lose, and what the admin's count is made of. The
+// What signing a long list of layers must not lose, and what the admin's counts are made of. The
 // roster's own use of it is in media.functions.test.ts.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
-import { bucketWith, layerFiles } from "@/test/layer-bucket";
+import { bucketWith, extraFiles, introFile, layerFiles, layersOf } from "@/test/layer-bucket";
 
 let mock = createSupabaseMock();
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -43,13 +43,49 @@ describe("signCardLayers", () => {
   });
 });
 
-describe("cardsWithLayers", () => {
+describe("startFrontExtras", () => {
+  it("has the film as well, and nothing for a card with no art, from one call", async () => {
+    withStorage(bucketWith(...extraFiles("a/art-1.webp"), introFile("b/art-1.webp")));
+    const { startFrontExtras } = await fresh();
+    const extrasOf = startFrontExtras(["a/art-1.webp", "b/art-1.webp", null]);
+    expect(await extrasOf("a/art-1.webp")).toEqual({
+      layers: layersOf("a/art-1.webp"),
+      intro: "https://signed/a/art-1.webp.intro.webp",
+    });
+    expect(await extrasOf("b/art-1.webp")).toEqual({
+      intro: "https://signed/b/art-1.webp.intro.webp",
+    });
+    expect(await extrasOf(null)).toBeUndefined();
+    expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("startCardLayers", () => {
+  it("never even asks for a film", async () => {
+    withStorage(bucketWith(...extraFiles("a/art-1.webp")));
+    const { startCardLayers } = await fresh();
+    expect(await startCardLayers(["a/art-1.webp"])("a/art-1.webp")).toEqual(
+      layersOf("a/art-1.webp"),
+    );
+    expect(mock.storageBucket.createSignedUrls.mock.calls[0][0]).toEqual(
+      layerFiles("a/art-1.webp"),
+    );
+  });
+});
+
+describe("cardsWithExtras", () => {
   const [deep, half, flat] = ["a/art-1.webp", "b/art-1.webp", "c/art-1.webp"];
 
-  it("counts only a card with both files, from one call", async () => {
-    withStorage(bucketWith(...layerFiles(deep), layerFiles(half)[0]));
-    const { cardsWithLayers } = await fresh();
-    expect(await cardsWithLayers([deep, half, flat])).toEqual(new Set([deep]));
+  it("counts depth only with both files, and a film by itself, from one call", async () => {
+    withStorage(bucketWith(...layerFiles(deep), layerFiles(half)[0], introFile(half)));
+    const { cardsWithExtras } = await fresh();
+    expect(await cardsWithExtras([deep, half, flat])).toEqual(
+      new Map([
+        [deep, { depth: true, intro: false }],
+        [half, { depth: false, intro: true }],
+        [flat, { depth: false, intro: false }],
+      ]),
+    );
     expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
   });
 
@@ -63,7 +99,7 @@ describe("cardsWithLayers", () => {
     ],
   ])("says null rather than none when storage %s", async (_label, answer) => {
     withStorage({ "storage.createSignedUrls": answer });
-    const { cardsWithLayers } = await fresh();
-    expect(await cardsWithLayers([deep])).toBeNull();
+    const { cardsWithExtras } = await fresh();
+    expect(await cardsWithExtras([deep])).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import { T, frameAt } from "../timeline";
 import type { Scene, Speck } from "../types";
 import { OPENINGS } from ".";
 
-const IDS = Object.keys(INTRO_OPENINGS) as (keyof typeof INTRO_OPENINGS)[];
+const IDS = Object.keys(OPENINGS) as (keyof typeof OPENINGS)[];
 
 function card(pieces: number, extras: boolean): IntroMeta {
   return {

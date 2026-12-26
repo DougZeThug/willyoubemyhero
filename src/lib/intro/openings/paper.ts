@@ -83,13 +83,13 @@ export const paper: Make = (m) => ({
         shadow: t < at + 0.17 ? { x: x + 5, y: home[1] + 13, z, size: 15, k: 0.6 } : undefined,
       });
     });
-    // and one for the front row
+    // and one for the front row, off the desk and under his chin
     const k = ramp(t, T.flick - 0.06, T.name[0] + 0.12);
     if (k > 0 && k < 1)
       out.push({
         prop: 0,
-        x: mix(262, 520, k),
-        y: mix(300, 150, k) - 120 * Math.sin(k * Math.PI),
+        x: mix(300, 610, k),
+        y: mix(430, 350, k) - 70 * Math.sin(k * Math.PI),
         z: 120,
         scale: mix(0.5, 5.5, k * k),
         turn: k * 9,
@@ -112,6 +112,7 @@ export const paper: Make = (m) => ({
         kind: 6,
         angle: Math.sin(s * 2.4 + i * 2) * 1.2,
         stretch: 0.45 + 0.9 * Math.abs(Math.sin(s * 4 + i)),
+        behind: true,
       });
     }
   },
