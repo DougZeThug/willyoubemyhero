@@ -94,6 +94,15 @@ player on the roster also gets a one-time name prompt above the header: until
 they name themselves their pulls are filed against the handset and nobody can
 trade with them.
 
+Secrets that could not be read are never an empty collection. If the read fails, or comes back
+with the details of fewer cards than you hold, the page says "Couldn't read your secrets just now."
+with Try again where the shelves would be, keeps what it already had on screen, and leaves your pins
+and the Showcase alone. Only an answer that arrived whole may say that a card is gone.
+
+Somebody who has never opened a pack has a ticket for their first one over the roster, with "See
+all 18 players" under it. It clears whatever was typed into the search, opens the roster and goes to
+it, so all of them are really there. Going back from a card still brings the search back as it was.
+
 ### Leave without acting
 
 Nothing is written to the server while you only look at it. Recent acquisitions
@@ -281,4 +290,5 @@ search or a filter the switch is off and says why.
   route does, but the header's Open Pack button leads to a screen where the first
   thing that happens is a pack being dealt.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; secrets that could not be read and the way to the
+whole roster were read again at `4bf1f05`.

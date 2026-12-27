@@ -65,10 +65,18 @@ their collection, on purpose — it is what they have spare and nothing else —
 it is the one place in the app where you are told anything about somebody else's
 cards. You cannot compose an offer blind.
 
+Under each name is how much they have to trade: "5 to trade", or "nothing to trade". It counts what
+can really be put on the table, copy by copy: every secret copy, and every roster copy but the last one
+of each card. Three Alices are two. It says "…" while it is coming, and "couldn’t check, tap to try
+again" when it failed, where the same tap picks them and asks again.
+
+If the list of people itself is still on its way the panel says "Finding out who can trade…". If it
+failed it says "Couldn't read who can trade just now." and has Try again. "Nobody else has claimed their
+player or signed in yet." is only said out of an answer.
+
 Somebody who came from a card's **Ask for this card** has it answered in the row of people: "Has
-Hank Hustle · 3 spares" where that person has one to trade, and "3 spares, no Hank Hustle" where
-not. It is the same narrow read, and says nothing until it is in: "…" while it is coming, "spares
-unknown" when it failed. The people never change places as the answers arrive. Picking one puts the
+Hank Hustle · 3 to trade" where that person has one to trade, and "3 to trade, no Hank Hustle" where
+not. It is the same narrow read, and says nothing until it is in. The people never change places as the answers arrive. Picking one puts the
 card on the table, and picking another puts it on the table again if they have it. If the read
 failed, the line over the list says "Couldn't check whether Bob Blitz has a spare Hank Hustle." and
 has Try again. "Bob Blitz has no spare Hank Hustle." is only ever said out of an answer.
@@ -208,9 +216,12 @@ limit is announced before it is hit.
 ## Edge cases
 
 - **Your last mythic.** Any secret copy is tradeable, so a single-copy secret is
-  offered like any other. The tile carries a warning marker reading "last copy",
-  which is the only thing standing between somebody and giving away the only one
-  they have. It is a marker, not a confirmation dialog: visible, not in the way.
+  offered like any other. The tile carries a marker reading "last copy". Once it is on the table one
+  warning over Send offer says it in words: "You will have no copy of Gary the Grill left." It goes by
+  the whole deal, so both of two copies count and one of two does not, and it says the same about the
+  other side: "Bob Blitz will have no copy of Gary the Grill left." It is a warning and not a
+  confirmation dialog: visible, not in the way. The person who answers reads the same words
+  ([answering an offer](answering-an-offer.md#edge-cases)).
 - **Today's secret.** The copy that came out of today's pack cannot be staked
   until tomorrow. It is that day's slot, and trading it away would hand its owner
   a second pull. The same rule refuses it in the database.
@@ -250,4 +261,5 @@ limit is announced before it is hit.
   roster fails with the "has not claimed" sentence rather than something stranger.
   This was not tested.
 
-Verified against willyoubemyhero commit `b46f330`; choosing who to ask was read again at `e799764`.
+Verified against willyoubemyhero commit `b46f330`; choosing who to ask, what each of them has to trade
+and the last-copy warning were read again at `4bf1f05`.

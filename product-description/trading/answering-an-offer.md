@@ -21,8 +21,10 @@ a ringed panel headed "Bob Blitz → You", a one-line summary — "1 card for 2
 cards" — and then the cards themselves, your side on the left under "You give"
 and theirs on the right under "You get", with arrows between.
 
-You press Accept. The two buttons dim for a moment. Then a toast says "Trade
-done", a small burst of confetti goes off, and the offer drops out of the inbox
+You press **Review trade**. A sheet opens with both sides of the table once more, says that the
+exchange is final and, where it is so, who will have no copy of a card left. You press **Accept
+trade**. The buttons dim for a moment. Then a toast says "Trade done", a small
+burst of confetti goes off, and the offer drops out of the inbox
 and reappears in the receipts strip marked Done. Your vault has their cards in
 it, without a reload.
 
@@ -35,7 +37,9 @@ find out. Nothing else happens — no message, no reason, no second chance.
 ```mermaid
 stateDiagram-v2
     [*] --> pending
+    pending --> pending : not every card could be read — no way to say yes, Try again
     pending --> answering : Accept, Decline or Take it back
+    answering --> pending : not every card could be read, or it is not the deal that was looked at
     answering --> pending : the request failed — nothing changed
     answering --> done : the cards swap (commit: both collections, in one step)
     answering --> expired : a staked card had already moved on
@@ -60,6 +64,17 @@ Above the tiles is the same one-line summary the public record uses. It is above
 rather than below because on a phone, in a garden, it is usually the only part
 anybody reads.
 
+**An offer is only ever shown whole.** If any of its cards could not be read, on either side, none
+of them is drawn. In their place it says "We couldn’t load every card in this trade. Try again."
+with a Try again button. Review trade is not there, and neither is the line that says how many cards
+go for how many. Decline and Take it back stay, because they move nothing. The offer stays pending:
+nobody has answered it. Once it reads whole again the same cards, finishes and counts are back, and so
+is the way to say yes. The dot, the count of waiting offers and the place in the list never leave.
+
+A settled offer is not held to that. One of its cards may have been milled or sold since, and a
+receipt says so instead of hiding ([edge cases](the-trading-post.md#edge-cases)). One whose cards could
+not be read just now says that, and does not open.
+
 A settled offer folds down to its heading, a status chip — **Done**,
 **Declined**, **Pulled** or **Expired** — and one line naming what each side
 gave. Pressing it opens the same two sides at a smaller size. There are no answer
@@ -81,6 +96,12 @@ they cannot be raced into doing something twice.
 
 **Accept** is the one that moves cards. What is settled at that instant:
 
+- **The deal has to be the one you looked at.** The sheet sends along which copies it was showing, on
+  which side and with which finish or level. If the server now reads anything else, no card moves
+  and the message is "This trade changed. Look at it again before you accept."
+- **Every card has to be readable.** If the server can't read the whole offer at that instant it asks
+  for nothing to move: "We couldn’t load every card in this trade. Try again." Neither of these two
+  answers the offer. It stays pending.
 - **Every staked card is re-checked**, on both sides, against the collections as
   they are now. So is the rule that each side still has something on it, and the
   rule that nobody ends up with none of a card.
@@ -110,7 +131,7 @@ half-completed swap to be had.
 
 ### It settles
 
-Four endings, and each has its own sentence:
+Six endings, and each has its own sentence:
 
 - **It worked.** "Trade done", and a burst of confetti at about two-thirds the
   strength a good pack pull earns. The mascot comes up behind the message, has two
@@ -122,6 +143,8 @@ Four endings, and each has its own sentence:
 - **A card had moved on.** "One of those cards has already moved on." The offer
   is now Expired.
 - **Somebody answered first.** "That offer was already settled." Nothing changed.
+- **It is not the deal you looked at**, or **not every card could be read.** The two sentences above.
+  Nothing moved, the offer is still pending, and the list is read again.
 - **It failed outright.** The server's own sentence as an error toast. Accepting
   an offer that was never aimed at you lands here, because holding the offer's id
   proves nothing.
@@ -141,18 +164,18 @@ the completed-trades table, which is published live, plus a nudge of their own.
 
 ## Cancel and interrupt
 
-| Event                                       | Before the answer                                                                                                                                                                                                | After it                                                                                                                                                                                                                                      |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Back, or closing a sheet                    | Nothing to cancel; the offer is untouched and still pending.                                                                                                                                                     | Nothing to undo. A trade cannot be reversed except by trading back.                                                                                                                                                                           |
-| Navigating away inside the app              | Same.                                                                                                                                                                                                            | The refresh may land on a screen you have left; the caches are updated anyway, so the vault you arrive at is the vault after the trade.                                                                                                       |
-| Reload                                      | The offer is still waiting.                                                                                                                                                                                      | The offer comes back settled. This is the safe way to find out what happened.                                                                                                                                                                 |
-| Backgrounded                                | No effect. Returning refetches the inbox, which is how a locked phone catches up on an offer that was answered elsewhere.                                                                                        | The swap continues on the server whether or not the phone is watching.                                                                                                                                                                        |
-| Network lost mid-request                    | Nothing in flight.                                                                                                                                                                                               | The most important row in this table: the swap is atomic, so it either happened entirely or not at all — but the phone may not learn which. The screen shows a failure; reload and look at the offer's status before pressing anything again. |
-| The request fails or times out              | Not applicable.                                                                                                                                                                                                  | A toast, and the offer is refetched. A failure that never reached the database leaves the offer pending and answerable.                                                                                                                       |
-| The token expires or is cleared             | The gate replaces the screen.                                                                                                                                                                                    | The write already carried a valid token; the refresh afterwards may not, and the screen falls back to its gate with the trade nonetheless done.                                                                                               |
-| Changed by someone else                     | The other person can take the offer back while you are looking at it; the inbox refetches on a nudge or on window focus and it simply goes. Pressing Accept on one that has already gone says "already settled". | A trade landing elsewhere refreshes this screen, including the spares strips and the collection counts of people who were not involved.                                                                                                       |
-| A second tab or device                      | Both show the offer.                                                                                                                                                                                             | The first to answer wins; the second gets "already settled" rather than an error.                                                                                                                                                             |
-| Reduced motion or presentation mode changes | No effect.                                                                                                                                                                                                       | A set closing takes the screen after the trade is already committed, so an interrupt cannot cost you the cards — only the ceremony.                                                                                                           |
+| Event                                       | Before the answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | After it                                                                                                                                                                                                                                      |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Back, or closing a sheet                    | Nothing to cancel; the offer is untouched and still pending.                                                                                                                                                                                                                                                                                                                                                                                                                                         | Nothing to undo. A trade cannot be reversed except by trading back.                                                                                                                                                                           |
+| Navigating away inside the app              | Same.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | The refresh may land on a screen you have left; the caches are updated anyway, so the vault you arrive at is the vault after the trade.                                                                                                       |
+| Reload                                      | The offer is still waiting.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | The offer comes back settled. This is the safe way to find out what happened.                                                                                                                                                                 |
+| Backgrounded                                | No effect. Returning refetches the inbox, which is how a locked phone catches up on an offer that was answered elsewhere.                                                                                                                                                                                                                                                                                                                                                                            | The swap continues on the server whether or not the phone is watching.                                                                                                                                                                        |
+| Network lost mid-request                    | Nothing in flight.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | The most important row in this table: the swap is atomic, so it either happened entirely or not at all — but the phone may not learn which. The screen shows a failure; reload and look at the offer's status before pressing anything again. |
+| The request fails or times out              | Not applicable.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | A toast, and the offer is refetched. A failure that never reached the database leaves the offer pending and answerable.                                                                                                                       |
+| The token expires or is cleared             | The gate replaces the screen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | The write already carried a valid token; the refresh afterwards may not, and the screen falls back to its gate with the trade nonetheless done.                                                                                               |
+| Changed by someone else                     | The other person can take the offer back while you are looking at it; the inbox refetches on a nudge or on window focus and it simply goes. An open sheet goes with it: "That trade is not on the table any more." If the deal itself is another one, the sheet closes with "This trade changed. Look at it again before you accept." If a card can no longer be read, the sheet stays and Accept trade gives way to Try again. Pressing Accept on one that has already gone says "already settled". | A trade landing elsewhere refreshes this screen, including the spares strips and the collection counts of people who were not involved.                                                                                                       |
+| A second tab or device                      | Both show the offer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | The first to answer wins; the second gets "already settled" rather than an error.                                                                                                                                                             |
+| Reduced motion or presentation mode changes | No effect.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | A set closing takes the screen after the trade is already committed, so an interrupt cannot cost you the cards — only the ceremony.                                                                                                           |
 
 ## Interactions with other systems
 
@@ -209,7 +232,11 @@ dialog and reads its own heading; the number counts up in a live region.
 
 - **A secret you already own.** It arrives as a spare, exactly as a second pull
   of the same card would. You do not end up owning it twice.
-- **The giver's last copy of a secret.** They own none of it afterwards, which is
+- **The giver's last copy of a secret.** The sheet says so once, over Accept trade, for both ends of
+  the table and for the whole deal together: "You will have no copy of Gary the Grill left." or "Bob
+  Blitz will have no copy of Gary the Grill left." One of two is a spare and says nothing, both of two
+  is all of them, and a copy that comes back in the same deal says nothing either. They own none of it
+  afterwards, which is
   what trading it away means. If they had other copies, one of them quietly takes
   over as the owned one — the best level first, and the oldest of those, so the
   date the vault prints for that card stays true.
@@ -226,8 +253,11 @@ dialog and reads its own heading; the number counts up in a live region.
   that really is dead fails cleanly the moment somebody presses Accept on it.
 - **An offer whose other half was deleted.** If a commissioner removes a player
   from the roster, every pending offer staking that player's cards quietly loses
-  those items. Accepting such an offer does not turn a swap into a gift: an offer
-  with an empty side is refused and marked Expired.
+  those items. It counts how many cards were put on the table when it was made, so it reads as one
+  that is not whole: there is no way to say yes to it, and Try again will not bring the card back.
+  It can be declined or taken back. The database would refuse it as well, and mark it Expired.
+- **An app from before this rule.** A phone that has not reloaded since does not say which deal it was
+  showing. It is told "Reload the app, then look at this trade again." and nothing moves.
 - **Expired and Declined are different words.** Declined is a person saying no.
   Expired is nobody saying anything — the cards moved first.
 - **A double tap.** The second press is answered softly, with "already settled",
@@ -251,4 +281,5 @@ dialog and reads its own heading; the number counts up in a live region.
   rather than as something a normal user could hit. The path is unreachable from
   the interface, so no wording was written for it.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; what an offer needs before anybody can say yes to it
+was read again at `4bf1f05`.
