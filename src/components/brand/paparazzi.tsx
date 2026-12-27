@@ -1,8 +1,11 @@
 import { useEffect, useRef } from "react";
 import { cue } from "@/lib/card-sfx";
-import { enter, type Actor } from "@/lib/mascot/actor";
+import { atHand, enter, type Actor } from "@/lib/mascot/actor";
 import { standBy } from "@/lib/mascot/paparazzi";
 import { prefersReducedMotionNow } from "@/lib/motion";
+
+/** When the photographer is sent for, on a screen where nothing else has needed him by then. */
+const STANDBY_MS = 4000;
 
 /**
  * You're Nobody Famous, but you've still got paparazzi.
@@ -20,7 +23,9 @@ export function Paparazzi() {
       actor = null;
     };
     const off = standBy(() => {
-      if (!corner.current || prefersReducedMotionNow()) return false;
+      // Not if he has to be fetched first: he would come up seconds after the picture he is
+      // taking had been sent, and somebody would have waited for a flash that never went.
+      if (!corner.current || prefersReducedMotionNow() || !atHand()) return false;
       // Two cards shared in a row: he starts again rather than standing there twice.
       gone();
       actor = enter(corner.current, "corner", "snap", {
@@ -35,7 +40,11 @@ export function Paparazzi() {
       cue("shutter");
       return true;
     });
+    const early = window.setTimeout(() => {
+      if (!prefersReducedMotionNow()) atHand();
+    }, STANDBY_MS);
     return () => {
+      window.clearTimeout(early);
       off();
       gone();
     };

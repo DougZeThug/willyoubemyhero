@@ -21,11 +21,14 @@ const MAX_DPR = 3;
 
 let worker: Worker | null = null;
 let broken = false;
+/** The worker's script has arrived and runs. Until then an actor may be seconds away. */
+let awake = false;
 let ids = 0;
 const waiting = new Map<number, Cues>();
 
 function giveUp() {
   broken = true;
+  awake = false;
   worker?.terminate();
   worker = null;
   const all = [...waiting.values()];
@@ -44,6 +47,10 @@ function theWorker(): Worker | null {
   }
   worker.onerror = giveUp;
   worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+    if (data.type === "awake") {
+      awake = true;
+      return;
+    }
     const cues = waiting.get(data.id);
     if (data.type === "ready") cues?.onReady();
     else if (data.type === "done") cues?.onDone?.(data.clip);
@@ -57,6 +64,14 @@ export const canDraw = () =>
   typeof Worker !== "undefined" &&
   typeof HTMLCanvasElement !== "undefined" &&
   "transferControlToOffscreen" in HTMLCanvasElement.prototype;
+
+/**
+ * Whether he can come on this instant, which is a question only somebody who can't wait for him
+ * has to ask. Asking sends for him, so the answer is yes by the next time.
+ */
+export function atHand(): boolean {
+  return canDraw() && theWorker() !== null && awake;
+}
 
 /**
  * Puts a mascot over `host`, which is the size of the picture he stands in for. Null where
@@ -74,6 +89,8 @@ export function enter(
   const stage = STAGES[stageName];
   const canvas = document.createElement("canvas");
   canvas.className = "nf-live-canvas";
+  // The picture under it is decoration, and says so with an empty alt. A canvas has none.
+  canvas.setAttribute("aria-hidden", "true");
   const share = (part: number) => `${((part / stage.size) * 100).toFixed(3)}%`;
   Object.assign(canvas.style, {
     left: share(stage.x),
@@ -92,27 +109,34 @@ export function enter(
   const id = (ids += 1);
   const send = (message: ToWorker, transfer: Transferable[] = []) =>
     drawing.postMessage(message, transfer);
-  waiting.set(id, cues);
   let size = dots();
-  const offscreen = canvas.transferControlToOffscreen();
-  send({ id, type: "enter", canvas: offscreen, stage: stageName, opening, ...size }, [offscreen]);
-
-  // The header's grows with the window, and a window can move to a sharper screen.
-  const watch = new ResizeObserver(() => {
+  const resize = () => {
     const next = dots();
     if (next.width === size.width && next.height === size.height) return;
     size = next;
     send({ id, type: "size", ...next });
-  });
-  watch.observe(host);
-
-  return {
-    play: (clip) => send({ id, type: "play", clip }),
-    leave: () => {
-      watch.disconnect();
-      waiting.delete(id);
-      send({ id, type: "leave" });
-      canvas.remove();
-    },
   };
+  // His picture grows with the window. A window that moves to a sharper screen keeps its size
+  // and gets a resize all the same.
+  const watch = new ResizeObserver(resize);
+  const leave = () => {
+    watch.disconnect();
+    window.removeEventListener("resize", resize);
+    waiting.delete(id);
+    send({ id, type: "leave" });
+    canvas.remove();
+  };
+  waiting.set(id, {
+    ...cues,
+    onFail: () => {
+      leave();
+      cues.onFail();
+    },
+  });
+  const offscreen = canvas.transferControlToOffscreen();
+  send({ id, type: "enter", canvas: offscreen, stage: stageName, opening, ...size }, [offscreen]);
+  watch.observe(host);
+  window.addEventListener("resize", resize);
+
+  return { play: (clip) => send({ id, type: "play", clip }), leave };
 }

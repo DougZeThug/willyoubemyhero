@@ -4,12 +4,14 @@ import type { FromWorker, ToWorker } from "./messages";
 
 // The worker talks through its global, which under a test is the window.
 const heard: FromWorker[] = [];
+const first: FromWorker[] = [];
 const frames: ((now: number) => void)[] = [];
 let tell: (message: ToWorker) => void;
 beforeAll(async () => {
   vi.stubGlobal("postMessage", (message: FromWorker) => heard.push(message));
   vi.stubGlobal("requestAnimationFrame", (tick: (now: number) => void) => frames.push(tick));
   await import("./mascot.worker");
+  first.push(...heard);
   tell = (data) => (window.onmessage as (event: { data: ToWorker }) => void)({ data });
 });
 beforeEach(() => {
@@ -37,6 +39,10 @@ function run() {
   while (frames.length && now < 20_000) frames.shift()?.((now += 1000 / 60));
   return now;
 }
+
+it("says it is there before anybody has come on", () => {
+  expect(first).toEqual([{ type: "awake" }]);
+});
 
 it("is drawn standing, and says so, before anything moves", () => {
   const on = come(1);

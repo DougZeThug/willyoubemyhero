@@ -145,8 +145,8 @@ it has been turned and its stats are up, and only where Tilt is already on and
 still permitted: the stand never asks. A finger on the card always wins, and the
 phone takes the card back when it lifts.
 
-**The mascot is alive, a little.** He moves in five places and in each of them once, and
-then he holds still:
+**The mascot is alive, a little.** He moves in five places. In the header he does it now
+and then, in the others once, and then he holds still:
 
 | Where                                               | What he does                                                                                                                                          |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -161,6 +161,11 @@ Tap him again within twenty seconds and you get two quick blinks. The tap still 
 vault. He keeps still while anything has the whole screen, and while the app is in the
 background. A pack of nothing but spares, or one you are only coming back to, gets his
 picture over the recap and no dance.
+
+While "Reveal all" goes through a pack he is a picture over a spare, because the name is up
+for less time than a shrug takes. The photographer does not come at all in the first seconds
+after the app has been opened, or on a line too slow to have fetched him: better nobody than
+somebody late.
 
 The photographer makes a shutter click and a tick on the handset, on the flash. The share
 sheet waits for the flash where the picture was ready before it, which is half a second after

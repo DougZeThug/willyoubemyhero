@@ -248,8 +248,8 @@ const greet: Clip = {
 
 /* --- his full figure ---------------------------------------------------- */
 
-/** The crown on his figures is bigger and leans further than on the portrait. */
-const WORN = { scale: 1.165, turn: 0.1 };
+/** The crown on his figures leans further than on the portrait, and sits further along. */
+const WORN = { scale: 1.03, turn: 0.1, slide: 14 };
 
 const standing = (x: number, y: number, scale: number, over: Partial<HeadPose> = {}): HeadPose => ({
   ...portrait(),

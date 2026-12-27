@@ -27,8 +27,8 @@ export function useCardExport<T extends HTMLElement = HTMLDivElement>() {
     { fallback, prepare }: { fallback: string; prepare?: () => Promise<unknown> },
   ) {
     setBusy(true);
-    const flashed = callPaparazzi();
     try {
+      const flashed = callPaparazzi();
       await prepare?.();
       const node = ref.current;
       if (!node) throw new Error("Share card not ready");

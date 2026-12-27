@@ -9,6 +9,7 @@ let host: HTMLElement;
 let size: number;
 /** Fresh each time: the module holds the one worker, and remembers a browser that failed. */
 let enter: typeof import("./actor").enter;
+let atHand: typeof import("./actor").atHand;
 
 beforeEach(async () => {
   undo = fakeStage();
@@ -29,7 +30,7 @@ beforeEach(async () => {
   host = document.createElement("span");
   Object.defineProperty(host, "offsetWidth", { get: () => size });
   vi.resetModules();
-  ({ enter } = await import("./actor"));
+  ({ enter, atHand } = await import("./actor"));
 });
 afterEach(() => undo());
 
@@ -85,12 +86,34 @@ describe("a mascot on the page", () => {
     for (const call of resized) call();
     expect(ofType("size")).toHaveLength(1);
   });
+
+  it("is given new dots on a sharper screen, where he is no bigger", () => {
+    const actor = enter(host, "portrait", "blink", cues());
+    const [on] = ofType("enter");
+    vi.stubGlobal("devicePixelRatio", 2);
+    window.dispatchEvent(new Event("resize"));
+    expect(ofType("size")[0].width).toBeCloseTo(on.width * 2, -1);
+    actor?.leave();
+    vi.stubGlobal("devicePixelRatio", 1);
+    window.dispatchEvent(new Event("resize"));
+    expect(ofType("size")).toHaveLength(1);
+  });
+
+  it("is at hand once the worker has said a word, and is sent for by whoever asks", () => {
+    expect(atHand()).toBe(false);
+    expect(FakeWorker.made).toHaveLength(1);
+    worker().say({ type: "awake" });
+    expect(atHand()).toBe(true);
+    worker().onerror?.();
+    expect(atHand()).toBe(false);
+  });
 });
 
 describe("where he can't be drawn", () => {
   it("leaves a browser without off-page canvases alone", () => {
     undo();
     expect(enter(host, "portrait", "blink", cues())).toBeNull();
+    expect(atHand()).toBe(false);
     expect(host.childElementCount).toBe(0);
   });
 
@@ -101,6 +124,8 @@ describe("where he can't be drawn", () => {
     worker().onerror?.();
     expect(first.onFail).toHaveBeenCalledOnce();
     expect(second.onFail).toHaveBeenCalledOnce();
+    // Nothing left lying over the pictures, which are all there is now.
+    expect(host.childElementCount).toBe(0);
     expect(worker().terminate).toHaveBeenCalled();
     expect(enter(host, "portrait", "blink", cues())).toBeNull();
     expect(FakeWorker.made).toHaveLength(1);

@@ -48,6 +48,8 @@ vi.mock("@tanstack/react-query", () => ({
   }),
 }));
 vi.mock("@/lib/pack.functions", () => ({ openPack }));
+const enter = vi.hoisted(() => vi.fn((..._: unknown[]) => ({ play: vi.fn(), leave: vi.fn() })));
+vi.mock("@/lib/mascot/actor", () => ({ canDraw: () => true, atHand: () => false, enter }));
 vi.mock("@/lib/card-confetti", () => ({
   burst: vi.fn(async () => {}),
   celebrate: vi.fn(async () => {}),
@@ -163,7 +165,11 @@ const secret = (tier: string, over: Partial<PackSecretSlot> = {}): PackSecretSlo
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 /** Today's pack, torn earlier and none of it turned, back on the stand. */
-async function onTheStand(cards: PackSlot[], row: Partial<PackState> = {}) {
+async function onTheStand(
+  cards: PackSlot[],
+  row: Partial<PackState> = {},
+  at: string | null = `${(row.cursor ?? 0) + 1} / ${cards.length}`,
+) {
   const ids = cards.map((c) => c.id);
   loadPackState.mockResolvedValue({
     dayKey: leagueDay(),
@@ -177,7 +183,7 @@ async function onTheStand(cards: PackSlot[], row: Partial<PackState> = {}) {
   openPack.mockResolvedValue({ ok: true, day: leagueDay(), fresh: false, packsOpened: 1, cards });
   const view = render(<PackPage />);
   await pass(50);
-  expect(step()).toBe(`${(row.cursor ?? 0) + 1} / ${cards.length}`);
+  expect(step()).toBe(at);
   return view;
 }
 
@@ -392,6 +398,41 @@ describe("Reveal all", () => {
     expect(playReveal).toHaveBeenCalledTimes(3);
     const recorded = [first, ...rest].filter((c) => c.kind === "roster").map((c) => c.id);
     expect(collectCard.mock.calls.map(([id]: unknown[]) => id)).toEqual(recorded);
+  });
+});
+
+describe("the mascot over the recap", () => {
+  const cheers = () => enter.mock.calls.filter((call) => call[2] === "celebrate").length;
+  beforeEach(() => enter.mockClear());
+
+  it.each([
+    [
+      "Reveal card and Finish pack",
+      async () => {
+        tap();
+        for (let ms = 0; ms < 3000; ms += 50) await pass(50);
+        fireEvent.click(screen.getByRole("button", { name: /^finish pack$/i }));
+      },
+    ],
+    [
+      "Reveal all",
+      async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+      },
+    ],
+  ])("cheers when a pack left on its last card is finished with %s", async (_, finish) => {
+    await onTheStand([roster("ep-1"), roster("ep-2")], { revealed: [0], cursor: 1 });
+    await finish();
+    for (let at = 0; at < 20_000 && step() !== null; at += 50) await pass(50);
+    await pass(100);
+    expect(screen.getByTestId("pack-tally")).toBeInTheDocument();
+    expect(cheers()).toBe(1);
+  });
+
+  it("does not cheer again at somebody who comes back to it", async () => {
+    await onTheStand([roster("ep-1"), roster("ep-2")], { revealed: [0, 1], cursor: 2 }, null);
+    expect(screen.getByTestId("pack-tally")).toBeInTheDocument();
+    expect(cheers()).toBe(0);
   });
 });
 

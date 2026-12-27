@@ -77,3 +77,4 @@ page.onmessage = ({ data }) => {
     }
   }
 };
+page.postMessage({ type: "awake" });

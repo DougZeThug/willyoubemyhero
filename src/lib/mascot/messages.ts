@@ -17,6 +17,8 @@ export type ToWorker =
   | { id: number; type: "leave" };
 
 export type FromWorker =
+  /** The script has arrived and runs. Said once, before anybody has come on. */
+  | { type: "awake" }
   /** He is drawn and can be shown. */
   | { id: number; type: "ready" }
   /** The clip is over and he is standing still. */

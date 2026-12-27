@@ -62,8 +62,12 @@ export function LivePose({
     const actor = enter(spot, stage, clip, {
       onReady: () => {
         window.clearTimeout(timer);
-        setShow("live");
-        timer = window.setTimeout(() => actor?.play(clip), delayMs);
+        // He takes the picture's place on the frame he starts to move. He stands as it does to
+        // within half a dot, and half a dot is only seen on somebody who is keeping still.
+        timer = window.setTimeout(() => {
+          setShow("live");
+          actor?.play(clip);
+        }, delayMs);
       },
       onFail: picture,
     });

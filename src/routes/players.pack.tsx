@@ -366,6 +366,8 @@ function PackPage() {
   /** Set while "Reveal all" owns the sequence, so nothing else can drive it. */
   const autoRef = useRef(false);
   const [autoRunning, setAutoRunning] = useState(false);
+  /** The stand sent this pack to its recap, rather than a reload finding it finished. */
+  const [finishedHere, setFinishedHere] = useState(false);
 
   // The pack's day is the league's — see `leagueDay`. The server's answer, when
   // it has one, wins over this phone's idea of it.
@@ -461,6 +463,7 @@ function PackPage() {
     revealedRef.current = [];
     setRevealed([]);
     setCursor(0);
+    setFinishedHere(false);
     setPeeking(null);
     setLocalBefore({});
     pendingCompletionsRef.current = [];
@@ -1258,6 +1261,7 @@ function PackPage() {
         await wait(AUTO_STEP_MS);
       }
       setCursor(slots.length);
+      setFinishedHere(true);
     } finally {
       autoRef.current = false;
       setAutoRunning(false);
@@ -1460,6 +1464,7 @@ function PackPage() {
             onAdvance={() => {
               steppedAtRef.current = performance.now();
               setCursor((c) => c + 1);
+              setFinishedHere(true);
             }}
             footer={
               <button
@@ -1497,7 +1502,7 @@ function PackPage() {
               mySecretCards !== undefined &&
               collectedCount + mySecretCards.length === standSlots.length
             }
-            justFinished={steppedAtRef.current > 0}
+            justFinished={finishedHere}
             guest={!me}
             onLook={(id) => quiet.show(pulled.map(favouriteIdOf), id)}
             eventYear={event?.year ?? null}

@@ -4,9 +4,12 @@ import { setMatchMedia } from "@/test/setup";
 
 const stage = vi.hoisted(() => ({
   canDraw: vi.fn<() => boolean>(),
+  atHand: vi.fn<() => boolean>(),
   enter: vi.fn(),
 }));
 vi.mock("@/lib/mascot/actor", () => stage);
+const cue = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/card-sfx", () => ({ cue }));
 
 import { LiveMascot, LivePose } from "./live-mascot";
 import { Paparazzi } from "./paparazzi";
@@ -27,6 +30,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   stage.canDraw.mockReturnValue(true);
+  stage.atHand.mockReturnValue(true);
   stage.enter.mockReturnValue(actor);
 });
 afterEach(() => vi.useRealTimers());
@@ -36,8 +40,9 @@ describe("a pose that is acted out", () => {
     render(<LivePose pose="cheer" />);
     expect(shown()).toBe("coming");
     act(() => cues().onReady());
-    expect(shown()).toBe("live");
+    expect(shown()).toBe("coming");
     await wait(300);
+    expect(shown()).toBe("live");
     expect(actor.play.mock.calls).toEqual([["celebrate"]]);
     act(() => cues().onDone?.("celebrate"));
     await wait(60_000);
@@ -50,7 +55,10 @@ describe("a pose that is acted out", () => {
     act(() => cues().onReady());
     await wait(500);
     expect(actor.play).not.toHaveBeenCalled();
+    // Still the picture: the two change places on the frame he starts to move.
+    expect(shown()).toBe("picture");
     await wait(300);
+    expect(shown()).toBe("live");
     expect(actor.play).toHaveBeenCalledWith("peek");
   });
 
@@ -181,6 +189,7 @@ describe("the paparazzi", () => {
     void callPaparazzi();
     expect(stage.enter.mock.calls[0].slice(1, 3)).toEqual(["corner", "snap"]);
     expect(actor.play.mock.calls).toEqual([["snap"]]);
+    expect(cue.mock.calls).toEqual([["shutter"]]);
     act(() => cues().onDone?.("snap"));
     expect(actor.leave).toHaveBeenCalledOnce();
   });
@@ -190,6 +199,25 @@ describe("the paparazzi", () => {
     render(<Paparazzi />);
     await callPaparazzi();
     expect(stage.enter).not.toHaveBeenCalled();
+  });
+
+  it("stays away, and holds nothing up, where he would have to be fetched first", async () => {
+    stage.atHand.mockReturnValue(false);
+    render(<Paparazzi />);
+    await callPaparazzi();
+    expect(stage.enter).not.toHaveBeenCalled();
+    expect(cue).not.toHaveBeenCalled();
+  });
+
+  it("is sent for before anybody has shared anything, unless motion is turned down", async () => {
+    const { unmount } = render(<Paparazzi />);
+    await wait(5000);
+    expect(stage.atHand).toHaveBeenCalledOnce();
+    unmount();
+    setMatchMedia((q) => q.includes("reduce"));
+    render(<Paparazzi />);
+    await wait(5000);
+    expect(stage.atHand).toHaveBeenCalledOnce();
   });
 
   it("can't be read out or touched", () => {

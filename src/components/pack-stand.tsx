@@ -488,6 +488,7 @@ export function PackStand({
           heading={heading}
           name={showStats ? name : null}
           spare={news?.kind === "duplicate"}
+          hurried={busy}
           quiet={peeking || isRevealed}
         >
           <StandCaption news={news} detail={pullDetail({ secret, rarity, edition })} />
