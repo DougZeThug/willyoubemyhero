@@ -1,6 +1,7 @@
 import { claimRosterKey } from "@/lib/query-keys";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { ArrowRight, Gem } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEventBundle } from "@/hooks/use-event-bundle";
@@ -13,7 +14,8 @@ import { getClaimRoster } from "@/lib/member.functions";
 import { rarityMap, rarityStyle } from "@/lib/card-rarity";
 import type { RosterCardLookup } from "@/components/trade-offer-card";
 import { DustShopPanel } from "@/components/dust-shop";
-import { DustChip } from "@/components/dust-chip";
+import { PageTabs } from "@/components/page-tabs";
+import { useHeld } from "@/hooks/use-held";
 import { MarketPanel } from "@/components/market-panel";
 import { FeedDegradedBanner, FeedError, FeedLoading } from "@/components/feed-state";
 import { dustLive } from "@/lib/dust";
@@ -21,13 +23,13 @@ import { dustLive } from "@/lib/dust";
 export const Route = createFileRoute("/players/shop")({
   head: () => ({
     meta: [
-      { title: "Dust — Will YOU Be My Hero?" },
+      { title: "Market — Nobody Famous" },
       {
         name: "description",
         content:
-          "Buy and sell cards for dust, spend it on a bonus pull, burn your spares, or settle a card's finish.",
+          "Buy and sell cards for dust, spend it on a bonus pull, burn your spares, or re-roll a finish.",
       },
-      { property: "og:title", content: "Will YOU Be My Hero? — Dust" },
+      { property: "og:title", content: "Nobody Famous — Market" },
       { property: "og:description", content: "What dust buys." },
     ],
   }),
@@ -43,11 +45,12 @@ export const Route = createFileRoute("/players/shop")({
  * full screen — unlike in the nav, where the realtime channel it opens would ride
  * every page.
  *
- * THE MARKET COMES FIRST, and the order is the argument: player-to-player, then
- * the house, then the price table DustShopPanel ends on. What another member will
- * pay for your spare is the more interesting question, and the mill is the floor
- * underneath it rather than the headline.
+ * OTHER PEOPLE COME FIRST, and the order of the tabs is the argument: what they sell, what
+ * you sell, then the house. What another member will pay for your spare is the more
+ * interesting question, and the mill is the floor underneath it rather than the headline.
  */
+type Area = "cards" | "stall" | "desk";
+
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function ShopPage() {
   const { event, bundle, loading, error, realtimeDegraded, refetch } = useEventBundle();
@@ -99,6 +102,11 @@ function ShopPage() {
     [bundle, roster.data],
   );
 
+  const [area, setArea] = useState<Area>("cards");
+  const [listing, setListing] = useState(false);
+  const rosterIds = useMemo(() => (bundle?.participants ?? []).map((p) => p.id), [bundle]);
+  const heldOf = useHeld(event?.id ?? null, rosterIds);
+
   const rarities = useMemo(() => rarityMap(bundle ?? null), [bundle]);
 
   /** event_participant_id → the face the tiles render. */
@@ -117,7 +125,7 @@ function ShopPage() {
   if (loading && !bundle) {
     return (
       <div className="card-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-3xl px-page-x py-6">
+        <div className="nf-page">
           <FeedLoading label="Reading the combine…" />
         </div>
       </div>
@@ -127,7 +135,7 @@ function ShopPage() {
   if (error && !bundle) {
     return (
       <div className="card-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-3xl px-page-x py-6">
+        <div className="nf-page">
           <FeedError message={error.message} onRetry={() => void refetch()} />
         </div>
       </div>
@@ -136,26 +144,22 @@ function ShopPage() {
 
   return (
     <div className="card-bg min-h-[var(--page-min-h)]">
-      <div className="mx-auto max-w-3xl px-page-x py-6">
+      <div className="nf-page">
+        <header className="nf-page-head mb-1 flex-wrap">
+          <h1 className="nf-title">Market</h1>
+          <span aria-hidden className="nf-stamp">
+            717 &nbsp;•&nbsp; Card Co.
+          </span>
+        </header>
         {/* The same banner five other screens show. This one watches the event
           channel too and said nothing when it went down — a frozen screen
           with no signal is the exact failure the health states exist for. */}
-        {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mb-4" />}
-        <div className="mb-5 border-b border-primary/20 pb-4">
-          <h1 className="font-display text-3xl font-black uppercase leading-none">Dust</h1>
-          {/* Nothing for somebody with no claimed player: there is no balance to
-              count, and "Counting…" would sit there forever above the paragraph
-              that says what they need. */}
-          {(!dustOn || participantId) && (
-            <p className="mt-2 text-meta text-muted-foreground">
-              {!dustOn
-                ? "The commissioner has not switched dust on yet."
-                : dust.data?.balance == null
-                  ? "Counting…"
-                  : `You have ${dust.data.balance.toLocaleString()}.`}
-            </p>
-          )}
-        </div>
+        {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mt-3" />}
+        {!dustOn && (
+          <p className="mt-2 text-meta text-muted-foreground">
+            The commissioner has not switched dust on yet.
+          </p>
+        )}
 
         {/* The tab disappears when dust is off, but a bookmark does not — and a
             404 on a screen that worked yesterday reads as a broken app rather
@@ -174,6 +178,7 @@ function ShopPage() {
               Nothing to spend and nothing to earn until it is.{" "}
               <Link
                 to="/players"
+                activeOptions={{ exact: true }}
                 className="inline-flex min-h-11 items-center font-bold text-primary hover:underline pointer-fine:min-h-0"
               >
                 Back to the vault
@@ -189,6 +194,7 @@ function ShopPage() {
                   nameOf={nameOf}
                   lookup={lookup}
                   backUrl={cardBack.data?.urls ?? null}
+                  show="stall"
                   dustOn={false}
                 />
               </div>
@@ -208,48 +214,82 @@ function ShopPage() {
             </Link>
           </p>
         ) : (
-          <div className="space-y-section-gap">
-            <MarketPanel
-              balance={dust.data?.balance}
-              participantId={participantId}
-              eventId={event?.id ?? null}
-              nameFor={nameFor}
-              nameOf={nameOf}
-              lookup={lookup}
-              backUrl={cardBack.data?.urls ?? null}
-              dustOn
-            />
-
-            {/* The seam between the two halves — what other members will sell you
-                above, what the house pays below. A div rather than a section on
-                purpose: the e2e suite scopes assertions with
-                `locator("section", { hasText })`, and an extra section wrapping
-                either half re-resolves its .first()/.last() onto the wrong one.
-
-                The chip repeats the balance rather than the header's sentence.
-                Four sections spend against that number and it was off screen by
-                the time you reached any of them; saying "You have N." twice would
-                resolve the suite's /you have 120/i to two nodes. */}
-            {/* Sticky under the site header (sticky top-0 z-30, 4rem + 1px + the
-                notch — the sum --page-min-h subtracts) so the balance stays in view
-                while the Burn, Sell and Re-roll lists, the longest part of the
-                page, scroll under it. z-20: below the header and the bottom bar,
-                above the cards' own stacking. */}
-            <div className="sticky top-[calc(4rem+1px+env(safe-area-inset-top))] z-20 flex items-center gap-3 bg-background py-2">
-              <span className="text-label font-semibold text-muted-foreground">
-                Spend &amp; earn
-              </span>
-              <span aria-hidden className="h-px flex-1 bg-border" />
-              <DustChip balance={dust.data?.balance} />
+          <div className="nf-cols">
+            <div className="min-w-0">
+              <PageTabs
+                label="Market sections"
+                tab={area}
+                onTab={setArea}
+                tabs={[
+                  { key: "cards", label: "Cards" },
+                  { key: "stall", label: "My stall" },
+                  { key: "desk", label: "Dust desk" },
+                ]}
+              />
+              {area === "desk" ? (
+                <DustShopPanel
+                  balance={dust.data?.balance}
+                  participantId={participantId}
+                  eventId={event?.id ?? null}
+                  nameFor={nameFor}
+                  lookup={lookup}
+                  heldOf={heldOf}
+                  backUrl={cardBack.data?.urls ?? null}
+                />
+              ) : (
+                <MarketPanel
+                  balance={dust.data?.balance}
+                  participantId={participantId}
+                  eventId={event?.id ?? null}
+                  nameFor={nameFor}
+                  nameOf={nameOf}
+                  lookup={lookup}
+                  heldOf={heldOf}
+                  backUrl={cardBack.data?.urls ?? null}
+                  show={area}
+                  listing={listing}
+                  onListing={setListing}
+                  onEarn={() => setArea("desk")}
+                  dustOn
+                />
+              )}
             </div>
 
-            <DustShopPanel
-              balance={dust.data?.balance}
-              participantId={participantId}
-              eventId={event?.id ?? null}
-              nameFor={nameFor}
-              backUrl={cardBack.data?.urls ?? null}
-            />
+            <aside aria-label="Your balance" className="min-w-0">
+              <h2 className="nf-mark nf-rule text-paper">Your balance</h2>
+              <p className="nf-credit" aria-live="polite">
+                <Gem aria-hidden />
+                {dust.data?.balance == null ? (
+                  <span className="text-meta text-muted-foreground">Counting…</span>
+                ) : (
+                  <>
+                    <span className="sr-only">You have </span>
+                    {dust.data.balance.toLocaleString()} dust
+                  </>
+                )}
+              </p>
+              {area === "cards" ? (
+                <button
+                  type="button"
+                  className="nf-btn nf-btn-alt w-full"
+                  onClick={() => {
+                    setArea("stall");
+                    setListing(true);
+                  }}
+                >
+                  List a spare
+                  <ArrowRight aria-hidden className="h-4 w-4" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="nf-btn nf-btn-alt w-full"
+                  onClick={() => setArea("cards")}
+                >
+                  Back to cards
+                </button>
+              )}
+            </aside>
           </div>
         )}
       </div>

@@ -1,11 +1,13 @@
 // The shop's chrome: the header line and the unclaimed state. The panels have their own tests.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { Route } from "./players.shop";
 
 const member = vi.hoisted(() => ({ current: null as { participantId: string } | null }));
 const dustOn = vi.hoisted(() => ({ current: true }));
+const balance = vi.hoisted(() => ({ current: null as number | null }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -40,8 +42,18 @@ vi.mock("@/lib/member-token", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useMemberSession: () => member.current,
 }));
-vi.mock("@/hooks/use-daily-secret", () => ({ useSecretActor: () => null }));
-vi.mock("@/hooks/use-dust", () => ({ useDustBalance: () => ({ data: undefined }) }));
+vi.mock("@/hooks/use-daily-secret", () => ({
+  useSecretActor: () => null,
+  useMySecrets: () => ({ data: undefined }),
+}));
+vi.mock("@/hooks/use-my-collection", () => ({
+  useMyCollection: () => ({ collection: {}, ready: true }),
+}));
+vi.mock("@/hooks/use-dust", () => ({
+  useDustBalance: () => ({
+    data: balance.current == null ? undefined : { balance: balance.current },
+  }),
+}));
 vi.mock("@/hooks/use-photo-urls", () => ({
   useEventCardBack: () => ({ data: undefined }),
   useEventCardUrls: () => ({ data: undefined }),
@@ -49,15 +61,23 @@ vi.mock("@/hooks/use-photo-urls", () => ({
 vi.mock("@/hooks/use-market", () => ({ useMarketListings: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-trade-nudge", () => ({ useTradeNudge: vi.fn() }));
 vi.mock("@/lib/member.functions", () => ({ getClaimRoster: "fn:roster" }));
-vi.mock("@/components/dust-shop", () => ({ DustShopPanel: () => null }));
-vi.mock("@/components/market-panel", () => ({ MarketPanel: () => null }));
-vi.mock("@/components/dust-chip", () => ({ DustChip: () => null }));
+vi.mock("@/components/dust-shop", () => ({ DustShopPanel: () => <p>the desk</p> }));
+vi.mock("@/components/market-panel", () => ({
+  MarketPanel: (props: { show: string; listing?: boolean; onEarn?: () => void }) => (
+    <p>
+      the {props.show}
+      {props.listing && ", listing"}
+      <button onClick={props.onEarn}>Earn dust</button>
+    </p>
+  ),
+}));
 
 const Page = Route.options.component as () => ReactNode;
 
 beforeEach(() => {
   member.current = null;
   dustOn.current = true;
+  balance.current = null;
 });
 
 describe("the unclaimed shop", () => {
@@ -79,10 +99,9 @@ describe("the unclaimed shop", () => {
     expect(screen.getByText("The commissioner has not switched dust on yet.")).toBeTruthy();
   });
 
-  it("heads the page with Dust alone, no eyebrow above it", () => {
+  it("heads the page with Market alone", () => {
     render(<Page />);
-    expect(screen.getByRole("heading", { level: 1, name: /^dust$/i })).toBeTruthy();
-    expect(screen.queryByText("Economy")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^market$/i);
   });
 
   it("reaches the Claim link with a pseudo-element hit area, not inline padding", () => {
@@ -97,16 +116,49 @@ describe("the unclaimed shop", () => {
   });
 });
 
-describe("the balance seam", () => {
-  it("sticks under the site header, below it in the stack, so the balance follows the long lists", () => {
-    // No layout in jsdom, so the classes: z-20 under the header and bar's z-30, offset by the
-    // header.
+describe("the three rooms", () => {
+  beforeEach(() => {
     member.current = { participantId: "p-alice" };
+    balance.current = 1240;
+  });
+  const rooms = () => within(screen.getByRole("group", { name: "Market sections" }));
+  const go = (name: string) => userEvent.click(rooms().getByRole("button", { name }));
+
+  // Other people first, then your own stall, then the house.
+  it("opens on what other people sell, and has the balance beside all three", async () => {
     render(<Page />);
-    const bar = screen.getByText("Spend & earn").parentElement!;
-    expect(bar.className).toMatch(/\bsticky\b/);
-    expect(bar.className).toContain("top-[calc(4rem+1px+env(safe-area-inset-top))]");
-    expect(bar.className).toMatch(/\bz-20\b/);
-    expect(bar.className).toMatch(/bg-background(?!\/)/);
+    const names = rooms().getAllByRole("button");
+    expect(names.map((t) => t.textContent)).toEqual(["Cards", "My stall", "Dust desk"]);
+    const money = screen.getByRole("complementary", { name: "Your balance" });
+    expect(screen.getByText("the cards")).toBeInTheDocument();
+    expect(money).toHaveTextContent("1,240 dust");
+    await go("My stall");
+    expect(screen.getByText("the stall")).toBeInTheDocument();
+    await go("Dust desk");
+    expect(screen.getByText("the desk")).toBeInTheDocument();
+    expect(money).toHaveTextContent("1,240 dust");
+    await userEvent.click(screen.getByRole("button", { name: "Back to cards" }));
+    expect(screen.getByText("the cards")).toBeInTheDocument();
+  });
+
+  it("goes straight to pricing a spare from the shelf", async () => {
+    render(<Page />);
+    await userEvent.click(screen.getByRole("button", { name: "List a spare" }));
+    expect(screen.getByText("the stall, listing")).toBeInTheDocument();
+  });
+
+  it("sends somebody who is short to the desk, where dust is made", async () => {
+    render(<Page />);
+    await userEvent.click(screen.getByRole("button", { name: "Earn dust" }));
+    expect(screen.getByText("the desk")).toBeInTheDocument();
+  });
+
+  // The one part that outlives the switch, or a card on the shelf would be stranded there.
+  it("leaves only the stall when dust is switched off", () => {
+    dustOn.current = false;
+    render(<Page />);
+    expect(screen.getByText("the stall")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Market sections" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Your balance" })).toBeNull();
   });
 });

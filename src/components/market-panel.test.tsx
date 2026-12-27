@@ -11,12 +11,14 @@ import {
   packStatusKey,
   tradeSparesKey,
 } from "@/lib/query-keys";
+import { rarityStyle } from "@/lib/card-rarity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
+import { useState } from "react";
 import { createQueryWrapper } from "@/test/query";
-import { rarityStyle } from "@/lib/card-rarity";
-import { MarketPanel } from "./market-panel";
+import { MarketPanel, type MarketPanelProps } from "./market-panel";
 
 const ME = "11111111-1111-4111-8111-111111111111";
 const ACTOR = `m:${ME}`;
@@ -31,6 +33,7 @@ const buyFn = vi.hoisted(() => vi.fn());
 const listFn = vi.hoisted(() => vi.fn());
 const cancelFn = vi.hoisted(() => vi.fn());
 const sparesFn = vi.hoisted(() => vi.fn());
+const mineFn = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/market.functions", () => ({
   getMarketListings: "fn:browse",
@@ -51,17 +54,19 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
       "fn:list": listFn,
       "fn:cancel": cancelFn,
       "fn:spares": sparesFn,
+      "fn:mine": mineFn,
     })[fn as string] ?? browseFn,
 }));
 
 vi.mock("sonner", () => ({ toast: vi.fn() }));
 
-// HoloCard drives a 3D tilt off imperative CSS custom properties and an image
-// pipeline; none of that is what this file is about.
-vi.mock("./holo-card", () => ({
-  HoloCard: ({ name }: { name: string }) => <div>{name}</div>,
-  FLIP_CURVE: "linear",
-  FLIP_EDGE_AT: 0.384,
+// A card bought face down: which one it turned over, and nothing of the ceremony itself.
+vi.mock("./bought-pull-reveal", () => ({
+  BoughtPullReveal: ({ card }: { card: { name: string } }) => <p>turned over {card.name}</p>,
+}));
+vi.mock("@/lib/secret-cards.functions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/secret-cards.functions")>()),
+  getMySecrets: "fn:mine",
 }));
 
 type Invalidate = { mock: { calls: [{ queryKey: unknown }][] } };
@@ -70,25 +75,56 @@ type Invalidate = { mock: { calls: [{ queryKey: unknown }][] } };
 const keys = (invalidate: Invalidate) =>
   invalidate.mock.calls.map((c) => JSON.stringify(c[0].queryKey));
 
-function renderPanel(balance = 500, dustOn = true) {
-  const { wrapper, client } = createQueryWrapper();
+/** The panel with its page around it: which half is showing, and the "List a spare" sheet. */
+function Panel(props: Partial<MarketPanelProps>) {
+  const [listing, setListing] = useState(false);
+  return (
+    <MarketPanel
+      balance={500}
+      participantId={ME}
+      eventId={EVENT}
+      nameFor={() => "Alice Ace"}
+      nameOf={(id) => (id === THEM ? "Bob Bison" : "Someone")}
+      lookup={() => ({ name: "Alice Ace", frontUrl: null, rarity: rarityStyle("base") })}
+      backUrl={null}
+      dustOn
+      show="cards"
+      listing={listing}
+      onListing={setListing}
+      {...props}
+    />
+  );
+}
+
+function renderPanel(props: Partial<MarketPanelProps> = {}) {
+  const { wrapper: Wrapper, client } = createQueryWrapper();
   const invalidate = vi.spyOn(client, "invalidateQueries") as unknown as Invalidate;
-  const Wrapper = wrapper;
   const { container } = render(
     <Wrapper>
-      <MarketPanel
-        balance={balance}
-        participantId={ME}
-        eventId={EVENT}
-        nameFor={() => "Alice Ace"}
-        nameOf={(id) => (id === THEM ? "Bob Bison" : "Someone")}
-        lookup={() => ({ name: "Alice Ace", frontUrl: null, rarity: rarityStyle("base") })}
-        backUrl={null}
-        dustOn={dustOn}
-      />
+      <Panel {...props} />
     </Wrapper>,
   );
   return { client, invalidate, container };
+}
+
+const renderStall = (props: Partial<MarketPanelProps> = {}) =>
+  renderPanel({ show: "stall", ...props });
+
+/** A card on the shelf, by what its tile says. */
+const tile = (what: RegExp = /120 dust/) => screen.findByRole("button", { name: what });
+
+/** Pick a card off the shelf and read its terms. */
+async function review(what?: RegExp) {
+  await userEvent.click(await tile(what));
+  return within(await screen.findByRole("dialog", { name: "Review purchase" }));
+}
+
+/** The whole way through: pick, read, buy. */
+async function buyIt(what?: RegExp) {
+  const sheet = await review(what);
+  await userEvent.click(sheet.getByRole("button", { name: /^buy for/i }));
+  await waitFor(() => expect(buyFn).toHaveBeenCalled());
+  return sheet;
 }
 
 const rosterListing = {
@@ -176,7 +212,7 @@ describe("the shelf query", () => {
     // A shared key would serve one member another member's de-concealed view out
     // of the cache — the name and art of a secret they have never pulled.
     const { client } = renderPanel();
-    await screen.findByRole("button", { name: /buy/i });
+    await tile();
     const cached = client.getQueryCache().findAll({ queryKey: marketListingsKey(ME) });
     expect(cached).toHaveLength(1);
     expect(marketListingsKey(ME)).not.toEqual(marketListingsKey(THEM));
@@ -188,9 +224,7 @@ describe("buying", () => {
     // Secret queries key on "m:<uuid>"; a bare participant id matches nothing, silently.
     buyFn.mockResolvedValue(boughtRoster);
     const { client, invalidate } = renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: /buy/i }));
-
-    await waitFor(() => expect(buyFn).toHaveBeenCalled());
+    await buyIt();
     const refreshed = keys(invalidate);
     for (const key of [
       marketListingsKey(ME),
@@ -221,17 +255,15 @@ describe("buying", () => {
       edition: null,
     });
     const { invalidate } = renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: /buy/i }));
-    await waitFor(() => expect(buyFn).toHaveBeenCalled());
+    await buyIt();
     expect(keys(invalidate)).not.toContain(JSON.stringify(collectionTrophiesKey()));
   });
 
   it("sends one request id per tap, so a lost response cannot charge twice", async () => {
     buyFn.mockResolvedValue({ ok: false, reason: "resolved" });
     renderPanel();
-    const button = await screen.findByRole("button", { name: /buy/i });
-    await userEvent.click(button);
-    await waitFor(() => expect(buyFn).toHaveBeenCalledTimes(1));
+    const sheet = await buyIt();
+    const button = await sheet.findByRole("button", { name: /^buy for/i });
     await userEvent.click(button);
     await waitFor(() => expect(buyFn).toHaveBeenCalledTimes(2));
 
@@ -241,48 +273,96 @@ describe("buying", () => {
     expect(first).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
   });
 
-  it("keeps each tile busy until its own buy settles", async () => {
-    // Two quick buys are two requests; a shared "which listing" let one steal and clear the other's
-    // spinner.
-    const other = { ...rosterListing, id: "listing-2", price: 80 };
-    browseFn.mockResolvedValue({ listings: [rosterListing, other], nudgeTopic: null });
-    const settles: Array<(v: unknown) => void> = [];
-    buyFn.mockImplementation(() => new Promise((resolve) => settles.push(resolve)));
+  it("stays on the terms while the money is in the air, and takes no second tap", async () => {
+    // Closed then, the sheet would hide whether the purchase went through.
+    let settle: (v: unknown) => void = () => undefined;
+    buyFn.mockImplementation(() => new Promise((resolve) => (settle = resolve)));
     renderPanel();
+    const sheet = await buyIt();
+    expect(sheet.getByRole("button", { name: "Buying…" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "Review purchase" })).toHaveAttribute(
+      "data-state",
+      "open",
+    );
 
-    await userEvent.click(await screen.findByRole("button", { name: /buy · 120/i }));
-    await userEvent.click(await screen.findByRole("button", { name: /buy · 80/i }));
-    await waitFor(() => expect(buyFn).toHaveBeenCalledTimes(2));
-
-    // Both on the wire: neither tile may offer its button again.
-    expect(screen.queryByRole("button", { name: /buy ·/i })).toBeNull();
-    expect(screen.getAllByRole("button", { name: "…" })).toHaveLength(2);
-
-    settles[0]({ ok: false, reason: "resolved" });
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "…" })).toHaveLength(1));
-    // The first tile is free again; the second is still waiting on its own buy.
-    expect(screen.getByRole("button", { name: /buy · 120/i })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: /buy · 80/i })).toBeNull();
+    settle({ ok: false, reason: "resolved" });
+    expect(await sheet.findByRole("button", { name: "Buy for 120 dust" })).toBeEnabled();
   });
 
   it("moves no balance and refreshes no collection when the buy was refused", async () => {
     buyFn.mockResolvedValue({ ok: false, reason: "insufficient" });
     const { client, invalidate } = renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: /buy/i }));
-    await waitFor(() => expect(buyFn).toHaveBeenCalled());
+    await buyIt();
     expect(client.getQueryData(dustBalanceKey(ME))).toBeUndefined();
     expect(keys(invalidate)).not.toContain(JSON.stringify(myCardStatsKey(EVENT, ME)));
   });
 
-  it.each([
-    // Being told the number you cannot meet is more use than a toast that says no,
-    // and the RPC would refuse it anyway.
-    ["says the price instead of offering a button you cannot press", 10, "Need 120", false],
-    ["keeps Buy · N for a price you can meet", 500, "Buy · 120", true],
-  ] satisfies [string, number, string, boolean][])("%s", async (_, balance, name, enabled) => {
-    renderPanel(balance);
-    const button = await screen.findByRole("button", { name });
-    expect(button).toHaveProperty("disabled", !enabled);
+  it("asks for nothing until the terms have been read", async () => {
+    // A purchase cannot be taken back, so the tile opens it and only the sheet does it.
+    renderPanel({ heldOf: () => 1 });
+    const sheet = await review();
+    expect(buyFn).not.toHaveBeenCalled();
+    expect(sheet.getByText("From Bob Bison")).toBeInTheDocument();
+    expect(sheet.getByText("1 → 2")).toBeInTheDocument();
+    expect(sheet.getByText("500 → 380")).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: "Buy for 120 dust" })).toBeEnabled();
+  });
+
+  it("says how far off a price is instead of offering a button you cannot press", async () => {
+    // More use than a toast that says no, and the RPC would refuse it anyway.
+    const onEarn = vi.fn();
+    renderPanel({ balance: 10, onEarn });
+    expect(await tile()).toHaveTextContent("110 more to go");
+    const sheet = await review();
+    expect(sheet.getByText("You need 110 more dust for this one.")).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: /^buy/i })).toBeNull();
+    await userEvent.click(sheet.getByRole("button", { name: "Earn dust" }));
+    expect(onEarn).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a secret sold face down", () => {
+  const hidden = {
+    ...rosterListing,
+    item: {
+      kind: "secret" as const,
+      name: "Secret card",
+      artUrl: null,
+      tier: "epic",
+      concealed: true,
+    },
+  };
+  const owned = (id: string, name: string) => ({ id, name });
+  const boughtSecret = { ...boughtRoster, kind: "secret", eventParticipantId: null, edition: null };
+
+  /** Buy the hidden card with this vault before and after. */
+  async function turnOver(before: object[] | null, after: object[]) {
+    browseFn.mockResolvedValue({ listings: [hidden], nudgeTopic: null });
+    buyFn.mockResolvedValue(boughtSecret);
+    mineFn.mockResolvedValue({ cards: after, pulled: after.length });
+    const { client } = renderPanel();
+    if (before) client.setQueryData(mySecretsKey(ACTOR), { cards: before, pulled: before.length });
+    const sheet = await review();
+    expect(sheet.getByText(/stays face down until it is yours/i)).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("button", { name: /^buy for/i }));
+  }
+
+  it("turns over the one card that was not there before", async () => {
+    await turnOver([owned("a", "Gary")], [owned("a", "Gary"), owned("b", "Pickles")]);
+    expect(await screen.findByText("turned over Pickles")).toBeInTheDocument();
+  });
+
+  it.each<[string, object[] | null, object[]]>([
+    ["when the vault was never read", null, [owned("a", "Gary")]],
+    ["when two cards are new", [], [owned("a", "Gary"), owned("b", "Pickles")]],
+    ["when it was another copy of one you had", [owned("a", "Gary")], [owned("a", "Gary")]],
+  ])("leaves it to the vault to tell %s", async (_, before, after) => {
+    await turnOver(before, after);
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith("Bought for 120 dust — it is in your vault"),
+    );
+    expect(screen.queryByText(/turned over/)).toBeNull();
   });
 });
 
@@ -290,9 +370,9 @@ describe("listing and taking down", () => {
   it("refreshes the stall and the spares after a listing", async () => {
     spareOf("gold");
     listFn.mockResolvedValue({ ok: true, listingId: LISTING, price: 40 });
-    const { invalidate } = renderPanel();
+    const { invalidate } = renderStall();
 
-    await userEvent.click(await screen.findByRole("button", { name: /list a card/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /list a spare/i }));
     await userEvent.click(await screen.findByRole("button", { name: /alice ace/i }));
     await userEvent.click(await screen.findByRole("button", { name: /list for/i }));
 
@@ -305,8 +385,8 @@ describe("listing and taking down", () => {
   it("starts the price at what the house would pay", async () => {
     // A hint against shelving a platinum for three, never a rule.
     spareOf("platinum");
-    renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: /list a card/i }));
+    renderStall();
+    await userEvent.click(await screen.findByRole("button", { name: /list a spare/i }));
     await userEvent.click(await screen.findByRole("button", { name: /alice ace/i }));
     expect(await screen.findByLabelText(/your price/i)).toHaveValue(100);
   });
@@ -314,8 +394,8 @@ describe("listing and taking down", () => {
   it("refreshes the stall after taking a listing down", async () => {
     stallFn.mockResolvedValue({ active: [myListing], recent: [] });
     cancelFn.mockResolvedValue({ ok: true });
-    const { invalidate } = renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: /take down/i }));
+    const { invalidate } = renderStall();
+    await userEvent.click(await screen.findByRole("button", { name: "Withdraw" }));
     await waitFor(() => expect(cancelFn).toHaveBeenCalledWith({ data: { listingId: LISTING } }));
     expect(keys(invalidate)).toContain(JSON.stringify(myStallKey(ME)));
   });
@@ -326,9 +406,8 @@ describe("the settled half of a stall", () => {
     // A sale writes no row into `trades` and reaches no public feed, so without
     // this list a seller learns about it as "huh, I have more dust".
     stallFn.mockResolvedValue({ active: [], recent: [soldToBob] });
-    renderPanel();
-    // Exact, since the shelf names Bob as a seller too.
-    expect(await screen.findByText("to Bob Bison")).toBeInTheDocument();
+    renderStall();
+    expect(await screen.findByText(/to Bob Bison$/)).toBeInTheDocument();
     expect(await screen.findByText(/^sold$/i)).toBeInTheDocument();
   });
 });
@@ -339,12 +418,12 @@ describe("while the commissioner has dust switched off", () => {
     // broke that.
     stallFn.mockResolvedValue({ active: [myListing], recent: [] });
     cancelFn.mockResolvedValue({ ok: true });
-    renderPanel(500, false);
-    const takeDown = await screen.findByRole("button", { name: /take down/i });
+    renderStall({ dustOn: false });
+    const takeDown = await screen.findByRole("button", { name: "Withdraw" });
 
     // Both would answer `disabled`, so neither is offered, nor fetched.
     expect(screen.queryByRole("button", { name: /buy/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /list a card/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /list a spare/i })).not.toBeInTheDocument();
     expect(browseFn).not.toHaveBeenCalled();
     expect(sparesFn).not.toHaveBeenCalled();
 
@@ -355,7 +434,7 @@ describe("while the commissioner has dust switched off", () => {
   it("renders nothing at all once the stall comes back empty on both halves", async () => {
     // Nothing up or settled: the route's own line already explains the screen.
     stallFn.mockResolvedValue({ active: [], recent: [] });
-    const { container } = renderPanel(500, false);
+    const { container } = renderStall({ dustOn: false });
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
@@ -363,32 +442,23 @@ describe("while the commissioner has dust switched off", () => {
     // Settled sales are visible only here; gating on `active` hid a sale that landed while dust was
     // off.
     stallFn.mockResolvedValue({ active: [], recent: [soldToBob] });
-    renderPanel(500, false);
+    renderStall({ dustOn: false });
 
-    expect(await screen.findByText("to Bob Bison")).toBeInTheDocument();
+    expect(await screen.findByText(/to Bob Bison$/)).toBeInTheDocument();
     expect(await screen.findByText(/^sold$/i)).toBeInTheDocument();
     // "these are still yours to take back" describing an empty shelf is the copy
     // half of the same bug — the guard alone would have left it standing.
     expect(screen.queryByText(/still yours to take back/i)).not.toBeInTheDocument();
-    expect(screen.getByText("Nothing up at the moment.")).toBeInTheDocument();
+    expect(screen.getByText(/nothing of yours is on it/i)).toBeInTheDocument();
   });
 
-  it("with dust on and nothing up, the stall's empty state is one line that carries the rule", async () => {
-    renderPanel();
-    const line = await screen.findByText(
-      "Nothing up. Spares only; a roster card always leaves you one.",
-    );
-    // The two-line intro is gone, not stacked above it.
-    expect(screen.queryByText(/Sales are between you and the buyer/)).toBeNull();
-    expect(screen.queryByText("Nothing up at the moment.")).toBeNull();
-    expect(line.previousElementSibling?.textContent).toBe("Your stall");
-  });
-
-  it("keeps the intro when listings are up", async () => {
-    stallFn.mockResolvedValue({ active: [myListing], recent: [] });
-    renderPanel();
-    await screen.findByRole("button", { name: /take down/i });
-    expect(screen.getByText(/Sales are between you and the buyer/)).toBeInTheDocument();
+  it("keeps the rule of the market in front of whoever is about to list", async () => {
+    renderStall();
+    expect(
+      await screen.findByRole("heading", { name: "Nothing on your stall" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/you always keep one/i)).toBeInTheDocument();
+    expect(screen.getByText(/between you and the buyer/i)).toBeInTheDocument();
   });
 
   it("says it is counting rather than going blank while the stall loads", async () => {
@@ -400,7 +470,7 @@ describe("while the commissioner has dust switched off", () => {
         settle = r;
       }),
     );
-    renderPanel(500, false);
+    renderStall({ dustOn: false });
     expect(await screen.findByText(/counting your stall/i)).toBeInTheDocument();
     settle({ active: [], recent: [] });
   });
@@ -411,21 +481,17 @@ describe("the finish, wherever it has to be read", () => {
   // tile.
   it("keeps a settled finish on a stall row, which has no tile to carry it", async () => {
     stallFn.mockResolvedValue({ active: [myListing], recent: [] });
-    renderPanel();
+    renderStall();
     // Wait for the row itself — the heading is painted before the query lands,
     // so scoping to it any earlier reads "Counting your stall…".
-    const takeDown = await screen.findByRole("button", { name: /take down/i });
+    const takeDown = await screen.findByRole("button", { name: "Withdraw" });
     const stall = takeDown.closest("li");
     expect(within(stall as HTMLElement).getByText("Gold")).toBeInTheDocument();
   });
 
-  it("does not repeat a settled finish on the shelf, where the tile prints it", async () => {
-    // One "Gold" in the cell, from TradeItemTile — not the two it used to draw.
-    browseFn.mockResolvedValue({ listings: [rosterListing], nudgeTopic: null });
+  it("prints a settled finish once on the shelf, under the card", async () => {
     renderPanel();
-    const buy = await screen.findByRole("button", { name: /buy/i });
-    const cell = buy.closest("li");
-    expect(within(cell as HTMLElement).getAllByText("Gold")).toHaveLength(1);
+    expect(within(await tile()).getAllByText("Gold")).toHaveLength(1);
   });
 });
 
@@ -460,7 +526,7 @@ describe("failed reads", () => {
     browseFn.mockRejectedValue(new Error("boom"));
     renderPanel();
     expect(await screen.findByText("Couldn't read the market just now.")).toBeTruthy();
-    expect(screen.queryByText("Nothing for sale right now.")).toBeNull();
+    expect(screen.queryByText("Nothing for sale right now")).toBeNull();
 
     browseFn.mockClear();
     browseFn.mockResolvedValue({ listings: [], nudgeTopic: null });
@@ -469,14 +535,14 @@ describe("failed reads", () => {
       within(section as HTMLElement).getByRole("button", { name: "Try again" }),
     );
     await waitFor(() => expect(browseFn).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText("Nothing for sale right now.")).toBeTruthy();
+    expect(await screen.findByText("Nothing for sale right now")).toBeTruthy();
   });
 
   it("says the stall failed rather than that nothing is up", async () => {
     stallFn.mockRejectedValue(new Error("boom"));
-    renderPanel();
+    renderStall();
     expect(await screen.findByText("Couldn't read your stall just now.")).toBeTruthy();
-    expect(screen.queryByText(/^Nothing up/)).toBeNull();
+    expect(screen.queryByText(/^Nothing on your stall/)).toBeNull();
     stallFn.mockClear();
     const box = screen.getByText("Couldn't read your stall just now.").closest("div");
     await userEvent.click(within(box as HTMLElement).getByRole("button", { name: "Try again" }));
@@ -485,7 +551,7 @@ describe("failed reads", () => {
 
   it("with dust off, still shows the stall error and retry, and does not claim it is empty", async () => {
     stallFn.mockRejectedValue(new Error("boom"));
-    renderPanel(500, false);
+    renderStall({ dustOn: false });
     expect(await screen.findByText("Couldn't read your stall just now.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     expect(screen.queryByText(/Nothing of yours is on it/)).toBeNull();
@@ -495,8 +561,8 @@ describe("failed reads", () => {
     // The List button is disabled while spares load and enabled once it settles —
     // an error included — so the drawer is reachable with nothing to pick from.
     sparesFn.mockRejectedValue(new Error("boom"));
-    renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: /list a card/i }));
+    renderStall();
+    await userEvent.click(await screen.findByRole("button", { name: /list a spare/i }));
     expect(await screen.findByText("Couldn't read your spares just now.")).toBeTruthy();
     expect(screen.queryByText(/nothing spare to sell yet/i)).toBeNull();
     sparesFn.mockClear();
@@ -505,18 +571,34 @@ describe("failed reads", () => {
   });
 });
 
-describe("staging a card", () => {
-  it("scrolls the price form into view, nearest, without focusing it", async () => {
-    spareOf("gold");
-    renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: /list a card/i }));
-    const scroll = HTMLElement.prototype.scrollIntoView as ReturnType<typeof vi.fn>;
-    scroll.mockClear();
+describe("pricing a spare", () => {
+  async function staged() {
+    await userEvent.click(await screen.findByRole("button", { name: /list a spare/i }));
     await userEvent.click(await screen.findByRole("button", { name: /alice ace/i }));
-    const input = await screen.findByLabelText(/your price/i);
-    await waitFor(() => expect(scroll).toHaveBeenCalled());
-    expect(scroll.mock.calls[0][0]).toMatchObject({ block: "nearest" });
-    expect(scroll.mock.instances[0]).toBe(input.parentElement);
-    expect(document.activeElement).not.toBe(input);
+    return within(await screen.findByRole("dialog", { name: "Price your spare" }));
+  }
+
+  it("does not open the keyboard over the card it is about", async () => {
+    spareOf("gold");
+    renderStall();
+    const sheet = await staged();
+    expect(document.activeElement).not.toBe(sheet.getByLabelText(/your price/i));
+  });
+
+  it("goes back to the cards without listing anything", async () => {
+    spareOf("gold");
+    renderStall();
+    const sheet = await staged();
+    await userEvent.click(sheet.getByRole("button", { name: /pick another|back/i }));
+    expect(await screen.findByRole("dialog", { name: "List a spare" })).toBeInTheDocument();
+    expect(listFn).not.toHaveBeenCalled();
+  });
+
+  it("refuses a price that is no price", async () => {
+    spareOf("gold");
+    renderStall();
+    const sheet = await staged();
+    await userEvent.clear(sheet.getByLabelText(/your price/i));
+    expect(sheet.getByRole("button", { name: "Name a price" })).toBeDisabled();
   });
 });

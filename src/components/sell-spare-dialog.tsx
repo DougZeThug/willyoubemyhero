@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { cue } from "@/lib/card-sfx";
 
 /**
  * The one question between a tap on "Sell for N" and a card leaving the vault.
@@ -49,8 +50,9 @@ export function SellSpareDialog({
     setError(null);
     const failure = await onConfirm();
     setPending(false);
-    if (failure) setError(failure);
-    else onOpenChange(false);
+    if (failure) return setError(failure);
+    cue("stamp");
+    onOpenChange(false);
   }
 
   return (
