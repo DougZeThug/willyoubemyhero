@@ -84,6 +84,7 @@ import { FeedDegradedBanner } from "@/components/feed-state";
 import { acquisitionWindow } from "@/lib/vault-last-seen";
 import { useRecentAcquisitions } from "@/hooks/use-recent-acquisitions";
 import { useRevealCue } from "@/hooks/use-reveal-cue";
+import { tradeAsk } from "@/lib/trade-ask";
 import { setTradeIntent } from "@/lib/trade-intent";
 
 // The card sits on a page that still has to scroll under a thumb.
@@ -240,6 +241,7 @@ function PlayerCardPage() {
     actor,
     eventId: event?.id ?? null,
     waiting: !mine.ready,
+    rosterUnread: !mine.countKnown,
     roster: useMemo(() => roster.filter((p) => collection[p.id]), [roster, collection]),
     faces: undefined,
     collected: collection,
@@ -499,6 +501,18 @@ function PlayerCardPage() {
 
   /** Off to the Trading Post with this card already in mind — §6. */
   const goTrade = (side: "give" | "want") => {
+    // With no name yet, Trade sends them on to get one, and the ask has to outlast that trip.
+    if (side === "want" && !member) {
+      const { id: eventParticipantId, participant } = ep;
+      tradeAsk.set({
+        eventId: ep.event_id,
+        eventParticipantId,
+        name: participant.name,
+        at: Date.now(),
+      });
+      void navigate({ to: "/players/trade", state: { ask: eventParticipantId } });
+      return;
+    }
     setTradeIntent({ side, kind: "roster", eventParticipantId: ep.id });
     void navigate({ to: "/players/trade" });
   };
@@ -753,6 +767,7 @@ function PlayerCardPage() {
                 <LockedCard back={cardBack.data?.urls ?? null} name={name} />
               ) : (
                 <ZoomPanFrame
+                  subject={ep.id}
                   onSwipe={(dir) => go(dir === 1 ? next?.id : prev?.id)}
                   // The zoom frame swallows the click, so HoloCard's own toggle — and
                   // the sound that rides on it — never fires on either full-size surface.

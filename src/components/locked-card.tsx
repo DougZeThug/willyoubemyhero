@@ -59,8 +59,10 @@ export function LockedCard({
   name: string;
   className?: string;
   /**
-   * Set by the vault, where a dozen of these render at once. The card page draws
-   * one at full width and leaves it off. See the prop on `PackCardBack`.
+   * Set by the vault, where a dozen of these render at once, each inside a link
+   * that already says whose it is and that it is missing: there the slot is only a
+   * picture. The card page draws one at full width and leaves it off. See the prop
+   * on `PackCardBack`.
    */
   inGrid?: boolean;
 }) {
@@ -68,8 +70,9 @@ export function LockedCard({
     <div
       // One image to a screen reader rather than a container of decoration, so a
       // locked slot announces which player it belongs to and that it is shut.
-      role="img"
-      aria-label={`${name} — missing from your Vault`}
+      {...(inGrid
+        ? { "aria-hidden": true }
+        : { role: "img", "aria-label": `${name} — missing from your Vault` })}
       className={cn(
         "relative aspect-[5/7] w-full overflow-hidden rounded-xl border shadow-2xl",
         className,

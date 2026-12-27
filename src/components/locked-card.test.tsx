@@ -59,4 +59,10 @@ describe("LockedCard", () => {
     renderLocked({ back: BACK });
     expect(screen.getAllByRole("img")).toHaveLength(1);
   });
+
+  it("says nothing in a shelf, where the link around it does", () => {
+    const { container } = renderLocked({ back: BACK, inGrid: true });
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
+  });
 });

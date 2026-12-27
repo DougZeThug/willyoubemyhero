@@ -138,7 +138,7 @@ test.describe("sort & filter", () => {
     await page.getByRole("button", { name: "Compact" }).click();
 
     // Owned, so the twelve face-down slots are gone and only Alice is left.
-    await expect(page.getByRole("img", { name: /missing from your Vault/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /missing from your Vault/ })).toHaveCount(0);
     await expect(aliceIn(rosterShelf(page))).toBeVisible();
 
     await page.reload();

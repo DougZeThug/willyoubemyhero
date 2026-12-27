@@ -1,10 +1,26 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import type { StageCard } from "@/components/showcase-stage";
 import type { MyCollection } from "@/hooks/use-my-collection";
 import type { ImageUrlSet } from "@/lib/media";
 import type { OwnedSecret } from "@/lib/secret-cards";
 import { pinnedIds, stagedIds, useShowcase } from "@/lib/showcase";
 import { isSecretFavourite, rosterFavouriteId, secretFavouriteId } from "@/lib/vault-favourites";
+
+/** What the sheet that changes the display is opened with. */
+export type StageEditor = {
+  /** Everything they could put there, as far as it has been read. */
+  held: readonly StageCard[];
+  /**
+   * What stands there when it opens, with every pinned card that could not be looked up still
+   * in its place: Save writes down the whole display, so a card left out here is a card taken
+   * down. Null while there is no telling what it is yet, and then there is nothing to edit.
+   */
+  start: readonly string[] | null;
+  /** Whether this one cannot be looked up right now, which is not the same as not held. */
+  unread: (id: string) => boolean;
+  /** Why some of `held` is missing, if it is: on its way, or a read that broke. */
+  late: "loading" | "failed" | null;
+};
 
 /**
  * The cards on somebody's display, and everything they could put there.
@@ -18,6 +34,7 @@ export function useStage({
   actor,
   eventId,
   waiting,
+  rosterUnread,
   roster,
   faces,
   collected,
@@ -28,6 +45,11 @@ export function useStage({
   eventId: string | null;
   /** While the collection is unknown nothing is staged, rather than the last person's cards. */
   waiting: boolean;
+  /**
+   * The roster or this person's count of it could not be read. What `roster` holds then is
+   * whatever the phone remembers, and a player missing from it may well still be theirs.
+   */
+  rosterUnread: boolean;
   /** The roster cards that are face up here, and no others. */
   roster: readonly { id: string; participant: { name: string } }[];
   faces: Record<string, { front?: ImageUrlSet | null } | undefined> | undefined;
@@ -52,7 +74,12 @@ export function useStage({
     }));
     const secret = (mySecrets ?? []).map((s) => ({
       at: Date.parse(s.firstPulledOn),
-      card: { id: secretFavouriteId(s.id), name: s.name, url: s.artUrl },
+      card: {
+        id: secretFavouriteId(s.id),
+        name: s.name,
+        url: s.artUrl,
+        collection: s.collection ?? null,
+      },
     }));
     // By id where two arrived together, so every page that asks suggests the same three.
     return [...secret, ...players]
@@ -69,14 +96,37 @@ export function useStage({
   }, [held, chosen, suggested]);
   const ids = useMemo(() => staged.map((card) => card.id), [staged]);
 
+  const secretsUnread = !mySecrets;
+  const unread = useCallback(
+    (id: string) => (isSecretFavourite(id) ? secretsUnread : waiting || rosterUnread),
+    [secretsUnread, waiting, rosterUnread],
+  );
+  // A card nobody can look up keeps its spot: starring one player's card, or saving a display
+  // that was only looked at, must not quietly take the others down.
+  const standing = useMemo(() => pinnedIds(ids, chosen, unread), [ids, chosen, unread]);
+  const loading = secrets.isLoading;
   /** What pinning one more card starts from, or null while that would lose somebody's pins. */
-  const settled = !waiting && !secrets.isLoading;
-  const pins = useMemo(() => {
-    if (!settled) return null;
-    // With the secrets unread nobody can say whether a pinned one is still here. It keeps its
-    // spot: starring one player's card must not quietly take the others down.
-    return pinnedIds(ids, chosen, (id) => !mySecrets && isSecretFavourite(id));
-  }, [settled, ids, chosen, mySecrets]);
+  const pins = waiting || loading ? null : standing;
 
-  return { held, staged, ids, pins, save };
+  const late: StageEditor["late"] = loading
+    ? "loading"
+    : (actor && secretsUnread) || rosterUnread
+      ? "failed"
+      : null;
+  /** The same for the display itself: some of what is pinned there is not in `staged`. */
+  const missing = standing.length > ids.length ? late : null;
+
+  const editor = useMemo<StageEditor>(
+    () => ({
+      held,
+      // Nobody has chosen yet, so what stands there is a suggestion, and half of what it is
+      // made from is still on its way.
+      start: waiting || (loading && !chosen) ? null : standing,
+      unread,
+      late,
+    }),
+    [held, waiting, loading, chosen, standing, unread, late],
+  );
+
+  return { held, staged, ids, pins, save, editor, missing };
 }

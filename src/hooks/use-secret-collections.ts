@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { labelsOf } from "@/lib/card-labels";
 import { getSecretCollections } from "@/lib/secret-cards.functions";
 import { secretCollectionLabel, type SecretCollection } from "@/lib/secret-cards";
 
@@ -43,4 +44,19 @@ export function useSetName(): (collection: string | null | undefined) => string 
     collection
       ? secretCollectionLabel(collection, sets?.some((c) => c.id === collection) ? sets : undefined)
       : null;
+}
+
+/** `labelsOf`, for cards that know their set by its id. One without the field is on the roster. */
+export function useCardLabels(
+  cards: readonly { id: string; name: string; collection?: string | null }[],
+): (card: { id: string; name: string }) => string {
+  const setName = useSetName();
+  const labels = labelsOf(
+    cards.map(({ id, name, collection }) => ({
+      id,
+      name,
+      set: collection === undefined ? "Roster" : setName(collection),
+    })),
+  );
+  return (card) => labels.get(card.id) ?? card.name;
 }

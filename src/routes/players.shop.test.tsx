@@ -84,7 +84,7 @@ beforeEach(() => {
 describe("the unclaimed shop", () => {
   it("does not count a balance nobody can have", () => {
     render(<Page />);
-    expect(screen.getByRole("heading", { name: "Dust needs a name" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sell spare cards for Dust" })).toBeTruthy();
     expect(screen.queryByText("Counting…")).toBeNull();
   });
 

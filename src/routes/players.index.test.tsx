@@ -44,8 +44,14 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
       children: ReactNode;
       className?: string;
       state?: { binder?: readonly string[] };
+      "aria-label"?: string;
     }) => (
-      <a href={props.to} className={props.className} data-binder={props.state?.binder?.join()}>
+      <a
+        href={props.to}
+        className={props.className}
+        data-binder={props.state?.binder?.join()}
+        aria-label={props["aria-label"]}
+      >
         {props.children}
       </a>
     ),
@@ -287,6 +293,52 @@ describe("the vault's summary line", () => {
       expect(within(shelf).getByText("No participants yet.")).toBeInTheDocument();
     },
   );
+});
+
+describe("a shelf with one card on it", () => {
+  const grid = () => petsShelf().querySelector(".nf-grid")!;
+  const guestWith = (cards: typeof PETS) => {
+    // No name, so no mystery slot: the shelf is the cards on it and nothing else.
+    useMemberSession.mockReturnValue(null);
+    useMySecrets.mockReturnValue({ data: { cards, pulled: cards.length } });
+  };
+
+  it("lays the caption beside a single card, and goes back to the page for two", () => {
+    guestWith([PETS[0]]);
+    const view = render(<PlayersPage />);
+    expect(grid()).toHaveAttribute("data-lone");
+    expect(grid().children).toHaveLength(1);
+    guestWith(PETS);
+    view.rerender(<PlayersPage />);
+    expect(grid()).not.toHaveAttribute("data-lone");
+    expect(grid().children).toHaveLength(2);
+  });
+
+  it("counts the mystery slot, which is a second thing to see", () => {
+    useMySecrets.mockReturnValue({ data: { cards: [PETS[0]], pulled: 1 } });
+    render(<PlayersPage />);
+    expect(screen.getByRole("img", { name: "Unknown cards remain" })).toBeInTheDocument();
+    expect(grid()).not.toHaveAttribute("data-lone");
+  });
+
+  it("keeps the whole caption in the compact view, which has none on a full page", () => {
+    const compact = {
+      order: [],
+      collapsed: [],
+      sort: "name" as const,
+      filter: "all" as const,
+      density: 3 as const,
+      view: "compact" as const,
+    };
+    setVaultLayout(compact);
+    guestWith([PETS[0]]);
+    const view = render(<PlayersPage />);
+    expect(grid().querySelector(".nf-tile-meta")).not.toBeNull();
+    guestWith(PETS);
+    view.rerender(<PlayersPage />);
+    expect(grid().querySelector(".nf-tile-meta")).toBeNull();
+    setVaultLayout({ ...compact, density: 2, view: "binder" });
+  });
 });
 
 describe("the mystery slot on a set shelf", () => {
@@ -535,6 +587,7 @@ describe("what a filter leaves in the binder", () => {
       collection,
       collectedCount: Object.keys(collection).length,
       ready: true,
+      countKnown: true,
       markCollected: vi.fn(),
     });
     render(<PlayersPage />);
@@ -609,6 +662,34 @@ describe("what a filter leaves in the binder", () => {
     expect(screen.getByRole("heading", { name: "Roster" })).toBeInTheDocument();
   });
 
+  it("says a missing card once, on the link that opens it", () => {
+    showBinder({ filter: "missing", collection: owning(firstCard.id) });
+    const roster = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    // One stop for a screen reader, not a picture, a name and a status that all say the same.
+    expect(within(roster).getByRole("link")).toHaveAccessibleName(
+      `${secondCard.participant!.name}, missing from your Vault`,
+    );
+    expect(within(roster).queryByRole("img")).toBeNull();
+  });
+
+  it.each(["spares", "owned"] satisfies VaultFilter[])(
+    "makes no claim about %s while the roster cards could not be counted",
+    (filter) => {
+      showBinder({ filter });
+      cleanup();
+      useMyCollection.mockReturnValue({
+        collection: {},
+        collectedCount: 0,
+        ready: true,
+        countKnown: false,
+        recount: vi.fn(),
+        markCollected: vi.fn(),
+      });
+      render(<PlayersPage />);
+      expect(screen.queryByText(/No spares yet|Nothing packed yet/)).toBeNull();
+    },
+  );
+
   it("does not say none while the secrets are still being counted", () => {
     showBinder({ filter: "spares" });
     cleanup();
@@ -681,6 +762,24 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     await userEvent.click(screen.getByRole("button", { name: /pets/i }));
     expect(screen.getByRole("button", { name: /^The Gazebo/ })).toBeInTheDocument();
     expect(screen.queryByTestId("card-viewer")).toBeNull();
+  });
+
+  it("says which cards a filtered search was over, and keeps the name for the rest", async () => {
+    setVaultLayout({
+      order: [],
+      collapsed: [],
+      sort: "name",
+      filter: "spares",
+      density: 2,
+      view: "binder",
+    });
+    render(<PlayersPage />);
+    await search("gazebo");
+    // It is in the Vault, one of it. "No card has that name" would be wrong.
+    expect(screen.getByRole("heading", { name: "No spares match “gazebo”" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Search all cards" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("gazebo");
+    expect(names()).toEqual(["The Gazebo"]);
   });
 
   it("does not roll a shelf up or down behind a search", async () => {
@@ -837,11 +936,9 @@ describe("before there is a card", () => {
       "href",
       "/players/pack",
     );
-    expect(
-      within(ticket)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["Abe", "Bea"]);
+    // Names to look at. The full list, for a screen reader too, is the roster underneath.
+    expect(within(ticket).queryAllByRole("listitem")).toEqual([]);
+    expect([...ticket.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Abe", "Bea"]);
     for (const way of ["Sign in", "I have a player code"])
       expect(within(ticket).getByRole("link", { name: way })).toBeInTheDocument();
     // Down to the roster, open and with the focus on it, for somebody who wants every name.
@@ -865,7 +962,7 @@ describe("before there is a card", () => {
     packProgress.current = { state: "torn", left: 2, now: 0 };
     render(<PlayersPage />);
     expect(screen.queryByTestId("first-pack")).toBeNull();
-    expect(screen.getByRole("link", { name: /finish pack/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /finish your pack/i })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Showcase" })).toBeNull();
   });
 });

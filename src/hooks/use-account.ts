@@ -11,6 +11,7 @@ import { deviceId } from "@/lib/device-id";
 import { clearAccountHandoff } from "@/lib/account-handoff";
 import { bindAdminTokenTo } from "@/lib/admin-token";
 import { stashAuthNext } from "@/lib/auth-next";
+import { tradeAsk } from "@/lib/trade-ask";
 import { setAccountSyncState } from "@/lib/account-sync-state";
 
 /** The Supabase user this browser is signed in as, or null. */
@@ -286,14 +287,15 @@ export function useAccountSync(user: User | null) {
 export async function signOutAccount() {
   await browserSupabase()?.auth.signOut();
   clearMemberToken();
-  // Both of these were held for an auth round trip that never finished, and
+  // All of these were held for an auth round trip that never finished, and
   // handsets change hands in this league, so neither may be waiting for whoever
   // signs in next on this phone. The destination would bounce them somewhere
-  // they never asked for; the handoff token is worse, because syncAccount takes
+  // they never asked for, and so would the card they had asked for; the handoff token is worse, because syncAccount takes
   // it as the player to bind a first-time account to — so the next person to
   // sign in here would be linked to this one's roster player without ever
   // having redeemed their code. Only a successful sync clears it otherwise, and
   // a sync that gave up never gets there.
   stashAuthNext(null);
   clearAccountHandoff();
+  tradeAsk.set(null);
 }

@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 export function FrontDoor({
   title,
   children,
+  asking,
   next,
   onNamed,
   as: Heading = "h2",
@@ -31,6 +32,8 @@ export function FrontDoor({
   title: string;
   /** One line on what a name gets you on this screen. */
   children?: ReactNode;
+  /** Whose card they asked for on the way here. Said in place of the title and the line under it. */
+  asking?: string;
   /** Where they were headed, so they land there with a name rather than in the vault. */
   next?: string;
   /** After the name box, for a screen that has nothing of its own to show a new collector. */
@@ -41,10 +44,13 @@ export function FrontDoor({
   const { user } = useAuthUser();
   const wasMember = useWasMember();
 
+  const heading = asking ? `You're asking for ${asking}` : title;
+
   if (user) {
     return (
-      <section aria-label={title} className={cn("nf-front", className)}>
-        <CollectorSignup next={next} onNamed={onNamed} />
+      <section aria-label={heading} className={cn("nf-front", className)}>
+        {asking && <Heading className="nf-heading text-section">{heading}</Heading>}
+        <CollectorSignup next={next} onNamed={onNamed} className={asking ? "mt-3" : undefined} />
       </section>
     );
   }
@@ -59,10 +65,16 @@ export function FrontDoor({
 
   if (wasMember) {
     return (
-      <section aria-label="Get your cards back" className={cn("nf-front", className)}>
-        <Heading className="nf-heading text-section">Get your cards back</Heading>
+      <section
+        aria-label={asking ? heading : "Get your cards back"}
+        className={cn("nf-front", className)}
+      >
+        <Heading className="nf-heading text-section">
+          {asking ? heading : "Get your cards back"}
+        </Heading>
         <p className="mt-1 text-muted-foreground">
           This phone has been signed in before. Your cards are under your name, not on the phone.
+          {asking && " Sign in, and the offer opens with this card in it."}
         </p>
         <div className="nf-doors">
           {code}
@@ -77,9 +89,16 @@ export function FrontDoor({
   }
 
   return (
-    <section aria-label={title} className={cn("nf-front", className)}>
-      <Heading className="nf-heading text-section">{title}</Heading>
-      {children && <p className="mt-1 text-muted-foreground">{children}</p>}
+    <section aria-label={heading} className={cn("nf-front", className)}>
+      <Heading className="nf-heading text-section">{heading}</Heading>
+      {asking ? (
+        <p className="mt-1 text-muted-foreground">
+          An offer needs a name on it, so the other collector knows who is asking. Pick one, and you
+          come back to an offer for this card. Nothing is sent until you send it.
+        </p>
+      ) : (
+        children && <p className="mt-1 text-muted-foreground">{children}</p>
+      )}
       <div className="nf-doors">
         <Link to="/auth" search={{ mode: "signup", next }} state={throughDoor} className="nf-door">
           <UserRoundPlus aria-hidden />

@@ -86,12 +86,29 @@ function trophiesOf(
   return trophiesFor(data?.trophies ?? [], member?.participantId ?? null);
 }
 
-function playerBlurb(isMember: boolean, wasMember: boolean) {
-  if (isMember)
-    return "Your player code is claimed on this phone. Your cards are filed under your name, so they follow you to another one.";
-  if (wasMember)
-    return "This phone has been signed in before. Your cards are on your name, not on the handset — put the code back in to see them.";
-  return "For the people on the roster. The commissioner gives the codes out.";
+/**
+ * The line about player codes. A friend who saved a name is signed in the same way as a
+ * player who claimed a code, so only a name that is on the roster is told about "your code".
+ */
+function playerLine(member: { onRoster: boolean } | null, wasMember: boolean) {
+  if (member?.onRoster)
+    return {
+      title: "Switch player",
+      detail:
+        "Your player code is claimed on this phone. Your cards are filed under your name, so they follow you to another one.",
+    };
+  if (member)
+    return {
+      title: "Use a player code",
+      detail:
+        "Your cards are filed under your name, so they follow you to another phone. A code opens the collection of the player it was given to.",
+    };
+  return {
+    title: "I have a player code",
+    detail: wasMember
+      ? "This phone has been signed in before. Your cards are on your name, not on the handset — put the code back in to see them."
+      : "For the people on the roster. The commissioner gives the codes out.",
+  };
 }
 
 /**
@@ -165,6 +182,11 @@ function YouPage() {
   const secretsFailed = secrets.isError && !secrets.data;
   const countFailed = settled && !mine.countKnown;
   const rosterFailed = !signedOut && !eventLoading && !rosterKnown(roster);
+  const rereadCards = () => {
+    if (secretsFailed) void secrets.refetch();
+    if (countFailed) mine.recount();
+    if (rosterFailed) void refetch();
+  };
   const cards = useEventCardUrls(idOf(event));
   const cardBack = useEventCardBack(idOf(event));
   const quiet = useQuietStage();
@@ -178,6 +200,7 @@ function YouPage() {
     actor,
     eventId: idOf(event),
     waiting: players === null,
+    rosterUnread: countFailed || rosterFailed,
     roster: faceUp,
     faces: cards.data,
     collected: mine.collection,
@@ -189,6 +212,8 @@ function YouPage() {
   // one count, and known exactly when the prints are. A guest's are the ones on this phone.
   const spares =
     prints === null ? null : spareCards(rosterIds, mine.collection, ownedSecrets ?? []);
+  const onRoster =
+    bundle?.participants.some((p) => p.participant_id === member?.participantId) ?? false;
   const [editing, setEditing] = useState(false);
   const [reading, setReading] = useState(false);
   const rows = navTabs(useNavShape(event));
@@ -272,14 +297,7 @@ function YouPage() {
             />
             {secretsFailed || countFailed || rosterFailed ? (
               <div className="mt-2.5 flex justify-center">
-                <ReadFailed
-                  says="Couldn't count your cards just now."
-                  onRetry={() => {
-                    if (secretsFailed) void secrets.refetch();
-                    if (countFailed) mine.recount();
-                    if (rosterFailed) void refetch();
-                  }}
-                />
+                <ReadFailed says="Couldn't count your cards just now." onRetry={rereadCards} />
               </div>
             ) : (
               packs && <p className="mt-2.5 text-center text-meta text-muted-foreground">{packs}</p>
@@ -315,7 +333,8 @@ function YouPage() {
               <ShowcaseStage
                 cards={stage.staged}
                 title="On display"
-                onEdit={() => setEditing(true)}
+                late={stage.missing}
+                onEdit={stage.editor.start ? () => setEditing(true) : undefined}
                 onOpen={(id) => quiet.show(stage.ids, id)}
                 className="mt-6"
               />
@@ -376,8 +395,7 @@ function YouPage() {
                   state={throughDoor}
                   search={{ with: "code", next: "/you" }}
                   icon={<UserRound />}
-                  title={member ? "Switch player" : "I have a player code"}
-                  detail={playerBlurb(Boolean(member), wasMember)}
+                  {...playerLine(member && { onRoster }, wasMember)}
                 />
                 <AccountPanel />
               </div>
@@ -408,8 +426,8 @@ function YouPage() {
       <ShowcaseSheet
         open={editing}
         onOpenChange={setEditing}
-        held={stage.held}
-        staged={stage.ids}
+        stage={stage.editor}
+        onRetry={rereadCards}
         onSave={(ids) => {
           stage.save(ids);
           toast("Display saved", { id: "vault-display" });

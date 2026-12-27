@@ -37,6 +37,7 @@ export function useQuietStage() {
   const standing = useRef<string | null>(null);
   const showcase = useRef(false);
   const wasUp = useRef(false);
+  const stepping = useRef(false);
 
   const goHome = useCallback(() => {
     const id = standing.current;
@@ -52,7 +53,9 @@ export function useQuietStage() {
       // A reload, or Forward: the entry outlived the card it was for. Back over it, since the
       // page it was opened from is the entry before, and a second one of those is a Back that
       // does nothing.
-      if (standing.current !== null) return;
+      // Once: Back is a moment on its way, and a second one before it lands is out of the app.
+      if (standing.current !== null || stepping.current) return;
+      stepping.current = true;
       if (router.history.canGoBack()) router.history.back();
       else void navigate({ to: ".", search: true, state: {}, replace: true, resetScroll: false });
       return;
@@ -60,6 +63,7 @@ export function useQuietStage() {
     // Its entry has gone, by whichever way back.
     if (wasUp.current) goHome();
     wasUp.current = false;
+    stepping.current = false;
   }, [up, router, navigate, goHome]);
 
   const show = useCallback(

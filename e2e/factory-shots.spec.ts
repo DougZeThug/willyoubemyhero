@@ -486,7 +486,7 @@ const SCENES: Scene[] = [
     member: false,
     arrange: (server) => server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: true }),
     act: async (page) => {
-      await expect(page.getByRole("heading", { name: "Dust needs a name" })).toBeVisible({
+      await expect(page.getByRole("heading", { name: "Sell spare cards for Dust" })).toBeVisible({
         timeout: 40_000,
       });
       await expect(page.getByRole("link", { name: /i have a player code/i })).toBeVisible();

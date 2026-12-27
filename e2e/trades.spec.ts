@@ -92,6 +92,51 @@ test.describe("trading post", () => {
     await expect(page).toHaveURL(/next=%2Fplayers%2Ftrade/);
   });
 
+  test("keeps the card somebody asked for on the way to a name, and asks for it once", async ({
+    page,
+    server,
+  }) => {
+    const WANTED = PLAYERS[2]; // Carol Crush
+    // Somebody has one, which is what makes asking worth offering.
+    server.set("getCardPullCounts", { [WANTED.ep]: 1 });
+    server.set("claimPlayer", { ok: true, token: memberToken(ME.pid), name: ME.name });
+    server.set("adoptCollection", { ok: true, adopted: 0 });
+    server.set("getMyTradeOffers", { inbox: [], outbox: [], recent: [] });
+    server.set("getTradeSpares", {
+      blocked: [],
+      participantId: THEM.pid,
+      roster: [{ copyId: THEIR_COPY, eventParticipantId: WANTED.ep, edition: "standard" }],
+      secrets: [],
+    });
+    await page.goto(`/players/${WANTED.ep}?view=1`);
+    await page
+      .getByTestId("card-viewer")
+      .getByRole("button", { name: /ask for this card/i })
+      .click();
+
+    // Each step of the way says who it is for, and none of them says it in the address.
+    const asking = page.getByText(`You're asking for ${WANTED.name}`);
+    await expect(asking).toBeVisible();
+    await page.getByRole("link", { name: /i have a player code/i }).click();
+    await expect(page.getByRole("heading", { name: /claim your player/i })).toBeVisible();
+    await expect(asking).toBeVisible();
+    expect(page.url()).not.toContain(WANTED.ep);
+
+    await page.getByRole("button", { name: new RegExp(`^${ME.name}`) }).click();
+    await page.getByLabel("Your code").fill("ABC123");
+    await page.getByRole("button", { name: "Claim", exact: true }).click();
+
+    // The builder is open and asking. Nothing has been sent, and nobody has been picked.
+    const builder = page.getByRole("dialog", { name: /make an offer/i });
+    await expect(builder).toBeVisible();
+    await expect(builder.getByText(`Asking for ${WANTED.name}`)).toBeVisible();
+
+    // Once. The next visit to Trade is an ordinary one.
+    await page.goto("/players/trade");
+    await expect(page.getByRole("button", { name: /make an offer/i })).toBeVisible();
+    await expect(builder).toHaveCount(0);
+  });
+
   test("shows an offer waiting on you, naming both sides", async ({ page, server }) => {
     await signIn(page);
     server.set("getMyTradeOffers", { inbox: [INBOX_OFFER], outbox: [], recent: [] });

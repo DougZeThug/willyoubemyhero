@@ -46,8 +46,10 @@ vi.mock("@tanstack/react-query", () => ({
   }),
 }));
 
-/** Five on the roster, so the summary's fraction has a denominator to print. */
-const ROSTER = Array.from({ length: 5 }, () => makeParticipant());
+/** Five on the roster, the last of them the player this phone is signed in as. */
+const ROSTER = Array.from({ length: 5 }, (_, i) =>
+  makeParticipant(i === 4 ? { participant_id: "p-me" } : {}),
+);
 
 vi.mock("@/hooks/use-event-bundle", () => ({ useEventBundle: () => useEventBundle() }));
 
@@ -70,6 +72,7 @@ vi.mock("@/hooks/use-daily-secret", () => ({
 vi.mock("@/hooks/use-secret-collections", () => ({
   useSecretCollections: () => undefined,
   useSetName: () => () => null,
+  useCardLabels: () => (card: { name: string }) => card.name,
 }));
 vi.mock("@/hooks/use-collection-trophies", () => ({
   useCollectionTrophies: () => ({ data: { trophies: [] } }),
@@ -203,6 +206,8 @@ function signedOut(breadcrumb: boolean) {
 
 const MEMBER =
   "Your player code is claimed on this phone. Your cards are filed under your name, so they follow you to another one.";
+const FRIEND =
+  "Your cards are filed under your name, so they follow you to another phone. A code opens the collection of the player it was given to.";
 const RETURNING =
   "This phone has been signed in before. Your cards are on your name, not on the handset — put the code back in to see them.";
 const FRESH = "For the people on the roster. The commissioner gives the codes out.";
@@ -233,6 +238,20 @@ describe("/you", () => {
     for (const rung of STREAK_MILESTONES) expect(screen.getByText(rung.label)).toBeInTheDocument();
     // The admin door, where the League hub keeps it.
     expect(screen.getByRole("link", { name: /admin/i })).toHaveAttribute("href", "/admin");
+  });
+
+  it("does not tell a friend who only saved a name about a player code of theirs", () => {
+    // Signed in the same way, and nobody on the roster.
+    useMemberSession.mockReturnValue({ participantId: "p-friend", name: "Fay", expiresAt: 0, token: "t" }); // prettier-ignore
+    render(<YouPage />);
+    expect(screen.getByRole("heading", { level: 1, name: "Fay" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /use a player code/i })).toHaveAttribute(
+      "href",
+      "/claim",
+    );
+    expect(screen.getByText(FRIEND)).toBeInTheDocument();
+    expect(screen.queryByText(MEMBER)).toBeNull();
+    expect(screen.queryByRole("link", { name: /switch player/i })).toBeNull();
   });
 
   it("cannot say how many spares there are while the secrets are still coming", () => {

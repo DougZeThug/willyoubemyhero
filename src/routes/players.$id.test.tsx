@@ -172,8 +172,20 @@ function collectionOnce(ids: string[]) {
     ids.map((cardId) => [cardId, { eventParticipantId: cardId, pulledAt: 1, count: 1 }]),
   );
   return {
-    settling: { collection: {}, collectedCount: 0, ready: false, markCollected: vi.fn() },
-    settled: { collection, collectedCount: ids.length, ready: true, markCollected: vi.fn() },
+    settling: {
+      collection: {},
+      collectedCount: 0,
+      ready: false,
+      countKnown: false,
+      markCollected: vi.fn(),
+    },
+    settled: {
+      collection,
+      collectedCount: ids.length,
+      ready: true,
+      countKnown: true,
+      markCollected: vi.fn(),
+    },
   };
 }
 

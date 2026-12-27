@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ZoomPanFrame } from "./zoom-pan-frame";
 
 /** touch-action decides whether the page scrolls through the card; claiming both axes trapped it.
@@ -9,13 +10,53 @@ describe("ZoomPanFrame touch-action", () => {
 
   it("gives the vertical axis to the page at 1x when the page scrolls", () => {
     render(
-      <ZoomPanFrame allowPageScroll>{() => <div data-testid="child">card</div>}</ZoomPanFrame>,
+      <ZoomPanFrame subject="a" allowPageScroll>
+        {() => <div data-testid="child">card</div>}
+      </ZoomPanFrame>,
     );
     expect(frameOf().style.touchAction).toBe("pan-y");
   });
 
   it("claims the whole gesture in a full-screen viewer", () => {
-    render(<ZoomPanFrame>{() => <div data-testid="child">card</div>}</ZoomPanFrame>);
+    render(<ZoomPanFrame subject="a">{() => <div data-testid="child">card</div>}</ZoomPanFrame>);
     expect(frameOf().style.touchAction).toBe("none");
   });
+});
+
+describe("ZoomPanFrame from one card to the next", () => {
+  const Frame = ({ subject }: { subject: string }) => (
+    <ZoomPanFrame subject={subject} tools={<button type="button">Next</button>}>
+      {({ zoomed }) => <div>{zoomed ? "close up" : "whole"}</div>}
+    </ZoomPanFrame>
+  );
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  it("starts the next one whole, with the keyboard still on the bar", async () => {
+    const { rerender } = render(<Frame subject="a" />);
+    await userEvent.click(button("Zoom in"));
+    expect(screen.getByText("close up")).toBeInTheDocument();
+    button("Reset zoom").focus();
+    rerender(<Frame subject="b" />);
+    expect(screen.getByText("whole")).toBeInTheDocument();
+    expect(screen.getByText("whole").parentElement!.style.transform).toMatch(/scale\(1(\.0+)?\)$/);
+    expect(button("Zoom in")).toHaveFocus();
+  });
+
+  it("leaves the focus on the arrow that turned to it, while nothing is magnified", () => {
+    const { rerender } = render(<Frame subject="a" />);
+    button("Next").focus();
+    rerender(<Frame subject="b" />);
+    expect(button("Next")).toHaveFocus();
+  });
+
+  it.each(["Reset zoom", "Zoom out"])(
+    "keeps the keyboard's place when %s takes itself away",
+    async (way) => {
+      render(<Frame subject="a" />);
+      await userEvent.click(button("Zoom in"));
+      await userEvent.click(button(way));
+      expect(screen.getByText("whole")).toBeInTheDocument();
+      expect(button("Zoom in")).toHaveFocus();
+    },
+  );
 });

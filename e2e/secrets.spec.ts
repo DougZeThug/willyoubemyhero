@@ -591,6 +591,55 @@ test.describe("the vault's secret shelf", () => {
     await expect(page.getByRole("img", { name: "Unknown cards remain" })).toHaveCount(0);
   });
 
+  test("fits two shelves of one card each on a phone, caption beside the print", async ({
+    page,
+    server,
+  }) => {
+    // Somebody's first pack is often three cards from three sets. A guest's, because a member's
+    // shelf also ends in the mystery slot and is a page of two.
+    await page.setViewportSize({ width: 360, height: 740 });
+    server.set("getMySecrets", {
+      pulled: 2,
+      cards: ["pets", "wags"].map((collection, i) => ({
+        ...SECRET_CARD,
+        id: `lone-${i}`,
+        name: ["Gary The Grill", "The Honourable Bartholomew Longfellow"][i],
+        collection,
+        firstPulledOn: "2026-07-28",
+        count: 1,
+        ownerCount: 1,
+      })),
+    });
+    await page.addInitScript(([key, token]) => localStorage.setItem(key, token), [
+      "wwbh:guest-token",
+      `g.lone.${Date.now() + 60 * 60_000}.signature`,
+    ] as const);
+    await page.goto("/players");
+    const lone = page.locator(".nf-grid[data-lone]");
+    await expect(lone).toHaveCount(2);
+    await page
+      .getByRole("heading", { level: 2, name: /pets/i })
+      .evaluate((el) => el.scrollIntoView({ block: "start" }));
+
+    const seen = await page.evaluate(() => {
+      const dock = [...document.querySelectorAll("nav")]
+        .map((nav) => nav.getBoundingClientRect())
+        .find((r) => r.height > 0 && r.top > window.innerHeight / 2);
+      return {
+        floor: dock?.top ?? window.innerHeight,
+        shelves: [...document.querySelectorAll(".nf-grid[data-lone]")].map((grid) => {
+          const print = grid.querySelector(".nf-sleeve")!.getBoundingClientRect();
+          const name = grid.querySelector(".nf-tile-name")!.getBoundingClientRect();
+          return { bottom: grid.getBoundingClientRect().bottom, beside: name.left >= print.right };
+        }),
+        sideways: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+    expect(seen.shelves.map((shelf) => shelf.beside)).toEqual([true, true]);
+    expect(seen.shelves[1]!.bottom).toBeLessThanOrEqual(seen.floor);
+    expect(seen.sideways).toBe(false);
+  });
+
   test("keeps the trophy case above the sets it is the answer to", async ({ page, server }) => {
     // The default shelf order, on the only surface that can actually see it.
     // The unit test next door pins the merge; this pins the decision (§13).

@@ -205,9 +205,9 @@ function ShopPage() {
           </>
         ) : !participantId ? (
           !authLoading && (
-            <FrontDoor title="Dust needs a name" next="/players/shop" className="mt-4">
-              Dust and everything you buy with it are kept under a name. An account works, and so
-              does a player code.
+            <FrontDoor title="Sell spare cards for Dust" next="/players/shop" className="mt-4">
+              Spend it on a card or a bonus pull. Dust is kept under a name: an account works, and
+              so does a player code.
             </FrontDoor>
           )
         ) : (

@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import type { ViewerCard } from "./card-viewer";
 import { ShowcaseDisplay } from "./showcase-display";
 import type { StageCard } from "./showcase-stage";
+import type { StageEditor } from "@/hooks/use-stage";
 import { rarityStyle } from "@/lib/card-rarity";
 import { createQueryWrapper } from "@/test/query";
 import { useQuietStage } from "@/test/quiet-stage";
@@ -28,6 +29,15 @@ const player = (id: string, name: string): ViewerCard => ({
 });
 const THREE = [player("a", "Alice"), player("b", "Bob"), player("c", "Cal")];
 const HELD: StageCard[] = THREE.map((card) => ({ id: `p:${card.id}`, name: card.name, url: null }));
+/** Everything read, and all of it on the stage unless a test says otherwise. */
+const editor = (over: Partial<StageEditor> = {}): StageEditor => ({
+  held: HELD,
+  start: HELD.map((card) => card.id),
+  unread: () => false,
+  late: null,
+  ...over,
+});
+const NONE = editor({ held: [], start: [] });
 
 type Props = React.ComponentProps<typeof ShowcaseDisplay>;
 function Screen(props: Partial<Props>) {
@@ -40,9 +50,10 @@ function Screen(props: Partial<Props>) {
       <ShowcaseDisplay
         quiet={quiet}
         cards={THREE}
-        held={HELD}
-        staged={HELD.map((card) => card.id)}
+        stage={editor()}
+        missing={null}
         onSave={vi.fn()}
+        onRetry={vi.fn()}
         read="known"
         {...props}
       />
@@ -138,41 +149,118 @@ describe("a Showcase with nothing on it", () => {
   it.each([
     [
       "nobody owns anything yet",
-      { held: [], read: "known" },
+      { stage: NONE, read: "known" },
       "Nothing to show yet",
       ["Back to your vault"],
     ],
     [
       "its owner took everything down",
-      { held: HELD, read: "known" },
+      { stage: editor({ start: [] }), read: "known" },
       "An empty stage",
       ["Choose cards", "Back to your vault"],
     ],
     [
       "the cards would not come",
-      { held: [], read: "failed" },
+      { stage: NONE, read: "failed" },
       "Couldn't get your cards out",
-      ["Back to your vault"],
+      ["Try again", "Back to your vault"],
     ],
   ] satisfies [string, Partial<Props>, string, string[]][])(
     // prettier-ignore
     "says so, with the way back, when %s",
     async (_, props, title, ways) => {
-      await present({ cards: [], staged: [], ...props });
+      await present({ cards: [], ...props });
       expect(stage().getByRole("heading", { name: title })).toBeInTheDocument();
       for (const name of ways) expect(stage().getByRole("button", { name })).toBeInTheDocument();
       // One way to choose at most, beside whatever the top bar has.
-      expect(stage().queryAllByRole("button", { name: "Choose cards" })).toHaveLength(ways.length - 1); // prettier-ignore
+      expect(stage().queryAllByRole("button", { name: "Choose cards" })).toHaveLength(ways.includes("Choose cards") ? 1 : 0); // prettier-ignore
       await userEvent.click(stage().getByRole("button", { name: "Back to your vault" }));
       expect(screen.queryByTestId("quiet-stage")).toBeNull();
     },
   );
 
   it("says nothing about them while they are on their way", async () => {
-    await present({ cards: [], staged: [], held: [], read: "waiting" });
+    await present({ cards: [], stage: NONE, read: "waiting" });
     expect(stage().getByRole("status")).toHaveTextContent("Getting your cards out…");
     expect(stage().queryByRole("heading")).toBeNull();
     // And is not a trap.
     expect(stage().getByRole("button", { name: "Back" })).toBeEnabled();
+  });
+});
+
+describe("the sheet the display is chosen on", () => {
+  const open = async (props: Partial<Props> = {}) => {
+    const onSave = vi.fn();
+    const view = await present({ onSave, ...props });
+    await userEvent.click(stage().getByRole("button", { name: "Edit" }));
+    const sheet = within(await stage().findByRole("dialog"));
+    const spots = () => within(sheet.getByRole("list", { name: "On the stage" })).getAllByRole("listitem"); // prettier-ignore
+    const save = () => userEvent.click(sheet.getByRole("button", { name: /^Save display/ }));
+    /** Which spot says it is the one the Showcase opens on. */
+    const featured = () => spots().map((li) => /Featured/.test(li.textContent));
+    return { ...view, onSave, sheet, spots, save, featured };
+  };
+
+  it("marks the featured one, and moves the mark with every change", async () => {
+    const { sheet, featured } = await open();
+    expect(featured()).toEqual([false, true, false]);
+    await userEvent.click(sheet.getByRole("button", { name: "Move Cal left" }));
+    expect(featured()).toEqual([false, true, false]);
+    await userEvent.click(sheet.getByRole("button", { name: "Take Alice off the stage" }));
+    expect(featured()).toEqual([true, false, false]);
+    for (const name of ["Cal", "Bob"])
+      await userEvent.click(sheet.getByRole("button", { name: `Take ${name} off the stage` }));
+    expect(featured()).toEqual([false, false, false]);
+  });
+
+  it("tells two editions of one person apart", async () => {
+    const twins: StageCard[] = [
+      { id: "p:a", name: "Alice", url: null },
+      { id: "s:a", name: "Alice", url: null, collection: "pets" },
+      { id: "p:b", name: "Bob", url: null },
+    ];
+    const { sheet } = await open({ stage: editor({ held: twins, start: ["p:a", "p:b"] }) });
+    expect(sheet.getByRole("button", { name: "Take Alice, Roster off the stage" })).toBeEnabled();
+    expect(sheet.getByRole("button", { name: "Put Alice, Pets on the stage" })).toBeEnabled();
+    expect(sheet.getByRole("button", { name: "Take Bob off the stage" })).toBeEnabled();
+  });
+
+  /** Alice's card is pinned first, and her shelf has not answered. */
+  const late = (why: "loading" | "failed") =>
+    editor({ held: HELD.slice(1), unread: (id) => id === "p:a", late: why });
+
+  it("saves a display nobody touched just as it was, with a card on it still unread", async () => {
+    const { onSave, save } = await open({ stage: late("failed"), cards: THREE.slice(1) });
+    await save();
+    expect(onSave).toHaveBeenCalledWith(["p:a", "p:b", "p:c"]);
+  });
+
+  it("will not take a card down that nobody can see yet, and will one that would not come", async () => {
+    const { spots, rerender, sheet, onSave, save } = await open({ stage: late("loading") });
+    expect(spots()[0]).toHaveTextContent("Loading…");
+    expect(within(spots()[0]!).queryByRole("button")).toBeNull();
+    const onRetry = vi.fn();
+    rerender(<Screen stage={late("failed")} onSave={onSave} onRetry={onRetry} />);
+    await userEvent.click(sheet.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledOnce();
+    await userEvent.click(within(spots()[0]!).getByRole("button", { name: /could not be read/ }));
+    await save();
+    expect(onSave).toHaveBeenCalledWith(["p:b", "p:c"]);
+  });
+
+  it("lets go of a late card that turns out to have been traded away", async () => {
+    const { rerender, onSave, save } = await open({ stage: late("loading") });
+    rerender(<Screen stage={editor({ held: HELD.slice(1) })} onSave={onSave} />);
+    await save();
+    expect(onSave).toHaveBeenCalledWith(["p:b", "p:c"]);
+  });
+
+  it("says the cards would not come, and not that the stage is empty, when none of the pinned ones did", async () => {
+    const onRetry = vi.fn();
+    await present({ cards: [], stage: late("failed"), missing: "failed", onRetry });
+    expect(stage().getByRole("heading", { name: "Couldn't get your cards out" })).toBeVisible();
+    expect(stage().queryByRole("button", { name: "Choose cards" })).toBeNull();
+    await userEvent.click(stage().getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledOnce();
   });
 });

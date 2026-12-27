@@ -82,7 +82,7 @@ test.describe("waiting", () => {
 
     // Then the real shelf, in the same boxes.
     await expect(
-      page.getByRole("img", { name: /Alice Ace — missing from your Vault/ }),
+      page.getByRole("link", { name: /Alice Ace, missing from your Vault/ }),
     ).toBeVisible();
     await expect(skeletons).toHaveCount(0);
   });
