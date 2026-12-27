@@ -1,4 +1,4 @@
-import { MascotPose } from "@/components/brand/brand-art";
+import { LivePose } from "@/components/brand/live-mascot";
 import type { VaultFilter } from "@/lib/vault-layout";
 
 /** Why nothing answers to this filter. Each has a different next move, so each has its words. */
@@ -52,7 +52,7 @@ export function VaultEmpty({
           { title: `No ${OF[filter]} match “${wanted}”`, line: "It may be with your other cards." };
   return (
     <div className="nf-stage-empty">
-      <MascotPose pose="read" />
+      <LivePose pose="read" />
       <div>
         <h2 className="nf-heading [overflow-wrap:anywhere]">{title}</h2>
         <p className="mt-1 text-muted-foreground">{line}</p>

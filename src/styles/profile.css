@@ -79,10 +79,6 @@
   text-shadow: 2px 2px 0 oklch(0.838 0.161 79);
   text-transform: uppercase;
 }
-.nf-pass-id > img {
-  width: clamp(92px, 27vw, 128px);
-  flex: none;
-}
 .nf-pass-code {
   display: block;
   width: 118px;

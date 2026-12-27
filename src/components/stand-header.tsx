@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MascotPose } from "@/components/brand/brand-art";
+import { LivePose } from "@/components/brand/live-mascot";
 
 /** Past this a name takes two lines at the big size, so it is set smaller. */
 const LONG_NAME = 13;
@@ -15,6 +15,7 @@ export function StandHeader({
   heading,
   name,
   spare = false,
+  hurried = false,
   quiet,
   children,
 }: {
@@ -24,6 +25,8 @@ export function StandHeader({
   name: string | null;
   /** Another copy of a card they hold, no better than the one they have. */
   spare?: boolean;
+  /** "Reveal all" is going through the pack. A name is up for less time than a shrug takes. */
+  hurried?: boolean;
   /** The light is climbing, or the card is turning. */
   quiet: boolean;
   /** The line under the name. */
@@ -37,7 +40,7 @@ export function StandHeader({
       </span>
       {/* Announced once it says something new. Nothing before the turn is news. */}
       <div role="status" className="flex max-w-full items-end justify-center gap-2">
-        {name && spare && <MascotPose pose="shrug" className="w-[58px]" />}
+        {name && spare && <LivePose pose="shrug" acts={!hurried} className="w-[58px]" />}
         {name && (
           <div className={spare ? "min-w-0 text-left" : "min-w-0"}>
             <h2 className="nf-title">{name}</h2>

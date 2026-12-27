@@ -7,6 +7,7 @@
 
 import { useCallback } from "react";
 import { createDeviceStore, parseFlag } from "./device-store";
+import { FLASH_AT } from "./mascot/stages";
 import { STORAGE_KEYS } from "./storage-keys";
 import { editionCelebrates } from "./card-edition";
 import { prefersReducedMotionNow } from "./motion";
@@ -569,6 +570,19 @@ export function playEditionShine(edition: string) {
 }
 
 /**
+ * The mascot's camera: the mirror goes up, the shutter falls.
+ *
+ * Both halves are booked ahead, against the audio clock and in the buzz's own pattern, because
+ * this is called as a card starts being made into a picture, and a timer set for the flash would
+ * come back whenever that was done.
+ */
+function playShutter() {
+  noiseBurst(0.03, 3200, 5200, 0.12, FLASH_AT - 0.02);
+  noiseBurst(0.05, 2600, 900, 0.09, FLASH_AT + 0.045);
+  buzz([0, FLASH_AT * 1000, 10]);
+}
+
+/**
  * Every sound the pack and the trading floor make, by the name of the thing it is the
  * sound of.
  *
@@ -610,6 +624,8 @@ const CUES = {
   cardPut: playCardPut,
   /** A deal done. */
   stamp: playStamp,
+  /** The photographer in the corner, when a card is shared. */
+  shutter: playShutter,
 } as const;
 
 export type SfxCue = keyof typeof CUES;

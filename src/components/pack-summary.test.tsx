@@ -19,6 +19,8 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 // Motion does not tick in jsdom and nothing here is about arrival, so plain tags.
+const enter = vi.hoisted(() => vi.fn(() => ({ play: vi.fn(), leave: vi.fn() })));
+vi.mock("@/lib/mascot/actor", () => ({ canDraw: () => true, enter }));
 vi.mock("motion/react", () => ({
   motion: new Proxy(
     {},
@@ -133,6 +135,35 @@ const stamps = () =>
   [...document.querySelectorAll(".nf-receipt-stamp")].map((stamp) => stamp.textContent);
 /** The heading, and the line under it when there is more to say. */
 const tallied = () => screen.getByTestId("pack-tally").parentElement?.textContent;
+
+describe("the mascot over the receipt", () => {
+  const spare = (i: number) => roster(i, { outcome: "duplicate", copies: 2 });
+  it.each<[string, boolean, Partial<React.ComponentProps<typeof PackSummary>>]>([
+    [
+      "cheers for a card they did not have",
+      true,
+      { slots: [spare(0), roster(1), spare(2)], justFinished: true },
+    ],
+    [
+      "cheers for a better copy",
+      true,
+      {
+        slots: leading(roster(0, { outcome: "upgrade", copies: 2, slot: { edition: "gold" } })),
+        justFinished: true,
+      },
+    ],
+    [
+      "is a picture over nothing but spares",
+      false,
+      { slots: [spare(0), spare(1), spare(2)], justFinished: true },
+    ],
+    ["is a picture over a pack they are coming back to", false, {}],
+  ])("%s", (_, cheers, over) => {
+    enter.mockClear();
+    renderSummary(over);
+    expect(enter).toHaveBeenCalledTimes(cheers ? 1 : 0);
+  });
+});
 
 describe("what each card was, on the receipt", () => {
   it("calls a roster card held zero times new", () => {

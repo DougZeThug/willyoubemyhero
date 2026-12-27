@@ -1,4 +1,4 @@
-import { MascotPose } from "@/components/brand/brand-art";
+import { LivePose } from "@/components/brand/live-mascot";
 
 /**
  * Who you are here, as the card that gets you in.
@@ -29,7 +29,7 @@ export function CollectorPass({
           <h1>{name}</h1>
           <span aria-hidden className="nf-pass-code" />
         </div>
-        <MascotPose pose="cards" />
+        <LivePose pose="cards" className="w-[clamp(92px,27vw,128px)]" />
       </div>
       <dl className="nf-pass-strip">
         {facts.map((fact) => (

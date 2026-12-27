@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useModalSurface } from "@/hooks/use-modal-surface";
 import { motion } from "motion/react";
 import { Flame } from "lucide-react";
+import { Cameo } from "@/components/brand/cameo";
 import { HoloCard } from "@/components/holo-card";
 import { SealedBack } from "@/components/pack-card-back";
 import { RevealAmbience } from "@/components/reveal-ambience";
@@ -14,6 +15,7 @@ import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { prefersReducedMotionNow } from "@/lib/motion";
 import { useSecretRevealTurn } from "@/components/secret-reveal-turn";
 import { playSecretRiser } from "@/lib/card-sfx";
+import { atHand } from "@/lib/mascot/actor";
 import { FACE_DOWN } from "@/lib/reveal-ladder";
 import { secretFoil, secretFront } from "@/lib/secret-cards";
 import { EASE_OUT } from "@/lib/motion";
@@ -35,7 +37,15 @@ import { cn } from "@/lib/utils";
  */
 
 const FLARE_MS = 1100;
+/** With the mascot in it: his crown has to come down again, and he has to be gone. */
+const FLARE_WITH_HIM_MS = 1500;
 const COUNT_MS = 900;
+
+/** Where .nf-cameo-streak has no room for him, and the count is not to wait for nobody. */
+const SIDEWAYS = "(orientation: landscape) and (max-height: 540px)";
+const hasRoom = () =>
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom and old WebViews have no matchMedia
+  !(window.matchMedia?.(SIDEWAYS).matches ?? false);
 
 type Phase = "flare" | "card";
 
@@ -72,6 +82,8 @@ export function MilestoneReveal({
   // settles a tick later, which is invisible there.
   const reduced = usePrefersReducedMotion();
   const [phase, setPhase] = useState<Phase>("flare");
+  // Settled once, as this opens: whether he comes decides how long the count is up for.
+  const [accompanied] = useState(() => !prefersReducedMotionNow() && hasRoom() && atHand());
   const rarity = secretFoil(card.foil, card.borderFx, card.tier);
   const days = useCountUp(phase === "flare" ? streak : null, COUNT_MS);
   // The card lands face-down and turns onto its ART. Afterwards a tap turns it to the
@@ -100,9 +112,9 @@ export function MilestoneReveal({
       return;
     }
     playSecretRiser(1);
-    const t = setTimeout(() => setPhase("card"), FLARE_MS);
+    const t = setTimeout(() => setPhase("card"), accompanied ? FLARE_WITH_HIM_MS : FLARE_MS);
     return () => clearTimeout(t);
-  }, [phase]);
+  }, [phase, accompanied]);
 
   // Same as BoughtPullReveal: role="dialog" alone still lets Tab fall through to
   // the nav behind the overlay, so the shared hook takes focus, keeps Tab inside
@@ -155,14 +167,19 @@ export function MilestoneReveal({
         }
         foot={
           // Out while a film is due, or somebody would press it and lose both.
-          <button
-            type="button"
-            onClick={onDone}
-            className={cn("nf-btn nf-btn-lg w-full", film.expected && "invisible")}
-            data-testid="milestone-done"
-          >
-            {landed && duplicate ? "Another one for the pile" : "Nice"}
-          </button>
+          <div className="relative w-full">
+            {/* Up from behind the button, into the box the card is about to be in. He is gone by
+                the time it is, and never shares it. */}
+            {phase === "flare" && accompanied && <Cameo bit="streak" />}
+            <button
+              type="button"
+              onClick={onDone}
+              className={cn("nf-btn nf-btn-lg w-full", film.expected && "invisible")}
+              data-testid="milestone-done"
+            >
+              {landed && duplicate ? "Another one for the pile" : "Nice"}
+            </button>
+          </div>
         }
       >
         {phase === "card" && (

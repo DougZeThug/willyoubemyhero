@@ -37,7 +37,10 @@ export function useModalSurface<T extends HTMLElement>(active = true) {
     // Still in the document: an opener the reveal itself replaced — a pack that
     // has been opened, a shop row that has sold — cannot be focused back.
     if (!(opener instanceof HTMLElement) || !opener.isConnected) return;
-    opener.focus();
+    // Without the scroll: the page was held still behind the surface, so the opener is where it
+    // was left. And when that is <main>, which is what has focus after a page change, bringing
+    // it "into view" pushed the header off the top.
+    opener.focus({ preventScroll: true });
     if (document.activeElement === opener) return;
     owed = opener;
     // A surface that follows takes it in the same breath. A later one has its own opener.

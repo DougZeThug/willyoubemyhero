@@ -366,6 +366,8 @@ function PackPage() {
   /** Set while "Reveal all" owns the sequence, so nothing else can drive it. */
   const autoRef = useRef(false);
   const [autoRunning, setAutoRunning] = useState(false);
+  /** The stand sent this pack to its recap, rather than a reload finding it finished. */
+  const [finishedHere, setFinishedHere] = useState(false);
 
   // The pack's day is the league's — see `leagueDay`. The server's answer, when
   // it has one, wins over this phone's idea of it.
@@ -461,6 +463,7 @@ function PackPage() {
     revealedRef.current = [];
     setRevealed([]);
     setCursor(0);
+    setFinishedHere(false);
     setPeeking(null);
     setLocalBefore({});
     pendingCompletionsRef.current = [];
@@ -532,6 +535,8 @@ function PackPage() {
       if (s && s.dayKey === dayKey && mine && s.cards && s.cards.length > 0) {
         revealedRef.current = s.revealed;
         setRevealed(s.revealed);
+        // Whatever this screen saw finished, it is only being put back now. Nothing to cheer at.
+        setFinishedHere(false);
         // Come back to the card you were on, not to the start.
         setCursor(s.cursor ?? s.revealed.length);
         carriedFromRef.current = s.carriedFrom ?? null;
@@ -1258,6 +1263,7 @@ function PackPage() {
         await wait(AUTO_STEP_MS);
       }
       setCursor(slots.length);
+      setFinishedHere(true);
     } finally {
       autoRef.current = false;
       setAutoRunning(false);
@@ -1460,6 +1466,7 @@ function PackPage() {
             onAdvance={() => {
               steppedAtRef.current = performance.now();
               setCursor((c) => c + 1);
+              setFinishedHere(true);
             }}
             footer={
               <button
@@ -1497,6 +1504,7 @@ function PackPage() {
               mySecretCards !== undefined &&
               collectedCount + mySecretCards.length === standSlots.length
             }
+            justFinished={finishedHere}
             guest={!me}
             onLook={(id) => quiet.show(pulled.map(favouriteIdOf), id)}
             eventYear={event?.year ?? null}

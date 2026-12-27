@@ -3,6 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { standBy } from "@/lib/mascot/paparazzi";
+import { FLASH_AT } from "@/lib/mascot/stages";
 import type { ShareOutcome } from "@/lib/share-card";
 import { SharePackSheet } from "./share-pack-sheet";
 
@@ -120,6 +122,66 @@ describe("the picture", () => {
     open();
     const source = document.querySelector('[inert][aria-hidden="true"]');
     expect(source).toHaveTextContent("Pickles");
+  });
+});
+
+describe("the photographer", () => {
+  it("comes once as the sheet opens, and not for every picture drawn on it", async () => {
+    const appear = vi.fn(() => false);
+    const off = standBy(appear);
+    open();
+    await ready();
+    await leaveOut("Pickles");
+    await waitFor(() => expect(drawn).toHaveLength(2));
+    expect(appear).toHaveBeenCalledOnce();
+    off();
+  });
+
+  it("has his flash before the phone's own sheet covers him, and is then waited for no more", async () => {
+    const off = standBy(() => true);
+    open();
+    const opened = performance.now();
+    let sent = 0;
+    card.shareFile.mockImplementation(() => {
+      sent = performance.now() - opened;
+      return Promise.resolve("shared");
+    });
+    await ready();
+    await userEvent.click(press("Share"));
+    await screen.findByText("Shared.");
+    expect(sent).toBeGreaterThan(FLASH_AT * 1000);
+    const again = performance.now();
+    await userEvent.click(press("Share"));
+    expect(card.shareFile).toHaveBeenCalledTimes(2);
+    expect(performance.now() - again).toBeLessThan(300);
+    off();
+  });
+});
+
+describe("what is changed while the photographer has his flash", () => {
+  let off = () => {};
+  beforeEach(() => (off = standBy(() => true)));
+  afterEach(() => off());
+
+  it("sends nothing when a print is left out or the sheet is shut", async () => {
+    const sheet = (up: boolean) => (
+      <SharePackSheet open={up} onClose={vi.fn()} cards={cards} eventYear={2026} progress={null} />
+    );
+    const { rerender } = render(sheet(true));
+    const flashed = () => act(() => new Promise((r) => setTimeout(r, FLASH_AT * 1000 + 250)));
+    await ready();
+    await userEvent.click(press("Share"));
+    await leaveOut("Pickles");
+    await flashed();
+    expect(card.shareFile).not.toHaveBeenCalled();
+
+    rerender(sheet(false));
+    rerender(sheet(true));
+    await ready();
+    await userEvent.click(press("Share"));
+    rerender(sheet(false));
+    await flashed();
+    expect(card.shareFile).not.toHaveBeenCalled();
   });
 });
 

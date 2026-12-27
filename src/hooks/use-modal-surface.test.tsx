@@ -1,7 +1,7 @@
 // The reveals' shared focus rules: take focus, trap Tab, return it to the opener; role="dialog"
 // does none.
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useBodyScrollLock, useModalSurface } from "./use-modal-surface";
 
 function Surface({ active = true, buttons = 2 }: { active?: boolean; buttons?: number }) {
@@ -55,6 +55,17 @@ describe("useModalSurface", () => {
     screen.getByTestId("opener").focus();
     fireEvent.keyDown(document, { key: "Tab" });
     expect(document.activeElement).toBe(screen.getByTestId("in-0"));
+  });
+
+  it("does not move the page to give focus back", () => {
+    const { rerender } = render(<Harness open={false} />);
+    const opener = screen.getByTestId("opener");
+    opener.focus();
+    rerender(<Harness open />);
+    const focus = vi.spyOn(opener, "focus");
+    rerender(<Harness open={false} />);
+    expect(document.activeElement).toBe(opener);
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
   });
 
   it("looks after the opener of the surface it took over from", () => {

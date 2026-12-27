@@ -225,3 +225,73 @@ button.nf-line:disabled {
     border-color: var(--violet);
   }
 }
+
+/* ---- The mascot, alive --------------------------------------------------- */
+
+/* His picture, with the canvas he moves on lying over it. The canvas is bigger than the picture:
+   a crown in the air and a hand reaching out need the room. */
+.nf-live {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  user-select: none;
+}
+.nf-live-canvas {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+  opacity: 0;
+}
+/* He is drawn standing exactly as the picture has him, so there is nothing to fade: a fade would
+   only lay two pairs of eyes over each other. The picture stays three frames longer, because his
+   first one can arrive a moment after the page has been told of it. */
+.nf-live[data-show="live"] > .nf-live-canvas {
+  opacity: 1;
+}
+.nf-live[data-show="live"] > img {
+  opacity: 0;
+  transition: opacity 0s 50ms;
+}
+.nf-live[data-show="coming"] > img {
+  opacity: 0;
+}
+
+/* The corner he comes up in to photograph whoever is sharing a card. Over the sheets, and never
+   in reach of a finger. The edge he stands behind is the bottom of the screen. */
+.nf-paparazzi {
+  position: fixed;
+  right: max(4px, env(safe-area-inset-right));
+  bottom: -0.082em;
+  z-index: 60;
+  width: 1em;
+  height: 1em;
+  font-size: clamp(150px, 42vw, 190px);
+  pointer-events: none;
+}
+
+/* He turns up for one moment and is gone. Each place is the edge he comes up from behind: the
+   part of his picture below that edge hangs under it, and is never drawn. */
+.nf-cameo {
+  position: absolute;
+  width: 1em;
+  height: 1em;
+  pointer-events: none;
+}
+/* On the message. Its own corner has the button that closes it, so he takes the other. */
+.nf-cameo-trade {
+  right: 10px;
+  bottom: calc(100% - 0.082em);
+  font-size: clamp(116px, 34vw, 148px);
+}
+/* On the button under the box a card is about to be in. */
+.nf-cameo-streak {
+  bottom: calc(100% - 0.1035em);
+  left: calc(50% - 0.5em);
+  font-size: min(calc(var(--pk-card) * 0.78), 240px);
+}
+/* A phone on its side has the count straight above the button, which is where he would be. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .nf-cameo-streak {
+    display: none;
+  }
+}

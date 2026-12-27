@@ -145,6 +145,54 @@ it has been turned and its stats are up, and only where Tilt is already on and
 still permitted: the stand never asks. A finger on the card always wins, and the
 phone takes the card back when it lifts.
 
+**The mascot is alive, a little.** He moves in eight places. In the header he does it now
+and then, in the others once, and then he holds still or is gone:
+
+| Where                                               | What he does                                                                                                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The header                                          | Blinks, and his crown resettles, every six to sixteen seconds. One time in ten he straightens it by hand.                                                                             |
+| The pack recap, when a card was new or a better one | Comes up, throws his fists in the air, and his crown goes up further than he does and is caught.                                                                                      |
+| Over a spare on the stand                           | Looks sideways at you, heaves his shoulders, and holds up his palms.                                                                                                                  |
+| An empty binder, or a search nothing answers to     | Lowers his newspaper, looks one way and then the other, and goes back to reading.                                                                                                     |
+| The bottom corner, when a card is shared            | Comes up with a camera, takes one picture with a flash, winks, and is gone in under a second. For a pack that is as the sheet with its picture opens.                                 |
+| The collector pass, on You                          | Squares up his cards, throws them open into a fan, looks at you and raises an eyebrow while a light runs over the front one. Not again for five minutes, however often you come back. |
+| On the "Trade done" message                         | Comes up behind it with a card in each hand and throws them: one over his head, one under his chin. He catches both, shuts his eyes and nods, and is gone before the message is.      |
+| A streak reward, before its card                    | Jumps up behind the button while the days are counted. His crown leaves his head, turns once in the air and lands on it again, and he is gone before the card arrives.                |
+
+Tap him in the header and he straightens his crown, looks straight at you, grins and winks.
+Tap him again within twenty seconds and you get two quick blinks. The tap still goes to the
+vault. He keeps still while anything has the whole screen, and while the app is in the
+background. A pack of nothing but spares, or one you are only coming back to, gets his
+picture over the recap and no dance.
+
+While "Reveal all" goes through a pack he is a picture over a spare, because the name is up
+for less time than a shrug takes. The photographer, and he on a trade or a streak reward, come
+only if they can come at once. The app fetches him a few seconds after it is opened, or sooner
+where a screen needs him sooner. Until he is here a card is shared, a trade is done and a reward
+is paid without him and without waiting: better nobody than somebody late.
+
+A trade that finishes one of your sets has the full ceremony instead of the message, so he does
+not nod at that one. He nods once: if the message is still up when you open something over the
+whole screen, it comes back afterwards and he does not. On the Trading Post he stands over the
+right of whatever is above the message for about two seconds, and a tap goes through him. A streak
+reward's count is up for about four tenths of a second longer when he is there for it. On a phone
+held sideways there is no room for him, so he stays away and the count is the usual length.
+
+Turning motion down while he is moving takes him off the screen, or puts his picture back.
+Turning it up again does not make him do the same thing twice.
+
+The photographer makes a shutter click and a tick on the handset, on the flash. The share
+sheet waits for the flash where the picture was ready before it, which is half a second after
+the tap at the most. That goes for Share in a pack's sheet too, counted from when the sheet
+opened. Leave a print out, or close that sheet, in that half second and nothing is sent. He can
+still be on his way down as the share sheet comes up.
+
+> Technical note: he is drawn, not filmed: outlines traced from the brand's own art, moved by
+> springs, on a canvas a worker draws. A page that is busy, and turning a card into a picture
+> keeps one busy for a third of a second, does not cost him a frame. The still picture is
+> always underneath, and is what a browser that cannot draw outside the page shows. On a trade, a
+> streak reward and a shared card there is no picture, so there he is simply not there.
+
 ### It settles
 
 The room comes up and the screen is ordinary again. Nothing about motion or sound is
@@ -157,7 +205,8 @@ in the same tick, which is exactly what the screen did before the ceremony
 existed. Also: all sound, all haptics, all confetti, the fake ending, the
 secret's blackout-flash-shake, the climb behind a face-down card and the hold that
 goes with it, the foil pack, the introduction films, the camera shake, the card's tilt and gyro, the
-light on a full-size card, the idle shimmer and sparkle, the blur behind presentation mode, and the flip
+light on a full-size card, the idle shimmer and sparkle, the blur behind presentation mode, everything the mascot does (he is
+his picture, and nobody photographs a shared card, nods at a trade or cheers a streak reward), and the flip
 animation — a card turns instantly instead of over half a second.
 
 What it does **not** turn off is the sequence itself. The roster card is still
@@ -243,6 +292,8 @@ genuinely inert rather than merely invisible.
 - **Gyro tilt is opt-in and asks the system for permission**, from a tap
   rather than on arrival, because iOS requires it. A refusal says "Motion access
   denied" and the card stays still. Reduced motion disables it outright.
+- **The mascot covers a button for a moment** when a pack is shared: he stands over the end
+  of Share for under a second. Nothing of him can be touched, so a tap goes through.
 - **Toasts are not part of presentation mode.** They render outside it, so a
   message can land on top of a ceremony.
 
