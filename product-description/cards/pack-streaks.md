@@ -88,7 +88,7 @@ nobody broke is the only route to a guaranteed legendary.
 That promise is printed one rung ahead of wherever you are standing — _Day 7 pays
 Rare or better._ — because a ladder nobody can see is not a reason to come back. The day before
 a rung it says so outright: _Open tomorrow's pack to earn a bonus secret._ A guest is told in the
-same breath to sign in to claim it, and an account with no player that it needs one. The receipt
+same breath to sign in to claim it, and a player without an account that it takes one. The receipt
 and the ladder use the same words. The ladder says the day you are on once, over its rungs. Each
 rung has its day on the badge and what is left of the way on the right: "Tomorrow", or "4 more
 days".
@@ -178,8 +178,9 @@ A card you did not have, and that has
 [an introduction](opening-a-pack.md#an-introduction), plays it between the climb and
 its face.
 
-Until the card is face up the button reads "Show my card", and a tap on it goes straight there: the
-count, the climb and the turn are skipped and the card is lying face up. Only then does it become
+Until the card has been face up for a moment the button reads "Show my card". A tap on it skips the
+count, the climb and the turn, and the card is lying face up. Where there is an introduction the tap
+goes to that instead, and the card is face up when it ends or is skipped. Only then does it become
 "Nice", a moment after the card has landed, so a second tap of the same thumb can't put away a card
 nobody has seen. On a slow connection it waits for the card's picture as well, but never longer than
 five seconds, and a picture that is missing holds nobody up. While an introduction plays a tap ends
@@ -320,4 +321,5 @@ text sits next to it rather than arriving as a toast.
   Checked against every streak-facing server function and component at this
   commit.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; the promise of the next rung and the button
+under a reward were read again at `e799764`.

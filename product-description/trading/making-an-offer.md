@@ -250,4 +250,4 @@ limit is announced before it is hit.
   roster fails with the "has not claimed" sentence rather than something stranger.
   This was not tested.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; choosing who to ask was read again at `e799764`.

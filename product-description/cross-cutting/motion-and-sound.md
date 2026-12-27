@@ -309,4 +309,4 @@ genuinely inert rather than merely invisible.
   trophy ceremony do at this commit.
 
 Verified against willyoubemyhero commit `b46f330`; the switches and the market's sounds were
-read again at `4f076bc`.
+read again at `4f076bc`, and the mascot at `e799764`.

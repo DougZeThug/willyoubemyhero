@@ -85,7 +85,8 @@ these differences:
   is off and says why.
 - The sort goes for the sets too. Inside a set, Name is by name, Newest by when you got the
   card and Rarity by its level. A card that was traded to you today is the newest, whenever it was
-  first pulled. Another copy of a card you hold moves nothing: it stands where the first one put it.
+  first pulled. Another copy of a card you hold does not count as new: the day of the first one stands.
+  Cards that came in the same moment, as a guest's do on signing in, go by the days they were pulled.
   Handing the older copy on can move it, because the one that is left did come later. Order and Draft pick are about the roster and leave a set by name.
   The order of the sections is yours and no sort moves it.
 - **Spares only** counts every set and not only the roster, favorites included. With no spares

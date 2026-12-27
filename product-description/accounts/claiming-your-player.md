@@ -238,4 +238,5 @@ choice does not rest on its colour or its tick.
 - Assumption: the picker's alphabetical order comes straight from the server's
   ordering and nothing re-sorts it on the device. Nothing in the source does.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; what signing out leaves on the page was read again
+at `e799764`.
