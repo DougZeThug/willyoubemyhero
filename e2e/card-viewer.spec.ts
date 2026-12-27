@@ -304,7 +304,7 @@ test.describe("the full-screen card viewer", () => {
         .getByRole("button", { name: /^Gary The Grill/ })
         .first()
         .click();
-      const flip = await box(viewer(page).getByRole("button", { name: "Flip" }));
+      const flip = await box(viewer(page).getByRole("button", { name: "Flip", exact: true }));
       const print = await box(viewer(page).locator(".holo-face").first());
       const arrows = viewer(page).locator(".nf-studio-prev, .nf-studio-next");
       await expect(arrows).not.toHaveCount(0);

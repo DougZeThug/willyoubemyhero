@@ -472,6 +472,36 @@ describe("accept_trade_offer — roster cards", () => {
     expect(await counts(IDS.alice)).toEqual([3, 2, 1]);
     expect(await counts(IDS.bob)).toEqual([1, 2, 1]);
   });
+
+  it("leaves two inventories that add up, print by print, after a mixed deal", async () => {
+    // Every copy of either kind with the finish or level it carries: what each of them could
+    // write down before and check afterwards.
+    const inventory = async (pid: string) =>
+      new Map(
+        (
+          await sql<{ id: string; is: string }>(
+            `SELECT id::text, edition AS is FROM public.card_copies WHERE participant_id = $1
+             UNION ALL
+             SELECT id::text, tier FROM public.secret_card_pulls WHERE participant_id = $1`,
+            [pid],
+          )
+        ).map((r) => [r.id, r.is]),
+      );
+    const { mine, theirs, spare } = await secretSpare({ tier: "legendary" });
+    const bobs = await giveSecret(IDS.bob, await addCard("Lady Ladle"), { tier: "epic" });
+    const [alice, bob] = [await inventory(IDS.alice), await inventory(IDS.bob)];
+
+    const gives = [mine[0], spare];
+    const gets = [theirs[0], bobs];
+    expect((await swap([copy(mine[0]), secret(spare)], [copy(theirs[0]), secret(bobs)])).ok).toBe(
+      true,
+    );
+
+    const after = (own: Map<string, string>, lost: string[], other: Map<string, string>, won: string[]) =>
+      new Map([...own].filter(([id]) => !lost.includes(id)).concat(won.map((id) => [id, other.get(id)!]))); // prettier-ignore
+    expect(await inventory(IDS.alice)).toEqual(after(alice, gives, bob, gets));
+    expect(await inventory(IDS.bob)).toEqual(after(bob, gets, alice, gives));
+  });
 });
 
 describe("accept_trade_offer — secret cards", () => {
