@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createQueryWrapper } from "@/test/query";
 import { getMemberToken, setMemberToken } from "@/lib/member-token";
@@ -12,6 +13,10 @@ const createCollectorIdentity = vi.fn();
 const toastError = vi.fn();
 const toastSuccess = vi.fn();
 const authUser = vi.fn();
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: (props: { to: string; children: ReactNode }) => <a href={props.to}>{props.children}</a>,
+}));
 
 vi.mock("@/lib/collector.functions", () => ({
   createCollectorIdentity: (...a: unknown[]) => createCollectorIdentity(...a),
@@ -92,6 +97,16 @@ describe("the touch floor", () => {
       "text-base",
       "pointer-fine:min-h-0",
       "pointer-fine:text-sm",
+    );
+  });
+});
+
+describe("somebody on the roster who is about to name a second collection", () => {
+  it("is told about their code before they type", async () => {
+    await renderSignup();
+    expect(screen.getByRole("link", { name: "Use your player code instead" })).toHaveAttribute(
+      "href",
+      "/claim",
     );
   });
 });

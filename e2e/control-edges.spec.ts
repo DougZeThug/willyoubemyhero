@@ -204,11 +204,11 @@ function desktopOnly(testInfo: TestInfo) {
 test.describe("control edges clear 3:1", () => {
   test("on a selectable tile and on a shadcn input", async ({ page }, testInfo) => {
     desktopOnly(testInfo);
-    // /claim is the ideal sample and needs no stub of its own: getClaimRoster is
+    // The code screen is the ideal sample and needs no stub of its own: getClaimRoster is
     // already in DEFAULT_RESPONSES with four unclaimed players. One page load
     // covers both halves of the change — a hand-swept className and a token the
     // primitives inherit without being edited.
-    await page.goto("/claim");
+    await page.goto("/claim?with=code");
 
     const tile = page.getByRole("button", { name: /Alice Ace/ });
     await expect(tile).toBeVisible();

@@ -30,17 +30,37 @@ At the top is the **showcase**: three cards you put on display, standing in the 
 are chosen with "Put on display" on a card or with Edit on the stage. They are kept on this
 phone, for whoever is using it, and nobody else sees them. A card you no longer hold leaves
 the stage by itself. A fourth takes the place of the third, and a message offers Undo. With
-nothing chosen the stage shows your favourites, then your newest cards, and with no cards at
-all it says how to get some. This is apart from [favourites](../cards/favourites.md), which still pin a card to the
-top of the vault.
+nothing chosen the stage shows your favorites, then your newest cards. This is apart from
+[favorites](../cards/favourites.md), the star, which still pins a card to the top of the vault.
+
+Tapping a card on the stage holds it up on a **quiet stage**: the whole print, the name of its
+set and the day it was pulled under it, and nothing about the account. A tap on the card clears
+the buttons too, for a phone that is being turned round, and another brings them back. Back,
+Escape, or a throw downwards puts the card away and leaves the vault exactly where it was. The
+same stage opens from the showcase on You and from every card and line of a pack's recap.
+Details leads to the card's page. No address and no history entry says which card was up.
 
 Under it is the **daily pack** as a ticket, with the streak on its stub. Once the pack is
-open it shrinks to one line. "Finish your pack" takes its place when a pack is half open.
+open it shrinks to one line. "Finish your pack" takes its place when a pack is half open. On
+a day with nothing to deal it says "No pack today" and leads nowhere.
+
+Somebody who has **never opened a pack** and has one waiting gets one ticket in place of all of
+that: "Who do you know in here?", the names on the roster, and Open your first pack. Signing in
+and the player code are on it too, above the names. There is no showcase, title, search or sort
+until there is a card.
 
 Then the cards, in one of four views: **Binder** is two to a row on a phone, **Gallery** one
-large print at a time, **Compact** three to a row, and **Showcase** the stage alone. Search,
-sorting, filters, folding and moving sections all work as described in
-[the vault](../cards/the-vault.md).
+large print at a time, **Compact** three to a row, and **Showcase** the stage alone. Going to
+Showcase sets a search aside and coming back returns it. Sorting, folding and moving sections
+work as described in [the vault](../cards/the-vault.md), with three differences:
+
+- What you can see you can tap. A match in a folded section opens on the first tap, and
+  clearing the search folds the section again.
+- **Spares only** counts every set and not only the roster, favorites included. With no spares
+  there is one message for the whole vault.
+- A card's page steps through the cards in the order the vault was showing, and counts them the
+  same way. Opened from a link it uses the running order. The number printed on the card is
+  "Roster No. 13" and is not the position.
 
 A tapped card flies out of its sleeve to its own page, and back into the same sleeve.
 
@@ -57,26 +77,43 @@ public and still there.
 
 The pack screen has no bars. It holds the pack, a way back to the vault and a sound button.
 
-1. **Ready to rip?** The foil pack stands on a violet stage. Swipe across the gold seam, or
-   tap Tear open. Let go early and the tear waits where it is; let go in the first seventh
+1. **Ready to rip?** The foil pack stands on a violet stage. The seam and the button come up
+   together, once there is a pack to open and its picture is there: until then the button says
+   "Getting your pack…". Without a signal it says the pack will wait, and a load that failed
+   has Try again. Swipe across the gold seam, or tap Tear open. Let go early and the tear waits where it is; let go in the first seventh
    and it springs shut.
 2. **Who's inside?** The cards come up face down. Tap the card or Reveal card. Nothing on
    the screen says how good it is before it has turned: that rule is unchanged and covers
    colour, sound, dots and what a screen reader hears.
 3. The face lands, then the name, then "First pull", "Upgrade to Gold" or
-   "Spare · 3 held".
-4. **Today's pulls** is a paper receipt of the pack: each card, new or spare, and the price
-   of a spare that can be sold on the spot. Below it are the streak and See my Vault.
+   "Spare · 3 held". Reveal all is gone once the last card is up. With reduced motion it does
+   not wait for cards that do not fly, and the results are the same in the same order.
+4. The recap leads with what the pack was: **3 new prints in your Vault**. Under it is a paper
+   receipt: each print, its set and what it was to you, and the price of a spare that can be
+   sold on the spot. "Roster progress" is on it only when a roster card was in the pack and the
+   number is known, because a secret print never fills a roster slot. After a first pack the
+   button is See my three cards. Somebody without a name can save the collection from here.
+   Share pack is in [sharing](../cross-cutting/sharing.md).
 
 A streak milestone and a finished set each get a screen of their own. A finished set never
 plays over a card that is still face down.
+
+## Getting in
+
+Wherever a screen needs a name, the two ways to get one stand side by side before any list:
+**Collect as a friend**, an account, and **I have a player code**. Sign in is under them. This
+is what a guest finds on Trade, Market, You and at the claim address, and each brings them back
+to where they were going. The roster to pick from comes after "I have a player code". A phone
+that has had a name before is offered its cards back and no new account.
 
 ## Trade, Market and You
 
 **Trade** has three lists: Inbox, Sent and Feed. An offer lies on a table, yours on the left
 and theirs on the right, and under every card is what you would hold before and after, such
 as "2 → 1 held". Accepting is one more step, Review trade, that says the same in full. Your
-own spares lie in a tray beside or below it, and tapping one starts an offer.
+own spares lie in a tray beside or below it, and tapping one starts an offer. With more than
+one offer there are buttons to the previous and the next, and a count, "2 of 5", that follows
+them and a swipe alike.
 
 **Market** has three parts. _Cards_ is the shelf with a price tag on each. _My stall_ is what
 you are selling. _Dust desk_ holds the bonus pull, burning a spare, selling a secret and
@@ -111,4 +148,8 @@ pack screen. A phone that had already chosen keeps its choice. The rest is in
   and an update over an installed app.
 - The installed app's name and icons are set at the install service and not in this repository.
 
-Read against willyoubemyhero commit `4f076bc`.
+- The common card back is the one the event has uploaded. The Nobody Famous back is not in the
+  app: an event without a back of its own shows plain foil.
+
+First read against willyoubemyhero commit `4f076bc`, and again with the changes that followed
+the audit of December 26, 2026.

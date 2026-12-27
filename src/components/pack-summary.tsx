@@ -1,20 +1,19 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import { ArrowRight, Check, Flame, Share2 } from "lucide-react";
+import { ArrowRight, Flame, Share2 } from "lucide-react";
 import { MascotPose } from "@/components/brand/brand-art";
 import { PackReceipt } from "@/components/pack-receipt";
 import { PackRoll } from "@/components/pack-roll";
-import { SharePack, type SharePackCard } from "@/components/share-pack-graphic";
+import type { SharePackCard } from "@/components/share-pack-graphic";
+import { SharePackSheet } from "@/components/share-pack-sheet";
 import { StreakClaim } from "@/components/streak-claim";
 import { useIsOnline } from "@/hooks/use-online";
-import type { StatsBundle } from "@/lib/card-stats";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { EASE_OUT } from "@/lib/motion";
 import { nextPackLabel, packResetAt } from "@/lib/pack";
-import { tally } from "@/lib/pull-news";
+import { packHeadline } from "@/lib/pull-news";
 import { secretTierFloorLabel, secretTierStyle } from "@/lib/secret-rarity";
-import { exportCardPng, waitForPaint } from "@/lib/share-card";
 import type { StandSlot } from "@/lib/stand-view";
 import { nextMilestoneLine, type Streak } from "@/lib/streaks";
 import type { StreakMilestoneStatus } from "@/lib/streaks.functions";
@@ -28,6 +27,9 @@ function nextPackSentence(resetsAt: string | null | undefined): string {
   return `That's today's pack. ${nextPackLabel(packResetAt(resetsAt, now), now)}`;
 }
 
+const COUNTS = ["", "", "two", "three", "four", "five"];
+const cardsInWords = (n: number) => (n === 1 ? "card" : `${COUNTS[n] ?? n} cards`);
+
 /**
  * Where the pack ends up: the three together, and a receipt for them.
  *
@@ -37,13 +39,14 @@ function nextPackSentence(resetsAt: string | null | undefined): string {
  */
 export function PackSummary({
   slots,
-  bundle,
   cards,
   revealed,
   pullCounts,
   universalBack,
-  collected,
-  total,
+  progress,
+  firstPack,
+  guest,
+  onLook,
   eventYear,
   streak,
   claimable,
@@ -61,13 +64,18 @@ export function PackSummary({
    * first card turned, so the summary prints exactly what the stand printed.
    */
   slots: StandSlot[];
-  bundle: StatsBundle | null | undefined;
   cards: Record<string, CardUrls> | undefined;
   revealed: number[];
   pullCounts: Record<string, number> | undefined;
   universalBack: ImageUrlSet | null;
-  collected: number;
-  total: number;
+  /** Roster cards held out of how many there are, or null while either is unknown. */
+  progress: { collected: number; total: number } | null;
+  /** These are every print they have, so the vault is three cards and can be called that. */
+  firstPack: boolean;
+  /** Nobody has put a name to this collection yet. */
+  guest: boolean;
+  /** Hold one of the prints up, by its sleeve's name. */
+  onLook: (id: string) => void;
   eventYear: number | null;
   /** Null until the streak query answers, which is a missing block and not a zero. */
   streak: Streak | null;
@@ -99,18 +107,12 @@ export function PackSummary({
   // answer.
   const offline = !useIsOnline();
 
-  // Rendered off-screen and rasterised on demand. Kept mounted rather than
-  // conditionally rendered: html-to-image measures the node, and a node that
-  // arrives in the same tick as the click has no layout yet.
-  const shareRef = useRef<HTMLDivElement>(null);
   const [sharing, setSharing] = useState(false);
-  const [shared, setShared] = useState(false);
-  const [shareFailed, setShareFailed] = useState(false);
+  const headline = packHeadline(slots, revealed);
 
-  // In dealt order, exactly as the row below, and only what has been turned: this is drawn
-  // off screen, where a name is still a name to whoever reads the page. A secret is marked so
-  // the graphic can frame it, and names nothing about which secret it is beyond the name
-  // the person has already seen.
+  // In dealt order, exactly as the row below, and only what has been turned. A secret is
+  // marked so the graphic can frame it, and names nothing about which secret it is beyond the
+  // name the person has already seen.
   const turnedSlots = slots.filter((_, i) => revealed.includes(i));
   const shareCards: SharePackCard[] = turnedSlots.map(({ slot, rarity, ep }) =>
     slot.kind === "secret"
@@ -131,27 +133,6 @@ export function PackSummary({
         },
   );
 
-  async function share() {
-    const node = shareRef.current;
-    if (!node || sharing) return;
-    setSharing(true);
-    setShareFailed(false);
-    try {
-      await waitForPaint(node);
-      await exportCardPng(node, "draft-combine-pack.png");
-      setShared(true);
-      setTimeout(() => setShared(false), 2200);
-    } catch {
-      // Still not a toast somebody has to dismiss on a screen they are enjoying
-      // — but the button simply coming back said nothing at all, least of all to
-      // a screen reader. A line beside it, announced politely, is the middle.
-      setShareFailed(true);
-      setTimeout(() => setShareFailed(false), 6000);
-    } finally {
-      setSharing(false);
-    }
-  }
-
   return (
     <div className="flex w-full flex-col items-center py-2">
       <motion.div
@@ -162,26 +143,28 @@ export function PackSummary({
       >
         <MascotPose pose="cheer" className="w-[74px]" />
         <div>
-          <h1 className="nf-title">Today&apos;s pulls</h1>
-          <p className="mt-1 text-sm font-medium text-muted-foreground" data-testid="pack-tally">
-            {tally(slots, revealed)}
-          </p>
+          <h1 className="nf-title nf-recap-title" data-testid="pack-tally">
+            {headline.lead}
+          </h1>
+          {headline.rest && (
+            <p className="mt-1 text-sm font-medium text-muted-foreground">And {headline.rest}</p>
+          )}
         </div>
       </motion.div>
 
       <PackRoll
         slots={slots}
-        bundle={bundle}
         cards={cards}
         revealed={revealed}
         universalBack={universalBack}
+        onLook={onLook}
       />
       <PackReceipt
         slots={slots}
         revealed={revealed}
         pullCounts={pullCounts}
-        collected={collected}
-        total={total}
+        progress={progress}
+        onLook={onLook}
         onSell={onSell}
         sold={sold}
         offline={offline}
@@ -201,33 +184,35 @@ export function PackSummary({
         />
       )}
 
-      <div className="mt-2 grid w-full max-w-[390px] gap-1">
+      <div className="mt-2 grid w-full max-w-[390px] gap-2.5">
         <Link to="/players" activeOptions={{ exact: true }} className="nf-btn nf-btn-lg w-full">
-          See my Vault <ArrowRight aria-hidden className="h-5 w-5" />
+          {firstPack ? `See my ${cardsInWords(slots.length)}` : "See my Vault"}
+          <ArrowRight aria-hidden className="h-5 w-5" />
         </Link>
+        {guest && (
+          <Link to="/claim" search={{ next: "/players" }} className="nf-btn nf-btn-alt w-full">
+            Save my collection
+          </Link>
+        )}
         <button
           type="button"
-          onClick={() => void share()}
-          disabled={sharing || shareCards.length === 0}
+          onClick={() => setSharing(true)}
+          disabled={shareCards.length === 0}
           className="nf-btn nf-btn-ghost w-full disabled:opacity-55"
         >
-          {shared ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
-          {sharing ? "Rendering…" : shared ? "Shared" : "Share pack"}
+          <Share2 aria-hidden className="h-4 w-4" />
+          Share pack
         </button>
         <p className="text-center text-meta text-muted-foreground">{nextPackSentence(resetsAt)}</p>
       </div>
 
-      {/* Polite, so it does not interrupt the reveal it sits under. */}
-      <p role="status" aria-live="polite" className="mt-2 text-center text-meta text-warn">
-        {shareFailed ? "Couldn't build that image — try again in a moment." : ""}
-      </p>
-
-      {/* Off-screen, and kept in the tree so it has layout when the button is
-          pressed. `left` rather than `display: none` — html-to-image cannot
-          rasterise a node the browser has not laid out. */}
-      <div aria-hidden className="pointer-events-none fixed -left-[9999px] top-0">
-        <SharePack ref={shareRef} data={{ eventYear, cards: shareCards, collected, total }} />
-      </div>
+      <SharePackSheet
+        open={sharing}
+        onClose={() => setSharing(false)}
+        cards={shareCards}
+        eventYear={eventYear}
+        progress={progress}
+      />
     </div>
   );
 }

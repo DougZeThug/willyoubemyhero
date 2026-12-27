@@ -401,8 +401,15 @@ export async function tearPack(page: Page) {
   await sealedPack(page).press("Enter");
 }
 
+/**
+ * Somebody who has opened packs before and holds none of the cards now. With nothing opened
+ * either, the vault is a first visit: an invitation, and no ticket, title or sort in sight.
+ */
+export const BEEN_BEFORE = { cards: [], packsOpened: 1, firstPackOn: "2026-08-01" };
+
 /** The finished pack, once every card in it has been turned. */
-export const packRecap = (page: Page) => page.getByRole("heading", { name: "Today's pulls" });
+export const packRecap = (page: Page) =>
+  page.getByRole("heading", { name: /(in your vault|from today's pack)$/i });
 
 /**
  * The stand's one button, once the card on it is face up.

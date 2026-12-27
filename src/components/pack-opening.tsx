@@ -94,6 +94,7 @@ export function PackOpening({
   packSize,
   year,
   slots,
+  waiting,
   openRef,
   onTear,
   onDone,
@@ -113,6 +114,8 @@ export function PackOpening({
    * first the person hears of a secret is the stand going dark around it.
    */
   slots: number;
+  /** There is no pack to open yet. */
+  waiting?: boolean;
   /** Filled with the way to open this pack without touching it. */
   openRef?: React.RefObject<(() => void) | null>;
   /**
@@ -561,6 +564,7 @@ export function PackOpening({
             packSize={packSize}
             year={year}
             phase={phase}
+            waiting={waiting}
             onTear={begin}
           >
             {phase != null &&

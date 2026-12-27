@@ -5,8 +5,8 @@
 Three things in this app can be turned into a picture: one player's card, a whole
 pack, and one result off the leaderboard. Each renders as a 1080×1350 portrait
 PNG — Instagram's shape, because the group chat is the destination — and each
-hands the finished file to the phone's own share sheet, falling back to a
-download where that is not available.
+hands the finished file to the phone's own share sheet. Where a browser has none,
+saving the picture is offered as a button of its own and never happens by itself.
 
 Separately, every screen has its own text for a link preview, and the root path
 carries the vault's, because "/" is the URL people actually paste. No preview
@@ -21,9 +21,11 @@ proportions inside a frame in its own colour, the name, the fantasy team, the
 trash-talk quote, and four stats — order, pick, time and rank. You pick a chat
 and send it.
 
-The same button on the pack summary gives you the whole pack on one image, with
-the secrets bigger underneath the roster and a "Collected N / M" line at the
-bottom. The board's rows each carry a small share icon that gives you one
+"Share pack" on the pack recap opens a sheet first. It shows the picture that
+would go out, with a switch for every print that was turned over: leave one out
+and the picture is drawn again without it. Under it are **Share**, where the
+phone has a share sheet, and **Save image**. Nothing leaves the phone until one
+of the two is pressed. The board's rows each carry a small share icon that gives you one
 result, splits and all.
 
 ## What is in each image
@@ -35,7 +37,8 @@ as everywhere else. Where there is no art, the player's initials fill the frame.
 
 **A pack.** The roster cards across one row, then "One More Card" — or "Secret
 Cards" when there are several — and the secrets, bigger than the roster cards,
-on their own row below, then the collection counter. The widths are solved
+on their own row below. A "Roster progress" counter closes it, only when a roster
+card is on the picture and the number is known. The widths are solved
 against the canvas rather than chosen, because the canvas is fixed and clips
 what does not fit.
 
@@ -54,10 +57,11 @@ stateDiagram-v2
     [*] --> idle
     idle --> rendering : tap Share
     rendering --> shareSheet : the browser can share files
-    rendering --> download : it cannot
-    shareSheet --> idle : sent, or dismissed — indistinguishable
-    download --> idle : the file is in Downloads
-    rendering --> idle : it failed
+    rendering --> offered : it cannot, or the sheet refused
+    shareSheet --> idle : sent
+    shareSheet --> idle : dismissed, and nothing is said
+    offered --> idle : Save image puts the file in Downloads
+    rendering --> idle : the picture could not be drawn
 ```
 
 ### Arrive
@@ -68,8 +72,9 @@ has to be laid out for real — a node the browser has never measured cannot be
 rasterised — so it is moved out of sight rather than hidden.
 
 On a player card page that off-screen copy is mounted the whole time you are on
-the page. On the pack summary and the leaderboard it is mounted only while a
-share is in flight, or when there is a pack to share.
+the page. On the pack recap it is mounted only while the share sheet is open, and
+on the leaderboard only while a share is in flight. A screen reader never meets
+the copy.
 
 ### Leave without acting
 
@@ -88,25 +93,22 @@ the app that is purely local.
 
 ### While it runs
 
-The button reads "Rendering…" and cannot be tapped again. On the pack summary the
-label goes to "Shared" for a couple of seconds afterwards, which it says whether
-the file went to a chat or merely landed in the downloads folder.
+The button reads "Rendering…" and cannot be tapped again. In the pack's sheet the
+picture is drawn before anything is pressed, and Share and Save image wait for it.
 
-Handing the file to the system share sheet is where the app's involvement ends.
-Whether you send it, and to whom, the app never learns — and cancelling the sheet
-looks exactly like sending it.
+Handing the file to the system share sheet is where the app's involvement ends. To
+whom you send it the app never learns. Closing the sheet without sending is
+nothing happening: no file, no message, no "Shared".
 
 ### It settles
 
-The button comes back. On success, nothing else changes anywhere.
+The button comes back. The pack's sheet says "Shared." once the phone reports the
+hand-over, and "Saved on this device." after Save image: a file in Downloads is
+never called sent.
 
-**On failure the three buttons behave differently, and two of them say nothing at
-all.** A player card that could not be exported raises a message: "Could not
-export card". A pack that could not be exported does not — the button simply
-comes back, on the reasoning that a share that could not be produced is not worth
-an error somebody has to dismiss on a screen they are enjoying. A leaderboard
-result that could not be exported says nothing either, and does not even catch
-the failure.
+A picture that could not be drawn says so, with Try again in the pack's sheet and
+a message elsewhere. A browser that cannot hand a picture to another app, or a
+share sheet that refuses it, is told in words, with Save image as the way on.
 
 For somebody using a screen reader that difference matters more than it looks.
 The button's own text is the only signal, it is not in a live region, and nothing
@@ -145,7 +147,7 @@ arrives in a chat as text.
 
 | Event                                       | Before the render starts                                               | While it is rendering                                                                                                                                                 |
 | ------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Back, or closing a sheet                    | Nothing to cancel.                                                     | The render carries on in a page that is going away; the share sheet may still appear over the next screen. Dismissing the sheet is indistinguishable from sending.    |
+| Back, or closing a sheet                    | Nothing to cancel.                                                     | The render carries on in a page that is going away; the share sheet may still appear over the next screen. Dismissing the sheet sends nothing and says nothing.       |
 | Navigating away inside the app              | No effect.                                                             | The off-screen composite unmounts with the screen. A render already under way finishes against a node that has gone, which is one of the ways a share fails silently. |
 | Reload                                      | No effect.                                                             | The render is gone. Nothing is left half-written; there is nothing to write.                                                                                          |
 | Backgrounded                                | No effect.                                                             | Rasterising may stall until the tab is looked at again. The button stays on "Rendering…" for as long as that takes.                                                   |
@@ -203,8 +205,10 @@ through the page linearly.
 - **The second badge on a card graphic is never printed.** The graphic supports a
   tier line under a metal headline, but the player card page passes nothing for
   it — the metal is the whole caption there.
-- **"Shared" is optimistic.** The pack button says it after a download as well as
-  after a real share, and after a share sheet that was dismissed.
+- **"Shared" means handed over.** The phone reports that an app took the picture.
+  Whether it was then sent is between you and that app.
+- **A pack with every print left out** has nothing to share: both buttons go quiet
+  and the preview says "Keep at least one print in."
 - **Copy Link** is the fourth way to share, and the only one that is not an
   image: it copies the card's URL, carrying the comparison partner when there is
   one. If the clipboard refuses — it needs a secure context, and permission on

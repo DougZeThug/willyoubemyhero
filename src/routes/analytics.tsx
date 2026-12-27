@@ -28,7 +28,7 @@ export const Route = createFileRoute("/analytics")({
         name: "description",
         content: "Split analysis, personal bests, and historical event archive.",
       },
-      { property: "og:title", content: "Draft Combine — Analytics" },
+      { property: "og:title", content: "Nobody Famous — Analytics" },
       { property: "og:description", content: "Combine splits, personal bests, and archive." },
     ],
   }),

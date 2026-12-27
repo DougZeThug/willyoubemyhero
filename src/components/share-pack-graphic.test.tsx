@@ -18,8 +18,8 @@ const secret = (name: string): SharePackCard => ({
   secret: true,
 });
 
-const draw = (cards: SharePackCard[]) =>
-  render(<SharePack data={{ eventYear: 2026, cards, collected: 3, total: 13 }} />);
+const draw = (cards: SharePackCard[], progress = { collected: 3, total: 13 }) =>
+  render(<SharePack data={{ eventYear: 2026, cards, progress }} />);
 
 describe("SharePack", () => {
   it("shows a roster-only pack without a secret heading", () => {
@@ -42,6 +42,15 @@ describe("SharePack", () => {
   it("shows every secret when the whole pack is secrets", () => {
     draw([secret("Alpha"), secret("Beta"), secret("Gamma")]);
     for (const name of ["Alpha", "Beta", "Gamma"]) expect(screen.getByText(name)).toBeTruthy();
+  });
+
+  it("puts the roster count under roster cards, and under nothing else", () => {
+    const { unmount } = draw([roster("Beta"), secret("Alpha")]);
+    expect(screen.getByText("Roster progress")).toBeTruthy();
+    unmount();
+    draw([secret("Alpha"), secret("Beta"), secret("Gamma")], { collected: 0, total: 18 });
+    expect(screen.queryByText("Roster progress")).toBeNull();
+    expect(document.body.textContent).not.toContain("/ 18");
   });
 
   // jsdom cannot measure, so pin the styles the budget derives from: two-line names, line-height 1.

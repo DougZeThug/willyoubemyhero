@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -28,10 +29,15 @@ import { errorMessage } from "@/lib/errors";
 export function CollectorSignup({
   className,
   compact = false,
+  next,
+  onNamed,
 }: {
   className?: string;
   /** Collapsed to one row until tapped; the pack screen's short viewport needs it. */
   compact?: boolean;
+  /** Where they were headed, for the way across to the player code. */
+  next?: string;
+  onNamed?: () => void;
 }) {
   const [open, setOpen] = useState(!compact);
   const formId = useId();
@@ -97,6 +103,7 @@ export function CollectorSignup({
         // The hold simply stays: keeping it costs nothing, letting go early loses the card.
       });
       toast.success(`You're in, ${res.name}`);
+      onNamed?.();
     } catch (err) {
       toast.error(errorMessage(err, "Could not set that up"));
     } finally {
@@ -158,6 +165,14 @@ export function CollectorSignup({
       >
         {busy ? "Setting up…" : "Start trading"}
       </button>
+      {/* A name here is a collection of its own, and it cannot be folded into a player
+          afterwards. Somebody holding a code has to hear that before they type one. */}
+      <p className="mt-1 text-center text-meta text-muted-foreground">
+        On the roster?{" "}
+        <Link to="/claim" search={{ with: "code", next }} className="nf-textlink">
+          Use your player code instead
+        </Link>
+      </p>
     </form>
   );
 }

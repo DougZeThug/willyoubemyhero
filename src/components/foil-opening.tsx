@@ -62,6 +62,7 @@ export function FoilOpening({
   backUrl,
   slots,
   standby = false,
+  waiting = false,
   openRef,
   onTear,
   onDone,
@@ -76,6 +77,8 @@ export function FoilOpening({
   slots: number;
   /** Getting ready behind the pack that is on screen: drawn, but not seen or reached. */
   standby?: boolean;
+  /** On screen, with no pack to open yet: seen, and not to be torn. */
+  waiting?: boolean;
   /** Filled with the way to open this pack without touching it, while it is the one on screen. */
   openRef?: React.RefObject<(() => void) | null>;
   /** Deal the pack. False when there is nothing to deal yet. */
@@ -98,6 +101,7 @@ export function FoilOpening({
   const paceRef = useRef(1.5);
   const doneRef = useRef(false);
   const [opening, setOpening] = useState(false);
+  const shut = !opening && (standby || waiting);
   const reduced = usePrefersReducedMotion();
   // Read by the frame loop, which outlives the render that started it.
   const callbacks = useRef({ onTear, onDone, onReady, onFail });
@@ -352,7 +356,7 @@ export function FoilOpening({
     <>
       <div
         data-testid="foil-pack"
-        inert={standby}
+        inert={shut}
         // In the same place as the pack it stands in for, so neither moves the other.
         className={cn("nf-pack-here relative z-10 w-(--pk-unit)", standby && "invisible")}
       >
@@ -360,8 +364,8 @@ export function FoilOpening({
           ref={packRef}
           type="button"
           // Named only while it is the pack: there is never a second one to tear.
-          aria-label={opening || standby ? undefined : "Tear the pack open"}
-          aria-hidden={opening || standby || undefined}
+          aria-label={opening || shut ? undefined : "Tear the pack open"}
+          aria-hidden={opening || shut || undefined}
           tabIndex={opening ? -1 : 0}
           onKeyDown={(e) => {
             if (e.key !== "Enter" && e.key !== " ") return;
@@ -405,7 +409,7 @@ export function FoilOpening({
           standby && "invisible",
         )}
       />
-      {!opening && !standby && (
+      {!opening && !shut && (
         <div className="nf-pack-here pointer-events-none relative z-30 aspect-[2/3] w-(--pk-unit) -rotate-4">
           <SeamGrip ref={gripRef} />
         </div>

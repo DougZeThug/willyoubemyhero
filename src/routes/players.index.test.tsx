@@ -2,7 +2,7 @@
 // a number, never on a finished set. Two of those rules live at the render site.
 import { finishSheetExit } from "@/test/sheet";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps, ReactNode } from "react";
 import PlayersPage from "./players.index";
@@ -39,8 +39,13 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    Link: (props: { to: string; children: ReactNode; className?: string }) => (
-      <a href={props.to} className={props.className}>
+    Link: (props: {
+      to: string;
+      children: ReactNode;
+      className?: string;
+      state?: { binder?: readonly string[] };
+    }) => (
+      <a href={props.to} className={props.className} data-binder={props.state?.binder?.join()}>
         {props.children}
       </a>
     ),
@@ -48,6 +53,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   };
 });
 
+vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
 vi.mock("@tanstack/react-start", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, useServerFn: (fn: unknown) => fn };
@@ -76,8 +82,13 @@ vi.mock("@/hooks/use-photo-urls", () => ({
   useEventCardBack: () => ({ data: undefined }),
 }));
 
+const actor = vi.hoisted(() => ({ current: "m:me" as string | null }));
+const packProgress = vi.hoisted(() => ({ current: { state: "done", left: 0, now: 0 } }));
+vi.mock("@/hooks/use-pack-progress", () => ({ usePackProgress: () => packProgress.current }));
+
+vi.mock("@/hooks/use-account", () => ({ useAuthUser: () => ({ user: null, loading: false }) }));
 vi.mock("@/hooks/use-daily-secret", () => ({
-  useSecretActor: () => "m:me",
+  useSecretActor: () => actor.current,
   useSecretStatus: () => ({ data: undefined }),
   useMySecrets: (...args: unknown[]) => useMySecrets(...args),
 }));
@@ -178,6 +189,9 @@ beforeEach(() => {
   });
   useMilestoneClaim.mockReturnValue({ milestoneReveal: null, claim: vi.fn(), claiming: false });
 });
+
+const named = (name: string, running_order = 1) =>
+  makeParticipant({ running_order, participant: { id: `p-${name}`, name, nickname: null } });
 
 describe("the vault's summary line", () => {
   // `ready` is the collection's flag and the roster is a second request, so the
@@ -324,11 +338,11 @@ describe("a secret open in the viewer", () => {
   }
 
   it("stays on the same card after it is pinned from the viewer", async () => {
-    // Pinning lifts the card out of its shelf into Favourites, which reorders the
+    // Pinning lifts the card out of its shelf into Favorites, which reorders the
     // list the viewer is reading. An index kept across that landed on a neighbour.
     await openGazebo();
     const viewer = within(screen.getByRole("dialog", { name: "The Gazebo" }));
-    await userEvent.click(viewer.getByRole("button", { name: /^Pin The Gazebo/ }));
+    await userEvent.click(viewer.getByRole("button", { name: /^Add The Gazebo/ }));
 
     expect(screen.getByRole("dialog", { name: "The Gazebo" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Gary The Grill" })).toBeNull();
@@ -456,7 +470,7 @@ describe("the introduction of a secret in the viewer", () => {
 
 // Why the roster shelf is empty: same markup, different next move. The "all" fallback is
 // unreachable, so untested on purpose.
-describe("why the roster shelf is empty", () => {
+describe("what a filter leaves in the binder", () => {
   const firstCard = makeParticipant();
   const secondCard = makeParticipant();
 
@@ -468,12 +482,21 @@ describe("why the roster shelf is empty", () => {
     tier: "base",
   });
 
-  function showRoster(filter: VaultFilter, collection: Record<string, unknown>, pinned: string[]) {
+  function showBinder({
+    filter,
+    collection = {},
+    pinned = [],
+    secrets = [],
+  }: {
+    filter: VaultFilter;
+    collection?: Record<string, unknown>;
+    pinned?: string[];
+    secrets?: typeof PETS;
+  }) {
     // Before render: the page reads the stored filter, not a prop.
     setVaultLayout({ order: [], collapsed: [], sort: "name", filter, density: 2, view: "binder" });
     setVaultFavourites(pinned.map(rosterFavouriteId));
-    // No secrets, so no secret shelf can stand in for the roster's own message.
-    useMySecrets.mockReturnValue({ data: { cards: [], pulled: 0 } });
+    useMySecrets.mockReturnValue({ data: { cards: secrets, pulled: secrets.length } });
     useEventBundle.mockReturnValue(
       settledBundle({ bundle: makeBundle({ participants: [firstCard, secondCard] }) }),
     );
@@ -500,33 +523,255 @@ describe("why the roster shelf is empty", () => {
   });
 
   const both = [firstCard.id, secondCard.id];
+  const owning = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, held(id)]));
+  const shelves = () => screen.queryAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+
+  it("says every roster card has gone upstairs", () => {
+    showBinder({ filter: "all", collection: owning(...both), pinned: both });
+    expect(screen.getByText("Everybody is in your favorites.")).toBeInTheDocument();
+  });
+
   it.each([
-    ["every card is pinned", "all", both, both, "Every card is pinned to Favourites."],
-    // firstCard is owned and pinned, secondCard is locked: the "owned" filter matches
-    // firstCard, which is not on this shelf, so "Nothing packed yet" would be a lie.
-    [
-      "every matching card is pinned",
-      "owned",
-      [firstCard.id],
-      [firstCard.id],
-      "Every matching card is pinned to Favourites.",
-    ],
-    [
-      "no spares yet",
-      "spares",
-      [firstCard.id],
-      [],
-      "No spares yet. A second copy of a card turns up here.",
-    ],
-    ["nothing is missing", "missing", both, [], "Nothing missing — you have packed every card."],
-    ["to open today's pack", "owned", [], [], "Nothing packed yet. Open today's pack."],
-  ] satisfies [string, VaultFilter, string[], string[], string][])(
-    "says %s",
-    (_, filter, owned, pinned, message) => {
-      showRoster(filter, Object.fromEntries(owned.map((id) => [id, held(id)])), pinned);
-      expect(screen.getByText(message)).toBeInTheDocument();
+    ["spares", owning(firstCard.id), "No spares yet"],
+    ["missing", owning(...both), "Nobody missing"],
+    ["owned", {}, "Nothing packed yet"],
+  ] satisfies [VaultFilter, Record<string, unknown>, string][])(
+    "says why %s is empty once, for the whole binder",
+    async (filter, collection, title) => {
+      showBinder({ filter, collection });
+      expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+      // Not under a heading, as if some other shelf had the rest.
+      expect(screen.queryByRole("heading", { name: "Roster" })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Show every card" }));
+      expect(screen.getByRole("heading", { name: "Roster" })).toBeInTheDocument();
     },
   );
+
+  it("keeps three first pulls out of Spares, whichever shelf they stand on", () => {
+    // The audit's case: "Spares only" over three singles, with "No spares yet" under them.
+    showBinder({
+      filter: "spares",
+      collection: owning(firstCard.id),
+      pinned: [firstCard.id],
+      secrets: PETS,
+    });
+    expect(shelves()).toEqual(expect.not.arrayContaining(["Pets", "Favorites", "Roster"]));
+    expect(screen.getByRole("heading", { name: "No spares yet" })).toBeInTheDocument();
+  });
+
+  it("shows a spare from every kind of shelf, and says how many each has", () => {
+    showBinder({
+      filter: "spares",
+      collection: { ...owning(secondCard.id), [firstCard.id]: held(firstCard.id, 2) },
+      secrets: [{ ...PETS[0], count: 3 }, PETS[1]],
+    });
+    expect(within(petsShelf()).getByText("1 with spares")).toBeInTheDocument();
+    expect(cardsOnShelf()).toHaveLength(1);
+    const roster = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    expect(within(roster).getByText("1 of 2")).toBeInTheDocument();
+  });
+
+  it("lists only the roster under Missing, which is all anybody can say is missing", () => {
+    showBinder({ filter: "missing", collection: owning(firstCard.id), secrets: PETS });
+    expect(screen.queryByRole("heading", { name: "Pets" })).toBeNull();
+    expect(screen.queryByText(/still out there/i)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Roster" })).toBeInTheDocument();
+  });
+
+  it("does not say none while the secrets are still being counted", () => {
+    showBinder({ filter: "spares" });
+    cleanup();
+    useMySecrets.mockReturnValue({ data: undefined });
+    render(<PlayersPage />);
+    expect(screen.queryByText("No spares yet")).toBeNull();
+    expect(screen.getByText("Still counting your cards…")).toBeInTheDocument();
+  });
+});
+
+describe("a search, a rolled-up shelf and the Showcase", () => {
+  const people = ["Bea", "Abe", "Cal"].map((name, i) => named(name, i + 1));
+  const names = () => [...document.querySelectorAll(".nf-tile-name")].map((el) => el.textContent);
+  const idsOf = (...wanted: string[]) =>
+    wanted.map((name) => people.find((p) => p.participant?.name === name)!.id).join();
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    setVaultFavourites([]);
+    setVaultLayout({
+      order: [],
+      collapsed: [],
+      sort: "name",
+      filter: "all",
+      density: 2,
+      view: "binder",
+    });
+    useEventBundle.mockReturnValue(settledBundle({ bundle: makeBundle({ participants: people }) }));
+    window.scrollTo = vi.fn();
+  });
+  afterEach(() => {
+    setVaultLayout({
+      order: [],
+      collapsed: [],
+      sort: "name",
+      filter: "all",
+      density: 2,
+      view: "binder",
+    });
+  });
+
+  const search = async (text: string) => {
+    await userEvent.click(screen.getByRole("button", { name: "Search your vault" }));
+    await userEvent.type(screen.getByRole("searchbox"), text);
+  };
+
+  it("opens a match on a rolled-up shelf at the first tap, and nothing later", async () => {
+    setVaultLayout({
+      order: [],
+      collapsed: ["secret:pets"],
+      sort: "name",
+      filter: "all",
+      density: 2,
+      view: "binder",
+    });
+    render(<PlayersPage />);
+    expect(screen.queryByRole("button", { name: /^The Gazebo/ })).toBeNull();
+    await search("gazebo");
+    await userEvent.click(screen.getByRole("button", { name: /^The Gazebo/ }));
+    expect(screen.getByRole("dialog", { name: "The Gazebo" })).toBeInTheDocument();
+    await userEvent.click(
+      within(screen.getByTestId("card-viewer")).getByRole("button", { name: "Vault" }),
+    );
+    // Still searching, and still the one match.
+    expect(screen.getByRole("searchbox")).toHaveValue("gazebo");
+    await userEvent.clear(screen.getByRole("searchbox"));
+    // Rolled up again, as it was left, with nothing waiting inside it.
+    expect(screen.queryByRole("button", { name: /^The Gazebo/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /pets/i }));
+    expect(screen.getByRole("button", { name: /^The Gazebo/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("card-viewer")).toBeNull();
+  });
+
+  it("closes a card for good when its shelf goes, rather than keeping it for later", async () => {
+    const view = render(<PlayersPage />);
+    await userEvent.click(screen.getByRole("button", { name: /^The Gazebo/ }));
+    useMySecrets.mockReturnValue({ data: { cards: [PETS[0]], pulled: 1 } });
+    view.rerender(<PlayersPage />);
+    expect(screen.queryByTestId("card-viewer")).toBeNull();
+    useMySecrets.mockReturnValue({ data: { cards: PETS, pulled: 2 } });
+    view.rerender(<PlayersPage />);
+    expect(screen.queryByTestId("card-viewer")).toBeNull();
+  });
+
+  it("hands a card's page the roster as it stands on the screen", async () => {
+    render(<PlayersPage />);
+    const roster = () => screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    const link = () => within(roster()).getAllByRole("link")[0]!;
+    // By name, though they run Bea, Abe, Cal.
+    expect(link()).toHaveAttribute("data-binder", idsOf("Abe", "Bea", "Cal"));
+    await search("b");
+    expect(link()).toHaveAttribute("data-binder", idsOf("Abe", "Bea"));
+  });
+
+  it("stands the cards up alone in the Showcase, and puts the binder back as it was", async () => {
+    render(<PlayersPage />);
+    await search("gazebo");
+    Object.defineProperty(window, "scrollY", { value: 640, configurable: true });
+    await userEvent.click(screen.getByRole("button", { name: "Showcase" }));
+    // The display is there, search or no search, and nothing on the screen wants anything.
+    expect(screen.getByRole("button", { name: "Look at The Gazebo" })).toBeVisible();
+    expect(screen.queryByTestId("today-card")).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    const back = screen.getByRole("button", { name: "Back to the binder" });
+    expect(back).toHaveFocus();
+    expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: "instant" });
+
+    await userEvent.click(back);
+    expect(screen.getByRole("searchbox")).toHaveValue("gazebo");
+    expect(names()).toEqual(["The Gazebo"]);
+    expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 640, behavior: "instant" });
+    expect(screen.getByRole("button", { name: "Binder", pressed: true })).toHaveFocus();
+    Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+  });
+
+  it("has words of its own for a Showcase with nothing to stand in it", async () => {
+    useMySecrets.mockReturnValue({ data: { cards: [], pulled: 0 } });
+    render(<PlayersPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Showcase" }));
+    expect(screen.getByRole("heading", { name: "Nothing to show yet" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /pack/i })).toBeNull();
+  });
+
+  it("puts a displayed card on the quiet stage, and Details takes it to the viewer", async () => {
+    render(<PlayersPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Look at The Gazebo" }));
+    const stage = screen.getByTestId("quiet-stage");
+    expect(stage).toHaveAccessibleName("The Gazebo");
+    // Whose vault it is, and what is waiting in it, is behind that and out of reach.
+    expect(screen.getByTestId("today-card").closest("[inert]")).not.toBeNull();
+    await userEvent.click(within(stage).getByRole("button", { name: "Details" }));
+    expect(screen.queryByTestId("quiet-stage")).toBeNull();
+    expect(screen.getByTestId("card-viewer")).toHaveAccessibleName("The Gazebo");
+  });
+});
+
+describe("before there is a card", () => {
+  const guest = () => {
+    actor.current = null;
+    useMemberSession.mockReturnValue(null);
+    useMySecrets.mockReturnValue({ data: undefined });
+  };
+  const roster = () =>
+    settledBundle({
+      bundle: makeBundle({
+        participants: ["Bea", "Abe"].map((name) => named(name)),
+      }),
+    });
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    useEventBundle.mockReturnValue(roster());
+    packProgress.current = { state: "sealed", left: 0, now: 0 };
+  });
+  afterEach(() => {
+    actor.current = "m:me";
+    packProgress.current = { state: "done", left: 0, now: 0 };
+  });
+
+  it("asks a new guest who they know, and gives the screen that one job", () => {
+    guest();
+    render(<PlayersPage />);
+    const ticket = screen.getByTestId("first-pack");
+    expect(within(ticket).getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Who do you know in here?",
+    );
+    expect(within(ticket).getByRole("link", { name: "Open your first pack" })).toHaveAttribute(
+      "href",
+      "/players/pack",
+    );
+    expect(
+      within(ticket)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Abe", "Bea"]);
+    for (const way of ["Sign in", "I have a player code"])
+      expect(within(ticket).getByRole("link", { name: way })).toBeInTheDocument();
+    // Nothing to arrange, search or sort, and one ticket.
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Search your vault" })).toBeNull();
+    expect(screen.queryByTestId("today-card")).toBeNull();
+    expect(screen.queryByText(/display/i)).toBeNull();
+    // The names themselves are still underneath.
+    expect(screen.getByRole("heading", { name: "Roster" })).toBeInTheDocument();
+  });
+
+  it("says nothing about a display to somebody with an empty vault and no invitation", () => {
+    guest();
+    packProgress.current = { state: "torn", left: 2, now: 0 };
+    render(<PlayersPage />);
+    expect(screen.queryByTestId("first-pack")).toBeNull();
+    expect(screen.getByRole("link", { name: /finish pack/i })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Showcase" })).toBeNull();
+  });
 });
 
 // The same banner five other screens show. It stays quiet while a reveal has the
@@ -671,9 +916,9 @@ describe("the toast on pinning a card", () => {
 
   type PinToast = [string, { id: string; action: { label: string; onClick: () => void } }];
   const lastToast = () => toast.mock.calls.at(-1) as PinToast;
-  const pin = (name: string) => screen.getByRole("button", { name: new RegExp(`^Pin ${name}`) });
+  const pin = (name: string) => screen.getByRole("button", { name: new RegExp(`^Add ${name}`) });
   const unpin = (name: string) =>
-    screen.getByRole("button", { name: new RegExp(`^Unpin ${name}`) });
+    screen.getByRole("button", { name: new RegExp(`^Remove ${name}`) });
 
   it("says where the card went and offers Undo", async () => {
     render(<PlayersPage />);
@@ -681,7 +926,7 @@ describe("the toast on pinning a card", () => {
 
     expect(toast).toHaveBeenCalledTimes(1);
     const [text, opts] = lastToast();
-    expect(text).toBe("Pinned to Favourites");
+    expect(text).toBe("Added to favorites");
     expect(opts.action.label).toBe("Undo");
   });
 

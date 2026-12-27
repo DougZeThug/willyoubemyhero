@@ -1,8 +1,8 @@
 // Nobody Famous, as files. Every picture the brand owns, by the job it does, so a
 // swapped asset is one line here and never a hunt through components.
 //
-// The foil is the WRAPPER and the card back is the BACK OF A CARD. They used to be one
-// picture doing both jobs, which made an opened pack deal out little wrappers.
+// The foil is the WRAPPER and never the back of a card. That one is the event's own upload
+// (Admin, Universal Card Back) and no file in here: see pack-card-back.tsx.
 
 export const BRAND_NAME = "Nobody Famous";
 
@@ -15,10 +15,6 @@ export const WORDMARK = { src: "/brand/wordmark.webp", width: 560, height: 187 }
 export const PACK_FOIL = "/brand/foil.webp";
 /** The same foil small enough for the dock and a button. */
 export const PACK_FOIL_MINI = "/brand/foil-mini.webp";
-
-/** The back of every card that has no back of its own, 5:7. */
-export const CARD_BACK = "/brand/card-back.webp";
-export const CARD_BACK_SMALL = "/brand/card-back-small.webp";
 
 /** What the mascot is doing. One at a time, and never on a screen that is only working. */
 export const POSES = {

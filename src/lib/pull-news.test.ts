@@ -1,6 +1,6 @@
 // The stand and the recap say what a pull was in the same words, from here.
 import { describe, expect, it } from "vitest";
-import { pullDetail, pullNews, tally } from "./pull-news";
+import { packHeadline, pullDetail, pullNews } from "./pull-news";
 import { rarityStyle } from "./card-rarity";
 import type { StandSlot } from "./stand-view";
 
@@ -24,20 +24,31 @@ describe("what a pull was", () => {
   });
 });
 
-describe("the count under the title", () => {
-  const slot = (outcome: StandSlot["outcome"], copies = 2) =>
+describe("a pack as a heading", () => {
+  const slot = (outcome: StandSlot["outcome"], copies: number | null = 2) =>
     ({ slot: { kind: "roster", id: "ep", edition: "gold" }, outcome, copies }) as StandSlot;
+  const [fresh, better, spare, unknown] = [
+    slot("new", 1),
+    slot("upgrade"),
+    slot("duplicate"),
+    slot("new", null),
+  ];
 
-  it.each([
-    [[slot("new", 1), slot("new", 1), slot("duplicate")], "2 new · 1 spare"],
-    [[slot("upgrade"), slot("upgrade"), slot("new", 1)], "1 new · 2 upgrades"],
-    [[slot("duplicate"), slot("duplicate"), slot("duplicate")], "3 spares"],
-  ])("adds a pack up", (slots, line) => {
-    expect(tally(slots, [0, 1, 2])).toBe(line);
+  it.each<[StandSlot[], string, string]>([
+    [[fresh, fresh, fresh], "3 new prints in your Vault", ""],
+    [[fresh], "1 new print in your Vault", ""],
+    [[spare, fresh, fresh], "2 new prints in your Vault", "1 spare"],
+    [[better, fresh, spare], "1 new print in your Vault", "1 upgrade · 1 spare"],
+    [[better, better, spare], "2 upgrades from today's pack", "1 spare"],
+    [[spare, spare, spare], "3 spares from today's pack", ""],
+    [[fresh, unknown], "1 new print in your Vault", "1 print"],
+    [[unknown, unknown], "2 prints from today's pack", ""],
+  ])("leads with the best of it (%#)", (slots, lead, rest) => {
+    expect(packHeadline(slots, [0, 1, 2])).toEqual({ lead, rest });
   });
 
   it("counts nothing that is still face down", () => {
-    expect(tally([slot("new", 1), slot("upgrade")], [0])).toBe("1 new");
-    expect(tally([slot("new", 1), slot("upgrade")], [])).toBe("");
+    expect(packHeadline([fresh, better], [0])).toEqual({ lead: "1 new print in your Vault", rest: "" }); // prettier-ignore
+    expect(packHeadline([fresh, better], [])).toEqual({ lead: "Today's pack", rest: "" });
   });
 });

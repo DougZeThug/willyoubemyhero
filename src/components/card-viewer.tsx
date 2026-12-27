@@ -70,6 +70,8 @@ export type ViewerCard =
       locked: boolean;
       /** Copies you hold. 0 while locked. */
       copies: number;
+      /** The league day it came out of a pack, or null if nobody knows. */
+      pulledOn?: string | null;
     }
   | {
       kind: "secret";
@@ -89,6 +91,52 @@ export type ViewerCard =
       back: ReactNode;
       copies: number;
     };
+
+/**
+ * The print itself, at full size: turned by its owner, lit by the hand holding it.
+ *
+ * What the viewer and the quiet stage both put in the light, and the end of the card's
+ * flight out of its sleeve (card-flight.ts) whichever of the two it lands on.
+ */
+export function ViewerFace({
+  card,
+  flipped,
+  onFlippedChange,
+  still,
+  gyro,
+}: {
+  card: ViewerCard;
+  flipped: boolean;
+  onFlippedChange: (flipped: boolean) => void;
+  /** Magnified, or under a film. While magnified the frame owns the pointer, and a card
+      leaning under a pan would make the thing you are reading move. Under a film it gives
+      its light's WebGL context back, for the film's own. */
+  still: boolean;
+  gyro: boolean;
+}) {
+  return (
+    <div data-testid="card-viewer-card" style={{ viewTransitionName: FLIGHT_NAME }}>
+      {card.kind === "roster" && card.locked ? (
+        <LockedCard back={card.backUrl} name={card.name} />
+      ) : (
+        <HoloCard
+          frontUrl={card.frontUrl}
+          backUrl={card.backUrl}
+          name={card.name}
+          rarity={card.rarity}
+          edition={card.kind === "roster" ? card.edition : undefined}
+          tilt="hero"
+          flipped={flipped}
+          onFlippedChange={onFlippedChange}
+          interactive={!still}
+          // The horizontal throw means "next card" here.
+          gestures={gyro ? NO_FLICK_GYRO : NO_FLICK}
+          backContent={card.back}
+        />
+      )}
+    </div>
+  );
+}
 
 /**
  * The card, as big as the phone allows, before anything else.
@@ -335,7 +383,9 @@ export function CardViewer({
                 type="button"
                 aria-pressed={pinned}
                 aria-label={
-                  pinned ? `Unpin ${card.name} from the top` : `Pin ${card.name} to the top`
+                  pinned
+                    ? `Remove ${card.name} from your favorites`
+                    : `Add ${card.name} to your favorites`
                 }
                 onClick={() => favourites.toggle(favouriteId)}
                 className="nf-icon-btn nf-star-btn"
@@ -405,30 +455,13 @@ export function CardViewer({
               }
             >
               {({ zoomed }) => (
-                // The end of the card's flight out of its sleeve (card-flight.ts).
-                <div data-testid="card-viewer-card" style={{ viewTransitionName: FLIGHT_NAME }}>
-                  {locked ? (
-                    <LockedCard back={card.backUrl} name={card.name} />
-                  ) : (
-                    <HoloCard
-                      frontUrl={card.frontUrl}
-                      backUrl={card.backUrl}
-                      name={card.name}
-                      rarity={card.rarity}
-                      edition={card.kind === "roster" ? card.edition : undefined}
-                      tilt="hero"
-                      flipped={flipped}
-                      onFlippedChange={setFlipped}
-                      // While magnified the frame owns the pointer; a card leaning
-                      // under a pan would make the thing you are reading move. And under
-                      // a film it gives its light's WebGL context back, for the film's own.
-                      interactive={!zoomed && !covered}
-                      // The horizontal throw means "next card" here.
-                      gestures={gyro ? NO_FLICK_GYRO : NO_FLICK}
-                      backContent={card.back}
-                    />
-                  )}
-                </div>
+                <ViewerFace
+                  card={card}
+                  flipped={flipped}
+                  onFlippedChange={setFlipped}
+                  still={zoomed || covered}
+                  gyro={gyro}
+                />
               )}
             </ZoomPanFrame>
           </CardStage>

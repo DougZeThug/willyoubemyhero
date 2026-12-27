@@ -47,7 +47,7 @@ export function MysterySlot({ back }: { back: ImageUrlSet | null }) {
             className="h-full w-full object-cover"
           />
         ) : (
-          <SealedBack small />
+          <SealedBack />
         )}
         {/* Heavy enough that whatever is under it reads as texture rather than as
             a picture: this slot is a space, not a card somebody is hiding. */}

@@ -33,7 +33,6 @@ import { houseFloor, marketStatusLabel, MARKET_PRICE_MAX, MARKET_PRICE_MIN } fro
 import type { MarketListing, MarketListingItem, MyMarketListing } from "@/lib/market";
 import { buyMarketListing, cancelMarketListing, listCardForDust } from "@/lib/market.functions";
 import type { ImageUrlSet } from "@/lib/media";
-import { CARD_BACK } from "@/lib/brand";
 import { cardAudio, cue } from "@/lib/card-sfx";
 import { memberIdentityOrNull } from "@/lib/identity";
 import { getMySecrets } from "@/lib/secret-cards.functions";
@@ -377,7 +376,7 @@ export function MarketPanel({
       return { name: nameFor(item.eventParticipantId), url: card.frontUrl };
     }
     const hidden = "concealed" in item && item.concealed;
-    return { name: item.name, url: hidden ? (backUrl ?? CARD_BACK) : item.artUrl };
+    return { name: item.name, url: hidden ? backUrl : item.artUrl };
   }
 
   // With the economy off and nothing on the shelf AND nothing settled there is

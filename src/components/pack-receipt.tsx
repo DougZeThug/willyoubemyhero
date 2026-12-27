@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { SellSpareDialog } from "@/components/sell-spare-dialog";
+import { pulledIdOf } from "@/components/viewer-cards";
 import { offlineReason } from "@/hooks/use-online";
+import { useSetName } from "@/hooks/use-secret-collections";
 import { packedByLabel } from "@/lib/card-pulls";
 import { EASE_OUT } from "@/lib/motion";
 import { copiesAfterSale } from "@/lib/pack";
@@ -15,14 +16,15 @@ const STAMP = { new: "New", upgrade: "Upgrade", duplicate: "Spare" } as const;
  * What came out of the pack, a line to a card.
  *
  * What each card was at the moment it was pulled, which a sale or a trade later the same day
- * does not undo.
+ * does not undo. The set is on every line because the same face can be printed in more than
+ * one of them, and a print from one set never counts towards another.
  */
 export function PackReceipt({
   slots,
   revealed,
   pullCounts,
-  collected,
-  total,
+  progress,
+  onLook,
   onSell,
   sold,
   offline,
@@ -30,8 +32,10 @@ export function PackReceipt({
   slots: StandSlot[];
   revealed: number[];
   pullCounts: Record<string, number> | undefined;
-  collected: number;
-  total: number;
+  /** Roster cards held out of how many there are, or null while either is unknown. */
+  progress: { collected: number; total: number } | null;
+  /** Hold one of them up, by its sleeve's name. */
+  onLook: (id: string) => void;
   onSell?: (index: number) => Promise<string | null>;
   sold?: Record<number, number>;
   offline: boolean;
@@ -39,6 +43,10 @@ export function PackReceipt({
   // The slot whose "Sell for" was tapped, while its question is open.
   const [selling, setSelling] = useState<number | null>(null);
   const target = selling == null ? null : slots[selling];
+  const setName = useSetName();
+  // The one count this pack could have moved. Under a pack of secrets it read as a verdict
+  // on them: three new prints, and "0 / 18" at the foot of the receipt.
+  const moved = slots.some(({ slot }, i) => slot.kind === "roster" && revealed.includes(i));
   return (
     <>
       <section className="nf-receipt" aria-label="Pack record">
@@ -52,7 +60,9 @@ export function PackReceipt({
             const turned = revealed.includes(i);
             const news = turned ? slotNews(stand) : null;
             const soldFor = sold?.[i];
+            const id = turned ? pulledIdOf(stand) : null;
             const detail = [
+              slot.kind === "secret" ? setName(slot.card.collection) : "Roster",
               slotDetail(stand).text,
               slot.kind === "secret"
                 ? slot.completedCollection && `Finished ${slot.completedCollection.label}`
@@ -69,22 +79,17 @@ export function PackReceipt({
                   <span className="nf-receipt-what nf-receipt-detail">Still face down</span>
                 ) : (
                   <>
-                    {/* A secret has no address of its own, so its name is not a link. */}
-                    {slot.kind === "secret" ? (
-                      <span className="nf-receipt-what">
-                        <span className="nf-receipt-name">{slotName(stand)}</span>
-                        <span className="nf-receipt-detail">{detail.join(" · ")}</span>
-                      </span>
-                    ) : (
-                      <Link
-                        to="/players/$id"
-                        params={{ id: slot.id }}
-                        className="nf-receipt-what flex min-h-11 flex-col justify-center"
-                      >
-                        <span className="nf-receipt-name">{slotName(stand)}</span>
-                        <span className="nf-receipt-detail">{detail.join(" · ")}</span>
-                      </Link>
-                    )}
+                    <button
+                      type="button"
+                      disabled={id === null}
+                      onClick={() => {
+                        if (id !== null) onLook(id);
+                      }}
+                      className="nf-receipt-what flex min-h-11 flex-col justify-center text-left"
+                    >
+                      <span className="nf-receipt-name">{slotName(stand)}</span>
+                      <span className="nf-receipt-detail">{detail.join(" · ")}</span>
+                    </button>
                     {news && (
                       <span className="nf-receipt-stamp" data-kind={news.kind} title={news.text}>
                         {STAMP[news.kind]}
@@ -109,12 +114,14 @@ export function PackReceipt({
             );
           })}
         </ul>
-        <div className="nf-receipt-head mb-2 border-t border-b-0 pt-2.5 pb-0">
-          <span>Collected</span>
-          <span data-testid="collected-count">
-            {collected} / {total}
-          </span>
-        </div>
+        {moved && progress && (
+          <div className="nf-receipt-head mb-2 border-t border-b-0 pt-2.5 pb-0">
+            <span>Roster progress</span>
+            <span data-testid="collected-count">
+              {progress.collected} / {progress.total}
+            </span>
+          </div>
+        )}
       </section>
 
       {/* One dialog for the receipt, pointed at whichever line was tapped, and keyed on it so a

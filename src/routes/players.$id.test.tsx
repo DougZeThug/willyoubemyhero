@@ -17,13 +17,18 @@ const PlayerCardPage = (Route as unknown as { component: () => ReactNode }).comp
 const search = vi.hoisted(() => vi.fn(() => ({}) as Record<string, unknown>));
 const params = vi.hoisted(() => vi.fn(() => ({ id: "" })));
 const useMyCollection = vi.hoisted(() => vi.fn());
+const navigate = vi.hoisted(() => vi.fn());
+/** What the vault left on the history entry: its shelf, in the order it was showing. */
+const binder = vi.hoisted(() => ({ current: undefined as string[] | undefined }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     Link: (props: { to: string; children: ReactNode }) => <a href={props.to}>{props.children}</a>,
-    useNavigate: () => vi.fn(),
+    useNavigate: () => navigate,
+    useRouterState: (opts: { select: (s: unknown) => unknown }) =>
+      opts.select({ location: { state: { binder: binder.current } } }),
     useRouter: () => ({ history: { back: vi.fn() } }),
     useCanGoBack: () => false,
     createFileRoute: () => (opts: Record<string, unknown>) => ({
@@ -120,7 +125,9 @@ vi.mock("@/lib/member-token", async (importOriginal) => {
 });
 
 vi.mock("@/lib/share-card", () => ({
-  exportCardPng: vi.fn(() => Promise.resolve(null)),
+  renderCardPng: vi.fn(() => Promise.resolve(new File([], "card.png"))),
+  shareFile: vi.fn(() => Promise.resolve("shared")),
+  saveFile: vi.fn(),
   waitForPaint: vi.fn(() => Promise.resolve()),
 }));
 
@@ -366,5 +373,65 @@ describe("putting this card on display", () => {
     secrets.current = { data: undefined, isLoading: true };
     openAlice(null);
     expect(screen.getByRole("button", { name: "Put on display" })).toBeDisabled();
+  });
+});
+
+describe("which card is next to this one", () => {
+  /** Printed one to four in running order. */
+  function openCarol(shelf?: (id: (name: string) => string) => string[]) {
+    const people = ["Alice", "Bob", "Carol", "Dave"].map((name, i) =>
+      makeParticipant({ running_order: i + 1, participant: { id: uuid(), name, nickname: null } }),
+    );
+    const id = (name: string) => people.find((p) => p.participant?.name === name)?.id ?? "";
+    bundleRef.current = makeBundle({ participants: people });
+    params.mockReturnValue({ id: id("Carol") });
+    useMyCollection.mockReturnValue(collectionOnce(people.map((p) => p.id)).settled);
+    binder.current = shelf?.(id);
+    render(<PlayerCardPage />, { wrapper: createQueryWrapper().wrapper });
+    return id;
+  }
+  const beside = (word: string) => screen.getByRole("button", { name: new RegExp(`^${word}: `) });
+
+  beforeEach(() => {
+    resetFixtureIds();
+    navigate.mockReset();
+    search.mockReturnValue({});
+    Element.prototype.scrollTo = vi.fn();
+  });
+  afterEach(() => {
+    binder.current = undefined;
+    delete (Element.prototype as Partial<Element>).scrollTo;
+  });
+
+  it("is the next one on the shelf it was tapped on, and is counted there", () => {
+    // Sorted by name backwards and filtered down to three.
+    const id = openCarol((of) => [of("Dave"), of("Carol"), of("Alice")]);
+    expect(beside("Next")).toHaveAccessibleName("Next: Alice");
+    expect(beside("Previous")).toHaveAccessibleName("Previous: Dave");
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    // The number on the card is its own, and is said to be.
+    expect(screen.getByText("Roster No. 3")).toBeInTheDocument();
+
+    fireEvent.click(beside("Next"));
+    expect(navigate).toHaveBeenCalledWith(
+      // `state: true` is what keeps the shelf for the card after this one.
+      expect.objectContaining({ params: { id: id("Alice") }, state: true }),
+    );
+  });
+
+  it.each<[string, ((of: (name: string) => string) => string[]) | undefined]>([
+    ["a link in the chat, with no shelf behind it", undefined],
+    ["a shelf that does not have this card", (of) => [of("Dave"), of("Alice")]],
+  ])("is the roster's own order for %s", (_, shelf) => {
+    openCarol(shelf);
+    expect(beside("Next")).toHaveAccessibleName("Next: Dave");
+    expect(beside("Previous")).toHaveAccessibleName("Previous: Bob");
+    expect(screen.getByText("3 / 4")).toBeInTheDocument();
+  });
+
+  it("steps over a player who has left the roster since", () => {
+    openCarol((of) => [of("Carol"), "gone", of("Bob")]);
+    expect(beside("Next")).toHaveAccessibleName("Next: Bob");
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
   });
 });

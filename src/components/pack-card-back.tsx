@@ -1,25 +1,22 @@
-import { CARD_BACK, CARD_BACK_SMALL } from "@/lib/brand";
 import { urlFromSet, type ImageUrlSet } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
 /**
- * The game's own back.
+ * A back with nothing printed on it: plain foil in a thin frame.
  *
- * The designed fallback, not a spinner: an event with no uploaded back gets this
- * permanently. Lived in pack-stand.tsx until the opening ceremony needed the same
- * face: the deck it hands over has to be the card the stand is about to show, or
- * the handoff is a visible cut.
+ * The back everybody knows is the one the event uploads. This is what a card wears
+ * where there is none, and also for the moment before the uploaded one has arrived,
+ * so it carries no picture and no name. A designed back in here would be seen by
+ * everybody on every slow connection, whichever back the event had chosen.
+ *
+ * The opening ceremony and the stand share it: the deck one hands over has to be
+ * the card the other is about to show, or the handoff is a visible cut.
  */
-export function SealedBack({ small = false }: { small?: boolean }) {
+export function SealedBack() {
   return (
-    <img
-      src={small ? CARD_BACK_SMALL : CARD_BACK}
-      alt=""
-      aria-hidden
-      draggable={false}
-      loading={small ? "lazy" : "eager"}
-      className="h-full w-full object-cover"
-    />
+    <div aria-hidden data-testid="plain-back" className="wax-foil h-full w-full p-[5%]">
+      <div className="h-full w-full rounded-lg border border-gold/35" />
+    </div>
   );
 }
 
@@ -65,7 +62,7 @@ export function PackCardBack({
           className="h-full w-full object-cover"
         />
       ) : (
-        <SealedBack small={inGrid} />
+        <SealedBack />
       )}
     </div>
   );

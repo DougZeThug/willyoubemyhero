@@ -393,9 +393,9 @@ const SWEEPS: Sweep[] = [
     targets: (page) => ({
       // vault.css — the bar's round glyph buttons
       "sort & filter": page.getByRole("button", { name: /sort and filter/i }),
-      // hover:underline, plus styles.css's brightness step, which is the only reason this
-      // one reads under a thumb at all.
-      "claim your player": page.getByRole("link", { name: /claim your player/i }),
+      // vault.css — a link's brightness step, which is the only reason one reads under a
+      // thumb at all.
+      "player code": page.getByRole("link", { name: /i have a player code/i }),
       // The dock has no hover: to promote and carries its own active: press. Scoped to the
       // nav, because a bare name match would find the wrong link on a wider viewport.
       "trade tab": page.getByRole("navigation").getByRole("link", { name: /^trade$/i }),

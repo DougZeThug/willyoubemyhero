@@ -33,7 +33,14 @@ import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import { IntroductionReplay } from "@/components/introduction-replay";
 import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
 import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
-import { SecretBackPanel } from "@/components/secret-back-panel";
+import { displayCards, secretViewerCard } from "@/components/viewer-cards";
+import { QuietDisplay } from "@/components/quiet-stage";
+import { useQuietStage } from "@/hooks/use-quiet-stage";
+import { useShowcaseView } from "@/hooks/use-showcase-view";
+import { useAuthUser } from "@/hooks/use-account";
+import { FirstPack } from "@/components/first-pack";
+import { VaultEmpty } from "@/components/vault-empty";
+import { isFirstVisit } from "@/lib/first-visit";
 import { setTradeIntent } from "@/lib/trade-intent";
 import { VaultSection } from "@/components/vault-section";
 import { VaultHero, VaultNotices } from "@/components/vault-hero";
@@ -55,7 +62,6 @@ import {
   groupBySecretCollection,
   introOf,
   secretFoil,
-  secretFront,
   SECRET_RARITY,
   VAULT_UNSORTED_LABEL,
   type OwnedSecret,
@@ -182,27 +188,28 @@ function useViewerIntroduction(card: ViewerCard | undefined, mine: readonly Owne
 }
 
 /**
- * Why the roster shelf is empty, when it is.
+ * What a filter makes of a card you may or may not hold, on whichever shelf it stands.
  *
- * A filter that matched nothing is not the same as a shelf whose cards are all
- * pinned upstairs, and neither is "you have not packed anything" — each has a
- * different next move, so each gets its own sentence.
+ * "Missing" can only ever be a roster card: who is on the roster is public, and what else
+ * there is to find is the one thing this app never says.
  */
-function emptyRosterMessage(
-  unpinnedCount: number,
-  // A thunk so the filter only runs once the first question has been answered.
-  matchesIncludingPinned: () => boolean,
-  filter: VaultFilter,
-): string {
-  if (unpinnedCount === 0) return "Every card is pinned to Favourites.";
-  // Matches upstairs but not down here: the cards this filter is asking
-  // for exist, they are just all on the Favourites shelf. "No spares yet"
-  // would be a flat lie to somebody who has just pinned their only spare.
-  if (matchesIncludingPinned()) return "Every matching card is pinned to Favourites.";
-  if (filter === "spares") return "No spares yet. A second copy of a card turns up here.";
-  if (filter === "missing") return "Nothing missing — you have packed every card.";
-  if (filter === "owned") return "Nothing packed yet. Open today's pack.";
-  return "Every card is pinned to Favourites.";
+function passesFilter(filter: VaultFilter, copies: number): boolean {
+  switch (filter) {
+    case "owned":
+      return copies > 0;
+    case "missing":
+      return copies === 0;
+    case "spares":
+      return copies > 1;
+    default:
+      return true;
+  }
+}
+
+/** Beside a set's name: what you hold of it or, under a filter, how many of those answered. */
+function shelfCount(shown: number, filter: VaultFilter, searching: boolean): string {
+  if (searching) return `${shown} ${shown === 1 ? "match" : "matches"}`;
+  return filter === "spares" ? `${shown} with spares` : `${shown} found`;
 }
 
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
@@ -248,6 +255,10 @@ function PlayersPage() {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const wanted = searching ? query.trim().toLowerCase() : "";
+  /** Nothing asked of the binder, so every shelf in it is whole. */
+  const whole = filter === "all" && wanted === "";
+  const showcase = useShowcaseView(view, setView);
+  const alone = view === "showcase";
   const matches = useCallback(
     (name: string) => wanted === "" || name.toLowerCase().includes(wanted),
     [wanted],
@@ -307,6 +318,7 @@ function PlayersPage() {
   // job, which is what stops the arrows being mistapped for the chevron.
   const [rearranging, setRearranging] = useState(false);
   const wasMember = useWasMember();
+  const account = useAuthUser();
 
   const rarities = useMemo(() => rarityMap(bundle), [bundle]);
 
@@ -423,26 +435,21 @@ function PlayersPage() {
   }, [bundle, eventId, sort, shuffleSeed, rarities, isLocked, collected]);
 
   /**
-   * The roster the shelf actually draws.
+   * Whether a roster card answers to the filter and the search, both at once.
    *
-   * Filtering happens here and nowhere else — the Favourites shelf is a shelf you
-   * built by hand and a filter must not empty it, and the secret shelves have no
-   * "missing" to speak of at all (that is the one thing this app never says).
+   * One question for every shelf (`passesFilter`), Favorites included. "Spares only" used to
+   * mean the roster's spares while every other shelf went on showing its singles under it,
+   * and a chip that says "only" has to mean it.
    */
-  const filterRoster = useCallback(
-    (list: typeof rows) => {
-      switch (filter) {
-        case "owned":
-          return list.filter((p) => !isLocked(p.id));
-        case "missing":
-          return list.filter((p) => isLocked(p.id));
-        case "spares":
-          return list.filter((p) => !isLocked(p.id) && (collected[p.id]?.count ?? 0) > 1);
-        default:
-          return list;
-      }
-    },
-    [filter, isLocked, collected],
+  const rosterAnswers = useCallback(
+    (p: (typeof rows)[number]) =>
+      matches(p.participant.name) &&
+      passesFilter(filter, isLocked(p.id) ? 0 : (collected[p.id]?.count ?? 1)),
+    [filter, matches, isLocked, collected],
+  );
+  const secretAnswers = useCallback(
+    (card: OwnedSecret) => matches(card.name) && passesFilter(filter, card.count),
+    [filter, matches],
   );
 
   // The ticket turns this into an "Offer waiting" slip, and only above zero. The
@@ -490,7 +497,7 @@ function PlayersPage() {
   /**
    * Pin or unpin from a tile's star, telling you where a pinned card went.
    *
-   * Pinning lifts the card off its shelf to Favourites at the top of the page, so
+   * Pinning lifts the card off its shelf to Favorites at the top of the page, so
    * without a word the card you were looking at just vanishes. Unpinning sends it
    * home to a shelf you can see, so it stays silent.
    *
@@ -507,7 +514,7 @@ function PlayersPage() {
       }
       toggleFavourite(favourite);
       cue("cardPick");
-      toast("Pinned to Favourites", {
+      toast("Added to favorites", {
         id: "vault-pinned",
         action: {
           label: "Undo",
@@ -566,13 +573,15 @@ function PlayersPage() {
     [rows, pinnedIds],
   );
   const rosterRows = useMemo(
-    () => filterRoster(unpinnedRows).filter((p) => matches(p.participant.name)),
-    [filterRoster, unpinnedRows, matches],
+    () => unpinnedRows.filter(rosterAnswers),
+    [unpinnedRows, rosterAnswers],
   );
   const shownFavourites = useMemo(
     () =>
-      favourites.filter((f) => matches(f.kind === "roster" ? f.row.participant.name : f.card.name)),
-    [favourites, matches],
+      favourites.filter((f) =>
+        f.kind === "roster" ? rosterAnswers(f.row) : secretAnswers(f.card),
+      ),
+    [favourites, rosterAnswers, secretAnswers],
   );
 
   // Only sets this person owns something from ever become a shelf. An empty
@@ -582,10 +591,10 @@ function PlayersPage() {
   const secretGroups = useMemo(
     () =>
       groupBySecretCollection(
-        ownedSecrets.filter((s) => !pinnedIds.has(secretFavouriteId(s.id)) && matches(s.name)),
+        ownedSecrets.filter((s) => !pinnedIds.has(secretFavouriteId(s.id)) && secretAnswers(s)),
         collections,
       ),
-    [ownedSecrets, pinnedIds, collections, matches],
+    [ownedSecrets, pinnedIds, collections, secretAnswers],
   );
 
   const sections = useMemo(
@@ -597,7 +606,7 @@ function PlayersPage() {
             {
               kind: "favourites" as const,
               id: FAVOURITES_SECTION,
-              title: "Favourites",
+              title: "Favorites",
               meta: shownFavourites.length,
               items: shownFavourites,
             },
@@ -605,7 +614,7 @@ function PlayersPage() {
         : []),
       // Above the sets themselves: the finished ones are the answer to what the
       // shelves below are asking.
-      ...(myTrophies.length > 0 && wanted === ""
+      ...(myTrophies.length > 0 && whole
         ? [
             {
               kind: "trophies" as const,
@@ -625,15 +634,16 @@ function PlayersPage() {
         setId: g.id,
         title: g.id === null ? VAULT_UNSORTED_LABEL : g.label,
         // How many of this set you hold. Never a denominator — see the shelf below.
-        meta: `${g.items.length} found`,
+        meta: shelfCount(g.items.length, filter, wanted !== ""),
         // The set's own colour when an admin has given it one, else the shared
         // secret green — which is what every shelf wore before sets had themes.
         accent: g.accent ?? SECRET_RARITY.accent,
         items: g.items,
       })),
       // Last by default: the roster is the one shelf you already know by heart,
-      // so the sets you are collecting lead the page.
-      ...(wanted !== "" && rosterRows.length === 0
+      // so the sets you are collecting lead the page. Gone when nobody on it answers, so
+      // what is left is what was asked for, but never while its own answer is still coming.
+      ...(!whole && !shelfWaiting && !rosterFailed && rosterRows.length === 0
         ? []
         : [
             {
@@ -649,7 +659,7 @@ function PlayersPage() {
               meta:
                 rosterFailed || shelfWaiting || rows.length === 0
                   ? undefined
-                  : filter === "all" && wanted === ""
+                  : whole
                     ? `${mine.collectedCount} / ${rows.length}`
                     : `${rosterRows.length} of ${unpinnedRows.length}`,
             },
@@ -664,6 +674,7 @@ function PlayersPage() {
       mine.collectedCount,
       filter,
       wanted,
+      whole,
       secretGroups,
       rosterFailed,
       shelfWaiting,
@@ -673,6 +684,16 @@ function PlayersPage() {
   const presentIds = useMemo(() => sections.map((x) => x.id), [sections]);
   const { order, collapsed, toggle, move } = useVaultLayout(presentIds);
   const sectionsById = useMemo(() => new Map(sections.map((x) => [x.id, x])), [sections]);
+  /**
+   * Whether a shelf is open on the screen. A search opens all of them, and everything that
+   * follows from a shelf being open has to ask here. A match drawn on a shelf the viewer
+   * still counted as shut was a tap that did nothing, and then opened the card minutes later
+   * when the shelf was.
+   */
+  const shelfOpen = useCallback(
+    (id: string) => wanted !== "" || !collapsed.has(id),
+    [wanted, collapsed],
+  );
 
   /**
    * Take a finished-set plaque to the shelf holding that set's cards.
@@ -721,22 +742,30 @@ function PlayersPage() {
         // swiping past the end of an open shelf landed on a card from a
         // closed one — which is the opposite of what the comment above
         // promises and what the gesture looks like it is doing.
-        if (collapsed.has(id)) return [];
+        if (!shelfOpen(id)) return [];
         const section = sectionsById.get(id);
         if (section?.kind === "secrets") return section.items;
         if (section?.kind === "favourites")
           return section.items.flatMap((f) => (f.kind === "secret" ? [f.card] : []));
         return [];
       }),
-    [order, sectionsById, collapsed],
+    [order, sectionsById, shelfOpen],
+  );
+  /** And the roster the same way, for the card's own page to go on from. */
+  const visibleRoster = useMemo(
+    () =>
+      order.flatMap((id) => {
+        if (!shelfOpen(id)) return [];
+        const section = sectionsById.get(id);
+        if (section?.kind === "roster") return rosterRows.map((p) => p.id);
+        if (section?.kind === "favourites")
+          return section.items.flatMap((f) => (f.kind === "roster" ? [f.row.id] : []));
+        return [];
+      }),
+    [order, sectionsById, shelfOpen, rosterRows],
   );
 
   const [editingStage, setEditingStage] = useState(false);
-  const openStaged = useCallback((card: OwnedSecret) => {
-    flyCard(secretFavouriteId(card.id), "open", () =>
-      setOpenSecret({ cards: [card], index: 0, id: card.id }),
-    );
-  }, []);
   const faceUp = useMemo(() => rows.filter((p) => !isLocked(p.id)), [rows, isLocked]);
   const {
     held: heldCards,
@@ -754,9 +783,24 @@ function PlayersPage() {
     secrets,
     // Nobody has chosen yet: their favourites first, then whatever came last.
     suggested: favouriteIds,
-    onSecret: openStaged,
   });
   const display = useDisplayPin(pins, savePins);
+  const quiet = useQuietStage();
+  const invited = isFirstVisit({
+    roster: !shelfWaiting && !rosterFailed && rows.length > 0,
+    online: !offline,
+    offers: tradeUnread,
+    linking: sync.status === "syncing" || sync.status === "error",
+    account: { signedIn: !!account.user, loading: account.loading },
+    wasMember,
+    member: !!member,
+    actor,
+    pack: packProgress.state,
+    dealt: packWaiting,
+    prints:
+      !ready || (actor && !secrets.data) ? null : mine.collectedCount + (secrets.data?.pulled ?? 0),
+    packsOpened: mine.statsKnown ? mine.packsOpened : null,
+  });
 
   // Sent here from the display on your own page, to look at one secret.
   useEffect(() => {
@@ -784,34 +828,13 @@ function PlayersPage() {
    */
   const openSecretCards: ViewerCard[] = useMemo(() => {
     if (!openSecret) return [];
-    const list = openSecret.cards ?? visibleSecrets;
-    const back = universalBack(cardBack.data?.urls);
-    return list.map((c) => {
-      const rarity = secretFoil(c.foil, c.borderFx, c.tier);
-      return {
-        kind: "secret" as const,
-        id: c.id,
-        name: c.name,
-        rarity,
-        tier: c.tier,
-        collection: c.collection,
-        flavour: c.flavour,
-        firstPulledOn: c.firstPulledOn,
-        ownerCount: c.ownerCount,
-        frontUrl: secretFront(c),
-        backUrl: back,
-        back: (
-          <SecretBackPanel
-            card={c}
-            rarity={rarity}
-            pulledOn={c.firstPulledOn}
-            completed={!!c.collection && myCompleted.has(c.collection)}
-            size="large"
-          />
-        ),
-        copies: c.count,
-      };
-    });
+    const eventBack = universalBack(cardBack.data?.urls);
+    return (openSecret.cards ?? visibleSecrets).map((c) =>
+      secretViewerCard(c, {
+        eventBack,
+        completed: !!c.collection && myCompleted.has(c.collection),
+      }),
+    );
   }, [openSecret, visibleSecrets, cardBack.data?.urls, myCompleted]);
 
   /**
@@ -831,6 +854,9 @@ function PlayersPage() {
     const at = openSecretCards.findIndex((c) => c.id === openSecret.id);
     return at >= 0 ? at : null;
   })();
+  // Gone from the list is closed, and not merely out of sight: a card left open here would
+  // come back up by itself the next time its shelf did.
+  if (openSecret && openSecretIndex === null) setOpenSecret(null);
   const viewerIntroduction = useViewerIntroduction(
     openSecretIndex === null ? undefined : openSecretCards[openSecretIndex],
     ownedSecrets,
@@ -1090,6 +1116,7 @@ function PlayersPage() {
           to="/players/$id"
           params={{ id: p.id }}
           search={{ view: 1 }}
+          state={{ binder: visibleRoster }}
           onClick={() => takeOff(favourite)}
           className="group block"
         >
@@ -1178,12 +1205,6 @@ function PlayersPage() {
     </div>
   );
 
-  const emptyRosterLine = emptyRosterMessage(
-    unpinnedRows.length,
-    () => filterRoster(rows).length > 0,
-    filter,
-  );
-
   const renderRosterBody = () => (
     <>
       {/* A failed roster read is not an empty roster. Placeholders otherwise
@@ -1191,9 +1212,9 @@ function PlayersPage() {
           because the answer is not in yet rather than because the card is
           unpulled; drawing the backs through it and popping the owned ones open
           is a reveal in the wrong place (see card-skeleton.tsx). After that, an
-          empty roster, a roster whose every card is pinned upstairs and a filter
-          that matched nothing look identical in the markup and mean three
-          different things, so they stay separate states rather than one shrug. */}
+          empty roster and a roster whose every card is pinned upstairs look
+          identical in the markup and mean different things, so they stay separate
+          states. A filter nobody answers to never gets here: the shelf is gone. */}
       {rosterFailed ? (
         <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-muted-foreground">
           <p>Couldn&apos;t read the roster just now.</p>
@@ -1224,7 +1245,7 @@ function PlayersPage() {
           No participants yet.
         </div>
       ) : rosterRows.length === 0 ? (
-        <p className="p-6 text-center text-muted-foreground">{emptyRosterLine}</p>
+        <p className="p-6 text-center text-muted-foreground">Everybody is in your favorites.</p>
       ) : (
         cardGrid(rosterRows.map(rosterTile))
       )}
@@ -1290,15 +1311,48 @@ function PlayersPage() {
           {...viewerIntroduction}
         />
       )}
+      <QuietDisplay
+        quiet={quiet}
+        cards={
+          quiet.open
+            ? displayCards(quiet.open.ids, {
+                roster: faceUp,
+                secrets: ownedSecrets,
+                bundle,
+                art: cards.data,
+                eventBack: universalBack(cardBack.data?.urls),
+                rarities,
+                collected,
+                completed: myCompleted,
+              })
+            : []
+        }
+        onDetails={(card) => {
+          const secret = ownedSecrets.find((c) => c.id === card.id);
+          // Instead of the stage in both cases, so one Back from there is the vault.
+          if (secret) {
+            quiet.leave("drop");
+            setOpenSecret({ cards: [secret], index: 0, id: secret.id });
+          } else {
+            quiet.leave("keep");
+            void navigate({
+              to: "/players/$id",
+              params: { id: card.id },
+              search: { view: 1 },
+              replace: true,
+            });
+          }
+        }}
+      />
       <div
         className="mx-auto max-w-[1270px] px-page-x pb-8 pt-4 wide:pt-7"
-        inert={openSecretIndex !== null}
+        inert={openSecretIndex !== null || quiet.open !== null}
       >
         {/* The same banner five other screens show. This one watches the event
           channel too and said nothing at all when it went down — a frozen
           screen with no signal is the exact failure the health states exist
           for. Silent while a reveal has the screen, as on the pack. */}
-        {!presenting && (realtimeDegraded || Boolean(error)) && (
+        {!presenting && !alone && (realtimeDegraded || Boolean(error)) && (
           <FeedDegradedBanner className="mb-4" />
         )}
         <PresentationMode active={presenting} />
@@ -1318,59 +1372,75 @@ function PlayersPage() {
         {/* Signed in with no player yet: their pulls are filed against this
             handset and nobody can trade with them until they name themselves.
             The vault is where they land, so it is where the prompt belongs. */}
-        <CollectorSignupGate className="mb-5" />
-        <div className="nf-vault" data-solo={view === "showcase" ? "" : undefined}>
-          <aside className="nf-rail min-w-0" aria-label="Your display and today's pack">
-            {/* A search is for finding one card, and Compact is for seeing all of them. */}
-            {!searching &&
-              view !== "compact" &&
-              (shelfWaiting ? (
-                <div className="nf-stage-waiting" />
-              ) : (
-                <ShowcaseStage
-                  cards={staged}
-                  canChoose={heldCards.length > 0}
-                  onEdit={heldCards.length > 0 ? () => setEditingStage(true) : undefined}
-                />
-              ))}
-            <TodayCard
-              pack={packProgress}
-              packWaiting={packWaiting}
-              nextPackAt={nextPackAt}
-              now={packProgress.now}
-              streak={streak}
-              streakPending={streakPending}
-              claimable={milestone.claimable}
-              canClaim={streak?.canClaim ?? false}
-              claiming={milestone.claiming}
-              claimError={milestone.claimError}
-              offline={offline}
-              onClaim={() => {
-                if (milestone.claimable) void milestone.claim(milestone.claimable.days);
-              }}
-              tradeUnread={tradeUnread}
-              newCards={newCards}
-              onOpenNewCard={openNewCard}
-              onDismissNew={dismissNew}
-            />
-            <VaultNotices
-              isMember={!!member}
-              wasMember={wasMember}
-              syncError={sync.status === "error" ? sync.message : null}
-            />
-            {view === "showcase" && (
+        {!alone && <CollectorSignupGate className="mb-5" />}
+        <div className="nf-vault" data-solo={alone ? "" : undefined}>
+          <aside
+            className="nf-rail min-w-0"
+            aria-label={alone ? undefined : "Your display and today's pack"}
+          >
+            {/* The Showcase is for turning the phone round, so what stands on it is the
+                cards and the way back. A search is for finding one card, and Compact is for
+                seeing all of them, so neither has the cards standing over it. And nobody who
+                holds nothing is asked to arrange it. */}
+            {shelfWaiting
+              ? (alone || (!searching && view !== "compact")) && (
+                  <div className="nf-stage-waiting" />
+                )
+              : (alone || (!searching && view !== "compact" && heldCards.length > 0)) && (
+                  <ShowcaseStage
+                    cards={staged}
+                    onOpen={(id) => quiet.show(stagedNow, id)}
+                    onEdit={heldCards.length > 0 ? () => setEditingStage(true) : undefined}
+                  />
+                )}
+            {alone ? (
               <button
+                ref={showcase.wayOut}
                 type="button"
-                className="nf-btn nf-btn-alt mt-2 w-full"
-                onClick={() => setView("binder")}
+                className="nf-btn nf-btn-alt mt-4 w-full"
+                onClick={showcase.leave}
               >
                 Back to the binder
               </button>
+            ) : invited ? (
+              <FirstPack names={rows.map((p) => p.participant.name)} guest={!member} />
+            ) : (
+              <>
+                <TodayCard
+                  pack={packProgress}
+                  packWaiting={packWaiting}
+                  noPackToday={packStatus.data?.claimed === true && !packStatus.data.dealable}
+                  back={cardBack.data?.urls ?? null}
+                  nextPackAt={nextPackAt}
+                  now={packProgress.now}
+                  streak={streak}
+                  streakPending={streakPending}
+                  claimable={milestone.claimable}
+                  canClaim={streak?.canClaim ?? false}
+                  claiming={milestone.claiming}
+                  claimError={milestone.claimError}
+                  offline={offline}
+                  onClaim={() => {
+                    if (milestone.claimable) void milestone.claim(milestone.claimable.days);
+                  }}
+                  tradeUnread={tradeUnread}
+                  newCards={newCards}
+                  onOpenNewCard={openNewCard}
+                  onDismissNew={dismissNew}
+                />
+                <VaultNotices
+                  isMember={!!member}
+                  signedIn={!!account.user}
+                  wasMember={wasMember}
+                  syncError={sync.status === "error" ? sync.message : null}
+                />
+              </>
             )}
           </aside>
 
-          {view !== "showcase" && (
-            <div className="min-w-0">
+          {/* Hidden and not taken away while the Showcase is up: see useShowcaseView. */}
+          <div ref={showcase.binder} className="min-w-0" hidden={alone}>
+            {!invited && (
               <VaultHero
                 summary={summary}
                 actions={
@@ -1395,7 +1465,7 @@ function PlayersPage() {
                 }
               >
                 <div className="mt-3">
-                  <VaultViewSwitch view={view} onView={setView} />
+                  <VaultViewSwitch view={view} onView={showcase.choose} />
                 </div>
                 {searching && (
                   <input
@@ -1421,81 +1491,82 @@ function PlayersPage() {
                   </button>
                 )}
               </VaultHero>
-              {/* A failed secrets read renders no shelves, which reads as "my secrets
+            )}
+            {/* A failed secrets read renders no shelves, which reads as "my secrets
             are gone". Say it failed instead. Deliberately silent on how many
             cards or sets exist: that count is withheld. Only when there is
             nothing to show: a background refetch that fails keeps the last good
             data on screen, and a "couldn't read" banner over visible shelves
             would contradict them. */}
-              {secrets.isError && !secrets.data && (
-                <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                  <p>Couldn&apos;t read your secrets just now.</p>
-                  <button
-                    type="button"
-                    className="nf-btn nf-btn-alt nf-btn-sm"
-                    onClick={() => {
-                      void secrets.refetch();
-                    }}
-                  >
-                    Try again
-                  </button>
-                </div>
-              )}
+            {secrets.isError && !secrets.data && (
+              <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <p>Couldn&apos;t read your secrets just now.</p>
+                <button
+                  type="button"
+                  className="nf-btn nf-btn-alt nf-btn-sm"
+                  onClick={() => {
+                    void secrets.refetch();
+                  }}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
 
-              {/* Secrets keep shelves of their own rather than being interleaved into
+            {/* Secrets keep shelves of their own rather than being interleaved into
             the roster: every roster sort reads a field a secret does not have,
             and editorially a secret is not a roster card. Now that the shelves
             sit as peers, the accent on their headers is what says so. Nothing is
             rendered at zero — no header, no slots, no silhouettes. An unpulled
             secret is not "missing", it is unknown. */}
-              {order.map((id, i) => {
-                const section = sectionsById.get(id);
-                if (!section) return null;
-                return (
-                  // Scroll target for the Complete plaques, plus a brief ring so it is
-                  // obvious which shelf you just landed on.
-                  <div
-                    key={id}
-                    ref={(el) => {
-                      shelfRefs.current.set(id, el);
-                    }}
-                    className={cn(
-                      // Clears the sticky site header (4rem + its safe-area inset) plus
-                      // a little air: scrollIntoView({block:"start"}) otherwise lands the
-                      // shelf's title underneath it.
-                      "scroll-mt-[calc(4rem+env(safe-area-inset-top)+1rem)] rounded-xl transition-shadow wide:scroll-mt-24",
-                      flashed === id && "ring-2 ring-primary/60",
-                    )}
+            {order.map((id, i) => {
+              const section = sectionsById.get(id);
+              if (!section) return null;
+              return (
+                // Scroll target for the Complete plaques, plus a brief ring so it is
+                // obvious which shelf you just landed on.
+                <div
+                  key={id}
+                  ref={(el) => {
+                    shelfRefs.current.set(id, el);
+                  }}
+                  className={cn(
+                    // Clears the sticky site header (4rem + its safe-area inset) plus
+                    // a little air: scrollIntoView({block:"start"}) otherwise lands the
+                    // shelf's title underneath it.
+                    "scroll-mt-[calc(4rem+env(safe-area-inset-top)+1rem)] rounded-xl transition-shadow wide:scroll-mt-24",
+                    flashed === id && "ring-2 ring-primary/60",
+                  )}
+                >
+                  <VaultSection
+                    title={section.title}
+                    meta={section.meta}
+                    accent={section.kind === "secrets" ? section.accent : undefined}
+                    open={shelfOpen(id)}
+                    onOpenChange={() => toggle(id)}
+                    canMoveUp={i > 0}
+                    canMoveDown={i < order.length - 1}
+                    onMove={(delta) => move(id, delta)}
+                    rearranging={rearranging}
                   >
-                    <VaultSection
-                      title={section.title}
-                      meta={section.meta}
-                      accent={section.kind === "secrets" ? section.accent : undefined}
-                      open={wanted !== "" || !collapsed.has(id)}
-                      onOpenChange={() => toggle(id)}
-                      canMoveUp={i > 0}
-                      canMoveDown={i < order.length - 1}
-                      onMove={(delta) => move(id, delta)}
-                      rearranging={rearranging}
-                    >
-                      {section.kind === "roster" ? (
-                        renderRosterBody()
-                      ) : section.kind === "trophies" ? (
-                        <div className="nf-plaques">{section.trophies.map(trophyTile)}</div>
-                      ) : section.kind === "favourites" ? (
-                        // Both kinds of card land on one shelf, each drawn by the
-                        // renderer it would have had downstairs, so a pinned card
-                        // looks like itself rather than like a third thing.
-                        cardGrid(
-                          section.items.map((f) =>
-                            f.kind === "roster" ? rosterTile(f.row) : secretTile(f.card, false),
-                          ),
-                        )
-                      ) : (
-                        cardGrid(
-                          <>
-                            {section.items.map((card) => secretTile(card, true))}
-                            {/* The one exception to this feature's silence, and only
+                    {section.kind === "roster" ? (
+                      renderRosterBody()
+                    ) : section.kind === "trophies" ? (
+                      <div className="nf-plaques">{section.trophies.map(trophyTile)}</div>
+                    ) : section.kind === "favourites" ? (
+                      // Both kinds of card land on one shelf, each drawn by the
+                      // renderer it would have had downstairs, so a pinned card
+                      // looks like itself rather than like a third thing.
+                      cardGrid(
+                        section.items.map((f) =>
+                          f.kind === "roster" ? rosterTile(f.row) : secretTile(f.card, false),
+                        ),
+                      )
+                    ) : (
+                      cardGrid(
+                        <>
+                          {section.items.map((card) => secretTile(card, true))}
+                          {/* The one exception to this feature's silence, and only
                                 in this exact shape: ONE tile at the end of an open
                                 set, whether one card is left in it or twenty.
 
@@ -1521,33 +1592,31 @@ function PlayersPage() {
                                 that does not exist. There is no client-side way to
                                 know, and a horizon that might be a lie is worse
                                 than no horizon. */}
-                            {section.setId !== null &&
-                              wanted === "" &&
-                              !!member?.participantId &&
-                              !myCompleted.has(section.setId) && (
-                                <MysterySlot back={cardBack.data?.urls ?? null} />
-                              )}
-                          </>,
-                        )
-                      )}
-                    </VaultSection>
-                  </div>
-                );
-              })}
-              {wanted !== "" && order.length === 0 && (
-                <div className="nf-stage-empty">
-                  <MascotPose pose="read" />
-                  <div>
-                    <h2 className="nf-heading">Nothing here</h2>
-                    <p className="mt-1 text-muted-foreground">No card you can see has that name.</p>
-                    <button type="button" className="nf-textlink" onClick={() => setQuery("")}>
-                      Clear the search
-                    </button>
-                  </div>
+                          {section.setId !== null &&
+                            whole &&
+                            !!member?.participantId &&
+                            !myCompleted.has(section.setId) && (
+                              <MysterySlot back={cardBack.data?.urls ?? null} />
+                            )}
+                        </>,
+                      )
+                    )}
+                  </VaultSection>
                 </div>
-              )}
-            </div>
-          )}
+              );
+            })}
+            {/* Silent over a read that failed: that has its own words above, and "none" would
+                be a claim about cards nobody could count. */}
+            {!whole && order.length === 0 && !(secrets.isError && !secrets.data) && (
+              <VaultEmpty
+                filter={filter}
+                searching={wanted !== ""}
+                counting={Boolean(actor) && !secrets.data}
+                onClearSearch={() => setQuery("")}
+                onShowAll={() => setFilter("all")}
+              />
+            )}
+          </div>
         </div>
         <VaultSortSheet
           open={sortSheetOpen}

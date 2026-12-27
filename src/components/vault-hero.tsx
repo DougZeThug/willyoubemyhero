@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { UserRoundCheck } from "lucide-react";
+import { UserRoundCheck, UserRoundPlus } from "lucide-react";
 
 /**
  * The binder's title page: what this is, how much of it there is, and the controls that
@@ -41,10 +41,13 @@ export function VaultHero({
 /** The three things that only matter to somebody who has not finished signing in. */
 export function VaultNotices({
   isMember,
+  signedIn = false,
   wasMember,
   syncError = null,
 }: {
   isMember: boolean;
+  /** Signed in with no name yet. The name box above this already asks for one. */
+  signedIn?: boolean;
   wasMember: boolean;
   /**
    * Set when this device signed in but could not finish linking the account.
@@ -53,18 +56,25 @@ export function VaultNotices({
    */
   syncError?: string | null;
 }) {
-  if (isMember && !syncError) return null;
+  const unnamed = !isMember && !signedIn;
+  if (!unnamed && !syncError) return null;
   return (
     <div className="mb-5">
-      {!isMember && (
-        <Link to="/claim" className="nf-slip hover:text-primary">
-          <UserRoundCheck aria-hidden className="h-[18px] w-[18px] shrink-0 text-violet" />
+      {unnamed && (
+        <Link to="/claim" search={{ next: "/players" }} className="nf-slip hover:text-primary">
+          {wasMember ? (
+            <UserRoundCheck aria-hidden className="h-[18px] w-[18px] shrink-0 text-violet" />
+          ) : (
+            <UserRoundPlus aria-hidden className="h-[18px] w-[18px] shrink-0 text-violet" />
+          )}
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold">Claim your player</span>
+            <span className="block font-semibold">
+              {wasMember ? "Get your cards back" : "Save your collection"}
+            </span>
             <span className="block text-label text-muted-foreground">
               {wasMember
-                ? "Your secrets are on your name, not on this phone. Claim again to get them back."
-                : "Your cards are kept under your name, so they follow you to another phone."}
+                ? "Your cards are under your name, not on this phone. Sign in or use your player code."
+                : "With an account or a player code, your cards follow you to any phone."}
             </span>
           </span>
         </Link>

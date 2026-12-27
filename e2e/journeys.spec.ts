@@ -1,5 +1,6 @@
 // The flows that matter: getting in, seeing results, and opening a pack.
 import {
+  BEEN_BEFORE,
   test,
   expect,
   BUNDLE,
@@ -31,7 +32,7 @@ const ADMIN_KEY = "wwbh:admin-token";
 test.describe("claiming a player", () => {
   test("a wrong code leaves you signed out", async ({ page, server }) => {
     server.set("claimPlayer", { ok: false, reason: "bad_code" });
-    await page.goto("/claim");
+    await page.goto("/claim?with=code");
 
     await page.getByRole("button", { name: /Alice Ace/i }).click();
     await page.getByRole("textbox").fill("WRONG7");
@@ -52,7 +53,7 @@ test.describe("claiming a player", () => {
       expiresAt: Date.now() + 90 * 24 * 60 * 60_000,
       name: "Alice Ace",
     });
-    await page.goto("/claim");
+    await page.goto("/claim?with=code");
 
     await page.getByRole("button", { name: /Alice Ace/i }).click();
     await page.getByRole("textbox").fill("ACDEF4");
@@ -211,7 +212,7 @@ test.describe("results", () => {
       },
       [MEMBER_KEY, `m.p-alice.${Date.now() + 60 * 60_000}.signature`] as const,
     );
-    server.set("getMyCardStats", { cards: [], packsOpened: 0, firstPackOn: null });
+    server.set("getMyCardStats", BEEN_BEFORE);
     server.delay("getMyCardStats", 3000);
 
     await page.goto("/players");
@@ -754,21 +755,21 @@ test.describe("opening a pack", () => {
     await page.keyboard.press("Escape");
     await expect(held).toHaveCount(0);
 
-    // The names on the record under them are the way to a card's own page, and lines
-    // like these measured 140x18 once (§23 F6).
+    // The lines on the record under them pick the same cards up, and lines like these
+    // measured 140x18 once (§23 F6).
     //
     // Mobile only, on the same rule as the tap-target sweep: the floor is
     // released on `pointer-fine:`, so the desktop project is measuring a mouse
     // and 44px is not its bar.
     if (testInfo.project.name === "mobile") {
-      const links = await page
+      const lines = await page
         .getByRole("region", { name: "Pack record" })
-        .locator("a[href]")
+        .getByRole("button")
         .all();
-      expect(links.length).toBeGreaterThan(0);
-      for (const link of links) {
-        const box = (await link.boundingBox())!;
-        expect(box.height, `"${(await link.textContent())?.trim()}"`).toBeGreaterThanOrEqual(44);
+      expect(lines).toHaveLength(PACK_SIZE);
+      for (const line of lines) {
+        const box = (await line.boundingBox())!;
+        expect(box.height, `"${(await line.textContent())?.trim()}"`).toBeGreaterThanOrEqual(44);
       }
     }
   });
@@ -1128,7 +1129,7 @@ test.describe("opening a pack", () => {
     expect(dealt.identity).toBe(`d:${device}`);
 
     // They claim their player.
-    await page.goto("/claim");
+    await page.goto("/claim?with=code");
     await page.getByRole("button", { name: /Alice Ace/i }).click();
     await page.getByRole("textbox").fill("ACDEF4");
     await page
@@ -1261,7 +1262,7 @@ test.describe("opening a pack", () => {
       await expect.poll(async () => (await readPackState(page))?.revealed).toEqual([0]);
 
       // And the claim, beside it.
-      await claimTab.goto(`${BASE_URL}/claim`);
+      await claimTab.goto(`${BASE_URL}/claim?with=code`);
       await claimTab.getByRole("button", { name: /Alice Ace/i }).click();
       await claimTab.getByRole("textbox").fill("ACDEF4");
       await claimTab

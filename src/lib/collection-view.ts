@@ -27,6 +27,23 @@ export function summaryLine(
   return summaryReady(ready, roster) ? ownedLine(held) : null;
 }
 
+/**
+ * How many cards you hold more than one of, across the roster and every set.
+ *
+ * Cards and not copies, because that is what "Spares only" lays out in the vault: somebody
+ * who reads 3 here and goes to look finds three cards.
+ */
+export function spareCards(
+  rosterIds: readonly string[],
+  collected: Partial<Record<string, { count: number }>>,
+  secrets: readonly { count: number }[],
+): number {
+  return (
+    rosterIds.filter((id) => (collected[id]?.count ?? 0) > 1).length +
+    secrets.filter((card) => card.count > 1).length
+  );
+}
+
 /** The deck back to show on a secret, or null when the event has none. */
 export function universalBack(urls: ImageUrlSet | null | undefined) {
   return urlFromSet(urls) ? (urls ?? null) : null;

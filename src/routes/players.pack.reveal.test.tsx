@@ -2,7 +2,7 @@
 // waits for. The clock is the test here, so it is a fake one and its own file: the others are on
 // real timers.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import PackPage from "./players.pack";
 import { setMatchMedia } from "@/test/setup";
@@ -31,6 +31,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
+    useNavigate: () => vi.fn(),
     Link: (props: { to: string; children: ReactNode }) => <a href={props.to}>{props.children}</a>,
   };
 });
@@ -113,7 +114,11 @@ vi.mock("@/hooks/use-photo-urls", () => ({
   }),
   useEventCardBack: () => ({ data: undefined }),
 }));
-vi.mock("@/hooks/use-guest-session", () => ({ useEnsureGuestSession: vi.fn() }));
+vi.mock("@/hooks/use-guest-session", () => ({
+  useEnsureGuestSession: () => ({ failed: false, retry: vi.fn() }),
+}));
+vi.mock("@/hooks/use-print-settled", () => ({ usePrintSettled: () => true }));
+vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
 vi.mock("@/hooks/use-pack-status", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, usePackStatus: () => ({ data: { secretsOwned: owned.secrets } }) };
@@ -172,7 +177,7 @@ async function onTheStand(cards: PackSlot[], row: Partial<PackState> = {}) {
   openPack.mockResolvedValue({ ok: true, day: leagueDay(), fresh: false, packsOpened: 1, cards });
   const view = render(<PackPage />);
   await pass(50);
-  expect(step()).toBe(`1 / ${cards.length}`);
+  expect(step()).toBe(`${(row.cursor ?? 0) + 1} / ${cards.length}`);
   return view;
 }
 
@@ -387,6 +392,66 @@ describe("Reveal all", () => {
     expect(playReveal).toHaveBeenCalledTimes(3);
     const recorded = [first, ...rest].filter((c) => c.kind === "roster").map((c) => c.id);
     expect(collectCard.mock.calls.map(([id]: unknown[]) => id)).toEqual(recorded);
+  });
+});
+
+describe("Reveal all with less motion", () => {
+  const pack = () => [
+    roster("ep-1"),
+    secret("rare"),
+    roster("ep-2", { edition: "gold", heldBefore: 1, editionBefore: "standard" }),
+  ];
+  /** Runs it to the end, and says how long that took and what was written down, in order. */
+  async function run() {
+    vi.clearAllMocks();
+    const { unmount } = await onTheStand(pack());
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    let took = 0;
+    for (; took < 30_000 && step() !== null; took += 20) await pass(20);
+    expect(step()).toBeNull();
+    const rows = vi.mocked(savePackState).mock.calls.map(([row]) => (row as PackState).revealed);
+    const order = rows.filter((row, i) => row.length !== (rows[i - 1]?.length ?? 0));
+    const filed = collectCard.mock.calls.map((call: unknown[]) => call.join(" "));
+    unmount();
+    return { took, order, filed };
+  }
+
+  it("is over sooner, with the same cards written down in the same order", async () => {
+    const full = await run();
+    setMatchMedia((q) => q.includes("reduce"));
+    const less = await run();
+    expect(less.took).toBeLessThan(full.took / 2);
+    expect(less.order).toEqual([[0], [0, 1], [0, 1, 2]]);
+    expect(full.order).toEqual(less.order);
+    expect(full.filed).toEqual(less.filed);
+    expect(less.filed).toHaveLength(2);
+  });
+});
+
+describe("the end of a pack", () => {
+  it("has no Reveal all once there is nothing left to reveal", async () => {
+    await onTheStand([roster("ep-1"), roster("ep-2")], { revealed: [0], cursor: 1 });
+    // Its place is kept, so it goes by its class: there is no stylesheet in here.
+    expect(screen.getByRole("button", { name: "Reveal all" })).not.toHaveClass("invisible");
+    tap();
+    for (let ms = 0; ms < 3000; ms += 50) await pass(50);
+    expect(screen.getByRole("button", { name: "Reveal all" })).toHaveClass("invisible");
+    expect(screen.getByRole("button", { name: "Finish pack" })).toBeEnabled();
+  });
+
+  it("celebrates both sets when two were finished before anybody was looking", async () => {
+    const finishes = (id: string, label: string) =>
+      secret("rare", { id, card: { ...secret("rare").card, id }, completedCollection: { collection: id, label, size: 4, completedOn: leagueDay() } }); // prettier-ignore
+    await onTheStand([finishes("sec-1", "Pets"), finishes("sec-2", "Allies")], {
+      revealed: [0, 1],
+      cursor: 1,
+      pendingCompletions: [0, 1],
+    });
+    await pass(100);
+    const first = screen.getByRole("dialog", { name: /pets/i });
+    fireEvent.click(within(first).getAllByRole("button").at(-1) as HTMLElement);
+    await pass(1_000);
+    expect(screen.getByRole("dialog", { name: /allies/i })).toBeInTheDocument();
   });
 });
 

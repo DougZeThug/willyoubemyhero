@@ -42,6 +42,7 @@ vi.mock("@/lib/member-token", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useMemberSession: () => member.current,
 }));
+vi.mock("@/hooks/use-account", () => ({ useAuthUser: () => ({ user: null, loading: false }) }));
 vi.mock("@/hooks/use-daily-secret", () => ({
   useSecretActor: () => null,
   useMySecrets: () => ({ data: undefined }),
@@ -83,7 +84,7 @@ beforeEach(() => {
 describe("the unclaimed shop", () => {
   it("does not count a balance nobody can have", () => {
     render(<Page />);
-    expect(screen.getByText(/needs a claimed player/i)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Dust needs a name" })).toBeTruthy();
     expect(screen.queryByText("Counting…")).toBeNull();
   });
 
@@ -104,15 +105,10 @@ describe("the unclaimed shop", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^market$/i);
   });
 
-  it("reaches the Claim link with a pseudo-element hit area, not inline padding", () => {
-    // jsdom has no layout; the class string is what can be pinned. min-h-11 here
-    // would inflate the paragraph's line gap, which is why it is a ::before.
+  it("offers both ways to a name, since either one can hold dust", () => {
     render(<Page />);
-    const link = screen.getByRole("link", { name: "Claim yours" });
-    expect(link.className).toMatch(/\brelative\b/);
-    expect(link.className).toMatch(/before:absolute/);
-    expect(link.className).toMatch(/before:-inset-y-3.5/);
-    expect(link.className).not.toMatch(/min-h-11/);
+    expect(screen.getByRole("link", { name: /collect as a friend/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /i have a player code/i })).toBeInTheDocument();
   });
 });
 

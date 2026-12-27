@@ -13,6 +13,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
+    useNavigate: () => vi.fn(),
     Link: (props: { to: string; children: ReactNode }) => <a href={props.to}>{props.children}</a>,
   };
 });
@@ -41,7 +42,11 @@ vi.mock("@/hooks/use-photo-urls", () => ({
   useEventCardUrls: () => ({ data: undefined }),
   useEventCardBack: () => ({ data: undefined }),
 }));
-vi.mock("@/hooks/use-guest-session", () => ({ useEnsureGuestSession: () => {} }));
+vi.mock("@/hooks/use-guest-session", () => ({
+  useEnsureGuestSession: () => ({ failed: false, retry: vi.fn() }),
+}));
+vi.mock("@/hooks/use-print-settled", () => ({ usePrintSettled: () => true }));
+vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
 vi.mock("@/hooks/use-daily-secret", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {

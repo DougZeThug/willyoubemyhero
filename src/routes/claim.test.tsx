@@ -5,17 +5,26 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { WAS_MEMBER_KEY } from "@/lib/member-token";
 import ClaimPage from "./claim";
 
 const useQuery = vi.fn();
 const useMemberSession = vi.fn();
+/** Past the choice, which is where everything about codes happens. */
+const search = vi.hoisted(() =>
+  vi.fn(() => ({ with: "code" }) as { with?: "code"; next?: string }),
+);
+const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    Link: (props: { to: string; children: ReactNode }) => <a href={props.to}>{props.children}</a>,
-    useNavigate: () => vi.fn(),
+    Link: (props: { to: string; search?: Record<string, string>; children: ReactNode }) => (
+      <a href={`${props.to}?${new URLSearchParams(props.search).toString()}`}>{props.children}</a>
+    ),
+    useNavigate: () => navigate,
+    createFileRoute: () => (opts: Record<string, unknown>) => ({ ...opts, useSearch: search }),
   };
 });
 
@@ -106,6 +115,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
   window.localStorage.setItem("wwbh:device-id", "dev-1");
+  search.mockReturnValue({ with: "code" });
   useMemberSession.mockReturnValue(null);
   useQuery.mockReturnValue(rosterState({ data: [ATHLETE] }));
   claimPlayer.mockResolvedValue({ ok: true, token: "m.tok", name: "Doug" });
@@ -117,12 +127,44 @@ beforeEach(() => {
   // bare vi.fn() already returns undefined, which awaits fine.
 });
 
+describe("arriving without having chosen", () => {
+  it("asks a friend and a player at once, and lists nobody", () => {
+    search.mockReturnValue({ next: "/players/trade" });
+    render(<ClaimPage />);
+    // Both carry where they were headed.
+    expect(screen.getByRole("link", { name: /collect as a friend/i })).toHaveAttribute(
+      "href",
+      "/auth?mode=signup&next=%2Fplayers%2Ftrade",
+    );
+    expect(screen.getByRole("link", { name: /i have a player code/i })).toHaveAttribute(
+      "href",
+      "/claim?with=code&next=%2Fplayers%2Ftrade",
+    );
+    expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Doug" })).toBeNull();
+    // Nor asks for the names it is not showing.
+    expect(useQuery).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+  });
+
+  it("never offers a new account to a phone whose cards are under somebody's name", () => {
+    localStorage.setItem(WAS_MEMBER_KEY, "1");
+    search.mockReturnValue({});
+    render(<ClaimPage />);
+    expect(screen.getByRole("heading", { name: "Get your cards back" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /sign in/i })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /collect as a friend/i })).toBeNull();
+  });
+});
+
 describe("the name picker", () => {
   it("offers everyone with a paper code, and nobody without one", () => {
-    useQuery.mockReturnValue(rosterState({ data: [ATHLETE, COLLECTOR] }));
+    // The event's own title is a row like anybody's, and stood at the top of this list.
+    const TITLE = { ...ATHLETE, id: "p-title", name: "2026 Draft Combine", hasCode: false };
+    useQuery.mockReturnValue(rosterState({ data: [TITLE, ATHLETE, COLLECTOR] }));
     render(<ClaimPage />);
     expect(screen.getByRole("button", { name: "Doug" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Jane" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /draft combine/i })).not.toBeInTheDocument();
   });
 
   it("says the list is still coming", () => {
@@ -156,15 +198,19 @@ describe("the name picker", () => {
     expect(screen.queryByText(/can't reach the combine/i)).not.toBeInTheDocument();
   });
 
-  it("keeps the empty roster distinguishable from the failed one", () => {
+  it("keeps a roster with no codes distinguishable from the failed one, and asks again", async () => {
     render(<ClaimPage />);
-    expect(screen.queryByText(/nobody on the roster/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/nobody has a player code/i)).not.toBeInTheDocument();
 
-    useQuery.mockReturnValue(rosterState({ data: [COLLECTOR] }));
+    const refetch = vi.fn();
+    useQuery.mockReturnValue(rosterState({ data: [COLLECTOR], refetch }));
     render(<ClaimPage />);
     // Collectors only: a roster that arrived, with nothing on it to claim.
-    expect(screen.getByText(/nobody on the roster/i)).toBeInTheDocument();
+    expect(screen.getByText(/nobody has a player code/i)).toBeInTheDocument();
     expect(screen.queryByText(/can't reach the combine/i)).not.toBeInTheDocument();
+    // The codes are a read of their own, and one that failed looks just like this.
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(refetch).toHaveBeenCalled();
   });
 });
 
@@ -175,6 +221,14 @@ describe("claiming a player", () => {
     await userEvent.type(screen.getByLabelText(/your code/i), "ABC123");
     await userEvent.click(screen.getByRole("button", { name: /^claim$/i }));
   }
+
+  it("lands where they were headed, with no second claim one Back away", async () => {
+    search.mockReturnValue({ with: "code", next: "/players/trade" });
+    await claim();
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({ to: "/players/trade", replace: true }),
+    );
+  });
 
   it("re-files the guest's ceremonies before the member token lands", async () => {
     // The claim banks the trophy before the token gives the host an id; in between, realtime could

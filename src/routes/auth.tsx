@@ -255,7 +255,9 @@ function AuthPage() {
             )}
             {!member && (
               <Button variant="outline" asChild>
-                <Link to="/claim">I have a player code</Link>
+                <Link to="/claim" search={{ with: "code", next: goTo }}>
+                  I have a player code
+                </Link>
               </Button>
             )}
             <Button
@@ -279,16 +281,14 @@ function AuthPage() {
         <h1 className="nf-title">{mode === "signup" ? "Create an account" : "Sign in"}</h1>
         {goTo === "/players/trade" && (
           <p className="mt-2 text-sm font-bold text-primary">
-            Trading needs an account — it's how the other player knows who they're swapping with.
+            Trading needs a name, so the other collector knows who they are swapping with.
           </p>
         )}
-        {/* Both, because the rung can now be claimed from home as well as from
-            the pack summary (§11) — and somebody who arrived here from a "Sign
-            in to claim" needs the reason on the page they landed on, whichever
-            of the two sent them. */}
+        {/* The vault and the pack send people here for two reasons, a streak reward to claim
+            and cards to keep, and the address does not say which. So this is true of both. */}
         {(goTo === "/players/pack" || goTo === "/players") && (
           <p className="mt-2 text-sm font-bold text-primary">
-            Your streak reward is waiting — an account is what keeps the card once you take it.
+            An account keeps the cards you pull, and lets you claim what your streak earns.
           </p>
         )}
         <p className="mt-2 text-sm text-muted-foreground">
@@ -377,6 +377,7 @@ function AuthPage() {
         Got a player code from the commissioner?{" "}
         <Link
           to="/claim"
+          search={{ with: "code", next: goTo }}
           className="inline-flex min-h-11 items-center font-bold text-primary underline active:opacity-70"
         >
           Claim your player

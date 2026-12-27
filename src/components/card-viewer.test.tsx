@@ -481,10 +481,9 @@ describe("CardViewer, what you can do with the card", () => {
 
   it("pins the card, and says so", async () => {
     renderViewer();
-    await userEvent.click(screen.getByRole("button", { name: "Pin Alice Ace to the top" }));
-    expect(screen.getByRole("button", { name: "Unpin Alice Ace from the top" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Add Alice Ace to your favorites" }));
+    expect(
+      screen.getByRole("button", { name: "Remove Alice Ace from your favorites" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 });

@@ -32,12 +32,13 @@ vi.mock("motion/react", () => ({
   AnimatePresence: ({ children }: { children?: ReactNode }) => children,
 }));
 
-// Held open per test so the Share button can be observed mid-render.
-const shareMocks = vi.hoisted(() => ({
-  exportCardPng: vi.fn<(node: unknown, name: string) => Promise<void>>(),
-  waitForPaint: vi.fn<(node: unknown) => Promise<void>>(),
-}));
-vi.mock("@/lib/share-card", () => shareMocks);
+// The sheet has a file of its own. What is held to here is what it is handed.
+const sheet = vi.hoisted(() => vi.fn(() => null));
+vi.mock("@/components/share-pack-sheet", () => ({ SharePackSheet: sheet }));
+vi.mock("@/hooks/use-secret-collections", async () => {
+  const { secretCollectionLabel } = await import("@/lib/secret-cards");
+  return { useSetName: () => (id: string | null) => (id ? secretCollectionLabel(id) : null) };
+});
 
 const PACK = [
   { id: "ep-1", participant_id: "p-1", running_order: 1, bib_number: 1, selected_draft_position: null, participant: { name: "Alice Ace" } }, // prettier-ignore
@@ -105,13 +106,14 @@ function renderSummary(over: Partial<React.ComponentProps<typeof PackSummary>> =
   return render(
     <PackSummary
       slots={THREE}
-      bundle={null}
       cards={undefined}
       revealed={[0, 1, 2]}
       pullCounts={undefined}
       universalBack={null}
-      collected={3}
-      total={13}
+      progress={{ collected: 3, total: 13 }}
+      firstPack={false}
+      guest={false}
+      onLook={() => {}}
       eventYear={2026}
       streak={null}
       claimable={null}
@@ -129,13 +131,15 @@ const line = (i: number) =>
   within(screen.getByLabelText("Pack record")).getAllByRole("listitem")[i];
 const stamps = () =>
   [...document.querySelectorAll(".nf-receipt-stamp")].map((stamp) => stamp.textContent);
-const tallied = () => screen.getByTestId("pack-tally").textContent;
+/** The heading, and the line under it when there is more to say. */
+const tallied = () => screen.getByTestId("pack-tally").parentElement?.textContent;
 
 describe("what each card was, on the receipt", () => {
   it("calls a roster card held zero times new", () => {
     renderSummary();
     expect(stamps()).toEqual(["New", "New", "New"]);
-    expect(tallied()).toBe("3 new");
+    expect(screen.getByRole("heading", { name: "3 new prints in your Vault" })).toBeInTheDocument();
+    expect(tallied()).toBe("3 new prints in your Vault");
   });
 
   it("calls a card already held a spare, and keeps how many there are", () => {
@@ -143,7 +147,7 @@ describe("what each card was, on the receipt", () => {
     renderSummary({ slots: leading(roster(0, { outcome: "duplicate", copies: 3 })) });
     expect(stamps()).toEqual(["Spare", "New", "New"]);
     expect(within(line(0)).getByText("Spare")).toHaveAttribute("title", "Spare · 3 held");
-    expect(tallied()).toBe("2 new · 1 spare");
+    expect(tallied()).toBe("2 new prints in your VaultAnd 1 spare");
   });
 
   it("names the rung a better copy climbed to", () => {
@@ -151,7 +155,7 @@ describe("what each card was, on the receipt", () => {
       slots: leading(roster(0, { outcome: "upgrade", copies: 2, edition: "gold", slot: { edition: "gold" } })), // prettier-ignore
     });
     expect(within(line(0)).getByText("Upgrade")).toHaveAttribute("title", "Upgrade to Gold");
-    expect(tallied()).toBe("2 new · 1 upgrade");
+    expect(tallied()).toBe("2 new prints in your VaultAnd 1 upgrade");
   });
 
   // A receipt says what happened, and a sale afterwards is one more line on it. Nothing it
@@ -168,7 +172,7 @@ describe("what each card was, on the receipt", () => {
   it("gives nothing away about a card that is still face down", () => {
     renderSummary({ slots: [secret(), roster(1), roster(2)], revealed: [1] });
     expect(stamps()).toEqual(["New"]);
-    expect(tallied()).toBe("1 new");
+    expect(tallied()).toBe("1 new print in your Vault");
     expect(line(0)).toHaveTextContent(/^Still face down$/);
     expect(line(2)).toHaveTextContent(/^Still face down$/);
     const down = screen.getAllByRole("button", { name: "A card still face down" });
@@ -182,7 +186,7 @@ describe("what each card was, on the receipt", () => {
     // knows nothing about.
     renderSummary({ slots: THREE.map((s) => ({ ...s, copies: null })) });
     expect(stamps()).toEqual([]);
-    expect(tallied()).toBe("");
+    expect(tallied()).toBe("3 prints from today's pack");
   });
 
   it("names a secret's level, and counts it like any other card", () => {
@@ -190,7 +194,7 @@ describe("what each card was, on the receipt", () => {
       slots: [secret({ outcome: "duplicate", copies: 2, slot: { duplicate: true } }), roster(1), roster(2)], // prettier-ignore
     });
     expect(line(0)).toHaveTextContent(/Pickles.*Rare.*Spare/);
-    expect(tallied()).toBe("2 new · 1 spare");
+    expect(tallied()).toBe("2 new prints in your VaultAnd 1 spare");
   });
 
   it("names the level an upgraded secret climbed to", () => {
@@ -219,14 +223,19 @@ describe("a secret in its slot", () => {
 });
 
 describe("a card held up", () => {
-  it("is the one that was tapped, and goes back down", async () => {
-    renderSummary({ slots: [roster(0), secret(), roster(2)] });
+  it("is the one that was tapped, in the fan or on the receipt", async () => {
+    const onLook = vi.fn();
+    renderSummary({ slots: [roster(0), secret(), roster(2)], onLook });
     await userEvent.click(screen.getByRole("button", { name: "Look at Pickles" }));
-    const dialog = await screen.findByRole("dialog", { name: "Pickles" });
-    expect(dialog).toHaveAccessibleDescription("Rare");
-    await userEvent.keyboard("{Escape}");
-    // On its way, with the card still in it. The animation it leaves by never ends in jsdom.
-    expect(dialog).toHaveAttribute("data-state", "closed");
+    expect(onLook).toHaveBeenLastCalledWith("s:sec-1");
+    await userEvent.click(within(line(2)).getByRole("button", { name: /^Carol Crush/ }));
+    expect(onLook).toHaveBeenLastCalledWith("p:ep-3");
+  });
+
+  it("is not offered for a player who has left the roster", () => {
+    renderSummary({ slots: leading(roster(0, { ep: null })) });
+    expect(screen.getByRole("button", { name: "Look at —" })).toBeDisabled();
+    expect(within(line(0)).getByRole("button")).toBeDisabled();
   });
 });
 
@@ -256,9 +265,9 @@ describe("when the next pack comes", () => {
   });
 });
 
-describe("the busy labels", () => {
+describe("the busy label", () => {
   // One 0.55 step, as 'Reveal all': under it the label is 'nothing at all in a garden'.
-  it("dims 'Opening…' and 'Rendering…' at 0.55, not 0.4", async () => {
+  it("dims 'Opening…' at 0.55, not 0.4", () => {
     const claimable = { days: 3, label: "Day 3", blurb: "", tierFloor: null, earned: true, claimed: false }; // prettier-ignore
     const streak = { current: 3, startedOn: "2026-09-02", lastOpenedOn: "2026-09-04", openedToday: true }; // prettier-ignore
     renderSummary({ streak, claimable, canClaim: true, claiming: true });
@@ -268,22 +277,6 @@ describe("the busy labels", () => {
     expect(claim.className).toContain("disabled:opacity-55");
     expect(claim.className).not.toContain("opacity-40");
   });
-
-  it("shows 'Rendering…' on Share while the export is pending, disabled and dimmed at 0.55", async () => {
-    let finish!: () => void;
-    shareMocks.waitForPaint.mockResolvedValue(undefined);
-    shareMocks.exportCardPng.mockReturnValue(new Promise<void>((r) => (finish = r)));
-    renderSummary();
-    const share = screen.getByRole("button", { name: /share pack/i });
-    expect(share).toBeEnabled();
-    await userEvent.click(share);
-    const busy = await screen.findByRole("button", { name: /rendering/i });
-    expect(busy).toBeDisabled();
-    expect(busy.className).toContain("disabled:opacity-55");
-    expect(busy.className).not.toContain("opacity-40");
-    finish();
-    await waitFor(() => expect(screen.getByRole("button", { name: /shared/i })).toBeEnabled());
-  });
 });
 
 describe("the name under a card", () => {
@@ -291,13 +284,14 @@ describe("the name under a card", () => {
   // floor goes on the link.
   const FLOOR = "min-h-11";
 
-  it("gives a roster name the touch floor on its link, and a secret's name no link at all", () => {
+  it("gives every name on the receipt the touch floor, and none of them an address", () => {
     renderSummary({ slots: [roster(0), roster(1), secret()] });
-    const link = screen.getByRole("link", { name: /^Alice Ace/ });
-    expect(link).toHaveAttribute("href", "/players/$id");
-    expect(link.className).toContain(FLOOR);
-    // There is no address for a secret, and one would name what somebody has pulled.
-    expect(screen.queryByRole("link", { name: /Pickles/ })).toBeNull();
+    for (const name of [/^Alice Ace/, /^Pickles/]) {
+      const print = within(screen.getByLabelText("Pack record")).getByRole("button", { name });
+      expect(print.className).toContain(FLOOR);
+    }
+    // A secret has no page of its own, and an address for one would say what somebody pulled.
+    expect(within(screen.getByLabelText("Pack record")).queryByRole("link")).toBeNull();
   });
 });
 
@@ -413,13 +407,79 @@ describe("selling from the summary", () => {
   });
 });
 
+describe("the count at the foot of the receipt", () => {
+  const count = () => screen.queryByTestId("collected-count")?.textContent ?? null;
+  const other = secret({ slot: { id: "sec-2" } });
+
+  it("is the roster's, and says so", () => {
+    renderSummary({ progress: { collected: 7, total: 13 } });
+    expect(count()).toBe("7 / 13");
+    expect(screen.getByText("Roster progress")).toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<React.ComponentProps<typeof PackSummary>>]>([
+    ["a pack of nothing but secrets", { slots: [secret(), other], revealed: [0, 1] }],
+    ["a roster card nobody has turned yet", { slots: [secret(), roster(1)], revealed: [0] }],
+    ["a roster nobody could count", { progress: null }],
+  ])("is left out for %s", (_, over) => {
+    renderSummary({ progress: { collected: 0, total: 18 }, ...over });
+    expect(count()).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\d+ \/ \d+/);
+  });
+
+  it("is there for a mixed pack", () => {
+    renderSummary({ slots: [secret(), roster(1)], progress: { collected: 1, total: 18 } });
+    expect(count()).toBe("1 / 18");
+  });
+});
+
+describe("the set on every line", () => {
+  it("tells two prints of one face apart", () => {
+    const filed = secret();
+    if (filed.slot.kind === "secret") filed.slot.card.collection = "legacyPets";
+    renderSummary({ slots: [filed, roster(1)] });
+    expect(line(0)).toHaveTextContent("Legacy Pets · Rare");
+    expect(line(1)).toHaveTextContent(/Roster · /);
+  });
+
+  it("is left off a secret filed in none", () => {
+    renderSummary({ slots: [secret()] });
+    expect(within(line(0)).getByText("Rare")).toBeInTheDocument();
+  });
+});
+
 describe("the way out", () => {
-  it("leads home, with sharing under it, and says what is collected", () => {
-    renderSummary({ collected: 7, total: 13 });
+  it("leads home, with sharing under it", () => {
+    renderSummary();
     const home = screen.getByRole("link", { name: /see my vault/i });
     expect(home).toHaveAttribute("href", "/players");
     expect(home).toHaveClass("nf-btn-lg");
     expect(screen.getByRole("button", { name: /share pack/i })).toHaveClass("nf-btn w-full");
-    expect(screen.getByTestId("collected-count")).toHaveTextContent("7 / 13");
+  });
+
+  it("calls a first pack what it is: the whole collection", () => {
+    renderSummary({ firstPack: true });
+    expect(screen.getByRole("link", { name: "See my three cards" })).toHaveAttribute("href", "/players"); // prettier-ignore
+  });
+
+  it("counts a first pack of another size too", () => {
+    renderSummary({ firstPack: true, slots: [roster(0)], revealed: [0] });
+    expect(screen.getByRole("link", { name: "See my card" })).toBeInTheDocument();
+  });
+
+  it("offers to save the collection to somebody it has no name for, and to nobody else", () => {
+    const { unmount } = renderSummary({ guest: true });
+    expect(screen.getByRole("link", { name: "Save my collection" })).toHaveAttribute("href", "/claim"); // prettier-ignore
+    unmount();
+    renderSummary();
+    expect(screen.queryByRole("link", { name: "Save my collection" })).toBeNull();
+  });
+});
+
+describe("what may go on the shared picture", () => {
+  it("is only what has been turned over", () => {
+    renderSummary({ slots: [secret(), roster(1), roster(2)], revealed: [1] });
+    const calls = sheet.mock.calls as unknown as [{ cards: { name: string }[] }][];
+    expect(calls.at(-1)?.[0].cards.map((card) => card.name)).toEqual(["Bob Blitz"]);
   });
 });

@@ -18,12 +18,9 @@ const ROUTES = [
   { path: "/live", title: /Live/i },
   { path: "/leaderboard", title: /Leaderboard/i },
   { path: "/players", title: /Vault|Players/i },
-  // An anonymous visit to the Trading Post is a redirect to /claim by design —
-  // most people arriving here hold a paper code and need no account. What this
-  // entry is still worth is the rest of the sweep: a real response, a body that
-  // survived hydration, and a clean console. The Trading Post itself is covered
-  // by e2e/trades.spec.ts, signed in and out.
-  { path: "/players/trade", title: /Claim Your Player/i },
+  // Signed out this is the way in and not the Trading Post, which is covered by
+  // e2e/trades.spec.ts, signed in and out.
+  { path: "/players/trade", title: /Trad/i },
   { path: "/players/shop", title: /Market/i },
   { path: "/awards", title: /Awards/i },
   { path: "/league", title: /League/i },
@@ -565,11 +562,10 @@ const TAP_TARGET_ROUTES: {
   {
     path: "/players/trade",
     member: true,
-    // Anonymous, this route redirects to /claim — which is what the ROUTES entry
-    // above covers. The heading proves the member branch rendered, so a broken
-    // session fails here rather than silently measuring /claim.
+    // Signed out, this is the choice of ways in, under the same heading. The lists prove
+    // the member branch rendered, so a broken session fails here.
     settle: async (page) => {
-      await expect(page.getByRole("heading", { name: "Trading Post" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^sent/i })).toBeVisible();
     },
   },
   {
@@ -662,6 +658,12 @@ const TAP_TARGET_ROUTES: {
   },
   {
     path: "/claim",
+    settle: async (page) => {
+      await expect(page.getByRole("link", { name: /collect as a friend/i })).toBeVisible();
+    },
+  },
+  {
+    path: "/claim?with=code",
     settle: async (page) => {
       await expect(page.getByRole("heading", { name: /claim your player/i })).toBeVisible();
     },
@@ -1057,11 +1059,13 @@ test.describe("phone sweeps", () => {
    * settle: a screen measured before it has filled in has no fields on it yet
    * and passes for the wrong reason.
    */
-  const LANDSCAPE_FIELD_ROUTES = ["/claim", "/auth", `/players/${PLAYERS[0].ep}`].map((path) => {
-    const route = TAP_TARGET_ROUTES.find((r) => r.path === path);
-    if (!route) throw new Error(`${path} left TAP_TARGET_ROUTES; this run needs its settle`);
-    return route;
-  });
+  const LANDSCAPE_FIELD_ROUTES = ["/claim?with=code", "/auth", `/players/${PLAYERS[0].ep}`].map(
+    (path) => {
+      const route = TAP_TARGET_ROUTES.find((r) => r.path === path);
+      if (!route) throw new Error(`${path} left TAP_TARGET_ROUTES; this run needs its settle`);
+      return route;
+    },
+  );
 
   for (const route of LANDSCAPE_FIELD_ROUTES) {
     test(`keeps ${route.path}'s fields off the zoom threshold sideways`, async ({
@@ -1128,7 +1132,7 @@ test.describe("phone sweeps", () => {
  */
 test.describe("field sizing", () => {
   test("gives the member code the size it asks for on either pointer", async ({ page }) => {
-    await page.goto("/claim");
+    await page.goto("/claim?with=code");
     await expect(page.getByRole("heading", { name: /claim your player/i })).toBeVisible();
 
     expect(

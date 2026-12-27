@@ -11,7 +11,9 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import { CARD_BACK_SMALL, PACK_FOIL_MINI } from "@/lib/brand";
+import { PackCardBack } from "@/components/pack-card-back";
+import { PACK_FOIL_MINI } from "@/lib/brand";
+import type { ImageUrlSet } from "@/lib/media";
 import { nextPackLabel } from "@/lib/pack";
 import type { StreakStatus, StreakMilestoneStatus } from "@/lib/streaks.functions";
 import { cn } from "@/lib/utils";
@@ -49,6 +51,8 @@ type TodayCardPack = {
 export function TodayCard({
   pack,
   packWaiting,
+  noPackToday = false,
+  back = null,
   nextPackAt,
   now,
   streak,
@@ -67,6 +71,10 @@ export function TodayCard({
   pack: TodayCardPack;
   /** Today's pack is still sealed, and this device has an identity to open it. See `packWaiting`. */
   packWaiting: boolean;
+  /** The server has said there is nothing to deal today. A ticket for no pack is a lie. */
+  noPackToday?: boolean;
+  /** The back this event's cards wear, for the stub of an opened pack. */
+  back?: ImageUrlSet | null;
   /**
    * When the next pack lands, as an ISO instant, or null when nobody knows.
    *
@@ -111,6 +119,8 @@ export function TodayCard({
   // is the whole at-risk question.
   const atRisk = running && !streak.openedToday;
   const done = pack.state === "done";
+  const none = noPackToday && pack.state === "sealed";
+  const spent = done || none;
 
   const claim = claimable && (
     <StreakClaim
@@ -127,7 +137,7 @@ export function TodayCard({
 
   return (
     <section aria-label="Today" data-testid="today-card">
-      <div className={cn("nf-ticket", done && "nf-ticket-spent")}>
+      <div className={cn("nf-ticket", spent && "nf-ticket-spent")}>
         {pack.state === "loading" ? (
           // Not "sealed" while we do not know. Painting "Open today's pack" over
           // a pack somebody is halfway through, then swapping the label under
@@ -135,6 +145,15 @@ export function TodayCard({
           // guard exists for.
           <p role="status" className="nf-ticket-main">
             <span className="sr-only">Checking today&apos;s pack…</span>
+          </p>
+        ) : none ? (
+          <p className="nf-ticket-main pl-4">
+            <span className="min-w-0 flex-1">
+              <b className="nf-ticket-title">No pack today</b>
+              <small className="block">
+                Nothing is in the packs right now. Look again tomorrow.
+              </small>
+            </span>
           </p>
         ) : (
           <Link
@@ -145,13 +164,13 @@ export function TodayCard({
             aria-label={ticketLabel(pack)}
           >
             <span className="nf-ticket-pack" aria-hidden>
-              <img
-                src={done ? CARD_BACK_SMALL : PACK_FOIL_MINI}
-                width={180}
-                height={done ? 252 : 270}
-                alt=""
-                draggable={false}
-              />
+              {done ? (
+                <span className="nf-ticket-back">
+                  <PackCardBack art={back} inGrid className="rounded-[3px]" />
+                </span>
+              ) : (
+                <img src={PACK_FOIL_MINI} width={180} height={270} alt="" draggable={false} />
+              )}
             </span>
             <span className="min-w-0 flex-1">
               <b className="nf-ticket-title">{ticketTitle(pack)}</b>

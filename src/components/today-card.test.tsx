@@ -127,6 +127,23 @@ describe("the pack, as a state", () => {
     expect(screen.queryByRole("link", { name: /open/i })).not.toBeInTheDocument();
   });
 
+  it("sells no ticket for a pack the server does not have", () => {
+    renderCard({ noPackToday: true });
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("No pack today")).toBeInTheDocument();
+  });
+
+  it("still leads to a pack that is open, whatever the server says of today", () => {
+    renderCard({ noPackToday: true, pack: { state: "torn", left: 2 } });
+    expect(screen.getByRole("link", { name: /finish your pack/i })).toBeInTheDocument();
+  });
+
+  it("puts this event's own back on the stub of an opened pack", () => {
+    const back = { thumb: "/our-back.webp", medium: null, large: null };
+    const { container } = renderCard({ pack: { state: "done", left: 0 }, back });
+    expect(container.querySelector(".nf-ticket-back img")?.getAttribute("src")).toMatch(/our-back/);
+  });
+
   it("promises nothing while it is still reading the pack row", () => {
     // IndexedDB answers after mount, so the label must not swap under a thumb.
     renderCard({ pack: { state: "loading", left: 0 } });

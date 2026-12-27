@@ -102,7 +102,7 @@ test.describe("the market's tab", () => {
     // dust_ledger is keyed on a participant, so a guest has nothing to spend.
     server.set("getActiveEvent", withDust(true));
     await page.goto("/players/shop");
-    await expect(page.getByText(/needs a claimed player/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dust needs a name" })).toBeVisible();
     await expect(page.getByRole("button", { name: /buy for/i })).toHaveCount(0);
   });
 });

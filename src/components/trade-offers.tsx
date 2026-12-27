@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { MascotPose } from "@/components/brand/brand-art";
 import { DealWarning, TradeTable } from "@/components/trade-table";
 import { SheetBody } from "@/components/sheet-body";
@@ -15,6 +15,7 @@ import { TradeOfferCard, type RosterCardLookup } from "@/components/trade-offer-
 import { SectionTitle } from "@/components/section-title";
 import { offerPerspective, tradeSwapPrompt, type TradeOfferView } from "@/lib/trades";
 import type { ImageUrlSet } from "@/lib/media";
+import { prefersReducedMotionNow } from "@/lib/motion";
 import { OfferButton } from "@/components/offer-button";
 
 type TradeOffersPanelProps = {
@@ -318,6 +319,9 @@ function ConfirmAcceptSheet({
  * The position used to be three decorative `<span>`s, which said nothing at all
  * to anybody not looking at them (§10 problem 8). It is words now, in a live
  * region, so a swipe is announced.
+ *
+ * And it has buttons, because the strip has no scrollbar and the next offer is off the
+ * edge: to anybody who did not try a swipe there was one offer here and a small "1 of 3".
  */
 function OfferCarousel({
   children,
@@ -333,6 +337,8 @@ function OfferCarousel({
   const start = initialIndex > 0 && initialIndex < children.length ? initialIndex : 0;
   const [active, setActive] = useState(start);
   const scroller = useRef<HTMLDivElement>(null);
+  /** Where a button is taking it, so the offers it passes on the way are not counted out. */
+  const heading = useRef<number | null>(null);
 
   // Opening on the offer that was just sent, rather than making somebody swipe
   // to find it. `scrollLeft` rather than scrollIntoView: the latter scrolls every
@@ -340,9 +346,21 @@ function OfferCarousel({
   useEffect(() => {
     const el = scroller.current;
     if (!el || start === 0) return;
-    el.scrollLeft = start * el.clientWidth;
+    el.scrollLeft = leftOf(el, start);
     setActive(start);
   }, [start]);
+
+  const at = Math.min(active, children.length - 1);
+  const go = (to: number) => {
+    const el = scroller.current;
+    if (!el || to < 0 || to >= children.length) return;
+    heading.current = to;
+    setActive(to);
+    el.scrollTo({
+      left: leftOf(el, to),
+      behavior: prefersReducedMotionNow() ? "auto" : "smooth",
+    });
+  };
 
   // "1 of 1" is noise, and a single offer needs no scroller around it.
   if (children.length === 1) return <>{children[0]}</>;
@@ -353,9 +371,18 @@ function OfferCarousel({
         role="group"
         aria-label={label}
         className="-mx-page-x flex snap-x snap-mandatory gap-3 overflow-x-auto px-page-x pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        // A finger on it means the finger decides, wherever a button was going.
+        onPointerDown={() => (heading.current = null)}
+        onWheel={() => (heading.current = null)}
         onScroll={(e) => {
-          const el = e.currentTarget;
-          setActive(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+          const near = nearest(e.currentTarget);
+          if (heading.current !== null && heading.current !== near) return;
+          heading.current = null;
+          setActive(near);
+        }}
+        onScrollEnd={(e) => {
+          heading.current = null;
+          setActive(nearest(e.currentTarget));
         }}
       >
         {children.map((child, i) => (
@@ -364,13 +391,50 @@ function OfferCarousel({
           </div>
         ))}
       </div>
-      <p
-        role="status"
-        aria-live="polite"
-        className="nf-mark mt-1.5 text-center text-muted-foreground"
-      >
-        {Math.min(active + 1, children.length)} of {children.length}
-      </p>
+      <div className="mt-1.5 flex items-center justify-center gap-1">
+        {/* `aria-disabled` and not `disabled`: at the last offer the button would drop the
+            focus of whoever got there by pressing it. */}
+        <button
+          type="button"
+          className="nf-turn aria-disabled:opacity-40"
+          aria-label="Previous offer"
+          aria-disabled={at === 0}
+          onClick={() => go(at - 1)}
+        >
+          <ChevronLeft aria-hidden className="h-5 w-5" />
+        </button>
+        <p
+          role="status"
+          aria-live="polite"
+          className="nf-mark min-w-16 text-center text-muted-foreground"
+        >
+          {at + 1} of {children.length}
+        </p>
+        <button
+          type="button"
+          className="nf-turn aria-disabled:opacity-40"
+          aria-label="Next offer"
+          aria-disabled={at === children.length - 1}
+          onClick={() => go(at + 1)}
+        >
+          <ChevronRight aria-hidden className="h-5 w-5" />
+        </button>
+      </div>
     </div>
   );
+}
+
+/** How far along an offer is. Measured, because the gap between two of them adds up. */
+function leftOf(el: HTMLElement, i: number): number {
+  const [first, slide] = [el.children[0], el.children[i]] as HTMLElement[];
+  return first && slide ? slide.offsetLeft - first.offsetLeft : 0;
+}
+
+function nearest(el: HTMLElement): number {
+  let best = 0;
+  for (let i = 1; i < el.children.length; i++) {
+    const off = (n: number) => Math.abs(leftOf(el, n) - el.scrollLeft);
+    if (off(i) < off(best)) best = i;
+  }
+  return best;
 }

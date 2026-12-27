@@ -10,9 +10,18 @@ import { cn } from "@/lib/utils";
  * pack is coming apart, when Skip is the one thing worth pressing. The sound switch never
  * does: the ceremony is exactly when somebody reaches for it.
  */
-export function PackTop({ title, opening }: { title: string; opening: boolean }) {
+export function PackTop({
+  title,
+  opening,
+  covered = false,
+}: {
+  title: string;
+  opening: boolean;
+  /** A card is being held up over the whole screen, this included. */
+  covered?: boolean;
+}) {
   return (
-    <header className="nf-pack-top">
+    <header className="nf-pack-top" inert={covered}>
       <Link
         to="/players"
         activeOptions={{ exact: true }}

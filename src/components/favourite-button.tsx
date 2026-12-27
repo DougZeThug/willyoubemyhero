@@ -29,7 +29,7 @@ export function FavouriteButton({
     <button
       type="button"
       aria-pressed={on}
-      aria-label={on ? `Unpin ${name} from the top` : `Pin ${name} to the top`}
+      aria-label={on ? `Remove ${name} from your favorites` : `Add ${name} to your favorites`}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();

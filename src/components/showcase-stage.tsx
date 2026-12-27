@@ -1,5 +1,4 @@
-import { useRef, type PointerEvent, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { useRef, type PointerEvent } from "react";
 import { Pencil } from "lucide-react";
 import { MascotPose } from "@/components/brand/brand-art";
 import { PrintImage } from "@/components/print-image";
@@ -7,12 +6,12 @@ import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import type { ImageUrlSet } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
-/** One held card, as the stage draws it. A roster card has an address; a secret never does. */
+/** One held card, as the stage draws it, under the vault's favourite id. */
 export type StageCard = {
   id: string;
   name: string;
   url: ImageUrlSet | string | null;
-} & ({ rosterId: string } | { onOpen: (el: HTMLElement) => void });
+};
 
 /**
  * Up to three cards under a light.
@@ -24,43 +23,37 @@ export type StageCard = {
 export function ShowcaseStage({
   cards,
   title = "Showcase",
-  canChoose,
   onEdit,
+  onOpen,
   className,
-  empty,
 }: {
   cards: readonly StageCard[];
   title?: string;
-  /** Whether there is anything to choose from yet. */
-  canChoose: boolean;
+  /** Choosing them. Left out while nothing is held and there is nothing to choose from. */
   onEdit?: () => void;
+  /** One of them was picked up, to be looked at on its own. */
+  onOpen: (id: string) => void;
   className?: string;
-  /** Said instead of the usual invitation, where the reason is another one. */
-  empty?: ReactNode;
 }) {
   const stage = useRef<HTMLElement>(null);
   const reduced = usePrefersReducedMotion();
 
   if (cards.length === 0) {
     return (
-      empty ?? (
-        <section className={cn("nf-stage-empty", className)} aria-label={title}>
-          <MascotPose pose="cards" className="w-[104px]" />
-          <div>
-            <h2 className="nf-heading">Your first display</h2>
-            <p className="mt-1 text-muted-foreground">Pin up to three cards here.</p>
-            {canChoose && onEdit ? (
-              <button type="button" onClick={onEdit} className="nf-textlink">
-                Choose cards
-              </button>
-            ) : (
-              <Link to="/players/pack" className="nf-textlink">
-                Get a pack
-              </Link>
-            )}
-          </div>
-        </section>
-      )
+      <section className={cn("nf-stage-empty", className)} aria-label={title}>
+        <MascotPose pose="cards" className="w-[104px]" />
+        <div>
+          <h2 className="nf-heading">{onEdit ? "An empty stage" : "Nothing to show yet"}</h2>
+          <p className="mt-1 text-muted-foreground">
+            {onEdit ? "Up to three of your cards stand here." : "Your first cards will stand here."}
+          </p>
+          {onEdit && (
+            <button type="button" onClick={onEdit} className="nf-textlink">
+              Choose cards
+            </button>
+          )}
+        </div>
+      </section>
     );
   }
 
@@ -101,39 +94,19 @@ export function ShowcaseStage({
         )}
       </div>
       <div className="nf-fan" data-count={cards.length}>
-        {cards.map((card, i) => {
-          const spot = cn("nf-spot", `nf-spot-${i}`);
-          const face = (
-            <>
-              <PrintImage url={card.url} name={card.name} sizes="240px" />
-              <i aria-hidden className="nf-spot-sheen" />
-            </>
-          );
-          return "rosterId" in card ? (
-            <Link
-              key={card.id}
-              to="/players/$id"
-              params={{ id: card.rosterId }}
-              search={{ view: 1 }}
-              aria-label={`Look at ${card.name}`}
-              className={spot}
-              data-flight={card.id}
-            >
-              {face}
-            </Link>
-          ) : (
-            <button
-              key={card.id}
-              type="button"
-              onClick={(e) => card.onOpen(e.currentTarget)}
-              aria-label={`Look at ${card.name}`}
-              className={spot}
-              data-flight={card.id}
-            >
-              {face}
-            </button>
-          );
-        })}
+        {cards.map((card, i) => (
+          <button
+            key={card.id}
+            type="button"
+            onClick={() => onOpen(card.id)}
+            aria-label={`Look at ${card.name}`}
+            className={cn("nf-spot", `nf-spot-${i}`)}
+            data-flight={card.id}
+          >
+            <PrintImage url={card.url} name={card.name} sizes="240px" />
+            <i aria-hidden className="nf-spot-sheen" />
+          </button>
+        ))}
       </div>
       <div aria-hidden className="nf-plinth" />
     </section>

@@ -1,6 +1,6 @@
 import { streakHistoryKey } from "@/lib/query-keys";
-import { useCallback, useMemo, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, Award, Flame, Gem, Settings, Trophy, UserRound } from "lucide-react";
@@ -9,11 +9,14 @@ import { AccountPanel } from "@/components/account-panel";
 import { MascotPose } from "@/components/brand/brand-art";
 import { CollectorPass } from "@/components/collector-pass";
 import { DeviceSettings } from "@/components/device-settings";
+import { FrontDoor } from "@/components/front-door";
 import { LineLink } from "@/components/line-row";
 import { Medals, type Medal } from "@/components/medals";
+import { QuietDisplayAway } from "@/components/quiet-stage";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
 import { ShowcaseStage } from "@/components/showcase-stage";
 import { StreakLadder } from "@/components/streak-ladder";
+import { displayCards } from "@/components/viewer-cards";
 import {
   Drawer,
   DrawerContent,
@@ -21,26 +24,35 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
+import { useAuthUser } from "@/hooks/use-account";
 import { useCollectionTrophies } from "@/hooks/use-collection-trophies";
 import { useDustBalance } from "@/hooks/use-dust";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
-import { useEventCardUrls } from "@/hooks/use-photo-urls";
+import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
+import { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useSecretCollections } from "@/hooks/use-secret-collections";
 import { useStage } from "@/hooks/use-stage";
 import { useStreakStatus } from "@/hooks/use-streak";
 import { useWasMember } from "@/hooks/use-was-member";
 import { useAccountSyncState } from "@/lib/account-sync-state";
-import { trophiesFor } from "@/lib/collection-trophies";
+import { completedIds, trophiesFor } from "@/lib/collection-trophies";
+import { rarityMap } from "@/lib/card-rarity";
 import { packsOpenedLabel } from "@/lib/card-pulls";
-import { collectionSettled, dustHolder, idOf, summaryLine } from "@/lib/collection-view";
+import {
+  collectionSettled,
+  dustHolder,
+  idOf,
+  spareCards,
+  summaryLine,
+  universalBack,
+} from "@/lib/collection-view";
 import { dustLive } from "@/lib/dust";
 import { useMemberSession } from "@/lib/member-token";
 import { eventTabs, navTabs } from "@/lib/nav";
 import { useNavShape } from "@/lib/nav-shape";
-import { secretCollectionLabel, type OwnedSecret } from "@/lib/secret-cards";
-import { setSecretIntent } from "@/lib/secret-intent";
+import { secretCollectionLabel } from "@/lib/secret-cards";
 import { nextMilestoneLine, STREAK_MILESTONES } from "@/lib/streaks";
 import { getStreakHistory } from "@/lib/streaks.functions";
 import { useVaultFavourites } from "@/lib/vault-favourites";
@@ -75,7 +87,7 @@ function playerBlurb(isMember: boolean, wasMember: boolean) {
     return "Your player code is claimed on this phone. Your cards are filed under your name, so they follow you to another one.";
   if (wasMember)
     return "This phone has been signed in before. Your cards are on your name, not on the handset — put the code back in to see them.";
-  return "Nothing is claimed here yet. A player code turns this phone into your collection.";
+  return "For the people on the roster. The commissioner gives the codes out.";
 }
 
 /**
@@ -149,14 +161,9 @@ function YouPage() {
     },
   );
   const cards = useEventCardUrls(idOf(event));
-  const navigate = useNavigate();
-  const lookAtSecret = useCallback(
-    (card: OwnedSecret) => {
-      setSecretIntent(card.id);
-      void navigate({ to: "/players" });
-    },
-    [navigate],
-  );
+  const cardBack = useEventCardBack(idOf(event));
+  const quiet = useQuietStage();
+  const { loading: accountLoading } = useAuthUser();
   const faceUp = useMemo(
     () => (bundle?.participants ?? []).filter((p) => mine.collection[p.id]),
     [bundle, mine.collection],
@@ -171,8 +178,15 @@ function YouPage() {
     collected: mine.collection,
     secrets,
     suggested: favouriteIds,
-    onSecret: lookAtSecret,
   });
+  const ownedSecrets = secrets.data?.cards;
+  // The cards the vault's own "Spares only" shows, so the number here and the cards there are
+  // one count. Unknown while either half is: a phone with nobody on it has no secrets to wait
+  // for, and everybody else does.
+  const spares =
+    owned === null || !mine.statsKnown || (actor && !ownedSecrets)
+      ? null
+      : spareCards(rosterIds, mine.collection, ownedSecrets ?? []);
   const [editing, setEditing] = useState(false);
   const [reading, setReading] = useState(false);
   const rows = navTabs(useNavShape(event));
@@ -213,7 +227,27 @@ function YouPage() {
 
   return (
     <div className="card-bg min-h-[var(--page-min-h)]">
-      <div className="nf-page">
+      <QuietDisplayAway
+        quiet={quiet}
+        cards={
+          quiet.open
+            ? displayCards(quiet.open.ids, {
+                roster: faceUp,
+                secrets: ownedSecrets ?? [],
+                bundle,
+                art: cards.data,
+                eventBack: universalBack(cardBack.data?.urls),
+                rarities: rarityMap(bundle),
+                collected: mine.collection,
+                completed: completedIds(
+                  allTrophies.data?.trophies ?? [],
+                  member?.participantId ?? null,
+                ),
+              })
+            : []
+        }
+      />
+      <div className="nf-page" inert={quiet.open !== null}>
         <div className="nf-you">
           <div className="min-w-0">
             <CollectorPass
@@ -228,16 +262,16 @@ function YouPage() {
                 },
                 {
                   label: "Spares",
-                  value: known(ready && mine.statsKnown ? mine.dupes : null),
+                  value: known(spares),
                 },
                 { label: "Day streak", value: known(actor ? streak?.current : 0) },
               ]}
             />
             {packs && <p className="mt-2.5 text-center text-meta text-muted-foreground">{packs}</p>}
-            {!member && (
-              <Link to="/claim" className="nf-btn mt-5 w-full">
-                {wasMember ? "Get your cards back" : "Claim your player"}
-              </Link>
+            {!member && !accountLoading && (
+              <FrontDoor title="Save your collection" next="/you" className="mt-6">
+                Your cards are only on this phone until there is a name on them.
+              </FrontDoor>
             )}
 
             <button type="button" className="nf-feature" onClick={() => setReading(true)}>
@@ -260,12 +294,13 @@ function YouPage() {
               <ArrowRight aria-hidden className="h-5 w-5 shrink-0" />
             </button>
 
-            {owned !== null && (
+            {/* Nobody who holds nothing is asked to arrange it. */}
+            {owned !== null && stage.held.length > 0 && (
               <ShowcaseStage
                 cards={stage.staged}
                 title="On display"
-                canChoose={stage.held.length > 0}
-                onEdit={stage.held.length > 0 ? () => setEditing(true) : undefined}
+                onEdit={() => setEditing(true)}
+                onOpen={(id) => quiet.show(stage.ids, id)}
                 className="mt-6"
               />
             )}
@@ -322,8 +357,9 @@ function YouPage() {
               <div className="mt-1">
                 <LineLink
                   to="/claim"
+                  search={{ with: "code", next: "/you" }}
                   icon={<UserRound />}
-                  title={member ? "Switch player" : "Choose a player"}
+                  title={member ? "Switch player" : "I have a player code"}
                   detail={playerBlurb(Boolean(member), wasMember)}
                 />
                 <AccountPanel />
