@@ -21,15 +21,10 @@ export type VaultFilter = "all" | "owned" | "missing" | "spares";
 
 /**
  * How the vault is laid out. `binder` is two sleeves a row on a phone, `gallery` one big
- * print at a time, `compact` three small ones, `showcase` the stage and nothing under it.
+ * print at a time, `compact` three small ones. The Showcase was a fourth: it is held up to
+ * somebody and put away again, so it is a stage over the vault now and not a way to read it.
  */
-export type VaultView = "binder" | "gallery" | "compact" | "showcase";
-
-/**
- * The ones a phone keeps. The Showcase is held up to somebody and put away again: kept, it
- * was the first thing on the screen the next morning, in the place of today's pack.
- */
-export type StoredView = Exclude<VaultView, "showcase">;
+export type VaultView = "binder" | "gallery" | "compact";
 
 /** Cards per row on a phone. The older half of `view`: `setView` writes both. */
 type VaultDensity = 2 | 3;
@@ -42,7 +37,7 @@ export type VaultLayout = {
   sort: VaultSort;
   filter: VaultFilter;
   density: VaultDensity;
-  view: StoredView;
+  view: VaultView;
 };
 
 /**
@@ -74,10 +69,9 @@ export const VAULT_VIEWS: readonly { key: VaultView; label: string }[] = [
   { key: "binder", label: "Binder" },
   { key: "gallery", label: "Gallery" },
   { key: "compact", label: "Compact" },
-  { key: "showcase", label: "Showcase" },
 ];
 
-const VIEWS = VAULT_VIEWS.map((v) => v.key).filter((v): v is StoredView => v !== "showcase");
+const VIEWS = VAULT_VIEWS.map((v) => v.key);
 const SORTS: readonly VaultSort[] = VAULT_SORTS.map((s) => s.key);
 const FILTERS: readonly VaultFilter[] = VAULT_FILTERS.map((f) => f.key);
 
@@ -200,6 +194,20 @@ export function moveSection(order: readonly string[], id: string, delta: number)
 }
 
 /**
+ * A new order for what is on the screen, laid back into everything stored.
+ *
+ * A shelf can be away for a moment, because its last card was traded or its read failed, and
+ * the order written used to be the visible one alone: the shelf came back at the bottom.
+ * Ids that are not here keep the slots they had, and the others fill the rest in their new order.
+ */
+export function keepAbsent(stored: readonly string[], next: readonly string[]): string[] {
+  const here = new Set(next);
+  const queue = [...next];
+  const out = stored.map((id) => (here.has(id) ? (queue.shift() ?? id) : id));
+  return [...new Set([...out, ...queue])];
+}
+
+/**
  * The vault's layout, reactive.
  *
  * Starts at the default so the server and the first client render agree, then
@@ -238,7 +246,8 @@ export function useVaultLayout(present: readonly string[]) {
     (id: string, delta: number) => {
       // The merged order, so the first move pins everything currently on screen
       // instead of writing a one-item list the merge would scatter next time.
-      setVaultLayout({ ...store.get(), order: moveSection(order, id, delta) });
+      const now = store.get();
+      setVaultLayout({ ...now, order: keepAbsent(now.order, moveSection(order, id, delta)) });
     },
     [order],
   );
@@ -270,7 +279,7 @@ export function useVaultPrefs() {
   // `density` is written along with it, so a phone that goes back to an older build
   // finds the binder the way it left it rather than reset.
   const setView = useCallback(
-    (view: StoredView) =>
+    (view: VaultView) =>
       setVaultLayout({ ...store.get(), view, density: view === "compact" ? 3 : 2 }),
     [],
   );

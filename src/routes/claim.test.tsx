@@ -1,6 +1,6 @@
 // The one screen for typing a paper code. Its picker distinguishes failed from empty, which once
 // drew the same blank; elsewhere a failed `claim-roster` read just shows "Someone".
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -20,8 +20,18 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    Link: (props: { to: string; search?: Record<string, string>; children: ReactNode }) => (
-      <a href={`${props.to}?${new URLSearchParams(props.search).toString()}`}>{props.children}</a>
+    Link: (props: {
+      to: string;
+      search?: Record<string, string>;
+      "aria-label"?: string;
+      children: ReactNode;
+    }) => (
+      <a
+        href={`${props.to}?${new URLSearchParams(props.search).toString()}`}
+        aria-label={props["aria-label"]}
+      >
+        {props.children}
+      </a>
     ),
     useNavigate: () => navigate,
     createFileRoute: () => (opts: Record<string, unknown>) => ({ ...opts, useSearch: search }),
@@ -211,6 +221,64 @@ describe("the name picker", () => {
     // The codes are a read of their own, and one that failed looks just like this.
     await userEvent.click(screen.getByRole("button", { name: "Check again" }));
     expect(refetch).toHaveBeenCalled();
+  });
+});
+
+describe("which name is chosen", () => {
+  const CLAIMED = { ...ATHLETE, id: "p-mike", name: "Mike", claimed: true };
+  const ticks = () => document.querySelectorAll("button[aria-pressed] svg");
+
+  it("marks nobody before somebody has chosen, however many are in use", async () => {
+    useQuery.mockReturnValue(rosterState({ data: [ATHLETE, CLAIMED] }));
+    render(<ClaimPage />);
+    expect(screen.queryByRole("button", { pressed: true })).toBeNull();
+    expect(ticks()).toHaveLength(0);
+    // What the ticks were for, as a sentence.
+    expect(screen.getByText(/in use on another phone still opens with its own code/i)).toBeInTheDocument(); // prettier-ignore
+
+    await userEvent.click(screen.getByRole("button", { name: "Doug" }));
+    expect(screen.getByRole("button", { pressed: true })).toHaveAccessibleName("Doug");
+    expect(ticks()).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Mike" }));
+    expect(screen.getByRole("button", { pressed: true })).toHaveAccessibleName("Mike");
+    expect(ticks()).toHaveLength(1);
+  });
+
+  it("does not explain what nobody can see", () => {
+    render(<ClaimPage />);
+    expect(screen.queryByText(/in use on another phone/i)).toBeNull();
+  });
+});
+
+describe("the arrow at the top", () => {
+  afterEach(() => history.replaceState(null, "", "/"));
+
+  it.each([
+    ["the code form", { with: "code" as const, next: "/players/trade" }],
+    ["the choice before it", { next: "/players/trade" }],
+  ])("on %s goes back to where it was opened from", (_, params) => {
+    search.mockReturnValue(params);
+    history.replaceState({ door: { from: "/players/trade", steps: 1 } }, "", "/claim");
+    render(<ClaimPage />);
+    expect(screen.getByRole("link", { name: "Back to Trade" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/players/trade"),
+    );
+  });
+
+  it("is there for somebody who is signed in already and only came to look", () => {
+    useMemberSession.mockReturnValue({ participantId: "p-1", name: "Doug" });
+    history.replaceState({ door: { from: "/you", steps: 1 } }, "", "/claim");
+    render(<ClaimPage />);
+    expect(screen.getByRole("link", { name: "Back to your pass" })).toBeInTheDocument();
+  });
+
+  it("goes to the pass for a form opened straight from its address", () => {
+    render(<ClaimPage />);
+    expect(screen.getByRole("link", { name: "Back to your pass" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/you"),
+    );
   });
 });
 

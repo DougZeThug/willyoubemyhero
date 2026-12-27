@@ -5,16 +5,20 @@ const ICONS: Record<VaultView, LucideIcon> = {
   binder: BookOpen,
   gallery: Images,
   compact: Grid3x3,
-  showcase: GalleryHorizontalEnd,
 };
 
-/** How the vault is laid out: sleeves, one big print at a time, small, or the stage alone. */
+/**
+ * How the vault is laid out: sleeves, one big print at a time, or small. And the display held
+ * up on its own, which is not a layout but a thing that opens over whichever one is on.
+ */
 export function VaultViewSwitch({
   view,
   onView,
+  onShowcase,
 }: {
   view: VaultView;
   onView: (view: VaultView) => void;
+  onShowcase: () => void;
 }) {
   return (
     <div role="group" aria-label="View" className="nf-segments">
@@ -27,6 +31,10 @@ export function VaultViewSwitch({
           </button>
         );
       })}
+      <button type="button" aria-haspopup="dialog" onClick={onShowcase}>
+        <GalleryHorizontalEnd aria-hidden className="hidden h-4 w-4 min-[430px]:block" />
+        Showcase
+      </button>
     </div>
   );
 }

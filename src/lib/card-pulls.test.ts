@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { packedByLabel } from "./card-pulls";
+import { collectorsLabel, packedByLabel } from "./card-pulls";
 
 describe("packedByLabel", () => {
   it("says nothing about a card nobody has packed", () => {
@@ -21,5 +21,16 @@ describe("packedByLabel", () => {
     // No denominator: only claimed members count, and one would reveal who has signed in and hint
     // at set size.
     expect(packedByLabel(7)).not.toMatch(/\bof\b|\//);
+  });
+});
+
+describe("collectorsLabel", () => {
+  it.each([
+    [undefined, null],
+    [0, null],
+    [1, "1 collector"],
+    [15, "15 collectors"],
+  ])("reads %s as %s", (n, expected) => {
+    expect(collectorsLabel(n)).toBe(expected);
   });
 });

@@ -33,10 +33,13 @@ function Body({ icon, title, detail, end, goes }: Content & { goes: boolean }) {
 }
 
 /** One line of a list: what it is, a word about it, and where it goes. */
-export function LineLink({ className, ...content }: Content & Pick<LinkProps, "to" | "search">) {
-  const { to, search, ...body } = content;
+export function LineLink({
+  className,
+  ...content
+}: Content & Pick<LinkProps, "to" | "search" | "state">) {
+  const { to, search, state, ...body } = content;
   return (
-    <Link to={to} search={search} className={cn("nf-line", className)}>
+    <Link to={to} search={search} state={state} className={cn("nf-line", className)}>
       <Body {...body} goes />
     </Link>
   );

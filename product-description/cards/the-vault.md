@@ -20,7 +20,7 @@ You open the app and land on the vault. The header says "The Vault", under it
 a coloured ring around it because today's secret is still waiting.
 
 Below that, shelves. "Roster" holds the whole field: four cards face-up with a
-tick under them, the rest face-down slots reading "Not packed yet". Above the
+tick under them, the rest face-down slots reading "Missing from your Vault". Above the
 roster, a shelf named after the secret set you have started pulling from, with
 two cards on it.
 
@@ -116,7 +116,8 @@ shelf, not the arrangement** — opening one says nothing about where it should
 sit, and pinning the order there would freeze a layout the owner never made and
 strand every set that arrives afterwards behind it. **The first move pins
 everything currently on screen**, not just the shelf that moved, because a
-one-item stored list would let the merge scatter its neighbours next time.
+one-item stored list would let the merge scatter its neighbours next time. A
+stored shelf that is not on the screen keeps the slot it had.
 
 Closed shelves are what is stored, never open ones, so a set appearing for the
 first time — somebody's first pull from a new set — arrives open rather than
@@ -172,7 +173,7 @@ somebody asked for.
 | Network lost mid-request                    | The page renders from whatever was cached. Card art that has not been fetched shows a placeholder with the player's initials; counters that never answered stay blank rather than showing zero.                                                                                                                                                                                                              | No effect. Arranging shelves works with the radio off.                                                                    |
 | The request fails or times out              | A failed collection read leaves the device's own cards showing rather than disowning them, so the page degrades to "what this phone remembers". A failed set-name read means secret shelves fall back to plain labels. A failed roster read puts a "Couldn't read the roster just now." line and a Try again on the Roster shelf, rather than the "No participants yet." it used to share with an empty one. | No effect.                                                                                                                |
 | The token expires or is cleared             | A member whose token has expired loses the server half: trophies, the dust chip and the collected counts stop resolving. The roster still renders. There is no retry storm — the collection query gives up after one refusal.                                                                                                                                                                                | No effect. The arrangement needs no token.                                                                                |
-| Changed by someone else                     | A tier changing anywhere in the combine arrives over the event channel and redraws the affected cards live. A trade completing removes a card from your collection on the next read. A card leaving takes its shelf with it if it was the last one.                                                                                                                                                          | Same. A shelf that empties disappears from the page and drops out of the stored order the next time you move something.   |
+| Changed by someone else                     | A tier changing anywhere in the combine arrives over the event channel and redraws the affected cards live. A trade completing removes a card from your collection on the next read. A card leaving takes its shelf with it if it was the last one.                                                                                                                                                          | Same. A shelf that empties disappears from the page and keeps its place in the stored order, for when it comes back.      |
 | A second tab or device                      | Another tab's arrangement is read on arrival. A second device shares the collection and nothing about the layout.                                                                                                                                                                                                                                                                                            | A shelf moved in another tab arrives and redraws this one.                                                                |
 | Reduced motion or presentation mode changes | The foil layers stop or start. Nothing about the layout changes.                                                                                                                                                                                                                                                                                                                                             | Same. A trophy ceremony taking the screen leaves the page exactly as it was underneath.                                   |
 
@@ -221,7 +222,9 @@ while the vault is not being rearranged that header has one job — two targets 
 thumb-width apart is the mistap the mode exists to remove. A move arrow that has
 reached the end of the list is marked unavailable rather than genuinely disabled,
 so a keyboard user does not lose their place mid-rearrange. A face-down slot
-announces itself as an image named "<player> — not packed yet".
+announces itself as an image named "<player> — missing from your Vault". Shelves can only be
+moved while every one of them is in sight: under a search or a filter the switch is
+off and says why.
 
 ## Edge cases
 

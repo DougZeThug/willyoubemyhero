@@ -141,6 +141,8 @@ const COLLECTION = {
   dupes: 2,
   firstPackOn: null,
   ready: true,
+  countKnown: true,
+  recount: vi.fn(),
   statsKnown: true,
   isMember: true,
   markCollected: vi.fn(),
@@ -335,11 +337,15 @@ describe("/you", () => {
     ],
   ] satisfies [string, boolean, () => void][])(
     "states no collection number while %s",
-    (_, packsToo, setup) => {
+    (what, packsToo, setup) => {
       // prettier-ignore
       setup();
       render(<YouPage />);
-      expect(screen.getByText("Counting your cards…")).toBeInTheDocument();
+      // Nobody is counting for a phone somebody signed out of; the way back in is under the pass.
+      // And a read that broke says so instead, with a way to ask again: see below.
+      if (/^a signed-out|failed/.test(what))
+        expect(screen.queryByText("Counting your cards…")).not.toBeInTheDocument();
+      else expect(screen.getByText("Counting your cards…")).toBeInTheDocument();
       // A dash, because a zero is a number and nobody has counted.
       expect(fact("Prints")).toBe("–");
       if (packsToo) expect(screen.queryByText(/packs opened/i)).not.toBeInTheDocument();
@@ -373,13 +379,107 @@ describe("/you", () => {
     useMyCollection.mockReturnValue({ ...COLLECTION, packsOpened: 0, dupes: 0, statsKnown: false });
     const { rerender } = render(<YouPage />);
     expect(fact("Prints")).toBe("5");
-    expect(fact("Spares")).toBe("–");
+    // Counted off the cards that are there, as the binder does, so the stats have no say in it.
+    expect(fact("Spares")).toBe("2");
     expect(screen.queryByText(/no packs opened yet/i)).not.toBeInTheDocument();
 
     // Once the stats have answered with none, it says so.
     useMyCollection.mockReturnValue({ ...COLLECTION, packsOpened: 0, dupes: 0, statsKnown: true });
     rerender(<YouPage />);
     expect(screen.getByText(/no packs opened yet/i)).toBeInTheDocument();
+  });
+
+  it("never makes a nought of special prints that have not come through", async () => {
+    // Three special prints and no roster ones: everything this person owns is in one answer.
+    useMyCollection.mockReturnValue({ ...COLLECTION, collection: {}, collectedCount: 0, dupes: 0 });
+    const refetch = vi.fn();
+    useMySecrets.mockReturnValue({ data: undefined, isError: false, refetch });
+    const { rerender } = render(<YouPage />);
+    expect(fact("Prints")).toBe("–");
+    expect(fact("Spares")).toBe("–");
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+
+    useMySecrets.mockReturnValue({ data: undefined, isError: true, refetch });
+    rerender(<YouPage />);
+    expect(fact("Prints")).toBe("–");
+    expect(screen.getByText("Couldn't count your cards just now.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledOnce();
+
+    useMySecrets.mockReturnValue({ data: { cards: SECRETS, pulled: 2 }, isError: false, refetch });
+    rerender(<YouPage />);
+    expect(fact("Prints")).toBe("2");
+  });
+
+  it.each([
+    [
+      "the league itself could not be read",
+      { event: undefined, bundle: undefined, error: new Error("offline") },
+    ],
+    [
+      "the league came without its roster",
+      {
+        bundle: makeBundle({ participants: [], failed: ["event_participants"] }),
+        failedTables: ["event_participants"],
+      },
+    ],
+  ])("does not go on counting when %s", async (_, broken) => {
+    const refetch = vi.fn(() => Promise.resolve());
+    useEventBundle.mockReturnValue(settledBundle({ ...broken, refetch }));
+    const { rerender } = render(
+      <main tabIndex={-1}>
+        <YouPage />
+      </main>,
+    );
+    expect(fact("Prints")).toBe("–");
+    expect(screen.queryByText("Counting your cards…")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledOnce();
+
+    // The button goes away with its reason, and does not take the keyboard's place with it.
+    useEventBundle.mockReturnValue(settledBundle());
+    rerender(
+      <main tabIndex={-1}>
+        <YouPage />
+      </main>,
+    );
+    expect(fact("Prints")).not.toBe("–");
+    expect(screen.getByRole("main")).toHaveFocus();
+  });
+
+  it("keeps the last count when a later read of the special prints breaks", () => {
+    useMySecrets.mockReturnValue({
+      data: { cards: SECRETS, pulled: 2 },
+      isError: true,
+      refetch: vi.fn(),
+    });
+    render(<YouPage />);
+    expect(fact("Prints")).toBe("5");
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
+  it("tells somebody with nothing that they have nothing", () => {
+    useMyCollection.mockReturnValue({ ...COLLECTION, collection: {}, collectedCount: 0, dupes: 0 });
+    useMySecrets.mockReturnValue({ data: { cards: [], pulled: 0 } });
+    render(<YouPage />);
+    expect(fact("Prints")).toBe("0");
+    expect(fact("Spares")).toBe("0");
+  });
+
+  it("counts a guest's spares off the cards on the phone, with no stats to go by", () => {
+    signedOut(false);
+    useMyCollection.mockReturnValue({ ...COLLECTION, isMember: false, statsKnown: false });
+    render(<YouPage />);
+    expect(fact("Spares")).toBe("2");
+  });
+
+  it("asks again for a roster count that never came", async () => {
+    const recount = vi.fn();
+    useMyCollection.mockReturnValue({ ...COLLECTION, countKnown: false, recount });
+    render(<YouPage />);
+    expect(fact("Prints")).toBe("–");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(recount).toHaveBeenCalledOnce();
   });
 
   it("points the dust chip at the shop once the switch is on", () => {

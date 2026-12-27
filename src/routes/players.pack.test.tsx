@@ -1,9 +1,12 @@
 // The pack screen must tell `useMyCollection` when no event is coming; the read-failed flag stays
 // false out of season, so the counter sat dashed. Pinned at the call site.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import PackPage from "./players.pack";
+import type { PackStatus } from "@/lib/pack";
+import { leagueDay } from "@/lib/league-day";
 import { EVENT_ID, makeBundle } from "@/test/fixtures";
 
 const useEventBundle = vi.fn();
@@ -55,17 +58,21 @@ vi.mock("@/hooks/use-daily-secret", async (importOriginal) => {
     useMySecrets: () => ({ data: undefined }),
   };
 });
+const packStatus = vi.hoisted(() => ({ current: { data: undefined } as object }));
 vi.mock("@/hooks/use-pack-status", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, usePackStatus: () => ({ data: undefined }) };
+  return { ...actual, usePackStatus: () => packStatus.current };
 });
-vi.mock("@/hooks/use-streak", () => ({ useStreakStatus: () => ({ data: null }) }));
+const streak = vi.hoisted(() => ({ current: { data: null } as object }));
+vi.mock("@/hooks/use-streak", () => ({ useStreakStatus: () => streak.current }));
 vi.mock("@/hooks/use-card-pulls", () => ({ useCardPullCounts: () => ({ data: undefined }) }));
 
 /** What `useMyCollection` was handed as its "no event is coming" argument. */
 const noEventComingArg = () => useMyCollection.mock.calls.at(-1)?.[2];
 
 beforeEach(() => {
+  packStatus.current = { data: undefined };
+  streak.current = { data: null };
   useEventBundle.mockReset();
   useMyCollection.mockReset().mockReturnValue({
     collection: {},
@@ -135,5 +142,56 @@ describe("the pack screen's reconcile unblock", () => {
     );
     render(<PackPage />);
     expect(noEventComingArg()).toBe(false);
+  });
+});
+
+describe("what stands over a pack nobody has torn on this phone", () => {
+  const refetch = vi.fn();
+  const answer = (over: Partial<PackStatus>) => {
+    const data: PackStatus = {
+      claimed: true,
+      day: leagueDay(),
+      openedToday: false,
+      dealable: true,
+      secretsOwned: 0,
+      resetsAt: null,
+      ...over,
+    };
+    packStatus.current = { data, refetch };
+    useEventBundle.mockReturnValue(
+      bundle({
+        event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
+        bundle: makeBundle(),
+      }),
+    );
+  };
+
+  /** Once the phone's own row has been read, which is a tick after the page is up. */
+  const title = () => screen.findByRole("heading", { level: 1 });
+
+  it("invites a tear while there is something in it", async () => {
+    answer({});
+    render(<PackPage />);
+    expect(await title()).toHaveTextContent("Ready to rip?");
+  });
+
+  it("stops before the ceremony on a day with nothing to deal, and can look again", async () => {
+    answer({ dealable: false });
+    streak.current = { data: { current: 4, openedToday: false, startedOn: null, milestones: [] } };
+    render(<PackPage />);
+    expect(await title()).toHaveTextContent("Nothing to rip yet");
+    expect(screen.getByText("Nothing is in the packs right now. Look again tomorrow.")).toBeInTheDocument(); // prettier-ignore
+    // Not theirs to open, so not a streak to lose either.
+    expect(document.body).not.toHaveTextContent(/streak/i);
+    expect(screen.queryByRole("button", { name: /rip|open|tear/i })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it("does not call a pack opened on another phone a fresh one", async () => {
+    answer({ openedToday: true });
+    render(<PackPage />);
+    expect(await title()).toHaveTextContent("Already opened");
+    expect(screen.getByText(/the same cards come out again/i)).toBeInTheDocument();
   });
 });

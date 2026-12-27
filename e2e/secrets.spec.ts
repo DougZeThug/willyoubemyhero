@@ -671,7 +671,7 @@ test.describe("the vault's secret shelf", () => {
       resetsAt: `${LEAGUE_DAY}T04:00:00Z`,
     });
     await page.goto("/players");
-    const hero = page.getByRole("main").getByRole("link", { name: /^open today's pack$/i });
+    const hero = page.getByRole("main").getByRole("link", { name: "See today's cards again" });
     await expect(hero).toBeVisible();
     await expect(hero.getByTestId("pack-waiting-dot")).toHaveCount(0);
   });

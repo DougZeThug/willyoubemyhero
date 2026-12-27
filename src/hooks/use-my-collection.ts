@@ -84,13 +84,24 @@ export type MyCollection = {
    */
   ready: boolean;
   /**
-   * True only when the stats query actually answered.
+   * True once the stats query has answered, and still true when a later refresh fails: the
+   * last good answer is the best one there is.
    *
    * `ready` also settles on a failed or absent stats read, where `packsOpened`
    * is 0 because it is UNKNOWN, not because none were opened. A caller about to
    * say "no packs yet" must check this first.
    */
   statsKnown: boolean;
+  /**
+   * Whether `collectedCount` may be said out loud.
+   *
+   * A guest's cards are the ones on the phone, and between events there is no roster to
+   * count. A member's are the server's to count: with that read failed, what is left is
+   * whatever this handset was carrying, which can be nothing at all or somebody else's.
+   */
+  countKnown: boolean;
+  /** Ask the server again, after a read that failed. */
+  recount: () => void;
   /** True once a claimed member has been resolved on this device. */
   isMember: boolean;
   /**
@@ -242,10 +253,9 @@ export function useMyCollection(
   // the same reason: these are two separate IndexedDB reads, and reconciling
   // after the first has landed but not the second means merging with an empty
   // protection set — which deletes the very cards the row was written to save.
+  const nobodyToAsk = !participantId || (noEventComing && !eventId);
   const settled =
-    localLoaded &&
-    unrecordedLoaded &&
-    (!participantId || stats.isSuccess || stats.isError || (noEventComing && !eventId));
+    localLoaded && unrecordedLoaded && (nobodyToAsk || stats.isSuccess || stats.isError);
 
   const roster = useMemo(() => new Set(rosterIds), [rosterIds]);
 
@@ -406,6 +416,10 @@ export function useMyCollection(
     [rosterIds, collection],
   );
 
+  const statsKnown = stats.data !== undefined;
+  const { refetch } = stats;
+  const recount = useCallback(() => void refetch(), [refetch]);
+
   return {
     collection,
     collectedCount,
@@ -413,7 +427,9 @@ export function useMyCollection(
     dupes: dupeCount(stats.data?.cards ?? []),
     firstPackOn: stats.data?.firstPackOn ?? null,
     ready: settled,
-    statsKnown: stats.isSuccess,
+    statsKnown,
+    countKnown: settled && (nobodyToAsk || statsKnown),
+    recount,
     isMember: !!participantId,
     markCollected,
   };

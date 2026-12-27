@@ -11,12 +11,14 @@ import { StreakClaim } from "@/components/streak-claim";
 import { useIsOnline } from "@/hooks/use-online";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { EASE_OUT } from "@/lib/motion";
+import { useSetName } from "@/hooks/use-secret-collections";
 import { nextPackLabel, packResetAt } from "@/lib/pack";
 import { packHeadline } from "@/lib/pull-news";
 import { secretTierFloorLabel, secretTierStyle } from "@/lib/secret-rarity";
 import type { StandSlot } from "@/lib/stand-view";
 import { nextMilestoneLine, type Streak } from "@/lib/streaks";
 import type { StreakMilestoneStatus } from "@/lib/streaks.functions";
+import { throughDoor } from "@/lib/way-out";
 
 /**
  * When the next pack comes. The label is the Vault's own, so the two screens never quote
@@ -108,6 +110,7 @@ export function PackSummary({
   const offline = !useIsOnline();
 
   const [sharing, setSharing] = useState(false);
+  const setName = useSetName();
   const headline = packHeadline(slots, revealed);
 
   // In dealt order, exactly as the row below, and only what has been turned. A secret is
@@ -123,6 +126,7 @@ export function PackSummary({
           rarityColor: rarity.accent,
           artUrl: slot.card.artUrl,
           secret: true,
+          set: setName(slot.card.collection),
         }
       : {
           id: slot.id,
@@ -130,6 +134,7 @@ export function PackSummary({
           rarityLabel: rarity.label,
           rarityColor: rarity.accent,
           artUrl: cards?.[slot.id]?.front ?? null,
+          set: "Roster",
         },
   );
 
@@ -190,7 +195,12 @@ export function PackSummary({
           <ArrowRight aria-hidden className="h-5 w-5" />
         </Link>
         {guest && (
-          <Link to="/claim" search={{ next: "/players" }} className="nf-btn nf-btn-alt w-full">
+          <Link
+            to="/claim"
+            state={throughDoor}
+            search={{ next: "/players" }}
+            className="nf-btn nf-btn-alt w-full"
+          >
             Save my collection
           </Link>
         )}

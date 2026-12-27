@@ -185,6 +185,8 @@ beforeEach(() => {
     collection: {},
     collectedCount: 0,
     ready: true,
+    countKnown: true,
+    recount: vi.fn(),
     markCollected: vi.fn(),
   });
   useMilestoneClaim.mockReturnValue({ milestoneReveal: null, claim: vi.fn(), claiming: false });
@@ -197,6 +199,35 @@ describe("the vault's summary line", () => {
   // `ready` is the collection's flag and the roster is a second request, so the
   // line used to print a count over a bundle that simply had not answered.
   const roster = () => [makeParticipant(), makeParticipant()];
+
+  it("never says nought for a collection it could not read all of", async () => {
+    // Everything this person has is a special print, and that is the answer that is missing.
+    useEventBundle.mockReturnValue(
+      settledBundle({ bundle: makeBundle({ participants: roster() }) }),
+    );
+    const refetch = vi.fn();
+    useMySecrets.mockReturnValue({ data: undefined, isLoading: true });
+    const { rerender } = render(<PlayersPage />);
+    expect(screen.queryByText(/\d+ owned/)).toBeNull();
+    useMySecrets.mockReturnValue({ data: undefined, isError: true, refetch });
+    rerender(<PlayersPage />);
+    expect(screen.queryByText(/\d+ owned/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledOnce();
+    useMySecrets.mockReturnValue({ data: { cards: PETS, pulled: 2 } });
+    rerender(<PlayersPage />);
+    expect(screen.getByText("2 owned")).toBeInTheDocument();
+  });
+
+  it("says nought to somebody who really has nothing", () => {
+    useEventBundle.mockReturnValue(
+      settledBundle({ bundle: makeBundle({ participants: roster() }) }),
+    );
+    useMySecrets.mockReturnValue({ data: { cards: [], pulled: 0 } });
+    render(<PlayersPage />);
+    expect(screen.queryByText(/[1-9]\d* owned/)).toBeNull();
+    expect(screen.getByText("0 owned")).toBeInTheDocument();
+  });
 
   it("counts what is held once the bundle has landed, every card alike", () => {
     useEventBundle.mockReturnValue(
@@ -609,6 +640,7 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     window.scrollTo = vi.fn();
   });
   afterEach(() => {
+    actor.current = "m:me";
     setVaultLayout({
       order: [],
       collapsed: [],
@@ -672,6 +704,44 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     expect(screen.queryByTestId("card-viewer")).toBeNull();
   });
 
+  it("is still searching when somebody comes back from a card's page", async () => {
+    history.replaceState({ __TSR_key: "the-vault", __TSR_index: 1 }, "");
+    const first = render(<PlayersPage />);
+    await search("abe");
+    first.unmount();
+    // Back on the same entry of the history, by the phone's Back or by the link that uses it.
+    const second = render(<PlayersPage />);
+    expect(screen.getByRole("searchbox")).toHaveValue("abe");
+    // The keyboard is not thrown up at somebody who only came back.
+    expect(screen.getByRole("searchbox")).not.toHaveFocus();
+    expect(names()).toEqual(["Abe"]);
+    second.unmount();
+
+    // The dock's own vault is a new visit, and the next person's is their own.
+    history.replaceState({ __TSR_key: "another", __TSR_index: 2 }, "");
+    const third = render(<PlayersPage />);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    await search("cal");
+    third.unmount();
+    actor.current = "m:somebody-else";
+    render(<PlayersPage />);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    actor.current = "m:me";
+    history.replaceState(null, "");
+  });
+
+  it("drops the search when the phone becomes somebody else's with the binder open", async () => {
+    const view = render(<PlayersPage />);
+    await search("abe");
+    actor.current = "g:whoever-is-next";
+    view.rerender(<PlayersPage />);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(names()).toContain("Cal");
+    // Nor does pressing Search again bring it back.
+    await userEvent.click(screen.getByRole("button", { name: "Search your vault" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+  });
+
   it("hands a card's page the roster as it stands on the screen", async () => {
     render(<PlayersPage />);
     const roster = () => screen.getByRole("heading", { name: "Roster" }).closest("section")!;
@@ -682,33 +752,42 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     expect(link()).toHaveAttribute("data-binder", idsOf("Abe", "Bea"));
   });
 
-  it("stands the cards up alone in the Showcase, and puts the binder back as it was", async () => {
+  it("stands the display up over the vault, which is still there when it is put away", async () => {
     render(<PlayersPage />);
     await search("gazebo");
-    Object.defineProperty(window, "scrollY", { value: 640, configurable: true });
     await userEvent.click(screen.getByRole("button", { name: "Showcase" }));
-    // The display is there, search or no search, and nothing on the screen wants anything.
-    expect(screen.getByRole("button", { name: "Look at The Gazebo" })).toBeVisible();
-    expect(screen.queryByTestId("today-card")).toBeNull();
-    expect(screen.queryByRole("searchbox")).toBeNull();
-    const back = screen.getByRole("button", { name: "Back to the binder" });
-    expect(back).toHaveFocus();
-    expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: "instant" });
+    // What was searched for has nothing to do with what is on the display.
+    const stage = screen.getByTestId("quiet-stage");
+    expect(within(stage).getAllByRole("button", { name: /^Show / })).toHaveLength(2);
+    expect(screen.getByRole("searchbox", { hidden: true }).closest("[inert]")).not.toBeNull();
 
-    await userEvent.click(back);
+    await userEvent.click(within(stage).getByRole("button", { name: "Back" }));
+    expect(screen.queryByTestId("quiet-stage")).toBeNull();
     expect(screen.getByRole("searchbox")).toHaveValue("gazebo");
+    expect(screen.getByRole("searchbox").closest("[inert]")).toBeNull();
     expect(names()).toEqual(["The Gazebo"]);
-    expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 640, behavior: "instant" });
-    expect(screen.getByRole("button", { name: "Binder", pressed: true })).toHaveFocus();
-    Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+    // It was never one of the ways to lay the binder out.
+    expect(screen.getByRole("button", { name: "Binder", pressed: true })).toBeInTheDocument();
   });
 
   it("has words of its own for a Showcase with nothing to stand in it", async () => {
     useMySecrets.mockReturnValue({ data: { cards: [], pulled: 0 } });
     render(<PlayersPage />);
     await userEvent.click(screen.getByRole("button", { name: "Showcase" }));
-    expect(screen.getByRole("heading", { name: "Nothing to show yet" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /pack/i })).toBeNull();
+    const stage = screen.getByTestId("quiet-stage");
+    expect(within(stage).getByRole("heading", { name: "Nothing to show yet" })).toBeInTheDocument();
+    expect(within(stage).queryByRole("link", { name: /pack/i })).toBeNull();
+    await userEvent.click(within(stage).getByRole("button", { name: "Back to your vault" }));
+    expect(screen.queryByTestId("quiet-stage")).toBeNull();
+  });
+
+  it("does not call a display empty while its cards are still coming", async () => {
+    useMySecrets.mockReturnValue({ data: undefined, isLoading: true });
+    render(<PlayersPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Showcase" }));
+    expect(within(screen.getByTestId("quiet-stage")).getByRole("status")).toHaveTextContent(
+      "Getting your cards out…",
+    );
   });
 
   it("puts a displayed card on the quiet stage, and Details takes it to the viewer", async () => {
@@ -747,7 +826,7 @@ describe("before there is a card", () => {
     packProgress.current = { state: "done", left: 0, now: 0 };
   });
 
-  it("asks a new guest who they know, and gives the screen that one job", () => {
+  it("asks a new guest who they know, and gives the screen that one job", async () => {
     guest();
     render(<PlayersPage />);
     const ticket = screen.getByTestId("first-pack");
@@ -765,6 +844,13 @@ describe("before there is a card", () => {
     ).toEqual(["Abe", "Bea"]);
     for (const way of ["Sign in", "I have a player code"])
       expect(within(ticket).getByRole("link", { name: way })).toBeInTheDocument();
+    // Down to the roster, open and with the focus on it, for somebody who wants every name.
+    Element.prototype.scrollIntoView = vi.fn();
+    await userEvent.click(within(ticket).getByRole("button", { name: "See all 2 players" }));
+    const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    await waitFor(() => expect(shelf).toContainElement(document.activeElement as HTMLElement));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
     // Nothing to arrange, search or sort, and one ticket.
     expect(screen.queryByRole("group", { name: "View" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Search your vault" })).toBeNull();
@@ -905,6 +991,13 @@ describe("vault mobile polish", () => {
     // The closed sheet keeps the rest of the page aria-hidden until its exit
     // animation ends, which jsdom never plays.
     finishSheetExit();
+    expect(movers().length).toBeGreaterThan(0);
+
+    // Not with shelves out of sight: they would be moved past without anybody seeing it.
+    await userEvent.click(screen.getByRole("button", { name: "Search your vault" }));
+    await userEvent.type(screen.getByRole("searchbox"), "gazebo");
+    expect(movers()).toHaveLength(0);
+    await userEvent.clear(screen.getByRole("searchbox"));
     expect(movers().length).toBeGreaterThan(0);
 
     await settings();

@@ -10,12 +10,13 @@ const roster = (name: string): SharePackCard => ({
   rarityLabel: "Base",
   rarityColor: "#fff",
 });
-const secret = (name: string): SharePackCard => ({
+const secret = (name: string, set?: string): SharePackCard => ({
   id: name,
   name,
   rarityLabel: "Secret",
   rarityColor: "#f0f",
   secret: true,
+  set,
 });
 
 const draw = (cards: SharePackCard[], progress = { collected: 3, total: 13 }) =>
@@ -32,6 +33,16 @@ describe("SharePack", () => {
     draw([roster("Beta"), secret("Alpha"), roster("Gamma")]);
     for (const name of ["Alpha", "Beta", "Gamma"]) expect(screen.getByText(name)).toBeTruthy();
     expect(screen.getByText(/one more card/i)).toBeTruthy();
+  });
+
+  it("does not call a secret one more when there is nothing else in the picture", () => {
+    const { unmount } = draw([secret("Alpha", "Pets")]);
+    expect(screen.getByText("Pets")).toBeTruthy();
+    expect(screen.queryByText(/one more card/i)).toBeNull();
+    unmount();
+    // Out of no set at all.
+    draw([secret("Alpha")]);
+    expect(screen.getByText("Secret Card")).toBeTruthy();
   });
 
   it("shows every secret when a pack holds two", () => {

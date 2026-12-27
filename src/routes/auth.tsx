@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { preserveAccountHandoff } from "@/lib/account-handoff";
 import { sanitizeNext, stashAuthNext, takeAuthNext } from "@/lib/auth-next";
 import { useAccountSyncState } from "@/lib/account-sync-state";
+import { throughDoor, useWayOut } from "@/lib/way-out";
+import { BackArrow, PageHead } from "@/components/page-head";
 
 export const Route = createFileRoute("/auth")({
   // Both optional: /auth stays a plain sign-in page when linked without them.
@@ -122,6 +124,7 @@ function AuthPage() {
     setStashedNext(takeAuthNext());
   }, [next]);
   const goTo = next ?? stashedNext;
+  const out = useWayOut(goTo);
 
   useEffect(() => {
     if (!user || sync.status !== "ready" || sync.userId !== user.id) return;
@@ -224,6 +227,7 @@ function AuthPage() {
   if (user) {
     return (
       <div className="mx-auto max-w-md px-page-x py-10">
+        <BackArrow {...out} />
         <div className="space-y-5 text-center">
           {sync.status === "ready" ? (
             <MascotPose pose="cards" className="mx-auto w-[132px]" />
@@ -255,7 +259,7 @@ function AuthPage() {
             )}
             {!member && (
               <Button variant="outline" asChild>
-                <Link to="/claim" search={{ with: "code", next: goTo }}>
+                <Link to="/claim" search={{ with: "code", next: goTo }} state={throughDoor}>
                   I have a player code
                 </Link>
               </Button>
@@ -277,8 +281,8 @@ function AuthPage() {
 
   return (
     <div className="mx-auto max-w-md px-page-x py-10">
-      <header className="mb-7">
-        <h1 className="nf-title">{mode === "signup" ? "Create an account" : "Sign in"}</h1>
+      <div className="mb-7">
+        <PageHead title={mode === "signup" ? "Create an account" : "Sign in"} back={out} />
         {goTo === "/players/trade" && (
           <p className="mt-2 text-sm font-bold text-primary">
             Trading needs a name, so the other collector knows who they are swapping with.
@@ -295,7 +299,7 @@ function AuthPage() {
           Keep your packs, secret pulls and trades on every phone. Everything this device has
           already collected comes with you.
         </p>
-      </header>
+      </div>
 
       <div className="space-y-5">
         <Button
@@ -378,6 +382,7 @@ function AuthPage() {
         <Link
           to="/claim"
           search={{ with: "code", next: goTo }}
+          state={throughDoor}
           className="inline-flex min-h-11 items-center font-bold text-primary underline active:opacity-70"
         >
           Claim your player

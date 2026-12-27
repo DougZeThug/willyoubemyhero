@@ -128,14 +128,20 @@ describe("the pack, as a state", () => {
   });
 
   it("sells no ticket for a pack the server does not have", () => {
-    renderCard({ noPackToday: true });
+    renderCard({ step: { kind: "none" } });
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.getByText("No pack today")).toBeInTheDocument();
   });
 
   it("still leads to a pack that is open, whatever the server says of today", () => {
-    renderCard({ noPackToday: true, pack: { state: "torn", left: 2 } });
+    renderCard({ step: { kind: "none" }, pack: { state: "torn", left: 2 } });
     expect(screen.getByRole("link", { name: /finish your pack/i })).toBeInTheDocument();
+  });
+
+  it("does not offer a pack again that was opened on another phone", () => {
+    renderCard({ step: { kind: "spent", elsewhere: true } });
+    expect(screen.getByText("Already opened")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAccessibleName("See today's cards again");
   });
 
   it("puts this event's own back on the stub of an opened pack", () => {

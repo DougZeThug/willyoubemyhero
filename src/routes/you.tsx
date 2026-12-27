@@ -13,6 +13,7 @@ import { FrontDoor } from "@/components/front-door";
 import { LineLink } from "@/components/line-row";
 import { Medals, type Medal } from "@/components/medals";
 import { QuietDisplayAway } from "@/components/quiet-stage";
+import { ReadFailed } from "@/components/read-failed";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
 import { ShowcaseStage } from "@/components/showcase-stage";
 import { StreakLadder } from "@/components/streak-ladder";
@@ -44,8 +45,9 @@ import {
   collectionSettled,
   dustHolder,
   idOf,
+  printsHeld,
+  rosterHeld,
   spareCards,
-  summaryLine,
   universalBack,
 } from "@/lib/collection-view";
 import { dustLive } from "@/lib/dust";
@@ -56,6 +58,8 @@ import { secretCollectionLabel } from "@/lib/secret-cards";
 import { nextMilestoneLine, STREAK_MILESTONES } from "@/lib/streaks";
 import { getStreakHistory } from "@/lib/streaks.functions";
 import { useVaultFavourites } from "@/lib/vault-favourites";
+import { rosterKnown } from "@/lib/vault-summary";
+import { throughDoor } from "@/lib/way-out";
 
 export const Route = createFileRoute("/you")({
   head: () => ({
@@ -108,7 +112,7 @@ function playerBlurb(isMember: boolean, wasMember: boolean) {
 function YouPage() {
   const member = useMemberSession();
   const actor = useSecretActor();
-  const { event, bundle, error, loading: eventLoading, failedTables } = useEventBundle();
+  const { event, bundle, error, loading: eventLoading, failedTables, refetch } = useEventBundle();
   const dustOn = dustLive(event);
   // Gated twice, the way the vault gates it: a balance nobody can hold and
   // nowhere to spend it is a round trip for a chip that will not render.
@@ -147,19 +151,20 @@ function YouPage() {
   // claiming. A device that was NEVER a member is not in here on purpose — a
   // guest's store is a guest's own cards, and counting them is the right answer.
   const sync = useAccountSyncState();
-  const ready = collectionSettled(mine.ready, sync) && !(wasMember && !member);
+  const signedOut = wasMember && !member;
+  const settled = collectionSettled(mine.ready, sync);
   //
-  // And the roster's own answer, which `ready` does not cover: a bundle still in
-  // the air or a failed roster read is an empty roster, and the line would say
-  // "Roster 3 / 0" over it.
-  const owned = summaryLine(
-    ready,
-    { loading: eventLoading, error, hasBundle: Boolean(bundle), failedTables },
-    {
-      roster: mine.collectedCount,
-      secrets: secrets.data?.pulled ?? 0,
-    },
-  );
+  // And the roster's own answer, which `settled` does not cover: a bundle still in
+  // the air or a failed roster read is an empty roster. All of it asked by the same
+  // function the vault asks, so the two screens can never print different numbers.
+  const roster = { loading: eventLoading, error, hasBundle: Boolean(bundle), failedTables };
+  const holdings = { ready: settled, signedOut, mine, roster };
+  const players = rosterHeld(holdings);
+  const prints = printsHeld(holdings, { actor, data: secrets.data });
+  // Broken off rather than on its way, and with nothing older to show in the meantime.
+  const secretsFailed = secrets.isError && !secrets.data;
+  const countFailed = settled && !mine.countKnown;
+  const rosterFailed = !signedOut && !eventLoading && !rosterKnown(roster);
   const cards = useEventCardUrls(idOf(event));
   const cardBack = useEventCardBack(idOf(event));
   const quiet = useQuietStage();
@@ -172,7 +177,7 @@ function YouPage() {
   const stage = useStage({
     actor,
     eventId: idOf(event),
-    waiting: owned === null,
+    waiting: players === null,
     roster: faceUp,
     faces: cards.data,
     collected: mine.collection,
@@ -181,12 +186,9 @@ function YouPage() {
   });
   const ownedSecrets = secrets.data?.cards;
   // The cards the vault's own "Spares only" shows, so the number here and the cards there are
-  // one count. Unknown while either half is: a phone with nobody on it has no secrets to wait
-  // for, and everybody else does.
+  // one count, and known exactly when the prints are. A guest's are the ones on this phone.
   const spares =
-    owned === null || !mine.statsKnown || (actor && !ownedSecrets)
-      ? null
-      : spareCards(rosterIds, mine.collection, ownedSecrets ?? []);
+    prints === null ? null : spareCards(rosterIds, mine.collection, ownedSecrets ?? []);
   const [editing, setEditing] = useState(false);
   const [reading, setReading] = useState(false);
   const rows = navTabs(useNavShape(event));
@@ -216,11 +218,14 @@ function YouPage() {
   ];
 
   // The packs behind the prints. Said to be none only once the stats have answered: a read
-  // that failed settles too, and its zero is a number nobody counted.
+  // that failed settles too, and its zero is a number nobody counted. And nothing under the
+  // pass of a signed-out phone, where nobody is counting: the way back in is right below it.
   const packs =
-    owned === null
-      ? "Counting your cards…"
-      : (packsOpenedLabel(mine.packsOpened) ?? (mine.statsKnown ? "No packs opened yet." : null));
+    prints !== null
+      ? (packsOpenedLabel(mine.packsOpened) ?? (mine.statsKnown ? "No packs opened yet." : null))
+      : signedOut
+        ? null
+        : "Counting your cards…";
 
   /** One number on the pass, or a dash while nobody can say. */
   const known = (value: number | undefined | null) => (value == null ? "–" : `${value}`);
@@ -256,9 +261,7 @@ function YouPage() {
               facts={[
                 {
                   label: "Prints",
-                  value: known(
-                    owned === null ? null : mine.collectedCount + (secrets.data?.pulled ?? 0),
-                  ),
+                  value: known(prints),
                 },
                 {
                   label: "Spares",
@@ -267,7 +270,20 @@ function YouPage() {
                 { label: "Day streak", value: known(actor ? streak?.current : 0) },
               ]}
             />
-            {packs && <p className="mt-2.5 text-center text-meta text-muted-foreground">{packs}</p>}
+            {secretsFailed || countFailed || rosterFailed ? (
+              <div className="mt-2.5 flex justify-center">
+                <ReadFailed
+                  says="Couldn't count your cards just now."
+                  onRetry={() => {
+                    if (secretsFailed) void secrets.refetch();
+                    if (countFailed) mine.recount();
+                    if (rosterFailed) void refetch();
+                  }}
+                />
+              </div>
+            ) : (
+              packs && <p className="mt-2.5 text-center text-meta text-muted-foreground">{packs}</p>
+            )}
             {!member && !accountLoading && (
               <FrontDoor title="Save your collection" next="/you" className="mt-6">
                 Your cards are only on this phone until there is a name on them.
@@ -295,7 +311,7 @@ function YouPage() {
             </button>
 
             {/* Nobody who holds nothing is asked to arrange it. */}
-            {owned !== null && stage.held.length > 0 && (
+            {players !== null && stage.held.length > 0 && (
               <ShowcaseStage
                 cards={stage.staged}
                 title="On display"
@@ -357,6 +373,7 @@ function YouPage() {
               <div className="mt-1">
                 <LineLink
                   to="/claim"
+                  state={throughDoor}
                   search={{ with: "code", next: "/you" }}
                   icon={<UserRound />}
                   title={member ? "Switch player" : "I have a player code"}

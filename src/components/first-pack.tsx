@@ -1,26 +1,28 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowDown, ArrowRight } from "lucide-react";
 import { PACK_FOIL_MINI } from "@/lib/brand";
-
-/** Names on the ticket. A league longer than this still has a shelf of them underneath. */
-const NAMES = 24;
+import { throughDoor } from "@/lib/way-out";
 
 /**
  * The daily ticket, before there is anything to be daily about.
  *
  * Somebody who has never opened a pack has one question, whether this is for them, and the
- * answer is a name they know. So the names are on the ticket, all of them and in the
- * binder's own order: nobody in here is a bigger pull than anybody else.
+ * answer is a name they know. So there are names on the ticket, in the binder's own order:
+ * nobody in here is a bigger pull than anybody else. Two lines of them, because the roster
+ * is right underneath with a card back for each, and a way down to it for the rest.
  */
 export function FirstPack({
   names,
   guest,
+  onSeeAll,
 }: {
+  /** The whole public roster. How many lines of it show is the stylesheet's to say. */
   names: readonly string[];
   /** Nobody is signed in here, so there may be a collection waiting under another phone's. */
   guest: boolean;
+  /** Down to the roster itself. */
+  onSeeAll: () => void;
 }) {
-  const more = names.length - NAMES;
   return (
     <section aria-labelledby="first-pack" data-testid="first-pack">
       <div className="nf-ticket nf-invite">
@@ -41,20 +43,38 @@ export function FirstPack({
         {guest && (
           <p className="nf-invite-back">
             <span className="basis-full">Already collecting?</span>
-            <Link to="/auth" search={{ next: "/players" }} className="nf-textlink">
+            <Link
+              to="/auth"
+              state={throughDoor}
+              search={{ next: "/players" }}
+              className="nf-textlink"
+            >
               Sign in
             </Link>
-            <Link to="/claim" search={{ with: "code", next: "/players" }} className="nf-textlink">
+            <Link
+              to="/claim"
+              state={throughDoor}
+              search={{ with: "code", next: "/players" }}
+              className="nf-textlink"
+            >
               I have a player code
             </Link>
           </p>
         )}
-        <ul aria-label="In the packs" className="nf-invite-names">
-          {names.slice(0, NAMES).map((name) => (
-            <li key={name}>{name}</li>
-          ))}
-          {more > 0 && <li>{more} more</li>}
-        </ul>
+        {names.length > 0 && (
+          <div className="nf-invite-foot">
+            <ul aria-label="Players in the packs" className="nf-invite-names">
+              {names.map((name) => (
+                <li key={name}>{name}</li>
+              ))}
+            </ul>
+            {/* Players and not cards: there is more in a pack than the roster. */}
+            <button type="button" className="nf-textlink" onClick={onSeeAll}>
+              See all {names.length} players
+              <ArrowDown aria-hidden className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

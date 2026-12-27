@@ -29,7 +29,7 @@ export function SecretBackPanel({
 }: {
   card: SecretCardView | OwnedSecret;
   rarity: Rarity;
-  /** ISO date of the first pull, when the caller knows it. */
+  /** The league day it came out of a pack, for a caller that has the pack. */
   pulledOn?: string | null;
   /** Whether the holder has finished the set this card is filed in. */
   completed?: boolean;

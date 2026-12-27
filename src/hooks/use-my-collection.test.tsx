@@ -124,6 +124,28 @@ describe("useMyCollection, for a member", () => {
     // Ready, yet the pack count of 0 is unknown rather than zero.
     expect(result.current.statsKnown).toBe(false);
   });
+
+  it("does not put a number on a member's cards while the server has not counted them", async () => {
+    getMyCardStats.mockRejectedValueOnce(new Error("offline"));
+    const { result } = await settled();
+    // The eighteen are whatever this handset was carrying.
+    expect(result.current.countKnown).toBe(false);
+
+    getMyCardStats.mockResolvedValue(serverHas(["ep-0", "ep-1"]));
+    act(() => result.current.recount());
+    await waitFor(() => expect(result.current.countKnown).toBe(true));
+    expect(result.current.collectedCount).toBe(2);
+  });
+
+  it("keeps the last count through a refresh that fails", async () => {
+    getMyCardStats.mockResolvedValueOnce(serverHas(["ep-0", "ep-1"]));
+    const { result } = await settled();
+    getMyCardStats.mockRejectedValue(new Error("offline"));
+    await act(async () => result.current.recount());
+    await waitFor(() => expect(getMyCardStats).toHaveBeenCalledTimes(3));
+    expect(result.current.countKnown).toBe(true);
+    expect(result.current.collectedCount).toBe(2);
+  });
 });
 
 describe("useMyCollection, revealing a card", () => {
@@ -458,6 +480,8 @@ describe("useMyCollection, when no event id is coming", () => {
     expect(forgetCards).not.toHaveBeenCalled();
     // The query is disabled, so the 0 packs it would have counted is unknown.
     expect(result.current.statsKnown).toBe(false);
+    // There is nobody to ask, so what is on the phone is the answer.
+    expect(result.current.countKnown).toBe(true);
   });
 
   it("hangs, as before, while the read is merely slow", async () => {
@@ -471,6 +495,7 @@ describe("useMyCollection, when no event id is coming", () => {
     useMemberSession.mockReturnValue(null);
     const { result } = await settled(null, true);
     expect(result.current.isMember).toBe(false);
+    expect(result.current.countKnown).toBe(true);
     expect(Object.keys(result.current.collection)).toHaveLength(18);
     expect(forgetCards).not.toHaveBeenCalled();
   });

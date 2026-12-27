@@ -24,9 +24,19 @@ export function ShowcaseSheet(props: {
   held: readonly StageCard[];
   staged: readonly string[];
   onSave: (ids: string[]) => void;
+  /** Where it is drawn, when that is over a stage and not over the page. */
+  container?: HTMLElement | null;
 }) {
   return (
-    <Drawer open={props.open} onOpenChange={props.onOpenChange} shouldScaleBackground={false}>
+    <Drawer
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      shouldScaleBackground={false}
+      container={props.container}
+      // Vaul leaves the focus where it was unless told, which over a stage is on a button that
+      // has just gone out of reach.
+      autoFocus
+    >
       <DrawerContent className="max-h-[90dvh]">
         {/* Mounted with the sheet, so an abandoned draft is gone the next time it opens. */}
         <Editor {...props} />

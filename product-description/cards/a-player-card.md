@@ -11,7 +11,8 @@ comments, and a QR code so the printed card can link to its digital twin.
 The page is public in every part but one. The tier, the time, the rank and the
 breakdown are already on the leaderboard and stay. **The art is the thing a pack
 buys**, so until this device has actually pulled the card, the slab holds a
-face-down slot and a button to go and rip a pack.
+face-down slot, and what can be done about it now: today's pack while there is
+one, or asking somebody who has the card. It never says that a pack holds it.
 
 ## The simple case
 

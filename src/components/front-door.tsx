@@ -4,6 +4,7 @@ import { KeyRound, UserRoundPlus } from "lucide-react";
 import { CollectorSignup } from "@/components/collector-signup";
 import { useAuthUser } from "@/hooks/use-account";
 import { useWasMember } from "@/hooks/use-was-member";
+import { throughDoor } from "@/lib/way-out";
 import { cn } from "@/lib/utils";
 
 /**
@@ -42,17 +43,17 @@ export function FrontDoor({
 
   if (user) {
     return (
-      <section aria-label={title} className={className}>
+      <section aria-label={title} className={cn("nf-front", className)}>
         <CollectorSignup next={next} onNamed={onNamed} />
       </section>
     );
   }
 
   const code = (
-    <Link to="/claim" search={{ with: "code", next }} className="nf-door">
+    <Link to="/claim" search={{ with: "code", next }} state={throughDoor} className="nf-door">
       <KeyRound aria-hidden />
       <b>I have a player code</b>
-      <small>You are on the roster and the commissioner gave you a code.</small>
+      <small>Use the code your commissioner gave you.</small>
     </Link>
   );
 
@@ -65,7 +66,7 @@ export function FrontDoor({
         </p>
         <div className="nf-doors">
           {code}
-          <Link to="/auth" search={{ next }} className="nf-door">
+          <Link to="/auth" search={{ next }} state={throughDoor} className="nf-door">
             <UserRoundPlus aria-hidden />
             <b>Sign in</b>
             <small>You collect with an account.</small>
@@ -80,16 +81,16 @@ export function FrontDoor({
       <Heading className="nf-heading text-section">{title}</Heading>
       {children && <p className="mt-1 text-muted-foreground">{children}</p>}
       <div className="nf-doors">
-        <Link to="/auth" search={{ mode: "signup", next }} className="nf-door">
+        <Link to="/auth" search={{ mode: "signup", next }} state={throughDoor} className="nf-door">
           <UserRoundPlus aria-hidden />
           <b>Collect as a friend</b>
-          <small>Make an account. It is free, and your cards come with you.</small>
+          <small>Save your cards and trade with friends.</small>
         </Link>
         {code}
       </div>
       <p className="mt-1 text-center text-muted-foreground">
         Already collecting?{" "}
-        <Link to="/auth" search={{ next }} className="nf-textlink">
+        <Link to="/auth" search={{ next }} state={throughDoor} className="nf-textlink">
           Sign in
         </Link>
       </p>

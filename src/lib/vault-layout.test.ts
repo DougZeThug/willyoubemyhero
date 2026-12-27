@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import {
+  keepAbsent,
   moveSection,
   orderSections,
   ROSTER_SECTION,
@@ -44,6 +45,23 @@ describe("section ids", () => {
     // "unsorted" as a suffix would be one migration away from being a real
     // collection id, and then the two would mean the same shelf.
     expect(secretSectionId(null)).toBe("secret:");
+  });
+});
+
+describe("keepAbsent", () => {
+  it.each([
+    [
+      "puts a new order into the slots its shelves had",
+      ["a", "b", "c", "d"],
+      ["d", "b"],
+      ["a", "d", "c", "b"],
+    ],
+    ["adds one that was never stored at the end", ["a", "b"], ["b", "new", "a"], ["b", "new", "a"]],
+    ["has nothing to keep the first time", [], ["b", "a"], ["b", "a"]],
+    ["never writes a shelf twice", ["a", "a", "b"], ["b", "a"], ["b", "a"]],
+  ])("%s", (_, stored, next, expected) => {
+    // prettier-ignore
+    expect(keepAbsent(stored, next)).toEqual(expected);
   });
 });
 
@@ -121,6 +139,20 @@ describe("useVaultLayout", () => {
     act(() => result.current.move(CORNHOLE, -1));
     expect(saved().order).toEqual([CORNHOLE, ROSTER_SECTION]);
     expect(result.current.order).toEqual(saved().order);
+  });
+
+  it("keeps the slot of a shelf that is not on the screen while another is moved", () => {
+    // Four arranged by hand, two of them away: their last card traded, or their read failed.
+    const [a, b, c, d] = ["a", "b", "c", "d"].map(secretSectionId) as [string, string, string, string]; // prettier-ignore
+    store({ order: [a, b, c, d], collapsed: [] });
+    const { result, rerender } = renderHook(({ here }) => useVaultLayout(here), {
+      initialProps: { here: [b, d] },
+    });
+    act(() => result.current.move(d, -1));
+    expect(result.current.order).toEqual([d, b]);
+    expect(saved().order).toEqual([a, d, c, b]);
+    rerender({ here: [a, b, c, d] });
+    expect(result.current.order).toEqual([a, d, c, b]);
   });
 
   it("still rearranges when the browser refuses to store", () => {

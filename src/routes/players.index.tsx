@@ -18,16 +18,18 @@ import {
   collectionSettled,
   idOf,
   LOCKED_RARITY_RANK,
-  summaryLine,
+  printsHeld,
+  rosterHeld,
   universalBack,
 } from "@/lib/collection-view";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
-import { usePackStatus } from "@/hooks/use-pack-status";
+import { usePackToday } from "@/hooks/use-pack-today";
 import { useCardPullCounts } from "@/hooks/use-card-pulls";
 import { useTradeBadge } from "@/hooks/use-trade-badge";
 import { useStreakStatus } from "@/hooks/use-streak";
 import { useMyCollection } from "@/hooks/use-my-collection";
-import { packedByLabel } from "@/lib/card-pulls";
+import { collectorsLabel, packedByLabel } from "@/lib/card-pulls";
+import { ReadFailed } from "@/components/read-failed";
 import { formatDay } from "@/lib/format";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import { IntroductionReplay } from "@/components/introduction-replay";
@@ -36,7 +38,6 @@ import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import { displayCards, secretViewerCard } from "@/components/viewer-cards";
 import { QuietDisplay } from "@/components/quiet-stage";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
-import { useShowcaseView } from "@/hooks/use-showcase-view";
 import { useAuthUser } from "@/hooks/use-account";
 import { FirstPack } from "@/components/first-pack";
 import { VaultEmpty } from "@/components/vault-empty";
@@ -46,9 +47,11 @@ import { VaultSection } from "@/components/vault-section";
 import { VaultHero, VaultNotices } from "@/components/vault-hero";
 import { VaultViewSwitch } from "@/components/vault-view-switch";
 import { MascotPose } from "@/components/brand/brand-art";
+import { ShowcaseDisplay } from "@/components/showcase-display";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
 import { ShowcaseStage } from "@/components/showcase-stage";
 import { comeHome, flyCard, takeOff } from "@/lib/card-flight";
+import { keepPlace, placeHere } from "@/lib/binder-place";
 import { takeSecretIntent } from "@/lib/secret-intent";
 import { useStage } from "@/hooks/use-stage";
 import { TodayCard } from "@/components/today-card";
@@ -98,10 +101,10 @@ import { cn } from "@/lib/utils";
 import { FeedDegradedBanner } from "@/components/feed-state";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { useAccountSyncState } from "@/lib/account-sync-state";
-import { usePackProgress } from "@/hooks/use-pack-progress";
 import { useMilestoneClaim } from "@/hooks/use-milestone-claim";
 import { useIsOnline } from "@/hooks/use-online";
-import { packResetAt, packWaiting as packStillSealed } from "@/lib/pack";
+import { packWaiting as packStillSealed } from "@/lib/pack";
+import { ownedLine } from "@/lib/vault-summary";
 import {
   acquisitionWindow,
   isNewSince,
@@ -245,29 +248,44 @@ function PlayersPage() {
    * render. The shuffle branch is not taken until after hydration, which is the
    * only moment a server seed and a client seed could have disagreed.
    */
-  const [shuffleSeed, setShuffleSeed] = useState(newSeed);
-  const [sortSheetOpen, setSortSheetOpen] = useState(false);
-  // How this device reads the binder. Read here rather than beside the shelf
-  // arrangement below, because the sort is what builds the grid the arrangement
-  // is then computed from — see useVaultPrefs.
-  const { sort, filter, view: storedView, setSort, setFilter, setView } = useVaultPrefs();
-  // Not a preference: a search is a question you ask once, so it is never stored.
-  const [searching, setSearching] = useState(false);
-  const [query, setQuery] = useState("");
-  const wanted = searching ? query.trim().toLowerCase() : "";
-  /** Nothing asked of the binder, so every shelf in it is whole. */
-  const whole = filter === "all" && wanted === "";
-  const showcase = useShowcaseView(storedView, setView);
-  const { alone, view } = showcase;
-  const matches = useCallback(
-    (name: string) => wanted === "" || name.toLowerCase().includes(wanted),
-    [wanted],
-  );
   const member = useMemberSession();
   // A guest holds secrets too, so the shelf follows whoever this device is
   // pulling as. No session is minted here — that happens on the pack screen,
   // where a card is actually at stake; the vault only ever reads.
   const actor = useSecretActor();
+  // Back from a card's page: the search as it was left, and the same deal of a shuffle.
+  const [place] = useState(() => placeHere(actor));
+  const [shuffleSeed, setShuffleSeed] = useState(() => place?.shuffleSeed ?? newSeed());
+  const [sortSheetOpen, setSortSheetOpen] = useState(false);
+  // How this device reads the binder. Read here rather than beside the shelf
+  // arrangement below, because the sort is what builds the grid the arrangement
+  // is then computed from — see useVaultPrefs.
+  const { sort, filter, view, setSort, setFilter, setView } = useVaultPrefs();
+  // Not a preference: a search is a question you ask once, so it is never stored.
+  const [searching, setSearching] = useState(place?.searching ?? false);
+  const [query, setQuery] = useState(place?.query ?? "");
+  // The keyboard is for somebody who has just pressed Search, not for one coming back to it.
+  const [asked, setAsked] = useState(false);
+  // Another person's cards from here on, on a phone that was handed over or signed out with the
+  // binder open. What the last one was looking for is not for the next one to read.
+  const [searcher, setSearcher] = useState(actor);
+  if (searcher !== actor) {
+    setSearcher(actor);
+    if (searcher) {
+      setSearching(false);
+      setQuery("");
+    }
+  }
+  useEffect(() => {
+    keepPlace(actor, { searching, query, shuffleSeed });
+  }, [actor, searching, query, shuffleSeed]);
+  const wanted = searching ? query.trim().toLowerCase() : "";
+  /** Nothing asked of the binder, so every shelf in it is whole. */
+  const whole = filter === "all" && wanted === "";
+  const matches = useCallback(
+    (name: string) => wanted === "" || name.toLowerCase().includes(wanted),
+    [wanted],
+  );
   const secrets = useMySecrets(actor);
   // The sets, purely for their names, their colours and their order — this says
   // nothing about what is inside one, so the vault's silence about unpulled cards
@@ -289,7 +307,9 @@ function PlayersPage() {
     () => completedIds(allTrophies.data?.trophies ?? [], member?.participantId ?? null),
     [allTrophies.data, member?.participantId],
   );
-  const packStatus = usePackStatus(actor);
+  // Read, never written: dealing still belongs to the pack screen, which is what keeps one
+  // pack a day one pack a day.
+  const { status: packStatus, progress: packProgress, step, nextPackAt } = usePackToday(actor);
   const { streak, streakPending, milestone } = useVaultStreak(actor);
   const offline = !useIsOnline();
   const pullCounts = useCardPullCounts(eventId);
@@ -360,6 +380,14 @@ function PlayersPage() {
    */
   const shelfWaiting = !ready || eventLoading;
   const rosterFailed = failedTables.includes("event_participants");
+  const holdings = {
+    ready,
+    signedOut: wasMember && !member,
+    mine,
+    roster: { loading: eventLoading, error, hasBundle: Boolean(bundle), failedTables },
+  };
+  const held = rosterHeld(holdings);
+  const prints = printsHeld(holdings, { actor, data: secrets.data });
 
   /**
    * Whether a slot renders face-down — and the only thing the rarity sort is
@@ -456,15 +484,7 @@ function PlayersPage() {
   // Trade tab carries the same news permanently, but its dot is easy to miss
   // under a thumb on the screen you are already looking at.
   const tradeUnread = useTradeBadge();
-  const packWaiting = packStillSealed(packStatus.data);
-  // Read, never written: dealing still belongs to the pack screen, which is what
-  // keeps one pack a day one pack a day. The count of cards left comes off the
-  // stored row alone — a secret is a slot in it like any other now.
-  const packProgress = usePackProgress();
-  // The server's reset is the league's midnight, which is the clock the pack
-  // rolls over on; the device's own midnight is only the fallback for a phone
-  // the server has not answered yet.
-  const nextPackAt = packResetAt(packStatus.data?.resetsAt, packProgress.now);
+  const packWaiting = packStillSealed(packStatus);
 
   /**
    * What arrived since this device last looked (§12).
@@ -660,7 +680,9 @@ function PlayersPage() {
                 rosterFailed || shelfWaiting || rows.length === 0
                   ? undefined
                   : whole
-                    ? `${mine.collectedCount} / ${rows.length}`
+                    ? held === null
+                      ? undefined
+                      : `${held} / ${rows.length}`
                     : `${rosterRows.length} of ${unpinnedRows.length}`,
             },
           ]),
@@ -671,7 +693,7 @@ function PlayersPage() {
       rosterRows.length,
       unpinnedRows.length,
       rows.length,
-      mine.collectedCount,
+      held,
       filter,
       wanted,
       whole,
@@ -721,7 +743,10 @@ function PlayersPage() {
       setFlashed(id);
       // Across a frame, so an expanding shelf has laid out before we scroll to it.
       requestAnimationFrame(() => {
-        shelfRefs.current.get(id)?.scrollIntoView({
+        const shelf = shelfRefs.current.get(id);
+        // The focus goes too, or the next Tab of somebody on a keyboard is back up there.
+        shelf?.querySelector("button")?.focus({ preventScroll: true });
+        shelf?.scrollIntoView({
           behavior: reducedMotion ? "auto" : "smooth",
           block: "start",
         });
@@ -786,6 +811,22 @@ function PlayersPage() {
   });
   const display = useDisplayPin(pins, savePins);
   const quiet = useQuietStage();
+  const onShowcase = quiet.open?.showcase ?? false;
+  const onDisplay = (ids: readonly string[]) =>
+    displayCards(ids, {
+      roster: faceUp,
+      secrets: ownedSecrets,
+      bundle,
+      art: cards.data,
+      eventBack: universalBack(cardBack.data?.urls),
+      rarities,
+      collected,
+      completed: myCompleted,
+    });
+  const saveDisplay = (ids: string[]) => {
+    savePins(ids);
+    toast("Display saved", { id: "vault-display" });
+  };
   const invited = isFirstVisit({
     roster: !shelfWaiting && !rosterFailed && rows.length > 0,
     online: !offline,
@@ -797,8 +838,7 @@ function PlayersPage() {
     actor,
     pack: packProgress.state,
     dealt: packWaiting,
-    prints:
-      !ready || (actor && !secrets.data) ? null : mine.collectedCount + (secrets.data?.pulled ?? 0),
+    prints,
     packsOpened: mine.statsKnown ? mine.packsOpened : null,
   });
 
@@ -811,9 +851,11 @@ function PlayersPage() {
   }, [ownedSecrets]);
 
   // Back from a card's page: name its sleeve before the browser takes its second picture,
-  // so the card goes home rather than away. See card-flight.ts.
+  // so the card goes home rather than away. See card-flight.ts. And the focus with it, for
+  // whoever went out with a keyboard and would otherwise be back at the top of the page.
   useLayoutEffect(() => {
-    if (!shelfWaiting) comeHome();
+    if (shelfWaiting) return;
+    comeHome()?.closest("a")?.focus({ preventScroll: true });
   }, [shelfWaiting]);
 
   /**
@@ -1166,15 +1208,21 @@ function PlayersPage() {
           {view !== "compact" && (
             <div className="nf-tile-meta">
               {/* On a special finish this is the metal, in its own colour — see cardBadge.
-                  Wraps rather than truncates: "Not packed yet" is the line that says the
-                  tile is a card you have not got. */}
+                  Wraps rather than truncates: "Missing from your Vault" is the line that says
+                  the tile is a card you have not got. Whose vault is in the words, because
+                  the line under it counts everybody's. And only once it is known: a read that
+                  failed shuts every sleeve, and is no news about any of them. */}
               <div style={{ color: locked || !urls?.front ? undefined : finishColor }}>
-                {locked ? "Not packed yet" : urls?.front ? tileBadge.headline : "No card yet"}
+                {locked
+                  ? held !== null && "Missing from your Vault"
+                  : urls?.front
+                    ? tileBadge.headline
+                    : "No card yet"}
               </div>
               {/* The league's number, not yours: its own line, so it never reads as one
                   statement with the tick above it. */}
-              {packedByLabel(pullCounts.data?.[p.id]) && (
-                <div>{packedByLabel(pullCounts.data?.[p.id])}</div>
+              {collectorsLabel(pullCounts.data?.[p.id]) && (
+                <div>{collectorsLabel(pullCounts.data?.[p.id])}</div>
               )}
             </div>
           )}
@@ -1252,14 +1300,6 @@ function PlayersPage() {
     </>
   );
 
-  // Blank, not zero, until the roster has answered: `ready` is the collection's flag,
-  // and a bundle still in the air reads as somebody who holds nothing.
-  const summary = summaryLine(
-    ready,
-    { loading: eventLoading, error, hasBundle: Boolean(bundle), failedTables },
-    { roster: mine.collectedCount, secrets: secrets.data?.pulled ?? 0 },
-  );
-
   // A claim's reveal takes the whole screen the way the pack's ceremony does, so
   // it claims the chrome the same way. The card viewer is the same kind of
   // takeover but is NOT counted here: it mounts its own PresentationMode and its
@@ -1311,22 +1351,17 @@ function PlayersPage() {
           {...viewerIntroduction}
         />
       )}
+      <ShowcaseDisplay
+        quiet={quiet}
+        cards={onShowcase ? onDisplay(stagedNow) : []}
+        held={heldCards}
+        staged={stagedNow}
+        onSave={saveDisplay}
+        read={shelfWaiting || secrets.isLoading ? "waiting" : prints === null ? "failed" : "known"}
+      />
       <QuietDisplay
         quiet={quiet}
-        cards={
-          quiet.open
-            ? displayCards(quiet.open.ids, {
-                roster: faceUp,
-                secrets: ownedSecrets,
-                bundle,
-                art: cards.data,
-                eventBack: universalBack(cardBack.data?.urls),
-                rarities,
-                collected,
-                completed: myCompleted,
-              })
-            : []
-        }
+        cards={quiet.open ? onDisplay(quiet.open.ids) : []}
         onDetails={(card) => {
           const secret = ownedSecrets.find((c) => c.id === card.id);
           // Instead of the stage in both cases, so one Back from there is the vault.
@@ -1352,7 +1387,7 @@ function PlayersPage() {
           channel too and said nothing at all when it went down — a frozen
           screen with no signal is the exact failure the health states exist
           for. Silent while a reveal has the screen, as on the pack. */}
-        {!presenting && !alone && (realtimeDegraded || Boolean(error)) && (
+        {!presenting && (realtimeDegraded || Boolean(error)) && (
           <FeedDegradedBanner className="mb-4" />
         )}
         <PresentationMode active={presenting} />
@@ -1372,44 +1407,35 @@ function PlayersPage() {
         {/* Signed in with no player yet: their pulls are filed against this
             handset and nobody can trade with them until they name themselves.
             The vault is where they land, so it is where the prompt belongs. */}
-        {!alone && <CollectorSignupGate className="mb-5" />}
-        <div className="nf-vault" data-solo={alone ? "" : undefined}>
-          <aside
-            className="nf-rail min-w-0"
-            aria-label={alone ? undefined : "Your display and today's pack"}
-          >
-            {/* The Showcase is for turning the phone round, so what stands on it is the
-                cards and the way back. A search is for finding one card, and Compact is for
-                seeing all of them, so neither has the cards standing over it. And nobody who
-                holds nothing is asked to arrange it. */}
+        <CollectorSignupGate className="mb-5" />
+        <div className="nf-vault">
+          <aside className="nf-rail min-w-0" aria-label="Your display and today's pack">
+            {/* A search is for finding one card, and Compact is for seeing all of them, so
+                neither has the cards standing over it. And nobody who holds nothing is asked
+                to arrange it. */}
             {shelfWaiting
-              ? (alone || (!searching && view !== "compact")) && (
-                  <div className="nf-stage-waiting" />
-                )
-              : (alone || (!searching && view !== "compact" && heldCards.length > 0)) && (
+              ? !searching && view !== "compact" && <div className="nf-stage-waiting" />
+              : !searching &&
+                view !== "compact" &&
+                heldCards.length > 0 && (
                   <ShowcaseStage
                     cards={staged}
                     onOpen={(id) => quiet.show(stagedNow, id)}
-                    onEdit={heldCards.length > 0 ? () => setEditingStage(true) : undefined}
+                    onEdit={() => setEditingStage(true)}
                   />
                 )}
-            {alone ? (
-              <button
-                ref={showcase.wayOut}
-                type="button"
-                className="nf-btn nf-btn-alt mt-4 w-full"
-                onClick={showcase.leave}
-              >
-                Back to the binder
-              </button>
-            ) : invited ? (
-              <FirstPack names={rows.map((p) => p.participant.name)} guest={!member} />
+            {invited ? (
+              <FirstPack
+                names={rows.map((p) => p.participant.name)}
+                guest={!member}
+                onSeeAll={() => openShelf(ROSTER_SECTION)}
+              />
             ) : (
               <>
                 <TodayCard
                   pack={packProgress}
                   packWaiting={packWaiting}
-                  noPackToday={packStatus.data?.claimed === true && !packStatus.data.dealable}
+                  step={step}
                   back={cardBack.data?.urls ?? null}
                   nextPackAt={nextPackAt}
                   now={packProgress.now}
@@ -1438,11 +1464,10 @@ function PlayersPage() {
             )}
           </aside>
 
-          {/* Hidden and not taken away while the Showcase is up: see useShowcaseView. */}
-          <div ref={showcase.binder} className="min-w-0" hidden={alone}>
+          <div className="min-w-0">
             {!invited && (
               <VaultHero
-                summary={summary}
+                summary={ownedLine(prints)}
                 actions={
                   <>
                     <button
@@ -1451,6 +1476,7 @@ function PlayersPage() {
                       aria-label={searching ? "End the search" : "Search your vault"}
                       aria-expanded={searching}
                       onClick={() => {
+                        setAsked(true);
                         setSearching((on) => !on);
                         setQuery("");
                       }}
@@ -1465,13 +1491,12 @@ function PlayersPage() {
                 }
               >
                 <div className="mt-3">
-                  <VaultViewSwitch view={view} onView={showcase.choose} />
+                  <VaultViewSwitch view={view} onView={setView} onShowcase={quiet.present} />
                 </div>
                 {searching && (
                   <input
                     type="search"
-                    // The person just pressed Search: the keyboard is what they asked for.
-                    autoFocus
+                    autoFocus={asked}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     aria-label="Find a card by name"
@@ -1499,18 +1524,18 @@ function PlayersPage() {
             data on screen, and a "couldn't read" banner over visible shelves
             would contradict them. */}
             {secrets.isError && !secrets.data && (
-              <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                <p>Couldn&apos;t read your secrets just now.</p>
-                <button
-                  type="button"
-                  className="nf-btn nf-btn-alt nf-btn-sm"
-                  onClick={() => {
-                    void secrets.refetch();
-                  }}
-                >
-                  Try again
-                </button>
-              </div>
+              <ReadFailed
+                says="Couldn't read your secrets just now."
+                onRetry={() => void secrets.refetch()}
+              />
+            )}
+            {/* The other half, and only a member's: with that read failed the sleeves below are
+                shut because nobody could say, and not because anything is missing. */}
+            {ready && !mine.countKnown && (
+              <ReadFailed
+                says="Couldn't check your roster cards just now."
+                onRetry={mine.recount}
+              />
             )}
 
             {/* Secrets keep shelves of their own rather than being interleaved into
@@ -1547,7 +1572,8 @@ function PlayersPage() {
                     canMoveUp={i > 0}
                     canMoveDown={i < order.length - 1}
                     onMove={(delta) => move(id, delta)}
-                    rearranging={rearranging}
+                    // The order of two shelves out of five says nothing about the other three.
+                    rearranging={rearranging && whole}
                     heldOpen={wanted !== ""}
                   >
                     {section.kind === "roster" ? (
@@ -1631,8 +1657,9 @@ function PlayersPage() {
           }}
           filter={filter}
           onFilter={setFilter}
-          rearranging={rearranging}
+          rearranging={rearranging && whole}
           onRearranging={setRearranging}
+          someHidden={!whole}
         />
 
         <ShowcaseSheet
@@ -1640,10 +1667,7 @@ function PlayersPage() {
           onOpenChange={setEditingStage}
           held={heldCards}
           staged={stagedNow}
-          onSave={(ids) => {
-            savePins(ids);
-            toast("Display saved", { id: "vault-display" });
-          }}
+          onSave={saveDisplay}
         />
       </div>
     </div>

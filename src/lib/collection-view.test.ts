@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { collectionSettled, dustHolder, idOf, spareCards } from "./collection-view";
+import {
+  collectionSettled,
+  dustHolder,
+  idOf,
+  printsHeld,
+  rosterHeld,
+  spareCards,
+} from "./collection-view";
 
 describe("collection view rules", () => {
   it("reads an event id off a missing event as null", () => {
@@ -24,5 +31,48 @@ describe("collection view rules", () => {
     // "left" is a player who is not on this roster: the vault has no sleeve to show for it.
     expect(spareCards(["a", "b", "c"], collected, [{ count: 2 }, { count: 1 }])).toBe(2);
     expect(spareCards(["b"], collected, [])).toBe(0);
+  });
+});
+
+describe("how many prints somebody has", () => {
+  const known = {
+    ready: true,
+    signedOut: false,
+    mine: { collectedCount: 0, countKnown: true },
+    roster: { loading: false, error: null, hasBundle: true, failedTables: [] as string[] },
+  };
+  const threeSecrets = { actor: "m:me", data: { pulled: 3 } };
+
+  it("adds the special prints to the players", () => {
+    expect(printsHeld({ ...known, mine: { collectedCount: 2, countKnown: true } }, threeSecrets)).toBe(5); // prettier-ignore
+  });
+
+  it("is nobody's guess while the special prints are late or lost", () => {
+    // Everything this person owns is in the answer that is missing.
+    expect(printsHeld(known, { actor: "m:me", data: undefined })).toBeNull();
+    expect(printsHeld(known, threeSecrets)).toBe(3);
+  });
+
+  it("is nought for a new account, and for a phone that has never pulled anything", () => {
+    expect(printsHeld(known, { actor: "m:me", data: { pulled: 0 } })).toBe(0);
+    expect(printsHeld(known, { actor: null, data: undefined })).toBe(0);
+  });
+
+  it.each([
+    ["the collection is still being read", { ready: false }],
+    ["somebody has signed out on this phone", { signedOut: true }],
+    ["a member's own cards could not be read", { mine: { collectedCount: 0, countKnown: false } }],
+    [
+      "the roster is still coming",
+      { roster: { ...known.roster, loading: true, hasBundle: false } },
+    ],
+    [
+      "the roster could not be read",
+      { roster: { ...known.roster, failedTables: ["event_participants"] } },
+    ],
+  ])("is not a number while %s", (_, over) => {
+    // prettier-ignore
+    expect(rosterHeld({ ...known, ...over })).toBeNull();
+    expect(printsHeld({ ...known, ...over }, threeSecrets)).toBeNull();
   });
 });

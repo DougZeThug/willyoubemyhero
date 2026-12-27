@@ -102,6 +102,15 @@ vi.mock("@/hooks/use-daily-secret", () => ({
   useSecretActor: () => "m:me",
   useMySecrets: () => secrets.current,
 }));
+// The pack is somebody else's test; here it is only never known.
+vi.mock("@/hooks/use-pack-today", () => ({
+  usePackToday: () => ({
+    status: undefined,
+    progress: { state: "loading", left: 0, now: 0 },
+    step: { kind: "checking" },
+    nextPackAt: null,
+  }),
+}));
 vi.mock("@/hooks/use-card-pulls", () => ({ useCardPullCounts: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-collection-trophies", () => ({
   useCollectionTrophies: () => ({ data: undefined }),

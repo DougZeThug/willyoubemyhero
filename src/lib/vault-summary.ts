@@ -36,22 +36,12 @@ export function rosterKnown(s: RosterRead): boolean {
 }
 
 /**
- * Whether the line may be drawn at all: the collection has settled AND the roster
- * has answered. A function rather than `ready && rosterKnown(...)` at each call
- * site, because the vault and the profile are both very large components and the
- * extra branch is what a complexity gate counts against them.
- */
-export function summaryReady(ready: boolean, roster: RosterRead): boolean {
-  return ready && rosterKnown(roster);
-}
-
-/**
  * "30 owned": how many different cards you hold.
  *
- * One number and no denominator. The roster's own fraction is on its shelf, where it is
- * public; a total beside this one would have to count the secrets, and would say how many
- * of those exist.
+ * Nothing at all until `printsHeld` can say. One number and no denominator: the roster's own
+ * fraction is on its shelf, where it is public, and a total beside this one would have to
+ * count the secrets, and would say how many of those exist.
  */
-export function ownedLine(held: { roster: number; secrets: number }): string {
-  return `${held.roster + held.secrets} owned`;
+export function ownedLine(prints: number | null): string | null {
+  return prints === null ? null : `${prints} owned`;
 }

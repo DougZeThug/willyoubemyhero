@@ -69,7 +69,7 @@ export function LockedCard({
       // One image to a screen reader rather than a container of decoration, so a
       // locked slot announces which player it belongs to and that it is shut.
       role="img"
-      aria-label={`${name} — not packed yet`}
+      aria-label={`${name} — missing from your Vault`}
       className={cn(
         "relative aspect-[5/7] w-full overflow-hidden rounded-xl border shadow-2xl",
         className,

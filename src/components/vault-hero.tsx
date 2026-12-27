@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { UserRoundCheck, UserRoundPlus } from "lucide-react";
+import { throughDoor } from "@/lib/way-out";
 
 /**
  * The binder's title page: what this is, how much of it there is, and the controls that
@@ -61,7 +62,12 @@ export function VaultNotices({
   return (
     <div className="mb-5">
       {unnamed && (
-        <Link to="/claim" search={{ next: "/players" }} className="nf-slip hover:text-primary">
+        <Link
+          to="/claim"
+          state={throughDoor}
+          search={{ next: "/players" }}
+          className="nf-slip hover:text-primary"
+        >
           {wasMember ? (
             <UserRoundCheck aria-hidden className="h-[18px] w-[18px] shrink-0 text-violet" />
           ) : (
@@ -85,6 +91,7 @@ export function VaultNotices({
           {syncError}{" "}
           <Link
             to="/auth"
+            state={throughDoor}
             // The hit area is a pseudo-element, so the 44px target does not inflate
             // the paragraph's line box the way min-h-11 on an inline link did.
             className="relative font-bold text-primary before:absolute before:-inset-x-1 before:-inset-y-4 before:content-[''] hover:underline"

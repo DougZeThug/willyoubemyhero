@@ -2,7 +2,7 @@
 // never answer "is the collection known yet?" or "does this phone hold dust?"
 // differently.
 import { urlFromSet, type ImageUrlSet } from "@/lib/media";
-import { ownedLine, summaryReady } from "@/lib/vault-summary";
+import { rosterKnown, type RosterRead } from "@/lib/vault-summary";
 
 export function idOf(event: { id?: string | null } | null | undefined) {
   return event?.id ?? null;
@@ -18,13 +18,45 @@ export function collectionSettled(mineReady: boolean, sync: { status: string }) 
   return mineReady && sync.status !== "syncing";
 }
 
-/** The count beside the vault's title, or null until the roster has answered. */
-export function summaryLine(
-  ready: boolean,
-  roster: Parameters<typeof summaryReady>[1],
-  held: Parameters<typeof ownedLine>[0],
-) {
-  return summaryReady(ready, roster) ? ownedLine(held) : null;
+/** What the two screens that count a collection know about it. */
+type Holdings = {
+  /** `collectionSettled`. */
+  ready: boolean;
+  /**
+   * Signed out on a phone that has been somebody's. The cards still lying in its local store
+   * are theirs, and whoever has it now must not be told a number made of them.
+   */
+  signedOut: boolean;
+  /** See `useMyCollection`: a member's failed read is not a count of nought. */
+  mine: { collectedCount: number; countKnown: boolean };
+  roster: RosterRead;
+};
+
+/** Players on the roster this person holds, or null while nobody can say. */
+export function rosterHeld({ ready, signedOut, mine, roster }: Holdings): number | null {
+  if (!ready || signedOut || !mine.countKnown || !rosterKnown(roster)) return null;
+  return mine.collectedCount;
+}
+
+/**
+ * Different cards held, players and secrets together, or null while either half of the answer
+ * is missing.
+ *
+ * Null and never a partial sum. Somebody whose whole collection is secrets was told "0 owned"
+ * for as long as that one request took, and for good when it failed. The last good answer
+ * survives a refresh that fails, because the queries keep it under this person's own key.
+ */
+export function printsHeld(
+  holdings: Holdings,
+  secrets: {
+    /** Null on a phone that has never pulled anything, which holds none and has nobody to ask. */
+    actor: string | null;
+    data: { pulled: number } | undefined;
+  },
+): number | null {
+  const players = rosterHeld(holdings);
+  if (players === null || (secrets.actor && !secrets.data)) return null;
+  return players + (secrets.data?.pulled ?? 0);
 }
 
 /**

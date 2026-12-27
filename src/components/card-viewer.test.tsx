@@ -291,7 +291,8 @@ describe("CardViewer, a secret", () => {
     renderViewer({ cards: [secret({ copies: 2 })], index: 0 });
     expect(screen.getByText(/mythic/i)).toBeInTheDocument();
     expect(screen.getByLabelText("2 held")).toHaveTextContent("×2");
-    expect(screen.getByText("Pulled 28 Jul")).toBeInTheDocument();
+    // Two copies, and the day is the older one's. Neither of them need be this person's pull.
+    expect(screen.getByText("Oldest copy pulled 28 Jul")).toBeInTheDocument();
     expect(screen.getByText(/Packed by 3/)).toBeInTheDocument();
     // The load-bearing negative: no denominator anywhere, ever.
     expect(document.body.textContent).not.toMatch(/of \d+ secrets/i);
@@ -305,21 +306,20 @@ describe("CardViewer, a secret", () => {
 });
 
 describe("CardViewer, a locked card", () => {
-  it("shows the way to unlock it rather than the tier it would be", () => {
+  it("shows what the page has to say about it rather than the tier it would be", () => {
     renderViewer({
       cards: [roster({ locked: true, copies: 0, rarity: rarityStyle("dnf") })],
       index: 0,
+      missing: <p>What to do about it</p>,
     });
-    expect(screen.getByRole("link", { name: /rip a pack to see this card/i })).toBeInTheDocument();
+    expect(screen.getByText("What to do about it")).toBeInTheDocument();
     // The tier is the one thing a face-down slot must not give away.
     expect(document.body.textContent).not.toMatch(/DNF/i);
   });
 
-  it("does not call a card missing before it knows what you hold", () => {
-    renderViewer({ cards: [roster({ locked: true, copies: 0 })], index: 0, waiting: true });
-    expect(screen.getByRole("status")).toHaveTextContent(/checking your binder/i);
-    expect(screen.queryByText(/not found this card yet/i)).toBeNull();
-    expect(screen.queryByRole("link", { name: /rip a pack/i })).toBeNull();
+  it("says none of that over a card you do hold", () => {
+    renderViewer({ missing: <p>What to do about it</p> });
+    expect(screen.queryByText("What to do about it")).toBeNull();
   });
 });
 
@@ -446,17 +446,6 @@ describe("CardViewer, what you can do with the card", () => {
     renderViewer({ cards: [roster({ copies: 2 })], index: 0, onOffer });
     await userEvent.click(screen.getByRole("button", { name: "Trade a spare Alice Ace" }));
     expect(onOffer).toHaveBeenCalledOnce();
-  });
-
-  it("asks for a card only when it is one you have not packed", async () => {
-    const onAsk = vi.fn();
-    const { unmount } = renderViewer({ onAsk });
-    expect(screen.queryByRole("button", { name: /ask for this card/i })).toBeNull();
-    unmount();
-
-    renderViewer({ cards: locked(), index: 0, onAsk });
-    await userEvent.click(screen.getByRole("button", { name: "Ask for this card" }));
-    expect(onAsk).toHaveBeenCalledOnce();
   });
 
   it("puts a card on the vault's stage, and says when it stands there", async () => {

@@ -169,6 +169,48 @@ export function packWaiting(status: PackStatus | null | undefined): boolean {
 }
 
 /**
+ * What today's pack is good for, as every button that points at it should put it.
+ *
+ * Two answers go into it and neither is enough. The phone's own row knows about a pack torn
+ * here and half turned; the server knows about one opened on another phone, and about a day
+ * with nothing to deal. A locked card used to ask neither, and offered "a pack" to somebody
+ * who had just finished theirs.
+ */
+export type PackStep =
+  /** Still coming in. Nothing to press, and nothing claimed. */
+  | { kind: "checking" }
+  /** Sealed, and there is something in it. */
+  | { kind: "open" }
+  /** Torn on this phone, with cards still face down. */
+  | { kind: "finish"; left: number }
+  /** Spent. `elsewhere` when it was opened on another phone: this one can still show it. */
+  | { kind: "spent"; elsewhere: boolean }
+  /** The server has said there is nothing to deal. */
+  | { kind: "none" };
+
+export function packStep(args: {
+  progress: { state: TodayPack["state"] | "loading"; left: number };
+  status: PackStatus | null | undefined;
+  /** The server has been asked and has not answered. False with nobody to ask about. */
+  asking: boolean;
+  /** Today, by the league's clock. */
+  today: string;
+}): PackStep {
+  const { progress, status, asking, today } = args;
+  if (progress.state === "loading") return { kind: "checking" };
+  if (progress.state === "torn") return { kind: "finish", left: progress.left };
+  if (progress.state === "done") return { kind: "spent", elsewhere: false };
+  // An answer from before midnight is about yesterday's pack.
+  const now = status && (status.day === null || status.day === today) ? status : null;
+  // Sealed here and nobody can say more: a phone that has never opened a pack, or one with no
+  // signal. The pack screen asks again as it opens, and has words for both.
+  if (!now) return { kind: asking ? "checking" : "open" };
+  if (now.openedToday) return { kind: "spent", elsewhere: true };
+  if (now.claimed && !now.dealable) return { kind: "none" };
+  return { kind: "open" };
+}
+
+/**
  * Where the ceremony is up to.
  *
  * "opening" is the rip finishing and the cards leaving the pack; "revealing" is

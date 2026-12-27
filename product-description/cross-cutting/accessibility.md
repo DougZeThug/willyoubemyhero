@@ -49,8 +49,10 @@ Next control. Right arrow steps forward, and nothing says so.
 - **A card is one thing.** Name, tier and finish are read as a single title, with
   "press to flip" appended when there is a back, rather than as a pile of
   decorative fragments. The foil, the glare, the sparkle and the prism edge are
-  all hidden.
-- **A locked slot says what it is.** "_Name_ — not packed yet", as one image,
+  all hidden. Where a tap does something else, on the quiet stage and in the
+  Showcase, the card says that: "Hide controls" or "Show controls", and turning it
+  over is the Flip button's.
+- **A locked slot says what it is.** "_Name_ — missing from your Vault", as one image,
   rather than eighteen unlabelled backs.
 - **The face-down cards flying out of the pack are hidden entirely**, so the
   ceremony does not fill the page with unlabelled buttons.

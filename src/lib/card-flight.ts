@@ -15,12 +15,17 @@ const FLIGHT_TYPE = "nf-flight";
 
 /** Which card left last, so the shelf can put it back where it came from. */
 let away: string | null = null;
-/** Where its sleeve was on the glass then, and which entry of the history that was. */
-let left: { top: number; scrollY: number; entry: unknown } | null = null;
+/** Where its sleeve was on the glass then. */
+let left: { top: number; scrollY: number } | null = null;
+/** And which entry of the history that was. */
+let shelfEntry: unknown = null;
 
-/** The router's own count of where in the history this is. */
+/** The router's own name for it. Its count would do until somebody goes back past here. */
 const historyEntry = (): unknown =>
-  (window.history.state as { __TSR_index?: number } | null)?.__TSR_index;
+  (window.history.state as { __TSR_key?: string } | null)?.__TSR_key ?? null;
+
+/** Back where the card was picked up from, rather than in a vault opened afresh. */
+const cameBack = () => shelfEntry !== null && shelfEntry === historyEntry();
 
 function tileOf(id: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-flight="${CSS.escape(id)}"]`);
@@ -50,11 +55,8 @@ function onScreen(el: HTMLElement): boolean {
 export function takeOff(id: string) {
   away = id;
   const sleeve = tileOf(id);
-  left = sleeve && {
-    top: sleeve.getBoundingClientRect().top,
-    scrollY: window.scrollY,
-    entry: historyEntry(),
-  };
+  left = sleeve && { top: sleeve.getBoundingClientRect().top, scrollY: window.scrollY };
+  shelfEntry = historyEntry();
   if (!canFly()) return;
   for (const el of document.querySelectorAll<HTMLElement>("[data-flight]")) {
     el.style.viewTransitionName = "";
@@ -79,27 +81,37 @@ export function nowShowing(id: string) {
  * top, and stays there.
  */
 function holdPlace(id: string, frames: number) {
-  if (!left || left.entry !== historyEntry()) return;
+  if (!cameBack()) return;
   const sleeve = tileOf(id);
   if (!sleeve) return;
-  const off = sleeve.getBoundingClientRect().top - left.top;
-  if (Math.abs(off) > 1) window.scrollBy({ top: off, behavior: "instant" });
+  if (left) {
+    const off = sleeve.getBoundingClientRect().top - left.top;
+    if (Math.abs(off) > 1) window.scrollBy({ top: off, behavior: "instant" });
+  } else if (!onScreen(sleeve)) {
+    // Swiped on to another card since, which has a place of its own further along.
+    sleeve.scrollIntoView({ block: "center", behavior: "instant" });
+  }
   // Again, because the router puts its own number back after this has run.
   if (frames > 0) requestAnimationFrame(() => holdPlace(id, frames - 1));
 }
 
-/** Called as the shelf comes back: names the sleeve the last card belongs in. */
-export function comeHome() {
+/**
+ * Called as the shelf comes back: names the sleeve the last card belongs in.
+ *
+ * Hands that sleeve back where this is the shelf the card left, for the caller to put the
+ * focus on. Null in a vault opened afresh, which starts from its top.
+ */
+export function comeHome(): HTMLElement | null {
   const id = away;
-  if (!id) return;
+  if (!id) return null;
   const tile = tileOf(id);
-  if (!tile) return;
+  if (!tile) return null;
   // A shelf that has not been drawn yet is the wrong height, and has nothing in it for the
   // browser to picture.
   const shelf = tile.closest<HTMLElement>("[data-shelf]");
   if (shelf) shelf.style.contentVisibility = "visible";
   // Its own distance first, or there is too little page above to scroll back through.
-  if (left && left.entry === historyEntry()) window.scrollTo(0, left.scrollY);
+  if (left && cameBack()) window.scrollTo(0, left.scrollY);
   holdPlace(id, 6);
   if (canFly() && onScreen(tile)) tile.style.viewTransitionName = FLIGHT_NAME;
   // Off again once it has landed, or the next transition finds two of them.
@@ -107,6 +119,7 @@ export function comeHome() {
     tile.style.viewTransitionName = "";
     if (shelf) shelf.style.contentVisibility = "";
   }, 600);
+  return cameBack() ? tile : null;
 }
 
 /**

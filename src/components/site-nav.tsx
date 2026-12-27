@@ -13,6 +13,7 @@ import { useSecretActor } from "@/hooks/use-daily-secret";
 import { usePackProgress } from "@/hooks/use-pack-progress";
 import { usePackStatus } from "@/hooks/use-pack-status";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
+import { backToBinder } from "@/lib/binder-place";
 import { PACK_FOIL_MINI } from "@/lib/brand";
 import { dustHolder } from "@/lib/collection-view";
 import { dustLive } from "@/lib/dust";
@@ -119,6 +120,7 @@ export function SiteNav() {
     return (
       <Link
         to={l.to}
+        onClick={l.id === "vault" ? backToBinder : undefined}
         // Exact, because the router marks a link current on a prefix match and every
         // card screen starts with the vault's own path: two tabs lit on the Market.
         activeOptions={{ exact: true }}

@@ -32,14 +32,16 @@ describe("LockedCard", () => {
     // The whole accessible content of the slot: which card this is, and that it
     // has not been packed. Nothing about the art, the tier or the time.
     renderLocked({ back: BACK });
-    expect(screen.getByRole("img", { name: "Alice Ace — not packed yet" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Alice Ace — missing from your Vault" }),
+    ).toBeInTheDocument();
   });
 
   it("wears the neutral bezel rather than the tier it is hiding", () => {
     // Owned by the component, so no prop can put a champion's gold on a card hiding one.
     expect(LOCKED_RARITY.tier).toBe("base");
     renderLocked({ back: BACK });
-    const slot = screen.getByRole("img", { name: /not packed yet/i });
+    const slot = screen.getByRole("img", { name: /missing from your Vault/i });
     expect(slot).toHaveStyle({ borderColor: LOCKED_RARITY.border });
   });
 

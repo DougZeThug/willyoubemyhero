@@ -14,6 +14,9 @@ import { STORAGE_KEYS } from "./storage-keys";
 
 export const SHOWCASE_SPOTS = 3;
 
+/** The spot at the front of the stage, which is where looking through it starts. */
+export const featuredSpot = (count: number) => (count >= SHOWCASE_SPOTS ? 1 : 0);
+
 type ShowcaseRecord = { v: 1; pins: Record<string, readonly string[]> };
 
 const EMPTY: ShowcaseRecord = { v: 1, pins: {} };

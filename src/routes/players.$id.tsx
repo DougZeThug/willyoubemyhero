@@ -19,7 +19,6 @@ import {
   Link as LinkIcon,
   Medal,
   MoreHorizontal,
-  PackageOpen,
   Pin,
   QrCode,
   Rotate3d,
@@ -50,7 +49,10 @@ import { CardStage } from "@/components/card-stage";
 import { LineFact } from "@/components/line-row";
 import { useCardPullCounts } from "@/hooks/use-card-pulls";
 import { rosterFavouriteId, useVaultFavourites } from "@/lib/vault-favourites";
-import { packedByLabel } from "@/lib/card-pulls";
+import { collectorsLabel } from "@/lib/card-pulls";
+import { backToBinder } from "@/lib/binder-place";
+import { MissingCard } from "@/components/missing-card";
+import { usePackToday } from "@/hooks/use-pack-today";
 import { CardCompare } from "@/components/card-compare";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import { rosterViewerCard } from "@/components/viewer-cards";
@@ -245,6 +247,7 @@ function PlayerCardPage() {
     suggested: favourites.ids,
   });
   const display = useDisplayPin(stage.pins, stage.save);
+  const pack = usePackToday(actor);
 
   // Rarest card you hold. `rank` runs rarest-first, so the lowest wins.
   const bestPull = useMemo(() => {
@@ -499,6 +502,26 @@ function PlayerCardPage() {
     setTradeIntent({ side, kind: "roster", eventParticipantId: ep.id });
     void navigate({ to: "/players/trade" });
   };
+
+  const missing = (
+    <MissingCard
+      held={!mine.ready ? "checking" : mine.countKnown ? "missing" : "unread"}
+      onRecheck={mine.recount}
+      step={pack.step}
+      nextPackAt={pack.nextPackAt}
+      now={pack.progress.now}
+      // Only where somebody could actually answer. A card nobody has packed
+      // is not a card with no spares — it is one nobody can hand over, and
+      // "Ask for this card" over it would be a dead end dressed as an offer.
+      ask={
+        pullCounts.isLoading
+          ? "checking"
+          : (pullCounts.data?.[ep.id] ?? 0) > 0
+            ? { go: () => goTrade("want"), canTrade: !!member }
+            : null
+      }
+    />
+  );
   const photoUrl = photos.data?.[ep.id] ?? ep.participant.profile_image_url ?? null;
   const { bestRun, rank } = stats;
 
@@ -575,7 +598,7 @@ function PlayerCardPage() {
   const copies = locked ? 0 : (collection[ep.id]?.count ?? 0);
   // Withheld with the card: a finish is unknown, and would be the biggest spoiler here.
   const badge = locked ? null : badgeFor(rarity, edition);
-  const league = packedByLabel(pullCounts.data?.[ep.id]);
+  const league = collectorsLabel(pullCounts.data?.[ep.id]);
 
   const flip = () => {
     playFlip();
@@ -653,7 +676,12 @@ function PlayerCardPage() {
           with no signal is the exact failure the health states exist for. */}
           {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mb-4" />}
           <div className="nf-inspect-top">
-            <Link to="/players" activeOptions={{ exact: true }} className="nf-backlink">
+            <Link
+              to="/players"
+              activeOptions={{ exact: true }}
+              onClick={backToBinder}
+              className="nf-backlink"
+            >
               <ArrowLeft aria-hidden className="h-[18px] w-[18px]" /> Vault
             </Link>
             {/* Where this is in the walk, as the viewer counts it. The number printed on
@@ -837,53 +865,46 @@ function PlayerCardPage() {
                 </div>
               )}
 
-              {/* Nothing to press until it is known whether they hold it: a button that says
-                  "rip a pack to see this card" under a card they own is a lie, briefly. */}
-              <div className="mt-4 flex min-h-12 flex-wrap gap-2">
-                {!mine.ready ? null : locked ? (
-                  <Link to="/players/pack" className="nf-btn grow">
-                    <PackageOpen aria-hidden className="h-4 w-4" />
-                    Rip a pack to see this card
-                  </Link>
-                ) : (
-                  <>
+              {locked ? (
+                missing
+              ) : (
+                <div className="mt-4 flex min-h-12 flex-wrap gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={display.isOn(favouriteId)}
+                    disabled={!display.ready}
+                    onClick={() => display.toggle(favouriteId, name)}
+                    className="nf-btn grow"
+                  >
+                    <Pin
+                      aria-hidden
+                      className="h-4 w-4"
+                      fill={display.isOn(favouriteId) ? "currentColor" : "none"}
+                    />
+                    {display.isOn(favouriteId) ? "On display" : "Put on display"}
+                  </button>
+                  {copies > 1 && (
                     <button
                       type="button"
-                      aria-pressed={display.isOn(favouriteId)}
-                      disabled={!display.ready}
-                      onClick={() => display.toggle(favouriteId, name)}
-                      className="nf-btn grow"
-                    >
-                      <Pin
-                        aria-hidden
-                        className="h-4 w-4"
-                        fill={display.isOn(favouriteId) ? "currentColor" : "none"}
-                      />
-                      {display.isOn(favouriteId) ? "On display" : "Put on display"}
-                    </button>
-                    {copies > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => goTrade("give")}
-                        aria-label={`Trade a spare ${name}`}
-                        className="nf-btn nf-btn-alt"
-                      >
-                        <ArrowLeftRight aria-hidden className="h-4 w-4" />
-                        Trade
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void onShare()}
-                      disabled={sharing}
+                      onClick={() => goTrade("give")}
+                      aria-label={`Trade a spare ${name}`}
                       className="nf-btn nf-btn-alt"
                     >
-                      <Share2 aria-hidden className="h-4 w-4" />
-                      {sharing ? "Rendering…" : "Share"}
+                      <ArrowLeftRight aria-hidden className="h-4 w-4" />
+                      Trade
                     </button>
-                  </>
-                )}
-              </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void onShare()}
+                    disabled={sharing}
+                    className="nf-btn nf-btn-alt"
+                  >
+                    <Share2 aria-hidden className="h-4 w-4" />
+                    {sharing ? "Rendering…" : "Share"}
+                  </button>
+                </div>
+              )}
 
               {league && (
                 <LineFact
@@ -1010,7 +1031,6 @@ function PlayerCardPage() {
           onDetails={showDetails}
           display={display}
           backLabel={enlarged ? "Back" : "Vault"}
-          waiting={!mine.ready}
           onShare={onShare}
           sharing={sharing}
           // Comparing is a details activity: a vaul drawer over a dialog is two
@@ -1025,10 +1045,7 @@ function PlayerCardPage() {
                 }
           }
           onOffer={() => goTrade("give")}
-          // Only where somebody could actually answer. A card nobody has packed
-          // is not a card with no spares — it is one nobody can hand over, and
-          // "Ask for this card" over it would be a dead end dressed as an offer.
-          onAsk={(pullCounts.data?.[ep.id] ?? 0) > 0 ? () => goTrade("want") : undefined}
+          missing={missing}
         />
       )}
       <IntroductionReplay

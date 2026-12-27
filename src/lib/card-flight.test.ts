@@ -28,8 +28,13 @@ const seen: Box = { top: 100, bottom: 300 };
 const below: Box = { top: 5000, bottom: 5200 };
 const start = vi.fn();
 
+/** The router's name for the entry somebody is on. */
+const onEntry = (key: string | null) =>
+  history.replaceState(key === null ? null : { __TSR_key: key }, "");
+
 beforeEach(() => {
   vi.useFakeTimers();
+  onEntry("the-vault");
   // jsdom has neither.
   vi.stubGlobal("CSS", { escape: (s: string) => s, supports: () => true });
   window.scrollBy = vi.fn();
@@ -44,6 +49,7 @@ afterEach(() => {
   vi.runAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  onEntry(null);
   delete (document as Partial<Document>).startViewTransition;
   document.body.innerHTML = "";
 });
@@ -117,6 +123,32 @@ describe("leaving and coming home", () => {
     shelf({ a: { top: 520, bottom: 720 } });
     comeHome();
     expect(window.scrollBy).toHaveBeenCalledWith({ top: 120, behavior: "instant" });
+  });
+
+  it("hands back the sleeve, for the focus, on the way back and not in a vault opened afresh", () => {
+    shelf({ a: { top: 400, bottom: 600 } });
+    takeOff("a");
+    shelf({ a: { top: 520, bottom: 720 } });
+    expect(comeHome()).toBe(sleeve("a"));
+
+    // The dock's own link: the same screen, but not the one the card was picked up from.
+    vi.mocked(window.scrollBy).mockClear();
+    vi.mocked(window.scrollTo).mockClear();
+    onEntry("another-vault");
+    expect(comeHome()).toBeNull();
+    expect(window.scrollTo).not.toHaveBeenCalled();
+    expect(window.scrollBy).not.toHaveBeenCalled();
+  });
+
+  it("brings a card somebody swiped on to into sight, wherever its sleeve is", () => {
+    shelf({ a: seen, b: seen });
+    takeOff("a");
+    nowShowing("b");
+    shelf({ a: seen, b: below });
+    const show = vi.fn();
+    sleeve("b").scrollIntoView = show;
+    expect(comeHome()).toBe(sleeve("b"));
+    expect(show).toHaveBeenCalledWith({ block: "center", behavior: "instant" });
   });
 });
 

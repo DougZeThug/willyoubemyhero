@@ -80,7 +80,7 @@ order: **read this device's cards first, then let the identity change.**
 - Claim, on [the claim screen](claiming-your-player.md).
 - Sign in, on [the auth screen](signing-in.md) — or the sign-in that happens by
   itself when an account is already established and the app links it.
-- Start trading, on the one-time name prompt a signed-in non-player sees. See
+- Save my name, on the one-time name prompt a signed-in non-player sees. See
   [the trading post](../trading/the-trading-post.md).
 
 > Technical note: the ordering is not incidental. The instant a device holds a

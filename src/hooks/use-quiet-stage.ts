@@ -9,6 +9,14 @@ declare module "@tanstack/react-router" {
   }
 }
 
+type QuietOpen = {
+  /** What can be swiped to, as it stood when the stage went up. Empty for the Showcase. */
+  ids: readonly string[];
+  /** The one standing there. Empty for a Showcase nobody has turned yet: its featured print. */
+  id: string;
+  showcase: boolean;
+};
+
 /**
  * The quiet stage's place in the history, so the phone's own Back puts the card away.
  *
@@ -23,16 +31,19 @@ export function useQuietStage() {
   const router = useRouter();
   const navigate = useNavigate();
   const up = useRouterState({ select: (s) => s.location.state.quietStage === true });
-  const [open, setOpen] = useState<{ ids: readonly string[]; id: string } | null>(null);
+  const [open, setOpen] = useState<QuietOpen | null>(null);
   // Ahead of the state above: a flight changes the screen a frame late, and the entry can
   // land in between.
   const standing = useRef<string | null>(null);
+  const showcase = useRef(false);
   const wasUp = useRef(false);
 
   const goHome = useCallback(() => {
     const id = standing.current;
     standing.current = null;
-    if (id !== null) flyCard(id, "close", () => setOpen(null));
+    if (id === null) return;
+    if (showcase.current) setOpen(null);
+    else flyCard(id, "close", () => setOpen(null));
   }, []);
 
   useEffect(() => {
@@ -54,11 +65,23 @@ export function useQuietStage() {
   const show = useCallback(
     (ids: readonly string[], id: string) => {
       standing.current = id;
-      flyCard(id, "open", () => setOpen({ ids, id }));
+      showcase.current = false;
+      flyCard(id, "open", () => setOpen({ ids, id, showcase: false }));
       void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
     },
     [navigate],
   );
+
+  /**
+   * The whole display, from a button rather than from a card, so nothing flies. It has no ids
+   * of its own: what stands there is whatever is staged, and that can be changed from in here.
+   */
+  const present = useCallback(() => {
+    standing.current = "";
+    showcase.current = true;
+    setOpen({ ids: [], id: "", showcase: true });
+    void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
+  }, [navigate]);
 
   const step = useCallback((id: string) => {
     standing.current = id;
@@ -85,5 +108,5 @@ export function useQuietStage() {
     [router],
   );
 
-  return { open, show, step, close, leave };
+  return { open, show, present, step, close, leave };
 }

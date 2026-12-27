@@ -8,10 +8,11 @@ import { useState } from "react";
 import type { useQuietStage as real } from "@/hooks/use-quiet-stage";
 
 export function useQuietStage(): ReturnType<typeof real> {
-  const [open, setOpen] = useState<{ ids: readonly string[]; id: string } | null>(null);
+  const [open, setOpen] = useState<ReturnType<typeof real>["open"]>(null);
   return {
     open,
-    show: (ids, id) => setOpen({ ids, id }),
+    show: (ids, id) => setOpen({ ids, id, showcase: false }),
+    present: () => setOpen({ ids: [], id: "", showcase: true }),
     step: (id) => setOpen((now) => now && { ...now, id }),
     close: () => setOpen(null),
     leave: () => setOpen(null),

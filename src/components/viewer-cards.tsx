@@ -6,13 +6,12 @@ import { SecretBackPanel } from "@/components/secret-back-panel";
 import { toEdition } from "@/lib/card-edition";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
 import type { StatsBundle } from "@/lib/card-stats";
-import { leagueDay } from "@/lib/league-day";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { secretFoil, secretFront, type OwnedSecret } from "@/lib/secret-cards";
 import type { StandSlot } from "@/lib/stand-view";
 import { rosterFavouriteId, secretFavouriteId } from "@/lib/vault-favourites";
 
-type HeldCopy = { count: number; edition?: string | null; pulledAt?: number };
+type HeldCopy = { count: number; edition?: string | null };
 
 /**
  * A roster card as the viewer and the quiet stage draw it.
@@ -49,7 +48,6 @@ export function rosterViewerCard({
     back: <CardBackPanel ep={ep} bundle={bundle} rarity={rarity} edition={edition} />,
     locked: !held,
     copies: held?.count ?? 0,
-    pulledOn: held?.pulledAt ? leagueDay(new Date(held.pulledAt)) : null,
   };
 }
 
@@ -59,7 +57,16 @@ export function rosterViewerCard({
  */
 export function secretViewerCard(
   card: OwnedSecret,
-  { eventBack, completed }: { eventBack: ImageUrlSet | null; completed: boolean },
+  {
+    eventBack,
+    completed,
+    pulledOn = null,
+  }: {
+    eventBack: ImageUrlSet | null;
+    completed: boolean;
+    /** Only where the pack it came out of is at hand to say so. */
+    pulledOn?: string | null;
+  },
 ): ViewerCard {
   const rarity = secretFoil(card.foil, card.borderFx, card.tier);
   return {
@@ -71,6 +78,7 @@ export function secretViewerCard(
     collection: card.collection,
     flavour: card.flavour,
     firstPulledOn: card.firstPulledOn,
+    pulledOn,
     ownerCount: card.ownerCount,
     frontUrl: secretFront(card),
     backUrl: eventBack,
@@ -78,7 +86,7 @@ export function secretViewerCard(
       <SecretBackPanel
         card={card}
         rarity={rarity}
-        pulledOn={card.firstPulledOn}
+        pulledOn={pulledOn}
         completed={completed}
         size="large"
       />
@@ -161,7 +169,11 @@ export function pulledCards(
   return turned.flatMap(({ slot, ep, rarity, edition, copies }) => {
     if (slot.kind === "secret") {
       const card = { ...slot.card, firstPulledOn: day, count: copies ?? 1, ownerCount: 1 };
-      return secretViewerCard(card, { eventBack, completed: !!slot.completedCollection });
+      return secretViewerCard(card, {
+        eventBack,
+        completed: !!slot.completedCollection,
+        pulledOn: day,
+      });
     }
     const name = ep?.participant?.name;
     if (!name) return [];
