@@ -1,5 +1,6 @@
 // The vault's one exception to silence: a single mystery tile ending an open set, never two, never
 // a number, never on a finished set. Two of those rules live at the render site.
+import { find } from "@/test/dom";
 import { finishSheetExit } from "@/test/sheet";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -1050,6 +1051,9 @@ describe("before there is a card", () => {
     await userEvent.type(field, "a");
     expect(names()).toEqual(["Bea"]);
     expect(within(shelf).getByRole("status")).toHaveTextContent("1 player called “bea”.");
+    // And a card that is opened from here goes on to nobody who is not on the screen.
+    const onward = () => find(shelf, "[data-binder]").dataset.binder?.split(",");
+    expect(onward()).toHaveLength(1);
     await userEvent.type(field, "trice");
     expect(names()).toEqual([]);
     expect(within(shelf).getByRole("status")).toHaveTextContent(
@@ -1059,6 +1063,7 @@ describe("before there is a card", () => {
     expect(screen.getByTestId("first-pack")).toBeInTheDocument();
     await userEvent.clear(field);
     expect(names()).toEqual(["Abe", "Bea"]);
+    expect(onward()).toHaveLength(2);
   });
 
   it("has the binder's own search, and only that, for somebody with cards", () => {

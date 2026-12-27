@@ -512,14 +512,9 @@ function WhoRow({
   const known = !spares.isError && count !== null;
   const has = known && wanted !== null && spareForIntent(wanted, spares.data) !== null;
   const counted = `${count} ${count === 1 ? "spare" : "spares"}`;
-  const spareLine = spares.isError
-    ? "spares unknown"
-    : !known
-      ? null
-      : wanted && !has && count > 0
-        ? `${counted}, no ${wantedName}`
-        : counted;
+  const spareLine = spares.isError ? "spares unknown" : known ? counted : null;
   const hasLine = has ? `Has ${wantedName}` : null;
+  const lacksLine = known && wanted && !has && count > 0 ? `no ${wantedName}` : null;
 
   return (
     <button
@@ -528,17 +523,23 @@ function WhoRow({
       // Spelled out rather than left to the name and the count running together:
       // two stacked block elements concatenate with no space between them, so
       // the row announced as "Bob Blitz5 spares".
-      aria-label={[person.name, hasLine, spareLine].filter(Boolean).join(", ")}
+      aria-label={[person.name, hasLine, spareLine, lacksLine].filter(Boolean).join(", ")}
       onClick={onPick}
       className={cn("nf-line", selected && "bg-mint/5")}
     >
       <ParticipantAvatar name={person.name} size={40} className="rounded-full" />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-bold">{person.name}</span>
-        <span className="block truncate text-meta text-muted-foreground">
-          {hasLine && <b className="text-mint">{hasLine}</b>}
-          {hasLine && " · "}
-          {spareLine ?? "…"}
+        {/* A long name is cut and never the count, and never onto a line more: the rows must not
+            move as the answers come in, and the name is in full over the list. */}
+        <span className="flex text-meta whitespace-pre text-muted-foreground">
+          {hasLine && <b className="truncate text-mint">{hasLine}</b>}
+          <span className="shrink-0">
+            {hasLine && " · "}
+            {spareLine ?? "…"}
+            {lacksLine && ", "}
+          </span>
+          {lacksLine && <span className="truncate">{lacksLine}</span>}
         </span>
       </span>
       {selected && <Check aria-hidden className="h-5 w-5 text-mint" strokeWidth={3} />}

@@ -44,7 +44,7 @@ function theWorker(): Worker | null {
   try {
     worker = new Worker(new URL("./mascot.worker.ts", import.meta.url), { type: "module" });
   } catch {
-    broken = true;
+    giveUp();
     return null;
   }
   worker.onerror = giveUp;

@@ -200,11 +200,12 @@ describe("MilestoneReveal", () => {
     const { onDone } = renderReveal();
     const done = screen.getByTestId("milestone-done");
     await toFace();
-    expect(done).toHaveTextContent("Nice");
+    expect(done).toHaveTextContent("Show my card");
     expect(done).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(done);
     expect(onDone).not.toHaveBeenCalled();
     await toSeen();
+    expect(done).toHaveTextContent("Nice");
     fireEvent.click(done);
     expect(onDone).toHaveBeenCalledTimes(1);
   });
@@ -282,6 +283,7 @@ describe("MilestoneReveal", () => {
       await toLanding();
       await toSeen();
       expect(done).toHaveAttribute("aria-disabled", "true");
+      expect(done).toHaveTextContent("Show my card");
       fireEvent.click(done);
       expect(onDone).not.toHaveBeenCalled();
       await act(async () => settle());

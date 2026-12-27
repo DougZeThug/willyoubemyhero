@@ -863,6 +863,12 @@ function PlayersPage() {
     prints,
     packsOpened: mine.statsKnown ? mine.packsOpened : null,
   });
+  // For somebody who has not opened a pack, and is deciding by who is in it. There is no search
+  // of the binder yet, because there is nothing in the binder.
+  const someone = invited ? query.trim() : "";
+  const found = someone
+    ? rosterRows.filter((p) => p.participant.name.toLowerCase().includes(someone.toLowerCase()))
+    : rosterRows;
 
   // Sent here from the display on your own page, to look at one secret.
   useEffect(() => {
@@ -1197,7 +1203,8 @@ function PlayersPage() {
           to="/players/$id"
           params={{ id: p.id }}
           search={{ view: 1 }}
-          state={{ binder: visibleRoster }}
+          // Only on to who is on the screen, for somebody who has looked a name up.
+          state={{ binder: someone ? found.map((other) => other.id) : visibleRoster }}
           onClick={() => takeOff(favourite)}
           className="nf-tile-link group"
           // One sentence, and the parts of it out of the way. Read piece by piece, a card back
@@ -1303,12 +1310,6 @@ function PlayersPage() {
     </div>
   );
 
-  // For somebody who has not opened a pack, and is deciding by who is in it. There is no search
-  // of the binder yet, because there is nothing in the binder.
-  const someone = invited ? query.trim() : "";
-  const found = someone
-    ? rosterRows.filter((p) => p.participant.name.toLowerCase().includes(someone.toLowerCase()))
-    : rosterRows;
   const renderRosterBody = () => (
     <>
       {/* A failed roster read is not an empty roster. Placeholders otherwise

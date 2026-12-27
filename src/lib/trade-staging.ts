@@ -22,7 +22,13 @@ import type { BlockedSpare, RosterSpare, SecretSpare, TradeItemView, TradeSpares
 export const MAX_PER_SIDE = 4;
 
 /** A staged item, keyed so a tap can toggle it back off. */
-export type Staged = { key: string; item: TradeItemView; payload: Record<string, unknown> };
+export type Staged = {
+  key: string;
+  item: TradeItemView;
+  payload: Record<string, unknown>;
+  /** Which secret it is, where the viewer may know. Two can share a name. Never sent. */
+  cardId?: string;
+};
 
 // Both sides of the table are built from these, and so is the intent pre-stage.
 // One place, because the payload is what `create_trade_offer` reads and a second
@@ -40,6 +46,7 @@ export const stagedSecret = (s: SecretSpare): Staged => ({
     viewerOwns: s.viewerOwns,
   },
   payload: { kind: "secret", secretPullId: s.pullId },
+  ...(s.cardId && { cardId: s.cardId }),
 });
 
 export const stagedRoster = (r: RosterSpare): Staged => ({
@@ -161,11 +168,13 @@ export function spareForIntent(want: TradeIntent, spares: TradeSpares | undefine
 }
 
 /** Whether what is staged is the card an intent means, whichever copy of it was picked. */
-export function isIntended(want: TradeIntent, { item }: Staged): boolean {
+export function isIntended(want: TradeIntent, { item, cardId }: Staged): boolean {
   if (want.kind === "roster") {
     return item.kind === "roster" && item.eventParticipantId === want.eventParticipantId;
   }
-  return item.kind === "secret" && item.name === want.name;
+  return (
+    item.kind === "secret" && (cardId ? cardId === want.secretCardId : item.name === want.name)
+  );
 }
 
 /**

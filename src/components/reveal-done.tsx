@@ -8,17 +8,17 @@ import { cn } from "@/lib/utils";
  * It used to put it away at any time, and a tap on the way in closed the room on a card that
  * nobody had shown them: theirs, and unseen.
  *
- * In between it is there and does nothing. The second half of a double tap lands in that gap, or
+ * In between it is there, says what it is still doing and does nothing. The second half of a double tap lands in that gap, or
  * on the skip of a film that has come up over it, which is deaf for as long (secret-reveal-turn).
  */
 export function RevealDone({
-  turn: { hurry, landed, seen, film },
+  turn: { hurry, seen, film },
   duplicate,
   onHurry = hurry,
   onDone,
   testId,
 }: {
-  turn: Pick<SecretTurn, "hurry" | "landed" | "seen" | "film">;
+  turn: Pick<SecretTurn, "hurry" | "seen" | "film">;
   duplicate: boolean;
   /** Where more than the climb is in the way. */
   onHurry?: (() => void) | null;
@@ -38,7 +38,7 @@ export function RevealDone({
       )}
       data-testid={testId}
     >
-      {hurry ? "Show my card" : landed && duplicate ? "Another one for the pile" : "Nice"}
+      {!seen ? "Show my card" : duplicate ? "Another one for the pile" : "Nice"}
     </button>
   );
 }
