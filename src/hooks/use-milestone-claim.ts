@@ -4,7 +4,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { claimStreakMilestone } from "@/lib/streaks.functions";
 import type { StreakStatus } from "@/lib/streaks.functions";
-import { STREAK_RESET_MILESTONE, streakMilestone, waitingRewards } from "@/lib/streaks";
+import {
+  previousDay,
+  STREAK_RESET_MILESTONE,
+  streakMilestone,
+  waitingRewards,
+} from "@/lib/streaks";
 import { cardAudio } from "@/lib/card-sfx";
 import { leagueDay } from "@/lib/league-day";
 import type { SecretCardView } from "@/lib/secret-cards";
@@ -22,8 +27,18 @@ export type MilestoneRevealState = {
   duplicate: boolean;
 };
 
-/** A claim that did not end in a card on this screen: which one, on which run, said when. */
-type ClaimFailure = { run: string | null; day: string; days: number; message: string };
+/**
+ * A claim that did not end in a card on this screen: which one, on which run, said when, and
+ * whether that run still stood on that day. A screen left open past midnight can offer a reward
+ * of a run that is over.
+ */
+type ClaimFailure = {
+  run: string | null;
+  standing: boolean;
+  day: string;
+  days: number;
+  message: string;
+};
 
 /**
  * Whether a claim this phone never got the card for went through after all.
@@ -31,13 +46,15 @@ type ClaimFailure = { run: string | null; day: string; days: number; message: st
  * The answer to a claim can be lost on the way back, and the reward is in the vault by then.
  * The run says so once it is read again: the rung is marked claimed on the run it was asked
  * for on. The one that restarts the run leaves no such mark, because that run is over. What
- * shows it is a new run that began on the very day it was asked for, which a run that was
- * simply missed cannot do.
+ * shows it is a new run that began on the very day it was asked for, while the old one still
+ * stood: a pack opened that day would have been one more day of it.
  */
 function wentThrough(failure: ClaimFailure, streak: StreakStatus): boolean {
   if (streak.startedOn === failure.run)
     return streak.milestones.some((m) => m.days === failure.days && m.claimed);
-  return failure.days === STREAK_RESET_MILESTONE && streak.startedOn === failure.day;
+  return (
+    failure.days === STREAK_RESET_MILESTONE && failure.standing && streak.startedOn === failure.day
+  );
 }
 
 /**
@@ -123,6 +140,7 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
   }, [actor]);
 
   const run = streak?.startedOn ?? null;
+  const lastOpened = streak?.lastOpenedOn ?? null;
   // Only this run's latch counts. A rung taken on a run that has since been
   // broken says nothing about the rung on the run standing today.
   const shown = claimedRef.current.get(run) ?? EMPTY_DAYS;
@@ -167,6 +185,8 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
       // it still being the one holding the phone when the answer lands.
       const mine = actor;
       const day = leagueDay();
+      const standing = lastOpened !== null && lastOpened >= previousDay(day);
+      const asked = { run, standing, day, days };
       try {
         const res = await claimFn({ data: { milestone: days } });
         if (actorRef.current !== mine) return;
@@ -174,7 +194,7 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
           // Every one of these is something to say on the button. `claimed` is
           // the one a person can actually hit by tapping twice on a flaky
           // connection, and it means the card is already theirs.
-          setClaimFailure({ run, day, days, message: refusal(res.reason) });
+          setClaimFailure({ ...asked, message: refusal(res.reason) });
           // A refusal means this screen offered something the server does not: the
           // rung was banked by another phone or by a first try whose answer was lost,
           // the run is over, the others have to come first. Everything it believes
@@ -223,7 +243,7 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
         await invalidateActor(mine);
       } catch {
         if (actorRef.current !== mine) return;
-        setClaimFailure({ run, day, days, message: "No signal. Tap to try again." });
+        setClaimFailure({ ...asked, message: "No signal. Tap to try again." });
         // The claim may have landed and only its answer been lost, so ask where the run
         // stands. Not waited for: with no signal this would hold the button on "Opening…"
         // for as long as the retries take, and a second tap is free.
@@ -237,7 +257,7 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
         }
       }
     },
-    [claimFn, invalidateActor, actor, run],
+    [claimFn, invalidateActor, actor, run, lastOpened],
   );
 
   const dismiss = useCallback(() => setMilestoneReveal(null), []);

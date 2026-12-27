@@ -147,8 +147,9 @@ that is over can't be collected any more. So whoever arrives at day 60 with othe
 offered 30, 14, 7 and 3 first. When it is the only one left, the line under the button says what it
 does before anybody taps it: _Collecting it starts your streak over at Day 1._ Until then its rung on the
 ladder reads _Collected last, because it starts your streak over._ The server keeps the same order: a
-phone that asks for day 60 while another reward is waiting, an older app for example, gets _Collect
-your other rewards first. This one starts your streak over._ and nothing is spent.
+phone that asks for day 60 while another reward is waiting gets _Collect your other rewards first.
+This one starts your streak over._ until the streak has been read again, and nothing is spent. An app
+that has not reloaded since says _Nothing to give out right now. Try again in a bit._ instead.
 
 Every screen that names a waiting reward names the same one: the ticket on the vault, the ladder in
 its sheet, You and the receipt after a pack. After each reward the name on the button and what the button

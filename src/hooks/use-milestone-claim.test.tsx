@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
 import { leagueDay } from "@/lib/league-day";
-import { STREAK_MILESTONES } from "@/lib/streaks";
+import { previousDay, STREAK_MILESTONES } from "@/lib/streaks";
 import type { StreakStatus } from "@/lib/streaks.functions";
 
 const claimFn = vi.hoisted(() => vi.fn());
@@ -279,7 +279,10 @@ describe("claiming", () => {
       expect(result.current.claimError).toBe("Two Weeks was collected. The card is in your vault.");
     });
 
-    const only60 = [3, 7, 14, 30].reduce(banked, streak({ current: 60 }));
+    const only60 = [3, 7, 14, 30].reduce(
+      banked,
+      streak({ current: 60, lastOpenedOn: previousDay(leagueDay()) }),
+    );
 
     it("says it of the one that restarts the run, whose button is gone with the run", async () => {
       const { result, rerender } = await lost(only60, 60);
@@ -288,6 +291,14 @@ describe("claiming", () => {
       expect(result.current.claimError).toBe(
         "Sixty Days was collected. The card is in your vault.",
       );
+    });
+
+    it("does not call it collected when the run was over before it was asked for", async () => {
+      // Left open past midnight: the screen still offers it, and a pack opened the same day
+      // begins a new run just as the reward would have.
+      const { result, rerender } = await lost({ ...only60, lastOpenedOn: "2026-09-04" }, 60);
+      rerender({ a: "m:alice", s: streak({ current: 1, startedOn: leagueDay() }) });
+      expect(result.current.claimError).toBeNull();
     });
 
     it("does not call it collected when the run simply ended", async () => {
