@@ -38,9 +38,7 @@ function standStyle(args: {
   // Face down, the edge is the colour the light has climbed to and no more. It used
   // to be the card's own, which told you a mythic from across the garden.
   const style: Record<string, string> = { "--seal-edge": climb?.colour ?? NEUTRAL_LIGHT };
-  if (climb && !isRevealed && !onSecret) {
-    style.boxShadow = `0 0 0 2px ${climb.colour}`;
-  } else if (onSecret && isRevealed) {
+  if (onSecret && isRevealed) {
     style.boxShadow = `0 0 60px -10px ${rarity.border}`;
   }
   return style;
@@ -51,12 +49,12 @@ const STRAIN = 3;
 
 function faceClassName(args: {
   landing: boolean;
+  climbing: boolean;
   onSecret: boolean;
   isRevealed: boolean;
   isDupe: boolean;
-  film: StandFilm;
 }) {
-  const { landing, onSecret, isRevealed, isDupe, film } = args;
+  const { landing, climbing, onSecret, isRevealed, isDupe } = args;
   return cn(
     "relative rounded-xl",
     // Mounted from the first frame so the front art decodes while
@@ -67,13 +65,10 @@ function faceClassName(args: {
     // hit-tested, so neither a thumb nor Playwright can reach a
     // card that is still travelling.
     landing && "invisible",
-    // Only while sealed: a breathing ring on a card you are already
-    // looking at is a notification badge, not anticipation. This
-    // ring is the first thing that says "secret" — the pack's own
-    // backs are identical, so the room going dark and the edge
-    // starting to breathe are the whole reveal that one is here. Not under its
-    // film, where it would be painted for nobody.
-    onSecret && !isRevealed && !film && "secret-seal",
+    // The edge lights with the light behind it, on any card and only once it is being
+    // turned. At rest every back on the stand is the same back: a ring on a card nobody
+    // has touched used to say which of the three was the secret.
+    climbing && !isRevealed && "secret-seal",
     // A wink, not a parade. An upgraded copy is not a plain
     // duplicate and does not shimmer like one.
     onSecret && isRevealed && isDupe && "secret-dupe-shimmer",
@@ -216,7 +211,13 @@ export function StandCardFace({
       layoutId={`pack-card-${slotId}`}
       animate={{ scale: 1 + step * 0.012 }}
       transition={{ type: "spring", stiffness: 420, damping: 22 }}
-      className={faceClassName({ landing, onSecret, isRevealed, isDupe, film })}
+      className={faceClassName({
+        landing,
+        climbing: climb != null,
+        onSecret,
+        isRevealed,
+        isDupe,
+      })}
       style={standStyle({ climb, onSecret, isRevealed, rarity })}
     >
       <div ref={strainRef}>

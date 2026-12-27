@@ -1,18 +1,15 @@
 import { motion, AnimatePresence } from "motion/react";
-import { PullRibbon } from "@/components/pull-ribbon";
 import { StandDeck, StandEntrance } from "@/components/stand-entrance";
 import type { PackHandoff, SlotRect } from "@/lib/pack-handoff";
 import type { ImageUrlSet } from "@/lib/media";
 import { SLAM_MS, type StandBeat } from "@/lib/stand-view";
-import { cn } from "@/lib/utils";
 
 /** How long the held light takes to let go. */
 const BLOOM_MS = 280;
 
 /**
- * Everything else on the page steps back for a secret. The room going dark *is*
- * the tell — and it is the only one: the pack gave nothing away, so this is the
- * first the person hears of it.
+ * Everything else on the page steps back for a secret once it is face up. Not before: a room
+ * that went dark round a face-down card would have told you what it was.
  */
 export function SecretScrim({ onSecret, reduced }: { onSecret: boolean; reduced: boolean }) {
   return (
@@ -24,7 +21,7 @@ export function SecretScrim({ onSecret, reduced }: { onSecret: boolean; reduced:
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: reduced ? 0 : 0.5 }}
-          className={cn("fixed inset-0 z-0 bg-background/85", !reduced && "backdrop-blur-sm")}
+          className="pointer-events-none fixed inset-0 z-0 bg-background/55"
         />
       )}
     </AnimatePresence>
@@ -87,24 +84,20 @@ export function SlamFlash({
  * piece rather than part of what follows it.
  */
 export function DeckBehind({
-  reduced,
   count,
   art,
   slot,
 }: {
-  reduced: boolean;
   count: number;
   art: ImageUrlSet | null;
   /** The stand's own measured box, or null before it has been measured. */
   slot: SlotRect | null;
 }) {
-  if (reduced) return null;
   return <StandDeck count={count} art={art} width={slot?.width ?? 0} />;
 }
 
 /**
- * The things that sit over the card in its slot: the beat, the ribbon and the
- * deck arriving.
+ * The things that sit over the card in its slot: the beat and the deck arriving.
  *
  * Siblings of the card and never children of it, because the card carries a
  * layoutId and a projected subtree drags its children through the same
@@ -112,20 +105,12 @@ export function DeckBehind({
  */
 export function StandCardOverlays({
   beat,
-  isRevealed,
-  settled,
-  standCopies,
-  climbed,
   entry,
   landing,
   universalBack,
   onLanded,
 }: {
   beat: StandBeat;
-  isRevealed: boolean;
-  settled: boolean;
-  standCopies: number | null;
-  climbed: { label: string; accent: string } | null;
   entry: { from: PackHandoff; slot: SlotRect } | null;
   landing: boolean;
   universalBack: ImageUrlSet | null;
@@ -135,8 +120,7 @@ export function StandCardOverlays({
     <>
       {/* The beat between "it's Bob" and "…in Gold".
 
-          A sibling of the card and never a child, for the reason the ribbon
-          below is one: the card carries a layoutId and a projected subtree
+          A sibling of the card and never a child: the card carries a layoutId and a projected subtree
           drags its children through the same distortion.
 
           A black scrim rather than a brightness filter, and not an opacity on
@@ -169,20 +153,6 @@ export function StandCardOverlays({
           />
         )}
       </AnimatePresence>
-
-      {/* Whether this one is new, better than yours, or another one — stamped
-          on the frame rather than added to the four lines of caption below.
-
-          A sibling of the card, never a child: the card carries a layoutId
-          and flies to its column on the summary, and a projected subtree
-          drags its children through the same distortion. Only once the card
-          is actually face up — a ribbon on a back is the answer before the
-          question. `settled` and not just `isRevealed`, which goes true on
-          the tap: without it the stamp lands on a card still edge-on and
-          answers halfway through its own turn. */}
-      {isRevealed && settled && standCopies != null && (
-        <PullRibbon copies={standCopies} upgrade={climbed} />
-      )}
 
       {/* The deck arriving, over the top of the card it is becoming. */}
       {entry && landing && (

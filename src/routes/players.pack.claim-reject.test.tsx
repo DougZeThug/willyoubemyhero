@@ -167,26 +167,27 @@ describe("a member token the server turns away", () => {
 });
 
 describe("the pack screen's recovery and hint chrome", () => {
-  it("leaves the retry control undimmed, and dims only the dead-end slab", async () => {
+  it("offers another go without a signal, and a way home when there is nothing to deal", async () => {
     openPack.mockReset().mockRejectedValue(new Error("offline"));
     const { unmount } = render(<PackPage />);
     const retry = await screen.findByTestId("pack-retry");
-    expect(retry.className).not.toContain("opacity-60");
     expect(retry.getAttribute("type")).toBe("button");
+    expect(screen.getByRole("heading", { name: "No signal" })).toBeInTheDocument();
+    expect(screen.getByText("Today's pack is still yours.")).toBeInTheDocument();
     unmount();
 
     openPack.mockReset().mockResolvedValue({ ok: false });
     render(<PackPage />);
-    const slab = (await screen.findByText("Nothing to deal today")).parentElement!;
-    expect(slab.className).toContain("opacity-60");
+    expect(await screen.findByRole("heading", { name: "Nothing to deal today" })).toBeVisible();
+    expect(screen.queryByTestId("pack-retry")).toBeNull();
+    expect(screen.getByRole("link", { name: /see my vault/i })).toHaveAttribute("href", "/players");
   });
 
-  it("hides 'press Enter' on coarse pointers but keeps it in the text", async () => {
+  it("has a button for whoever cannot drag, under the seam for whoever can", async () => {
     loadPackState.mockReset().mockResolvedValue(null);
     render(<PackPage />);
-    const hint = await screen.findByText("· or press Enter", { exact: false });
-    expect(hint.className).toContain("pointer-coarse:hidden");
-    expect(hint.parentElement!.textContent).toBe("Drag across the tear · or press Enter");
+    expect(await screen.findByRole("button", { name: "Tear the pack open" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tear open" })).toBeEnabled();
   });
 });
 
@@ -214,7 +215,7 @@ describe("the dealing slot while the signal is slow", () => {
       });
       const line = screen.getByText(SLOW);
       expect(line).toHaveAttribute("role", "status");
-      expect(screen.getByTestId("pack-dealing")).toContainElement(line);
+      expect(screen.getByTestId("pack-dealing").closest(".nf-pack-scene")).toContainElement(line);
 
       await act(async () => {
         land({ ok: false });

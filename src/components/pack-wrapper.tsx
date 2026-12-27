@@ -3,7 +3,7 @@ import { animate, motion, useMotionValue, useTransform, type MotionValue } from 
 import { playTearTick } from "@/lib/card-sfx";
 import { seededRng } from "@/lib/format";
 import { EASE_OUT } from "@/lib/motion";
-import { TEAR, tearProgress } from "@/lib/pack";
+import { TAP, TEAR, tearProgress } from "@/lib/pack";
 import { CEREMONY, ceremonyReached, type CeremonyPhase } from "@/lib/pack-ceremony";
 import {
   bodyClipAt,
@@ -19,8 +19,8 @@ import {
   TEAR_SEGMENTS,
   type TearPoint,
 } from "@/lib/pack-tear";
-import { urlFromSet } from "@/lib/media";
-import type { ImageUrlSet } from "@/lib/media";
+import { SeamGrip } from "@/components/seam-grip";
+import { BRAND_NAME } from "@/lib/brand";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { cn, nth } from "@/lib/utils";
 
@@ -47,7 +47,7 @@ const TICK_EVERY = 0.12;
  * completes at all — both used to leave a blank foil with the caption already
  * hidden, which is what "the universal back isn't showing" looked like.
  */
-function useArtReady(art: string | null) {
+function useArtReady(art: string) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   // Runs on mount too, so an image the browser already had decoded — which fires
@@ -57,9 +57,9 @@ function useArtReady(art: string | null) {
   }, []);
   return {
     /** True once the art is genuinely painted, on every layer at once. */
-    ready: !!art && !failed && ready,
+    ready: !failed && ready,
     /** Whether to put an `<img>` in the tree at all. */
-    showArt: !!art && !failed,
+    showArt: !failed,
     settle,
     onLoad: () => setReady(true),
     onError: () => setFailed(true),
@@ -81,17 +81,19 @@ function PackFace({
   size,
   year,
 }: {
-  art: string | null;
+  art: string;
   state: ArtState;
   size: number;
   year: string;
 }) {
   return (
-    <div className="wax-foil absolute inset-0">
+    // The print has its own outline, with nothing round it. The painted foil is only what
+    // stands in until the print is there, or if it never comes.
+    <div className={cn("absolute inset-0", !state.ready && "wax-foil rounded-lg")}>
       {state.showArt && (
         <img
           ref={state.settle}
-          src={art!}
+          src={art}
           alt=""
           aria-hidden
           crossOrigin="anonymous"
@@ -103,7 +105,7 @@ function PackFace({
           // 300ms — which over a pack that is coming apart is the one thing the
           // shared flag exists to prevent.
           className={cn(
-            "absolute inset-0 h-full w-full object-cover",
+            "absolute inset-0 h-full w-full object-fill",
             state.ready ? "opacity-100" : "opacity-0",
           )}
         />
@@ -116,8 +118,7 @@ function PackFace({
           state.ready && "hidden",
         )}
       >
-        <div className="text-label font-semibold text-primary/90">Will YOU Be My Hero?</div>
-        <div className="font-display text-3xl font-black uppercase leading-none">Draft Combine</div>
+        <div className="nf-title text-[2.75rem]">{BRAND_NAME}</div>
         <div className="text-label font-semibold text-muted-foreground">
           {size} cards · {year}
         </div>
@@ -171,7 +172,7 @@ function TearSegment({
   bracing: boolean;
   flying: boolean;
   reduced: boolean;
-  art: string | null;
+  art: string;
   artState: ArtState;
   packSize: number;
   year: string;
@@ -264,11 +265,8 @@ function TearSegment({
             transformStyle: "preserve-3d",
           }}
         >
-          {/* Rounded as well as clipped, because this layer owns the pack's top
-              corners now — it lives outside the box that used to round them, so
-              that it can leave. */}
           <motion.div
-            className="absolute inset-0 overflow-hidden rounded-2xl"
+            className="absolute inset-0 overflow-hidden"
             style={{ clipPath: shape, opacity: reduced ? fade : 1 }}
           >
             <PackFace art={art} state={artState} size={packSize} year={year} />
@@ -296,7 +294,7 @@ function TearSegment({
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function PackWrapper({
   seed,
-  artUrl,
+  wrapUrl,
   packSize,
   year,
   phase,
@@ -305,7 +303,8 @@ export function PackWrapper({
 }: {
   /** Pack seed, so the ragged edge is stable for a given pack. */
   seed: string;
-  artUrl: ImageUrlSet | null;
+  /** The print on the foil. Never the back of a card: that is what is inside. */
+  wrapUrl: string;
   packSize: number;
   year: string;
   /**
@@ -325,7 +324,9 @@ export function PackWrapper({
   children?: React.ReactNode;
 }) {
   const packRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ id: number; x: number } | null>(null);
+  const dragRef = useRef<{ id: number; x: number; y: number; far: number; at: number } | null>(
+    null,
+  );
   const tickRef = useRef(0);
   // Kept so a re-grab inside the recoil can stop it: otherwise the old tween and
   // the new pointermove both write `front`.
@@ -358,7 +359,7 @@ export function PackWrapper({
 
   const stripPct = TEAR.stripH * 100;
   const edge = useMemo(() => tearEdge(seed, stripPct), [seed, stripPct]);
-  const art = urlFromSet(artUrl);
+  const art = wrapUrl;
   const artState = useArtReady(art);
 
   /**
@@ -441,7 +442,19 @@ export function PackWrapper({
     if (dragRef.current?.id === e.pointerId && e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    const drag = dragRef.current;
     dragRef.current = null;
+    // A touch that went nowhere opens the pack, as Enter does. Not one the browser took away
+    // for a scroll, which ends the same way.
+    if (
+      drag?.id === e.pointerId &&
+      e.type === "pointerup" &&
+      drag.far < TAP.px &&
+      e.timeStamp - drag.at < TAP.ms
+    ) {
+      onTear();
+      return;
+    }
     // Short of the threshold the foil springs shut. Losing the progress is the
     // point: a rip you did not finish is a pack you did not open. Animated rather
     // than snapped, because the wrapper is elastic now and elastic things recoil.
@@ -451,7 +464,7 @@ export function PackWrapper({
   /** Where the leading edge of the tear is, as a percentage across the pack. */
   const frontPct = useTransform(front, (f) => `${(f * 100).toFixed(1)}%`);
   /** The hint fades out as soon as the rip is genuinely under way. */
-  const hintOpacity = useTransform(front, (f) => (f > 0.04 ? 0 : 1));
+  const hintOpacity = useTransform(front, (f): number => (f > 0.04 ? 0 : 1));
   /**
    * The exposed fibre, brightening as the tear opens over it.
    *
@@ -492,7 +505,13 @@ export function PackWrapper({
               recoilRef.current?.stop();
               recoilRef.current = null;
               e.currentTarget.setPointerCapture(e.pointerId);
-              dragRef.current = { id: e.pointerId, x: e.clientX };
+              dragRef.current = {
+                id: e.pointerId,
+                x: e.clientX,
+                y: e.clientY,
+                far: 0,
+                at: e.timeStamp,
+              };
               tickRef.current = 0;
             }
           : undefined
@@ -503,6 +522,7 @@ export function PackWrapper({
               const drag = dragRef.current;
               const rect = packRef.current?.getBoundingClientRect();
               if (!drag || drag.id !== e.pointerId || !rect) return;
+              drag.far = Math.max(drag.far, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
 
               const p = tearProgress(drag.x, e.clientX, rect.width);
               // Straight onto the motion value: no setState, so no re-render, so
@@ -541,10 +561,7 @@ export function PackWrapper({
         // No overflow-hidden and no background: the torn pieces have to leave this
         // box, and the cards behind it have to be occluded by it in 3D rather than
         // clipped by it in 2D. Both live on the inner box below.
-        // Card-shaped, not pack-shaped: the wax foil sits directly over the
-        // universal back, and a 3/4 wrapper made the sealed pack a different
-        // silhouette from the cards that come out of it.
-        "hud-glow relative aspect-[5/7] mx-auto w-full max-w-[260px] rounded-2xl border border-primary/40",
+        "relative mx-auto aspect-[2/3] w-full outline-offset-8",
         sealed && "cursor-grab touch-none active:cursor-grabbing",
       )}
       style={{
@@ -595,7 +612,7 @@ export function PackWrapper({
           brightness with the fan in front of it is the difference between three
           cards being held up and three cards lying on a poster. */}
       <motion.div
-        className="absolute inset-0 overflow-hidden rounded-2xl bg-background"
+        className="nf-foil-shape absolute inset-0 bg-ink"
         initial={false}
         animate={{ opacity: spilled && !reduced ? 0.42 : 1 }}
         transition={{ duration: 0.4, ease: "easeOut" }}
@@ -604,7 +621,7 @@ export function PackWrapper({
             bottom of the stack so it is simply what is left once the foil moves. */}
         <div aria-hidden className="absolute inset-0 bg-black">
           <div
-            className="absolute inset-x-0 top-0 bg-gradient-to-b from-primary/25 to-transparent"
+            className="absolute inset-x-0 top-0 bg-gradient-to-b from-gold/30 to-transparent"
             style={{ height: `${stripPct + 10}%` }}
           />
         </div>
@@ -691,7 +708,7 @@ export function PackWrapper({
           style={{
             top: `${stripPct}%`,
             background:
-              "linear-gradient(90deg, transparent, oklch(0.92 0.16 205 / 95%), transparent)",
+              "linear-gradient(90deg, transparent, oklch(0.93 0.13 88 / 95%), transparent)",
           }}
           initial={false}
           animate={
@@ -731,7 +748,7 @@ export function PackWrapper({
               transform: "translateY(-50%)",
               mixBlendMode: "screen",
               background:
-                "radial-gradient(60% 100% at 20% 50%, oklch(1 0 0 / 70%) 0%, oklch(0.9 0.13 205 / 40%) 45%, transparent 75%)",
+                "radial-gradient(60% 100% at 20% 50%, oklch(1 0 0 / 70%) 0%, oklch(0.9 0.12 86 / 40%) 45%, transparent 75%)",
               filter: "blur(4px)",
             }}
             initial={false}
@@ -766,7 +783,7 @@ export function PackWrapper({
                 top: `${stripPct - 14}%`,
                 height: "42%",
                 background:
-                  "radial-gradient(60% 100% at 50% 100%, oklch(1 0 0 / 92%) 0%, oklch(0.88 0.13 205 / 62%) 38%, transparent 72%)",
+                  "radial-gradient(60% 100% at 50% 100%, oklch(1 0 0 / 92%) 0%, oklch(0.88 0.13 84 / 62%) 38%, transparent 72%)",
               }}
             />
           </motion.div>
@@ -799,8 +816,7 @@ export function PackWrapper({
                   height: "46%",
                   width: `${ray.w}%`,
                   transform: `translateX(-50%) rotate(${ray.tilt}deg)`,
-                  background:
-                    "linear-gradient(to top, oklch(0.95 0.12 205 / 55%), transparent 82%)",
+                  background: "linear-gradient(to top, oklch(0.95 0.1 90 / 55%), transparent 82%)",
                   filter: "blur(6px)",
                 }}
                 initial={false}
@@ -808,24 +824,6 @@ export function PackWrapper({
                 transition={{ duration: 1.2, ease: "easeOut", delay: i * 0.045 }}
               />
             ))}
-          </motion.div>
-        )}
-
-        {/* The perforation, and the tab that says which end to start from. Fades
-            out once the rip is under way — a dotted line across a tear you are
-            already making is just a label over the thing it describes. Faded
-            rather than unmounted, because unmounting it would need the drag to go
-            through React. */}
-        {sealed && (
-          <motion.div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 flex items-center gap-2 px-3"
-            style={{ top: `${stripPct}%`, transform: "translateY(-50%)", opacity: hintOpacity }}
-          >
-            <div className="tear-hint rounded-sm bg-primary/90 px-1.5 py-0.5 text-label font-semibold text-background">
-              Rip
-            </div>
-            <div className="h-px flex-1 border-t border-dashed border-white/60" />
           </motion.div>
         )}
 
@@ -848,7 +846,7 @@ export function PackWrapper({
                 top: `${stripPct}%`,
                 left: frontPct,
                 background:
-                  "radial-gradient(circle, oklch(1 0 0 / 85%) 0%, oklch(0.9 0.14 205 / 45%) 40%, transparent 70%)",
+                  "radial-gradient(circle, oklch(1 0 0 / 85%) 0%, oklch(0.9 0.14 86 / 45%) 40%, transparent 70%)",
                 filter: "blur(3px)",
               }}
             />
@@ -901,6 +899,10 @@ export function PackWrapper({
           year={year}
         />
       ))}
+
+      {/* Where to start, until somebody has. Faded by the front rather than unmounted, because
+          unmounting it would need the drag to go through React. */}
+      {sealed && <SeamGrip opacity={hintOpacity} />}
     </motion.div>
   );
 }

@@ -1,22 +1,25 @@
+import { CARD_BACK, CARD_BACK_SMALL } from "@/lib/brand";
 import { urlFromSet, type ImageUrlSet } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
 /**
- * The generic back, drawn in CSS.
+ * The game's own back.
  *
  * The designed fallback, not a spinner: an event with no uploaded back gets this
- * permanently and it still looks like a pack of cards. Lived in pack-stand.tsx
- * until the opening ceremony needed the same face — the deck it hands over has to
- * be the card the stand is about to show, or the handoff is a visible cut.
+ * permanently. Lived in pack-stand.tsx until the opening ceremony needed the same
+ * face: the deck it hands over has to be the card the stand is about to show, or
+ * the handoff is a visible cut.
  */
-export function SealedBack() {
+export function SealedBack({ small = false }: { small?: boolean }) {
   return (
-    <div className="wax-foil flex h-full w-full flex-col items-center justify-center gap-1 p-3 text-center">
-      <div className="text-label font-semibold text-primary/80">Will YOU Be My Hero?</div>
-      <div className="font-display text-sm font-black uppercase leading-none text-foreground/90">
-        Draft Combine
-      </div>
-    </div>
+    <img
+      src={small ? CARD_BACK_SMALL : CARD_BACK}
+      alt=""
+      aria-hidden
+      draggable={false}
+      loading={small ? "lazy" : "eager"}
+      className="h-full w-full object-cover"
+    />
   );
 }
 
@@ -62,7 +65,7 @@ export function PackCardBack({
           className="h-full w-full object-cover"
         />
       ) : (
-        <SealedBack />
+        <SealedBack small={inGrid} />
       )}
     </div>
   );

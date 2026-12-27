@@ -7,6 +7,7 @@ import { SealedBack } from "@/components/pack-card-back";
 import { RevealAmbience } from "@/components/reveal-ambience";
 import { RevealFilm } from "@/components/reveal-film";
 import { RevealLight } from "@/components/reveal-light";
+import { RevealRoom } from "@/components/reveal-room";
 import { SecretBackPanel } from "@/components/secret-back-panel";
 import { useCountUp } from "@/hooks/use-count-up";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
@@ -30,9 +31,7 @@ import { cn } from "@/lib/utils";
  * the summary long after the stand has been torn down — the two have no shared
  * geometry to justify sharing a state machine.
  *
- * Mounted by the route as a SIBLING of the scene, never wrapping it: the stage
- * behind this uses backdrop-filter, which is a grouping property and flattens
- * every 3D transform inside it.
+ * Mounted by the route as a SIBLING of the scene, never wrapping it. See RevealRoom.
  */
 
 const FLARE_MS = 1100;
@@ -112,90 +111,85 @@ export function MilestoneReveal({
   const surfaceRef = useModalSurface<HTMLDivElement>();
 
   return (
-    <div
-      ref={surfaceRef}
-      tabIndex={-1}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 px-6 pt-safe pb-safe outline-none"
-      data-testid="milestone-reveal"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Day ${milestone} streak reward`}
-    >
-      <RevealAmbience
-        rarity={shown}
-        secret
-        revealed={revealed}
-        anticipating={!revealed}
-        climb={climb}
-      />
-
-      <div className="relative z-10 text-center">
-        <div className="text-label font-semibold text-muted-foreground">Streak reward</div>
-        <div className="mt-1 flex items-center justify-center gap-2">
-          <Flame
-            aria-hidden
-            className="h-7 w-7"
-            style={
-              {
-                color: "oklch(0.82 0.19 85)",
-                "--flame-edge": "oklch(0.82 0.19 85 / 55%)",
-              } as React.CSSProperties
-            }
-          />
-          <span
-            className="font-display text-4xl font-black leading-none"
-            style={{ color: "oklch(0.82 0.19 85)" }}
-          >
-            {/* The hook eases through floats; only whole days mean anything. */}
-            {phase === "flare" ? Math.round(days ?? 0) : milestone}
-          </span>
-        </div>
-        <div className="mt-1 text-label font-semibold">{milestone} days in a row</div>
-        {/* What the run bought, printed next to the days that bought it. Not
-            secretTierCaption: that prints the base pull rate, and under a card
-            this rung guaranteed, "3.5%" is the odds of the thing that did
-            not happen. */}
-        {tierFloor && (
-          <div
-            className="mt-1 text-badge font-semibold"
-            style={{ color: secretTierStyle(tierFloor).accent }}
-          >
-            {secretTierFloorLabel(tierFloor)}
-          </div>
-        )}
-      </div>
-
-      {phase === "card" && (
-        <motion.div
-          ref={boxRef}
-          className="relative z-10 w-full max-w-[280px]"
-          initial={reduced ? false : { opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.35, ease: EASE_OUT }}
-        >
-          {!reduced && <RevealLight at={climb} turned={revealed} flipMs={FLIP_MS} />}
-          <HoloCard
-            frontUrl={secretFront(card)}
-            backUrl={universalBack ?? card.backUrl}
-            // Its name would tell a screen reader which card it is before anybody can see it.
-            name={revealed ? card.name : "Your new card"}
+    <>
+      <RevealRoom
+        ref={surfaceRef}
+        modal
+        testId="milestone-reveal"
+        label={`Day ${milestone} streak reward`}
+        tint={landed ? rarity.accent : null}
+        ambience={
+          <RevealAmbience
             rarity={shown}
-            tilt="hero"
-            {...turn}
-            backContent={landed ? <SecretBackPanel card={card} rarity={rarity} /> : <SealedBack />}
+            secret
+            revealed={revealed}
+            anticipating={!revealed}
+            climb={climb}
           />
-        </motion.div>
-      )}
-
-      {/* Out while a film is due, or somebody would press it and lose both. */}
-      <button
-        onClick={onDone}
-        className={cn("neon-btn-sm relative z-10", film.expected && "invisible")}
-        data-testid="milestone-done"
+        }
+        head={
+          <>
+            <p className="nf-mark flex items-center gap-1.5">
+              <Flame aria-hidden className="h-4 w-4 text-gold" /> Streak reward
+            </p>
+            <h2 className="nf-title mt-1">
+              {/* The hook eases through floats; only whole days mean anything. */}
+              <span className="tabular-nums text-gold">
+                {phase === "flare" ? Math.round(days ?? 0) : milestone}
+              </span>{" "}
+              days in a row
+            </h2>
+            {/* What the run bought, printed next to the days that bought it. Not
+                secretTierCaption: that prints the base pull rate, and under a card
+                this rung guaranteed, "3.5%" is the odds of the thing that did
+                not happen. */}
+            {tierFloor && (
+              <p
+                className="mt-1 text-badge font-semibold"
+                style={{ color: secretTierStyle(tierFloor).accent }}
+              >
+                {secretTierFloorLabel(tierFloor)}
+              </p>
+            )}
+          </>
+        }
+        foot={
+          // Out while a film is due, or somebody would press it and lose both.
+          <button
+            type="button"
+            onClick={onDone}
+            className={cn("nf-btn nf-btn-lg w-full", film.expected && "invisible")}
+            data-testid="milestone-done"
+          >
+            {landed && duplicate ? "Another one for the pile" : "Nice"}
+          </button>
+        }
       >
-        {duplicate ? "Another one for the pile" : "Nice"}
-      </button>
+        {phase === "card" && (
+          <motion.div
+            ref={boxRef}
+            className="relative w-full"
+            initial={reduced ? false : { opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.35, ease: EASE_OUT }}
+          >
+            {!reduced && <RevealLight at={climb} turned={revealed} flipMs={FLIP_MS} />}
+            <HoloCard
+              frontUrl={secretFront(card)}
+              backUrl={universalBack ?? card.backUrl}
+              // Its name would tell a screen reader which card it is before anybody can see it.
+              name={revealed ? card.name : "Your new card"}
+              rarity={shown}
+              tilt="hero"
+              {...turn}
+              backContent={
+                landed ? <SecretBackPanel card={card} rarity={rarity} /> : <SealedBack />
+              }
+            />
+          </motion.div>
+        )}
+      </RevealRoom>
       <RevealFilm film={film} target={boxRef} />
-    </div>
+    </>
   );
 }

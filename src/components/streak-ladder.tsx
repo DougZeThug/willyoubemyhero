@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { LevelPips } from "@/components/level-pips";
 import { StreakFlame } from "@/components/streak-flame";
@@ -27,10 +28,14 @@ export function StreakLadder({
   streak,
   history,
   historyLoading = false,
+  claim,
 }: {
   streak: StreakStatus | undefined;
-  history: readonly StreakHistoryEntry[];
+  /** Left out where the ladder is a glance and not the record: no history is drawn. */
+  history?: readonly StreakHistoryEntry[];
   historyLoading?: boolean;
+  /** The control that cashes the waiting rung, on the screen that has one. */
+  claim?: ReactNode;
 }) {
   // Nothing at zero, on the same rule the flame and the pack summary keep: a
   // ladder shown to somebody who has never opened a pack is a list of things
@@ -126,15 +131,19 @@ export function StreakLadder({
           {/* A button rather than a word in the sentence: it is a thing to tap,
               and an inline link is a 20px target on the one screen whose whole
               point is that a setting can be found and used. */}
-          <Link to="/players" className="neon-btn-sm mt-2 inline-flex">
-            Claim it on the vault
-          </Link>
+          {claim ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">{claim}</div>
+          ) : (
+            <Link to="/players" className="nf-btn nf-btn-alt nf-btn-sm mt-2 inline-flex">
+              Claim it on the vault
+            </Link>
+          )}
         </div>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">{nextMilestoneLine(streak)}</p>
       )}
 
-      <StreakHistory entries={history} loading={historyLoading} />
+      {history && <StreakHistory entries={history} loading={historyLoading} />}
     </div>
   );
 }

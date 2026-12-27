@@ -62,19 +62,24 @@ describe("standDeckOffset", () => {
     expect(standDeckOffset(0, 280)).toEqual({ x: 0, y: 0, scale: 1, rotate: 0 });
   });
 
-  it("lands the whole stack square, whatever angle it arrived at", () => {
-    // The cards straighten as they land. That is the stack being tidied onto the
-    // mark, and it reads as motion rather than as a jump because they travel it.
-    for (let i = 0; i < 4; i++) expect(standDeckOffset(i, 280).rotate).toBe(0);
+  it("lets every card behind the first one show", () => {
+    // Put down the way a hand puts them down, a corner out on each side. Two cards lying the
+    // same way would be one card fewer than the pack holds.
+    const cards = Array.from({ length: 4 }, (_, i) => standDeckOffset(i, 280));
+    for (const card of cards.slice(1)) {
+      expect(card.y).toBeGreaterThan(0);
+      expect(card.rotate).not.toBe(0);
+    }
+    expect(new Set(cards.map((c) => c.rotate)).size).toBe(4);
+    expect(Math.sign(cards[1].rotate)).not.toBe(Math.sign(cards[2].rotate));
   });
 
-  it("steps each card further back than the last", () => {
-    const cards = Array.from({ length: 4 }, (_, i) => standDeckOffset(i, 280));
-    for (let i = 1; i < cards.length; i++) {
-      expect(cards[i].x).toBeGreaterThan(cards[i - 1].x);
-      expect(cards[i].y).toBeGreaterThan(cards[i - 1].y);
-      expect(cards[i].scale).toBeLessThan(cards[i - 1].scale);
-    }
+  it("keeps the stack the size of the card in front of it", () => {
+    for (let i = 0; i < 4; i++) expect(standDeckOffset(i, 280).scale).toBe(1);
+  });
+
+  it("answers for a card deeper than it has a place for", () => {
+    expect(standDeckOffset(9, 280)).toEqual(standDeckOffset(3, 280));
   });
 
   it("scales the stack with the card, so it reads the same on a short phone", () => {

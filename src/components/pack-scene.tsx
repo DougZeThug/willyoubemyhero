@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
 import { FoilOpening } from "@/components/foil-opening";
+import { PackLight } from "@/components/pack-light";
 import { PackOpening } from "@/components/pack-opening";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { packKey } from "@/lib/foil-ceremony";
-import { urlFromSet } from "@/lib/media";
+import { PACK_FOIL } from "@/lib/brand";
+import { cn } from "@/lib/utils";
 
 type Pack = "plain" | "foil";
 
@@ -52,8 +55,19 @@ function useHeld() {
  * gets ready behind it and takes its place in one commit, so there is always exactly
  * one pack. Whichever of the two is torn is the pack from then on.
  */
-export function PackScene(props: React.ComponentProps<typeof PackOpening>) {
-  const { seed, artUrl, slots, onTear, onDone } = props;
+export function PackScene({
+  head,
+  foot,
+  wrapUrl = PACK_FOIL,
+  ...props
+}: Omit<React.ComponentProps<typeof PackOpening>, "openRef" | "wrapUrl"> & {
+  /** What stands over the pack, and what is said under its button. */
+  head?: ReactNode;
+  foot?: ReactNode;
+  wrapUrl?: string;
+}) {
+  const { seed, backUrl, slots, onTear, onDone } = props;
+  const openRef = useRef<(() => void) | null>(null);
   const reduced = usePrefersReducedMotion();
   const sceneRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
@@ -62,9 +76,8 @@ export function PackScene(props: React.ComponentProps<typeof PackOpening>) {
   const [readyKey, setReadyKey] = useState<string | null>(null);
   const { held, press } = useHeld();
 
-  const art = urlFromSet(artUrl);
-  const key = packKey(seed, art);
-  const foils = !!art && !reduced && !failed;
+  const key = packKey(seed, wrapUrl);
+  const foils = !reduced && !failed;
   // Never swapped under a finger, which would be left holding nothing.
   const shown = torn ?? (foils && readyKey === key && !held ? "foil" : "plain");
 
@@ -88,8 +101,7 @@ export function PackScene(props: React.ComponentProps<typeof PackOpening>) {
   return (
     <div
       ref={sceneRef}
-      // The gaps of the column it stands in, which used to space the pack and its Skip.
-      className="relative flex w-full flex-col items-center gap-3 sm:gap-5"
+      className="nf-pack-scene"
       onPointerDownCapture={shown === "plain" ? press : undefined}
       onFocus={() => {
         focusedRef.current = true;
@@ -98,11 +110,17 @@ export function PackScene(props: React.ComponentProps<typeof PackOpening>) {
         focusedRef.current = false;
       }}
     >
-      {shown === "plain" && <PackOpening {...props} onTear={tear("plain")} />}
+      {head}
+      <PackLight />
+      {shown === "plain" && (
+        <PackOpening {...props} wrapUrl={wrapUrl} openRef={openRef} onTear={tear("plain")} />
+      )}
       {(torn ? torn === "foil" : foils) && (
         <FoilOpening
           seed={seed}
-          artUrl={artUrl}
+          wrapUrl={wrapUrl}
+          backUrl={backUrl}
+          openRef={openRef}
           slots={slots}
           standby={shown === "plain"}
           onTear={tear("foil")}
@@ -111,6 +129,17 @@ export function PackScene(props: React.ComponentProps<typeof PackOpening>) {
           onFail={() => setFailed(true)}
         />
       )}
+      {/* Its place is kept once it is used, so nothing under the pack moves while it opens. */}
+      <div className={cn("nf-pack-foot", torn && "invisible")}>
+        <button
+          type="button"
+          onClick={() => openRef.current?.()}
+          className="nf-btn nf-btn-lg w-full"
+        >
+          Tear open <ArrowRight aria-hidden className="h-5 w-5" />
+        </button>
+        {foot}
+      </div>
     </div>
   );
 }

@@ -94,11 +94,23 @@ export type SlotRect = { left: number; top: number; width: number; height: numbe
  * never draws the hero, which is the real card on the stand.
  */
 export function standDeckOffset(i: number, width: number): CardEntry {
-  const step = width * 0.016;
-  // Square at rest. The ceremony's deck sits a degree or two off, and the cards
-  // straightening as they land is the stack being tidied onto the mark — which is
-  // the motion, rather than a discontinuity, because they travel there.
-  return { x: i * step, y: i * step * 1.4, scale: 1 - i * 0.02, rotate: 0 };
+  // The front card lands square: it is the one the stand takes over. The rest are put down
+  // the way a hand puts them down, one each side of it, so that all of them show.
+  const at = DECK_POSE[Math.min(i, DECK_POSE.length - 1)] ?? DECK_POSE[0];
+  return { x: at.x * width, y: at.y * width, scale: 1, rotate: at.rotate };
+}
+
+/** Offsets in card widths, front card first. */
+const DECK_POSE = [
+  { x: 0, y: 0, rotate: 0 },
+  { x: 0.02, y: 0.028, rotate: 5.5 },
+  { x: -0.035, y: 0.028, rotate: -6 },
+  { x: 0.01, y: 0.05, rotate: 2 },
+] as const;
+
+/** How dark card `i` lies in the shadow of the ones on top of it. */
+export function deckShade(i: number): number {
+  return i === 0 ? 0 : Math.min(0.55, 0.1 + i * 0.15);
 }
 
 /**

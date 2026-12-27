@@ -37,7 +37,7 @@ export function buildStandSlots(input: {
       const outcome = slotOutcome(slot);
       // The ribbon's count is about THIS pull, so it never falls below two for a
       // duplicate — "by definition never your first" — however the vault has
-      // moved since. PullRibbon reads one as NEW, which a sale or a trade later
+      // moved since. The stand reads one as NEW, which a sale or a trade later
       // the same day must not turn a duplicate into. What the vault holds NOW is
       // `held` below, and it is that, not this, the dialog and the receipt quote.
       // Sold from this screen: the count as it stood the moment the sale

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { PackCardBack } from "@/components/pack-card-back";
+import { SeamGrip } from "@/components/seam-grip";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { cue, playTearTick } from "@/lib/card-sfx";
 import {
@@ -12,7 +13,8 @@ import {
   type FoilDirector,
 } from "@/lib/foil-ceremony";
 import type { FoilStage } from "@/lib/foil-pack";
-import { urlFromSet, type ImageUrlSet } from "@/lib/media";
+import type { ImageUrlSet } from "@/lib/media";
+import { TAP } from "@/lib/pack";
 import type { PackHandoff } from "@/lib/pack-handoff";
 import { cn } from "@/lib/utils";
 
@@ -20,8 +22,8 @@ import { cn } from "@/lib/utils";
 const TICK_EVERY = 0.07;
 /** Resting foil is drawn at half rate: it only sways, and a phone in a hand gets warm. */
 const RESTING_FRAME_MS = 30;
-const ART_W = 750;
-const ART_H = 1050;
+const ART_W = 760;
+const ART_H = 1140;
 
 /** The pack's print, cropped to the pack the way `object-cover` would. */
 function printOf(image: HTMLImageElement): HTMLCanvasElement {
@@ -35,7 +37,17 @@ function printOf(image: HTMLImageElement): HTMLCanvasElement {
   return canvas;
 }
 
-type Stroke = { id: number; startX: number; startY: number; from: number; x: number; at: number };
+type Stroke = {
+  id: number;
+  startX: number;
+  startY: number;
+  from: number;
+  x: number;
+  at: number;
+  /** The furthest it has been from where it landed, in pixels. */
+  far: number;
+  began: number;
+};
 
 /**
  * The pack as a piece of foil: torn along the finger, emptied, and let fall.
@@ -46,19 +58,26 @@ type Stroke = { id: number; startX: number; startY: number; from: number; x: num
  */
 export function FoilOpening({
   seed,
-  artUrl,
+  wrapUrl,
+  backUrl,
   slots,
   standby = false,
+  openRef,
   onTear,
   onDone,
   onReady,
   onFail,
 }: {
   seed: string;
-  artUrl: ImageUrlSet | null;
+  /** The print on the foil. Never the back of a card: that is what is inside. */
+  wrapUrl: string;
+  /** The back every card in the pack wears. Null for the game's own. */
+  backUrl: ImageUrlSet | null;
   slots: number;
   /** Getting ready behind the pack that is on screen: drawn, but not seen or reached. */
   standby?: boolean;
+  /** Filled with the way to open this pack without touching it, while it is the one on screen. */
+  openRef?: React.RefObject<(() => void) | null>;
   /** Deal the pack. False when there is nothing to deal yet. */
   onTear: () => boolean;
   /** `from` is where the deck was left, or null for a skip. */
@@ -70,6 +89,7 @@ export function FoilOpening({
 }) {
   const packRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const gripRef = useRef<HTMLDivElement>(null);
   const skipRef = useRef<HTMLButtonElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const stageRef = useRef<FoilStage | null>(null);
@@ -82,12 +102,14 @@ export function FoilOpening({
   // Read by the frame loop, which outlives the render that started it.
   const callbacks = useRef({ onTear, onDone, onReady, onFail });
   callbacks.current = { onTear, onDone, onReady, onFail };
-  // The pack on screen, kept while its address is signed again, and kept whatever
-  // happens once it is torn: the cards are dealt, and this has to end in them.
-  const key = packKey(seed, urlFromSet(artUrl));
-  const [pack, setPack] = useState({ key, seed, artUrl });
-  if (!opening && pack.key !== key) setPack({ key, seed, artUrl });
-  const art = urlFromSet(pack.artUrl);
+  // The pack on screen, kept whatever happens once it is torn: the cards are dealt, and
+  // this has to end in them. Their back is kept with it, or an address signed again
+  // halfway through would blink on every card in the air.
+  const key = packKey(seed, wrapUrl);
+  const [pack, setPack] = useState({ key, seed, wrapUrl, backUrl });
+  if (!opening && (pack.key !== key || pack.backUrl !== backUrl))
+    setPack({ key, seed, wrapUrl, backUrl });
+  const art = pack.wrapUrl;
 
   function finish(hand: boolean) {
     if (doneRef.current) return;
@@ -114,7 +136,7 @@ export function FoilOpening({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !art) return;
+    if (!canvas) return;
     packRef.current?.removeAttribute("data-torn");
     // An object, so the check after an await is not taken for one that cannot change.
     const life = { on: true };
@@ -165,6 +187,7 @@ export function FoilOpening({
         el.style.visibility = ms == null ? "hidden" : "visible";
       });
       stage.frame(Math.min(dt, 0.05));
+      if (gripRef.current) gripRef.current.style.opacity = stage.cloth.front > 0.02 ? "0" : "1";
       if (!ready) {
         ready = true;
         callbacks.current.onReady?.(pack.key);
@@ -247,6 +270,15 @@ export function FoilOpening({
     setOpening(true);
   }
 
+  // The button under the pack opens whichever pack is on screen.
+  useEffect(() => {
+    if (!openRef || standby) return;
+    openRef.current = open;
+    return () => {
+      openRef.current = null;
+    };
+  });
+
   function pointAt(e: React.PointerEvent<HTMLButtonElement>) {
     const box = e.currentTarget.getBoundingClientRect();
     return { box, u: (e.clientX - box.left) / box.width, v: (e.clientY - box.top) / box.height };
@@ -262,7 +294,7 @@ export function FoilOpening({
     }
     if (strokeRef.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    strokeRef.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, from: stage.cloth.front, x: e.clientX, at: e.timeStamp }; // prettier-ignore
+    strokeRef.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, from: stage.cloth.front, x: e.clientX, at: e.timeStamp, far: 0, began: e.timeStamp }; // prettier-ignore
     const { u, v } = pointAt(e);
     stage.finger = { x: u, y: v };
   }
@@ -278,6 +310,10 @@ export function FoilOpening({
       if (e.pointerType === "mouse" && director.at == null) stage.finger = { x: u, y: v };
       return;
     }
+    stroke.far = Math.max(
+      stroke.far,
+      Math.hypot(e.clientX - stroke.startX, e.clientY - stroke.startY),
+    );
     stage.finger = { x: u, y: v };
     const before = stage.cloth.front;
     const { front, commits } = strokeFront({ from: stroke.from, startX: stroke.startX, x: e.clientX, width: box.width }); // prettier-ignore
@@ -296,11 +332,17 @@ export function FoilOpening({
   }
 
   function onPointerEnd(e: React.PointerEvent<HTMLButtonElement>) {
-    if (strokeRef.current?.id !== e.pointerId) return;
+    const stroke = strokeRef.current;
+    if (stroke?.id !== e.pointerId) return;
     strokeRef.current = null;
     const stage = stageRef.current;
     if (!stage) return;
     stage.finger = null;
+    // Not a touch the browser took away for a scroll, which ends the same way.
+    if (e.type === "pointerup" && stroke.far < TAP.px && e.timeStamp - stroke.began < TAP.ms) {
+      open();
+      return;
+    }
     const { front } = stage.cloth;
     directorRef.current?.hold(null, front);
     mark(front < FOIL_TEAR.keeps ? 0 : front);
@@ -311,10 +353,8 @@ export function FoilOpening({
       <div
         data-testid="foil-pack"
         inert={standby}
-        className={cn(
-          "z-10 w-full max-w-[260px]",
-          standby ? "invisible absolute inset-x-0 top-0 mx-auto" : "relative",
-        )}
+        // In the same place as the pack it stands in for, so neither moves the other.
+        className={cn("nf-pack-here relative z-10 w-(--pk-unit)", standby && "invisible")}
       >
         <button
           ref={packRef}
@@ -337,7 +377,7 @@ export function FoilOpening({
               stageRef.current.finger = null;
           }}
           className={cn(
-            "block aspect-[5/7] w-full touch-none rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            "block aspect-[2/3] w-full touch-none rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-primary",
             !opening && "cursor-grab active:cursor-grabbing",
           )}
         />
@@ -349,9 +389,9 @@ export function FoilOpening({
             }}
             aria-hidden
             data-testid="opening-card"
-            className="invisible pointer-events-none absolute left-1/2 top-1/2 aspect-[5/7] w-[84%] rounded-xl border border-primary/30 shadow-[0_18px_34px_-14px_oklch(0_0_0/75%)] will-change-transform"
+            className="invisible pointer-events-none absolute left-1/2 top-1/2 aspect-[5/7] w-[84%] rounded-xl border border-line shadow-[0_18px_34px_-14px_oklch(0_0_0/75%)] will-change-transform"
           >
-            <PackCardBack art={pack.artUrl} />
+            <PackCardBack art={pack.backUrl} />
           </div>
         ))}
       </div>
@@ -365,6 +405,11 @@ export function FoilOpening({
           standby && "invisible",
         )}
       />
+      {!opening && !standby && (
+        <div className="nf-pack-here pointer-events-none relative z-30 aspect-[2/3] w-(--pk-unit) -rotate-4">
+          <SeamGrip ref={gripRef} />
+        </div>
+      )}
       {opening && (
         <>
           <p role="status" className="sr-only">
@@ -374,7 +419,7 @@ export function FoilOpening({
             ref={skipRef}
             type="button"
             onClick={() => finish(false)}
-            className="relative z-30 inline-flex min-h-11 items-center rounded-full border border-border-strong px-4 text-label font-semibold text-muted-foreground outline-none hover:border-primary/50 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+            className="nf-pack-skip"
           >
             Skip
           </button>

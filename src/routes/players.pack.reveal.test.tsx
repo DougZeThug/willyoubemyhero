@@ -299,7 +299,7 @@ describe("Reveal all", () => {
     for (let at = 0; at < 20_000 && step() !== null; at += EVERY) {
       const on = step()!;
       if (!faceDown()) turned[on] = (turned[on] ?? 0) + EVERY;
-      if (document.querySelector(".min-h-12")?.textContent) read[on] = (read[on] ?? 0) + EVERY;
+      if (screen.queryByTestId("stand-news")?.textContent) read[on] = (read[on] ?? 0) + EVERY;
       await pass(EVERY);
     }
     expect(step()).toBeNull();
@@ -333,8 +333,9 @@ describe("Reveal all", () => {
     const plain = (id: string) => roster(id, { heldBefore: 2, editionBefore: "gold" });
     await onTheStand([plain("ep-1"), plain("ep-2")]);
     tap();
-    await pass(2000);
-    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    // In small steps: the button waits for the face, which waits for the turn to be drawn.
+    for (let ms = 0; ms < 2000; ms += 50) await pass(50);
+    fireEvent.click(screen.getByRole("button", { name: /^next card$/i }));
     await pass(100);
     fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
     await pass(800);
@@ -397,7 +398,10 @@ describe("stepping on before the face has landed", () => {
     await onTheStand([card, roster("ep-2")]);
     tap();
     await pass(stepAt(5) + 60);
-    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    // The button has only just changed its word, and does not yet answer to it: a thumb that
+    // tapped twice would throw away a card it had not seen. A swipe or the arrow still can.
+    expect(screen.getByRole("button", { name: /^next card$/i })).toBeDisabled();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
     for (let ms = 0; ms < 3000; ms += 50) await pass(50);
     expect(step()).toBe("2 / 2");
     for (const thrown of [celebrate, celebrateSecret]) expect(thrown).not.toHaveBeenCalled();
@@ -501,7 +505,8 @@ describe("a new secret with an introduction", () => {
     expect(film()).toBeNull();
     expect(burst).toHaveBeenCalledTimes(1);
     expect(celebrateSecret).toHaveBeenCalledTimes(1);
-    expect(document.querySelector(".min-h-12")).toHaveTextContent(/Pickles.*Mythic/);
+    expect(screen.getByRole("heading", { name: "Pickles" })).toBeInTheDocument();
+    expect(screen.getByTestId("stand-news")).toHaveTextContent("Mythic");
     await pass(3_000);
     // It has only just finished on music of its own.
     expect(playReveal).not.toHaveBeenCalled();

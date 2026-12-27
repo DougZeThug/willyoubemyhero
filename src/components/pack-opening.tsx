@@ -89,15 +89,20 @@ const PHASE_CUES: Partial<Record<CeremonyPhase, Parameters<typeof cue>[0]>> = {
  */
 export function PackOpening({
   seed,
-  artUrl,
+  wrapUrl,
+  backUrl,
   packSize,
   year,
   slots,
+  openRef,
   onTear,
   onDone,
 }: {
   seed: string;
-  artUrl: ImageUrlSet | null;
+  /** The print on the foil. Never the back of a card: that is what is inside. */
+  wrapUrl: string;
+  /** The back every card in the pack wears. Null for the game's own. */
+  backUrl: ImageUrlSet | null;
   packSize: number;
   year: string;
   /**
@@ -108,6 +113,8 @@ export function PackOpening({
    * first the person hears of a secret is the stand going dark around it.
    */
   slots: number;
+  /** Filled with the way to open this pack without touching it. */
+  openRef?: React.RefObject<(() => void) | null>;
   /**
    * The ceremony has begun. Deal the pack now, so the network gets a head start.
    *
@@ -260,6 +267,15 @@ export function PackOpening({
     }
   }
 
+  // The button under the pack opens whichever pack is on screen.
+  useEffect(() => {
+    if (!openRef) return;
+    openRef.current = begin;
+    return () => {
+      openRef.current = null;
+    };
+  });
+
   // A ceremony that outlives its screen would call back into a route that has
   // moved on. Nothing else here needs a mount effect: the clock starts on a
   // gesture, not on being rendered.
@@ -333,12 +349,10 @@ export function PackOpening({
   }, [seed]);
 
   /**
-   * The colour the payoff is lit in: the app's cyan, every day.
-   *
-   * It used to go green when a secret was in the pack. That was a tell, and the
-   * fan is not allowed one any more.
+   * The colour the payoff is lit in: the gold of the seam, every day. One that knew what
+   * was in the pack would be a tell, and the fan is not allowed one.
    */
-  const bloomHue = "oklch(0.85 0.14 205)";
+  const bloomHue = "oklch(0.87 0.14 84)";
   // The payoff, from the cards clearing the mouth to the fan being looked at.
   const celebrating = target === "fan";
   const lifting = target === "rise" || target === "fan";
@@ -355,7 +369,7 @@ export function PackOpening({
   function cardShadow(i: number): string {
     const back = Math.min(i, 3);
     const drop = `0 ${22 + back * 4}px ${36 + back * 10}px -14px oklch(0 0 0 / ${72 - back * 12}%)`;
-    return `${drop}, 0 0 ${22 - back * 4}px -8px oklch(0.82 0.14 210 / ${45 - back * 9}%)`;
+    return `${drop}, 0 0 ${22 - back * 4}px -8px oklch(0.76 0.14 296 / ${45 - back * 9}%)`;
   }
 
   /**
@@ -467,14 +481,11 @@ export function PackOpening({
 
   return (
     <>
-      {/* The dark room this is played in belongs to PresentationStage, mounted by
-          the route — it has to dim the app shell too, which is this component's
-          grandparent, and it must stay a sibling of the scene rather than an
-          ancestor: backdrop-filter is a grouping property, and one over the pack
-          would flatten the 3D the shards and the fan are built on. */}
+      {/* The lights going down belong to the page, as `.nf-pack[data-room]`: they have to
+          outlive this component, which is gone on the frame the stand takes over. */}
       <div
         ref={boxRef}
-        className="relative z-10 w-full max-w-xs [perspective:1200px] [transform-style:preserve-3d]"
+        className="nf-pack-here relative z-10 w-(--pk-unit) [perspective:1200px] [transform-style:preserve-3d]"
         // pointerdown, not click: on a phone a click is 300ms of waiting, and the
         // gesture this is interrupting was itself a pointer drag.
         onPointerDown={phase != null ? skip : undefined}
@@ -537,105 +548,113 @@ export function PackOpening({
           </>
         )}
 
-        <PackWrapper
-          seed={seed}
-          artUrl={artUrl}
-          packSize={packSize}
-          year={year}
-          phase={phase}
-          onTear={begin}
+        <motion.div
+          className="[transform-style:preserve-3d]"
+          initial={false}
+          // It lies at an angle until it is being opened, and is picked up straight.
+          animate={{ rotate: phase == null ? -4 : 0 }}
+          transition={{ duration: reduced ? 0 : 0.26, ease: "easeOut" }}
         >
-          {phase != null &&
-            !reduced &&
-            Array.from({ length: slots }, (_, i) => (
-              <motion.div
-                key={i}
-                ref={(el) => {
-                  cardRefs.current[i] = el;
-                }}
-                data-testid="opening-card"
-                custom={i}
-                variants={CARD}
-                initial="mouth"
-                animate={target}
-                // Percentages of the pack rather than Tailwind's translate
-                // utilities, so motion owns `transform` outright instead of
-                // fighting a class for it.
-                style={{
-                  position: "absolute",
-                  left: `${((1 - CARD_W) / 2) * 100}%`,
-                  top: "26%",
-                  width: `${CARD_W * 100}%`,
-                  aspectRatio: "5 / 7",
-                  zIndex: layer(i),
-                  transformStyle: "preserve-3d",
-                  boxShadow: cardShadow(i),
-                }}
-                className="rounded-xl border border-primary/30"
-              >
-                {/* Nested, so the breath composes with the fan transform rather
+          <PackWrapper
+            seed={seed}
+            wrapUrl={wrapUrl}
+            packSize={packSize}
+            year={year}
+            phase={phase}
+            onTear={begin}
+          >
+            {phase != null &&
+              !reduced &&
+              Array.from({ length: slots }, (_, i) => (
+                <motion.div
+                  key={i}
+                  ref={(el) => {
+                    cardRefs.current[i] = el;
+                  }}
+                  data-testid="opening-card"
+                  custom={i}
+                  variants={CARD}
+                  initial="mouth"
+                  animate={target}
+                  // Percentages of the pack rather than Tailwind's translate
+                  // utilities, so motion owns `transform` outright instead of
+                  // fighting a class for it.
+                  style={{
+                    position: "absolute",
+                    left: `${((1 - CARD_W) / 2) * 100}%`,
+                    top: "26%",
+                    width: `${CARD_W * 100}%`,
+                    aspectRatio: "5 / 7",
+                    zIndex: layer(i),
+                    transformStyle: "preserve-3d",
+                    boxShadow: cardShadow(i),
+                  }}
+                  className="rounded-xl border border-line"
+                >
+                  {/* Nested, so the breath composes with the fan transform rather
                     than overwriting it.
 
                     Each card breathes by its own amount and on its own clock. A
                     shared amplitude made the whole fan rise and fall as one
                     object, which reads as a panel being animated rather than as
                     four cards being held. */}
-                <motion.div
-                  className="h-full w-full"
-                  animate={
-                    hovering
-                      ? {
-                          y: [0, -5 * jitter(i).breath, 0],
-                          rotateY: [
-                            -2.5 * jitter(i).breath,
-                            2.5 * jitter(i).breath,
-                            -2.5 * jitter(i).breath,
-                          ],
-                        }
-                      : { y: 0, rotateY: 0 }
-                  }
-                  transition={{
-                    duration: 2.4 * jitter(i).breath,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                    delay: i * 0.3,
-                  }}
-                >
-                  <PackCardBack art={artUrl} />
-                </motion.div>
+                  <motion.div
+                    className="h-full w-full"
+                    animate={
+                      hovering
+                        ? {
+                            y: [0, -5 * jitter(i).breath, 0],
+                            rotateY: [
+                              -2.5 * jitter(i).breath,
+                              2.5 * jitter(i).breath,
+                              -2.5 * jitter(i).breath,
+                            ],
+                          }
+                        : { y: 0, rotateY: 0 }
+                    }
+                    transition={{
+                      duration: 2.4 * jitter(i).breath,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                      delay: i * 0.3,
+                    }}
+                  >
+                    <PackCardBack art={backUrl} />
+                  </motion.div>
 
-                {/* The light catching the face as the card reaches its fan pose.
+                  {/* The light catching the face as the card reaches its fan pose.
 
                     A card that arrives and then simply sits there is a rectangle;
                     a card that catches the light on its way in is an object with a
                     surface. Staggered with the fan itself so the sweep travels
                     across the hand rather than firing on all of them at once. */}
-                <motion.div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl"
-                  style={{ mixBlendMode: "screen" }}
-                  initial={false}
-                  animate={{ opacity: hovering ? 1 : 0 }}
-                  transition={{ duration: 0.2 }}
-                >
                   <motion.div
-                    className="absolute inset-y-[-30%] w-1/2 -skew-x-12"
-                    style={{
-                      background:
-                        "linear-gradient(90deg, transparent, oklch(1 0 0 / 42%), transparent)",
-                    }}
+                    aria-hidden
+                    className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl"
+                    style={{ mixBlendMode: "screen" }}
                     initial={false}
-                    animate={hovering ? { x: ["-160%", "260%"] } : { x: "-160%" }}
-                    transition={{
-                      duration: 0.85,
-                      delay: i * FAN_STEP,
-                      ease: "easeInOut",
-                    }}
-                  />
+                    animate={{ opacity: hovering ? 1 : 0 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <motion.div
+                      className="absolute inset-y-[-30%] w-1/2 -skew-x-12"
+                      style={{
+                        background:
+                          "linear-gradient(90deg, transparent, oklch(1 0 0 / 42%), transparent)",
+                      }}
+                      initial={false}
+                      animate={hovering ? { x: ["-160%", "260%"] } : { x: "-160%" }}
+                      transition={{
+                        duration: 0.85,
+                        delay: i * FAN_STEP,
+                        ease: "easeInOut",
+                      }}
+                    />
+                  </motion.div>
                 </motion.div>
-              </motion.div>
-            ))}
-        </PackWrapper>
+              ))}
+          </PackWrapper>
+        </motion.div>
       </div>
 
       {phase != null && !reduced && (
@@ -653,7 +672,7 @@ export function PackOpening({
             // finds the card on the stand with `[role="button"][aria-pressed]`,
             // which is an attribute selector — a native button does not match it,
             // and neither do the aria-hidden divs above.
-            className="relative z-10 inline-flex min-h-11 items-center rounded-full border border-border-strong px-4 text-label font-semibold text-muted-foreground outline-none hover:border-primary/50 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+            className="nf-pack-skip"
           >
             Skip
           </button>

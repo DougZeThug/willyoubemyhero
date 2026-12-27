@@ -1,7 +1,7 @@
 // The pack's curtain call, the one screen showing all three cards. Pinned: each card's sentence
 // (new, better, another, a spare's worth), secrets in their dealt slot, and both exits.
 import { createElement, type ReactNode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PackSummary } from "./pack-summary";
@@ -124,110 +124,112 @@ function renderSummary(over: Partial<React.ComponentProps<typeof PackSummary>> =
   );
 }
 
-describe("the NEW / ×N / ↑ ribbon", () => {
-  it("calls a roster card held zero times NEW", () => {
+/** One card's line on the receipt. */
+const line = (i: number) =>
+  within(screen.getByLabelText("Pack record")).getAllByRole("listitem")[i];
+const stamps = () =>
+  [...document.querySelectorAll(".nf-receipt-stamp")].map((stamp) => stamp.textContent);
+const tallied = () => screen.getByTestId("pack-tally").textContent;
+
+describe("what each card was, on the receipt", () => {
+  it("calls a roster card held zero times new", () => {
     renderSummary();
-    expect(screen.getAllByRole("img", { name: "New card" })).toHaveLength(3);
+    expect(stamps()).toEqual(["New", "New", "New"]);
+    expect(tallied()).toBe("3 new");
   });
 
-  it("counts a roster card already held twice as the third copy", () => {
+  it("calls a card already held a spare, and keeps how many there are", () => {
     // held === 2 at deal time, so the copy on this screen is the third.
-    renderSummary({
-      slots: leading(roster(0, { outcome: "duplicate", copies: 3 })),
-    });
-    expect(screen.getByRole("img", { name: "You now hold 3 of this card" })).toBeInTheDocument();
-    expect(screen.getAllByRole("img", { name: "New card" })).toHaveLength(2);
+    renderSummary({ slots: leading(roster(0, { outcome: "duplicate", copies: 3 })) });
+    expect(stamps()).toEqual(["Spare", "New", "New"]);
+    expect(within(line(0)).getByText("Spare")).toHaveAttribute("title", "Spare · 3 held");
+    expect(tallied()).toBe("2 new · 1 spare");
   });
 
   it("names the rung a better copy climbed to", () => {
     renderSummary({
-      slots: leading(roster(0, { outcome: "upgrade", copies: 2, slot: { edition: "gold" } })), // prettier-ignore
+      slots: leading(roster(0, { outcome: "upgrade", copies: 2, edition: "gold", slot: { edition: "gold" } })), // prettier-ignore
     });
-    expect(screen.getByRole("img", { name: /^Upgraded to Gold/ })).toHaveTextContent("↑ Gold");
+    expect(within(line(0)).getByText("Upgrade")).toHaveAttribute("title", "Upgrade to Gold");
+    expect(tallied()).toBe("2 new · 1 upgrade");
   });
 
-  it("does not call a sold minimal duplicate NEW", () => {
-    // Held one, pulled one, sold one: the holding after the sale is 1, which means NEW, and is
-    // false.
-    renderSummary({
-      slots: leading(roster(0, { outcome: "duplicate", copies: 1 })),
-      onSell: vi.fn(),
-      sold: { 0: 40 },
-    });
-    expect(screen.getByRole("img", { name: "You now hold 1 of this card" })).toHaveTextContent(
-      "×1",
-    );
-    expect(screen.getAllByRole("img", { name: "New card" })).toHaveLength(2);
-  });
-
-  it("drops the climb from a sold upgrade", () => {
-    // The sale takes the copy that made the climb, so "Upgraded to Gold" would be
-    // describing a card that has left the collection.
-    renderSummary({
-      slots: leading(roster(0, { outcome: "upgrade", copies: 2, slot: { edition: "gold" } })), // prettier-ignore
-      onSell: vi.fn(),
-      sold: { 0: 40 },
-    });
-    expect(screen.queryByRole("img", { name: /^Upgraded to/ })).toBeNull();
-    expect(screen.getByRole("img", { name: "You now hold 2 of this card" })).toBeInTheDocument();
-  });
-
+  // A receipt says what happened, and a sale afterwards is one more line on it. Nothing it
+  // said before turns into something else: least of all a sold spare into a first pull.
   it.each([
-    // A column still waiting on its reveal is a card mid-ceremony, and its
-    // ribbon would answer ahead of the flip.
-    ["over a card the sequence has not turned yet", { revealed: [] }],
-    // Silence beats a guess: assuming 1 would stamp NEW on a card this component
+    ["a sold spare a spare", roster(0, { outcome: "duplicate", copies: 1 }), "Spare"],
+    ["a sold upgrade the upgrade it was", roster(0, { outcome: "upgrade", copies: 2, slot: { edition: "gold" } }), "Upgrade"], // prettier-ignore
+  ])("still calls %s", (_, slot, stamp) => {
+    renderSummary({ slots: leading(slot), onSell: vi.fn(), sold: { 0: 40 } });
+    expect(stamps()).toEqual([stamp, "New", "New"]);
+    expect(within(line(0)).getByText("Sold · +40")).toBeInTheDocument();
+  });
+
+  it("gives nothing away about a card that is still face down", () => {
+    renderSummary({ slots: [secret(), roster(1), roster(2)], revealed: [1] });
+    expect(stamps()).toEqual(["New"]);
+    expect(tallied()).toBe("1 new");
+    expect(line(0)).toHaveTextContent(/^Still face down$/);
+    expect(line(2)).toHaveTextContent(/^Still face down$/);
+    const down = screen.getAllByRole("button", { name: "A card still face down" });
+    expect(down).toHaveLength(2);
+    for (const card of down) expect(card).toBeDisabled();
+    expect(screen.queryByText("Pickles")).toBeNull();
+  });
+
+  it("says nothing for a card the route could not count", () => {
+    // Silence beats a guess: assuming 1 would stamp New on a card this component
     // knows nothing about.
-    ["for a card the route could not count", { slots: THREE.map((s) => ({ ...s, copies: null })) }],
-  ])("says nothing %s", (_, over) => {
-    renderSummary(over);
-    expect(screen.queryByRole("img", { name: /new card|you now hold/i })).toBeNull();
+    renderSummary({ slots: THREE.map((s) => ({ ...s, copies: null })) });
+    expect(stamps()).toEqual([]);
+    expect(tallied()).toBe("");
   });
 
-  it("calls a secret that is not a duplicate NEW", () => {
-    renderSummary({ slots: [roster(0), secret(), roster(2)] });
-    expect(screen.getAllByRole("img", { name: "New card" })).toHaveLength(3);
-  });
-
-  it("counts a duplicate secret", () => {
+  it("names a secret's level, and counts it like any other card", () => {
     renderSummary({
-      slots: [roster(0), secret({ outcome: "duplicate", copies: 2, slot: { duplicate: true } }), roster(2)], // prettier-ignore
+      slots: [secret({ outcome: "duplicate", copies: 2, slot: { duplicate: true } }), roster(1), roster(2)], // prettier-ignore
     });
-    expect(screen.getByRole("img", { name: "You now hold 2 of this card" })).toBeInTheDocument();
-    expect(screen.getByText(/already yours/i)).toBeInTheDocument();
+    expect(line(0)).toHaveTextContent(/Pickles.*Rare.*Spare/);
+    expect(tallied()).toBe("2 new · 1 spare");
   });
 
   it("names the level an upgraded secret climbed to", () => {
     renderSummary({
       slots: [secret({ outcome: "upgrade", copies: 2, slot: { duplicate: true, tierBefore: "common" } })], // prettier-ignore
     });
-    expect(screen.getByRole("img", { name: /^Upgraded to Rare/ })).toBeInTheDocument();
-    // The level line stays: the level is the news, not the wink.
-    expect(screen.queryByText(/already yours/i)).toBeNull();
+    expect(within(line(0)).getByText("Upgrade")).toHaveAttribute("title", "Upgrade to Rare");
+  });
+
+  it("says which set a secret finished", () => {
+    renderSummary({
+      slots: [secret({ slot: { completedCollection: { slug: "pets", label: "Pets" } as never } })],
+    });
+    expect(line(0)).toHaveTextContent("Finished Pets");
   });
 });
 
 describe("a secret in its slot", () => {
-  it("sits where it was dealt, not first", () => {
+  it("sits where it was dealt, not first, in the fan and on the receipt", () => {
     renderSummary({ slots: [roster(0), roster(1), secret()] });
-    const columns = screen.getAllByTestId("summary-card");
-    expect(columns).toHaveLength(3);
-    expect(columns[2]).toHaveTextContent("Pickles");
-    expect(columns[0]).toHaveTextContent("Alice Ace");
-  });
-
-  it("says so in the subtitle once it has been turned", () => {
-    renderSummary({ slots: [secret(), roster(1), roster(2)] });
-    expect(screen.getByText(/secret and all/i)).toBeInTheDocument();
-  });
-
-  it("keeps the subtitle quiet while it is still face-down", () => {
-    renderSummary({ slots: [secret(), roster(1), roster(2)], revealed: [1, 2] });
-    expect(screen.getByText(/today's pack\. next pack/i)).toBeInTheDocument();
+    const names = screen.getAllByTestId("summary-card").map((c) => c.getAttribute("aria-label"));
+    expect(names).toEqual(["Look at Alice Ace", "Look at Bob Blitz", "Look at Pickles"]);
+    expect(line(0)).toHaveTextContent("Alice Ace");
+    expect(line(2)).toHaveTextContent("Pickles");
   });
 });
 
-describe("the subtitle's next-pack time", () => {
+describe("a card held up", () => {
+  it("is the one that was tapped, and goes back down", async () => {
+    renderSummary({ slots: [roster(0), secret(), roster(2)] });
+    await userEvent.click(screen.getByRole("button", { name: "Look at Pickles" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pickles" });
+    expect(dialog).toHaveAccessibleDescription("Rare");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Pickles" })).toBeNull());
+  });
+});
+
+describe("when the next pack comes", () => {
   afterEach(() => vi.useRealTimers());
 
   it.each([
@@ -250,11 +252,6 @@ describe("the subtitle's next-pack time", () => {
     renderSummary({ resetsAt });
     expect(screen.getByText(`That's today's pack. Next pack in ${wait}`)).toBeInTheDocument();
     expect(screen.queryByText(/come back tomorrow/i)).toBeNull();
-  });
-
-  it("leaves the secret subtitle alone", () => {
-    renderSummary({ slots: [secret(), roster(1), roster(2)], resetsAt: "2026-09-04T23:50:00Z" });
-    expect(screen.getByText("That's today's pack, secret and all")).toBeInTheDocument();
   });
 });
 
@@ -293,19 +290,13 @@ describe("the name under a card", () => {
   // floor goes on the link.
   const FLOOR = "min-h-11";
 
-  it("gives the roster name the touch floor on the link, and the secret's name the same box", () => {
+  it("gives a roster name the touch floor on its link, and a secret's name no link at all", () => {
     renderSummary({ slots: [roster(0), roster(1), secret()] });
-    const link = screen.getByRole("link", { name: "Alice Ace" });
+    const link = screen.getByRole("link", { name: /^Alice Ace/ });
     expect(link).toHaveAttribute("href", "/players/$id");
     expect(link.className).toContain(FLOOR);
-    // line-clamp is display:-webkit-box, so it moved to an inner span off the centring flex.
-    expect(link.querySelector(".line-clamp-2")).not.toBeNull();
-
-    // Not a link — there is no route for a secret — but the same height, or the
-    // three columns' captions sit a row apart from each other.
-    const nameBox = screen.getAllByTestId("summary-card")[2].querySelector(`.${FLOOR}`);
-    expect(nameBox).toHaveTextContent("Pickles");
-    expect(nameBox?.tagName).toBe("DIV");
+    // There is no address for a secret, and one would name what somebody has pulled.
+    expect(screen.queryByRole("link", { name: /Pickles/ })).toBeNull();
   });
 });
 
@@ -314,19 +305,17 @@ describe("what a spare is worth", () => {
     screen.queryAllByText(/^Sell for \d+$/).filter((el) => !el.closest(".sr-only"));
 
   it("prices a spare roster copy", () => {
-    renderSummary({ slots: leading(roster(0, { outcome: "duplicate", copies: 2, sellValue: 40 })) }); // prettier-ignore
+    renderSummary({ slots: leading(roster(0, { outcome: "duplicate", copies: 2, sellValue: 40 })), onSell: vi.fn() }); // prettier-ignore
     expect(worth()).toHaveLength(1);
     expect(worth()[0]).toHaveTextContent("Sell for 40");
   });
 
-  it("prices a duplicate secret beside the wink", () => {
+  it("prices a duplicate secret", () => {
     renderSummary({
-      slots: [secret({ outcome: "duplicate", copies: 2, sellValue: 30, slot: { duplicate: true } })], // prettier-ignore
+      slots: [secret({ outcome: "duplicate", copies: 2, sellValue: 30, slot: { duplicate: true, pullId: "pull-1" } })], // prettier-ignore
+      onSell: vi.fn(),
     });
     expect(worth()[0]).toHaveTextContent("Sell for 30");
-    // The line that was already there stays: the price is an addition to the
-    // joke, not a replacement for it.
-    expect(screen.getByText(/already yours/i)).toBeInTheDocument();
   });
 
   it("stays quiet when the route offers no price", () => {
@@ -340,9 +329,9 @@ describe("what a spare is worth", () => {
 describe("selling from the summary", () => {
   const spare = () => roster(0, { outcome: "duplicate", copies: 2, sellValue: 40 });
 
-  it("leaves the price as plain text when nothing can sell it", () => {
+  it("names no sum nobody can collect", () => {
     renderSummary({ slots: leading(spare()) });
-    expect(screen.queryByRole("button", { name: "Sell for 40" })).toBeNull();
+    expect(screen.queryByText("Sell for 40")).toBeNull();
   });
 
   it("asks before it sells, and sells on yes", async () => {
@@ -424,12 +413,12 @@ describe("selling from the summary", () => {
 });
 
 describe("the way out", () => {
-  it("offers both exits at full size, and puts back the collected counter it hid for the reveal", () => {
+  it("leads home, with sharing under it, and says what is collected", () => {
     renderSummary({ collected: 7, total: 13 });
-    // Both at neon-btn-lg. Share used to be a bordered ghost beside a small
-    // primary, which read as "and you could also share it, I suppose".
-    expect(screen.getByRole("link", { name: /view collection/i })).toHaveClass("neon-btn-lg");
-    expect(screen.getByRole("button", { name: /share pack/i })).toHaveClass("neon-btn-lg");
+    const home = screen.getByRole("link", { name: /see my vault/i });
+    expect(home).toHaveAttribute("href", "/players");
+    expect(home).toHaveClass("nf-btn-lg");
+    expect(screen.getByRole("button", { name: /share pack/i })).toHaveClass("nf-btn w-full");
     expect(screen.getByTestId("collected-count")).toHaveTextContent("7 / 13");
   });
 });

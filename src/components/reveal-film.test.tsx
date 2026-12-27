@@ -63,11 +63,13 @@ beforeEach(() => {
   vi.useFakeTimers();
   switches.films = true;
   resetIntroductions();
+  // Sound starts off; these are the films of somebody who has turned it on.
+  setCardSfxMuted(false);
   engine.film.skip.mockImplementation(() => engine.last().onEnd());
 });
 afterEach(() => {
   engine.film.skip.mockReset();
-  act(() => setCardSfxMuted(false));
+  act(() => setCardSfxMuted(true));
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
