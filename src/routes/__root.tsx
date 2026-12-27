@@ -27,7 +27,7 @@ import { useIsOnline } from "@/hooks/use-online";
 import { hydrateCardSfxMuted, hydrateHapticsOff } from "@/lib/card-sfx";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { EARLY_TAP_SCRIPT } from "@/lib/early-tap";
-import { hydrateMotionOff } from "@/lib/motion-pref";
+import { followMotionPref, hydrateMotionOff } from "@/lib/motion-pref";
 import { isChromeless } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { MascotPose } from "@/components/brand/brand-art";
@@ -227,6 +227,7 @@ function RootComponent() {
     hydrateCardSfxMuted();
     hydrateHapticsOff();
     hydrateMotionOff();
+    return followMotionPref();
   }, []);
 
   // "always" only when the app or the phone has said so; "user" would hear the phone and

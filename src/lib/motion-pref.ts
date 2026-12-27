@@ -6,7 +6,7 @@
 // It is written onto <html> because half of the app's motion is CSS, and a stylesheet
 // can read an attribute but not a store. styles.css holds everything still under it.
 import { useCallback } from "react";
-import { createDeviceStore, parseFlag } from "./device-store";
+import { createDeviceStore, onOtherTab, parseFlag } from "./device-store";
 import { QUIET_ATTRIBUTE } from "./motion";
 import { STORAGE_KEYS } from "./storage-keys";
 
@@ -28,6 +28,16 @@ function apply(off: boolean) {
 /** Call once, high in the tree, with the sound and haptics ones. */
 export function hydrateMotionOff() {
   apply(store.load());
+}
+
+/**
+ * Follow the switch when another tab flips it.
+ *
+ * The switch itself hears that through its store. The attribute and the listeners do not,
+ * and without this the menu would say motion is off over a page that is still moving.
+ */
+export function followMotionPref(): () => void {
+  return onOtherTab([STORAGE_KEYS.motionOff], hydrateMotionOff);
 }
 
 export function setMotionOff(off: boolean) {

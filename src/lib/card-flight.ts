@@ -26,10 +26,16 @@ function tileOf(id: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-flight="${CSS.escape(id)}"]`);
 }
 
+/**
+ * Both halves of it, because they did not arrive together. Safari 18.0 and 18.1 and Chrome
+ * before 125 have the transition without its types: handed the options `flyCard` needs, they
+ * throw before the change of screen has run, and the card never opens at all.
+ */
 function canFly(): boolean {
   return (
     typeof document !== "undefined" &&
     "startViewTransition" in document &&
+    canTypeFlights() &&
     !prefersReducedMotionNow()
   );
 }

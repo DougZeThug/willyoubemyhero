@@ -3,7 +3,13 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prefersReducedMotionNow, QUIET_ATTRIBUTE } from "./motion";
-import { hydrateMotionOff, onMotionPrefChange, setMotionOff, useMotionOff } from "./motion-pref";
+import {
+  followMotionPref,
+  hydrateMotionOff,
+  onMotionPrefChange,
+  setMotionOff,
+  useMotionOff,
+} from "./motion-pref";
 import { STORAGE_KEYS } from "./storage-keys";
 import { setMatchMedia } from "@/test/setup";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
@@ -39,6 +45,24 @@ describe("Reduce motion, the app's own", () => {
     act(() => setMotionOff(false));
     expect(heard).toHaveBeenCalledTimes(1);
     expect(result.current).toBe(false);
+  });
+
+  it("follows the switch when it is flipped in another tab", () => {
+    const stop = followMotionPref();
+    const { result } = renderHook(() => usePrefersReducedMotion());
+    const elsewhere = (value: string) => {
+      window.localStorage.setItem(STORAGE_KEYS.motionOff, value);
+      window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEYS.motionOff }));
+    };
+    act(() => elsewhere("1"));
+    expect(quiet()).toBe(true);
+    expect(result.current).toBe(true);
+    act(() => elsewhere("0"));
+    expect(quiet()).toBe(false);
+    expect(result.current).toBe(false);
+    stop();
+    act(() => elsewhere("1"));
+    expect(quiet()).toBe(false);
   });
 
   it("cannot put motion back for a phone that asked for none", () => {

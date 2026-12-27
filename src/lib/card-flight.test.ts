@@ -31,7 +31,7 @@ const start = vi.fn();
 beforeEach(() => {
   vi.useFakeTimers();
   // jsdom has neither.
-  vi.stubGlobal("CSS", { escape: (s: string) => s });
+  vi.stubGlobal("CSS", { escape: (s: string) => s, supports: () => true });
   window.scrollBy = vi.fn();
   window.scrollTo = vi.fn();
   start.mockImplementation(({ update }: { update: () => void }) => {
@@ -127,6 +127,20 @@ describe("a card opened in place", () => {
     flyCard("a", "open", update);
     expect(update).toHaveBeenCalledTimes(1);
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it("still opens and shuts where the browser has flights but not kinds of them", () => {
+    // Safari 18.0 takes a function and nothing else, and throws before the update has run.
+    vi.stubGlobal("CSS", { escape: (s: string) => s, supports: () => false });
+    start.mockImplementation((update: unknown) => {
+      if (typeof update !== "function") throw new TypeError("not a function");
+    });
+    shelf({ a: seen });
+    const update = vi.fn();
+    flyCard("a", "open", update);
+    flyCard("a", "close", update);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(named()).toEqual([]);
   });
 
   it("hands the name from the sleeve to the viewer, and back again", () => {
