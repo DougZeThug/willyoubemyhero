@@ -33,6 +33,11 @@ the stage by itself. A fourth takes the place of the third, and a message offers
 nothing chosen the stage shows your favorites, then your newest cards. This is apart from
 [favorites](../cards/favourites.md), the star, which still pins a card to the top of the vault.
 
+The sheet behind Edit marks the card that opens the showcase as **Featured**: the middle one of
+three, the first of two. The mark moves with the order. A card the phone cannot read just now
+keeps its place on the sheet, as "Loading…" or "Couldn't read this one" with Try again, and saving
+keeps it on display: only taking it off takes it off.
+
 Tapping a card on the stage holds it up on a **quiet stage**: the whole print, the name of its
 set under it, and nothing about the account. The day it was pulled is there only when it is held
 up from the pack it came in: a card that came in a trade carries somebody else's day. A tap on the card clears
@@ -49,14 +54,21 @@ Somebody who has **never opened a pack** and has one waiting gets one ticket in 
 that: "Who do you know in here?", two lines of names from the roster, and Open your first pack.
 "See all 18 players" under the names goes down to the roster itself. Signing in and the player code
 are on it too, above the names. There is no showcase, title, search or sort until there is a card.
+The names on the ticket are to look at: a screen reader gets the full list once, on the roster.
 
 Then the cards, in one of three views: **Binder** is two to a row on a phone, **Gallery** one
-large print at a time, **Compact** three to a row. Beside them, **Showcase** opens the display on
+large print at a time, **Compact** three to a row. A section with one card in it, and nothing
+beside it, puts the name, the level, the count and the star next to the print instead of under
+it, so the first cards of three different sets fit on one screen or nearly. A second card, or the
+"More in this set" slot a member sees, and it is a page like any other. Gallery never does this. Beside them, **Showcase** opens the display on
 the quiet stage: one print as large as the screen lets it be, starting with the one at the front,
 and the others small under it. The arrows, a swipe or a tap on a small one turns to the next, a tap
 on the card clears everything but the card, and Edit chooses what stands there. The bars of the app
 are gone while it is up. It lies over the vault, so Back finds the search, the place and the view
 as they were. With nothing on display it says so and has a way back.
+
+Zooming in on the quiet stage, in the full-screen card or on a card's page is for the card that is
+up: the next one always starts whole.
 
 Sorting, folding and moving sections work as described in [the vault](../cards/the-vault.md), with
 these differences:
@@ -68,8 +80,13 @@ these differences:
   card. What was typed is not in the address and is gone with a reload or another person.
 - Sections can only be moved while all of them are in sight. Under a search or a filter the switch
   is off and says why.
+- The sort goes for the sets too. Inside a set, Name is by name, Newest by the day you got the
+  card and Rarity by its level. Order and Draft pick are about the roster and leave a set by name.
+  The order of the sections is yours and no sort moves it.
 - **Spares only** counts every set and not only the roster, favorites included. With no spares
-  there is one message for the whole vault.
+  there is one message for the whole vault. A name that is not among them says "No spares match
+  “Dewalt”" and offers to search all cards with the name kept. While part of the collection could
+  not be read, nothing is said about there being none.
 - A card's page steps through the cards in the order the vault was showing, and counts them the
   same way. Opened from a link it uses the running order. The number printed on the card is
   "Roster No. 13" and is not the position.
@@ -85,7 +102,7 @@ and the buttons are Put on display, Trade (only with a spare) and Share. Times a
 Vault", and how many collectors have it. The button is what can be done now: "Open today's pack"
 while there is one, "Finish your pack" for one half turned, and nothing but the time of the next one
 once today's is spent. "Ask for this card" stands first for a member when somebody holds one, and
-second for a guest, who needs a name to trade. While the collection is still being read it says it is
+second for a guest, who needs a name to trade (see [getting in](#getting-in)). While the collection is still being read it says it is
 checking, and a read that failed has Try again.
 
 A card you have not packed gives less away than it used to: its page no longer says, or
@@ -127,6 +144,12 @@ is what a guest finds on Trade, Market, You and at the claim address, and each b
 to where they were going. The roster to pick from comes after "I have a player code". A phone
 that has had a name before is offered its cards back and no new account.
 
+Somebody who came by **Ask for this card** is told "You're asking for AJ Dewalt" on Trade, on the
+code form and on the sign-in page, and Trade then opens with that card asked for. Nothing is sent.
+It is asked once: after that, after an hour, after leaving for another part of the app or after
+signing out it is forgotten, and Trade is its ordinary self. The address never says which card. If
+the card turns out to be in that person's vault already, a line says so.
+
 The arrow at the top of the code form and of the sign-in page goes back to the screen it was opened
 from, and is named for it. Opened straight from its address, it goes to You. In the list of names
 only the one somebody has just chosen is ticked. That a name is already in use on another phone is
@@ -144,7 +167,8 @@ them and a swipe alike.
 
 **Market** has three parts. _Cards_ is the shelf with a price tag on each. _My stall_ is what
 you are selling. _Dust desk_ holds the bonus pull, burning a spare, selling a secret and
-re-rolling a finish. Everything that spends or destroys now has a **review step** with the
+re-rolling a finish. Somebody without a name is met by "Sell spare cards for Dust" and what Dust
+is for, over the same two ways in. Everything that spends or destroys now has a **review step** with the
 copies, the price and the balance before and after. If the signal drops after you have said
 yes, trying again can never charge twice. If the answer takes longer than six seconds the
 sheet can be closed.
@@ -153,7 +177,10 @@ sheet can be closed.
 never a zero, here and at the top of the vault, and a read that failed has Try again. Spares are
 counted from the cards themselves, so a guest sees them too. Under it are the streak, your
 showcase, medals for sets and milestones, the clubhouse (Market, Draft Combine, League,
-Awards), your player and account, and this phone's switches.
+Awards), your player and account, and this phone's switches. "Switch player" and the line about a
+claimed code are for somebody on the roster. A friend who only saved a name is told that their
+cards are under that name, and that a code opens the collection of the player it was given to. While the
+roster has not been read, the line says neither.
 
 ## Sound, touch and motion
 
@@ -181,4 +208,4 @@ pack screen. A phone that had already chosen keeps its choice. The rest is in
   app: an event without a back of its own shows plain foil.
 
 First read against willyoubemyhero commit `4f076bc`, and again with the changes that followed
-the audit of December 26, 2026 and its second round.
+the audit of December 26, 2026 and its second and third rounds.

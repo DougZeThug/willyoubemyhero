@@ -3,6 +3,8 @@ import { Pencil } from "lucide-react";
 import { MascotPose } from "@/components/brand/brand-art";
 import { PrintImage } from "@/components/print-image";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
+import { useCardLabels } from "@/hooks/use-secret-collections";
+import type { StageEditor } from "@/hooks/use-stage";
 import type { ImageUrlSet } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +13,8 @@ export type StageCard = {
   id: string;
   name: string;
   url: ImageUrlSet | string | null;
+  /** The set it is filed in, null for none. Left out for a player, who is on the roster. */
+  collection?: string | null;
 };
 
 /**
@@ -23,12 +27,15 @@ export type StageCard = {
 export function ShowcaseStage({
   cards,
   title = "Showcase",
+  late = null,
   onEdit,
   onOpen,
   className,
 }: {
   cards: readonly StageCard[];
   title?: string;
+  /** Some of what is pinned is not in `cards`: still on its way, or it could not be read. */
+  late?: StageEditor["late"];
   /** Choosing them. Left out while nothing is held and there is nothing to choose from. */
   onEdit?: () => void;
   /** One of them was picked up, to be looked at on its own. */
@@ -37,7 +44,30 @@ export function ShowcaseStage({
 }) {
   const stage = useRef<HTMLElement>(null);
   const reduced = usePrefersReducedMotion();
+  const labelOf = useCardLabels(cards);
 
+  // Every card that stands here is one of those. Room for them, or the reason: "an empty
+  // stage" would be news to whoever filled it.
+  if (cards.length === 0 && late === "loading") {
+    return <div className={cn("nf-stage-waiting", className)} />;
+  }
+  if (cards.length === 0 && late === "failed") {
+    return (
+      <section className={cn("nf-stage-empty", className)} aria-label={title}>
+        <MascotPose pose="cards" className="w-[104px]" />
+        <div>
+          <h2 className="nf-heading">Couldn't get your cards out</h2>
+          <p className="mt-1 text-muted-foreground">They still have their places here.</p>
+          {/* The sheet can ask for them again, and take one down by hand. */}
+          {onEdit && (
+            <button type="button" onClick={onEdit} className="nf-textlink">
+              Edit showcase
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
   if (cards.length === 0) {
     return (
       <section className={cn("nf-stage-empty", className)} aria-label={title}>
@@ -99,7 +129,7 @@ export function ShowcaseStage({
             key={card.id}
             type="button"
             onClick={() => onOpen(card.id)}
-            aria-label={`Look at ${card.name}`}
+            aria-label={`Look at ${labelOf(card)}`}
             className={cn("nf-spot", `nf-spot-${i}`)}
             data-flight={card.id}
           >

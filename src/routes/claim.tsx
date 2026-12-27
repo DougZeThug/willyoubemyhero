@@ -22,6 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { useWaitingAsk } from "@/hooks/use-trade-ask";
+import { tradeAsk } from "@/lib/trade-ask";
 import { throughDoor, useWayOut } from "@/lib/way-out";
 
 export const Route = createFileRoute("/claim")({
@@ -53,6 +55,8 @@ function ClaimPage() {
   const claimFn = useServerFn(claimPlayer);
   const linkFn = useServerFn(linkClaimedPlayer);
   const { user } = useAuthUser();
+  const ask = useWaitingAsk();
+  const asking = next === "/players/trade" ? ask?.name : undefined;
   const qc = useQueryClient();
 
   const roster = useQuery({
@@ -182,6 +186,7 @@ function ClaimPage() {
                     // so the control undid its own work.
                     if (user) await signOutAccount();
                     clearMemberToken();
+                    tradeAsk.set(null);
                     setCode("");
                     toast.success(
                       user ? "Signed out of your account" : "Signed out on this device",
@@ -208,7 +213,13 @@ function ClaimPage() {
       <div className="card-bg min-h-[var(--page-min-h)]">
         <div className="mx-auto max-w-lg px-page-x py-8">
           <PageHead title="Your collection" back={out} />
-          <FrontDoor title="How do you collect?" next={next} onNamed={leave} className="mt-5">
+          <FrontDoor
+            title="How do you collect?"
+            asking={asking}
+            next={next}
+            onNamed={leave}
+            className="mt-5"
+          >
             Either way, what this phone has already collected comes with you.
           </FrontDoor>
         </div>
@@ -227,6 +238,11 @@ function ClaimPage() {
           Pick your name and enter the code the commissioner gave you. It keeps working — use the
           same code on a new phone whenever you need to.
         </p>
+        {asking && (
+          <p className="mt-2 text-sm font-bold text-primary">
+            You're asking for {asking}. Trade opens with that card once you're in.
+          </p>
+        )}
 
         <form onSubmit={submit} className="mt-7 space-y-6">
           <div>

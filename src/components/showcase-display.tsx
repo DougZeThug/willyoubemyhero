@@ -3,9 +3,9 @@ import type { ViewerCard } from "@/components/card-viewer";
 import { MascotPose } from "@/components/brand/brand-art";
 import { QuietStage } from "@/components/quiet-stage";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
-import type { StageCard } from "@/components/showcase-stage";
 import { favouriteIdOf } from "@/components/viewer-cards";
 import type { useQuietStage } from "@/hooks/use-quiet-stage";
+import type { StageEditor } from "@/hooks/use-stage";
 import { featuredSpot } from "@/lib/showcase";
 
 type Props = {
@@ -13,11 +13,14 @@ type Props = {
   /** What is on the display right now, in its owner's order. */
   cards: readonly ViewerCard[];
   /** Everything they could put there, and what they have. */
-  held: readonly StageCard[];
-  staged: readonly string[];
+  stage: StageEditor;
+  /** Why some of what they pinned is not in `cards`, if it is not. */
+  missing: StageEditor["late"];
   onSave: (ids: string[]) => void;
   /** Whether that is an answer: still coming, or one that never came. */
   read: "waiting" | "failed" | "known";
+  /** Read again whatever would not come. */
+  onRetry: () => void;
 };
 
 /**
@@ -35,15 +38,16 @@ export function ShowcaseDisplay(props: Props) {
 function Showcase({
   quiet,
   cards,
-  held,
-  staged,
+  stage,
+  missing,
   onSave,
   read,
+  onRetry,
   standing,
 }: Props & { standing: string }) {
   const [editing, setEditing] = useState(false);
   const at = cards.findIndex((card) => favouriteIdOf(card) === standing);
-  const edit = held.length > 0 ? () => setEditing(true) : undefined;
+  const edit = stage.held.length > 0 && stage.start ? () => setEditing(true) : undefined;
   return (
     <QuietStage
       cards={cards}
@@ -57,14 +61,21 @@ function Showcase({
       showcase={{
         onEdit: edit,
         covered: editing,
-        empty: <NothingUp read={read} onEdit={edit} onBack={quiet.close} />,
+        empty: (
+          <NothingUp
+            read={missing === "failed" ? "failed" : read}
+            onEdit={missing ? undefined : edit}
+            onRetry={onRetry}
+            onBack={quiet.close}
+          />
+        ),
         editor: (surface) => (
           <ShowcaseSheet
             open={editing}
             onOpenChange={setEditing}
-            held={held}
-            staged={staged}
+            stage={stage}
             onSave={onSave}
+            onRetry={onRetry}
             container={surface}
           />
         ),
@@ -76,10 +87,12 @@ function Showcase({
 function NothingUp({
   read,
   onEdit,
+  onRetry,
   onBack,
 }: {
   read: Props["read"];
   onEdit?: () => void;
+  onRetry: () => void;
   onBack: () => void;
 }) {
   if (read === "waiting") {
@@ -89,10 +102,12 @@ function NothingUp({
       </p>
     );
   }
+  // Something they can choose from is an answer, whatever else is missing: see `missing`.
+  const failed = read === "failed" && !onEdit;
   const [title, line] = onEdit
     ? ["An empty stage", "Up to three of your cards stand here."]
-    : read === "failed"
-      ? ["Couldn't get your cards out", "Go back and try again from your vault."]
+    : failed
+      ? ["Couldn't get your cards out", "They still have their places here."]
       : ["Nothing to show yet", "Your first cards will stand here."];
   return (
     <div className="nf-quiet-empty">
@@ -103,6 +118,11 @@ function NothingUp({
         {onEdit && (
           <button type="button" onClick={onEdit} className="nf-btn">
             Choose cards
+          </button>
+        )}
+        {failed && (
+          <button type="button" onClick={onRetry} className="nf-btn">
+            Try again
           </button>
         )}
         <button type="button" onClick={onBack} className="nf-btn nf-btn-alt">

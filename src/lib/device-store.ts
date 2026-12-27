@@ -33,7 +33,8 @@ export function createDeviceStore<T>(config: {
   empty: T;
   /** Receives the raw string; may throw or return `empty` on junk someone else wrote. */
   parse: (raw: string) => T;
-  serialize: (value: T) => string;
+  /** Null takes the key off the device altogether. */
+  serialize: (value: T) => string | null;
   /**
    * Load before paint rather than after. Load-bearing for a value the first frame
    * must already show: a passive effect runs after the browser has painted, so the
@@ -68,7 +69,9 @@ export function createDeviceStore<T>(config: {
     current = next;
     if (typeof window === "undefined") return;
     // Blocked storage still holds the value for this page load, in `current`.
-    writeStored(key, serialize(next));
+    const raw = serialize(next);
+    if (raw === null) removeStored(key);
+    else writeStored(key, raw);
     emitLocal(changed);
   }
 

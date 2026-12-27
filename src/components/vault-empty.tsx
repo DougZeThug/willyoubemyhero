@@ -11,6 +11,8 @@ const NONE: Record<VaultFilter, { title: string; line: string }> = {
   spares: { title: "No spares yet", line: "A second copy of any card turns up here." },
 };
 
+const OF = { owned: "cards you own", missing: "missing cards", spares: "spares" } as const;
+
 /**
  * The binder, when nothing in it answers to what was asked.
  *
@@ -19,16 +21,18 @@ const NONE: Record<VaultFilter, { title: string; line: string }> = {
  */
 export function VaultEmpty({
   filter,
-  searching,
+  query,
   counting,
   onClearSearch,
   onShowAll,
 }: {
   filter: VaultFilter;
-  searching: boolean;
+  /** What is in the search box, as it was typed. */
+  query: string;
   /** A shelf has not answered yet, so "none" would be a guess. */
   counting: boolean;
   onClearSearch: () => void;
+  /** Drops the filter and keeps the search. */
   onShowAll: () => void;
 }) {
   if (counting) {
@@ -38,22 +42,29 @@ export function VaultEmpty({
       </p>
     );
   }
-  const { title, line } = searching ? NONE.all : NONE[filter];
+  const wanted = query.trim();
+  const { title, line } =
+    wanted === ""
+      ? NONE[filter]
+      : filter === "all"
+        ? NONE.all
+        : // Never "no card has that name" over a part of the binder. They may well hold it.
+          { title: `No ${OF[filter]} match “${wanted}”`, line: "It may be with your other cards." };
   return (
     <div className="nf-stage-empty">
       <MascotPose pose="read" />
       <div>
-        <h2 className="nf-heading">{title}</h2>
+        <h2 className="nf-heading [overflow-wrap:anywhere]">{title}</h2>
         <p className="mt-1 text-muted-foreground">{line}</p>
         <div className="flex flex-wrap gap-x-5">
-          {searching && (
-            <button type="button" className="nf-textlink" onClick={onClearSearch}>
-              Clear the search
-            </button>
-          )}
           {filter !== "all" && (
             <button type="button" className="nf-textlink" onClick={onShowAll}>
-              Show every card
+              {wanted ? "Search all cards" : "Show every card"}
+            </button>
+          )}
+          {wanted && (
+            <button type="button" className="nf-textlink" onClick={onClearSearch}>
+              Clear the search
             </button>
           )}
         </div>

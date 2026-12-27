@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowLeft, Plus, X } from "lucide-react";
 import { PrintImage } from "@/components/print-image";
-import type { StageCard } from "@/components/showcase-stage";
+import { ReadFailed } from "@/components/read-failed";
 import {
   Drawer,
   DrawerContent,
@@ -10,7 +10,9 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import { SHOWCASE_SPOTS } from "@/lib/showcase";
+import { useCardLabels } from "@/hooks/use-secret-collections";
+import type { StageEditor } from "@/hooks/use-stage";
+import { featuredSpot, SHOWCASE_SPOTS } from "@/lib/showcase";
 
 /**
  * Choosing what stands on the stage.
@@ -21,9 +23,10 @@ import { SHOWCASE_SPOTS } from "@/lib/showcase";
 export function ShowcaseSheet(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  held: readonly StageCard[];
-  staged: readonly string[];
+  stage: StageEditor;
   onSave: (ids: string[]) => void;
+  /** Read again whatever would not come. */
+  onRetry: () => void;
   /** Where it is drawn, when that is over a stage and not over the page. */
   container?: HTMLElement | null;
 }) {
@@ -46,60 +49,89 @@ export function ShowcaseSheet(props: {
 }
 
 function Editor({
-  held,
-  staged,
+  stage: { held, start, unread, late },
   onSave,
+  onRetry,
   onOpenChange,
 }: {
-  held: readonly StageCard[];
-  staged: readonly string[];
+  stage: StageEditor;
   onSave: (ids: string[]) => void;
+  onRetry: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [pins, setPins] = useState<string[]>(() => [...staged]);
+  const [draft, setDraft] = useState<readonly string[]>(() => start ?? []);
+  const labelOf = useCardLabels(held);
   const byId = new Map(held.map((card) => [card.id, card]));
+  // Looked at again on every render: a card that was still on its way when the sheet opened
+  // can turn out to be one they have since traded away.
+  const pins = draft.filter((id) => byId.has(id) || unread(id));
   const full = pins.length >= SHOWCASE_SPOTS;
+  const featured = pins.length > 0 ? featuredSpot(pins.length) : -1;
 
-  const moveLeft = (at: number) =>
-    setPins((now) => {
-      const next = [...now];
-      const [card] = next.splice(at, 1);
-      if (card) next.splice(at - 1, 0, card);
-      return next;
-    });
+  const take = (id: string) => setDraft(pins.filter((pin) => pin !== id));
+  const moveLeft = (at: number) => {
+    const next = [...pins];
+    const [id] = next.splice(at, 1);
+    if (id) next.splice(at - 1, 0, id);
+    setDraft(next);
+  };
 
   return (
     <>
       <DrawerHeader>
         <DrawerTitle>Edit showcase</DrawerTitle>
-        <DrawerDescription>Up to three cards. Kept on this phone.</DrawerDescription>
+        <DrawerDescription>
+          Up to three cards, kept on this phone. It opens on the featured one.
+        </DrawerDescription>
       </DrawerHeader>
       <div className="overflow-y-auto px-5">
         <ol className="grid grid-cols-3 gap-3" aria-label="On the stage">
           {Array.from({ length: SHOWCASE_SPOTS }, (_, i) => {
-            const card = byId.get(pins[i] ?? "");
-            if (!card)
+            const id = pins[i];
+            if (id === undefined)
               return (
-                <li key={`empty-${i}`} className="nf-pin-empty">
-                  <Plus aria-hidden className="h-5 w-5" />
-                  <span className="sr-only">Empty spot {i + 1}</span>
+                <li key={`empty-${i}`}>
+                  <SpotMark />
+                  <div className="nf-pin-empty">
+                    <Plus aria-hidden className="h-5 w-5" />
+                    <span className="sr-only">Empty spot {i + 1}</span>
+                  </div>
                 </li>
               );
+            const card = byId.get(id);
+            const label = card ? labelOf(card) : `card ${i + 1}`;
             return (
-              <li key={card.id}>
-                <button
-                  type="button"
-                  aria-label={`Take ${card.name} off the stage`}
-                  onClick={() => setPins((now) => now.filter((id) => id !== card.id))}
-                  className="nf-pin"
-                >
-                  <PrintImage url={card.url} name={card.name} />
-                  <X aria-hidden className="nf-pin-x" />
-                </button>
+              <li key={id}>
+                <SpotMark featured={i === featured} />
+                {card ? (
+                  <button
+                    type="button"
+                    aria-label={`Take ${label} off the stage`}
+                    onClick={() => take(id)}
+                    className="nf-pin"
+                  >
+                    <PrintImage url={card.url} name={card.name} />
+                    <X aria-hidden className="nf-pin-x" />
+                  </button>
+                ) : late === "loading" ? (
+                  <div className="nf-pin-empty text-label">Loading…</div>
+                ) : (
+                  // It can still come down by hand. Not while it is on its way: nobody knows
+                  // yet which card they would be taking down.
+                  <button
+                    type="button"
+                    aria-label={`Take ${label} off the stage. It could not be read.`}
+                    onClick={() => take(id)}
+                    className="nf-pin-empty cursor-pointer text-label"
+                  >
+                    Couldn't read this one
+                    <X aria-hidden className="nf-pin-x" />
+                  </button>
+                )}
                 {i > 0 && (
                   <button
                     type="button"
-                    aria-label={`Move ${card.name} left`}
+                    aria-label={`Move ${label} left`}
                     onClick={() => moveLeft(i)}
                     className="nf-textlink w-full justify-center"
                   >
@@ -113,8 +145,18 @@ function Editor({
         </ol>
         <h3 className="mt-4 font-bold">Your cards</h3>
         <p role="status" className="min-h-5 text-label text-muted-foreground">
-          {full ? "Take one off the stage to free a spot." : null}
+          {full
+            ? "Take one off the stage to free a spot."
+            : late === "loading"
+              ? "The rest of your cards are on their way."
+              : null}
         </p>
+        {late === "failed" && (
+          <ReadFailed
+            says="Some of your cards couldn't be read. What is on the stage keeps its place."
+            onRetry={onRetry}
+          />
+        )}
         <ul className="mt-1 grid grid-cols-4 gap-2 pb-4 sm:grid-cols-6">
           {held
             .filter((card) => !pins.includes(card.id))
@@ -122,11 +164,9 @@ function Editor({
               <li key={card.id}>
                 <button
                   type="button"
-                  aria-label={`Put ${card.name} on the stage`}
+                  aria-label={`Put ${labelOf(card)} on the stage`}
                   disabled={full}
-                  onClick={() =>
-                    setPins((now) => (now.length < SHOWCASE_SPOTS ? [...now, card.id] : now))
-                  }
+                  onClick={() => setDraft([...pins, card.id])}
                   className="nf-pin disabled:opacity-45"
                 >
                   <PrintImage url={card.url} name={card.name} sizes="110px" />
@@ -149,4 +189,9 @@ function Editor({
       </DrawerFooter>
     </>
   );
+}
+
+/** Over the spot the Showcase opens on. The others keep the room, so the prints stay level. */
+function SpotMark({ featured = false }: { featured?: boolean }) {
+  return <p className="nf-mark mb-1 h-5 text-center text-gold">{featured && "Featured"}</p>;
 }

@@ -1,8 +1,11 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { Minus, RotateCcw, ZoomIn } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCardZoom } from "@/hooks/use-card-zoom";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
+
+/** What one press of a zoom button does. */
+const STEP = 1.5;
 
 /**
  * The magnifier a single full-size card sits in.
@@ -18,6 +21,7 @@ import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
  * double tap would flip the card on its way to zooming in.
  */
 export function ZoomPanFrame({
+  subject,
   children,
   onSwipe,
   onVerticalSwipe,
@@ -29,6 +33,8 @@ export function ZoomPanFrame({
   hint,
   className,
 }: {
+  /** Which card this is. The next one starts whole, however closely the last was looked at. */
+  subject: string;
   /** Rendered with the live zoom, so the card can drop its tilt while magnified. */
   children: (state: { zoom: number; zoomed: boolean }) => ReactNode;
   onSwipe?: (dir: -1 | 1) => void;
@@ -57,7 +63,35 @@ export function ZoomPanFrame({
 }) {
   const reduced = usePrefersReducedMotion();
   const zoomer = useCardZoom({ onSwipe, onVerticalSwipe, onTap });
-  const { zoom, zoomed } = zoomer;
+  const { zoom, zoomed, reset, contentRef } = zoomer;
+
+  // The ways back to 1x take themselves off the bar, and the keyboard's place with them. Caught
+  // once they have gone and not before: from all the way in, "Zoom in" is refusing focus until
+  // the zoom has let go.
+  const bar = useRef<HTMLDivElement>(null);
+  const zoomIn = useRef<HTMLButtonElement>(null);
+  const onBar = useRef(false);
+  const keepFocus = () => {
+    onBar.current = !!bar.current?.contains(document.activeElement);
+  };
+  useLayoutEffect(() => {
+    if (zoomed || !onBar.current) return;
+    onBar.current = false;
+    // Only a place that was lost. They may have moved on by themselves since.
+    if (document.activeElement === document.body) zoomIn.current?.focus();
+  }, [zoomed]);
+
+  const shown = useRef(subject);
+  useLayoutEffect(() => {
+    if (shown.current === subject) return;
+    shown.current = subject;
+    if (!zoomed) return;
+    keepFocus();
+    reset();
+    // Read back at once, while there is no transition on it yet: the new card is whole from
+    // its first frame, instead of shrinking down out of somebody else's close-up.
+    contentRef.current?.getBoundingClientRect();
+  }, [subject, zoomed, reset, contentRef]);
 
   return (
     <div className={className}>
@@ -76,7 +110,7 @@ export function ZoomPanFrame({
         style={{ touchAction: allowPageScroll && !zoomed ? "pan-y" : "none" }}
       >
         <div
-          ref={zoomer.contentRef}
+          ref={contentRef}
           className={cn(!reduced && !zoomed && "transition-transform duration-200 ease-out")}
           style={{ transformOrigin: "0 0", willChange: "transform" }}
         >
@@ -86,21 +120,34 @@ export function ZoomPanFrame({
 
       {note}
 
-      <div className="nf-turnbar">
+      <div ref={bar} className="nf-turnbar">
         {!zoomed && tools}
         {zoomed && (
           <>
-            <FrameButton label="Zoom out" onClick={() => zoomer.zoomBy(1 / 1.5)}>
+            <FrameButton
+              label="Zoom out"
+              onClick={() => {
+                keepFocus();
+                zoomer.zoomBy(1 / STEP);
+              }}
+            >
               <Minus aria-hidden className="h-[18px] w-[18px]" />
             </FrameButton>
-            <FrameButton label="Reset zoom" onClick={zoomer.reset}>
+            <FrameButton
+              label="Reset zoom"
+              onClick={() => {
+                keepFocus();
+                reset();
+              }}
+            >
               <RotateCcw aria-hidden className="h-[18px] w-[18px]" />
             </FrameButton>
           </>
         )}
         <FrameButton
+          ref={zoomIn}
           label="Zoom in"
-          onClick={() => zoomer.zoomBy(1.5)}
+          onClick={() => zoomer.zoomBy(STEP)}
           disabled={!zoomer.canZoomIn}
         >
           <ZoomIn aria-hidden className="h-[18px] w-[18px]" />
@@ -122,14 +169,17 @@ function FrameButton({
   onClick,
   disabled,
   children,
+  ref,
 }: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
   children: ReactNode;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-label={label}
       title={label}

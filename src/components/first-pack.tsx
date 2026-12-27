@@ -63,7 +63,9 @@ export function FirstPack({
         )}
         {names.length > 0 && (
           <div className="nf-invite-foot">
-            <ul aria-label="Players in the packs" className="nf-invite-names">
+            {/* Two lines are drawn and all of them would be read out. The roster is one press
+                away, by the button under this, and says each name once. */}
+            <ul aria-hidden className="nf-invite-names">
               {names.map((name) => (
                 <li key={name}>{name}</li>
               ))}

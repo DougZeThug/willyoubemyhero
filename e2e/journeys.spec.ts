@@ -222,7 +222,7 @@ test.describe("results", () => {
     // for a sort to name. Asserted rather than assumed — a shelf that went back
     // to drawing backs here would reopen the leak below.
     await expect(page.getByTestId("card-skeleton")).toHaveCount(PLAYERS.length);
-    const slots = page.locator('[role="img"][aria-label$="missing from your Vault"]');
+    const slots = page.locator('a[aria-label*="missing from your Vault"]');
     await expect(slots).toHaveCount(0);
 
     // Then the answer lands: nobody owns anything, so every slot is face-down
@@ -246,7 +246,7 @@ test.describe("results", () => {
     // name tie-break is the only thing left ordering them. Carol first would
     // mean the grid had just announced its champion.
     const names = await slots.evaluateAll((els) =>
-      els.map((el) => (el.getAttribute("aria-label") ?? "").split(" — ")[0]),
+      els.map((el) => (el.getAttribute("aria-label") ?? "").split(", ")[0]),
     );
     expect(names).toEqual(PLAYERS.map((p) => p.name));
   });
@@ -801,9 +801,9 @@ test.describe("opening a pack", () => {
     // Which card the pack leaves out is the server's decision, so it is read
     // off the vault rather than assumed.
     await page.goto("/players");
-    const shut = page.locator('[role="img"][aria-label$="missing from your Vault"]');
+    const shut = page.locator('a[aria-label*="missing from your Vault"]');
     await expect(shut).toHaveCount(PLAYERS.length - PACK_SIZE);
-    const shutName = (await shut.first().getAttribute("aria-label"))!.split(" — ")[0];
+    const shutName = (await shut.first().getAttribute("aria-label"))!.split(", ")[0];
     const tiles = await page
       .locator('a[href^="/players/ep-"]')
       .evaluateAll((els) =>

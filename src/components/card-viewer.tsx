@@ -442,6 +442,7 @@ export function CardViewer({
         <div className="nf-duo">
           <CardStage prev={turn(-1)} next={turn(1)}>
             <ZoomPanFrame
+              subject={card.id}
               onSwipe={go}
               // Down to leave, up for more. The one gesture reader owns both, so
               // there is no second layer contending for the same pointer.

@@ -22,6 +22,8 @@ export const STORAGE_KEYS = {
   vaultFavourites: "wwbh:vault-favourites",
   vaultLastSeen: "wwbh:vault-last-seen",
   tradeSeen: "wwbh:trade-seen",
+  /** The card somebody asked for on their way to getting a name (trade-ask.ts). */
+  tradeAsk: "wwbh:trade-ask",
   trophySeen: "wwbh:trophy-seen",
   sfxMuted: "wwbh:sfx-muted",
   /** Stored as "off" rather than "on" so an unwritten key means the default: buzzing. */

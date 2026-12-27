@@ -612,7 +612,8 @@ a.nf-ticket-main:active {
     inset 0 1px 0 oklch(0.912 0.0436 283 / 40%),
     inset 1px 0 0 oklch(0.952 0.0257 296 / 31%);
 }
-.nf-tile {
+.nf-tile,
+.nf-tile-link {
   display: block;
   min-width: 0;
 }
@@ -662,6 +663,56 @@ a.nf-ticket-main:active {
 }
 .nf-grid[data-view="gallery"] .nf-tile-name {
   font-size: 1.125rem;
+}
+/* The only card on its shelf. In a grid of one, half the page is empty and the caption is
+   under the card anyway, so the caption takes the empty half. Sized by the height of the
+   screen: two of these belong on it together. */
+.nf-grid[data-lone]:not([data-view="gallery"]) {
+  --lone: clamp(108px, 16.8svh, 164px);
+  grid-template-columns: minmax(0, 1fr);
+}
+.nf-grid[data-lone][data-view="compact"] {
+  --lone: clamp(68px, 9svh, 84px);
+}
+.nf-grid[data-lone]:not([data-view="gallery"])
+  :is(.nf-tile-link, .nf-tile:not(:has(> .nf-tile-link))) {
+  display: grid;
+  grid-template: 1fr auto auto auto 1fr / var(--lone) minmax(0, 1fr);
+  column-gap: 16px;
+}
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-sleeve {
+  grid-area: 1 / 1 / -1 / 2;
+  align-self: center;
+}
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-cap {
+  grid-area: 2 / 2;
+  justify-content: flex-start;
+  margin-top: 0;
+}
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-name {
+  -webkit-line-clamp: 4;
+  overflow-wrap: break-word;
+}
+.nf-grid[data-lone][data-view="binder"] .nf-tile-name {
+  font-size: 1.0625rem;
+}
+.nf-grid[data-lone][data-view="compact"] .nf-tile-name {
+  font-size: 0.875rem;
+}
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-pips {
+  grid-area: 3 / 2;
+}
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-meta {
+  grid-area: 4 / 2;
+  margin-top: 4px;
+}
+/* Only the last line runs into the star, also with large text. */
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-meta > :last-child {
+  padding-right: 2.5rem;
+}
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-star {
+  scale: 0.84;
+  transform-origin: bottom right;
 }
 /* Tiles past the fold are not laid out until they are near it: a full binder is well
    over a hundred cards, each with its own foil. */

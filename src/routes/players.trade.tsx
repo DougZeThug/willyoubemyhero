@@ -9,7 +9,7 @@ import {
 } from "@/lib/query-keys";
 import { memberIdentityOrNull } from "@/lib/identity";
 import { createFileRoute, useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -33,6 +33,7 @@ import {
 import { useTradeFeed, useTradeOffers } from "@/hooks/use-trades";
 import { markTradeOffersSeen } from "@/hooks/use-trade-badge";
 import { takeTradeIntent, type TradeIntent } from "@/lib/trade-intent";
+import { useTradeAsk } from "@/hooks/use-trade-ask";
 import type { Staged } from "@/lib/trade-staging";
 import { rarityMap, rarityStyle } from "@/lib/card-rarity";
 import { arrivalRarity } from "@/lib/trades";
@@ -151,6 +152,14 @@ function TradePage() {
    * tidiness — see the effect below.
    */
   const [intent, setIntent] = useState<TradeIntent | null>(() => takeTradeIntent());
+  /** The same thing from somebody who had to go and get a name first. */
+  const [arrivals, setArrivals] = useState(0);
+  const arrive = useCallback((wanted: TradeIntent) => {
+    setIntent(wanted);
+    setArrivals((n) => n + 1);
+  }, []);
+  const builderOpen = make === 1;
+  const asking = useTradeAsk(event?.id ?? null, bundle, arrive, builderOpen);
 
   const acceptFn = useServerFn(acceptTradeOffer);
   const declineFn = useServerFn(declineTradeOffer);
@@ -200,8 +209,6 @@ function TradePage() {
   const rosterIds = useMemo(() => (bundle?.participants ?? []).map((p) => p.id), [bundle]);
   const heldOf = useHeld(event?.id ?? null, rosterIds);
 
-  const builderOpen = make === 1;
-
   function openBuilder() {
     void navigate({ to: ".", search: (old) => ({ ...old, make: 1 as const }) });
   }
@@ -228,24 +235,20 @@ function TradePage() {
    * is up: TradeBuilder seeds its own copy from this prop at mount and never
    * reads it again.
    *
-   * `me` is in that condition because the builder RENDERS behind the signed-out
-   * gate below, and this effect does not — hooks run whichever branch returns.
-   * The two conditions have to be the same one, or a render with the param set
-   * and no session yet would spend the intent on a builder that never mounted.
-   * `useMemberSession` answers null on the hydration render by design, so that
-   * window is real even though the flow that carries an intent does not open on
-   * it.
+   * `myId` is in that condition because the builder RENDERS behind the signed-out
+   * gate below, and this effect does not: hooks run whichever branch returns. The
+   * two conditions have to be the same one, or a visit with no name yet would
+   * spend the intent on a builder that never mounted, and wipe the note of what
+   * was asked for off its own history entry (see useTradeAsk).
    */
-  const myIdForIntent = me?.participantId ?? null;
   useEffect(() => {
-    if (!intent) return;
-    if (builderOpen && myIdForIntent) {
+    if (!intent || !myId) return;
+    if (builderOpen) {
       setIntent(null);
       return;
     }
-    if (builderOpen) return;
     void navigate({ to: ".", search: { make: 1 as const }, replace: true });
-  }, [intent, builderOpen, myIdForIntent, navigate]);
+  }, [intent, builderOpen, myId, navigate]);
 
   async function refreshMine() {
     await Promise.all([
@@ -455,7 +458,12 @@ function TradePage() {
               they are on, and both ways in come back to it. Waits for the account lookup,
               or a collector who is already signed in is asked to choose for a frame. */}
           {!authLoading && (
-            <FrontDoor title="Keep your cards and trade" next="/players/trade" className="mt-4">
+            <FrontDoor
+              title="Keep your cards and trade"
+              asking={asking}
+              next="/players/trade"
+              className="mt-4"
+            >
               An offer needs a name on it, so the other collector knows who is asking.
             </FrontDoor>
           )}
@@ -493,6 +501,9 @@ function TradePage() {
 
       {builderOpen && (
         <TradeBuilder
+          // It reads `intent` once, as it opens. One that was opened a moment too soon for the
+          // card they came to ask for starts again with it.
+          key={arrivals}
           me={me.participantId}
           counterparties={counterparties}
           nameOf={nameOf}

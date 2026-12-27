@@ -11,6 +11,7 @@ import {
   waitForPaint,
   type ShareOutcome,
 } from "@/lib/share-card";
+import { labelsOf } from "@/lib/card-labels";
 import { cn } from "@/lib/utils";
 
 const FILE_NAME = "nobody-famous-pack.png";
@@ -176,26 +177,6 @@ export function SharePackSheet({
         </div>
       )}
     </>
-  );
-}
-
-/**
- * What each print is called beside its switch. Its name; its set as well where another print in
- * the pack has that name, since somebody can be in one as a player and in two sets; and its
- * place in the picture where even that is the same twice.
- */
-function labelsOf(cards: readonly SharePackCard[]): ReadonlyMap<string, string> {
-  const inSet = cards.map((card) => {
-    const twice = cards.some((other) => other !== card && other.name === card.name);
-    return twice && card.set ? `${card.name}, ${card.set}` : card.name;
-  });
-  return new Map(
-    cards.map((card, i) => {
-      const label = inSet[i] ?? card.name;
-      const same = inSet.filter((other) => other === label).length;
-      const nth = inSet.slice(0, i + 1).filter((other) => other === label).length;
-      return [card.id, same > 1 ? `${label} (${nth} of ${same})` : label];
-    }),
   );
 }
 

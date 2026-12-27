@@ -18,7 +18,7 @@ import { ZoomPanFrame } from "@/components/zoom-pan-frame";
 import { useCardGyro } from "@/hooks/use-card-gyro";
 import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
 import type { useQuietStage } from "@/hooks/use-quiet-stage";
-import { useSetName } from "@/hooks/use-secret-collections";
+import { useCardLabels, useSetName } from "@/hooks/use-secret-collections";
 import { playFlip } from "@/lib/card-sfx";
 import { formatDay } from "@/lib/format";
 import { setSecretIntent } from "@/lib/secret-intent";
@@ -204,6 +204,12 @@ function Surface({
   );
 }
 
+const filed = (card: ViewerCard) => ({
+  id: card.id,
+  name: card.name,
+  collection: card.kind === "secret" ? card.collection : undefined,
+});
+
 function Print({
   card,
   cards,
@@ -239,23 +245,29 @@ function Print({
   };
 
   const alone = cards.length < 2;
+  const labelOf = useCardLabels(cards.map(filed));
   const go = (dir: -1 | 1) => {
     if (!alone) onStep(stepIndex(index, cards.length, dir));
   };
-  const beside = (dir: -1 | 1) =>
-    alone ? null : (cards[stepIndex(index, cards.length, dir)]?.name ?? "");
+  const beside = (dir: -1 | 1) => {
+    const next = alone ? undefined : cards[stepIndex(index, cards.length, dir)];
+    return next ? labelOf(next) : null;
+  };
 
   return (
     <div inert={covered} className="nf-quiet-card">
       <div aria-hidden className="nf-aura" />
       <ZoomPanFrame
+        subject={card.id}
         onSwipe={go}
         onVerticalSwipe={(dir) => {
           if (dir === 1) onClose();
         }}
         onTap={tap.run}
         note={<Caption card={card} />}
-        foot={strip && !alone && <Strip cards={cards} index={index} onStep={onStep} />}
+        foot={
+          strip && !alone && <Strip cards={cards} index={index} onStep={onStep} labelOf={labelOf} />
+        }
         tools={
           <PrintTools
             before={beside(-1)}
@@ -350,10 +362,12 @@ function Strip({
   cards,
   index,
   onStep,
+  labelOf,
 }: {
   cards: readonly ViewerCard[];
   index: number;
   onStep: (next: number) => void;
+  labelOf: (card: ViewerCard) => string;
 }) {
   return (
     <div role="group" aria-label="On display" className="nf-strip">
@@ -361,7 +375,7 @@ function Strip({
         <button
           key={card.id}
           type="button"
-          aria-label={`Show ${card.name}`}
+          aria-label={`Show ${labelOf(card)}`}
           aria-current={i === index ? "true" : undefined}
           onClick={() => onStep(i)}
         >

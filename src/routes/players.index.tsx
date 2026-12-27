@@ -94,6 +94,7 @@ import {
   setVaultFavourites,
   useVaultFavourites,
 } from "@/lib/vault-favourites";
+import { orderSecrets } from "@/lib/secret-order";
 import { secretTierCaption, secretTierStyle } from "@/lib/secret-rarity";
 import { newSeed, seededRng, shuffle } from "@/lib/format";
 import { CollectorSignupGate } from "@/components/collector-signup";
@@ -104,7 +105,7 @@ import { useAccountSyncState } from "@/lib/account-sync-state";
 import { useMilestoneClaim } from "@/hooks/use-milestone-claim";
 import { useIsOnline } from "@/hooks/use-online";
 import { packWaiting as packStillSealed } from "@/lib/pack";
-import { ownedLine } from "@/lib/vault-summary";
+import { ownedLine, rosterKnown } from "@/lib/vault-summary";
 import {
   acquisitionWindow,
   isNewSince,
@@ -386,6 +387,7 @@ function PlayersPage() {
     mine,
     roster: { loading: eventLoading, error, hasBundle: Boolean(bundle), failedTables },
   };
+  const rosterRead = rosterKnown(holdings.roster);
   const held = rosterHeld(holdings);
   const prints = printsHeld(holdings, { actor, data: secrets.data });
 
@@ -506,7 +508,10 @@ function PlayersPage() {
   const [since] = useState(() => acquisitionWindow(Date.now()));
   const acquisitions = useRecentAcquisitions(eventId, since);
 
-  const ownedSecrets = useMemo(() => secrets.data?.cards ?? [], [secrets.data]);
+  const ownedSecrets = useMemo(
+    () => orderSecrets(secrets.data?.cards ?? [], sort, `${eventId ?? ""}:${shuffleSeed}`),
+    [secrets.data, sort, eventId, shuffleSeed],
+  );
   const { ids: favouriteIds, isFavourite, toggle: toggleFavourite } = useVaultFavourites();
 
   // The Undo outlives the render that made it, so it must read the pins as they
@@ -608,14 +613,21 @@ function PlayersPage() {
   // "Pets" header leaks the shape of the set they have not pulled yet, which is
   // the one thing the whole feature withholds — and a set whose every card is
   // pinned upstairs drops out here by exactly the same rule.
-  const secretGroups = useMemo(
-    () =>
-      groupBySecretCollection(
-        ownedSecrets.filter((s) => !pinnedIds.has(secretFavouriteId(s.id)) && secretAnswers(s)),
-        collections,
+  //
+  // Grouped as they came and only then sorted, shelf by shelf. A set that is not on the list of
+  // sets stands where its first card does, and a sort must not move a whole shelf.
+  const secretGroups = useMemo(() => {
+    const place = new Map(ownedSecrets.map((s, i) => [s.id, i]));
+    return groupBySecretCollection(
+      (secrets.data?.cards ?? []).filter(
+        (s) => !pinnedIds.has(secretFavouriteId(s.id)) && secretAnswers(s),
       ),
-    [ownedSecrets, pinnedIds, collections, secretAnswers],
-  );
+      collections,
+    ).map((group) => ({
+      ...group,
+      items: group.items.sort((a, b) => (place.get(a.id) ?? 0) - (place.get(b.id) ?? 0)),
+    }));
+  }, [secrets.data, ownedSecrets, pinnedIds, collections, secretAnswers]);
 
   const sections = useMemo(
     () => [
@@ -648,10 +660,6 @@ function PlayersPage() {
       ...secretGroups.map((g) => ({
         kind: "secrets" as const,
         id: secretSectionId(g.id),
-        // The SET, where `id` above is the section derived from it. Two different
-        // things, and the mystery slot below needs this one: `secret:` is also a
-        // valid section id — the unsorted pile's — and that pile is not a set.
-        setId: g.id,
         title: g.id === null ? VAULT_UNSORTED_LABEL : g.label,
         // How many of this set you hold. Never a denominator — see the shelf below.
         meta: shelfCount(g.items.length, filter, wanted !== ""),
@@ -659,6 +667,8 @@ function PlayersPage() {
         // secret green — which is what every shelf wore before sets had themes.
         accent: g.accent ?? SECRET_RARITY.accent,
         items: g.items,
+        // Whether the shelf ends in the mystery slot: see where it is drawn.
+        more: g.id !== null && whole && !!member?.participantId && !myCompleted.has(g.id),
       })),
       // Last by default: the roster is the one shelf you already know by heart,
       // so the sets you are collecting lead the page. Gone when nobody on it answers, so
@@ -690,6 +700,8 @@ function PlayersPage() {
     [
       shownFavourites,
       myTrophies,
+      myCompleted,
+      member?.participantId,
       rosterRows.length,
       unpinnedRows.length,
       rows.length,
@@ -798,10 +810,13 @@ function PlayersPage() {
     ids: stagedNow,
     pins,
     save: savePins,
+    editor: stageEditor,
+    missing: stageMissing,
   } = useStage({
     actor,
     eventId,
     waiting: shelfWaiting,
+    rosterUnread: !mine.countKnown || !rosterRead,
     roster: faceUp,
     faces: cards.data,
     collected,
@@ -823,6 +838,12 @@ function PlayersPage() {
       collected,
       completed: myCompleted,
     });
+  const cannotSay = (secrets.isError && !secrets.data) || (filter !== "all" && !mine.countKnown);
+  const rereadCards = () => {
+    if (!secrets.data) void secrets.refetch();
+    if (!mine.countKnown) mine.recount();
+    if (!rosterRead) void refetch();
+  };
   const saveDisplay = (ids: string[]) => {
     savePins(ids);
     toast("Display saved", { id: "vault-display" });
@@ -1079,11 +1100,16 @@ function PlayersPage() {
     );
   };
 
-  const secretTile = (s: OwnedSecret, onOwnShelf: boolean) => {
+  // Beside its text instead of on the art, the star goes to the bottom corner: the name is the
+  // line that needs the whole width, the ones under it do not.
+  const starCorner = (lone: boolean) =>
+    cn("absolute right-0 z-[1]", lone && view !== "gallery" ? "bottom-0" : "top-0");
+
+  const secretTile = (s: OwnedSecret, onOwnShelf: boolean, lone: boolean) => {
     const rarity = secretFoil(s.foil, s.borderFx, s.tier);
     const favourite = secretFavouriteId(s.id);
     return (
-      <div key={s.id} className="nf-tile">
+      <div key={s.id} className="nf-tile relative">
         <div className="nf-sleeve" data-flight={favourite}>
           <HoloCard
             frontUrl={s.artUrl}
@@ -1098,13 +1124,13 @@ function PlayersPage() {
               )
             }
           />
-          <FavouriteButton
-            name={s.name}
-            on={isFavourite(favourite)}
-            onToggle={() => togglePin(favourite)}
-            className="absolute right-0 top-0 z-[1]"
-          />
         </div>
+        <FavouriteButton
+          name={s.name}
+          on={isFavourite(favourite)}
+          onToggle={() => togglePin(favourite)}
+          className={starCorner(lone)}
+        />
         <div className="nf-tile-cap">
           <span className="nf-tile-name">{s.name}</span>
           {s.count > 1 && (
@@ -1115,8 +1141,8 @@ function PlayersPage() {
         </div>
         {/* The level of your copy, in its own colour, with the pips above the word:
             at this size they are the thing that is actually read. */}
-        <LevelPips tier={s.tier} className="mx-0.5 mt-0.5" />
-        {view !== "compact" && (
+        <LevelPips tier={s.tier} className="nf-tile-pips mx-0.5 mt-0.5" />
+        {(lone || view !== "compact") && (
           <div className="nf-tile-meta">
             {/* Wraps outright rather than clamping like the name above it: this line is
                 one of five fixed captions, so a second line is the worst it can cost. */}
@@ -1132,13 +1158,14 @@ function PlayersPage() {
   };
 
   // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
-  const rosterTile = (p: (typeof rows)[number]) => {
+  const rosterTile = (p: (typeof rows)[number], lone: boolean) => {
     const urls = cards.data?.[p.id];
     const rarity = rarities.get(p.id) ?? rarityStyle("base");
     const name = p.participant.name;
     const locked = isLocked(p.id);
     const copies = collected[p.id]?.count ?? 0;
     const favourite = rosterFavouriteId(p.id);
+    const collectors = collectorsLabel(pullCounts.data?.[p.id]);
     const tileBadge = cardBadge(
       { label: rarity.label, reason: "", accent: rarity.accent },
       locked ? "standard" : toEdition(collected[p.id]?.edition),
@@ -1160,7 +1187,16 @@ function PlayersPage() {
           search={{ view: 1 }}
           state={{ binder: visibleRoster }}
           onClick={() => takeOff(favourite)}
-          className="group block"
+          className="nf-tile-link group"
+          // One sentence, and the parts of it out of the way. Read piece by piece, a card back
+          // with its caption under it says the name twice and that it is missing twice.
+          aria-label={
+            locked
+              ? [name, held !== null && "missing from your Vault", collectors]
+                  .filter(Boolean)
+                  .join(", ")
+              : undefined
+          }
         >
           {/* The link survives the lock: the detail page is gated too, and
               it is where someone finds out what they are missing. */}
@@ -1188,7 +1224,7 @@ function PlayersPage() {
               />
             )}
           </div>
-          <div className="nf-tile-cap">
+          <div className="nf-tile-cap" aria-hidden={locked || undefined}>
             <span className="nf-tile-name group-hover:text-primary">{name}</span>
             {/* The one number that makes a card TRADEABLE (§5). Never on a locked slot:
                 there is no copy to count, and a number there would say the slot is yours. */}
@@ -1205,8 +1241,8 @@ function PlayersPage() {
               )
             )}
           </div>
-          {view !== "compact" && (
-            <div className="nf-tile-meta">
+          {(lone || view !== "compact") && (
+            <div className="nf-tile-meta" aria-hidden={locked || undefined}>
               {/* On a special finish this is the metal, in its own colour — see cardBadge.
                   Wraps rather than truncates: "Missing from your Vault" is the line that says
                   the tile is a card you have not got. Whose vault is in the words, because
@@ -1221,9 +1257,7 @@ function PlayersPage() {
               </div>
               {/* The league's number, not yours: its own line, so it never reads as one
                   statement with the tick above it. */}
-              {collectorsLabel(pullCounts.data?.[p.id]) && (
-                <div>{collectorsLabel(pullCounts.data?.[p.id])}</div>
-              )}
+              {collectors && <div>{collectors}</div>}
             </div>
           )}
         </Link>
@@ -1236,7 +1270,7 @@ function PlayersPage() {
             name={name}
             on={isFavourite(favourite)}
             onToggle={() => togglePin(favourite)}
-            className="absolute right-0 top-0 z-[1]"
+            className={starCorner(lone)}
           />
         )}
       </div>
@@ -1246,9 +1280,13 @@ function PlayersPage() {
   /**
    * Every shelf in the one view. Not a shelf's own choice: it is how big you like cards,
    * and a binder whose pages were different sizes would be a strange binder.
+   *
+   * `lone` is a shelf with one card on it and nothing beside it, which is what most shelves
+   * are in somebody's first week: the card on the left and its caption in the room that would
+   * be empty. A second card, or the mystery slot, and it is a page like any other.
    */
-  const cardGrid = (tiles: React.ReactNode) => (
-    <div className="nf-grid" data-view={view}>
+  const cardGrid = (tiles: React.ReactNode, lone = false) => (
+    <div className="nf-grid" data-view={view} data-lone={lone ? "" : undefined}>
       {tiles}
     </div>
   );
@@ -1295,7 +1333,10 @@ function PlayersPage() {
       ) : rosterRows.length === 0 ? (
         <p className="p-6 text-center text-muted-foreground">Everybody is in your favorites.</p>
       ) : (
-        cardGrid(rosterRows.map(rosterTile))
+        cardGrid(
+          rosterRows.map((p) => rosterTile(p, rosterRows.length === 1)),
+          rosterRows.length === 1,
+        )
       )}
     </>
   );
@@ -1354,9 +1395,10 @@ function PlayersPage() {
       <ShowcaseDisplay
         quiet={quiet}
         cards={onShowcase ? onDisplay(stagedNow) : []}
-        held={heldCards}
-        staged={stagedNow}
+        stage={stageEditor}
+        missing={stageMissing}
         onSave={saveDisplay}
+        onRetry={rereadCards}
         read={shelfWaiting || secrets.isLoading ? "waiting" : prints === null ? "failed" : "known"}
       />
       <QuietDisplay
@@ -1420,8 +1462,9 @@ function PlayersPage() {
                 heldCards.length > 0 && (
                   <ShowcaseStage
                     cards={staged}
+                    late={stageMissing}
                     onOpen={(id) => quiet.show(stagedNow, id)}
-                    onEdit={() => setEditingStage(true)}
+                    onEdit={stageEditor.start ? () => setEditingStage(true) : undefined}
                   />
                 )}
             {invited ? (
@@ -1539,7 +1582,7 @@ function PlayersPage() {
             )}
 
             {/* Secrets keep shelves of their own rather than being interleaved into
-            the roster: every roster sort reads a field a secret does not have,
+            the roster: half the sorts read a field a secret does not have,
             and editorially a secret is not a roster card. Now that the shelves
             sit as peers, the accent on their headers is what says so. Nothing is
             rendered at zero — no header, no slots, no silhouettes. An unpulled
@@ -1586,13 +1629,18 @@ function PlayersPage() {
                       // looks like itself rather than like a third thing.
                       cardGrid(
                         section.items.map((f) =>
-                          f.kind === "roster" ? rosterTile(f.row) : secretTile(f.card, false),
+                          f.kind === "roster"
+                            ? rosterTile(f.row, section.items.length === 1)
+                            : secretTile(f.card, false, section.items.length === 1),
                         ),
+                        section.items.length === 1,
                       )
                     ) : (
                       cardGrid(
                         <>
-                          {section.items.map((card) => secretTile(card, true))}
+                          {section.items.map((card) =>
+                            secretTile(card, true, section.items.length === 1 && !section.more),
+                          )}
                           {/* The one exception to this feature's silence, and only
                                 in this exact shape: ONE tile at the end of an open
                                 set, whether one card is left in it or twenty.
@@ -1619,13 +1667,9 @@ function PlayersPage() {
                                 that does not exist. There is no client-side way to
                                 know, and a horizon that might be a lie is worse
                                 than no horizon. */}
-                          {section.setId !== null &&
-                            whole &&
-                            !!member?.participantId &&
-                            !myCompleted.has(section.setId) && (
-                              <MysterySlot back={cardBack.data?.urls ?? null} />
-                            )}
+                          {section.more && <MysterySlot back={cardBack.data?.urls ?? null} />}
                         </>,
+                        section.items.length === 1 && !section.more,
                       )
                     )}
                   </VaultSection>
@@ -1633,11 +1677,12 @@ function PlayersPage() {
               );
             })}
             {/* Silent over a read that failed: that has its own words above, and "none" would
-                be a claim about cards nobody could count. */}
-            {!whole && order.length === 0 && !(secrets.isError && !secrets.data) && (
+                be a claim about cards nobody could count. Except about a name: the roster is
+                public, so whether anybody on it is called that is known either way. */}
+            {!whole && order.length === 0 && !cannotSay && (
               <VaultEmpty
                 filter={filter}
-                searching={wanted !== ""}
+                query={searching ? query : ""}
                 counting={Boolean(actor) && !secrets.data}
                 onClearSearch={() => setQuery("")}
                 onShowAll={() => setFilter("all")}
@@ -1665,9 +1710,9 @@ function PlayersPage() {
         <ShowcaseSheet
           open={editingStage}
           onOpenChange={setEditingStage}
-          held={heldCards}
-          staged={stagedNow}
+          stage={stageEditor}
           onSave={saveDisplay}
+          onRetry={rereadCards}
         />
       </div>
     </div>

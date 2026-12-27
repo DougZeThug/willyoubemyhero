@@ -33,7 +33,11 @@ function Vault() {
   return <p>{stage.open ? `up ${stage.open.id}` : "vault"}</p>;
 }
 
-async function openVault(initialEntries = ["/", "/players?sort=name"], state?: object) {
+async function openVault(
+  initialEntries = ["/", "/players?sort=name"],
+  state?: object,
+  reactStrictMode = false,
+) {
   const root = createRootRoute({ component: Outlet });
   const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => root, path: "/", component: () => <p>home</p> }),
@@ -42,7 +46,7 @@ async function openVault(initialEntries = ["/", "/players?sort=name"], state?: o
   const history = createMemoryHistory({ initialEntries });
   if (state) history.replace("/players?sort=name", state);
   const router = createRouter({ routeTree, history });
-  render(<RouterProvider router={router as never} />);
+  render(<RouterProvider router={router as never} />, { reactStrictMode });
   await screen.findByText("vault");
   return history;
 }
@@ -90,16 +94,19 @@ describe("the quiet stage's place in the history", () => {
     await screen.findByText("home");
   });
 
-  it("clears an entry left over from a reload instead of standing up nothing", async () => {
-    const history = await openVault(["/", "/players?sort=name", "/players?sort=name"], {
-      quietStage: true,
-    });
-    await waitFor(() => expect(history.location.state.quietStage).toBeUndefined());
-    expect(screen.getByText("vault")).toBeInTheDocument();
-    // Over it and not on top of it: the next Back is home, not the same vault again.
-    act(() => history.back());
-    await screen.findByText("home");
-  });
+  // In strict mode every effect runs twice, and two steps back is out of the app.
+  it.each([false, true])(
+    "clears an entry left over from a reload instead of standing up nothing (strict: %s)",
+    async (strict) => {
+      const entries = ["/", "/players?sort=name", "/players?sort=name"];
+      const history = await openVault(entries, { quietStage: true }, strict);
+      await waitFor(() => expect(history.location.state.quietStage).toBeUndefined());
+      expect(screen.getByText("vault")).toBeInTheDocument();
+      // Over it and not on top of it: the next Back is home, not the same vault again.
+      act(() => history.back());
+      await screen.findByText("home");
+    },
+  );
 
   it("does the same for Forward", async () => {
     const history = await openVault();

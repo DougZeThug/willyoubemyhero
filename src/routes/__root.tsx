@@ -29,6 +29,7 @@ import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { EARLY_TAP_SCRIPT } from "@/lib/early-tap";
 import { followMotionPref, hydrateMotionOff } from "@/lib/motion-pref";
 import { isChromeless } from "@/lib/nav";
+import { dropAskOffPath } from "@/lib/trade-ask";
 import { cn } from "@/lib/utils";
 import { MascotPose } from "@/components/brand/brand-art";
 
@@ -220,6 +221,8 @@ function RootComponent() {
     // it "into view" tucked every new page's title behind the bar.
     mainRef.current?.focus({ preventScroll: true });
   }, [pathname]);
+
+  useEffect(() => dropAskOffPath(pathname), [pathname]);
 
   // The saved mute preference has to be in module state before the first card
   // is tapped, and card-sfx is imported by components far below this one.

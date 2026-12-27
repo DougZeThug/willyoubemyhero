@@ -73,6 +73,11 @@ export function VaultSortSheet({
             ))}
           </Group>
 
+          <p className="-mt-3 mb-5 text-meta text-muted-foreground">
+            Newest goes by the day you got a card. Order and Pick are for the roster, and leave your
+            sets by name.
+          </p>
+
           <Group label="Show">
             {VAULT_FILTERS.map((f) => (
               <Choice
