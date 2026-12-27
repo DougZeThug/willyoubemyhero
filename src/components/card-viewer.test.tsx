@@ -303,6 +303,12 @@ describe("CardViewer, a secret", () => {
     renderViewer({ cards: [secret({ ownerCount: 1 })], index: 0 });
     expect(screen.getByText(/only one who has found this/i)).toBeInTheDocument();
   });
+
+  it("claims nothing about who else has it while nobody has counted", () => {
+    renderViewer({ cards: [secret({ ownerCount: null })], index: 0 });
+    expect(screen.getByText(/this copy was pulled/i)).toBeInTheDocument();
+    expect(screen.queryByText(/only one|Packed by/i)).not.toBeInTheDocument();
+  });
 });
 
 describe("CardViewer, a locked card", () => {

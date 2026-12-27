@@ -16,7 +16,7 @@ export type CardPullCounts = Record<string, number>;
  * found is not a card with a score of nought, and the vault is full of cards
  * nobody has got to.
  */
-export function packedByLabel(count: number | undefined): string | null {
+export function packedByLabel(count: number | null | undefined): string | null {
   if (!count || count <= 0) return null;
   // A lone pull reads too much like a stuck counter when the whole vault shows
   // it — "so far" makes it obviously early-days data instead.

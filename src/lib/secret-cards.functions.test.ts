@@ -127,6 +127,60 @@ describe("getMySecrets", () => {
     ]);
   });
 
+  describe("a read that did not come back whole", () => {
+    const down = { data: null, error: { message: "down" } };
+    /** Two prints owned, one of them twice, and the answers to the two reads behind them. */
+    const owning = (details: object, owners: object) =>
+      withDb({
+        "secret_card_pulls.select": [
+          { data: [pull(), pull("2026-07-01", true), pull("2026-06-30", false, OTHER_CARD)] },
+          owners,
+        ],
+        "secret_cards.select": details,
+      } as SupabaseResponses);
+    const both = { data: [card(CARD_ID), card(OTHER_CARD)] };
+    const counted = { data: [{ secret_card_id: CARD_ID }, { secret_card_id: OTHER_CARD }] };
+
+    // The app keeps the last collection it was sure of, and every pin with it, when this throws.
+    // An answer with the cards missing is taken for the truth, and the pins go with them.
+    it.each([
+      ["the cards could not be read", down],
+      ["one of the cards is not in the answer", { data: [card(CARD_ID)] }],
+      ["none of them are", { data: [] }],
+    ])("is an error and not a smaller vault when %s", async (_, details) => {
+      owning(details, counted);
+      await expect(vault()).rejects.toBeTruthy();
+    });
+
+    it("keeps every card and says nothing about other people when only they failed", async () => {
+      owning(both, down);
+      const res = await vault();
+      expect(res.cards.map((c) => [c.id, c.count, c.ownerCount])).toEqual([
+        [CARD_ID, 2, null],
+        [OTHER_CARD, 1, null],
+      ]);
+      expect(res.pulled).toBe(2);
+    });
+
+    it("counts past the first thousand rows, where every card used to look like yours alone", async () => {
+      const league = Array.from({ length: 1200 }, (_, i) => ({
+        secret_card_id: i < 1100 ? CARD_ID : OTHER_CARD,
+      }));
+      owning(both, { data: league });
+      const counts = (await vault()).cards.map((c) => c.ownerCount);
+      expect(counts).toEqual([1100, 100]);
+    });
+
+    it("does not call a vault empty because the pass on this phone was refused", async () => {
+      withDb({ "secret_card_pulls.select": { data: [] } });
+      await expect(vault({ "x-member-token": `m.${ME}.1.bad` })).rejects.toThrow(/whose cards/i);
+      // Nor hands over the guest's vault that is still on the phone behind it.
+      const guestBehind = { ...asGuest(), "x-member-token": `m.${ME}.1.bad` };
+      await expect(vault(guestBehind)).rejects.toThrow(/whose cards/i);
+      await expect(vault({ ...asGuest(), ...asMe() })).resolves.toEqual({ cards: [], pulled: 0 });
+    });
+  });
+
   it("returns, reads and signs only the cards this member pulled", async () => {
     // A signed URL for an unpulled card defeats the feature even unrendered. A unique path, because
     // signPath caches by path.

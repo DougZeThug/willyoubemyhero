@@ -91,8 +91,8 @@ export type ViewerCard =
       firstPulledOn: string;
       /** The day it came out of a pack here, off the pack itself. See the roster's. */
       pulledOn?: string | null;
-      /** How many PEOPLE have found this. Never how many cards exist. */
-      ownerCount: number;
+      /** How many PEOPLE have found this, or null uncounted. Never how many cards exist. */
+      ownerCount: number | null;
       frontUrl: ImageUrlSet | string | null;
       backUrl: ImageUrlSet | null;
       back: ReactNode;
