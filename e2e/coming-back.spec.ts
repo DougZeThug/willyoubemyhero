@@ -99,9 +99,11 @@ test.describe("the player code form", () => {
       server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: true });
       await page.goto(from);
       const door = page.getByRole("link", { name: /I have a player code/ }).first();
-      // Again until it takes: the link ships in the SSR html, before anything is listening.
+      // Again until it takes: the link ships in the SSR html, before anything is listening. But
+      // not from the far side of it, where there is no such link: a press that has worked can
+      // still be told that it ran out of time.
       await expect(async () => {
-        await door.click({ timeout: 2_000 });
+        if (new URL(page.url()).pathname !== "/claim") await door.click({ timeout: 2_000 });
         await expect(page.getByRole("heading", { name: "Claim your player" })).toBeVisible({
           timeout: 2_000,
         });
