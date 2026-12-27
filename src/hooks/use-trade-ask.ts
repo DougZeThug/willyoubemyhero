@@ -1,23 +1,13 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { useAuthUser } from "@/hooks/use-account";
+import { useDocumentVisible } from "@/hooks/use-document-visible";
 import type { useEventBundle } from "@/hooks/use-event-bundle";
 import { useMemberSession } from "@/lib/member-token";
 import { tradeAsk } from "@/lib/trade-ask";
 import type { TradeIntent } from "@/lib/trade-intent";
-
-/** Whether this is the tab somebody is looking at. */
-const useInFront = () =>
-  useSyncExternalStore(
-    (changed) => {
-      document.addEventListener("visibilitychange", changed);
-      return () => document.removeEventListener("visibilitychange", changed);
-    },
-    () => document.visibilityState !== "hidden",
-    () => true,
-  );
 
 /**
  * The ask somebody left on the device while they went for a name (trade-ask.ts), on the
@@ -66,7 +56,7 @@ export function useTradeAsk(
 
   // An email link opens a tab of its own, and signs in the one it was sent from as well. The
   // one in front is where they are.
-  const inFront = useInFront();
+  const inFront = useDocumentVisible();
   useEffect(() => {
     if (!arriving || !bundle || !inFront || !(mine.ready || builderOpen)) return;
     tradeAsk.set(null);

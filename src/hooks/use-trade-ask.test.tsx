@@ -32,7 +32,10 @@ const visit = (bundle = BUNDLE, open = false) =>
   renderHook(({ b }) => useTradeAsk("e1", b, onArrive, open), { initialProps: { b: bundle } });
 /** Which tab is in front, and the news of it changing. */
 const look = (state: "visible" | "hidden") => {
-  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  Object.defineProperty(document, "hidden", {
+    configurable: true,
+    get: () => state === "hidden",
+  });
   document.dispatchEvent(new Event("visibilitychange"));
 };
 const ask = (over = {}) =>
