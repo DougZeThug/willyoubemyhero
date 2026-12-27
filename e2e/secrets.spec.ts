@@ -787,7 +787,11 @@ test.describe("the vault's Today card", () => {
   test("asks somebody new who they know, and leads them to their first pack", async ({ page }) => {
     await page.goto("/players");
     const invitation = page.getByRole("region", { name: "Who do you know in here?" });
-    await expect(invitation.getByRole("listitem")).toHaveCount(PLAYERS.length);
+    // Names to look at. The list a screen reader gets is the roster under it.
+    await expect(invitation.getByRole("listitem", { includeHidden: true })).toHaveCount(
+      PLAYERS.length,
+    );
+    await expect(invitation.getByRole("listitem")).toHaveCount(0);
     // One thing to do up here. The shelf has nothing on it to arrange yet.
     await expect(page.getByRole("button", { name: /sort and filter/i })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /^open today's pack$/i })).toHaveCount(0);
