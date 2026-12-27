@@ -35,6 +35,10 @@ export function secretFavouriteId(secretCardId: string): string {
   return `s:${secretCardId}`;
 }
 
+export function isSecretFavourite(id: string): boolean {
+  return id.startsWith("s:");
+}
+
 export const setVaultFavourites = store.set;
 
 /**

@@ -1,0 +1,103 @@
+import type { ReactNode } from "react";
+import { ArrowLeftRight, TriangleAlert } from "lucide-react";
+import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
+import type { HeldOf } from "@/hooks/use-held";
+import type { ImageUrlSet } from "@/lib/media";
+import type { TradeItemView } from "@/lib/trades";
+
+const keyOf = (item: TradeItemView) => (item.kind === "secret" ? item.pullId : item.copyId);
+
+/** The same card, whichever copy of it: what a held count is a count of. */
+const cardOf = (item: TradeItemView) =>
+  item.kind === "roster"
+    ? `r|${item.eventParticipantId}`
+    : `s|${item.collection ?? ""}|${item.name}`;
+
+/** "3 → 2 held": what is in the vault now, and what will be. */
+function heldLine(
+  item: TradeItemView,
+  heldOf: HeldOf | undefined,
+  leaving: readonly TradeItemView[],
+  arriving: readonly TradeItemView[],
+): string | null {
+  const now = heldOf?.(item) ?? null;
+  if (now === null) return null;
+  const same = (list: readonly TradeItemView[]) =>
+    list.filter((other) => cardOf(other) === cardOf(item)).length;
+  return `${now} → ${Math.max(0, now - same(leaving) + same(arriving))} held`;
+}
+
+/**
+ * The deal, laid out on the felt: what leaves on the left, what arrives on the right, and
+ * under every card how many of it will be in the vault afterwards.
+ *
+ * One component for the offer, for the question before it is accepted and for the last look
+ * before one is sent, so a trade is the same picture at every step of it.
+ */
+export function TradeTable({
+  give,
+  get,
+  lookup,
+  backUrl,
+  heldOf,
+  compact = false,
+}: {
+  give: TradeItemView[];
+  get: TradeItemView[];
+  lookup: RosterCardLookup;
+  /** The event's universal back, shown instead of art the viewer has not pulled. */
+  backUrl: ImageUrlSet | string | null;
+  heldOf?: HeldOf;
+  /** Inside a sheet, over buttons that have to stay on the screen. */
+  compact?: boolean;
+}) {
+  const side = (label: string, items: TradeItemView[], conceal: boolean) => (
+    <section aria-label={label} className="nf-tray">
+      <h4 className="nf-mark">{label}</h4>
+      {items.length === 0 ? (
+        // An item whose card has since been deleted is dropped on the way out, so a
+        // side can arrive empty and must still render as something.
+        <p className="text-meta">Nothing left on this side.</p>
+      ) : (
+        <ul className="nf-pile" data-count={items.length}>
+          {items.map((item) => {
+            const held = heldLine(item, heldOf, give, get);
+            return (
+              <li key={keyOf(item)}>
+                <TradeItemTile
+                  item={item}
+                  lookup={lookup}
+                  size="felt"
+                  // Their side only: what you are being offered can include art you have
+                  // never pulled, and an offer should not be a way to see it.
+                  concealed={conceal && item.viewerOwns === false}
+                  backUrl={backUrl}
+                />
+                {held && <span className="nf-delta">{held}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+  return (
+    <div className="nf-felt" data-compact={compact ? "" : undefined}>
+      {side("You give", give, false)}
+      <span aria-hidden className="nf-cross">
+        <ArrowLeftRight className="h-[22px] w-[22px]" strokeWidth={2.5} />
+      </span>
+      {side("You get", get, true)}
+    </div>
+  );
+}
+
+/** Said once, in words, where a card would leave the vault for good. */
+export function DealWarning({ children }: { children: ReactNode }) {
+  return (
+    <p className="nf-warning">
+      <TriangleAlert aria-hidden className="h-5 w-5 shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
+}

@@ -66,9 +66,9 @@ const ALL_ROWS: NavTab[] = [
   // A SEALED pack at rest. site-nav swaps it for the torn one while today's
   // pack is mid-reveal, and that swap only says anything if the resting glyph
   // is the unopened state.
-  { id: "pack", to: "/players/pack", label: "Pack", icon: Package },
+  { id: "pack", to: "/players/pack", label: "Packs", icon: Package },
   { id: "trade", to: "/players/trade", label: "Trade", icon: ArrowLeftRight },
-  { id: "shop", to: "/players/shop", label: "Shop", icon: Gem },
+  { id: "shop", to: "/players/shop", label: "Market", icon: Gem },
   { id: "board", to: "/leaderboard", label: "Board", icon: Timer },
   { id: "league", to: "/league", label: "League", icon: Trophy },
 ];
@@ -130,4 +130,38 @@ export function navTabs({
 export function navHidden(event: unknown): string[] {
   const raw = (event as { nav_hidden?: unknown } | null | undefined)?.nav_hidden;
   return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string") : [];
+}
+
+/** A tab as the dock and the wide header draw it: a card-shop tab, or your own page. */
+export type DockTab = { id: NavRowId | "you"; to: string; label: string };
+
+/** Left to right. The pack is the middle of five, under the thumb and out of the row. */
+const DOCK_ORDER = ["vault", "trade", "pack", "shop"] as const satisfies readonly NavRowId[];
+
+/** The rows that belong to game day rather than to the cards. They live in the menu. */
+const EVENT_ROWS: readonly NavRowId[] = ["board", "league"];
+
+/**
+ * What the dock holds, projected from the rows that are switched on.
+ *
+ * A projection and not a second list: hiding a row, the dust rule and the shape this
+ * device remembers all still answer in `navTabs`, and the only things decided here are
+ * the order and that your own page is always the last one.
+ */
+export function dockTabs(rows: readonly NavTab[]): DockTab[] {
+  const tabs: DockTab[] = DOCK_ORDER.flatMap((id) => rows.filter((row) => row.id === id));
+  return [...tabs, { id: "you", to: "/you", label: "You" }];
+}
+
+/** The game-day rows still switched on, in bar order. */
+export function eventTabs(rows: readonly NavTab[]): NavTab[] {
+  return rows.filter((row) => EVENT_ROWS.includes(row.id));
+}
+
+/**
+ * The pack has the room to itself: its own way back, no header, no dock. A screen that
+ * is one gesture long should not have five other things to press standing round it.
+ */
+export function isChromeless(path: string): boolean {
+  return path === "/players/pack";
 }

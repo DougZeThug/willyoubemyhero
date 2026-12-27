@@ -4,7 +4,7 @@
 // browser proves is the two things the audit actually asked for — that a tap on a
 // tile puts the CARD on screen at the size of the phone rather than at the top of
 // a stats page, and that getting out of it is one press of whatever a person
-// reaches for first: Escape, the ✕, or the phone's own back gesture.
+// reaches for first: Escape, the way back, or the phone's own back gesture.
 import { expect, test } from "./fixtures";
 import { SECRET_CARD } from "./fixtures";
 import type { Page } from "@playwright/test";
@@ -92,7 +92,7 @@ test.describe("the full-screen card viewer", () => {
     await expect(page).toHaveURL(/\/players\/?$/);
   });
 
-  test("Escape and the ✕ both close it", async ({ page, server }) => {
+  test("Escape and the way back both close it", async ({ page, server }) => {
     await asMember(page);
     server.set("getMyCardStats", OWNS_ALICE);
     await page.goto("/players/ep-alice?view=1");
@@ -105,7 +105,7 @@ test.describe("the full-screen card viewer", () => {
     await expect(page).toHaveURL(/\/players\/?$/);
 
     await page.goto("/players/ep-alice?view=1");
-    await page.getByRole("button", { name: "Close" }).click();
+    await viewer(page).getByRole("button", { name: "Vault" }).click();
     await expect(viewer(page)).toBeHidden();
   });
 
@@ -120,7 +120,8 @@ test.describe("the full-screen card viewer", () => {
     // The details page's own controls, which is what the second step is for.
     // (Not a stat tile: the card's BACK carries the same words in a panel that is
     // in the DOM and turned away from the camera.)
-    await expect(page.getByRole("button", { name: /^compare$/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /view full screen/i })).toBeVisible();
+    await expect(page.getByPlaceholder(/talk your talk/i)).toBeVisible();
 
     await page.getByRole("button", { name: /view full screen/i }).click();
     await expect(viewer(page)).toBeVisible();
@@ -144,12 +145,9 @@ test.describe("the full-screen card viewer", () => {
     await expect(viewer(page).getByRole("button", { name: "Flip" })).toBeDisabled();
   });
 
-  test('"Offer this card" arrives at the Trading Post with the card in mind', async ({
-    page,
-    server,
-  }) => {
+  test('"Trade" arrives at the Trading Post with the card in mind', async ({ page, server }) => {
     await asMember(page);
-    // Two copies, so there is a spare to offer — the menu item exists only then.
+    // Two copies, so there is a spare to offer — the button exists only then.
     server.set("getMyCardStats", {
       ...OWNS_ALICE,
       cards: [{ ...OWNS_ALICE.cards[0], pullCount: 2 }],
@@ -186,11 +184,7 @@ test.describe("the full-screen card viewer", () => {
     server.set("createTradeOffer", { ok: true, offerId: "00000000-0000-4000-8000-000000000021" });
 
     await page.goto("/players/ep-alice?view=1");
-    // Scoped to the viewer: the details page behind it carries its own overflow
-    // trigger with the same name. It is `inert` under the viewer, but scoping is
-    // what makes this test independent of how Playwright treats that.
-    await viewer(page).getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: /offer this card/i }).click();
+    await viewer(page).getByRole("button", { name: "Trade a spare Alice Ace" }).click();
 
     // An intent opens the builder on arrival — otherwise it lands on an Offers
     // tab with the card it was carrying nowhere in sight.
@@ -258,7 +252,7 @@ test.describe("the full-screen card viewer", () => {
     // The load-bearing assertion of this whole file: a secret card has no
     // address, because an address is shareable.
     await expect(page).toHaveURL(/\/players\/?$/);
-    await expect(viewer(page).getByText(/Pulled ×2/)).toBeVisible();
+    await expect(viewer(page).getByLabel("2 held")).toHaveText("×2");
     await expect(viewer(page).getByText(/Packed by 3/)).toBeVisible();
 
     // And still no denominator anywhere, viewer included.

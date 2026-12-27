@@ -108,7 +108,7 @@ export function CollectorSignup({
     return (
       <div
         className={cn(
-          "surface-panel flex items-center justify-between gap-2 rounded-xl border border-primary/30 py-1 pl-3 pr-1.5",
+          "surface-panel flex items-center justify-between gap-2 rounded-xl border border-line py-1 pl-3 pr-1.5",
           className,
         )}
       >
@@ -123,7 +123,7 @@ export function CollectorSignup({
             expandedByTap.current = true;
             setOpen(true);
           }}
-          className="neon-btn-sm min-h-11 shrink-0 px-4"
+          className="nf-btn nf-btn-alt nf-btn-sm min-h-11 shrink-0 px-4"
         >
           Add name
         </button>
@@ -135,7 +135,7 @@ export function CollectorSignup({
     <form
       id={formId}
       onSubmit={submit}
-      className={cn("surface-panel rounded-xl border border-primary/30 p-4", className)}
+      className={cn("surface-panel rounded-xl border border-line p-4", className)}
     >
       <h2 className="text-sm font-semibold text-primary">Pick a trading name</h2>
       <p className="mt-1 text-meta text-muted-foreground">
@@ -154,7 +154,7 @@ export function CollectorSignup({
       <button
         type="submit"
         disabled={busy || name.trim().length < 2}
-        className="neon-btn-sm mt-3 w-full disabled:opacity-50"
+        className="nf-btn nf-btn-alt nf-btn-sm mt-3 w-full disabled:opacity-50"
       >
         {busy ? "Setting up…" : "Start trading"}
       </button>

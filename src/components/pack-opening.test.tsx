@@ -12,7 +12,8 @@ function renderOpening(over: Partial<Parameters<typeof PackOpening>[0]> = {}) {
   const view = render(
     <PackOpening
       seed="seed-1"
-      artUrl={null}
+      wrapUrl="/foil.webp"
+      backUrl={null}
       packSize={3}
       year="2026"
       slots={3}

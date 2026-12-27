@@ -4,13 +4,16 @@ import {
   expect,
   BUNDLE,
   DEFAULT_PACK_IDS,
+  FOIL_MODULE,
   LEAGUE_DAY,
   leagueDayAt,
+  packRecap,
   packResponse,
   PLAYERS,
   rosterSlot,
   sealedPack,
   serverFnName,
+  stepOn,
   stubServerFns,
   tearPack,
   standCard,
@@ -249,12 +252,43 @@ test.describe("results", () => {
 });
 
 test.describe("a player's card", () => {
-  test("shows the champion's tier, and says why", async ({ page }) => {
+  test("shows the champion's tier to whoever holds the card, and says why", async ({
+    page,
+    server,
+  }) => {
+    await page.addInitScript(([key, token]) => localStorage.setItem(key, token), [
+      MEMBER_KEY,
+      `m.p-alice.${Date.now() + 60 * 60_000}.signature`,
+    ] as const);
+    server.set("getMyCardStats", {
+      cards: [
+        {
+          eventParticipantId: "ep-alice",
+          pullCount: 1,
+          edition: "standard",
+          firstPulledAt: "2026-07-28T10:00:00Z",
+        },
+      ],
+      packsOpened: 1,
+      firstPackOn: "2026-07-28",
+    });
     await page.goto("/players/ep-alice");
     // Alice owns the fastest official time in the fixture bundle.
-    await expect(page.locator("body")).toContainText("Alice Ace");
-    await expect(page.locator("body")).toContainText(/1 of 1/i);
-    await expect(page.locator("body")).toContainText(/fastest official time/i);
+    const about = page.getByRole("region", { name: "About the player" });
+    await expect(about.getByRole("heading", { name: "Alice Ace" })).toBeVisible();
+    await expect(about).toContainText(/1 of 1/i);
+    await expect(about).toContainText(/fastest official time/i);
+  });
+
+  test("keeps the tier of a card you have not packed to itself", async ({ page }) => {
+    // The race is public and the card is not: the time and the place stay, and what the
+    // card turned out to be is the pack's to say.
+    await page.goto("/players/ep-alice");
+    const about = page.getByRole("region", { name: "About the player" });
+    await expect(about.getByRole("heading", { name: "Alice Ace" })).toBeVisible();
+    await expect(about).toContainText("50.00");
+    await expect(page.locator("body")).not.toContainText(/1 of 1/i);
+    await expect(page.locator("body")).not.toContainText(/fastest official time/i);
   });
 
   test("shows the DNF tier for a scratched player", async ({ page }) => {
@@ -318,10 +352,6 @@ test.describe("a player's card", () => {
 test.describe("opening a pack", () => {
   const PACK_SIZE = 3;
 
-  /** A drawn back for the foil, which is only used where there is one. */
-  const BACK_URL = "https://card-art.test/back.svg";
-  const BACK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="750" height="1050"><rect width="750" height="1050" fill="#12345c"/><circle cx="375" cy="525" r="200" fill="#b0413e"/></svg>`;
-
   /**
    * Today's pack row straight out of IndexedDB, or null if nothing is stored.
    *
@@ -364,10 +394,6 @@ test.describe("opening a pack", () => {
    */
   const standStep = (page: import("@playwright/test").Page) => page.getByTestId("stand-step");
 
-  /** The line that says the card on the stand is revealed and swiping steps on. */
-  const swipeHint = (page: import("@playwright/test").Page) =>
-    page.getByText(/swipe for the next card/i);
-
   /** Where the perforation runs, as a fraction of the pack's height. */
   const TEAR_LINE = 0.15;
 
@@ -381,19 +407,23 @@ test.describe("opening a pack", () => {
    */
   const SKIP_AFTER_MS = 300;
 
-  test("a tap on the pack does not open it", async ({ page }) => {
+  test("a tap on the pack opens it", async ({ page }) => {
+    // Three ways into the same pack: the rip below is the one it is drawn for, and
+    // nobody should be kept out of their cards for not having found it.
     await page.goto("/players/pack");
+    // The dash clearing is the collection having landed, which a tear waits for.
+    await expect(page.getByTestId("collected-count")).not.toHaveText(/—/);
+    await sealedPack(page).click();
+    await expect(sealedPack(page)).toBeHidden();
+    await expect(standStep(page)).toHaveText("1 / 3");
+  });
 
-    const pack = sealedPack(page);
-    await expect(pack).toBeVisible();
-
-    // The handler this replaced compared the pointer's absolute Y against the
-    // pack's own top edge, so a press below 55% of its height opened the pack
-    // having travelled nowhere. Progress is measured as travel now, and a tap
-    // travels nothing.
-    const box = (await pack.boundingBox())!;
-    await page.mouse.click(box.x + box.width * 0.7, box.y + box.height * 0.7);
-    await expect(pack).toBeVisible();
+  test("the button under the pack opens it too", async ({ page }) => {
+    await page.goto("/players/pack");
+    await expect(page.getByTestId("collected-count")).not.toHaveText(/—/);
+    await page.getByRole("button", { name: "Tear open", exact: true }).click();
+    await expect(sealedPack(page)).toBeHidden();
+    await expect(standStep(page)).toHaveText("1 / 3");
   });
 
   test("a drag that stops short springs shut", async ({ page }) => {
@@ -430,22 +460,13 @@ test.describe("opening a pack", () => {
     await expect(pack).toBeHidden();
   });
 
-  test("tears the foil pack a little, then the rest of the way", async ({ page, server }) => {
-    // The one test with a picture for the pack, so the one that gets the foil: with
-    // none, or no WebGL2, the plain pack every other test here opens is the whole of
-    // it. When it falls back, and that it always opens, is in pack-scene.test.tsx.
+  test("tears the foil pack a little, then the rest of the way", async ({ page }) => {
+    // The one test that gets the foil: without it, or without WebGL2, the plain pack
+    // every other test here opens is the whole of it. When it falls back, and that it
+    // always opens, is in pack-scene.test.tsx.
     test.slow();
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.route(BACK_URL, (route) =>
-      route.fulfill({
-        contentType: "image/svg+xml",
-        headers: { "access-control-allow-origin": "*" },
-        body: BACK_SVG,
-      }),
-    );
-    server.set("getEventCardBack", {
-      urls: { thumb: BACK_URL, medium: BACK_URL, large: BACK_URL },
-    });
+    await page.unroute(FOIL_MODULE);
     await page.goto("/players/pack");
     // Not every CI Chromium has one.
     const webgl2 = await page.evaluate(
@@ -540,7 +561,7 @@ test.describe("opening a pack", () => {
     await tearPack(page);
     await expect(standStep(page)).toHaveText("1 / 3");
     // And the card it hands over is face-down, so the flip is still to come.
-    await expect(page.getByText(/tap the card to turn it/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reveal card" })).toBeEnabled();
   });
 
   test("resumes on the card you were looking at, not the one after it", async ({ page }) => {
@@ -550,7 +571,7 @@ test.describe("opening a pack", () => {
     // Turn the first card over and stop there, the way you would to read it.
     await expect(standStep(page)).toHaveText("1 / 3");
     await standCard(page).click();
-    await expect(swipeHint(page)).toBeVisible();
+    await expect(stepOn(page)).toBeVisible();
 
     await page.reload();
 
@@ -558,7 +579,7 @@ test.describe("opening a pack", () => {
     // "finished with it", so resuming from it dropped you on card 2 and card 1
     // was simply gone. The stored cursor is what distinguishes them.
     await expect(standStep(page)).toHaveText("1 / 3");
-    await expect(swipeHint(page)).toBeVisible();
+    await expect(stepOn(page)).toBeVisible();
   });
 
   test("counts a card once however many times it is tapped mid-ceremony", async ({
@@ -585,7 +606,7 @@ test.describe("opening a pack", () => {
       // card before this has just celebrated, and until `revealing` was mirrored
       // out of its ref the next card answered a tap it was going to discard.
       await turnCard(page);
-      await expect(swipeHint(page)).toBeVisible();
+      await expect(stepOn(page)).toBeVisible();
       await swipeNext(page);
     }
     await expect(standStep(page)).toHaveText("3 / 3");
@@ -602,9 +623,8 @@ test.describe("opening a pack", () => {
     // loop would NOT be around the walk above, and the difference is worth
     // stating. Here an extra press lands on a card that is still face-down and is
     // swallowed by the latch, which is the scenario. There it would land on a
-    // card that has already turned, and the stand's own copy is "tap for the
-    // back" — it would flip the card and the swipe that follows would find
-    // nothing to throw away. That is not hypothetical: it is what this test did
+    // card that has already turned — it would flip to its back and the swipe that
+    // follows would find nothing to throw away. That is not hypothetical: it is what this test did
     // on CI when the walk was written that way.
     const card = standCard(page);
     const holding = page.locator('[data-holding="true"]');
@@ -622,7 +642,7 @@ test.describe("opening a pack", () => {
     await card.click({ force: true });
     await card.click({ force: true });
 
-    await expect(swipeHint(page)).toBeVisible({ timeout: 15_000 });
+    await expect(stepOn(page)).toBeVisible({ timeout: 15_000 });
     // Long enough for a second and third hold to have finished too. The
     // first ceremony completing is what makes the button appear, so reading
     // straight away would sample the row before any duplicate could land in it.
@@ -641,10 +661,8 @@ test.describe("opening a pack", () => {
 
     // A MutationObserver sees every intermediate render, which is what makes
     // this deterministic — the face-down beat is only ~300ms and polling would
-    // race it. `data-face-down` on the stand's card is the tell. It used to be
-    // the "tap the card to turn it" helper line, which is prose and stopped
-    // saying that the moment the line started telling the truth: it is blank
-    // whenever the tap would be refused, and under "Reveal all" it always is.
+    // race it. `data-face-down` on the stand's card is the tell, rather than any
+    // of the words around it.
     await page.evaluate(() => {
       const seen = new Set<string>();
       (window as unknown as { __faceDown: Set<string> }).__faceDown = seen;
@@ -665,7 +683,7 @@ test.describe("opening a pack", () => {
 
     // The run drives the stand rather than skipping it, so it ends past the last
     // slot with the finished pack on screen.
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
 
     // Every card was on the stand face-down before it turned. Without the beat,
     // the cursor move and the reveal batch into one render and cards 2 and 3
@@ -708,10 +726,9 @@ test.describe("opening a pack", () => {
   });
 
   test("keeps the summary's cards big enough to read", async ({ page }, testInfo) => {
-    // The pack used to get SMALLER at the payoff: a three-column grid put the
-    // roster cards at ~100px on a phone, a second after the stand had shown the
-    // same card at 315. They are a snap row now, so they keep a readable size
-    // and the row scrolls instead of the cards shrinking.
+    // The pack must not get smaller at the payoff and stay that way, a second after
+    // the stand showed the same card at 300px. The three are fanned out like a hand
+    // now, all of them in one look, and a tap holds any one of them back up.
     //
     // 390 is the mobile project's own width (iPhone 13), which is the width the
     // floor was chosen for; the desktop project is wider and passes the same
@@ -720,24 +737,34 @@ test.describe("opening a pack", () => {
     await page.goto("/players/pack");
     await tearPack(page);
     await page.getByRole("button", { name: /reveal all/i }).click();
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
 
     const columns = page.getByTestId("summary-card");
     await expect(columns).toHaveCount(PACK_SIZE);
     for (let i = 0; i < PACK_SIZE; i += 1) {
       const box = (await columns.nth(i).boundingBox())!;
-      expect(box.width).toBeGreaterThanOrEqual(140);
+      expect(box.width).toBeGreaterThanOrEqual(110);
     }
 
-    // The names under them are the columns' only links — the cards themselves are
-    // flip buttons — and they measured 140x18 (§23 F6). The floor is on the link
-    // rather than over the card, so a tap on the art still turns it.
+    await columns.nth(1).click();
+    const held = page.getByRole("dialog");
+    await expect(held).toBeVisible();
+    const card = (await held.locator('[role="button"][aria-pressed]').first().boundingBox())!;
+    expect(card.width).toBeGreaterThanOrEqual(220);
+    await page.keyboard.press("Escape");
+    await expect(held).toHaveCount(0);
+
+    // The names on the record under them are the way to a card's own page, and lines
+    // like these measured 140x18 once (§23 F6).
     //
     // Mobile only, on the same rule as the tap-target sweep: the floor is
     // released on `pointer-fine:`, so the desktop project is measuring a mouse
     // and 44px is not its bar.
     if (testInfo.project.name === "mobile") {
-      const links = await page.getByTestId("summary-card").locator("a[href]").all();
+      const links = await page
+        .getByRole("region", { name: "Pack record" })
+        .locator("a[href]")
+        .all();
       expect(links.length).toBeGreaterThan(0);
       for (const link of links) {
         const box = (await link.boundingBox())!;
@@ -753,7 +780,7 @@ test.describe("opening a pack", () => {
     // Reveal all rather than three swipes: this test is about what packing does
     // to the vault, and the stand's own gestures are covered above.
     await page.getByRole("button", { name: /reveal all/i }).click();
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
 
     await page.goto("/players");
     // A pack is three distinct roster cards, so on a four-player fixture exactly
@@ -768,7 +795,7 @@ test.describe("opening a pack", () => {
     await page.goto("/players/pack");
     await tearPack(page);
     await page.getByRole("button", { name: /reveal all/i }).click();
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
 
     // Which card the pack leaves out is the server's decision, so it is read
     // off the vault rather than assumed.
@@ -783,13 +810,15 @@ test.describe("opening a pack", () => {
       );
     // Paths only. Since §7 a vault tile links to `?view=1`, which opens the
     // full-screen viewer — and this test is about the details page underneath it:
-    // the Compare chip and the filmstrip both live there.
+    // Compare and the filmstrip both live there.
     const path = (href: string) => new URL(href, "http://x").pathname;
     const packed = path(tiles.find(([, text]) => !text.includes(shutName))![0]);
     const shutHref = path(tiles.find(([, text]) => text.includes(shutName))![0]);
 
     await page.goto(packed);
-    const compare = page.getByRole("button", { name: /^compare$/i });
+    const compare = page.getByRole("menuitem", { name: /^compare$/i });
+    const openMore = () => page.getByRole("button", { name: "More actions" }).click();
+    await openMore();
     await expect(compare).toBeEnabled();
     await compare.click();
     const sheet = page.getByText(/pick someone to compare/i);
@@ -806,8 +835,9 @@ test.describe("opening a pack", () => {
     expect(new URL(page.url()).pathname).toBe(shutHref);
 
     // Left open, the sheet would sit there fully interactive over a card whose
-    // own Compare chip is greyed out underneath it.
+    // own Compare is greyed out underneath it.
     await expect(sheet).toBeHidden();
+    await openMore();
     await expect(compare).toBeDisabled();
   });
 
@@ -966,7 +996,7 @@ test.describe("opening a pack", () => {
     await page.goto("/players/pack");
     await tearPack(page);
     await standCard(page).click();
-    await expect(swipeHint(page)).toBeVisible();
+    await expect(stepOn(page)).toBeVisible();
     await expect(page.locator(".card-edition")).toHaveCount(0);
     await expect(page.getByText(/^(Platinum|Silver|Bronze)$/)).toHaveCount(0);
   });
@@ -1282,7 +1312,7 @@ test.describe("opening a pack", () => {
     // would give away the best thing about a card before the pack containing it
     // is torn — and unlike a tier, a finish is knowable from nowhere else.
     await page.goto("/players");
-    await expect(page.getByRole("heading", { name: /the vault/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My Vault" })).toBeVisible();
     await expect(page.locator(".card-edition")).toHaveCount(0);
     await expect(page.getByText(/Parallel/i)).toHaveCount(0);
   });
@@ -1303,14 +1333,14 @@ test.describe("opening a pack", () => {
     await page.goto("/players/pack");
     await tearPack(page);
     await page.getByRole("button", { name: /reveal all/i }).click();
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
     const dealt = (await readPackState(page))!.ids;
     expect(dealt).toHaveLength(PACK_SIZE);
 
     server.fail("openPack", "a dead spot on the way back");
     await page.reload();
     await expect(sealedPack(page)).toBeHidden();
-    const retry = page.getByRole("button", { name: /tap to try again/i });
+    const retry = page.getByTestId("pack-retry");
     await expect(retry).toBeVisible({ timeout: 20_000 });
     expect((await readPackState(page))?.ids).toEqual(dealt);
 
@@ -1318,7 +1348,7 @@ test.describe("opening a pack", () => {
     await retry.click();
     // Straight back to the finished pack: every card was turned before the
     // reload, and the row said so.
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
   });
 
   test("says so when the league cannot be reached, rather than sitting there", async ({
@@ -1383,8 +1413,7 @@ test.describe("navigation", () => {
    *
    * Scoped to the nav rather than the page: exactly one of the two bars is in
    * the accessibility tree at a given width (the other is display:none), so this
-   * resolves to one tab in the phone and desktop projects alike, and it does not
-   * collide with the pack screen's back-link, which is also named "Vault".
+   * resolves to one tab in the phone and desktop projects alike.
    */
   test("every tab goes where it says", async ({ page }) => {
     // Six navigations, each landing on a route the dev server compiles for the
@@ -1396,18 +1425,32 @@ test.describe("navigation", () => {
     const nav = page.getByRole("navigation");
 
     for (const [name, url] of [
-      [/^vault$/i, /\/players$/],
-      [/^pack$/i, /\/players\/pack$/],
       [/^trade$/i, /\/players\/trade$/],
-      [/^board$/i, /\/leaderboard$/],
-      [/^league$/i, /\/league$/],
+      [/^you$/i, /\/you$/],
+      [/^vault$/i, /\/players$/],
+      [/^packs/i, /\/players\/pack$/],
     ] as const) {
       await nav.getByRole("link", { name }).click();
       await expect(page).toHaveURL(url);
     }
 
-    // And the combine screens the tabs gave up are one tap further in. Scoped to
-    // the page so the tile is matched and not some future nav entry.
+    // The pack has the room to itself, so its own way back is the only one there is.
+    await expect(nav).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to the Vault" }).click();
+    await expect(page).toHaveURL(/\/players$/);
+
+    // Game day is behind the menu button.
+    for (const [name, url] of [
+      [/^board/i, /\/leaderboard$/],
+      [/^league/i, /\/league$/],
+    ] as const) {
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
+      await page.getByRole("dialog").getByRole("link", { name }).click();
+      await expect(page).toHaveURL(url);
+    }
+
+    // And the rest of the combine is one tap further in. Scoped to the page so the
+    // tile is matched and not some future nav entry.
     await page.getByRole("main").getByRole("link", { name: /^live/i }).click();
     await expect(page).toHaveURL(/\/live$/);
   });
@@ -1418,7 +1461,7 @@ test.describe("navigation", () => {
  *
  * Almost everything the pack does now branches on this preference — the opening
  * ceremony, the handoff onto the stand, the flip's light and punch, the rarity
- * ambience, the fake ending, the secret's flash and shake. Each of those is
+ * ambience, the secret's flash and shake. Each of those is
  * guarded individually, which is exactly the shape of thing where one of them
  * quietly stops being guarded and nobody notices, because nobody develops with
  * the setting on.
@@ -1442,6 +1485,6 @@ test.describe("with reduced motion", () => {
     await expect(page.getByTestId("stand-step")).toHaveText("1 / 3");
 
     await page.getByRole("button", { name: /reveal all/i }).click();
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
   });
 });

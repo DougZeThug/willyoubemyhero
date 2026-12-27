@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { PackageOpen } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { PackCardBack } from "@/components/pack-card-back";
+import { PackLight } from "@/components/pack-light";
+import type { ImageUrlSet } from "@/lib/media";
 
 /** How long the dealing slot stays wordless before it says the signal is slow. */
 const SLOW_SIGNAL_MS = 3_000;
@@ -34,46 +37,59 @@ function SlowSignal() {
  */
 export function PackDealingSlot({
   state,
+  art,
   onRetry,
 }: {
   state: "idle" | "pending" | "failed" | "unavailable";
+  art: ImageUrlSet | null;
   onRetry: () => void;
 }) {
+  const title =
+    state === "failed"
+      ? "No signal"
+      : state === "unavailable"
+        ? "Nothing to deal today"
+        : "Dealing…";
   return (
-    <div className="mx-auto flex max-w-[320px] flex-col items-center gap-3 py-6 text-center">
-      {state === "failed" ? (
-        <button
-          type="button"
-          onClick={onRetry}
-          data-testid="pack-retry"
-          // Not dimmed: it is the only way out of this state, read outdoors.
-          className="wax-foil flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-xl border border-white/15 p-4 text-center"
-        >
-          <span className="text-badge font-semibold">No signal</span>
-          <span className="text-meta leading-snug text-muted-foreground">
-            Tap to try again — today&apos;s pack is still yours.
-          </span>
-        </button>
-      ) : state === "unavailable" ? (
-        <>
-          <div className="wax-foil flex aspect-[5/7] w-full items-center justify-center rounded-xl border border-white/15 opacity-60">
-            <span className="text-badge font-semibold">Nothing to deal today</span>
-          </div>
-          <Link to="/players" className="neon-btn-lg neon-btn-hero w-full">
-            <PackageOpen className="h-4 w-4" />
-            View collection
+    <div className="nf-pack-scene">
+      <div className="nf-pack-head" data-long>
+        <h1 className="nf-title">{title}</h1>
+        {state === "failed" && (
+          <p className="mt-1.5 text-sm text-muted-foreground">Today&apos;s pack is still yours.</p>
+        )}
+      </div>
+      <PackLight />
+      {/* The back of a card, in the place the first one will stand. */}
+      <div
+        className="nf-pack-here relative aspect-[5/7] w-(--pk-card) overflow-hidden rounded-xl"
+        data-testid={state === "failed" || state === "unavailable" ? undefined : "pack-dealing"}
+      >
+        <PackCardBack art={art} />
+        {/* Out of the light, for a day with nothing in it. Shade and not opacity, or the
+            room would show through the card. */}
+        {state === "unavailable" && <div aria-hidden className="absolute inset-0 bg-ink/70" />}
+        {(state === "idle" || state === "pending") && (
+          <div aria-hidden className="pack-seal-wait absolute inset-0" />
+        )}
+      </div>
+      <div className="nf-pack-foot pt-2">
+        {state === "failed" ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            data-testid="pack-retry"
+            className="nf-btn nf-btn-lg w-full"
+          >
+            Try again
+          </button>
+        ) : state === "unavailable" ? (
+          <Link to="/players" activeOptions={{ exact: true }} className="nf-btn nf-btn-lg w-full">
+            See my Vault <ArrowRight aria-hidden className="h-5 w-5" />
           </Link>
-        </>
-      ) : (
-        // The same sealed-back sweep the old fourth slot showed while its
-        // pull was in the air.
-        <div
-          data-testid="pack-dealing"
-          className="wax-foil pack-seal-wait relative flex aspect-[5/7] w-full items-center justify-center overflow-hidden rounded-xl border border-white/15"
-        >
+        ) : (
           <SlowSignal />
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

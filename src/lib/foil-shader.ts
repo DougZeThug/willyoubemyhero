@@ -7,12 +7,17 @@ layout(location=1) in vec3 aOut;
 layout(location=2) in vec2 aUv;
 uniform vec4 uPlace;   // the pack's middle and width, and the camera's distance, in px and pack widths
 uniform vec2 uPage;
+uniform float uRoll;     // the pack leaning on the table, in radians
+uniform float uSide;
 out vec3 vAt; out vec3 vOut; out vec2 vUv;
 void main(){
-  vAt=aAt;vOut=aOut;vUv=aUv;
-  float w=max(.15,(uPlace.w-aAt.z)/uPlace.w);
+  mat2 lean=mat2(cos(uRoll),sin(uRoll),-sin(uRoll),cos(uRoll));
+  vAt=vec3(lean*aAt.xy,aAt.z);vOut=vec3(lean*aOut.xy,aOut.z);vUv=aUv;
+  float w=max(.15,(uPlace.w-vAt.z)/uPlace.w);
   vec2 mid=vec2(uPlace.x/uPage.x*2.-1.,1.-uPlace.y/uPage.y*2.);
-  gl_Position=vec4(mid*w+aAt.xy*uPlace.z*2./uPage,-aAt.z*.3*w,w);
+  // The two sheets are welded at the ends, so there they are the same distance away. The
+  // front one wins, or the silver inside of the back one shows through the gold.
+  gl_Position=vec4(mid*w+vAt.xy*uPlace.z*2./uPage,(-vAt.z*.3-uSide*.0008)*w,w);
 }`;
 
 export const FOIL_FRAG = `#version 300 es
@@ -45,12 +50,12 @@ float edgeAt(float u){
 float box(vec2 p,vec2 c,vec2 h,float s){
   vec2 d=smoothstep(h+s,h-s,abs(p-c));return d.x*d.y;
 }
-/** The room the foil reflects: dark, with one big soft light, a tall strip and a low cyan one. */
+/** The room the foil reflects: dark, with one big soft light, a tall violet strip and a low cyan one. */
 vec3 room(vec3 r,float blur){
   vec2 p=r.xy+uLean;
   vec3 c=mix(vec3(.015,.02,.04),vec3(.17,.2,.28),smoothstep(-.5,1.,p.y));
   c+=vec3(1.7,1.62,1.5)*box(p,vec2(-.34,.5),vec2(.3,.15),.05+blur);
-  c+=vec3(.8,1.,1.3)*box(p,vec2(.5,.12),vec2(.06,.55),.04+blur);
+  c+=vec3(1.,.85,1.35)*box(p,vec2(.5,.12),vec2(.06,.55),.04+blur);
   c+=vec3(.12,.55,.65)*box(p,vec2(-.1,-.62),vec2(.6,.07),.08+blur);
   return c;
 }
@@ -61,9 +66,9 @@ void main(){
   // Whole foil overlaps itself a little, so no hairline shows where nothing has torn yet.
   float past=uStrip>.5?edge-vUv.y:vUv.y-edge+(1.-torn)*.012;
   float cover=clamp(past/px+.5,0.,1.);
-  // Pinked ends, like any sachet.
-  float teeth=abs(fract(vUv.x*34.)-.5)*.022;
-  cover*=clamp((min(vUv.y,1.-vUv.y)-teeth)/px+.5,0.,1.);
+  // The print carries its own outline: pinked ends, and sides that are not quite straight.
+  // The back sheet is the same packet, so it stops in the same places.
+  cover*=smoothstep(.35,.75,texture(uArt,vUv).a);
   if(cover<.02)discard;
 
   vec3 look=normalize(vec3(0.,0.,uPlace.w)-vAt);
@@ -73,12 +78,14 @@ void main(){
   vec3 across=normalize(cross(vec3(0.,1.,0.),up)+vec3(1e-4,0.,0.));
   vec3 along=cross(up,across);
 
-  vec4 crease=texture(uCreases,vUv*vec2(1.,1.4)*1.3)*2.-1.;
+  vec4 crease=texture(uCreases,vUv*vec2(1.,1.5)*1.3)*2.-1.;
   vec4 fine=texture(uCreases,vUv*vec2(2.3,1.7)+.37)*2.-1.;
   vec4 facet=texture(uCreases,vUv*vec2(1.1,1.5)+vec2(.2,.6))*2.-1.;
-  float crimp=max(smoothstep(.052,.046,vUv.y),smoothstep(.948,.954,vUv.y));
+  float crimp=max(smoothstep(.092,.084,vUv.y),smoothstep(.916,.924,vUv.y));
   float near=exp(-abs(vUv.y-uCut)*16.)*torn;
-  vec2 bump=crease.rg*(.1+.2*near)+fine.rg*.05;
+  // The print already has its own folds painted in, so at rest the foil adds only enough of
+  // a wrinkle for the light to move across. Tearing and crushing are what crease it.
+  vec2 bump=crease.rg*(.045+.22*near+.1*uCrush)+fine.rg*(.012+.04*uCrush);
   // Foil that has been ripped is puckered across the rip.
   bump.x+=(wander(vUv.x*46.)-.5)*near*.7;
   bump=mix(bump,vec2(sin(vUv.x*6.2832*62.)*.55,0.),crimp*.85);
@@ -94,24 +101,23 @@ void main(){
     vec3 soft=room(r,.35),sharp=room(r,.0);
     float lamp=.5+.5*max(dot(n,normalize(vec3(-.35+uLean.x,.6+uLean.y,.8))),0.);
     // Ink on metal: the reflection takes the colour of the print, and the varnish does not.
-    col=ink*(.42+.62*lamp)+soft*mix(ink,vec3(.55),.12)*.95+sharp*(.1+.5*glance);
+    col=ink*(.5+.62*lamp)+soft*mix(ink,vec3(.55),.03)*.9+sharp*mix(ink,vec3(.6),.18)*(.22+.6*glance);
     // The rainbow a foil throws only where it is already bright.
     float bright=max(max(sharp.r,sharp.g),sharp.b);
     vec3 hue=.5+.5*cos(6.2832*(dot(r.xy,vec2(1.3,.9))+vUv.y*.6+vec3(0.,.33,.67)));
-    col+=hue*bright*.13;
-    col=mix(col,vec3(.62,.64,.7)*(soft+.25),crimp*.35);
+    col+=hue*bright*mix(ink,vec3(.4),.2)*.16;
   }else{
     vec3 soft=room(r,.3),sharp=room(r,.02);
     col=vec3(.32,.34,.39)*(.35+soft*1.2)+sharp*.55;
     // Down inside, the pack is dark until the light comes up.
     float deep=uStrip>.5?0.:smoothstep(uCut-.01,uCut+.2,vUv.y);
     col*=1.-.8*deep*(1.-uCrush);
-    col+=vec3(.5,.85,1.)*uGlow*(1.-uCrush)*(1.-uStrip)*(.55+.45*deep);
+    col+=vec3(1.,.78,.42)*uGlow*(1.-uCrush)*(1.-uStrip)*(.55+.45*deep);
   }
   // Bare stock where the print has pulled away along the rip.
   float bare=smoothstep(.0085+.004*wander(vUv.x*70.+11.),.002,past)*torn;
   col=mix(col,vec3(.93,.94,.97)*(.55+.45*max(dot(n,look),0.)),bare*.85);
-  if(uStrip<.5&&uSide>0.)col+=vec3(.45,.8,1.)*uGlow*torn*exp(-max(past,0.)*26.)*.7;
+  if(uStrip<.5&&uSide>0.)col+=vec3(1.,.8,.45)*uGlow*torn*exp(-max(past,0.)*26.)*.7;
   // Rounded shoulders into the highlights, back to display space.
   col=col/(1.+max(max(col.r,col.g),col.b)*.32)*1.18;
   col=sqrt(clamp(col,0.,1.));
@@ -149,7 +155,7 @@ out vec4 frag;
 float hash(float n){return fract(sin(n*91.7)*43758.5453);}
 float wander(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash(i),hash(i+1.),f);}
 void main(){
-  float lip=(.5-uCut)*1.4;
+  float lip=(.5-uCut)*1.5;
   float y=vAt.y-lip;
   vec3 c=vec3(0.);
   // Beams fan out from a point below the lip, so they lean apart as they rise.
@@ -158,9 +164,9 @@ void main(){
   float beams=.35+.65*pow(wander(lean*11.+uTime*.5)*wander(lean*23.-uTime*.35+9.),.8)*1.7;
   float open=smoothstep(.56,.4,abs(vAt.x-from.y*0.));
   float rise=smoothstep(-.02,.03,y)*exp(-max(y,0.)*2.6);
-  c+=vec3(.55,.86,1.)*uGlow*beams*rise*smoothstep(.62,.18,abs(lean))*.62;
-  c+=vec3(.75,.93,1.)*uGlow*open*exp(-abs(y)*24.)*.7;
+  c+=vec3(1.,.8,.5)*uGlow*beams*rise*smoothstep(.62,.18,abs(lean))*.62;
+  c+=vec3(1.,.9,.68)*uGlow*open*exp(-abs(y)*24.)*.7;
   vec2 d=vAt-vec2(uFront-.5,lip);
-  c+=vec3(.8,.95,1.)*uSpark*(exp(-dot(d,d)*900.)*.9+exp(-dot(d,d)*90.)*.3);
+  c+=vec3(1.,.93,.74)*uSpark*(exp(-dot(d,d)*900.)*.9+exp(-dot(d,d)*90.)*.3);
   frag=vec4(c,0.);
 }`;

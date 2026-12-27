@@ -19,6 +19,8 @@ export type CardInMouth = { cx: number; cy: number; w: number; h: number; rotate
 
 /** How far away the camera is, in pack widths. */
 const CAMERA = 3.4;
+/** How far a sealed pack leans, in degrees, anticlockwise. It straightens as it is torn. */
+export const PACK_LEAN = 4;
 const MAX_DPR = 2;
 const CREASE_SIZE = 256;
 
@@ -199,7 +201,7 @@ export function createFoilStage(
   }
   const uniformsOf = (from: WebGLProgram, names: string[]) =>
     Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(from, name)]));
-  const f = uniformsOf(foil, ["uPlace", "uPage", "uArt", "uCreases", "uLean", "uStrip", "uFront", "uCut", "uSeed", "uCrush", "uGlow", "uSide", "uCards", "uCardHalf", "uCardCount", "uDpr"]); // prettier-ignore
+  const f = uniformsOf(foil, ["uPlace", "uPage", "uRoll", "uArt", "uCreases", "uLean", "uStrip", "uFront", "uCut", "uSeed", "uCrush", "uGlow", "uSide", "uCards", "uCardHalf", "uCardCount", "uDpr"]); // prettier-ignore
   const g = uniformsOf(glowing, ["uPlace", "uPage", "uGlow", "uFront", "uTime", "uCut", "uSpark"]);
 
   const texture = (unit: number, upload: () => void, wrap: number) => {
@@ -233,6 +235,7 @@ export function createFoilStage(
   let time = 0;
   let glow = 0;
   let crush = 0;
+  let roll = (PACK_LEAN * Math.PI) / 180;
   const lean = { x: 0, y: 0 };
   const turn = { x: 0, y: 0 };
   let droppedFor = -1;
@@ -276,6 +279,9 @@ export function createFoilStage(
         : { x: 0.02 * Math.sin(time * 0.9), y: 0.05 * Math.sin(time * 0.7) };
       turn.x += (want.x - turn.x) * ease;
       turn.y += (want.y - turn.y) * ease;
+      // Upright before a card is out: the mouth is where the cards were told it is.
+      const upright = Math.min(1, cloth.front / 0.4);
+      roll += ((PACK_LEAN * Math.PI * (1 - upright)) / 180 - roll) * ease;
       cloth.pose.turnX = turn.x;
       cloth.pose.turnY = turn.y;
       if (droppedFor >= 0) {
@@ -309,6 +315,7 @@ export function createFoilStage(
     gl.uniform1i(u("uCreases"), 1);
     gl.uniform4f(u("uPlace"), at.cx, at.cy, at.w, CAMERA);
     gl.uniform2f(u("uPage"), page.w, page.h);
+    gl.uniform1f(u("uRoll"), roll);
     gl.uniform2f(u("uLean"), lean.x, lean.y);
     gl.uniform1f(u("uFront"), cloth.front >= 1 ? 1.2 : cloth.front);
     gl.uniform1f(u("uCut"), cut);

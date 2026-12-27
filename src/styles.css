@@ -1,6 +1,13 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+/* The painted objects: the stage, the ticket, the pack, the receipt, the felt and
+   the pass. One sheet a surface, so each reads next to the component that wears it. */
+@import "./styles/brand.css" layer(components);
+@import "./styles/vault.css" layer(components);
+@import "./styles/pack.css" layer(components);
+@import "./styles/market.css" layer(components);
+@import "./styles/profile.css" layer(components);
 
 @custom-variant dark (&:is(.dark *));
 
@@ -12,7 +19,7 @@
  * hover utility does not latch — it never fires at all, and roughly a hundred
  * controls say nothing between touch-down and the screen changing. Redefining
  * the variant once here is what the `@media (hover: hover) and (pointer: fine)`
- * gate below does for the neon family, minus
+ * gate below does for the button family, minus
  * the hundred hand-edits: same treatment, same control, arriving on `:active`
  * where there is no hover to arrive on.
  *
@@ -39,12 +46,43 @@
 }
 
 /*
- * Will YOU Be My Hero? Draft Combine — dark sports-broadcast design system.
- * Broadcast-grade black ground, electric cyan/teal HUD accents, warning amber/red.
- * Bold condensed display font for scoreboard numerals.
+ * Nobody Famous. A printed card shop after dark: midnight ink, warm paper, foil gold.
+ * Gold is the action, mint is the receipt (owned, new, focus), violet is the room.
+ * Condensed italic capitals shout the page title and nothing else.
  */
 
+/* Self-hosted, so the first paint does not wait on somebody else's server. The
+   licences sit beside the files in public/fonts. */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/fonts/barlow-condensed-latin-900-italic.woff2") format("woff2");
+  font-weight: 900;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/fonts/barlow-condensed-latin-800-normal.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Mono";
+  src: url("/fonts/dm-mono-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
 @theme inline {
+  /* Where the shell turns from a phone with a dock into a desk with a header. Named,
+     because it is not one of Tailwind's own steps and every use has to move together. */
+  --breakpoint-wide: 60rem;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -94,29 +132,37 @@
   --color-warn-foreground: var(--warn-foreground);
   --color-focus: var(--focus);
   /* Dark row fill the spectator screens (/live, /tv, /analytics, /recap) sit rows on. */
-  --color-panel: oklch(0.16 0.02 240);
+  --color-panel: oklch(0.192 0.0397 279);
+  --color-ink: var(--ink);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-paper: var(--paper);
+  --color-gold: var(--gold);
+  --color-mint: var(--mint);
+  --color-violet: var(--violet);
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Barlow Condensed", "Bebas Neue", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Barlow Condensed", Impact, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, SFMono-Regular, monospace;
 
   /* Type scale (§16 of the mobile UX audit). Nothing below 11px. */
   --text-title: 1.875rem;
   --text-title--line-height: 2rem;
-  --text-section: 1.125rem;
-  --text-section--line-height: 1.375rem;
+  --text-section: 1.4375rem;
+  --text-section--line-height: 1.5rem;
   --text-card-name: 0.9375rem;
   --text-card-name--line-height: 1.125rem;
-  --text-viewer-name: 1.375rem;
-  --text-viewer-name--line-height: 1.5rem;
+  --text-viewer-name: 2rem;
+  --text-viewer-name--line-height: 2rem;
   --text-body: 0.9375rem;
   --text-body--line-height: 1.375rem;
-  --text-label: 0.75rem;
-  --text-label--line-height: 1rem;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.125rem;
   --text-meta: 0.75rem;
   --text-meta--line-height: 1rem;
   --text-badge: 0.8125rem;
   --text-badge--line-height: 1rem;
-  --text-nav: 0.6875rem;
+  --text-nav: 0.75rem;
   --text-nav--line-height: 0.875rem;
   --text-button: 0.9375rem;
   --text-button--line-height: 1.25rem;
@@ -128,42 +174,47 @@
      other — compiles to the same declaration and survives into no artefact a
      reviewer or a test could read. Two names for one value can only be told
      apart by whoever typed them, which makes the second one a comment. */
-  --spacing-page-x: 1rem;
+  --spacing-page-x: clamp(1rem, 4.6vw, 1.75rem);
   --spacing-section-gap: 1.5rem;
   --spacing-grid-gap: 0.75rem;
 }
 
 :root {
-  --radius: 0.5rem;
-  /* Broadcast dark, cool cyan/teal HUD system. Dark-first, no light mode. */
-  --background: oklch(0.14 0.02 240);
-  /* Two grounds, on purpose. --background plus circuit-bg is the broadcast HUD
-     register and belongs to the League, Board, Live and TV screens. --bg is the
-     card screens' ground: flatter and a shade darker, so a page of foil reads as
-     a binder under a desk lamp rather than a second light source. */
-  --bg: oklch(0.13 0.015 240);
-  /* Every shelf, panel and sheet on a card screen. One value, so a screen is not
-     four different greys that each arrived with their own component. */
-  --surface: oklch(0.17 0.02 240);
-  --foreground: oklch(0.98 0.005 240);
-  --card: oklch(0.19 0.02 240);
-  --card-foreground: oklch(0.98 0.005 240);
-  --popover: oklch(0.19 0.02 240);
-  --popover-foreground: oklch(0.98 0.005 240);
-  --primary: oklch(0.82 0.14 210); /* electric cyan */
-  --primary-foreground: oklch(0.14 0.03 230);
-  --secondary: oklch(0.26 0.025 235);
-  --secondary-foreground: oklch(0.98 0.005 240);
-  --muted: oklch(0.24 0.02 235);
-  --muted-foreground: oklch(0.74 0.03 220);
-  --accent: oklch(0.75 0.13 195); /* teal */
-  --accent-foreground: oklch(0.14 0.03 230);
-  --destructive: oklch(0.65 0.24 25);
-  --destructive-foreground: oklch(0.98 0.005 240);
-  --success: oklch(0.72 0.22 145); /* finish green */
-  --success-foreground: oklch(0.14 0.03 230);
-  --warn: oklch(0.82 0.19 85); /* penalty amber */
-  --warn-foreground: oklch(0.15 0.02 85);
+  --radius: 0.625rem;
+  /* The palette. Everything below names one of these, so a colour is changed once. */
+  --ink: oklch(0.158 0.0337 279);
+  --surface: oklch(0.225 0.0464 278);
+  --raised: oklch(0.292 0.0551 275);
+  --line: oklch(0.375 0.0586 277);
+  --paper: oklch(0.957 0.0531 89);
+  --gold: oklch(0.871 0.146 86);
+  --mint: oklch(0.871 0.123 185);
+  --violet: oklch(0.762 0.138 296);
+  --background: oklch(0.158 0.0337 279);
+  /* The card screens' ground. The same ink as everywhere else now: one room, and the
+     cards are the light in it. */
+  --bg: oklch(0.158 0.0337 279);
+  --foreground: oklch(0.983 0.00947 299);
+  /* Sheets, menus and dialogs, a shade under --surface so a panel inside one reads. */
+  --card: oklch(0.212 0.0449 280);
+  --card-foreground: oklch(0.983 0.00947 299);
+  --popover: oklch(0.212 0.0449 280);
+  --popover-foreground: oklch(0.983 0.00947 299);
+  --primary: oklch(0.871 0.146 86); /* foil gold: the action, and where you are */
+  --primary-foreground: oklch(0.217 0.0475 311);
+  --secondary: oklch(0.269 0.0518 279);
+  --secondary-foreground: oklch(0.983 0.00947 299);
+  --muted: oklch(0.269 0.0518 279);
+  --muted-foreground: oklch(0.798 0.0324 282);
+  /* What a menu row wears under a finger. Not a second action colour. */
+  --accent: oklch(0.292 0.0551 275);
+  --accent-foreground: oklch(0.983 0.00947 299);
+  --destructive: oklch(0.777 0.131 22);
+  --destructive-foreground: oklch(0.217 0.0475 311);
+  --success: oklch(0.871 0.123 185);
+  --success-foreground: oklch(0.217 0.0475 311);
+  --warn: oklch(0.83 0.15 62); /* apricot: a warning must not be the action's gold */
+  --warn-foreground: oklch(0.217 0.0475 311);
   /* Two edges, on purpose. --border is the decorative hairline: the rule
      between two things, where faint is correct. --border-strong is the edge
      drawn around something a thumb aims at, where WCAG 1.4.11 asks for 3:1.
@@ -178,79 +229,57 @@
      ui/switch.tsx's data-[state=unchecked]:bg-input — an off switch at 12%
      white was very nearly invisible. */
   --input: var(--border-strong);
-  /* Focus is deliberately not the cyan accent: a ring in --primary reads as the
-     same thing as a selected chip. */
-  --focus: oklch(0.98 0.01 240 / 85%);
+  /* Focus is mint, never the gold: a ring in --primary reads as the same thing as a
+     selected chip, and the action it surrounds is usually gold itself. */
+  --focus: oklch(0.871 0.123 185);
   --ring: var(--focus);
-  --field: oklch(0.18 0.04 220);
-  --field-line: oklch(0.82 0.14 210 / 10%);
-  --chart-1: oklch(0.82 0.14 210);
-  --chart-2: oklch(0.75 0.13 195);
-  --chart-3: oklch(0.7 0.15 235);
-  --chart-4: oklch(0.88 0.08 200);
-  --chart-5: oklch(0.82 0.19 85);
-  --sidebar: oklch(0.17 0.02 240);
-  --sidebar-foreground: oklch(0.98 0.005 240);
-  --sidebar-primary: oklch(0.82 0.14 210);
-  --sidebar-primary-foreground: oklch(0.14 0.03 230);
-  --sidebar-accent: oklch(0.26 0.025 235);
-  --sidebar-accent-foreground: oklch(0.98 0.005 240);
+  --field: oklch(0.225 0.0464 278);
+  --field-line: oklch(0.762 0.138 296 / 10%);
+  --chart-1: oklch(0.871 0.146 86);
+  --chart-2: oklch(0.871 0.123 185);
+  --chart-3: oklch(0.762 0.138 296);
+  --chart-4: oklch(0.957 0.0531 89);
+  --chart-5: oklch(0.777 0.131 22);
+  --sidebar: oklch(0.225 0.0464 278);
+  --sidebar-foreground: oklch(0.983 0.00947 299);
+  --sidebar-primary: oklch(0.871 0.146 86);
+  --sidebar-primary-foreground: oklch(0.217 0.0475 311);
+  --sidebar-accent: oklch(0.292 0.0551 275);
+  --sidebar-accent-foreground: oklch(0.983 0.00947 299);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.82 0.14 210);
-  /* Two levels of cyan, and which one an element wears is the whole hierarchy
-     (§15, §26). Ceremonial for the one action that matters and for the pack;
-     interactive for the moment a thumb is on something. The rim is not a glow at all — it is the 1px hairline that survives on
-     every level, so a button still has an edge when the light goes out. */
-  --glow-primary: 0 0 24px oklch(0.82 0.14 210 / 45%), 0 0 60px oklch(0.82 0.14 210 / 25%);
-  --glow-interactive: 0 0 14px oklch(0.82 0.14 210 / 45%);
-  /* The ceremonial glow with a thumb on it. Its own token because two rules
-     need the identical value — hover and press — and a pair of hand-copied
-     four-layer shadows is exactly how a system drifts. */
-  --glow-primary-lit: 0 0 30px oklch(0.82 0.14 210 / 55%), 0 0 70px oklch(0.82 0.14 210 / 30%);
-  --glow-rim: 0 0 0 1px oklch(0.82 0.14 210 / 15%);
-  /* The slot a caller writes a state ring into — the pack button's "a secret is
-     waiting" edge is the only one today. It has to be a custom property the
-     family composes rather than Tailwind's `ring-2`, because a ring utility
-     writes the whole box-shadow property from the utilities layer, which sorts
-     after @layer components: it does not sit outside the bloom, it REPLACES it.
-     Open Pack was losing its ceremonial glow on precisely the day it had a
-     secret to announce. Transparent by default so the stack is unchanged when
-     nobody sets one. */
-  --btn-ring: 0 0 #0000;
-  --gradient-bezel: radial-gradient(
-    circle at 30% 20%,
-    oklch(0.32 0.02 235) 0%,
-    oklch(0.12 0.02 240) 55%,
-    oklch(0.08 0.015 240) 100%
-  );
-  --gradient-hud: radial-gradient(
-    circle at 50% 50%,
-    oklch(0.82 0.14 210 / 22%) 0%,
-    transparent 60%
+  --sidebar-ring: oklch(0.871 0.123 185);
+  /* A gold button is a printed thing with a thickness: a lit top edge, a copper side
+     and its own shadow on the ink. No bloom. The press takes the thickness away. */
+  --press-gold:
+    inset 0 1.5px 0 oklch(0.962 0.0975 103), 0 3px 0 oklch(0.617 0.122 60),
+    0 4px 0 oklch(0.148 0.0289 285);
+  --press-alt: inset 0 1px 0 oklch(1 0 0 / 6%), 0 2px 0 oklch(0.143 0.0427 278);
+  --gradient-bezel: linear-gradient(
+    130deg,
+    oklch(0.327 0.0535 215) 0%,
+    oklch(0.183 0.0379 265) 70%,
+    oklch(0.158 0.0337 279) 100%
   );
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Lands and stays: a card settling, a sheet arriving, a print coming to hand. */
+  --ease-snap: cubic-bezier(0.19, 0.82, 0.22, 1);
   /* The floor for anything that floats over the bottom of the screen — the
-     toaster and the offline banner. The tab bar is ~58px plus the home
+     toaster and the offline banner. The tab bar is ~62px plus the home
      indicator and both clear it by the same amount, so its height is one number
      rather than one per floating thing.
 
      A custom property rather than a media query on the toaster itself: sonner
      writes its own `--offset-bottom` as an INLINE style, which no stylesheet
      rule can outrank, and its mobile breakpoint is 600px where the nav's is
-     768px. It is handed this variable, so the media query below is what
+     960px. It is handed this variable, so the media query below is what
      actually decides the number. */
   /* max() rather than the bare env(), and the same floor pb-safe uses: these
      three have to agree with the bar's own padding or the room reserved under
      it stops matching the room it takes. */
   --safe-bottom: max(env(safe-area-inset-bottom), 0.75rem);
-  --above-tab-bar: calc(5rem + var(--safe-bottom));
+  --above-tab-bar: calc(5.375rem + var(--safe-bottom));
   /* The same slot with the offline banner already standing in it. */
-  --above-offline-banner: calc(7.75rem + var(--safe-bottom));
-  /* The bar itself, as opposed to the room reserved under it. Two screens park
-     a control just above the bar and used to each guess at this — 4.5rem on the
-     Trading Post, 3.75rem on the pack — so a bar that ever changes height took
-     one of them with it and left the other behind. */
-  --tab-bar-h: calc(3.625rem + var(--safe-bottom));
+  --above-offline-banner: calc(8.125rem + var(--safe-bottom));
   /* What a route may fill without pushing the page past one screen: the viewport
      less the sticky header, less the notch above it, less the bar's clearance
      below. dvh and not vh — vh is the LARGE viewport on mobile Safari, so a page
@@ -268,8 +297,27 @@
   --page-min-h: calc(100dvh - 4rem - 1px - env(safe-area-inset-top) - var(--above-tab-bar));
 }
 
-/* md, where the bottom bar is `md:hidden` and the clearance goes with it. */
-@media (min-width: 48rem) {
+/*
+ * The menu's "Reduce motion" switch (motion-pref.ts). Everything lands on its last frame
+ * at once: the reduced-motion blocks further down say what a still version looks like for
+ * each effect, and this gives the same answer to the two places a media query cannot
+ * hear, somebody's own switch and an animation nobody wrote a block for.
+ */
+@layer base {
+  :root[data-quiet] *,
+  :root[data-quiet] *::before,
+  :root[data-quiet] *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* `wide`, where the dock moves into the header and the clearance goes with it. */
+@media (min-width: 60rem) {
   :root {
     --above-tab-bar: 1rem;
     --above-offline-banner: 3.75rem;
@@ -287,6 +335,9 @@
        from panning the whole page sideways a few pixels. `clip` (never
        `hidden`) creates no scroll container, so touch scrolling survives. */
     overflow-x: clip;
+    /* The dock floats over the foot of the page, and a browser counts what is under it
+       as on screen: tabbing down the You page stopped on rows nobody could see. */
+    scroll-padding-bottom: var(--above-tab-bar);
   }
   body {
     /* `clip` on the body alone, not `hidden` on both elements. `overflow-x:
@@ -304,7 +355,10 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-feature-settings: "ss01", "tnum";
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    /* Inter's own tabular figures: counts and prices sit in columns everywhere. */
+    font-feature-settings: "tnum";
     /* Pull-to-refresh is a gesture this app has nowhere to put. Every screen is
        live over realtime and none of them has a refresh affordance, so the only
        thing a downward drag at the top of the page can do is throw away a
@@ -357,19 +411,12 @@
      carry no ring classes of their own. --focus rather than --primary so it never
      reads as a selected chip. */
   :focus-visible {
-    outline: 2px solid var(--focus);
+    outline: 3px solid var(--focus);
     outline-offset: 2px;
   }
 
   .tabular {
     font-variant-numeric: tabular-nums;
-  }
-
-  .field-lines {
-    background-image:
-      linear-gradient(180deg, var(--color-field) 0%, var(--color-background) 100%),
-      repeating-linear-gradient(90deg, transparent 0 79px, var(--color-field-line) 79px 80px);
-    background-blend-mode: normal, screen;
   }
 }
 
@@ -409,34 +456,51 @@
   line-height: 0.9;
 }
 
-@utility circuit-bg {
-  background-color: var(--color-background);
-  background-image:
-    radial-gradient(ellipse at 50% 30%, oklch(0.82 0.14 210 / 12%) 0%, transparent 55%),
-    linear-gradient(180deg, oklch(0.18 0.03 235) 0%, var(--color-background) 70%),
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240' fill='none' stroke='%2338bdf8' stroke-opacity='0.10' stroke-width='1'><path d='M0 40 H80 V0 M160 240 V200 H240 M0 200 H60 V240 M240 40 H180 V0 M120 0 V60 H80 M120 240 V180 H160'/><circle cx='80' cy='40' r='2.5' fill='%2338bdf8' fill-opacity='0.35' stroke='none'/><circle cx='160' cy='200' r='2.5' fill='%2338bdf8' fill-opacity='0.35' stroke='none'/><circle cx='60' cy='200' r='2.5' fill='%2338bdf8' fill-opacity='0.35' stroke='none'/><circle cx='180' cy='40' r='2.5' fill='%2338bdf8' fill-opacity='0.35' stroke='none'/><circle cx='120' cy='60' r='2.5' fill='%2338bdf8' fill-opacity='0.35' stroke='none'/><circle cx='120' cy='180' r='2.5' fill='%2338bdf8' fill-opacity='0.35' stroke='none'/></svg>");
-  background-repeat: no-repeat, no-repeat, repeat;
-  background-size:
-    auto,
-    auto,
-    240px 240px;
-}
-
-/* The card screens' ground. One soft vignette at the top and nothing else: the
-   circuit trace and its cyan bloom were competing with the foil for the same
-   light, and the base tier's own foil used to be that exact cyan. */
+/* The one ground: ink, with the shop's light falling from the top left. */
 @utility card-bg {
   background-color: var(--bg);
   background-image: radial-gradient(
-    ellipse 120% 55% at 50% 0%,
-    oklch(0.26 0.03 235 / 55%) 0%,
-    transparent 65%
+    ellipse 100% 36rem at 42% 0,
+    oklch(0.225 0.05 279) 0%,
+    transparent 100%
   );
   background-repeat: no-repeat;
 }
 
-/* Shelves, panels and sheets. The fill only, exactly as hud-bezel sets only its
-   gradient: callers keep their own `rounded-xl border`, and several of them
+/* The page shout. One a screen: it is the only thing set in the leaning cut. */
+@utility nf-title {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: clamp(2.375rem, 10vw, 3.375rem);
+  line-height: 1;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  color: var(--paper);
+  text-wrap: balance;
+}
+
+/* A shelf, a sheet, a section. Upright, so it never argues with the title. */
+@utility nf-heading {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.4375rem;
+  line-height: 1.04;
+  text-transform: uppercase;
+  color: var(--paper);
+}
+
+/* Codes, counts and stamps: the printer's own marks. */
+@utility nf-mark {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Shelves, panels and sheets. The fill only: callers keep their own `rounded-xl border`, and several of them
    carry a tinted border on purpose (feed-state's warn, the set shelf's accent).
    A border-color here would be a second utility racing theirs, and Tailwind
    sorts utilities by its own rules rather than by the order they are written in
@@ -449,229 +513,124 @@
 }
 
 /*
- * Buttons come in three heights — 44 / 48 / 56 (§18) — and, separately, three
- * levels of emphasis. Written as component-layer rules rather than @utility on
- * purpose: the shared look lives in one selector list, and a caller's own
- * utilities (w-full, mt-3, disabled:opacity-*) still win because the utilities
- * layer sorts after components.
+ * Buttons are printed objects. Gold is the one action a screen is asking for, `alt`
+ * is everything beside it, `ghost` is a way out. Size is a second class, because a
+ * small gold button and a small quiet one differ in what they mean and not in how
+ * tall they are:
  *
- * SIZE AND EMPHASIS ARE SEPARATE, and that separation is the point. Every size
- * used to carry the full two-layer --glow-primary at rest, so a screen with four
- * of them — the pack summary, the trade builder — lit four things equally and
- * said none of them was the one to press. Now:
+ *   .nf-btn              gold, 48px
+ *   .nf-btn .nf-btn-lg   gold, 54px: the last thing on a sheet, the pack
+ *   .nf-btn .nf-btn-sm   44px, beside a heading or in a row
+ *   .nf-btn-alt          raised ink with a hairline
+ *   .nf-btn-ghost        no edge at all
  *
- *   .neon-btn-hero   ceremonial. The full bloom, on ONE action per screen.
- *   .neon-btn / -sm / -lg  no resting glow, only the rim; a tighter glow while
- *                    you touch it. A resting ember on every size still left
- *                    the pack summary with two lit buttons (unslop audit).
- *   .neon-btn-quiet  utility. Contrast and a border, nothing else.
+ * Component-layer rules rather than @utility on purpose: a caller's own utilities
+ * (w-full, mt-3) still win because that layer sorts later. The order below is
+ * load-bearing for the same reason it always was, single-class selectors tie on
+ * source order: base, kinds, sizes, press, then :disabled last.
  *
- * The order below is load-bearing: these are all single-class selectors, so ties
- * break on source order. Sizes, then quiet, then hero, then the interactive
- * states, then :disabled last so a refused button never lights up.
+ * The press travels 2px and loses its thickness, which is what a thumb covers least.
  */
 @layer components {
-  .neon-btn,
-  .neon-btn-sm,
-  .neon-btn-lg {
+  .nf-btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    border-radius: 9999px;
-    border: 1px solid oklch(0.82 0.14 210 / 55%);
-    background: linear-gradient(180deg, oklch(0.22 0.03 235) 0%, oklch(0.16 0.025 240) 100%);
-    color: var(--color-primary);
-    font-family: var(--font-sans);
-    font-weight: 600;
-    font-size: var(--text-button);
-    line-height: var(--text-button--line-height);
-    /* Tailwind v4's preflight gives every button `cursor: default`, and these are
-       plain <button>/<a> rather than the shadcn Button that carried its own
-       cursor-pointer. Without this the whole family loses the affordance on a
-       pointer device. */
-    cursor: pointer;
-    box-shadow:
-      inset 0 0 0 1px oklch(1 0 0 / 4%),
-      var(--btn-ring),
-      var(--glow-rim);
-    transition:
-      transform 120ms ease,
-      box-shadow 120ms ease,
-      background 120ms ease;
-  }
-
-  .neon-btn-sm {
-    min-height: 44px;
-    padding: 0 1.125rem;
-  }
-
-  .neon-btn {
     min-height: 48px;
-    padding: 0 1.5rem;
-  }
-
-  .neon-btn-lg {
-    min-height: 56px;
-    padding: 0 1.75rem;
-  }
-
-  /*
-   * Row actions — burn, sell, settle, take down, re-roll. The same 44px pill and
-   * the same sentence-case label as the rest of the family, but no cyan and no glow:
-   * §26 keeps the glow for primary CTAs and rare tiers, and a shelf of eight
-   * glowing rows would say every one of them is the point. It reads as the
-   * quiet member of one family rather than as stock shadcn in a neon app.
-   *
-   * Its own rule rather than a member of the list above, which is where it used
-   * to sit — it then had to spend four declarations undoing what it had just
-   * been given.
-   */
-  .neon-btn-quiet {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    min-height: 44px;
-    padding: 0 1rem;
-    border-radius: 9999px;
-    border: 1px solid var(--border-strong);
-    background: oklch(1 0 0 / 4%);
-    color: var(--color-muted-foreground);
+    padding: 0.5625rem 1.0625rem;
+    border-radius: 0.625rem;
+    border: 1px solid transparent;
+    background: var(--gold);
+    background-clip: border-box;
+    color: var(--primary-foreground);
     font-family: var(--font-sans);
-    font-weight: 600;
+    font-weight: 750;
     font-size: var(--text-button);
     line-height: var(--text-button--line-height);
+    letter-spacing: -0.015em;
     cursor: pointer;
-    box-shadow: var(--btn-ring);
+    touch-action: manipulation;
+    box-shadow: var(--press-gold);
     transition:
-      transform 120ms ease,
-      box-shadow 120ms ease,
-      border-color 120ms ease,
-      background 120ms ease;
+      translate 90ms var(--ease-out),
+      box-shadow 90ms var(--ease-out),
+      filter 160ms ease;
+  }
+  .nf-btn-alt {
+    border-color: var(--border-strong);
+    background: var(--secondary);
+    color: var(--foreground);
+    box-shadow: var(--press-alt);
+  }
+  .nf-btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted-foreground);
+    box-shadow: none;
+  }
+  .nf-btn-sm {
+    min-height: 44px;
+    padding: 0.5rem 0.875rem;
+    font-size: 0.875rem;
+  }
+  .nf-btn-lg {
+    min-height: 54px;
+    padding: 0.6875rem 1.25rem;
+    font-size: 1rem;
+  }
+  /* A round 44px glyph button: the sheet's close, search, sound. */
+  .nf-icon-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 9999px;
+    background: var(--raised);
+    color: var(--foreground);
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      translate 90ms var(--ease-out),
+      filter 160ms ease;
   }
 
-  /*
-   * Ceremonial. A modifier, not a size, so the one action that matters can be any
-   * height and two neighbours can share a size without sharing the bloom — which
-   * is exactly the pack summary, where View collection and Share pack are both
-   * neon-btn-lg and only the first is the way out.
-   */
-  .neon-btn-hero {
-    box-shadow:
-      inset 0 0 0 1px oklch(1 0 0 / 6%),
-      var(--btn-ring),
-      var(--glow-rim),
-      var(--glow-primary);
-  }
-
-  /*
-   * Level 2, and it is a STATE: pressed, focused, or hovered by something that
-   * can actually hover. Selection is deliberately NOT in this list — a chosen
-   * sort chip, partner or trade slot wears a ring or a fill and never a bloom
-   * (§15), and every one of them already does.
-   */
-  .neon-btn:active,
-  .neon-btn-sm:active,
-  .neon-btn-lg:active,
-  .neon-btn-quiet:active {
-    transform: translateY(1px);
-  }
-
-  .neon-btn:focus-visible,
-  .neon-btn-sm:focus-visible,
-  .neon-btn-lg:focus-visible,
-  .neon-btn-quiet:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-
-  .neon-btn:active,
-  .neon-btn-sm:active,
-  .neon-btn-lg:active,
-  .neon-btn:focus-visible,
-  .neon-btn-sm:focus-visible,
-  .neon-btn-lg:focus-visible {
-    background: linear-gradient(180deg, oklch(0.26 0.04 235) 0%, oklch(0.18 0.03 240) 100%);
-    box-shadow:
-      inset 0 0 0 1px oklch(1 0 0 / 8%),
-      var(--btn-ring),
-      0 0 0 1px oklch(0.82 0.14 210 / 30%),
-      var(--glow-interactive);
-  }
-
-  /*
-   * Hover is gated on a pointer that can leave again. On a phone :hover latches
-   * after a tap, which turns the one glow that is supposed to be temporary into
-   * a permanent one on whatever was pressed last.
-   */
   @media (hover: hover) and (pointer: fine) {
-    .neon-btn:hover,
-    .neon-btn-sm:hover,
-    .neon-btn-lg:hover {
-      background: linear-gradient(180deg, oklch(0.26 0.04 235) 0%, oklch(0.18 0.03 240) 100%);
-      box-shadow:
-        inset 0 0 0 1px oklch(1 0 0 / 8%),
-        var(--btn-ring),
-        0 0 0 1px oklch(0.82 0.14 210 / 30%),
-        var(--glow-interactive);
+    .nf-btn:hover:not(:disabled),
+    .nf-icon-btn:hover:not(:disabled) {
+      filter: brightness(1.1);
     }
-
-    .neon-btn-quiet:hover {
-      background: oklch(1 0 0 / 8%);
-      /* Has to stay clear of --border-strong's 35%, not the 15% this used to
-         sit above: at the old 25% the hover edge would now be *dimmer* than
-         the resting one. 50% keeps roughly the step this always had. */
-      border-color: oklch(1 0 0 / 50%);
-      color: var(--color-foreground);
-    }
-
-    .neon-btn-hero:hover {
-      box-shadow:
-        inset 0 0 0 1px oklch(1 0 0 / 10%),
-        var(--btn-ring),
-        0 0 0 1px oklch(0.82 0.14 210 / 40%),
-        var(--glow-primary-lit);
+    .nf-btn-ghost:hover:not(:disabled) {
+      color: var(--foreground);
     }
   }
-
-  /* Last, so the hero's own bloom outranks the Level 2 state it would otherwise
-     inherit from the selector list above — a pressed hero brightens rather than
-     dimming to the interactive glow. */
-  .neon-btn-hero:active,
-  .neon-btn-hero:focus-visible {
-    box-shadow:
-      inset 0 0 0 1px oklch(1 0 0 / 10%),
-      var(--btn-ring),
-      0 0 0 1px oklch(0.82 0.14 210 / 40%),
-      var(--glow-primary-lit);
+  .nf-btn:active:not(:disabled) {
+    translate: 0 2px;
+    box-shadow: none;
+    filter: brightness(0.94);
+  }
+  .nf-icon-btn:active:not(:disabled) {
+    translate: 0 1px;
+    filter: brightness(0.85);
   }
 
-  /* Every spend button in this app can be refused — offline, or short of dust —
-     and the shape has to survive that without the glow insisting otherwise.
-     0.55 rather than 0.45: a disabled button whose label cannot be read in
-     daylight is a dead end rather than an explanation, and 0.55 is the step the
-     "Reveal all" fix settled on (docs/ux-audit-mobile.md F4). The lost glow and
-     the not-allowed cursor, not the fade, are what say "disabled". */
-  .neon-btn:disabled,
-  .neon-btn-sm:disabled,
-  .neon-btn-lg:disabled,
-  .neon-btn-quiet:disabled,
-  .neon-btn-hero:disabled {
+  /* A refused button is a flat one. 0.55 rather than lower: a label nobody can read
+     in daylight is a dead end rather than an explanation. */
+  .nf-btn:disabled,
+  .nf-btn[aria-disabled="true"],
+  .nf-icon-btn:disabled {
     opacity: 0.55;
     box-shadow: none;
     cursor: not-allowed;
   }
 }
 
-/* The one animated thing in the family, and the only transition in the file that
-   no reduced-motion block had reached. The states still change; they just arrive
-   rather than travel. */
+/* The states still change; they just arrive rather than travel. */
 @media (prefers-reduced-motion: reduce) {
-  .neon-btn,
-  .neon-btn-sm,
-  .neon-btn-lg,
-  .neon-btn-quiet {
+  .nf-btn,
+  .nf-icon-btn {
     transition: none;
   }
 }
@@ -694,26 +653,6 @@
       filter: brightness(1.25);
     }
   }
-}
-
-@utility hud-bezel {
-  background: var(--gradient-bezel);
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 6%),
-    inset 0 -2px 8px oklch(0 0 0 / 60%),
-    0 10px 40px oklch(0 0 0 / 60%);
-}
-
-@utility hud-glow {
-  box-shadow: var(--glow-primary);
-}
-
-@utility progress-hatched {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    oklch(0.82 0.14 210) 0 6px,
-    oklch(0.72 0.14 200) 6px 12px
-  );
 }
 
 /*
@@ -1537,49 +1476,6 @@
 }
 
 /*
- * Pill button that wears whatever `--tier` its ancestor set — the player page
- * sets it from the card's rarity, so the same button is cyan on a base card and
- * gold on a champion's.
- *
- * A plain rule rather than an `@utility` because hover and active states need
- * `color-mix` against a runtime variable, which does not survive being written
- * as a Tailwind arbitrary value.
- */
-.tier-chip {
-  border-color: var(--border-strong);
-  color: var(--color-muted-foreground);
-  /* Gated for the same reason the neon family is, and this is the rule that made
-     the reason concrete: ungated, it latched on the last chip tapped, and a
-     latched chip wears the tier colour on its edge and its text — which is
-     `.is-active` below, give or take a fill. The one control in the app whose
-     stuck hover claimed to be the selected filter. */
-  @media (hover: hover) and (pointer: fine) {
-    &:hover:not(:disabled) {
-      /* 75%, not the 50% this was against a 10% rest: dnf's accent is deliberately
-         the dullest thing in the palette, and at 50% it composites *below* the
-         35% white the chip now rests at — a hover that reads as the control going
-         away. At 75% every tier stays above it, dnf at 3.53:1. */
-      border-color: color-mix(in oklab, var(--tier, var(--color-primary)) 75%, transparent);
-      color: var(--tier, var(--color-primary));
-    }
-  }
-  /* What a thumb gets instead: the hover's own edge, plus the neon family's press
-     language from `.neon-btn:active`. The 1px is what keeps a press legible on a
-     chip that is
-     already selected, where the colour has nowhere left to go. */
-  &:active:not(:disabled) {
-    border-color: color-mix(in oklab, var(--tier, var(--color-primary)) 75%, transparent);
-    color: var(--tier, var(--color-primary));
-    transform: translateY(1px);
-  }
-  &.is-active {
-    border-color: var(--tier, var(--color-primary));
-    background: color-mix(in oklab, var(--tier, var(--color-primary)) 15%, transparent);
-    color: var(--tier, var(--color-primary));
-  }
-}
-
-/*
  * The perforation you drag along to rip the pack.
  *
  * A pack that only says "drag" gets tapped. The dashes are the affordance and the
@@ -1687,19 +1583,19 @@
 
 /* Sealed wax pack wrapper — pure CSS, no image assets. */
 @utility wax-foil {
-  background-color: oklch(0.18 0.03 240);
+  background-color: oklch(0.24 0.1 295);
   background-image:
     repeating-conic-gradient(
-      from 0deg at 30% 20%,
-      oklch(1 0 0 / 10%) 0deg 6deg,
-      transparent 6deg 14deg
+      from 0deg at 50% 42%,
+      oklch(1 0 0 / 10%) 0deg 7deg,
+      transparent 7deg 17deg
     ),
     linear-gradient(
       135deg,
-      oklch(0.32 0.09 235) 0%,
-      oklch(0.18 0.04 240) 40%,
-      oklch(0.38 0.11 200) 70%,
-      oklch(0.16 0.03 240) 100%
+      oklch(0.42 0.18 295) 0%,
+      oklch(0.24 0.1 293) 45%,
+      oklch(0.46 0.2 298) 72%,
+      oklch(0.2 0.07 290) 100%
     );
   background-blend-mode: overlay, normal;
 }
@@ -1726,7 +1622,7 @@
     background: linear-gradient(
       100deg,
       transparent 20%,
-      oklch(0.82 0.14 210 / 12%) 50%,
+      oklch(0.762 0.138 296 / 12%) 50%,
       transparent 80%
     );
     background-size: 220% 100%;

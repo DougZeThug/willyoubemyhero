@@ -1,11 +1,17 @@
-# Will YOU Be My Hero? product description
+# Nobody Famous product description
 
-A written description of the user experience of Will YOU Be My Hero?: what the
-user sees, what they can do, and exactly what happens when they do it.
+A written description of the user experience of Nobody Famous, the card game that grew out
+of Will YOU Be My Hero?: what the user sees, what they can do, and exactly what happens when
+they do it.
+
+> The app was redrawn for January 1, 2027. The rules in these documents still hold. Where one
+> of them names a place, a colour or a button, read
+> [the Nobody Famous redesign](foundations/the-nobody-famous-redesign.md) first: it lists what
+> each of those became.
 
 ## Purpose
 
-Will YOU Be My Hero? is, from the user's point of view, a large state chart. The
+Nobody Famous is, from the user's point of view, a large state chart. The
 user moves through it with taps, swipes, drags on a pack, form submissions, and
 long waits in which something else changes the screen. Most of that behavior is
 defined implicitly, spread across route components, data hooks, server functions,
@@ -211,7 +217,8 @@ foundations/
   identity-and-sessions.md       guest, member, account and commissioner; what each unlocks
   the-card.md                    tier, edition, foil and level; player cards and secrets
   the-collection.md              copies, spares, and what owning a card means
-  navigation-and-screens.md      the bottom bar, the League hub, and what is in the URL
+  navigation-and-screens.md      the dock, the menu, the League hub, and what is in the URL
+  the-nobody-famous-redesign.md  what each screen became, for reading the older documents
   the-event.md                   the active event, the combine's phases, the dust switch
   time-and-the-clock.md          milliseconds, splits, penalties, official time, league days
 
@@ -290,6 +297,7 @@ decision was to fix, fixed.
 | foundations/the-card.md                   | drafted |
 | foundations/the-collection.md             | drafted |
 | foundations/navigation-and-screens.md     | drafted |
+| foundations/the-nobody-famous-redesign.md | drafted |
 | foundations/the-event.md                  | drafted |
 | foundations/time-and-the-clock.md         | drafted |
 | cards/favourites.md                       | drafted |

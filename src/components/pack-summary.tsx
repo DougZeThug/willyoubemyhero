@@ -1,69 +1,40 @@
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import { Check, Flame, PackageOpen, Share2 } from "lucide-react";
-import { HoloCard, type HoloGestures } from "@/components/holo-card";
-import { CardBackPanel } from "@/components/card-back-panel";
-import { SecretBackPanel } from "@/components/secret-back-panel";
+import { ArrowRight, Check, Flame, Share2 } from "lucide-react";
+import { MascotPose } from "@/components/brand/brand-art";
+import { PackReceipt } from "@/components/pack-receipt";
+import { PackRoll } from "@/components/pack-roll";
 import { SharePack, type SharePackCard } from "@/components/share-pack-graphic";
-import { LevelPips } from "@/components/level-pips";
-import { PullRibbon } from "@/components/pull-ribbon";
-import { exportCardPng, waitForPaint } from "@/lib/share-card";
-import { packedByLabel } from "@/lib/card-pulls";
-import { cardBadge } from "@/lib/card-edition";
-import { EASE_OUT } from "@/lib/motion";
-import { upgradeLabel } from "@/lib/pack-outcome";
-import { nextMilestoneLine, type Streak } from "@/lib/streaks";
-import { secretTierCaption, secretTierFloorLabel, secretTierStyle } from "@/lib/secret-rarity";
-import type { StandSlot } from "@/lib/stand-view";
-import { copiesAfterSale, nextPackLabel, packResetAt } from "@/lib/pack";
-import type { StreakMilestoneStatus } from "@/lib/streaks.functions";
-import type { CardUrls, ImageUrlSet } from "@/lib/media";
-import type { StatsBundle } from "@/lib/card-stats";
 import { StreakClaim } from "@/components/streak-claim";
-import { offlineReason, useIsOnline } from "@/hooks/use-online";
-import { SellSpareDialog } from "@/components/sell-spare-dialog";
-import { cn } from "@/lib/utils";
+import { useIsOnline } from "@/hooks/use-online";
+import type { StatsBundle } from "@/lib/card-stats";
+import type { CardUrls, ImageUrlSet } from "@/lib/media";
+import { EASE_OUT } from "@/lib/motion";
+import { nextPackLabel, packResetAt } from "@/lib/pack";
+import { tally } from "@/lib/pull-news";
+import { secretTierFloorLabel, secretTierStyle } from "@/lib/secret-rarity";
+import { exportCardPng, waitForPaint } from "@/lib/share-card";
+import type { StandSlot } from "@/lib/stand-view";
+import { nextMilestoneLine, type Streak } from "@/lib/streaks";
+import type { StreakMilestoneStatus } from "@/lib/streaks.functions";
 
 /**
- * The row scrolls sideways now, and drag-tilt cannot share that axis with it. A
- * tilting card sets `touch-action: pan-y`, which hands the browser the vertical
- * pan and keeps the horizontal one for itself — so a thumb dragging across a card
- * tilted it and the row underneath never moved. touch-action is read once at
- * gesture start and is final, so there is no arrangement where both work.
- * Scrolling wins: these are thumbnails in a scrolling row.
- */
-const SCROLLING_ROW: HoloGestures = { touchTilt: false };
-
-/**
- * The box a pulled card's name sits in, link or not.
- *
- * `min-h-11 pointer-fine:min-h-0` for the reason ui/button.tsx:28 already
- * argues: 44px is a touch guideline and a width breakpoint releases it on a
- * landscape phone, where the thumb is still the pointer.
- */
-const NAME_BOX =
-  "flex min-h-11 items-center justify-center font-display text-sm font-black uppercase leading-tight tracking-wide pointer-fine:min-h-0";
-
-/**
- * Where the pack ends up.
- *
- * The sequence used to stop rather than finish: the last card was turned and the
- * screen simply became a grid with a link back to the vault. Everything that had
- * been built up over the previous thirty seconds was spent, and nothing
- * collected it.
- *
- * So this is the curtain call. Every pull laid out at once — which is only
- * allowed *here*, after they have each been earned one at a time — in the order
- * they were dealt, a secret sitting in its slot among the roster with the prism
- * ring that marks it out, the collection counter that was hidden for the whole
- * reveal, and somewhere to go next.
+ * When the next pack comes. The label is the Vault's own, so the two screens never quote
+ * different times. One `now`, so the fallback midnight and the countdown cannot straddle it.
  */
 function nextPackSentence(resetsAt: string | null | undefined): string {
   const now = Date.now();
   return `That's today's pack. ${nextPackLabel(packResetAt(resetsAt, now), now)}`;
 }
 
+/**
+ * Where the pack ends up: the three together, and a receipt for them.
+ *
+ * Every pull laid out at once is only allowed here, after each has been turned on its own.
+ * The fan is for looking and the receipt is for reading: what each card was at the moment
+ * it was pulled, which a sale or a trade later the same day does not undo.
+ */
 export function PackSummary({
   slots,
   bundle,
@@ -110,8 +81,8 @@ export function PackSummary({
   onClaim: () => void;
   /**
    * Sell slot `i` for dust. Resolves to null on success or the line to show on a
-   * refusal. Absent — a guest, dust switched off — and "Sell for N" stays a
-   * price rather than a button.
+   * refusal. Absent for a guest or with dust switched off, and then no price is
+   * quoted either: a receipt does not name a sum nobody can collect.
    */
   onSell?: (index: number) => Promise<string | null>;
   /** Dust each slot has already been sold for this visit, by slot index. */
@@ -135,19 +106,13 @@ export function PackSummary({
   const [sharing, setSharing] = useState(false);
   const [shared, setShared] = useState(false);
   const [shareFailed, setShareFailed] = useState(false);
-  // The slot whose "Sell for" was tapped, while its question is open.
-  const [selling, setSelling] = useState<number | null>(null);
 
-  // The rung above wherever they are standing. Null once all five are behind
-  // them, which is the one case with nothing left to promise. The copy lives in
-  // streaks.ts next to streakLine, so the sentence can be tested without
-  // rendering a component that takes twenty-five props.
-  const nextRung = streak ? nextMilestoneLine(streak) : null;
-
-  // In dealt order, exactly as the row below. A secret is marked so the graphic
-  // can frame it, and names nothing about which secret it is beyond the name
+  // In dealt order, exactly as the row below, and only what has been turned: this is drawn
+  // off screen, where a name is still a name to whoever reads the page. A secret is marked so
+  // the graphic can frame it, and names nothing about which secret it is beyond the name
   // the person has already seen.
-  const shareCards: SharePackCard[] = slots.map(({ slot, rarity, ep }) =>
+  const turnedSlots = slots.filter((_, i) => revealed.includes(i));
+  const shareCards: SharePackCard[] = turnedSlots.map(({ slot, rarity, ep }) =>
     slot.kind === "secret"
       ? {
           id: slot.id,
@@ -165,8 +130,6 @@ export function PackSummary({
           artUrl: cards?.[slot.id]?.front ?? null,
         },
   );
-
-  const secretRevealed = slots.some((s, i) => s.slot.kind === "secret" && revealed.includes(i));
 
   async function share() {
     const node = shareRef.current;
@@ -190,349 +153,68 @@ export function PackSummary({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="flex w-full flex-col items-center py-2">
       <motion.div
-        className="text-center"
+        className="flex items-center gap-2"
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, ease: EASE_OUT }}
       >
-        <h1 className="font-display text-2xl font-black uppercase leading-none">Pack Complete</h1>
-        <p className="mt-1 text-meta font-semibold text-muted-foreground">
-          {secretRevealed
-            ? "That's today's pack, secret and all"
-            : // Says when, not just "tomorrow": the label is the Vault's own, so the
-              // two screens never quote different times. Read once per render and
-              // not ticked: it can lag while someone sits here (an "in 2h" is still
-              // "in 2h" an hour on) and corrects on the next render. One `now`, so
-              // the fallback midnight and the countdown cannot straddle midnight.
-              nextPackSentence(resetsAt)}
-        </p>
+        <MascotPose pose="cheer" className="w-[74px]" />
+        <div>
+          <h1 className="nf-title">Today&apos;s pulls</h1>
+          <p className="mt-1 text-sm font-medium text-muted-foreground" data-testid="pack-tally">
+            {tally(slots, revealed)}
+          </p>
+        </div>
       </motion.div>
 
-      {/* The three, in a row you scroll rather than a grid you squint at.
+      <PackRoll
+        slots={slots}
+        bundle={bundle}
+        cards={cards}
+        revealed={revealed}
+        universalBack={universalBack}
+      />
+      <PackReceipt
+        slots={slots}
+        revealed={revealed}
+        pullCounts={pullCounts}
+        collected={collected}
+        total={total}
+        onSell={onSell}
+        sold={sold}
+        offline={offline}
+      />
 
-          They used to be a three-column grid inside a max-w-sm: 80px wide at 320
-          and 100 at 390, against the 315 the same card had on the stand a second
-          earlier. The pack got *smaller* at the payoff, which is backwards. A
-          snap row holds every card at a readable size and spends horizontal
-          space — which a phone has more of than it has vertical — instead of
-          shrinking to fit three across a width that cannot take three.
-
-          Bled to the screen edges so a card can scroll flush to it; a snap row
-          that stops 16px short reads as a clipped grid. */}
-      <div
-        className="-mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-1"
-        // The row is the scroller, so it owns the scrollbar rather than the page.
-        style={{ scrollbarWidth: "none" }}
-      >
-        {/* eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it */}
-        {slots.map(({ slot, rarity, edition, outcome, copies, sellValue, ep }, i) => {
-          const isSecret = slot.kind === "secret";
-          const name = isSecret ? slot.card.name : (ep?.participant?.name ?? "—");
-          const turned = revealed.includes(i);
-          const climbed = outcome === "upgrade" ? upgradeLabel(slot) : null;
-          return (
-            <div
-              key={slot.id}
-              // The floor the audit asked for, and the one the e2e suite
-              // measures. `min-width` rather than `shrink-0` carries it, and the
-              // difference matters: min-width beats flex-shrink outright, so the
-              // row overflows and scrolls at 390 rather than squeezing three
-              // cards into a width that cannot hold them. `flex-1` on top so a
-              // desktop still fills its row instead of leaving three narrow
-              // cards adrift in it.
-              data-testid="summary-card"
-              className="flex min-w-[140px] flex-1 snap-start flex-col gap-1"
-            >
-              {/* The card owns its own button semantics — wrapping it in another
-                  button would nest interactive elements. The layout id is shared
-                  with the stand, so the card flies from where it was examined
-                  into its column rather than appearing there. */}
-              <motion.div
-                layoutId={`pack-card-${slot.id}`}
-                transition={{ type: "spring", stiffness: 260, damping: 28, delay: i * 0.06 }}
-                className={cn(
-                  "relative rounded-xl",
-                  isSecret && turned && outcome === "duplicate" && "secret-dupe-shimmer",
-                )}
-              >
-                {isSecret ? (
-                  <HoloCard
-                    frontUrl={slot.card.artUrl}
-                    backUrl={universalBack}
-                    name={name}
-                    rarity={rarity}
-                    gestures={SCROLLING_ROW}
-                    backContent={<SecretBackPanel card={slot.card} rarity={rarity} />}
-                  />
-                ) : (
-                  <HoloCard
-                    frontUrl={cards?.[slot.id]?.front ?? null}
-                    backUrl={cards?.[slot.id]?.back ?? null}
-                    name={name}
-                    rarity={rarity}
-                    edition={edition ?? "standard"}
-                    gestures={SCROLLING_ROW}
-                    backContent={
-                      ep ? (
-                        <CardBackPanel
-                          ep={ep}
-                          bundle={bundle}
-                          rarity={rarity}
-                          edition={edition ?? "standard"}
-                        />
-                      ) : null
-                    }
-                  />
-                )}
-                {/* Only once it has been turned. An unturned column is a card
-                    still in the sequence, and its ribbon would answer early. */}
-                {turned && copies != null && (
-                  <PullRibbon copies={copies} upgrade={climbed} sold={sold?.[i] != null} />
-                )}
-              </motion.div>
-              {turned && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.2, ease: EASE_OUT }}
-                  className="text-center"
-                >
-                  {/* Two lines at most. The column is 140px now rather than 80,
-                      which is what lets these read at 12px instead of 8.
-
-                      The roster name is the column's only link — the card above
-                      it is a flip button, not a second route to the same place —
-                      so the touch floor goes on the link itself rather than over
-                      the card, which would stack a link on a button that does
-                      something else. It measured 140x18 (§23 F6). The secret's
-                      name is not a link and takes the same box anyway, so the
-                      captions under the three columns stay level. The clamp
-                      moves to the span: line-clamp is display:-webkit-box and
-                      cannot share an element with the flex that centres it. */}
-                  {isSecret ? (
-                    <div className={NAME_BOX}>
-                      <span className="line-clamp-2">{name}</span>
-                    </div>
-                  ) : (
-                    <Link
-                      to="/players/$id"
-                      params={{ id: slot.id }}
-                      className={cn(NAME_BOX, "hover:text-primary")}
-                    >
-                      <span className="line-clamp-2">{name}</span>
-                    </Link>
-                  )}
-                  {isSecret ? (
-                    <>
-                      {/* The pips name the level only when the caption does not —
-                          the same rule the stand follows. */}
-                      <LevelPips
-                        tier={slot.card.tier}
-                        namesLevel={outcome === "duplicate"}
-                        className="mt-0.5"
-                      />
-                      {outcome === "duplicate" ? (
-                        <div className="text-meta font-semibold leading-tight text-muted-foreground">
-                          Already yours — this one&apos;s just showing off
-                        </div>
-                      ) : (
-                        <div
-                          className="text-label font-semibold"
-                          style={{ color: secretTierStyle(slot.card.tier).accent }}
-                        >
-                          {secretTierCaption(slot.card.tier)}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {/* A special finish leads in its own metal and pushes the
-                          tier to the muted line under it — see cardBadge. accent,
-                          not border: base and dnf set border to a near-transparent
-                          white so their bezel vanishes, which left this
-                          unreadable. */}
-                      {(() => {
-                        const badge = cardBadge(
-                          { label: rarity.label, reason: "", accent: rarity.accent },
-                          edition,
-                        );
-                        return (
-                          <div className="text-label font-semibold" style={{ color: badge.color }}>
-                            {badge.headline}
-                          </div>
-                        );
-                      })()}
-                      {packedByLabel(pullCounts?.[slot.id]) && (
-                        <div className="text-meta font-semibold leading-tight text-muted-foreground">
-                          {packedByLabel(pullCounts?.[slot.id])}
-                        </div>
-                      )}
-                    </>
-                  )}
-                  {/* The same offer the stand makes on a spare, in the same
-                      words, for either kind of card. It used to end with the
-                      sequence. */}
-                  {sold?.[i] != null ? (
-                    <div className="text-label font-semibold text-muted-foreground">
-                      Sold · +{sold[i]}
-                    </div>
-                  ) : sellValue && onSell && (slot.kind !== "secret" || slot.pullId) ? (
-                    // The same words, now something to press. min-h-11 for the
-                    // thumb: this was a caption and is now the only way to act
-                    // on the card from here.
-                    <button
-                      type="button"
-                      onClick={() => setSelling(i)}
-                      disabled={offline}
-                      {...offlineReason(offline)}
-                      className="inline-flex min-h-11 items-center justify-center self-center rounded-full px-3 text-label font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary disabled:opacity-55 pointer-fine:min-h-0"
-                    >
-                      Sell for {sellValue}
-                    </button>
-                  ) : sellValue ? (
-                    <div className="text-label font-semibold text-primary">
-                      Sell for {sellValue}
-                    </div>
-                  ) : null}
-                </motion.div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {(() => {
-        // One dialog for the row, pointed at whichever slot was tapped, and
-        // keyed on it so a refusal said about one card is not shown on the next.
-        const target = selling == null ? null : slots[selling];
-        if (!onSell || !target?.sellValue) return null;
-        const index = selling as number;
-        return (
-          <SellSpareDialog
-            key={index}
-            open
-            onOpenChange={(next) => {
-              if (!next) setSelling(null);
-            }}
-            name={
-              target.slot.kind === "secret"
-                ? target.slot.card.name
-                : (target.ep?.participant?.name ?? "this card")
-            }
-            value={target.sellValue}
-            copiesLeft={copiesAfterSale(target)}
-            onConfirm={() => onSell(index)}
-          />
-        );
-      })()}
-
-      {/* Above the running total, because a reward you just earned outranks a
-          number that only went up by one. Absent entirely at streak zero: a first
-          pack should be a first pack, not a progress bar. */}
+      {/* A reward just earned outranks anything below it. Absent entirely at streak zero: a
+          first pack should be a first pack, not a progress bar. */}
       {streak && streak.current > 0 && (
-        <div
-          className="mx-auto flex max-w-xs flex-col items-center gap-2 rounded-xl border px-4 py-3 text-center"
-          style={{ borderColor: "oklch(0.82 0.19 85 / 35%)" }}
-        >
-          <div className="flex items-center gap-1.5">
-            <Flame
-              aria-hidden
-              className="h-4 w-4"
-              style={
-                {
-                  color: "oklch(0.82 0.19 85)",
-                  "--flame-edge": "oklch(0.82 0.19 85 / 55%)",
-                } as React.CSSProperties
-              }
-            />
-            <span
-              className="font-display text-sm font-black uppercase tracking-[0.08em]"
-              style={{ color: "oklch(0.82 0.19 85)" }}
-            >
-              Day {streak.current}
-            </span>
-          </div>
-
-          {/* What the rung about to be cashed pays. The whole point of the ladder
-              is that a longer run buys a better level — a promise nobody can see
-              is not a reason to keep a streak alive, and it is the answer to
-              breaking one on purpose to re-farm day 3. */}
-          {claimable?.tierFloor && (
-            <span
-              className="text-badge font-semibold"
-              style={{ color: secretTierStyle(claimable.tierFloor).accent }}
-            >
-              {secretTierFloorLabel(claimable.tierFloor)}
-            </span>
-          )}
-
-          {claimable ? (
-            <StreakClaim
-              claimable={claimable}
-              canClaim={canClaim}
-              claiming={claiming}
-              error={claimError}
-              offline={offline}
-              onClaim={onClaim}
-              testId="streak-claim"
-              next="/players/pack"
-              waitingNote=" An account keeps it on every phone you play from."
-            />
-          ) : (
-            <>
-              <span className="text-meta leading-snug text-muted-foreground">
-                {streak.openedToday
-                  ? "Streak alive. Come back tomorrow."
-                  : "Open today's pack to keep it alive."}
-              </span>
-              {/* The only place the ladder is visible BEFORE you are standing on
-                  it. Without it "come back tomorrow" is a request with nothing
-                  behind it. */}
-              {nextRung && (
-                <span className="text-meta leading-snug text-muted-foreground">{nextRung}</span>
-              )}
-            </>
-          )}
-        </div>
+        <StreakSlip
+          streak={streak}
+          claimable={claimable}
+          canClaim={canClaim}
+          claiming={claiming}
+          claimError={claimError}
+          onClaim={onClaim}
+          offline={offline}
+        />
       )}
 
-      {/* The counter that was hidden for the whole reveal. A running total over a
-          card whose job is to be the biggest thing on screen is a distraction;
-          here it is the point. */}
-      <div className="mx-auto flex max-w-xs items-center justify-between rounded-xl border border-primary/20 px-4 py-2.5">
-        <span className="text-label font-semibold text-muted-foreground">Collected</span>
-        <span
-          data-testid="collected-count"
-          className="font-display text-lg font-black text-primary"
-        >
-          {collected} / {total}
-        </span>
-      </div>
-
-      {/* The two ways out, both at 56px.
-
-          Share used to be a bordered ghost beside a small primary, which is the
-          hierarchy backwards: sharing the pack is the thing the group actually
-          does with it. Both are first-class now.
-
-          Stacked rather than side by side, and that is a width decision rather
-          than a taste one: two 56px pills with 1.75rem of padding each do not
-          fit across 320px without one of them truncating its own label. */}
-      <div className="mx-auto flex max-w-xs flex-col gap-2 pt-1">
-        <Link to="/players" className="neon-btn-lg neon-btn-hero w-full">
-          <PackageOpen className="h-4 w-4" />
-          View collection
+      <div className="mt-2 grid w-full max-w-[390px] gap-1">
+        <Link to="/players" activeOptions={{ exact: true }} className="nf-btn nf-btn-lg w-full">
+          See my Vault <ArrowRight aria-hidden className="h-5 w-5" />
         </Link>
         <button
+          type="button"
           onClick={() => void share()}
           disabled={sharing || shareCards.length === 0}
-          className="neon-btn-lg w-full disabled:opacity-55"
+          className="nf-btn nf-btn-ghost w-full disabled:opacity-55"
         >
           {shared ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
           {sharing ? "Rendering…" : shared ? "Shared" : "Share pack"}
         </button>
+        <p className="text-center text-meta text-muted-foreground">{nextPackSentence(resetsAt)}</p>
       </div>
 
       {/* Polite, so it does not interrupt the reveal it sits under. */}
@@ -546,6 +228,73 @@ export function PackSummary({
       <div aria-hidden className="pointer-events-none fixed -left-[9999px] top-0">
         <SharePack ref={shareRef} data={{ eventYear, cards: shareCards, collected, total }} />
       </div>
+    </div>
+  );
+}
+
+/** What a run is worth so far, and the rung waiting to be cashed. */
+function StreakSlip({
+  streak,
+  claimable,
+  canClaim,
+  claiming,
+  claimError,
+  onClaim,
+  offline,
+}: Pick<
+  React.ComponentProps<typeof PackSummary>,
+  "claimable" | "canClaim" | "claiming" | "claimError" | "onClaim"
+> & { streak: Streak; offline: boolean }) {
+  // The rung above wherever they are standing. Null once all five are behind
+  // them, which is the one case with nothing left to promise.
+  const nextRung = nextMilestoneLine(streak);
+  return (
+    <div className="nf-slip w-full max-w-[568px] justify-center py-3 text-center">
+      <span className="flex items-center gap-1.5 text-gold">
+        <Flame aria-hidden className="h-4 w-4" />
+        <span className="nf-heading text-base text-gold">Day {streak.current}</span>
+      </span>
+
+      {/* What the rung about to be cashed pays. The whole point of the ladder
+          is that a longer run buys a better level — a promise nobody can see
+          is not a reason to keep a streak alive, and it is the answer to
+          breaking one on purpose to re-farm day 3. */}
+      {claimable?.tierFloor && (
+        <span
+          className="text-badge font-semibold"
+          style={{ color: secretTierStyle(claimable.tierFloor).accent }}
+        >
+          {secretTierFloorLabel(claimable.tierFloor)}
+        </span>
+      )}
+
+      {claimable ? (
+        <StreakClaim
+          claimable={claimable}
+          canClaim={canClaim}
+          claiming={claiming}
+          error={claimError}
+          offline={offline}
+          onClaim={onClaim}
+          testId="streak-claim"
+          next="/players/pack"
+          waitingNote=" An account keeps it on every phone you play from."
+        />
+      ) : (
+        <>
+          <span className="text-meta leading-snug text-muted-foreground">
+            {streak.openedToday
+              ? "Streak alive. Come back tomorrow."
+              : "Open today's pack to keep it alive."}
+          </span>
+          {/* The only place the ladder is visible BEFORE you are standing on
+              it. Without it "come back tomorrow" is a request with nothing
+              behind it. */}
+          {nextRung && (
+            <span className="w-full text-meta leading-snug text-muted-foreground">{nextRung}</span>
+          )}
+        </>
+      )}
     </div>
   );
 }

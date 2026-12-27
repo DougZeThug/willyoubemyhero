@@ -1,7 +1,7 @@
 // The profile screen, home to what used to be four places. Pinned: who the phone is, whether dust
 // shows, and the three device settings with no other home.
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import YouPage from "./you";
@@ -17,6 +17,7 @@ const useStreakStatus = vi.fn();
 const useSecretActor = vi.fn();
 const useQuery = vi.fn();
 const requestGyroAccess = vi.fn();
+const navigate = vi.fn();
 const useMyCollection = vi.fn();
 const useEventBundle = vi.fn();
 
@@ -25,6 +26,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   return {
     ...actual,
     Link: (props: { to: string; children: ReactNode }) => <a href={props.to}>{props.children}</a>,
+    useNavigate: () => navigate,
   };
 });
 
@@ -35,7 +37,11 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
 
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (...args: unknown[]) => useQuery(...args),
-  useQueryClient: () => ({ cancelQueries: vi.fn(async () => {}), clear: vi.fn() }),
+  useQueryClient: () => ({
+    cancelQueries: vi.fn(async () => {}),
+    clear: vi.fn(),
+    getQueryData: vi.fn(),
+  }),
 }));
 
 /** Five on the roster, so the summary's fraction has a denominator to print. */
@@ -149,6 +155,18 @@ beforeEach(() => {
   setTiltWanted(false);
 });
 
+// The streak drawer: vaul claims the pointer on press and jsdom has no pointer capture.
+beforeAll(() => {
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+  HTMLElement.prototype.releasePointerCapture = vi.fn();
+});
+afterAll(() => {
+  delete (HTMLElement.prototype as Partial<HTMLElement>).hasPointerCapture;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).setPointerCapture;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).releasePointerCapture;
+});
+
 /** A phone with nobody claimed on it, signed in on before when `breadcrumb` says so. */
 function signedOut(breadcrumb: boolean) {
   useMemberSession.mockReturnValue(null);
@@ -161,16 +179,23 @@ const RETURNING =
   "This phone has been signed in before. Your cards are on your name, not on the handset — put the code back in to see them.";
 const FRESH = "Nothing is claimed here yet. A player code turns this phone into your collection.";
 
+/** One number on the pass, by the word under it. */
+const fact = (label: string) =>
+  within(screen.getByRole("region", { name: "Collector pass" })).getByText(label).nextElementSibling
+    ?.textContent;
+const openStreak = () => userEvent.click(screen.getByRole("button", { name: /daily streak/i }));
+
 describe("/you", () => {
   it("shows a member phone everything that is theirs, and nothing that is not", () => {
     render(<YouPage />);
-    expect(screen.getByText("Bob Blitz")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Bob Blitz" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /switch player/i })).toHaveAttribute("href", "/claim");
     expect(screen.getByText(MEMBER)).toBeInTheDocument();
-    // The collection numbers PR 5 took off the vault's header.
-    expect(screen.getByText(/Roster 3 \/ 5/)).toBeInTheDocument();
+    // Three players and two secrets, every card held weighing the same.
+    expect(fact("Prints")).toBe("5");
+    expect(fact("Spares")).toBe("2");
+    expect(fact("Day streak")).toBe("4");
     expect(screen.getByText(/7 packs opened/i)).toBeInTheDocument();
-    expect(screen.getByText(/2 spares to trade/i)).toBeInTheDocument();
     // The one rule this whole feature keeps. "across N sets" is a fact about
     // your collection; "of N" would be a fact about the catalogue.
     expect(screen.queryByText(/of \d+ secrets/i)).not.toBeInTheDocument();
@@ -184,7 +209,7 @@ describe("/you", () => {
   it("offers the code to a phone with nothing claimed on it", () => {
     signedOut(false);
     render(<YouPage />);
-    expect(screen.getByText(/no player claimed/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Guest" })).toBeInTheDocument();
     expect(screen.getByText(FRESH)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /claim your player/i })).toHaveAttribute(
       "href",
@@ -261,7 +286,8 @@ describe("/you", () => {
       setup();
       render(<YouPage />);
       expect(screen.getByText("Counting your cards…")).toBeInTheDocument();
-      expect(screen.queryByText(/Roster \d+ \/ \d+/)).toBeNull();
+      // A dash, because a zero is a number and nobody has counted.
+      expect(fact("Prints")).toBe("–");
       if (packsToo) expect(screen.queryByText(/packs opened/i)).not.toBeInTheDocument();
     },
   );
@@ -284,7 +310,7 @@ describe("/you", () => {
     // prettier-ignore
     setup();
     render(<YouPage />);
-    expect(screen.getByText(/roster 3 \/ 5/i)).toBeInTheDocument();
+    expect(fact("Prints")).toBe("5");
   });
 
   it("does not claim no packs were opened when the stats never answered", () => {
@@ -292,7 +318,8 @@ describe("/you", () => {
     // yet."
     useMyCollection.mockReturnValue({ ...COLLECTION, packsOpened: 0, dupes: 0, statsKnown: false });
     const { rerender } = render(<YouPage />);
-    expect(screen.getByText(/roster 3 \/ 5/i)).toBeInTheDocument();
+    expect(fact("Prints")).toBe("5");
+    expect(fact("Spares")).toBe("–");
     expect(screen.queryByText(/no packs opened yet/i)).not.toBeInTheDocument();
 
     // Once the stats have answered with none, it says so.
@@ -325,21 +352,51 @@ describe("/you", () => {
     const refetch = vi.fn();
     useStreakStatus.mockReturnValue({ data: undefined, isPending: false, isError: true, refetch });
     render(<YouPage />);
-    expect(screen.getByText("Could not read your streak.")).toBeInTheDocument();
+    expect(screen.getByText("Could not read it")).toBeInTheDocument();
+    expect(fact("Day streak")).toBe("–");
+    await openStreak();
+    expect(await screen.findByText("Could not read your streak.")).toBeInTheDocument();
     expect(screen.queryByText(/open a pack to start a streak/i)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalledOnce();
   });
 
-  it("shows the empty state for a settled zero or when there is no actor", () => {
+  it("shows the empty state for a settled zero or when there is no actor", async () => {
     useStreakStatus.mockReturnValue({ data: { ...streak, current: 0 }, isPending: false });
     const { rerender } = render(<YouPage />);
-    expect(screen.getByText(/open a pack to start a streak/i)).toBeInTheDocument();
+    expect(screen.getByText("Start a streak")).toBeInTheDocument();
+    await openStreak();
+    expect(await screen.findByText(/open a pack to start a streak/i)).toBeInTheDocument();
     useSecretActor.mockReturnValue(null);
     useStreakStatus.mockReturnValue({ data: undefined, isPending: true });
     rerender(<YouPage />);
     expect(screen.getByText(/open a pack to start a streak/i)).toBeInTheDocument();
     expect(screen.queryByText("Reading your streak…")).not.toBeInTheDocument();
+  });
+
+  it("hangs a medal for every rung reached, and leaves the rest in grey", () => {
+    render(<YouPage />);
+    const shelf = screen.getByRole("region", { name: "Milestones" });
+    const won = STREAK_MILESTONES.filter((rung) => rung.days <= 4).length;
+    expect(within(shelf).getByText(`${won} earned`)).toBeInTheDocument();
+    expect(within(shelf).getAllByText("Earned")).toHaveLength(won);
+    expect(shelf.querySelectorAll("li")).toHaveLength(STREAK_MILESTONES.length);
+  });
+
+  it("keeps a medal a broken streak once paid for", () => {
+    const [first] = STREAK_MILESTONES;
+    useStreakStatus.mockReturnValue({
+      data: {
+        ...streak,
+        current: 0,
+        milestones: streak.milestones.map((m) => ({ ...m, earned: false })),
+      },
+      isPending: false,
+    });
+    useQuery.mockReturnValue({ data: [{ milestone: first.days }], isPending: false });
+    render(<YouPage />);
+    const shelf = screen.getByRole("region", { name: "Milestones" });
+    expect(within(shelf).getByText("1 earned")).toBeInTheDocument();
   });
 
   it("mutes the sound, and gives haptics the switch they have never had anywhere", async () => {

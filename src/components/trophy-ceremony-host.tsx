@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { CollectionComplete } from "@/components/collection-complete";
 import { PresentationMode } from "@/components/presentation-mode";
 import { useCollectionTrophyWatcher } from "@/hooks/use-collection-trophies";
+import { useIsPresenting } from "@/hooks/use-presentation";
 
 /**
  * The ceremony for a set that finished while you were looking somewhere else.
@@ -17,11 +19,21 @@ import { useCollectionTrophyWatcher } from "@/hooks/use-collection-trophies";
  * its context default is a no-op — mounted outside, the dimming would silently do
  * nothing.
  *
+ * IT WAITS ITS TURN. A card bought face down can be the one that finishes a set, and the
+ * trophy is on its way from the server before that card has been turned over: played at
+ * once, the ceremony says which set the card is from while it still lies on its back. So it
+ * begins only on a screen nobody has taken, and once begun it finishes.
+ *
  * Returns null almost always. A member finishes a handful of sets a season.
  */
 export function TrophyCeremonyHost() {
   const { queue, shift } = useCollectionTrophyWatcher();
-  const current = queue[0];
+  const taken = useIsPresenting();
+  const [begun, setBegun] = useState(false);
+  const next = queue[0];
+  if (next && !taken && !begun) setBegun(true);
+  if (!next && begun) setBegun(false);
+  const current = begun ? next : undefined;
 
   return (
     <>

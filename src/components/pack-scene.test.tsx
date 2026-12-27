@@ -23,7 +23,8 @@ function renderScene(over: Partial<Props> = {}) {
   const ui = (more: Partial<Props> = {}) => (
     <PackScene
       seed="day:me"
-      artUrl={art("/back.webp?token=a")}
+      wrapUrl="/foil.webp"
+      backUrl={art("/back.webp?token=a")}
       packSize={3}
       year="2026"
       slots={3}
@@ -115,11 +116,11 @@ describe("with a picture and WebGL2", () => {
     expect(screen.queryByRole("button", { name: NAME })).toBeNull();
   });
 
-  it("stays the foil while its picture is signed again", async () => {
+  it("stays the foil while the back of its cards is signed again", async () => {
     const { container, update } = renderScene();
     await settle(50);
     const packs = countPacks(container);
-    update({ artUrl: art("/back.webp?token=b") });
+    update({ backUrl: art("/back.webp?token=b") });
     await settle(50);
     expect(onScreen()).toBe("foil");
     expect(stages).toHaveLength(1);
@@ -147,9 +148,9 @@ describe("a foil that starts again", () => {
   type View = ReturnType<typeof renderScene>;
   const ways: [string, () => (view: View) => void][] = [
     [
-      "the picture went and came back",
+      "the wrapper changed and changed back",
       () => (view) => {
-        view.update({ artUrl: null });
+        view.update({ wrapUrl: "/other.webp" });
         view.update({});
       },
     ],
@@ -208,7 +209,6 @@ describe("everywhere else", () => {
         return {};
       },
     ],
-    ["there is no picture", () => ({ artUrl: null })],
     [
       "there is no WebGL2",
       () => {
@@ -241,14 +241,63 @@ describe("everywhere else", () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it("does not start the plain pack again when its picture arrives", async () => {
+  it("does not start the plain pack again when the back of its cards arrives", async () => {
     restore();
     restore = installFakeFoil({ webgl: false });
-    const { update } = renderScene({ artUrl: null });
+    const { update } = renderScene({ backUrl: null });
     const first = pack();
-    update({ artUrl: art("/back.webp") });
+    update({ backUrl: art("/back.webp") });
     await settle(200);
     expect(pack()).toBe(first);
+  });
+});
+
+// The wrapper is the game's own, so an event that never uploaded a back opens the same foil.
+describe("a pack whose cards have no picture on their back", () => {
+  it("is still foil, and its cards wear the game's own back", async () => {
+    const { container, onDone } = renderScene({ backUrl: null });
+    await settle(50);
+    expect(onScreen()).toBe("foil");
+    openIt();
+    await pass(300);
+    expect(container.querySelectorAll('[data-testid="opening-card"]')).toHaveLength(3);
+    await pass(LONGEST);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The seam is a gesture nobody is told twice, and a gesture is the one thing a switch, a keyboard
+// or an unsteady hand cannot do.
+describe("the button under the pack", () => {
+  const tearOpen = () => screen.getByRole("button", { name: "Tear open" });
+
+  it("opens the foil once it is the pack", async () => {
+    const { onTear, onDone } = renderScene();
+    await settle(50);
+    fireEvent.click(tearOpen());
+    expect(onTear).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+    await pass(LONGEST);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the plain pack before the foil is ready", async () => {
+    const { onTear, onDone } = renderScene();
+    fireEvent.click(tearOpen());
+    await pass(LONGEST);
+    expect(onTear).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("cannot be pressed again once the pack is torn, and leaves its place empty", async () => {
+    const { onTear } = renderScene();
+    await settle(50);
+    const button = tearOpen();
+    fireEvent.click(button);
+    expect(button.closest(".nf-pack-foot")).toHaveClass("invisible");
+    fireEvent.click(button);
+    await pass(LONGEST);
+    expect(onTear).toHaveBeenCalledTimes(1);
   });
 });
 

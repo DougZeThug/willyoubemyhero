@@ -36,7 +36,7 @@ export function AdminSection({
   const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <Card className={cn("hud-bezel border-primary/20", className)}>
+    <Card className={cn("border-line", className)}>
       <Collapsible open={open} onOpenChange={setOpen}>
         <CardContent className="p-4 sm:p-5">
           <CollapsibleTrigger className="flex min-h-11 w-full items-center justify-between gap-2 text-left md:pointer-events-none md:min-h-0">
@@ -49,7 +49,7 @@ export function AdminSection({
                   ellipsis to fire, so the title wraps instead of losing its
                   tail — and a panel that will not say which panel it is has
                   the same problem the running order had. */}
-              <h2 className="line-clamp-2 text-sm font-semibold">{title}</h2>
+              <h2 className="line-clamp-2 font-bold text-foreground">{title}</h2>
             </span>
             <span className="flex shrink-0 items-center gap-2">
               {meta && <span className="text-label text-muted-foreground">{meta}</span>}

@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import { MessageSquare, Send, Trash2 } from "lucide-react";
+import { Send, Trash2 } from "lucide-react";
 import { deleteComment, postComment, toggleReaction } from "@/lib/social.functions";
 import { buzz } from "@/lib/card-sfx";
 import { useMemberSession } from "@/lib/member-token";
@@ -317,7 +317,7 @@ export function CardSocial({
   return (
     <div className="mt-8 space-y-6">
       <section>
-        <div className="mb-2 text-label font-semibold text-muted-foreground">Reactions</div>
+        <h2 className="nf-heading mb-3 text-section">Reactions</h2>
         <div className="flex flex-wrap gap-1.5">
           {REACTIONS.map((emoji) => {
             const list = counts.get(emoji) ?? [];
@@ -390,11 +390,10 @@ export function CardSocial({
       </section>
 
       <section>
-        <div className="mb-2 flex items-center gap-1.5 text-label font-semibold text-muted-foreground">
-          <MessageSquare className="h-3.5 w-3.5" />
+        <h2 className="nf-heading mb-3 flex items-baseline gap-2 text-section">
           Trash Talk
-          {comments.length > 0 && <span className="text-primary">{comments.length}</span>}
-        </div>
+          {comments.length > 0 && <span className="nf-mark text-mint">{comments.length}</span>}
+        </h2>
 
         {comments.length === 0 ? (
           <p className="text-meta text-muted-foreground">Nothing yet. Someone start something.</p>
@@ -405,11 +404,11 @@ export function CardSocial({
               return (
                 <li
                   key={c.id}
-                  className="group flex items-start gap-2 rounded-md border border-white/5 bg-white/[0.02] px-3 py-2"
+                  className="group flex items-start gap-2 rounded-[10px] bg-surface px-3.5 py-2.5"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="text-label font-semibold text-primary/80">{labelFor(c)}</div>
-                    <p className="break-words text-sm text-foreground/90">{c.body}</p>
+                    <div className="text-label font-bold text-violet">{labelFor(c)}</div>
+                    <p className="break-words">{c.body}</p>
                   </div>
                   {canDelete && (
                     <button
@@ -437,20 +436,20 @@ export function CardSocial({
             value={draft}
             onChange={(e) => setDraft(e.target.value.slice(0, 280))}
             placeholder={`Talk your talk, ${me?.name ?? (guestName || "guest")}…`}
-            className="min-h-11 min-w-0 flex-1 rounded-md border border-border-strong bg-white/[0.02] px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus:border-primary/50 pointer-fine:min-h-0 pointer-fine:text-sm"
+            className="nf-field min-w-0 flex-1"
           />
           <button
             type="submit"
             disabled={busy || !draft.trim()}
             aria-label="Post"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-primary/40 bg-primary/10 text-primary transition-colors hover:bg-primary/20 disabled:opacity-40"
+            className="nf-icon-btn text-primary disabled:opacity-40"
           >
             <Send className="h-4 w-4" />
           </button>
         </form>
 
         {namePrompt && !me && (
-          <div className="mt-3 rounded-md border border-primary/30 bg-primary/5 p-3">
+          <div className="mt-3 rounded-md border border-line bg-primary/5 p-3">
             <p className="text-label font-semibold text-primary">What should we call you?</p>
             <p className="mt-1 text-meta text-muted-foreground">
               Shown next to your reactions and comments. Stored on this device only.
@@ -462,22 +461,20 @@ export function CardSocial({
               }}
               className="mt-2 flex items-center gap-2"
             >
-              {/* `text-base` on a coarse pointer is doing more work here than
-                  on the box above: this field takes focus the moment the prompt
-                  appears, so at 14px iOS would zoom the page out from under
-                  somebody who never asked for a keyboard. Same floor and same
-                  release as ui/input.tsx, which carries the argument. */}
+              {/* nf-field's 16px matters more here than on the box above: this one takes
+                  focus the moment the prompt appears, and any smaller iOS would zoom the page
+                  out from under somebody who never asked for a keyboard. */}
               <input
                 autoFocus
                 value={nameDraft}
                 onChange={(e) => setNameDraft(e.target.value.slice(0, 40))}
                 placeholder="Your name"
-                className="min-h-11 min-w-0 flex-1 rounded-md border border-border-strong bg-background px-3 py-2 text-base outline-none focus:border-primary/50 pointer-fine:min-h-0 pointer-fine:text-sm"
+                className="nf-field min-w-0 flex-1"
               />
               <button
                 type="submit"
                 disabled={!nameDraft.trim()}
-                className="min-h-11 shrink-0 rounded-md border border-primary/40 bg-primary/10 px-3 text-label font-semibold text-primary hover:bg-primary/20 disabled:opacity-40"
+                className="nf-btn nf-btn-sm shrink-0"
               >
                 Save
               </button>

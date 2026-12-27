@@ -9,6 +9,7 @@ import {
   parseTime,
   seededRng,
   shuffle,
+  timeAgo,
 } from "./format";
 
 describe("formatTime", () => {
@@ -258,5 +259,20 @@ describe("formatDay", () => {
       if (tz === undefined) delete process.env.TZ;
       else process.env.TZ = tz;
     }
+  });
+});
+
+describe("timeAgo", () => {
+  const now = Date.parse("2026-07-28T12:00:00Z");
+  it.each([
+    ["2026-07-28T11:59:40Z", "just now"],
+    // A phone a little behind the server has not travelled in time.
+    ["2026-07-28T12:00:20Z", "just now"],
+    ["2026-07-28T11:55:00Z", "5 min ago"],
+    ["2026-07-28T09:00:00Z", "3 h ago"],
+    ["2026-07-26T09:00:00Z", "26 Jul"],
+    ["not a time", ""],
+  ])("reads %j as %j", (at, said) => {
+    expect(timeAgo(at, now)).toBe(said);
   });
 });

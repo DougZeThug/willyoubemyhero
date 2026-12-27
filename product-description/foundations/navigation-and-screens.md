@@ -2,65 +2,73 @@
 
 ## Summary
 
-The app is a shell with a bar at the top, a bar at the bottom, and one screen
-between them. The bottom bar is the whole navigation for the half of the year
-that is about cards; everything about the combine lives one tap further, behind
-a hub. This document owns the shape of that: which screens the bar reaches, which
-it does not, what a tab lights up for, and what survives moving between screens.
+The app is a shell with a bar at the top, a dock at the bottom of a phone, and one
+screen between them. The dock is the everyday app: the cards. Everything about the
+combine lives one tap further, on your own page and behind the menu button. This
+document owns the shape of that: which screens the dock reaches, which it does not,
+what a tab lights up for, and what survives moving between screens.
 
 ## The simple case
 
-At the bottom of every screen is a row of tabs. Five of them, or six when the
+At the bottom of a phone is a dock of tabs. Four of them, or five when the
 commissioner has switched dust on:
 
-**Vault · Pack · Trade · (Shop) · Board · League**
+**Vault · Trade · Packs · (Market) · You**
 
-The first three are the everyday app: your collection, today's pack, and offers
-waiting for you. Board is the combine leaderboard. League is a hub — a page of
-five tiles that is the only way in to Live, Order, Draft, Awards and Analytics.
+Packs stands in the middle and is a picture of the foil pack itself, raised out of the
+bar. Vault is your collection, Trade the offers waiting for you, Market the shelf where
+dust is spent, and You your collector pass, streak, sets, account and settings.
 
-At the top is a centred wordmark that is also a link home, and an account button
-on the right that opens a menu: sign in, claim a player, the admin console.
+At the top is the Nobody Famous mark, which is also a link to the vault. On the right are
+your dust balance, when dust is on, and the menu button. The menu holds your pass, Board,
+League and Awards, and this phone's four switches: sound, haptics, tilt and reduce motion.
 
-Tapping a tab replaces the screen under the bars. The bars stay.
+From 960 px wide there is no dock. The same tabs stand in the top bar.
 
-## Why the bar holds what it holds
+Tapping a tab replaces the screen between the bars. The bars stay, with one exception:
+the pack screen has no bars at all. It has its own way back to the vault and a sound
+button, and nothing else to tap but the pack.
 
-The combine is a week a year and the collection is every other day of it, so the
-first slots belong to the vault, the pack and the trading post. The board keeps a
-tab because a card's whole claim to a tier is a time on it. The rest of the
-combine sits one tap away behind the hub, and the admin console lives in the
-account menu where a PIN-gated screen belongs.
+## Why the dock holds what it holds
 
-The Shop tab appears only while dust is switched on, and that is a deliberate
-trade worth naming: the bar reflows from five columns to six when the switch
-flips. A tab that is present but dead for most of the year is the worse of the
-two, and the switch is a once-a-season action rather than something a player sees
-move under their thumb. Shop sits after Trade because dust is card-economy
-business; putting it past League would file it with the combine.
+The combine is a week a year and the collection is every other day of it, so every place
+in the dock belongs to the cards. Board and League stood there too, and spent two of six
+tabs all year on one weekend. They are now rows in the menu and under **Clubhouse** on
+You, each with a line saying what it is for, and two tabs at the head of their own
+screens lead from one to the other.
+
+The Market tab appears only while dust is switched on, and that is a deliberate trade
+worth naming: the dock reflows from four places to five when the switch flips. A tab that
+is present but dead for most of the year is the worse of the two, and the switch is a
+once-a-season action rather than something a player sees move under their thumb.
+
+The commissioner can hide Trade, Packs, Board and League. A hidden row leaves the dock,
+the menu and You together. The vault and your own page cannot be hidden: one is the way
+back to the cards and the other is where you sign in.
 
 ## Which tab lights
 
 The longest whole-segment prefix wins. The card screens are nested under one
-path, so a naive prefix test would light two tabs at once — the pack screen sits
-under the vault's path. Longest-match settles it: the pack screen lights Pack,
-a player's card lights Vault.
+path, so a naive prefix test would light two tabs at once: the market sits under
+the vault's path. Longest-match settles it. The market lights Market, a player's card
+lights Vault, and Board and League light nothing.
 
 Whole segments only, so a future path that merely starts with the same letters
 never lights a tab on the strength of a prefix that stops mid-word.
 
 ## The League hub
 
-Five tiles: Live (race-day timing), Order (running order), Draft (pick
+Five rows: Live (race-day timing), Order (running order), Draft (pick
 selection), Awards (league superlatives) and Analytics (stats and the recap
 archive).
 
-These five are the _only_ way into those screens from inside the app. A tile
-quietly dropped from the hub strands a whole screen at a URL nobody can reach —
-which is the one failure a hub is worst at showing you.
+Awards is also in the menu and on You. The other four are the _only_ way into those
+screens from inside the app. A row quietly dropped from the hub strands a whole screen at
+a URL nobody can reach, which is the one failure a hub is worst at showing you.
 
-The recap archive has no tile of its own. It already lives on the Analytics
-screen, and a second door to one room reads as two rooms.
+The recap archive has no row of its own. It already lives on the Analytics
+screen, and a second door to one room reads as two rooms. The admin console is a small
+link at the foot of the hub.
 
 ## The interaction, event by event
 
@@ -68,21 +76,26 @@ screen, and a second door to one room reads as two rooms.
 stateDiagram-v2
     [*] --> onAScreen
     onAScreen --> onAScreen : tap a tab (the screen swaps, the bars stay)
-    onAScreen --> hub : tap League
-    hub --> onAScreen : tap a tile
+    onAScreen --> menu : tap the menu button
+    menu --> onAScreen : tap a row, swipe it down or press Escape
+    onAScreen --> pack : tap Packs (the bars go)
+    pack --> onAScreen : tap Vault (the bars come back)
     onAScreen --> presenting : a screen takes the whole device
     presenting --> onAScreen : the ceremony ends
 ```
 
 ### Arrive
 
-The shell mounts once and stays. The bottom bar asks three questions of its own
-on every screen — is a trade offer waiting, is a secret waiting, is dust on — and
+The shell mounts once and stays. It asks four questions of its own on every screen (is a
+trade offer waiting, is today's pack unopened, is dust on, how much do you hold) and
 each is answered from a cache the screen you are on has usually already filled,
 so the bar costs no extra round trip on most pages.
 
 The root path is not a screen. It redirects to the vault. It exists because "/"
 is the link people actually paste, and it is what a link preview is built from.
+
+The page is drawn a moment before its buttons work. A link answers in that moment anyway,
+and a tap on the menu button is remembered and opens the menu as soon as it can.
 
 ### Leave without acting
 
@@ -91,10 +104,13 @@ Nothing is recorded. There is no analytics event for opening a screen.
 ### The tap that starts something
 
 Tapping a tab is a client-side navigation. Nothing is written, nothing is
-confirmed, and there is no unsaved-changes prompt anywhere in this app — no
+confirmed, and there is no unsaved-changes prompt anywhere in this app: no
 screen holds a draft that a navigation could lose, with the single exception of a
 pack mid-reveal, which persists its own position and resumes exactly where it
 was.
+
+A card tapped in the vault flies out of its sleeve to the card page and back again, where
+the browser can do it and motion is not reduced. Every other screen simply appears.
 
 ### While it runs
 
@@ -111,7 +127,7 @@ The new screen is up, the tab is lit, the bars are unchanged.
 
 ## Presentation mode
 
-A screen playing something cinematic — a pack ceremony, a trophy — raises a flag,
+A screen playing something cinematic, such as a finished set or an introduction, raises a flag,
 and both bars fade to nothing and become inert. They are faded and disabled
 rather than unmounted, because unmounting the header reflows every page under it
 and the flag flips mid-ceremony.
@@ -122,12 +138,12 @@ would leave the nav tappable and focusable while it was still invisible.
 
 ## Modifiers
 
-| Modifier                                                          | At arrival                                                                                                                                                                                         | Changed during                                                                 |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Who you are (guest · member · account · commissioner)             | The tabs are the same for everybody. The account menu changes: sign in or sign out, claim a player, and an admin entry. Gated screens are reachable and state their gate rather than being hidden. | Signing in or claiming redraws the account menu in place.                      |
-| The event's state                                                 | No effect on the bar. The League tiles all exist whether or not a combine is running; each screen says what it has.                                                                                | No effect.                                                                     |
-| Dust switched on or off                                           | Decides whether the Shop tab exists — five columns or six.                                                                                                                                         | The bar reflows live if the switch is flipped while somebody is looking at it. |
-| The device (phone · desktop · reduced motion · presentation mode) | The bar is designed for a thumb and is the same on desktop. Presentation mode fades and disables both bars.                                                                                        | Reduced motion removes the fade; the bars still become inert.                  |
+| Modifier                                                          | At arrival                                                                                                                                                              | Changed during                                                                 |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Who you are (guest · member · account · commissioner)             | The tabs are the same for everybody. You changes: sign in or out, choose or switch a player. Gated screens are reachable and state their gate rather than being hidden. | Signing in or claiming redraws You in place.                                   |
+| The event's state                                                 | No effect on the dock. The League rows all exist whether or not a combine is running; each screen says what it has.                                                     | No effect.                                                                     |
+| Dust switched on or off                                           | Decides whether the Market tab and the balance at the top exist: four places or five.                                                                                   | The bar reflows live if the switch is flipped while somebody is looking at it. |
+| The device (phone · desktop · reduced motion · presentation mode) | A dock on a phone, the same tabs in the top bar from 960 px. Presentation mode fades and disables both bars.                                                            | Reduced motion removes the fade; the bars still become inert.                  |
 
 ## Cancel and interrupt
 
@@ -139,16 +155,16 @@ would leave the nav tappable and focusable while it was still invisible.
 | Backgrounded                                | No effect.                                                                  | The load resumes on return.                                                          |
 | Network lost mid-request                    | Navigation still works — it is client-side.                                 | The screen shows its own error or empty state.                                       |
 | The request fails or times out              | No effect on navigation.                                                    | Each screen reports its own failure; the shell does not.                             |
-| The token expires or is cleared             | The account menu changes and gated screens start showing their gate.        | Same.                                                                                |
+| The token expires or is cleared             | You changes and gated screens start showing their gate.                     | Same.                                                                                |
 | Changed by someone else                     | A trade arriving lights a dot on the Trade tab wherever you are.            | Same.                                                                                |
 | A second tab or device                      | Independent. Each browser tab has its own navigation.                       | Same.                                                                                |
 | Reduced motion or presentation mode changes | A ceremony starting fades the bars out under you.                           | Same.                                                                                |
 
 ## Interactions with other systems
 
-**Who you have to be.** Nothing in the bar is gated. Gated screens are reachable
-and explain themselves; the admin console is in the account menu rather than the
-bar because it is PIN-gated.
+**Who you have to be.** Nothing in the dock or the menu is gated. Gated screens are
+reachable and explain themselves; the admin console is a small link at the foot of League
+because it is PIN-gated.
 
 **Realtime.** The bar holds the app's realtime subscription for trade nudges,
 because it is the one component mounted on every screen.
@@ -158,13 +174,14 @@ offline. What breaks is what each screen needs.
 
 **Optimistic updates and rollback.** None.
 
-**The card economy.** The dust switch is the only thing that changes the bar's
-shape.
+**The card economy.** The dust switch adds the Market tab and the balance in the top bar,
+which is a link to the market.
 
-**Motion and sound.** Presentation mode is the shell's only animation.
+**Motion and sound.** The menu slides up, a card flies to its page, and presentation mode
+fades the bars. The four switches in the menu are the same ones as on You.
 
 **Notifications and badges.** Two independent dots on two different tabs: a trade
-offer waiting on Trade, a secret waiting on Pack. Each names its own thing for a
+offer waiting on Trade, an unopened or half-open pack on Packs. Each names its own thing for a
 screen reader rather than sharing a generic "something is waiting". See
 [notifications and badges](../cross-cutting/notifications-and-badges.md).
 
@@ -180,15 +197,15 @@ cannot reach chrome that has been dimmed to nothing.
 
 ## Edge cases
 
-- **A screen with no tile.** Reachable only by URL. The hub's contents are tested
-  precisely because dropping a tile strands a screen silently.
-- **The dust switch flipping while somebody is mid-tap.** The bar reflows from
-  five columns to six under their thumb. This is accepted as the cost of not
+- **A screen with no row.** Reachable only by URL. The hub's contents are tested
+  precisely because dropping a row strands a screen silently.
+- **The dust switch flipping while somebody is mid-tap.** The dock reflows from
+  four places to five under their thumb. This is accepted as the cost of not
   carrying a dead tab all year.
 - **The root path.** Never a destination, always a redirect, but it carries its
   own link-preview text because it is the URL people share.
 - **The TV board and a recap.** Both are screens without a tab and without a
-  tile: one is opened deliberately on a big screen, the other is a link to an
+  row in the hub: one is opened deliberately on a big screen, the other is a link to an
   archived combine.
 - **A pack mid-reveal.** The only screen in the app where leaving loses a
   position — and it does not, because the position is written as it goes.
@@ -205,4 +222,4 @@ cannot reach chrome that has been dimmed to nothing.
   form was checked at this commit; a future one would need a prompt this app has
   no pattern for.
 
-Verified against willyoubemyhero commit `b46f330`.
+Rewritten for the Nobody Famous redesign and read against commit `4f076bc`.

@@ -5,6 +5,7 @@ import {
   expect,
   BUNDLE,
   EVENT_ID,
+  packRecap,
   PLAYERS,
   SECRET_CARD,
   sealedPack,
@@ -13,7 +14,7 @@ import {
 } from "./fixtures";
 
 const ROUTES = [
-  { path: "/", title: /Draft Combine|Hero/i },
+  { path: "/", title: /Vault — Nobody Famous/i },
   { path: "/live", title: /Live/i },
   { path: "/leaderboard", title: /Leaderboard/i },
   { path: "/players", title: /Vault|Players/i },
@@ -23,12 +24,10 @@ const ROUTES = [
   // survived hydration, and a clean console. The Trading Post itself is covered
   // by e2e/trades.spec.ts, signed in and out.
   { path: "/players/trade", title: /Claim Your Player/i },
-  { path: "/players/shop", title: /Dust/i },
+  { path: "/players/shop", title: /Market/i },
   { path: "/awards", title: /Awards/i },
   { path: "/league", title: /League/i },
   { path: "/claim", title: /Claim/i },
-  // No tab lights it — it hangs off the header's person icon — so this is the
-  // only place the render sweep sees it at all.
   { path: "/you", title: /You/i },
   // These three render the same data the rest do and were simply missed.
   { path: "/analytics", title: /Analytics/i },
@@ -94,18 +93,17 @@ test.describe("smoke", () => {
     // not exposed programmatically anywhere in the app.
     void server;
     await page.goto("/leaderboard");
-    // Both navs mark the current page — the top bar and the phone's bottom bar —
-    // and exactly one of them is on screen at a given width, so `:visible` is
-    // what makes this one assertion true in both projects.
+    // No tab for the board since it moved behind the menu, so the chips across the top of
+    // the combine's own screens are what answer. One place, never two.
     const current = page.locator('[aria-current="page"]:visible');
     await expect(current).toHaveCount(1);
     await expect(current).toHaveAttribute("href", "/leaderboard");
   });
 
-  test("says so on the profile too, which has no tab to light", async ({ page, server }) => {
-    // /you hangs off the header's person icon rather than the bar, and the bar
-    // is deliberately the commissioner's to shape — so the icon is what carries
-    // "you are here". Without this the app had one screen that answered nothing.
+  test("says so on the tabs too, once and not twice", async ({ page, server }) => {
+    // Both navs mark the current page — the header's and the phone's dock — and exactly one
+    // of them is on screen at a given width, so `:visible` is what makes this one assertion
+    // true in both projects.
     void server;
     await page.goto("/you");
     const current = page.locator('[aria-current="page"]:visible');
@@ -193,9 +191,9 @@ test.describe("smoke", () => {
     ]);
     // The places, not the row numbers. 1, 2, 2 — never 1, 2, 3.
     expect(await board.locator("li > span:nth-child(1)").allTextContents()).toEqual([
-      "1",
-      "2",
-      "2",
+      "01",
+      "02",
+      "02",
     ]);
   });
 });
@@ -550,10 +548,6 @@ const TAP_TARGET_ROUTES: {
 }[] = [
   {
     path: "/players",
-    // The sort control lives on the roster shelf's header, so it only exists
-    // once the sections have been built — which needs the bundle. Shuffle used
-    // to be the wait here; it is inside the sheet now and not on the page at
-    // all until the sheet is opened.
     settle: async (page) => {
       await expect(page.getByRole("button", { name: /sort and filter/i })).toBeVisible();
     },
@@ -579,8 +573,7 @@ const TAP_TARGET_ROUTES: {
     },
   },
   {
-    // A card page, where the chips under the card are the densest row of
-    // controls in the app.
+    // A card page: the tools under the card, the filmstrip and the trash talk.
     path: `/players/${PLAYERS[0].ep}`,
     settle: async (page) => {
       await expect(page.getByRole("heading", { name: PLAYERS[0].name })).toBeVisible();
@@ -598,7 +591,7 @@ const TAP_TARGET_ROUTES: {
       server.set("getDustBalance", { balance: 500 });
     },
     settle: async (page) => {
-      await expect(page.getByRole("heading", { name: /^dust$/i })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /^market$/i })).toBeVisible();
       // The heading is in both branches, so on its own it would have let this
       // measure the switched-off notice and pass for the wrong reason. The
       // sentence below only exists while dust is off. (The switch is read off
@@ -617,7 +610,7 @@ const TAP_TARGET_ROUTES: {
       server.set("getDustBalance", { balance: 140 });
     },
     settle: async (page) => {
-      await expect(page.getByRole("heading", { name: /^you$/i })).toBeVisible();
+      await expect(page.getByRole("heading", { name: PLAYERS[0].name })).toBeVisible();
       // The three device settings are the rows this screen exists for, and they
       // are the last thing to mount.
       await expect(page.getByRole("button", { name: /^tilt/i })).toBeVisible();
@@ -632,13 +625,13 @@ const TAP_TARGET_ROUTES: {
   {
     path: "/league",
     settle: async (page) => {
-      await expect(page.getByRole("heading", { name: "The League" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Draft Combine" })).toBeVisible();
     },
   },
   {
     path: "/awards",
     settle: async (page) => {
-      await expect(page.getByRole("heading", { name: "League Awards" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Awards", exact: true })).toBeVisible();
     },
   },
   {
@@ -646,7 +639,7 @@ const TAP_TARGET_ROUTES: {
     // button costs a run rather than a tap.
     path: "/live",
     settle: async (page) => {
-      await expect(page.getByRole("main")).toContainText(/spectator/i);
+      await expect(page.getByRole("heading", { name: "Live", exact: true })).toBeVisible();
     },
   },
   {
@@ -1020,7 +1013,7 @@ test.describe("phone sweeps", () => {
     await page.goto("/players/pack");
     await tearPack(page);
     await page.getByRole("button", { name: /reveal all/i }).click();
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
 
     await page.goto(`/players/${PLAYERS[0].ep}`);
     // .first(): the share graphic offscreen carries the same line.

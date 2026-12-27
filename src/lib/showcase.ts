@@ -1,0 +1,114 @@
+// The three cards on the vault's stage.
+//
+// Kept on the device like every preference here (device-store.ts), and apart from the
+// favourites on purpose: a favourite is a card you want to find, and these are the ones you
+// want to look at. Keyed by whoever is holding the phone and by event, so a handset the
+// league passes around never opens on the last person's display.
+//
+// Only ever ids, in vault-favourites' own spelling. What is shown is always these ids met
+// with what the person holds right now, so a card traded away leaves the stage by itself and
+// nothing here can put a card on it that nobody packed.
+import { useCallback } from "react";
+import { createDeviceStore } from "./device-store";
+import { STORAGE_KEYS } from "./storage-keys";
+
+export const SHOWCASE_SPOTS = 3;
+
+type ShowcaseRecord = { v: 1; pins: Record<string, readonly string[]> };
+
+const EMPTY: ShowcaseRecord = { v: 1, pins: {} };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Unique strings, at most three. Junk under the key reads as a stage nobody has set. */
+export function cleanPins(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids = value.filter((id): id is string => typeof id === "string");
+  return [...new Set(ids)].slice(0, SHOWCASE_SPOTS);
+}
+
+export function parseShowcase(raw: string): ShowcaseRecord {
+  const parsed: unknown = JSON.parse(raw);
+  // Another version is another build's business: read as empty rather than guessed at.
+  if (!isRecord(parsed) || parsed.v !== 1 || !isRecord(parsed.pins)) return EMPTY;
+  return {
+    v: 1,
+    pins: Object.fromEntries(
+      Object.entries(parsed.pins)
+        .filter(([, ids]) => Array.isArray(ids))
+        .map(([owner, ids]) => [owner, cleanPins(ids)]),
+    ),
+  };
+}
+
+const store = createDeviceStore<ShowcaseRecord>({
+  key: STORAGE_KEYS.showcase,
+  empty: EMPTY,
+  parse: parseShowcase,
+  serialize: JSON.stringify,
+});
+
+export function showcaseOwner(actor: string | null, eventId: string | null): string {
+  return `${actor ?? "device"}|${eventId ?? "none"}`;
+}
+
+/**
+ * What stands on the stage: the chosen cards still held, or, for somebody who has never
+ * chosen, the first few of what they would most likely choose. An emptied stage is a
+ * choice too and stays empty.
+ */
+export function stagedIds(
+  chosen: readonly string[] | null,
+  held: ReadonlySet<string>,
+  suggested: readonly string[],
+): string[] {
+  const from = chosen ?? suggested;
+  return [...new Set(from.filter((id) => held.has(id)))].slice(0, SHOWCASE_SPOTS);
+}
+
+/**
+ * What stands there as far as anybody can tell: the staged cards, and in their old places
+ * the chosen ones that could not be looked up.
+ */
+export function pinnedIds(
+  staged: readonly string[],
+  chosen: readonly string[] | null,
+  unread: (id: string) => boolean,
+): readonly string[] {
+  if (!chosen) return staged;
+  const kept = chosen.filter((id) => staged.includes(id) || unread(id));
+  return kept.length === staged.length ? staged : kept;
+}
+
+/**
+ * One card onto the stage, or off it.
+ *
+ * A full stage gives up its last spot, and says which card that was: it is the one thing
+ * here a person might not have meant.
+ */
+export function togglePin(
+  current: readonly string[],
+  id: string,
+): { ids: string[]; on: boolean; dropped: string | null } {
+  if (current.includes(id)) {
+    return { ids: current.filter((pin) => pin !== id), on: false, dropped: null };
+  }
+  const kept = current.slice(0, SHOWCASE_SPOTS - 1);
+  return { ids: [...kept, id], on: true, dropped: current[SHOWCASE_SPOTS - 1] ?? null };
+}
+
+export function useShowcase(actor: string | null, eventId: string | null) {
+  const record = store.useValue();
+  const owner = showcaseOwner(actor, eventId);
+  const save = useCallback(
+    (ids: readonly string[]) => {
+      // Off the stored value, not the render's: another tab may have set another
+      // person's stage since.
+      const now = store.get();
+      store.set({ v: 1, pins: { ...now.pins, [owner]: cleanPins([...ids]) } });
+    },
+    [owner],
+  );
+  return { chosen: record.pins[owner] ?? null, save };
+}

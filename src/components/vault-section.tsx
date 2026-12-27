@@ -27,12 +27,9 @@ export function VaultSection({
   children,
 }: {
   title: string;
-  /** Small right-aligned count, e.g. how many of this set you hold. */
+  /** The count at the end of the divider, e.g. how many of this set you hold. */
   meta?: ReactNode;
-  /**
-   * Header colour. The secret shelves pass SECRET_RARITY.accent, which is what
-   * marks them as not-roster-cards now that they sit as the roster's peers.
-   */
+  /** The set's own colour, on a secret shelf. The roster and your own shelves have none. */
   accent?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -55,66 +52,40 @@ export function VaultSection({
   action?: ReactNode;
   children: ReactNode;
 }) {
-  // A themed shelf is a lit panel rather than a hairline box: one even fill of
-  // the set's colour behind the cards, a border in the same colour, and while it
-  // is open an inner ring in that colour rather than an outer bloom. The bloom
-  // was one of the glows competing with the foil on this exact screen (§15), and
-  // a ring says "this one is open" without spilling light onto the cards.
-  const themed = !!accent;
-  const style = accent
-    ? ({
-        "--set-accent": accent,
-        background: `color-mix(in oklab, ${accent} 10%, var(--card))`,
-        borderColor: `color-mix(in oklab, ${accent} 35%, transparent)`,
-        boxShadow: open
-          ? `inset 0 0 0 2px color-mix(in oklab, ${accent} 45%, transparent), inset 0 1px 0 oklch(1 0 0 / 6%)`
-          : "inset 0 1px 0 oklch(1 0 0 / 6%)",
-      } as CSSProperties)
-    : undefined;
-
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} asChild>
       <section
-        className={cn(
-          "mb-3 rounded-xl border last:mb-0 transition-shadow",
-          // An untinted shelf — the roster, favourites, trophies — is the plain
-          // surface every other panel on a card screen now uses.
-          themed ? "border" : "surface-panel",
-        )}
-        style={style}
+        className="nf-shelf"
+        style={accent ? ({ "--set-accent": accent } as CSSProperties) : undefined}
+        data-themed={accent ? "" : undefined}
       >
         {/* The move buttons are siblings of the trigger, never inside it: nested,
             every tap to reorder would also roll the shelf up or down. */}
-        <div className="flex items-center pl-3 pr-1.5">
+        <div className="flex items-center">
           <CollapsibleTrigger
             disabled={rearranging}
-            className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 text-left disabled:cursor-default"
+            className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left active:opacity-70 disabled:cursor-default"
           >
-            <h2
-              className="truncate text-badge font-semibold"
-              style={accent ? { color: accent } : undefined}
-            >
-              {title}
+            <h2 className="nf-heading flex min-w-0 items-center gap-2">
+              {/* The set's colour as a tab on the divider. The name stays paper, so a
+                  dark set colour never has to be read as type. */}
+              {accent && <span aria-hidden className="nf-shelf-tab" />}
+              <span className="truncate">{title}</span>
             </h2>
-            <span className="flex shrink-0 items-center gap-2">
-              {meta != null && (
-                <span
-                  className="text-meta text-muted-foreground"
-                  style={accent ? { color: accent, opacity: 0.8 } : undefined}
-                >
-                  {meta}
-                </span>
+            <ChevronDown
+              aria-hidden
+              className={cn(
+                "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                !open && "-rotate-90",
+                rearranging && "opacity-30",
               )}
-              <ChevronDown
-                aria-hidden
-                className={cn(
-                  "h-4 w-4 shrink-0 text-primary/70 transition-transform",
-                  open && "rotate-180",
-                  rearranging && "opacity-30",
-                )}
-                style={accent ? { color: accent } : undefined}
-              />
-            </span>
+            />
+            <span aria-hidden className="nf-shelf-rule" />
+            {meta != null && (
+              <span className={cn("nf-mark shrink-0", accent ? "text-violet" : "text-mint")}>
+                {meta}
+              </span>
+            )}
           </CollapsibleTrigger>
 
           {action}
@@ -136,7 +107,9 @@ export function VaultSection({
             </div>
           )}
         </div>
-        <CollapsibleContent className="px-3 pb-3">{children}</CollapsibleContent>
+        <CollapsibleContent data-shelf className="nf-shelf-body">
+          {children}
+        </CollapsibleContent>
       </section>
     </Collapsible>
   );

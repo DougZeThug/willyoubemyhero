@@ -3,7 +3,7 @@ import { formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
- * Circular HUD timer — dual-ring chrome bezel with an animated cyan progress
+ * Circular HUD timer — dual-ring chrome bezel with an animated gold progress
  * arc, tick marks at cardinal points, and centered scoreboard digits.
  *
  * `runningSinceMs` is the elapsed time already accumulated at the anchor; when
@@ -53,16 +53,15 @@ export function HudTimer({
       {/* Ambient bloom */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-[-15%] rounded-full opacity-80"
-        style={{ background: "var(--gradient-hud)" }}
+        className="pointer-events-none absolute inset-[-15%] rounded-full bg-[radial-gradient(circle,oklch(0.585_0.221_294/32%),transparent_68%)]"
       />
 
       {/* Outer chrome bezel */}
-      <div className="hud-bezel absolute inset-0 rounded-full" />
+      <div className="absolute inset-0 rounded-full bg-[var(--gradient-bezel)] shadow-[inset_0_-2px_8px_oklch(0_0_0/60%),0_10px_40px_oklch(0_0_0/60%)]" />
 
       {/* Inner dial */}
       <div
-        className="absolute rounded-full border border-primary/30 bg-[oklch(0.11_0.02_240)]"
+        className="absolute rounded-full border border-line bg-ink"
         style={{ inset: strokeW * 2 }}
       />
 
@@ -159,15 +158,13 @@ export function HudTimer({
             paused ? "text-warn" : "text-primary",
           )}
           style={{
-            textShadow: paused
-              ? "none"
-              : "0 0 20px oklch(0.82 0.14 210 / 0.55), 0 0 40px oklch(0.82 0.14 210 / 0.35)",
+            textShadow: paused ? "none" : "0 2px 14px oklch(0.158 0.0337 279 / 0.9)",
           }}
         >
           {digits}
           {underAMinute && <span className="ml-1 align-top text-2xl opacity-75">s</span>}
         </div>
-        <div className="mt-2 text-xs font-semibold text-primary/90">{status}</div>
+        <div className="nf-mark mt-2 text-paper">{status}</div>
       </div>
     </div>
   );

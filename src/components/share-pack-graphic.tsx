@@ -4,6 +4,7 @@ import { urlFromSet } from "@/lib/media";
 import { sharePackLayout, SHARE_H, SHARE_W } from "@/lib/share-pack-layout";
 import type { ImageUrlSet } from "@/lib/media";
 import { nth } from "@/lib/utils";
+import { SHARE_INK, SHARE_MARK, SHARE_ROOM, SHARE_TITLE } from "@/lib/share-look";
 
 /**
  * 1080x1350 shareable graphic for a whole pack.
@@ -51,7 +52,7 @@ function Slot({ card, width }: { card: SharePackCard; width: number }) {
           height: width * 1.4,
           borderRadius: 18,
           border: `3px solid ${card.rarityColor}`,
-          background: "rgba(15,23,42,0.55)",
+          background: SHARE_INK.panel,
           overflow: "hidden",
           display: "flex",
           alignItems: "center",
@@ -128,10 +129,7 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
       style={{
         width: SHARE_W,
         height: SHARE_H,
-        background:
-          "radial-gradient(circle at 50% 18%, oklch(0.28 0.06 220) 0%, oklch(0.12 0.02 240) 55%, oklch(0.08 0.015 240) 100%)",
-        color: "white",
-        fontFamily: "'Barlow Condensed', system-ui, sans-serif",
+        ...SHARE_ROOM,
         padding: 64,
         display: "flex",
         flexDirection: "column",
@@ -144,17 +142,12 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
         <div
           style={{
             fontSize: 20,
-            letterSpacing: "0.4em",
-            color: "#67e8f9",
-            fontWeight: 800,
-            textTransform: "uppercase",
+            ...SHARE_MARK,
           }}
         >
-          Will YOU Be My Hero?
+          Nobody Famous
         </div>
-        <div style={{ fontSize: 62, fontWeight: 900, textTransform: "uppercase", lineHeight: 1 }}>
-          Today&apos;s Pack {data.eventYear ?? ""}
-        </div>
+        <div style={{ fontSize: 62, ...SHARE_TITLE }}>Today&apos;s Pack {data.eventYear ?? ""}</div>
       </div>
 
       {/* Left out when empty: an all-secret pack has no roster, and an empty row
@@ -204,7 +197,7 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          borderTop: "2px solid rgba(103,232,249,0.25)",
+          borderTop: `2px dashed ${SHARE_INK.line}`,
           paddingTop: 22,
         }}
       >
@@ -214,12 +207,12 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
             fontWeight: 800,
             textTransform: "uppercase",
             letterSpacing: "0.25em",
-            color: "#94a3b8",
+            color: SHARE_INK.muted,
           }}
         >
           Collected
         </div>
-        <div style={{ fontSize: 44, fontWeight: 900, color: "#67e8f9", lineHeight: 1 }}>
+        <div style={{ fontSize: 44, fontWeight: 900, color: SHARE_INK.gold, lineHeight: 1 }}>
           {data.collected} / {data.total}
         </div>
       </div>

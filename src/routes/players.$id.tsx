@@ -12,19 +12,20 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
+  ArrowLeftRight,
+  Expand,
   GitCompareArrows,
   Link as LinkIcon,
-  Maximize2,
   Medal,
   MoreHorizontal,
   PackageOpen,
+  Pin,
   QrCode,
-  RotateCw,
+  Rotate3d,
   Share2,
   Smartphone,
   Star,
+  Users,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -43,12 +44,13 @@ import { CardBackPanel } from "@/components/card-back-panel";
 import { CardSocial } from "@/components/card-social";
 import { FieldComparison } from "@/components/field-comparison";
 import { RosterFilmstrip } from "@/components/roster-filmstrip";
-import { CardSlab } from "@/components/card-slab";
+import { badgeFor } from "@/components/card-badge";
+import { CardStage } from "@/components/card-stage";
+import { LineFact } from "@/components/line-row";
 import { useCardPullCounts } from "@/hooks/use-card-pulls";
 import { rosterFavouriteId, useVaultFavourites } from "@/lib/vault-favourites";
 import { packedByLabel } from "@/lib/card-pulls";
 import { CardCompare } from "@/components/card-compare";
-import { CardRibbon } from "@/components/card-ribbon";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import {
   DropdownMenu,
@@ -56,6 +58,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
+import { useDisplayPin } from "@/hooks/use-display-pin";
+import { FLIGHT_NAME, nowShowing } from "@/lib/card-flight";
+import { useStage } from "@/hooks/use-stage";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { useMemberSession } from "@/lib/member-token";
 import { PackStats } from "@/components/pack-stats";
@@ -70,7 +76,6 @@ import { cardStats } from "@/lib/card-stats";
 import { playFlip, useCardSfx } from "@/lib/card-sfx";
 import { useCardExport } from "@/hooks/use-card-export";
 import { formatTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { FeedDegradedBanner } from "@/components/feed-state";
 import { acquisitionWindow } from "@/lib/vault-last-seen";
 import { useRecentAcquisitions } from "@/hooks/use-recent-acquisitions";
@@ -80,11 +85,13 @@ import { setTradeIntent } from "@/lib/trade-intent";
 // The card sits on a page that still has to scroll under a thumb.
 const PAGE_CARD: HoloGestures = { ...NO_FLICK, pageScroll: true };
 const PAGE_CARD_GYRO: HoloGestures = { ...PAGE_CARD, gyro: true };
+/** The stage is not drawn on this page, so nothing on it is ever opened from here. */
+const nothing = () => undefined;
 
 export const Route = createFileRoute("/players/$id")({
   head: () => ({
     meta: [
-      { title: "Player Card — Will YOU Be My Hero? Draft Combine" },
+      { title: "Player Card — Nobody Famous" },
       { name: "description", content: "Full player trading card for the draft combine." },
       { property: "og:title", content: "Draft Combine — Player Card" },
       { property: "og:description", content: "Tilt it, flip it, send it to the group chat." },
@@ -141,6 +148,8 @@ function PlayerCardPage() {
 
   const sfx = useCardSfx();
   const favourites = useVaultFavourites();
+  // Whether the viewer was opened from here, for where its way back says it goes.
+  const [enlarged, setEnlarged] = useState(false);
 
   const [flipped, setFlipped] = useState(false);
   const replay = useIntroductionReplay(id, viewing);
@@ -202,6 +211,22 @@ function PlayerCardPage() {
   const mine = useMyCollection(event?.id ?? null, rosterIds);
   const collection = mine.collection;
 
+  // What is on display, worked out just as the vault does it: "put on display" adds to the
+  // three cards somebody would see there, not to whatever ids happen to be stored.
+  const actor = useSecretActor();
+  const stage = useStage({
+    actor,
+    eventId: event?.id ?? null,
+    waiting: !mine.ready,
+    roster: useMemo(() => roster.filter((p) => collection[p.id]), [roster, collection]),
+    faces: undefined,
+    collected: collection,
+    secrets: useMySecrets(actor),
+    suggested: favourites.ids,
+    onSecret: nothing,
+  });
+  const display = useDisplayPin(stage.pins, stage.save);
+
   // Rarest card you hold. `rank` runs rarest-first, so the lowest wins.
   const bestPull = useMemo(() => {
     let best: Rarity | null = null;
@@ -237,6 +262,12 @@ function PlayerCardPage() {
   // collection until the server has reconciled, and locked→unlocked popping in is
   // a reveal, while unlocked→locked is a leak.
   const locked = !mine.ready || !ep || !collection[ep.id];
+
+  // Whichever card was swiped to is the one that goes back to the shelf.
+  const showingId = ep?.id;
+  useEffect(() => {
+    if (showingId) nowShowing(rosterFavouriteId(showingId));
+  }, [showingId]);
 
   // The chevrons and the arrow keys move between cards without unmounting this
   // page — which is why `go` has to reset `flipped` by hand — so a compare sheet
@@ -340,7 +371,8 @@ function PlayerCardPage() {
       QR.toDataURL(target, {
         margin: 1,
         width: 220,
-        color: { dark: "#38bdf8", light: "#0b1220" },
+        // Dark on light, which every phone camera reads.
+        color: { dark: "#0a0b1b", light: "#fff0c9" },
       }).then((d) => {
         if (!cancelled) setQrUrl(d);
       }),
@@ -423,8 +455,10 @@ function PlayerCardPage() {
    * straight past the page you opened the viewer from and land in the vault.
    * Pushed, Close returns to exactly what was underneath.
    */
-  const openViewer = () =>
+  const openViewer = () => {
+    setEnlarged(true);
     void navigate({ to: ".", search: (old) => ({ ...old, view: 1 as const }) });
+  };
 
   /**
    * A swipe inside the viewer.
@@ -524,63 +558,72 @@ function PlayerCardPage() {
   const favouriteId = rosterFavouriteId(ep.id);
   const pinned = favourites.isFavourite(favouriteId);
 
-  // Settings rather than actions: they change how the card behaves, and none of
-  // them is the reason anyone opened the page. Declared once and rendered twice,
-  // as chips on a wide screen and as menu items on a phone.
-  const secondary: {
+  const copies = locked ? 0 : (collection[ep.id]?.count ?? 0);
+  // Withheld with the card: a finish is unknown, and would be the biggest spoiler here.
+  const badge = locked ? null : badgeFor(rarity, edition);
+  const league = packedByLabel(pullCounts.data?.[ep.id]);
+
+  const flip = () => {
+    playFlip();
+    setFlipped((f) => !f);
+  };
+
+  // What is not worth a button of its own. The switches change how the card behaves,
+  // and none of them is the reason anyone opened the page.
+  const more: {
     key: string;
     label: string;
     icon: React.ReactNode;
-    active?: boolean;
+    /** Set on a switch, so that "Tilt is on" can be heard as well as seen. */
+    checked?: boolean;
+    disabled?: boolean;
     onClick: () => void;
   }[] = [
     {
+      key: "compare",
+      label: "Compare",
+      icon: <GitCompareArrows className="h-4 w-4" />,
+      disabled: locked || roster.length < 2,
+      onClick: () => setComparing(true),
+    },
+    {
+      key: "copy",
+      label: "Copy link",
+      icon: <LinkIcon className="h-4 w-4" />,
+      onClick: () => void onCopyLink(),
+    },
+    {
       key: "tilt",
       label: "Tilt",
-      icon: <Smartphone className="h-3.5 w-3.5" />,
-      active: gyro,
+      icon: <Smartphone className="h-4 w-4" />,
+      checked: gyro,
       onClick: () => {
         toggleGyro().catch(() => undefined);
       },
     },
-    // Secondary rather than a fourth primary chip: the note above the action row
-    // records that six chips already wrap to three rows on a phone. Only on a
-    // card you own — there is nothing to pin about a slot you have not opened.
-    ...(locked
-      ? []
-      : [
-          {
-            key: "pin",
-            label: pinned ? "Pinned" : "Pin",
-            icon: (
-              <Star className="h-3.5 w-3.5" fill={pinned ? "currentColor" : "none"} aria-hidden />
-            ),
-            active: pinned,
-            onClick: () => favourites.toggle(favouriteId),
-          },
-        ]),
-    {
-      key: "copy",
-      label: "Copy link",
-      icon: <LinkIcon className="h-3.5 w-3.5" />,
-      onClick: () => void onCopyLink(),
-    },
     {
       key: "sound",
       label: sfx.muted ? "Muted" : "Sound",
-      icon: sfx.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />,
-      active: !sfx.muted,
+      icon: sfx.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />,
+      checked: !sfx.muted,
       onClick: sfx.toggle,
     },
   ];
+
+  const step = (to: (typeof roster)[number] | undefined, word: string) =>
+    roster.length > 1 && to
+      ? { label: `${word}: ${to.participant.name}`, go: () => go(to.id) }
+      : undefined;
 
   return (
     <>
       {/* Every tier-coloured thing below reads its colour off this scope rather
           than taking a prop, so one variable retints the whole page. */}
       <TierScope
-        accent={rarity.accent}
-        edition={edition}
+        // Neutral while it is shut: what a card earned is on its front, and a gold room
+        // round a face-down one has already told you.
+        accent={locked ? LOCKED_RARITY.accent : rarity.accent}
+        edition={locked ? LOCKED_EDITION : edition}
         className="card-bg relative min-h-[var(--page-min-h)]"
         // The details page is covered by the viewer, not gone: without this its
         // controls stay in the tab order and in the accessibility tree behind it,
@@ -590,89 +633,106 @@ function PlayerCardPage() {
         // Same tool site-nav.tsx reaches for while a ceremony has the screen.
         inert={covered}
       >
-        {/* The same banner five other screens show. This one watches the event
+        <div className="relative mx-auto max-w-[1130px] px-page-x pb-10 pt-2 wide:pt-5">
+          {/* The same banner five other screens show. This one watches the event
           channel too and said nothing when it went down — a frozen screen
           with no signal is the exact failure the health states exist for. */}
-        {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mb-4" />}
-        {/* The one coloured light on this page, and it is the player's own tier
-          rather than the house cyan — a champion's page glows gold and a DNF's
-          barely glows. It used to sit over circuit-bg, whose own hard-coded
-          cyan bloom it had to wash out; card-bg has no bloom of its own, so
-          this now lands on a flat ground and only has to be seen. */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-[70vh]"
-          style={{
-            background:
-              "radial-gradient(ellipse 65% 55% at 50% 20%, color-mix(in oklab, var(--tier) 24%, transparent) 0%, transparent 70%)",
-          }}
-        />
-        <div className="relative mx-auto max-w-3xl px-page-x py-6">
-          <div className="mb-2 flex items-center justify-between gap-3 sm:mb-4 sm:items-start">
-            <Link
-              to="/players"
-              className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-label font-semibold text-primary hover:underline"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Vault
+          {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mb-4" />}
+          <div className="nf-inspect-top">
+            <Link to="/players" activeOptions={{ exact: true }} className="nf-backlink">
+              <ArrowLeft aria-hidden className="h-[18px] w-[18px]" /> Vault
             </Link>
-            {/* One pill. A special finish takes the headline in its own metal and
-              pushes the tier to the line beneath — see cardBadge. A locked card
-              never shows a finish: it is unknown, and would be the biggest
-              spoiler on the page. */}
-            <CardRibbon rarity={rarity} edition={locked ? "standard" : edition} />
+            {/* The number printed on the physical card: running order over the roster. */}
+            <span className="nf-mark text-muted-foreground">
+              <span className="max-[430px]:sr-only">No. </span>
+              {ep.running_order} / {roster.length}
+            </span>
+            <div>
+              {/* Only on a card you own: there is nothing to pin about a slot you have
+                  not opened. */}
+              {!locked && (
+                <button
+                  type="button"
+                  aria-pressed={pinned}
+                  aria-label={pinned ? `Unpin ${name} from the top` : `Pin ${name} to the top`}
+                  onClick={() => favourites.toggle(favouriteId)}
+                  className="nf-icon-btn nf-star-btn"
+                >
+                  <Star aria-hidden className="h-5 w-5" />
+                </button>
+              )}
+              {/* The way back up. §6 makes the viewer the default for a tap, but a
+                  /players/$id link dropped in the group chat lands here, and the card
+                  is still the thing somebody opened it for. */}
+              <button
+                type="button"
+                onClick={openViewer}
+                aria-label="View full screen"
+                className="nf-icon-btn"
+              >
+                <Expand aria-hidden className="h-5 w-5" />
+              </button>
+              {/* Not modal, because Compare opens a sheet from it: a modal menu and the
+                  sheet each switch the page's pointer events off and put back what they
+                  found, and the sheet found them off. The page stayed dead after it. */}
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" aria-label="More actions" className="nf-icon-btn">
+                    <MoreHorizontal aria-hidden className="h-5 w-5" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[11rem]">
+                  {more.map((a) => (
+                    <DropdownMenuItem
+                      key={a.key}
+                      onSelect={a.onClick}
+                      disabled={a.disabled}
+                      role={a.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                      aria-checked={a.checked}
+                      className="min-h-11 gap-2 text-label font-semibold"
+                    >
+                      {a.icon}
+                      {a.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
 
-          {/*
-          The chevrons overlay the card's margins rather than sitting in a flex
-          row with it, which squeezed the card. That only works where there are
-          margins to overlay: on a phone the slab fills the column and the
-          buttons landed on the card's own stat panel. So they are desktop-only,
-          and the filmstrip below — built for exactly this, since a hero card
-          claims the whole touch gesture and can't also answer to a swipe — is
-          the phone's way between cards, along with the arrow keys.
-        */}
-          <div className="relative">
-            <div className="mx-auto w-full max-w-sm">
-              <CardSlab
-                eventName={event?.name ?? "Draft Combine"}
-                eventYear={event?.year ?? null}
-                serial={ep.running_order}
-                ofTotal={roster.length}
-                collected={collection[ep.id] ?? null}
-                leagueLine={packedByLabel(pullCounts.data?.[ep.id])}
-              >
-                {/* The slab stays either way — its plate carries the serial and
-                  the collection mark, and both are still true of a card you have
-                  not pulled. No ZoomPanFrame around a locked one: there is
-                  nothing to pinch, and nothing under the swipe worth reaching. */}
-                {locked ? (
-                  <div className="flex flex-col items-center gap-3">
-                    <LockedCard back={cardBack.data?.urls ?? null} name={name} />
-                    <Link to="/players/pack" className="neon-btn-sm">
-                      <PackageOpen className="h-4 w-4" />
-                      Rip a pack to see this card
-                    </Link>
-                  </div>
-                ) : (
-                  <ZoomPanFrame
-                    onSwipe={(dir) => go(dir === 1 ? next?.id : prev?.id)}
-                    onTap={() => {
-                      // The zoom frame swallows the click, so HoloCard's own
-                      // toggle — and the sound that rides on it — never fires
-                      // on either full-size surface.
-                      playFlip();
-                      setFlipped((f) => !f);
-                    }}
-                    canNavigate={roster.length > 1}
-                    // This card is on a page with a stat block under it, not in
-                    // a viewer, so the page has to stay scrollable through it.
-                    allowPageScroll
-                    prevLabel={`Previous: ${prev?.participant.name ?? ""}`}
-                    nextLabel={`Next: ${next?.participant.name ?? ""}`}
-                    position={index >= 0 ? `${index + 1} / ${roster.length}` : undefined}
-                    hint="Pinch to zoom · swipe for the next card"
-                  >
-                    {({ zoomed }) => (
+          <div className="nf-duo mt-3" data-sticky>
+            <CardStage prev={step(prev, "Previous")} next={step(next, "Next")}>
+              {/* No ZoomPanFrame around a locked one: there is nothing to pinch, and
+                  nothing under the swipe worth reaching. */}
+              {locked ? (
+                <LockedCard back={cardBack.data?.urls ?? null} name={name} />
+              ) : (
+                <ZoomPanFrame
+                  onSwipe={(dir) => go(dir === 1 ? next?.id : prev?.id)}
+                  // The zoom frame swallows the click, so HoloCard's own toggle — and
+                  // the sound that rides on it — never fires on either full-size surface.
+                  onTap={flip}
+                  // This card is on a page with a stat block under it, not in a viewer,
+                  // so the page has to stay scrollable through it.
+                  allowPageScroll
+                  tools={
+                    <>
+                      <button
+                        type="button"
+                        onClick={flip}
+                        aria-pressed={flipped}
+                        className="nf-turn"
+                      >
+                        <Rotate3d aria-hidden className="h-[18px] w-[18px]" />
+                        {flipped ? "Front" : urls?.back ? "Flip" : "Stats"}
+                      </button>
+                      <IntroductionChip replay={replay} locked={locked} card={urls} />
+                    </>
+                  }
+                >
+                  {({ zoomed }) => (
+                    // Under the viewer the card in the air is the viewer's, never this one.
+                    <div style={covered ? undefined : { viewTransitionName: FLIGHT_NAME }}>
                       <HoloCard
                         frontUrl={urls?.front ?? null}
                         backUrl={urls?.back ?? null}
@@ -696,236 +756,189 @@ function PlayerCardPage() {
                           />
                         }
                       />
-                    )}
-                  </ZoomPanFrame>
+                    </div>
+                  )}
+                </ZoomPanFrame>
+              )}
+            </CardStage>
+
+            <section className="nf-curator" aria-label="About the player">
+              <div className="flex flex-wrap items-baseline gap-x-3.5">
+                <div className="nf-mark nf-facts">
+                  <span>Roster</span>
+                  {badge && (
+                    <span style={{ color: badge.isEdition ? "var(--edn)" : "var(--tier)" }}>
+                      {badge.headline}
+                    </span>
+                  )}
+                  {!locked && <span aria-label={`${copies} held`}>×{copies}</span>}
+                </div>
+                {badge?.subLine && (
+                  <p className="text-meta text-muted-foreground">{badge.subLine}</p>
                 )}
-              </CardSlab>
-            </div>
-            <NavButton
-              onClick={() => go(prev?.id)}
-              label={`Previous: ${prev?.participant.name ?? ""}`}
-              icon={<ChevronLeft className="h-5 w-5" />}
-              disabled={roster.length < 2 || sharing}
-              className="left-0"
-            />
-            <NavButton
-              onClick={() => go(next?.id)}
-              label={`Next: ${next?.participant.name ?? ""}`}
-              icon={<ChevronRight className="h-5 w-5" />}
-              disabled={roster.length < 2 || sharing}
-              className="right-0"
-            />
-          </div>
-
-          {/* The way back up. §6 makes the viewer the default for a tap, but a
-            /players/$id link dropped in the group chat lands here, and the card
-            is still the thing somebody opened it for. */}
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <button type="button" onClick={openViewer} className="neon-btn-sm">
-              <Maximize2 className="h-4 w-4" />
-              View full screen
-            </button>
-            <IntroductionChip replay={replay} locked={locked} card={urls} />
-          </div>
-
-          <div className="mt-4 text-center">
-            <h1 className="font-display text-3xl font-black uppercase leading-none">{name}</h1>
-            {ep.participant.fantasy_team_name && (
-              <div className="mt-1 text-meta text-muted-foreground">
-                {ep.participant.fantasy_team_name}
               </div>
-            )}
-            {myTrophies.length > 0 && (
-              <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-                {myTrophies.map((t) => (
-                  <span
-                    key={t.collection}
-                    className="inline-flex min-h-11 items-center gap-1 rounded-full border px-3 text-label font-semibold"
-                    style={{
-                      borderColor: TROPHY_RARITY.border,
-                      color: TROPHY_RARITY.accent,
-                      background: "oklch(0.82 0.19 85 / 10%)",
-                    }}
-                    // The pills below link to /awards; these link nowhere, because a
-                    // set's contents are still nobody's business. The trophy says it
-                    // was finished and how big it was, and that is the whole story.
-                    title={`${t.label} — ${trophySizeLabel(t.size)}`}
-                  >
-                    <Medal aria-hidden className="h-3 w-3" />
-                    {t.label} · {t.size}
-                  </span>
-                ))}
-              </div>
-            )}
-            {myAwards.length > 0 && (
-              <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-                {myAwards.map((a) => {
-                  const Icon =
-                    (a.award_type ? awardCategory(a.award_type)?.icon : undefined) ?? Medal;
-                  return (
-                    <Link
-                      key={`${a.award_type}-${a.award_name}`}
-                      to="/awards"
-                      className="inline-flex min-h-11 items-center gap-1 rounded-full border border-warn/50 bg-warn/10 px-3 text-label font-semibold text-warn hover:bg-warn/20"
+              <h1 className="nf-title mt-1.5 text-[clamp(2.25rem,10.6vw,3.875rem)] text-balance [overflow-wrap:anywhere]">
+                {name}
+              </h1>
+              {ep.participant.fantasy_team_name && (
+                <p className="mt-1.5 text-muted-foreground">{ep.participant.fantasy_team_name}</p>
+              )}
+              {ep.participant.trash_talk_quote && (
+                <blockquote className="nf-story">“{ep.participant.trash_talk_quote}”</blockquote>
+              )}
+
+              {(myTrophies.length > 0 || myAwards.length > 0) && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {myTrophies.map((t) => (
+                    <span
+                      key={t.collection}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-label font-semibold"
+                      style={{ borderColor: TROPHY_RARITY.border, color: TROPHY_RARITY.accent }}
+                      // The pills after these link to /awards; these link nowhere, because a
+                      // set's contents are still nobody's business. The trophy says it
+                      // was finished and how big it was, and that is the whole story.
+                      title={`${t.label} — ${trophySizeLabel(t.size)}`}
                     >
-                      <Icon className="h-3.5 w-3.5" aria-hidden />
-                      {a.award_name}
-                    </Link>
-                  );
-                })}
+                      <Medal aria-hidden className="h-3.5 w-3.5" />
+                      {t.label} · {t.size}
+                    </span>
+                  ))}
+                  {myAwards.map((a) => {
+                    const Icon =
+                      (a.award_type ? awardCategory(a.award_type)?.icon : undefined) ?? Medal;
+                    return (
+                      <Link
+                        key={`${a.award_type}-${a.award_name}`}
+                        to="/awards"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-warn/50 px-3.5 text-label font-semibold text-warn hover:bg-warn/10"
+                      >
+                        <Icon className="h-3.5 w-3.5" aria-hidden />
+                        {a.award_name}
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Nothing to press until it is known whether they hold it: a button that says
+                  "rip a pack to see this card" under a card they own is a lie, briefly. */}
+              <div className="mt-4 flex min-h-12 flex-wrap gap-2">
+                {!mine.ready ? null : locked ? (
+                  <Link to="/players/pack" className="nf-btn grow">
+                    <PackageOpen aria-hidden className="h-4 w-4" />
+                    Rip a pack to see this card
+                  </Link>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      aria-pressed={display.isOn(favouriteId)}
+                      disabled={!display.ready}
+                      onClick={() => display.toggle(favouriteId, name)}
+                      className="nf-btn grow"
+                    >
+                      <Pin
+                        aria-hidden
+                        className="h-4 w-4"
+                        fill={display.isOn(favouriteId) ? "currentColor" : "none"}
+                      />
+                      {display.isOn(favouriteId) ? "On display" : "Put on display"}
+                    </button>
+                    {copies > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => goTrade("give")}
+                        aria-label={`Trade a spare ${name}`}
+                        className="nf-btn nf-btn-alt"
+                      >
+                        <ArrowLeftRight aria-hidden className="h-4 w-4" />
+                        Trade
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void onShare()}
+                      disabled={sharing}
+                      className="nf-btn nf-btn-alt"
+                    >
+                      <Share2 aria-hidden className="h-4 w-4" />
+                      {sharing ? "Rendering…" : "Share"}
+                    </button>
+                  </>
+                )}
               </div>
-            )}
-          </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            {/* The three that act on the card itself are dead while it is
-              face-down — there is no face to turn, export or line up against
-              another. The settings below them still apply to the card you get. */}
-            <ActionButton
-              onClick={() => {
-                playFlip();
-                setFlipped((f) => !f);
-              }}
-              active={flipped}
-              disabled={locked}
-              icon={<RotateCw className="h-3.5 w-3.5" />}
-            >
-              {flipped ? "Front" : urls?.back ? "Flip" : "Stats"}
-            </ActionButton>
-            <ActionButton
-              onClick={onShare}
-              disabled={locked || sharing}
-              icon={<Share2 className="h-3.5 w-3.5" />}
-            >
-              {sharing ? "Rendering…" : "Share"}
-            </ActionButton>
-            <ActionButton
-              onClick={() => setComparing(!comparing)}
-              active={comparing}
-              icon={<GitCompareArrows className="h-3.5 w-3.5" />}
-              disabled={locked || roster.length < 2}
-            >
-              Compare
-            </ActionButton>
+              {league && (
+                <LineFact
+                  className="mt-2"
+                  icon={<Users />}
+                  title={league}
+                  detail={slabTitle(event?.name ?? "Draft Combine", event?.year ?? null)}
+                />
+              )}
 
-            {/*
-            Six chips wrapped to three rows on a phone and pushed the stats and
-            the filmstrip off the fold. The three that are settings rather than
-            actions fold behind the overflow there; a wide screen has the room
-            to show all six on one line, so it still does.
+              <div className="mt-6 grid grid-cols-4 gap-2">
+                <StatTile label="Order" value={`#${ep.running_order}`} />
+                <StatTile
+                  label="Pick"
+                  value={
+                    ep.selected_draft_position != null ? `#${ep.selected_draft_position}` : "—"
+                  }
+                />
+                <StatTile
+                  label="Time"
+                  value={countedTime != null ? formatTime(countedTime) : "—"}
+                  mono
+                />
+                <StatTile
+                  label="Rank"
+                  value={countedRank != null ? `#${Math.max(1, Math.round(countedRank))}` : "—"}
+                />
+              </div>
 
-            Breakpoint classes rather than useIsMobile: the hook's first render
-            is always `false`, which would flash the full row on a phone.
-          */}
-            <div className="hidden items-center gap-2 sm:flex">
-              {secondary.map((a) => (
-                <ActionButton
-                  key={a.key}
-                  onClick={a.onClick}
-                  active={a.active}
-                  toggle={a.key !== "copy"}
-                  icon={a.icon}
-                >
-                  {a.label}
-                </ActionButton>
-              ))}
-            </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  aria-label="More actions"
-                  className="tier-chip inline-flex h-11 w-11 items-center justify-center rounded-full border sm:hidden"
-                >
-                  <MoreHorizontal className="h-3.5 w-3.5" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="center" className="min-w-[10rem]">
-                {secondary.map((a) => (
-                  // On a phone these live inside menu items, which carry no
-                  // pressed state at all — so the checkbox role is what makes
-                  // "Tilt is on" expressible here.
-                  <DropdownMenuItem
-                    key={a.key}
-                    onSelect={a.onClick}
-                    role={a.key === "copy" ? undefined : "menuitemcheckbox"}
-                    aria-checked={a.key === "copy" ? undefined : !!a.active}
-                    className="min-h-11 gap-2 text-label font-semibold"
-                  >
-                    {a.icon}
-                    {a.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+              <FieldComparison ladder={stats.ladder} rank={rank} fieldSize={stats.fieldSize} />
 
-          {ep.participant.trash_talk_quote && (
-            <blockquote
-              className="mx-auto mt-6 max-w-md border-l-2 pl-4 text-sm italic text-muted-foreground"
-              style={{ borderColor: "var(--tier)" }}
-            >
-              “{ep.participant.trash_talk_quote}”
-            </blockquote>
-          )}
+              <RosterFilmstrip entries={filmstrip} currentId={ep.id} onSelect={go} />
 
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatTile label="Order" value={`#${ep.running_order}`} />
-            <StatTile
-              label="Pick"
-              value={ep.selected_draft_position != null ? `#${ep.selected_draft_position}` : "—"}
-            />
-            <StatTile
-              label="Time"
-              value={countedTime != null ? formatTime(countedTime) : "—"}
-              mono
-            />
-            <StatTile
-              label="Rank"
-              value={countedRank != null ? `#${Math.max(1, Math.round(countedRank))}` : "—"}
-            />
-          </div>
+              {event?.id && (
+                <CardSocial
+                  eventId={event.id}
+                  eventParticipantId={ep.id}
+                  reactions={cardReactions}
+                  comments={cardComments}
+                  nameOf={nameOf}
+                />
+              )}
 
-          <FieldComparison ladder={stats.ladder} rank={rank} fieldSize={stats.fieldSize} />
-
-          <RosterFilmstrip entries={filmstrip} currentId={ep.id} onSelect={go} />
-
-          {event?.id && (
-            <CardSocial
-              eventId={event.id}
-              eventParticipantId={ep.id}
-              reactions={cardReactions}
-              comments={cardComments}
-              nameOf={nameOf}
-            />
-          )}
-
-          {/* Your own numbers, on your own card only. `ready` keeps the inflated
+              {/* Your own numbers, on your own card only. `ready` keeps the inflated
             pre-prune count from ever reaching the screen. */}
-          {mine.ready && member?.participantId === ep.participant_id && (
-            <PackStats
-              packsOpened={mine.packsOpened}
-              collectedCount={mine.collectedCount}
-              rosterSize={roster.length}
-              dupes={mine.dupes}
-              firstPackOn={mine.firstPackOn}
-              best={bestPull}
-            />
-          )}
+              {mine.ready && member?.participantId === ep.participant_id && (
+                <PackStats
+                  packsOpened={mine.packsOpened}
+                  collectedCount={mine.collectedCount}
+                  rosterSize={roster.length}
+                  dupes={mine.dupes}
+                  firstPackOn={mine.firstPackOn}
+                  best={bestPull}
+                />
+              )}
 
-          {qrUrl && (
-            <div className="mt-8 flex flex-col items-center gap-2">
-              <div className="flex items-center gap-1.5 text-label font-semibold text-muted-foreground">
-                <QrCode className="h-3.5 w-3.5" /> Scan on the printed card
-              </div>
-              <img
-                src={qrUrl}
-                alt={`QR code linking to ${name}'s card`}
-                className="rounded-lg border border-primary/30"
-                width={140}
-                height={140}
-              />
-            </div>
-          )}
+              {qrUrl && (
+                <div className="mt-8 flex flex-col items-center gap-2">
+                  <div className="flex items-center gap-1.5 text-label font-semibold text-muted-foreground">
+                    <QrCode className="h-3.5 w-3.5" /> Scan on the printed card
+                  </div>
+                  <img
+                    src={qrUrl}
+                    alt={`QR code linking to ${name}'s card`}
+                    className="rounded-lg border border-line"
+                    width={140}
+                    height={140}
+                  />
+                </div>
+              )}
+            </section>
+          </div>
         </div>
 
         <CardCompare
@@ -977,6 +990,9 @@ function PlayerCardPage() {
           onStep={stepViewer}
           onClose={closeViewer}
           onDetails={showDetails}
+          display={display}
+          backLabel={enlarged ? "Back" : "Vault"}
+          waiting={!mine.ready}
           onShare={onShare}
           sharing={sharing}
           // Comparing is a details activity: a vaul drawer over a dialog is two
@@ -1009,72 +1025,14 @@ function PlayerCardPage() {
   );
 }
 
-function NavButton({
-  onClick,
-  label,
-  icon,
-  disabled,
-  className,
-}: {
-  onClick: () => void;
-  label: string;
-  icon: React.ReactNode;
-  disabled?: boolean;
-  className?: string;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      // `md:block` decides whether the arrows exist at all — below it a phone
-      // swipes instead. The floor decides how big they are once they do, and
-      // the two are different questions: 844px is past `md:`, so a phone turned
-      // sideways shows these with the thumb still the input. Without the floor
-      // it showed them at 38px, which is the width-breakpoint mistake this
-      // file's own inputs were just fixed for (§18).
-      className={cn(
-        "surface-panel absolute top-1/2 hidden min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full border border-border-strong p-2 text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-30 pointer-fine:min-h-0 pointer-fine:min-w-0 md:flex",
-        className,
-      )}
-    >
-      {icon}
-    </button>
-  );
-}
-
-function ActionButton({
-  onClick,
-  children,
-  icon,
-  active,
-  disabled,
-  toggle,
-}: {
-  onClick: () => void;
-  children: React.ReactNode;
-  icon: React.ReactNode;
-  active?: boolean;
-  disabled?: boolean;
-  /** A setting rather than an action: `active` is a state, not a highlight. */
-  toggle?: boolean;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      // Pin, Sound and Tilt are all toggles and none of them said so — the
-      // state was carried by a colour class alone, exactly like the nav tab.
-      aria-pressed={toggle ? !!active : undefined}
-      className={cn(
-        // Tighter on a phone: three chips plus the overflow have to sit on one
-        // line, and at the desktop tracking they spill onto a second.
-        "tier-chip inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-label font-semibold transition-colors disabled:opacity-50 sm:px-3.5",
-        active && "is-active",
-      )}
-    >
-      {icon}
-      {children}
-    </button>
-  );
+/**
+ * Which event printed this card.
+ *
+ * Events are usually named with the year already in them ("… Draft Combine 2026"), and
+ * appending `event.year` on top of that printed "2026 2026".
+ */
+function slabTitle(eventName: string, eventYear: number | null): string {
+  const year = eventYear ? String(eventYear) : "";
+  if (!year || eventName.includes(year)) return eventName;
+  return `${eventName} ${year}`;
 }

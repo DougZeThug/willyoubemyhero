@@ -90,7 +90,7 @@ export function SecretBackPanel({
           <p
             className={`italic text-muted-foreground ${large ? "text-body" : "text-[clamp(10px,3.75cqw,12px)]"}`}
           >
-            Will YOU Be My Hero?
+            Nobody Famous
           </p>
         )}
       </div>

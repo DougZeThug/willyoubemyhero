@@ -210,13 +210,19 @@ export function packStage(args: {
  * no drag at all.
  */
 export const TEAR = {
-  /** Height of the tear strip, as a fraction of the pack's height. */
-  stripH: 0.15,
+  /**
+   * Height of the tear strip, as a fraction of the pack's height. The print puts its gold
+   * crimp on the top tenth, so the rip runs along the seam the art has drawn.
+   */
+  stripH: 0.102,
   /** Travel that counts as a full rip, as a fraction of the pack's width. */
   span: 0.8,
   /** Fraction of that travel which commits the tear. */
   threshold: 0.6,
 } as const;
+
+/** A touch that went nowhere and was soon over. It opens the pack, as Enter does. */
+export const TAP = { px: 8, ms: 350 } as const;
 
 /** 0..1 across the rip, from the pointer's travel since it landed. */
 export function tearProgress(startX: number, x: number, width: number): number {

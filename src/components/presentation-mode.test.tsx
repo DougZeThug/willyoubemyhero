@@ -1,7 +1,7 @@
 // Presentation mode's flag, not its animation: every failure strands a phone with no navigation.
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { PresentationMode, PresentationProvider, PresentationStage } from "./presentation-mode";
+import { PresentationMode, PresentationProvider } from "./presentation-mode";
 import { useIsPresenting } from "@/hooks/use-presentation";
 
 /** Stands in for SiteNav, which needs a router and is not what is under test. */
@@ -84,20 +84,5 @@ describe("two screens at once", () => {
     expect(chrome()).toBe("hidden");
     rerender(<Shell under={false} over={false} />);
     expect(chrome()).toBe("shown");
-  });
-});
-
-describe("the stage", () => {
-  it("is not in the tree at all until something is being presented", () => {
-    const { container } = render(<PresentationStage active={false} />);
-    expect(container.firstChild).toBeNull();
-  });
-
-  // Decoration, and only decoration. A screen reader being told about a dimming
-  // layer is being told about a lighting cue.
-  it("is hidden from the accessibility tree while it is up", () => {
-    const { container } = render(<PresentationStage active />);
-    expect(container.querySelector("[aria-hidden]")).not.toBeNull();
-    expect(container.textContent).toBe("");
   });
 });

@@ -4,11 +4,11 @@ import { motion } from "motion/react";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventPhotoUrls, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { ParticipantAvatar } from "@/components/participant-avatar";
-import { Card, CardContent } from "@/components/ui/card";
+import { MascotPose } from "@/components/brand/brand-art";
+import { CombineTabs, PageHead } from "@/components/page-head";
 import { formatTime } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
-import { Trophy, Share2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Share2 } from "lucide-react";
 import {
   FeedDegradedBanner,
   FeedError,
@@ -25,12 +25,12 @@ import { useStandingsRows } from "@/hooks/use-standings-rows";
 export const Route = createFileRoute("/leaderboard")({
   head: () => ({
     meta: [
-      { title: "Leaderboard — Will YOU Be My Hero? Draft Combine" },
+      { title: "Leaderboard — Nobody Famous" },
       {
         name: "description",
-        content: "Ranked results from the Will YOU Be My Hero? fantasy draft combine.",
+        content: "Ranked results from the Nobody Famous fantasy draft combine.",
       },
-      { property: "og:title", content: "Will YOU Be My Hero? Draft Combine — Leaderboard" },
+      { property: "og:title", content: "Nobody Famous — Leaderboard" },
       { property: "og:description", content: "Official combine times, penalties, and splits." },
     ],
     scripts: [
@@ -64,6 +64,8 @@ function LeaderboardPage() {
   // one's place, and numbered a dead heat 1 and 2 beside two champion cards —
   // the board contradicting the card on the same screen.
   const rows = useStandingsRows(bundle);
+  // Everybody on the best time, so a dead heat is not given to whoever sorted first.
+  const leaders = rows.filter((row) => row.place === 1);
 
   /**
    * The roster read failed while the runs read did not.
@@ -92,8 +94,8 @@ function LeaderboardPage() {
 
   if (loading && !bundle) {
     return (
-      <div className="circuit-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-4xl px-page-x py-10">
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="nf-page" data-narrow="">
           <FeedLoading label="Reading the standings…" />
         </div>
       </div>
@@ -102,8 +104,8 @@ function LeaderboardPage() {
 
   if (error && !bundle) {
     return (
-      <div className="circuit-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-4xl px-page-x py-10">
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="nf-page" data-narrow="">
           <FeedError message={error.message} onRetry={() => void refetch()} />
         </div>
       </div>
@@ -111,159 +113,148 @@ function LeaderboardPage() {
   }
 
   return (
-    <div className="circuit-bg min-h-[var(--page-min-h)]">
-      <div className="mx-auto max-w-4xl px-page-x py-6">
+    <div className="card-bg min-h-[var(--page-min-h)]">
+      <div className="nf-page" data-narrow="">
+        <PageHead title="Draft Combine" back={{ to: "/you", label: "Back to your pass" }} />
+        <CombineTabs />
         {(realtimeDegraded || Boolean(error)) && <FeedDegradedBanner className="mb-4" />}
         {read.roster && (
           // The same sentence /live and /order use for this exact read, rather
           // than a fourth phrasing of it.
           <FeedPartialBanner className="mb-4" message={readFailedMessage("roster")} />
         )}
-        <PageHeader
-          eyebrow="Standings"
-          title="Leaderboard"
-          icon={<Trophy className="h-5 w-5" />}
-          right={
-            rows.length > 0 ? (
-              <span className="timer-digits tabular text-primary text-lg">
-                {rows.length}{" "}
-                <span className="text-muted-foreground text-label font-semibold">finished</span>
-              </span>
-            ) : null
-          }
-        />
-        <Card className="hud-bezel border-white/10">
-          <CardContent className="p-0">
-            {rows.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                {/* The one read that can empty the board, not any of the
+        {leaders.length > 0 && (
+          <div className="nf-score mb-6">
+            <p className="nf-mark text-mint">
+              {leaders.length > 1 ? "Tied for first" : "Leader"} · {rows.length} finished
+            </p>
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <p className="nf-heading min-w-0 text-[1.6875rem]">
+                {leaders.map((row) => row.ep?.participant.name ?? "—").join(" and ")}
+              </p>
+              <p className="nf-time">{formatTime(leaders[0]?.run.official_time_ms ?? null)}</p>
+            </div>
+          </div>
+        )}
+        {rows.length === 0 ? (
+          <div className="nf-blank text-sm text-muted-foreground">
+            <MascotPose pose="sign" />
+            {/* The one read that can empty the board, not any of the
                     seven: a failed splits or stations read cannot, and nor can
                     the roster — `standings` drops its filter, and the banner
                     above already names that read. Saying the results were
                     unreadable over a combine that simply has not started is the
                     same lie in the other direction. */}
-                {read.runs
-                  ? readFailedMessage("results")
-                  : "No official times yet — check back after the first athlete crosses."}
-              </div>
-            ) : (
-              // An ordered list, because it is one. The place is rendered
-              // separately for the look, so the marker is suppressed.
-              <ol className="list-none divide-y divide-white/5">
-                {/* eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it */}
-                {rows.map((row) => (
-                  <motion.li
-                    key={row.run.id}
-                    layout="position"
-                    transition={{ type: "spring", duration: 0.5, bounce: 0.2 }}
-                    className={cn(
-                      "flex items-center gap-3 px-4 py-3 transition-colors",
-                      row.place === 1 &&
-                        "bg-primary/[0.06] shadow-[inset_3px_0_0_0_var(--color-primary)]",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "grid h-9 w-9 shrink-0 place-items-center rounded-full font-display font-black tabular",
-                        row.place === 1
-                          ? "hud-bezel text-primary ring-1 ring-primary/60"
-                          : row.place <= 3
-                            ? "hud-bezel text-primary/90"
-                            : "bg-white/10 text-foreground",
-                      )}
-                    >
-                      {row.place}
-                    </span>
-                    <ParticipantAvatar
-                      name={row.ep?.participant.name ?? "?"}
-                      cardUrl={row.ep ? (cards.data?.[row.ep.id]?.front ?? null) : null}
-                      photoUrl={
-                        photos.data?.[row.ep?.id ?? ""] ??
-                        row.ep?.participant.profile_image_url ??
-                        null
-                      }
-                      size={40}
-                    />
-                    {/* Name, pick and time as one wrapping group: at 320px the
+            {read.runs
+              ? readFailedMessage("results")
+              : "No official times yet — check back after the first athlete crosses."}
+          </div>
+        ) : (
+          <>
+            <div className="flex justify-between gap-4 border-b border-line pb-2">
+              <h2 className="nf-mark">Standings</h2>
+              <span aria-hidden className="nf-mark pr-14">
+                Official time
+              </span>
+            </div>
+            {/* An ordered list, because it is one. The place is rendered separately for
+                  the look, so the marker is suppressed. */}
+            <ol className="list-none">
+              {/* eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it */}
+              {rows.map((row) => (
+                <motion.li
+                  key={row.run.id}
+                  layout="position"
+                  transition={{ type: "spring", duration: 0.5, bounce: 0.2 }}
+                  className="nf-run"
+                  data-podium={row.place <= 3 ? "" : undefined}
+                >
+                  <span className="nf-place">{String(row.place).padStart(2, "0")}</span>
+                  <ParticipantAvatar
+                    name={row.ep?.participant.name ?? "?"}
+                    cardUrl={row.ep ? (cards.data?.[row.ep.id]?.front ?? null) : null}
+                    photoUrl={
+                      photos.data?.[row.ep?.id ?? ""] ??
+                      row.ep?.participant.profile_image_url ??
+                      null
+                    }
+                    size={40}
+                  />
+                  {/* Name, pick and time as one wrapping group: at 320px the
                         row was a 36px rank, a 40px avatar, a 44px share button
                         and a 100px time in 288px, which left the name nothing
                         and truncated it to an initial. `basis-24` is the floor
                         that makes the time drop to a second line instead —
                         wrapping below ~375px and staying on one line above it. */}
-                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
-                      <div className="min-w-0 flex-1 basis-24">
-                        {row.ep ? (
-                          <Link
-                            to="/players/$id"
-                            params={{ id: row.ep.id }}
-                            className="flex min-h-11 items-center hover:text-primary"
-                          >
-                            {/* Clamped, not truncated: at text-lg in a basis-24
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
+                    <div className="min-w-0 flex-1 basis-24">
+                      {row.ep ? (
+                        <Link
+                          to="/players/$id"
+                          params={{ id: row.ep.id }}
+                          className="flex min-h-11 items-center hover:text-primary"
+                        >
+                          {/* Clamped, not truncated: at text-lg in a basis-24
                                 column "Carol Crush" lost its tail at 430 as well
                                 as at 320, and a leaderboard that will not say
                                 whose row it is has stopped being one (§23 F8's
                                 rule, one screen over). */}
-                            <span className="line-clamp-2 font-display text-lg font-bold uppercase leading-tight">
-                              {row.ep.participant.name}
-                            </span>
-                          </Link>
-                        ) : (
-                          <div className="truncate font-display text-lg font-bold uppercase leading-tight">
-                            —
-                          </div>
-                        )}
-                        {/* No line at all rather than a dash: a column of "—"
-                            under every name is placeholder noise (unslop audit). */}
-                        {(teamLine(row.ep) != null || row.run.penalty_ms > 0) && (
-                          <div className="truncate text-meta text-muted-foreground">
-                            {teamLine(row.ep)}
-                            {teamLine(row.ep) != null && row.run.penalty_ms > 0 && " · "}
-                            {row.run.penalty_ms > 0 && (
-                              <span className="text-warn">
-                                +{formatTime(row.run.penalty_ms)} pen.
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      {row.ep?.selected_draft_position != null && (
-                        <Badge
-                          variant="outline"
-                          className="hidden border-primary/40 text-primary sm:inline-flex"
-                        >
-                          Pick #{row.ep.selected_draft_position}
-                        </Badge>
+                          <span className="line-clamp-2 font-bold leading-tight">
+                            {row.ep.participant.name}
+                          </span>
+                        </Link>
+                      ) : (
+                        <div className="truncate font-bold leading-tight">—</div>
                       )}
-                      <div className="timer-digits tabular text-xl text-primary sm:text-2xl">
-                        {formatTime(row.run.official_time_ms)}
-                      </div>
+                      {/* No line at all rather than a dash: a column of "—"
+                            under every name is placeholder noise (unslop audit). */}
+                      {(teamLine(row.ep) != null || row.run.penalty_ms > 0) && (
+                        <div className="line-clamp-2 text-meta text-muted-foreground">
+                          {teamLine(row.ep)}
+                          {teamLine(row.ep) != null && row.run.penalty_ms > 0 && " · "}
+                          {row.run.penalty_ms > 0 && (
+                            <span className="text-warn">
+                              +{formatTime(row.run.penalty_ms)} pen.
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-11 w-11 text-primary/70 hover:text-primary"
-                      // Thirteen buttons carrying the identical label read as
-                      // thirteen identical controls out of context.
-                      aria-label={`Share ${row.ep?.participant.name ?? "this"} result card`}
-                      onClick={() => handleShare(row.run.id)}
-                      // The whole group, not this row. One cardRef and one
-                      // offscreen ResultCard serve all thirteen, so a tap on B
-                      // while A is still exporting repoints that single node and
-                      // A's PNG rasterises B under A's filename — Bob's card,
-                      // saved as Alice's, into the group chat. Whichever handler
-                      // lands first then clears sharingRunId and unmounts the
-                      // node under the other. Same shape as secret-cards-panel's
-                      // setBusyId.
-                      disabled={sharing}
-                    >
-                      <Share2 className="h-4 w-4" />
-                    </Button>
-                  </motion.li>
-                ))}
-              </ol>
-            )}
-          </CardContent>
-        </Card>
+                    {row.ep?.selected_draft_position != null && (
+                      <Badge
+                        variant="outline"
+                        className="hidden border-primary/40 text-primary sm:inline-flex"
+                      >
+                        Pick #{row.ep.selected_draft_position}
+                      </Badge>
+                    )}
+                    <div className="nf-time text-base">{formatTime(row.run.official_time_ms)}</div>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-11 w-11 text-muted-foreground hover:text-primary"
+                    // Thirteen buttons carrying the identical label read as
+                    // thirteen identical controls out of context.
+                    aria-label={`Share ${row.ep?.participant.name ?? "this"} result card`}
+                    onClick={() => handleShare(row.run.id)}
+                    // The whole group, not this row. One cardRef and one
+                    // offscreen ResultCard serve all thirteen, so a tap on B
+                    // while A is still exporting repoints that single node and
+                    // A's PNG rasterises B under A's filename — Bob's card,
+                    // saved as Alice's, into the group chat. Whichever handler
+                    // lands first then clears sharingRunId and unmounts the
+                    // node under the other. Same shape as secret-cards-panel's
+                    // setBusyId.
+                    disabled={sharing}
+                  >
+                    <Share2 className="h-4 w-4" />
+                  </Button>
+                </motion.li>
+              ))}
+            </ol>
+          </>
+        )}
       </div>
       {/* Offscreen card for PNG export. aria-hidden: it is a rendering of a
           row that is already on the page. */}
@@ -275,33 +266,6 @@ function LeaderboardPage() {
           <ResultCard ref={cardRef} data={shareData} />
         </div>
       )}
-    </div>
-  );
-}
-
-function PageHeader({
-  eyebrow,
-  title,
-  icon,
-  right,
-}: {
-  eyebrow: string;
-  title: string;
-  icon?: React.ReactNode;
-  right?: React.ReactNode;
-}) {
-  return (
-    <div className="mb-5 border-b border-primary/20 pb-4">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-primary">
-            {icon}
-            <span className="text-label font-semibold">{eyebrow}</span>
-          </div>
-          <h1 className="font-display text-3xl font-black uppercase leading-none mt-1">{title}</h1>
-        </div>
-        {right}
-      </div>
     </div>
   );
 }

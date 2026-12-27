@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Medal } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { RevealAmbience } from "@/components/reveal-ambience";
+import { RevealRoom } from "@/components/reveal-room";
 import { useCountUp } from "@/hooks/use-count-up";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { prefersReducedMotionNow } from "@/lib/motion";
@@ -22,8 +23,7 @@ import { TROPHY_CHIME, TROPHY_RARITY, trophySizeLabel } from "@/lib/collection-t
  * Standalone rather than a phase in a ceremony machine, same as MilestoneReveal:
  * a set can close from the pack screen or from the trade screen, and the two have
  * no shared geometry. Mounted by the route as a SIBLING of whatever scene is
- * behind it, never wrapping it — the pack stage uses backdrop-filter, which is a
- * grouping property and flattens every 3D transform inside it.
+ * behind it, never wrapping it. See RevealRoom.
  */
 
 const SEAL_MS = 900;
@@ -72,67 +72,60 @@ export function CollectionComplete({
   }, []);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-8 px-6 pt-safe pb-safe"
-      data-testid="collection-complete"
-      role="dialog"
-      aria-label={`${label} complete`}
+    <RevealRoom
+      testId="collection-complete"
+      label={`${label} complete`}
+      tint={TROPHY_RARITY.accent}
+      ambience={<RevealAmbience rarity={TROPHY_RARITY} secret revealed anticipating={false} />}
+      head={
+        <>
+          <p className="nf-mark">Set complete</p>
+          <h2 className="nf-title mt-1">{label}</h2>
+        </>
+      }
+      foot={
+        <button
+          type="button"
+          onClick={onDone}
+          className="nf-btn nf-btn-lg w-full"
+          data-testid="collection-complete-done"
+        >
+          Every one
+        </button>
+      }
     >
-      <RevealAmbience rarity={TROPHY_RARITY} secret revealed anticipating={false} />
-
-      <div className="relative z-10 flex flex-col items-center text-center">
+      <div className="flex flex-col items-center text-center">
         <motion.div
           initial={reduced ? false : { scale: 0.4, opacity: 0, rotate: -25 }}
           animate={{ scale: 1, opacity: 1, rotate: 0 }}
           transition={{ type: "spring", stiffness: 200, damping: 14 }}
         >
-          <Medal
-            aria-hidden
-            className="h-16 w-16"
-            style={{ color: TROPHY_RARITY.accent, filter: "drop-shadow(0 0 18px currentColor)" }}
-          />
+          <span aria-hidden className="nf-medal" data-won data-big>
+            <Trophy />
+          </span>
         </motion.div>
-
-        <div className="mt-4 text-label font-semibold text-muted-foreground">Set complete</div>
-        <div
-          className="mt-1 font-display text-3xl font-black uppercase leading-tight"
-          style={{ color: TROPHY_RARITY.accent }}
-        >
-          {label}
-        </div>
 
         {/* THE NUMBER. Held back until the seal has landed, then counted, because
             a total that simply appears is information and a total that climbs is
             an achievement. */}
-        <div className="mt-6 h-20" aria-live="polite">
+        <div className="h-24" aria-live="polite">
           {phase === "count" && (
             <motion.div
               initial={reduced ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3 }}
             >
-              <div
-                className="timer-digits text-6xl leading-none"
-                style={{ color: TROPHY_RARITY.accent }}
-              >
+              <div className="timer-digits text-6xl leading-none text-gold">
                 {/* The hook eases through floats; only whole cards mean anything. */}
                 {Math.round(cards ?? 0)}
               </div>
-              <div className="mt-2 text-label font-semibold text-muted-foreground">
+              <div className="mt-2 text-label font-semibold">
                 {trophySizeLabel(size)}, all of them
               </div>
             </motion.div>
           )}
         </div>
       </div>
-
-      <button
-        onClick={onDone}
-        className="neon-btn-sm relative z-10"
-        data-testid="collection-complete-done"
-      >
-        Every one
-      </button>
-    </div>
+    </RevealRoom>
   );
 }

@@ -19,8 +19,14 @@ export type VaultSort = "name" | "order" | "pick" | "rarity" | "newest" | "shuff
 /** Which roster cards the grid draws. Single-choice: owned and missing are opposites. */
 export type VaultFilter = "all" | "owned" | "missing" | "spares";
 
-/** Cards per row on a phone. Two is the default the 5:7 tile was sized for (§5). */
-export type VaultDensity = 2 | 3;
+/**
+ * How the vault is laid out. `binder` is two sleeves a row on a phone, `gallery` one big
+ * print at a time, `compact` three small ones, `showcase` the stage and nothing under it.
+ */
+export type VaultView = "binder" | "gallery" | "compact" | "showcase";
+
+/** Cards per row on a phone. The older half of `view`: `setView` writes both. */
+type VaultDensity = 2 | 3;
 
 export type VaultLayout = {
   /** Section ids, in the order this device arranged them. Ids never seen are absent. */
@@ -30,6 +36,7 @@ export type VaultLayout = {
   sort: VaultSort;
   filter: VaultFilter;
   density: VaultDensity;
+  view: VaultView;
 };
 
 /**
@@ -57,6 +64,14 @@ export const VAULT_FILTERS: readonly { key: VaultFilter; label: string }[] = [
   { key: "spares", label: "Spares" },
 ];
 
+export const VAULT_VIEWS: readonly { key: VaultView; label: string }[] = [
+  { key: "binder", label: "Binder" },
+  { key: "gallery", label: "Gallery" },
+  { key: "compact", label: "Compact" },
+  { key: "showcase", label: "Showcase" },
+];
+
+const VIEWS: readonly VaultView[] = VAULT_VIEWS.map((v) => v.key);
 const SORTS: readonly VaultSort[] = VAULT_SORTS.map((s) => s.key);
 const FILTERS: readonly VaultFilter[] = VAULT_FILTERS.map((f) => f.key);
 
@@ -66,6 +81,7 @@ const EMPTY: VaultLayout = {
   sort: "name",
   filter: "all",
   density: 2,
+  view: "binder",
 };
 
 /** The roster grid's section id. Stored, so it is add-only like a collection id. */
@@ -122,13 +138,15 @@ const store = createDeviceStore<VaultLayout>({
   parse: (raw) => {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return EMPTY;
-    const { order, collapsed, sort, filter, density } = parsed as Record<string, unknown>;
+    const { order, collapsed, sort, filter, density, view } = parsed as Record<string, unknown>;
     return {
       order: strings(order),
       collapsed: strings(collapsed),
       sort: oneOf(sort, SORTS, EMPTY.sort),
       filter: oneOf(filter, FILTERS, EMPTY.filter),
       density: density === 3 ? 3 : 2,
+      // Stored before there were views: three across is what Compact is called now.
+      view: oneOf(view, VIEWS, density === 3 ? "compact" : "binder"),
     };
   },
   serialize: JSON.stringify,
@@ -223,7 +241,7 @@ export function useVaultLayout(present: readonly string[]) {
 }
 
 /**
- * How the binder READS — sort, filter, density — without the arrangement.
+ * How the binder READS — sort, filter, view — without the arrangement.
  *
  * Its own hook because of where the two are needed. The arrangement needs the
  * list of sections on screen, and that list is only known after the grid has
@@ -243,17 +261,20 @@ export function useVaultPrefs() {
     (filter: VaultFilter) => setVaultLayout({ ...store.get(), filter }),
     [],
   );
-  const setDensity = useCallback(
-    (density: VaultDensity) => setVaultLayout({ ...store.get(), density }),
+  // `density` is written along with it, so a phone that goes back to an older build
+  // finds the binder the way it left it rather than reset.
+  const setView = useCallback(
+    (view: VaultView) =>
+      setVaultLayout({ ...store.get(), view, density: view === "compact" ? 3 : 2 }),
     [],
   );
 
   return {
     sort: layout.sort,
     filter: layout.filter,
-    density: layout.density,
+    view: layout.view,
     setSort,
     setFilter,
-    setDensity,
+    setView,
   };
 }

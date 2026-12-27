@@ -13,6 +13,7 @@ vi.mock("@/hooks/use-event-bundle", () => ({
   useEventBundle: (...args: unknown[]) => useEventBundle(...args),
 }));
 
+vi.mock("@/hooks/use-active-event", () => ({ useActiveEvent: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-photo-urls", () => ({
   useEventPhotoUrls: () => ({ data: {} }),
   useEventCardUrls: () => ({ data: {} }),
@@ -182,7 +183,7 @@ describe("LeaderboardPage when a read has failed", () => {
 
     expect(screen.getByText("Couldn't read the roster just now — retrying.")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
-    expect(screen.getByText("50.00")).toBeInTheDocument();
+    expect(screen.getAllByText("50.00")).not.toHaveLength(0);
   });
 
   it("says nothing of the sort when every read worked", () => {
@@ -190,7 +191,7 @@ describe("LeaderboardPage when a read has failed", () => {
     render(<LeaderboardPage />);
 
     expect(screen.queryByText(/Couldn't read the roster/)).toBeNull();
-    expect(screen.getByText("Alice Ace")).toBeInTheDocument();
+    expect(screen.getAllByText("Alice Ace")).not.toHaveLength(0);
   });
 
   it("keeps the empty board honest when the failure cannot have emptied it", () => {

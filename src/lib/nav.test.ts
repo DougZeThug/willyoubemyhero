@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   activeTab,
+  dockTabs,
   DUST_ROW_ID,
+  eventTabs,
+  isChromeless,
   NAV_ROW_IDS,
   navHidden,
   navTabs,
@@ -189,5 +192,35 @@ describe("navHidden", () => {
 
   it("drops anything in the column that is not a row id", () => {
     expect(navHidden({ nav_hidden: ["trade", 7, null] })).toEqual(["trade"]);
+  });
+});
+
+describe("the dock", () => {
+  const ids = (state: Parameters<typeof navTabs>[0]) => dockTabs(navTabs(state)).map((t) => t.id);
+
+  it("has the pack in the middle of five, and your own page last", () => {
+    expect(ids({ dustOn: true })).toEqual(["vault", "trade", "pack", "shop", "you"]);
+  });
+
+  it("answers to the same switches the bar did", () => {
+    expect(ids({ dustOn: false })).toEqual(["vault", "trade", "pack", "you"]);
+    expect(ids({ dustOn: true, hidden: ["trade", "pack"] })).toEqual(["vault", "shop", "you"]);
+    // Every row that can be switched off, switched off, still leaves the two that cannot.
+    expect(ids({ hidden: TOGGLEABLE_ROW_IDS })).toEqual(["vault", "you"]);
+  });
+
+  it("leaves game day to the menu, and not a row the commissioner has hidden", () => {
+    const events = (hidden: string[]) => eventTabs(navTabs({ hidden })).map((t) => t.id);
+    expect(events([])).toEqual(["board", "league"]);
+    expect(events(["league"])).toEqual(["board"]);
+    const docked = new Set<string>(ids({ dustOn: true }));
+    for (const id of events([])) expect(docked.has(id)).toBe(false);
+  });
+
+  it("stands aside for the pack and for nothing else", () => {
+    expect(isChromeless("/players/pack")).toBe(true);
+    for (const path of ["/players", "/players/trade", "/you", "/"]) {
+      expect(isChromeless(path)).toBe(false);
+    }
   });
 });

@@ -1,4 +1,4 @@
-// The one line under the Today card that says how the collection is going.
+// The one figure beside the vault's title that says how the collection is going.
 //
 // A single function rather than an expression in the vault's JSX, for one reason:
 // the rule it has to keep is a NEGATIVE one — nothing on this screen may say how
@@ -8,7 +8,6 @@
 //
 // The roster is the exception and is stated as a fraction on purpose: thirteen
 // people, publicly, is the one denominator this app has always been allowed.
-import { plural } from "./format";
 
 /**
  * Whether the roster has answered, so the line may state it as a fraction.
@@ -46,37 +45,13 @@ export function summaryReady(ready: boolean, roster: RosterRead): boolean {
   return ready && rosterKnown(roster);
 }
 
-/** The numbers behind the line. Every one of them is about what you HOLD. */
-export type VaultSummary = {
-  /** Roster cards collected. */
-  rosterHeld: number;
-  /** How many are on the roster at all. Public, so a fraction is fine. */
-  rosterSize: number;
-  /** Secrets pulled. NEVER how many exist. */
-  secrets: number;
-  /** How many different sets those came from. Not how many sets there are. */
-  sets: number;
-  /** Sets finished. The trophy shelf's own count. */
-  complete: number;
-};
-
 /**
- * "Roster 3 / 13 · Secrets 3 across 2 sets · 1 set complete".
+ * "30 owned": how many different cards you hold.
  *
- * Every clause but the first is dropped at zero, on the same rule as
- * `packedByLabel`: "0 secrets" would announce that a set
- * exists at all, and "0 sets complete" is a running reminder of something you
- * have not done on the one screen whose whole posture is to show what you have.
+ * One number and no denominator. The roster's own fraction is on its shelf, where it is
+ * public; a total beside this one would have to count the secrets, and would say how many
+ * of those exist.
  */
-export function vaultSummaryLine(s: VaultSummary): string {
-  const parts = [`Roster ${s.rosterHeld} / ${s.rosterSize}`];
-  // "across N sets" and never "of N": the number is how many sets you have
-  // touched, which is a fact about your collection, not about the catalogue.
-  if (s.secrets > 0) {
-    parts.push(`Secrets ${s.secrets} across ${plural(s.sets, "set")}`);
-  }
-  if (s.complete > 0) {
-    parts.push(`${plural(s.complete, "set")} complete`);
-  }
-  return parts.join(" · ");
+export function ownedLine(held: { roster: number; secrets: number }): string {
+  return `${held.roster + held.secrets} owned`;
 }

@@ -1,12 +1,12 @@
 // The foil pack under a finger, with a stand-in for its drawing. The rules of the tear are pinned
 // in foil-ceremony.test.ts; this is that they reach the screen, and that whatever happens to the
 // pack the cards are dealt once and handed over once.
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FoilOpening } from "./foil-opening";
 import { FOIL_AT } from "@/lib/foil-ceremony";
 import type { ImageUrlSet } from "@/lib/media";
-import { TEAR } from "@/lib/pack";
+import { TAP, TEAR } from "@/lib/pack";
 import { installFakeFoil, motionSwitch, PACK_BOX, stages } from "@/test/fake-foil";
 import { settle } from "@/test/fake-webgl";
 
@@ -25,7 +25,15 @@ async function renderFoil(over: Partial<Props> = {}) {
     onFail: vi.fn(),
   };
   const ui = (more: Partial<Props> = {}) => (
-    <FoilOpening seed="day:me" artUrl={BACK} slots={3} {...calls} {...over} {...more} />
+    <FoilOpening
+      seed="day:me"
+      wrapUrl="/foil.webp"
+      backUrl={BACK}
+      slots={3}
+      {...calls}
+      {...over}
+      {...more}
+    />
   );
   const view = render(ui());
   await settle(50);
@@ -104,11 +112,26 @@ describe("getting ready", () => {
 });
 
 describe("tearing it", () => {
-  it("takes a tap for a tap", async () => {
+  it("opens for a tap: the plainest thing to do to a pack", async () => {
     const { onTear } = await renderFoil();
     tap();
-    expect(torn()).toBe("0.00");
+    expect(onTear).toHaveBeenCalledTimes(1);
+    expect(sealed()).toBe(false);
+  });
+
+  it("does not take a thumb left resting on it for a tap", async () => {
+    const { onTear } = await renderFoil();
+    const at = { pointerId: 77, clientX: PACK_BOX.left + 100, clientY: PACK_BOX.top + 200 };
+    const target = pack();
+    // jsdom stamps an event with the real clock, which the fake one here does not move.
+    const down = createEvent.pointerDown(target, at);
+    const up = createEvent.pointerUp(target, at);
+    Object.defineProperty(down, "timeStamp", { value: 1000 });
+    Object.defineProperty(up, "timeStamp", { value: 1000 + TAP.ms + 1 });
+    fireEvent(target, down);
+    fireEvent(target, up);
     expect(onTear).not.toHaveBeenCalled();
+    expect(torn()).toBe("0.00");
   });
 
   it("springs shut from a short pull", async () => {
@@ -129,11 +152,6 @@ describe("tearing it", () => {
     await pass(2000);
     expect(stages[0].stage.cloth.front).toBeCloseTo(first, 2);
     expect(sealed()).toBe(true);
-
-    tap();
-    expect(sealed()).toBe(true);
-    expect(Number(torn())).toBe(first);
-    expect(onTear).not.toHaveBeenCalled();
 
     // From the middle again: far too short to open a sealed pack.
     drag(0.1, 0.45);
@@ -229,11 +247,11 @@ describe("handing over", () => {
 });
 
 describe("what changes around it", () => {
-  it("keeps the pack, and its tear, when the picture is signed again", async () => {
+  it("keeps the pack, and its tear, when the back of its cards is signed again", async () => {
     const { update, onReady } = await renderFoil();
     drag(0.1, 0.4);
     const was = torn();
-    update({ artUrl: art("/back.webp?token=b") });
+    update({ backUrl: art("/back.webp?token=b") });
     await settle(50);
     expect(stages).toHaveLength(1);
     expect(stages[0].stopped).toBe(false);
@@ -243,7 +261,7 @@ describe("what changes around it", () => {
 
   it.each<[string, Partial<Props>]>([
     ["a new day or a new person", { seed: "day2:me" }],
-    ["another picture", { artUrl: art("/other.webp") }],
+    ["another wrapper", { wrapUrl: "/other.webp" }],
   ])("starts a new pack for %s, on a canvas of its own", async (_, change) => {
     const { update, onReady, onFail } = await renderFoil();
     drag(0.1, 0.4);
@@ -264,7 +282,7 @@ describe("what changes around it", () => {
     const { update, onTear, onDone, onFail } = await renderFoil();
     openIt();
     await pass(300);
-    update({ seed: "day2:you", artUrl: null });
+    update({ seed: "day2:you", backUrl: null });
     await settle(50);
     expect(stages).toHaveLength(1);
     expect(stages[0].stopped).toBe(false);

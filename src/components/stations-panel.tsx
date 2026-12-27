@@ -317,7 +317,7 @@ export function StationsPanel({ eventId }: { eventId: string }) {
             return (
               <div
                 key={s.id}
-                className="rounded-md border border-primary/20 bg-white/5 p-2 flex items-center gap-2"
+                className="rounded-md border border-line bg-white/5 p-2 flex items-center gap-2"
               >
                 <span className="w-5 shrink-0 text-center font-display text-sm font-black text-primary">
                   {i + 1}
@@ -361,7 +361,7 @@ export function StationsPanel({ eventId }: { eventId: string }) {
         {stations.map((s, i) => (
           <li
             key={s.id}
-            className="flex items-center gap-2 rounded-md border border-primary/20 bg-white/5 p-2"
+            className="flex items-center gap-2 rounded-md border border-line bg-white/5 p-2"
           >
             <button
               type="button"
@@ -388,7 +388,7 @@ export function StationsPanel({ eventId }: { eventId: string }) {
             </button>
 
             {rearranging && (
-              <span className="flex shrink-0 items-center gap-1 border-l border-primary/20 pl-2">
+              <span className="flex shrink-0 items-center gap-1 border-l border-line pl-2">
                 <Button
                   size="icon"
                   variant="ghost"
@@ -412,7 +412,7 @@ export function StationsPanel({ eventId }: { eventId: string }) {
           </li>
         ))}
         {stations.length === 0 && (
-          <li className="rounded-md border border-dashed border-primary/20 p-3 text-xs text-muted-foreground">
+          <li className="rounded-md border border-dashed border-line p-3 text-xs text-muted-foreground">
             No stations yet.
           </li>
         )}

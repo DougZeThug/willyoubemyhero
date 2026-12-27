@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { BadgeCheck, LogOut, ShieldCheck, UserRoundCheck } from "lucide-react";
+import { LogOut, ShieldCheck } from "lucide-react";
 import { claimPlayer, getClaimRoster } from "@/lib/member.functions";
 import { linkClaimedPlayer } from "@/lib/account.functions";
 import { signOutAccount, useAuthUser } from "@/hooks/use-account";
@@ -14,7 +14,8 @@ import { snapshotLocalCollection } from "@/lib/adopt-collection";
 import { becomeMember } from "@/lib/become-member";
 import { deviceId } from "@/lib/device-id";
 import { FeedError } from "@/components/feed-state";
-import { Card, CardContent } from "@/components/ui/card";
+import { MascotPose } from "@/components/brand/brand-art";
+import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,7 +24,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/claim")({
   head: () => ({
     meta: [
-      { title: "Claim Your Player — Will YOU Be My Hero? Draft Combine" },
+      { title: "Claim Your Player — Nobody Famous" },
       {
         name: "description",
         content: "Claim your player card to react, talk trash, and vote on league awards.",
@@ -135,85 +136,68 @@ function ClaimPage() {
 
   if (session) {
     return (
-      <div className="circuit-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto grid max-w-md place-items-center px-page-x py-12">
-          {/* No hud-bezel. §15 keeps that treatment for the three objects meant
-              to feel physical — the slab, the pack wrapper, the trophy plaque —
-              and a radial gradient plus a three-layer shadow around an identity
-              panel was a third edge on something that already has the Card's
-              border and a cyan one over it. */}
-          <Card className="w-full border-primary/30">
-            <CardContent className="space-y-4 p-6 text-center">
-              <BadgeCheck className="mx-auto h-10 w-10 text-primary" />
-              <div>
-                <div className="text-label font-semibold text-muted-foreground">Signed in as</div>
-                <div className="font-display text-2xl font-black uppercase leading-none">
-                  {session.name ?? "Your player"}
-                </div>
-              </div>
-              <p className="text-meta text-muted-foreground">
-                You can react to cards, post trash talk, and vote on league awards.
-              </p>
-              <div className="flex flex-col gap-2">
-                <Link to="/players" className="neon-btn-sm">
-                  Go to the vault
-                </Link>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={signingOut}
-                  onClick={async () => {
-                    setSigningOut(true);
-                    try {
-                      // The account session too, when there is one. Dropping the
-                      // member token alone silently reversed itself: useAccountSync
-                      // is latched per user id and re-mints it on the next reload,
-                      // so the control undid its own work.
-                      if (user) await signOutAccount();
-                      clearMemberToken();
-                      setCode("");
-                      toast.success(
-                        user ? "Signed out of your account" : "Signed out on this device",
-                      );
-                    } catch (e) {
-                      toast.error(errorMessage(e, "Could not sign out"));
-                    } finally {
-                      setSigningOut(false);
-                    }
-                  }}
-                >
-                  <LogOut className="mr-1.5 h-3.5 w-3.5" />
-                  {user ? "Sign out" : "Sign out on this device"}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="mx-auto max-w-md px-page-x py-12">
+          <div className="space-y-5 text-center">
+            <MascotPose pose="cheer" className="mx-auto w-[132px]" />
+            <div>
+              <div className="nf-mark text-mint">Signed in as</div>
+              <h1 className="nf-title mt-1">{session.name ?? "Your player"}</h1>
+            </div>
+            <p className="text-meta text-muted-foreground">
+              You can react to cards, post trash talk, and vote on league awards.
+            </p>
+            <div className="flex flex-col gap-2">
+              <Link to="/players" className="nf-btn nf-btn-alt nf-btn-sm">
+                Go to the vault
+              </Link>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={signingOut}
+                onClick={async () => {
+                  setSigningOut(true);
+                  try {
+                    // The account session too, when there is one. Dropping the
+                    // member token alone silently reversed itself: useAccountSync
+                    // is latched per user id and re-mints it on the next reload,
+                    // so the control undid its own work.
+                    if (user) await signOutAccount();
+                    clearMemberToken();
+                    setCode("");
+                    toast.success(
+                      user ? "Signed out of your account" : "Signed out on this device",
+                    );
+                  } catch (e) {
+                    toast.error(errorMessage(e, "Could not sign out"));
+                  } finally {
+                    setSigningOut(false);
+                  }
+                }}
+              >
+                <LogOut className="mr-1.5 h-3.5 w-3.5" />
+                {user ? "Sign out" : "Sign out on this device"}
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="circuit-bg min-h-[var(--page-min-h)]">
+    <div className="card-bg min-h-[var(--page-min-h)]">
       <div className="mx-auto max-w-lg px-page-x py-8">
-        <div className="mb-5 border-b border-primary/20 pb-4 text-center">
-          <div className="flex items-center justify-center gap-2 text-primary">
-            <UserRoundCheck className="h-5 w-5" />
-            <span className="text-label font-semibold">League members</span>
-          </div>
-          <h1 className="mt-1 font-display text-3xl font-black uppercase leading-none">
-            Claim Your Player
-          </h1>
-          {/* The old copy said "One time only — it sticks on this device", which
+        <PageHead title="Claim your player" back={{ to: "/you", label: "Back to your pass" }} />
+        {/* The old copy said "One time only — it sticks on this device", which
               is the opposite of what claimPlayer does: codes stay valid on
               purpose, because people get new phones and clear browsers. */}
-          <p className="mt-2 text-meta text-muted-foreground">
-            Pick your name and enter the code the commissioner gave you. It keeps working — use the
-            same code on a new phone whenever you need to.
-          </p>
-        </div>
+        <p className="mt-2 text-meta text-muted-foreground">
+          Pick your name and enter the code the commissioner gave you. It keeps working — use the
+          same code on a new phone whenever you need to.
+        </p>
 
-        <form onSubmit={submit} className="space-y-5">
+        <form onSubmit={submit} className="mt-7 space-y-6">
           <div>
             <Label className="mb-2 block text-label text-muted-foreground">Who are you?</Label>
             {roster.isLoading ? (
@@ -242,24 +226,23 @@ function ClaimPage() {
                 Nobody on the roster yet — ask the commissioner to add you.
               </p>
             ) : (
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
                 {pickable.map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => setSelected(p.id)}
                     className={cn(
-                      "flex min-h-11 items-center rounded-md border px-3 py-2 text-left text-sm font-semibold uppercase tracking-wide transition-colors",
+                      "flex min-h-12 cursor-pointer items-center rounded-lg border px-3.5 py-2 text-left text-sm font-bold transition-colors",
                       selected === p.id
-                        ? "border-primary bg-primary/15 text-primary"
-                        : "border-border-strong bg-white/[0.02] text-foreground hover:border-primary",
+                        ? "border-gold bg-gold/10 text-gold"
+                        : "border-border-strong bg-card hover:border-violet",
                     )}
                   >
-                    {/* Its own element, because the button is a flex container
-                        now and `text-overflow: ellipsis` does not reach an
-                        anonymous text child — a long name would be cut, not
-                        truncated. */}
-                    <span className="min-w-0 truncate">{p.name}</span>
+                    {/* Two lines, not an ellipsis: on a phone set to large text one
+                        line reads "Alice A…", and this is the screen where somebody
+                        has to find their own name. */}
+                    <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{p.name}</span>
                     {p.claimed && (
                       <span className="ml-1 shrink-0 text-label font-bold tracking-[0.08em] text-muted-foreground">
                         ✓
@@ -297,7 +280,7 @@ function ClaimPage() {
               // an unprefixed one whatever the merge order, so a bare `text-2xl`
               // here would win on a phone and quietly lose to 14px on a mouse —
               // which is the one size this field cannot be, tracked this wide.
-              className="text-center font-display text-2xl tracking-[0.4em] pointer-fine:text-2xl"
+              className="text-center font-mono text-2xl tracking-[0.4em] pointer-fine:text-2xl"
             />
           </div>
 
@@ -307,7 +290,7 @@ function ClaimPage() {
           <button
             type="submit"
             disabled={busy || !selected || !code.trim()}
-            className="neon-btn-lg neon-btn-hero w-full"
+            className="nf-btn nf-btn-lg w-full"
           >
             {busy ? "Checking…" : "Claim"}
           </button>
@@ -326,7 +309,7 @@ function ClaimPage() {
           <Link
             to="/auth"
             search={{ mode: "signup" as const, next: undefined }}
-            className="inline-flex min-h-11 items-center font-bold text-primary underline"
+            className="inline-flex min-h-11 items-center font-bold text-primary underline active:opacity-70"
           >
             Create an account
           </Link>{" "}

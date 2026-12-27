@@ -157,7 +157,7 @@ test.describe("offline", () => {
     server.set("getMyTradeOffers", { inbox: [INBOX_OFFER], outbox: [], recent: [] });
     await page.goto("/players/trade");
 
-    const accept = page.getByRole("button", { name: "Accept" });
+    const accept = page.getByRole("button", { name: "Review trade" });
     await expect(accept).toBeEnabled();
 
     await page.context().setOffline(true);
@@ -181,12 +181,12 @@ test.describe("the page nobody meant to open", () => {
     void server;
     await page.goto("/no-such-page");
 
-    await expect(page.getByRole("heading", { name: /page not found/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nobody here" })).toBeVisible();
     // The way home is the app's button, which is what says this is a themed
     // screen rather than a stock router fallback.
     const home = page.getByRole("link", { name: /go home/i });
     await expect(home).toBeVisible();
-    await expect(home).toHaveClass(/neon-btn/);
+    await expect(home).toHaveClass(/nf-btn/);
 
     // Dark ground and light type, read off the rendered page rather than a
     // committed screenshot: a snapshot would fail on every font tweak and say

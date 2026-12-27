@@ -56,17 +56,12 @@ export function PinGate({
 
   return (
     <div className="mx-auto grid min-h-[60dvh] max-w-md place-items-center px-4 py-10">
-      <Card className="hud-bezel w-full border-white/10">
+      <Card className="w-full border-line">
         <CardContent className="p-5 sm:p-6">
-          <div className="mb-4">
-            <div className="flex items-center gap-2 text-primary">
-              <LockKeyhole className="h-4 w-4" />
-              <span className="text-label font-semibold">Console</span>
-            </div>
-            <h1 className="mt-1 font-display text-2xl font-black uppercase leading-none">
-              Admin Access
-            </h1>
-          </div>
+          <h1 className="nf-title mb-3 flex items-center gap-2.5 text-[1.75rem]">
+            <LockKeyhole aria-hidden className="h-5 w-5 text-mint" />
+            Admin access
+          </h1>
           <p className="mb-4 text-sm text-muted-foreground">
             Enter the event PIN for <span className="text-foreground">{eventName}</span> to unlock
             timing and controls on this device.
@@ -104,7 +99,7 @@ export function PinGate({
               // Stated twice for the reason the member code box gives: the
               // primitive's `pointer-fine:` release would otherwise take this to
               // 14px on the laptop the console is usually run from.
-              className="text-center font-display text-2xl tracking-[0.4em] [-webkit-text-security:disc] pointer-fine:text-2xl"
+              className="text-center font-mono text-2xl tracking-[0.4em] [-webkit-text-security:disc] pointer-fine:text-2xl"
             />
             <Button type="submit" disabled={busy || !pin} className="w-full">
               {busy ? "Checking…" : "Unlock"}

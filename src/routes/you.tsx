@@ -1,38 +1,54 @@
 import { streakHistoryKey } from "@/lib/query-keys";
-import { useCallback, useMemo } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCallback, useMemo, useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Settings, UserRound } from "lucide-react";
+import { ArrowRight, Award, Flame, Gem, Settings, Trophy, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { AccountPanel } from "@/components/account-panel";
-import { DustChip } from "@/components/dust-chip";
-import { SectionTitle } from "@/components/section-title";
+import { MascotPose } from "@/components/brand/brand-art";
+import { CollectorPass } from "@/components/collector-pass";
+import { DeviceSettings } from "@/components/device-settings";
+import { LineLink } from "@/components/line-row";
+import { Medals, type Medal } from "@/components/medals";
+import { ShowcaseSheet } from "@/components/showcase-sheet";
+import { ShowcaseStage } from "@/components/showcase-stage";
 import { StreakLadder } from "@/components/streak-ladder";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
 import { useCollectionTrophies } from "@/hooks/use-collection-trophies";
 import { useDustBalance } from "@/hooks/use-dust";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
+import { useEventCardUrls } from "@/hooks/use-photo-urls";
 import { useSecretCollections } from "@/hooks/use-secret-collections";
+import { useStage } from "@/hooks/use-stage";
 import { useStreakStatus } from "@/hooks/use-streak";
-import { useAccountSyncState } from "@/lib/account-sync-state";
-import { packsOpenedLabel } from "@/lib/card-pulls";
-import { useCardSfx, useHaptics } from "@/lib/card-sfx";
-import { trophiesFor } from "@/lib/collection-trophies";
-import { dustLive } from "@/lib/dust";
-import { requestGyroAccess, setTiltWanted, useTiltWanted } from "@/lib/gyro";
-import { useMemberSession } from "@/lib/member-token";
 import { useWasMember } from "@/hooks/use-was-member";
+import { useAccountSyncState } from "@/lib/account-sync-state";
+import { trophiesFor } from "@/lib/collection-trophies";
+import { packsOpenedLabel } from "@/lib/card-pulls";
 import { collectionSettled, dustHolder, idOf, summaryLine } from "@/lib/collection-view";
-import { groupBySecretCollection, type OwnedSecret } from "@/lib/secret-cards";
+import { dustLive } from "@/lib/dust";
+import { useMemberSession } from "@/lib/member-token";
+import { eventTabs, navTabs } from "@/lib/nav";
+import { useNavShape } from "@/lib/nav-shape";
+import { secretCollectionLabel, type OwnedSecret } from "@/lib/secret-cards";
+import { setSecretIntent } from "@/lib/secret-intent";
+import { nextMilestoneLine, STREAK_MILESTONES } from "@/lib/streaks";
 import { getStreakHistory } from "@/lib/streaks.functions";
-import { cn } from "@/lib/utils";
+import { useVaultFavourites } from "@/lib/vault-favourites";
 
 export const Route = createFileRoute("/you")({
   head: () => ({
     meta: [
-      { title: "You — Will YOU Be My Hero?" },
+      { title: "You — Nobody Famous" },
       {
         name: "description",
         content: "Your player, your account, your streak and what this phone sounds like.",
@@ -40,36 +56,12 @@ export const Route = createFileRoute("/you")({
       // Nothing here is anybody else's business, and half of it is only true for
       // the phone it is read on. Same posture as /claim and /admin.
       { name: "robots", content: "noindex" },
-      { property: "og:title", content: "Will YOU Be My Hero? — You" },
+      { property: "og:title", content: "Nobody Famous — You" },
       { property: "og:description", content: "Your player, your streak and your settings." },
     ],
   }),
   component: YouPage,
 });
-
-function CollectionLines({
-  summary,
-  counters,
-  ready,
-}: {
-  summary: string | null;
-  counters: string | null;
-  ready: boolean;
-}) {
-  return (
-    <>
-      {summary ? (
-        <p className="text-sm">{summary}</p>
-      ) : (
-        <p className="text-sm text-muted-foreground">Counting your cards…</p>
-      )}
-      {/* The two counters PR 5 took off the vault's header. They belong to
-                somebody looking themselves up, not to the screen whose job is
-                "what should I do right now". */}
-      {ready && counters && <p className="mt-1 text-meta text-muted-foreground">{counters}</p>}
-    </>
-  );
-}
 
 function trophiesOf(
   data: { trophies?: Parameters<typeof trophiesFor>[0] } | undefined,
@@ -86,27 +78,15 @@ function playerBlurb(isMember: boolean, wasMember: boolean) {
   return "Nothing is claimed here yet. A player code turns this phone into your collection.";
 }
 
-function collectionCounters(packs: string | null, spares: number, statsKnown: boolean) {
-  return (
-    [packs, spares > 0 ? `${spares} spare${spares === 1 ? "" : "s"} to trade` : null]
-      .filter(Boolean)
-      .join(" · ") || (statsKnown ? "No packs opened yet." : null)
-  );
-}
-
 /**
- * Everything about you, in one place.
+ * Everything about you, in one place: your pass, what you put on show, what your streak has
+ * paid, and what this handset does.
  *
  * The audit's §4 complaint was that the profile had no home: the account lived
  * in a header dropdown, the claim code on /claim, sound on the pack screen and
- * again in the player page's overflow, tilt in that same overflow and nowhere
- * else, and haptics had no switch at all. Every one of those is a setting you
- * change once and then want to find again, and "wherever you last saw it" is not
- * a place.
- *
- * It has no tab, deliberately. The bar belongs to the cards and the commissioner
- * decides what else is on it (see nav.ts); this is what the header's person icon
- * is for, which is where an account has always lived.
+ * again in the player page's overflow, and haptics had no switch at all. Every one of
+ * those is a setting you change once and then want to find again, and "wherever you last
+ * saw it" is not a place.
  *
  * Read-only about the collection, and about the streak. Nothing here mints a
  * session, opens a pack, or claims a rung — those all have a screen already, and
@@ -139,7 +119,6 @@ function YouPage() {
   const wasMember = useWasMember();
 
   const myTrophies = trophiesOf(allTrophies.data, member);
-  const ownedSecrets: OwnedSecret[] = secrets.data?.cards ?? [];
   // The vault's second gate, which this screen was written without. A phone with
   // no member token has nothing to adjudicate the local card store against, so
   // `useMyCollection` settles off that store alone — and it is per-device, not
@@ -161,78 +140,246 @@ function YouPage() {
   // And the roster's own answer, which `ready` does not cover: a bundle still in
   // the air or a failed roster read is an empty roster, and the line would say
   // "Roster 3 / 0" over it.
-  const summary = summaryLine(
+  const owned = summaryLine(
     ready,
     { loading: eventLoading, error, hasBundle: Boolean(bundle), failedTables },
     {
-      rosterHeld: mine.collectedCount,
-      rosterSize: rosterIds.length,
+      roster: mine.collectedCount,
       secrets: secrets.data?.pulled ?? 0,
-      // Its own grouping, exactly as the vault does it: how many sets your
-      // cards came from, never how many sets there are.
-      sets: groupBySecretCollection(ownedSecrets, collections).length,
-      complete: myTrophies.length,
     },
   );
-  const packs = packsOpenedLabel(mine.packsOpened);
-  const spares = mine.dupes;
-  // Off the stats query rather than the local store, so these two never carried
-  // the previous person's cards — but "No packs opened yet." is still an answer,
-  // and giving it while the account is mid-link is the same mistake in the
-  // quieter direction.
-  //
-  // The same goes for a stats read that failed or never ran: `ready` settles on
-  // it, and `packsOpened` is then 0 because it is unknown, so "No packs opened
-  // yet." is only said once the query has really answered. Otherwise no line.
-  const counters = collectionCounters(packs, spares, mine.statsKnown);
+  const cards = useEventCardUrls(idOf(event));
+  const navigate = useNavigate();
+  const lookAtSecret = useCallback(
+    (card: OwnedSecret) => {
+      setSecretIntent(card.id);
+      void navigate({ to: "/players" });
+    },
+    [navigate],
+  );
+  const faceUp = useMemo(
+    () => (bundle?.participants ?? []).filter((p) => mine.collection[p.id]),
+    [bundle, mine.collection],
+  );
+  const { ids: favouriteIds } = useVaultFavourites();
+  const stage = useStage({
+    actor,
+    eventId: idOf(event),
+    waiting: owned === null,
+    roster: faceUp,
+    faces: cards.data,
+    collected: mine.collection,
+    secrets,
+    suggested: favouriteIds,
+    onSecret: lookAtSecret,
+  });
+  const [editing, setEditing] = useState(false);
+  const [reading, setReading] = useState(false);
+  const rows = navTabs(useNavShape(event));
+
+  const streak = actor ? streakQuery.data : undefined;
+  const claimedDays = new Set((history.data ?? []).map((entry) => entry.milestone));
+  const medals: Medal[] = [
+    ...myTrophies.map((trophy) => ({
+      key: `set-${trophy.collection}`,
+      icon: <Trophy />,
+      title: secretCollectionLabel(trophy.collection, collections),
+      note: "Set complete",
+      won: true,
+    })),
+    ...STREAK_MILESTONES.map((rung) => {
+      const now = streak?.milestones.find((m) => m.days === rung.days);
+      // A rung reached in any run stays reached: a streak that broke in July still paid.
+      const won = Boolean(now?.earned || now?.claimed || claimedDays.has(rung.days));
+      return {
+        key: `days-${rung.days}`,
+        icon: <Flame />,
+        title: rung.label,
+        note: won ? "Earned" : `${rung.days} days`,
+        won,
+      };
+    }),
+  ];
+
+  // The packs behind the prints. Said to be none only once the stats have answered: a read
+  // that failed settles too, and its zero is a number nobody counted.
+  const packs =
+    owned === null
+      ? "Counting your cards…"
+      : (packsOpenedLabel(mine.packsOpened) ?? (mine.statsKnown ? "No packs opened yet." : null));
+
+  /** One number on the pass, or a dash while nobody can say. */
+  const known = (value: number | undefined | null) => (value == null ? "–" : `${value}`);
 
   return (
     <div className="card-bg min-h-[var(--page-min-h)]">
-      <div className="mx-auto max-w-3xl px-page-x py-6">
-        <div className="mb-5 border-b border-primary/20 pb-4">
-          <div className="flex items-center gap-2 text-primary">
-            <UserRound className="h-5 w-5" />
-            <span className="text-badge font-semibold">Your corner</span>
-          </div>
-          <h1 className="mt-1 font-display text-3xl font-black uppercase leading-none">You</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Who this phone is, what your streak has paid, and how loud any of it gets.
-          </p>
-        </div>
-
-        <div className="space-y-section-gap">
-          <section>
-            <SectionTitle label="Player" />
-            <div className="surface-panel rounded-xl border border-primary/20 p-4">
-              <p className="font-display text-xl font-black uppercase leading-none">
-                {member?.name ?? "No player claimed"}
-              </p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {playerBlurb(Boolean(member), wasMember)}
-              </p>
-              <Link to="/claim" className="neon-btn-sm mt-3 inline-flex">
-                {member ? "Switch player" : "Claim your player"}
+      <div className="nf-page">
+        <div className="nf-you">
+          <div className="min-w-0">
+            <CollectorPass
+              name={member?.name ?? "Guest"}
+              kind={member ? "Collector pass" : "Guest pass"}
+              facts={[
+                {
+                  label: "Prints",
+                  value: known(
+                    owned === null ? null : mine.collectedCount + (secrets.data?.pulled ?? 0),
+                  ),
+                },
+                {
+                  label: "Spares",
+                  value: known(ready && mine.statsKnown ? mine.dupes : null),
+                },
+                { label: "Day streak", value: known(actor ? streak?.current : 0) },
+              ]}
+            />
+            {packs && <p className="mt-2.5 text-center text-meta text-muted-foreground">{packs}</p>}
+            {!member && (
+              <Link to="/claim" className="nf-btn mt-5 w-full">
+                {wasMember ? "Get your cards back" : "Claim your player"}
               </Link>
-            </div>
-          </section>
+            )}
 
-          <section>
-            <SectionTitle label="Account" />
-            <AccountPanel />
-          </section>
+            <button type="button" className="nf-feature" onClick={() => setReading(true)}>
+              <span className="min-w-0 flex-1">
+                <span className="nf-mark block">Daily streak</span>
+                <span className="nf-heading mt-1 block text-[1.6875rem] leading-tight">
+                  {streakPending
+                    ? "Reading your streak…"
+                    : streakFailed
+                      ? "Could not read it"
+                      : streak && streak.current > 0
+                        ? `Day ${streak.current}`
+                        : "Start a streak"}
+                </span>
+                {streak && streak.current > 0 && (
+                  <span className="mt-0.5 block text-meta">{nextMilestoneLine(streak)}</span>
+                )}
+              </span>
+              <MascotPose pose="cheer" />
+              <ArrowRight aria-hidden className="h-5 w-5 shrink-0" />
+            </button>
 
-          <section>
-            <SectionTitle label="Streak" />
+            {owned !== null && (
+              <ShowcaseStage
+                cards={stage.staged}
+                title="On display"
+                canChoose={stage.held.length > 0}
+                onEdit={stage.held.length > 0 ? () => setEditing(true) : undefined}
+                className="mt-6"
+              />
+            )}
+          </div>
+
+          <div className="min-w-0">
+            <section aria-label="Milestones">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="nf-heading text-section">Milestones</h2>
+                <span className="nf-mark text-mint">
+                  {medals.filter((m) => m.won).length} earned
+                </span>
+              </div>
+              <Medals medals={medals} />
+            </section>
+
+            <section className="mt-9" aria-label="Clubhouse">
+              <h2 className="nf-heading text-section">Clubhouse</h2>
+              <div className="mt-1">
+                {dustOn && dust.data?.balance != null && (
+                  <LineLink
+                    to="/players/shop"
+                    icon={<Gem />}
+                    title={`${dust.data.balance.toLocaleString()} dust`}
+                    detail="Buy a card, sell a spare or take a bonus pull"
+                  />
+                )}
+                {eventTabs(rows).map((row) => (
+                  <LineLink
+                    key={row.id}
+                    to={row.to as "/leaderboard" | "/league"}
+                    icon={<row.icon />}
+                    title={row.id === "board" ? "Draft Combine" : row.label}
+                    detail={
+                      row.id === "board"
+                        ? "Every time on the board"
+                        : "Race day, draft, votes and archive"
+                    }
+                  />
+                ))}
+                {eventTabs(rows).some((row) => row.id === "league") && (
+                  <LineLink
+                    to="/awards"
+                    icon={<Award />}
+                    title="Awards"
+                    detail="Vote, and see who won what"
+                  />
+                )}
+              </div>
+            </section>
+
+            <section className="mt-9" aria-label="Personal">
+              <h2 className="nf-heading text-section">Personal</h2>
+              <div className="mt-1">
+                <LineLink
+                  to="/claim"
+                  icon={<UserRound />}
+                  title={member ? "Switch player" : "Choose a player"}
+                  detail={playerBlurb(Boolean(member), wasMember)}
+                />
+                <AccountPanel />
+              </div>
+            </section>
+
+            <section className="mt-9" aria-label="This phone">
+              <h2 className="nf-heading text-section">This phone</h2>
+              <DeviceSettings className="border-b border-line" />
+              {/* Said once here rather than on every row: they are stored on the handset,
+                  which is also why they survive a sign-out and do not follow you. */}
+              <p className="mt-3 text-meta text-muted-foreground">Kept on this device only.</p>
+            </section>
+
+            {/* Down to utility rather than given a line: the commissioner knows where this
+                is, and everybody else tapping it hits the PIN. */}
+            <Link
+              to="/admin"
+              className="mt-4 inline-flex min-h-11 items-center gap-1.5 text-label font-semibold text-muted-foreground transition-colors hover:text-primary"
+            >
+              <Settings aria-hidden className="h-3.5 w-3.5" />
+              Admin
+              <span className="opacity-70">— commissioner tools</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <ShowcaseSheet
+        open={editing}
+        onOpenChange={setEditing}
+        held={stage.held}
+        staged={stage.ids}
+        onSave={(ids) => {
+          stage.save(ids);
+          toast("Display saved", { id: "vault-display" });
+        }}
+      />
+
+      <Drawer open={reading} onOpenChange={setReading}>
+        <DrawerContent className="max-h-[85dvh]">
+          <DrawerHeader>
+            <DrawerTitle>Daily streak</DrawerTitle>
+            <DrawerDescription>One pack a day keeps it alive.</DrawerDescription>
+          </DrawerHeader>
+          <div className="overflow-y-auto overscroll-contain px-5 pb-6">
             {streakPending ? (
               <p className="text-sm text-muted-foreground">Reading your streak…</p>
             ) : streakFailed ? (
-              <div>
+              <div role="alert">
                 <p className="text-sm text-muted-foreground">Could not read your streak.</p>
                 <button
                   type="button"
-                  className="neon-btn-sm mt-2"
+                  className="nf-btn nf-btn-alt nf-btn-sm mt-3"
                   onClick={() => {
-                    streakQuery.refetch();
+                    void streakQuery.refetch();
                   }}
                 >
                   Try again
@@ -240,60 +387,14 @@ function YouPage() {
               </div>
             ) : (
               <StreakLadder
-                streak={actor ? streakQuery.data : undefined}
+                streak={streak}
                 history={history.data ?? []}
                 historyLoading={history.isPending && Boolean(actor)}
               />
             )}
-          </section>
-
-          <section>
-            <SectionTitle label="Collection" />
-            <CollectionLines summary={summary} counters={counters} ready={ready} />
-          </section>
-
-          {dustOn && (
-            <section>
-              <SectionTitle label="Dust" />
-              <div className="flex flex-wrap items-center gap-3">
-                <DustChip balance={dust.data?.balance} to="/players/shop" />
-                <p className="text-sm text-muted-foreground">
-                  Burn spares into dust, then spend it in the shop.
-                </p>
-              </div>
-            </section>
-          )}
-
-          <section>
-            <SectionTitle label="This phone" />
-            <div className="surface-panel divide-y divide-white/5 rounded-xl border border-primary/20 px-4">
-              <SoundRow />
-              <HapticsRow />
-              <TiltRow />
-            </div>
-            <p className="mt-2 text-meta text-muted-foreground">
-              {/* Said once here rather than three times above: all three are
-                  stored on the handset, which is also why they survive a sign-out
-                  and do not follow you to another phone. */}
-              These three are remembered on this device only.
-            </p>
-          </section>
-
-          <section>
-            {/* Styled down to utility rather than given a panel, the same way the
-                League hub carries it: the commissioner knows where this is, and
-                everybody else tapping it hits the PIN. */}
-            <Link
-              to="/admin"
-              className="inline-flex min-h-11 items-center gap-1.5 text-label font-semibold text-muted-foreground transition-colors hover:text-primary"
-            >
-              <Settings className="h-3.5 w-3.5" />
-              Admin
-              <span className="font-sans tracking-normal opacity-70">— commissioner tools</span>
-            </Link>
-          </section>
-        </div>
-      </div>
+          </div>
+        </DrawerContent>
+      </Drawer>
     </div>
   );
 }
@@ -316,117 +417,6 @@ function useStreakHistory(actorId: string | null) {
     staleTime: 5 * 60_000,
     retry: false,
   });
-}
-
-/**
- * One setting, as a row you can hit with a thumb.
- *
- * A row rather than a switch beside a label: a shadcn Switch is a 24px button,
- * and every button on this page is measured against the 44px floor by
- * e2e/smoke.spec.ts. Making the whole row the control clears it and gives the
- * setting a target the width of the phone.
- *
- * No `role="button"` — see the note on SoundToggle. `aria-pressed` carries the
- * state, and the word on the right carries it for everybody else.
- */
-function SettingRow({
-  label,
-  hint,
-  on,
-  onWord = "On",
-  offWord = "Off",
-  onToggle,
-}: {
-  label: string;
-  hint: string;
-  on: boolean;
-  onWord?: string;
-  offWord?: string;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onToggle}
-      className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block text-badge font-semibold">{label}</span>
-        <span className="block text-meta text-muted-foreground">{hint}</span>
-      </span>
-      <span
-        className={cn(
-          "shrink-0 rounded-full border px-3 py-1 text-meta font-semibold",
-          on ? "border-primary/60 text-primary" : "border-border-strong text-muted-foreground",
-        )}
-      >
-        {on ? onWord : offWord}
-      </span>
-    </button>
-  );
-}
-
-function SoundRow() {
-  const sfx = useCardSfx();
-  return (
-    <SettingRow
-      label="Sound"
-      hint="Chimes, tears and card stock."
-      on={!sfx.muted}
-      onToggle={sfx.toggle}
-    />
-  );
-}
-
-function HapticsRow() {
-  const haptics = useHaptics();
-  return (
-    <SettingRow
-      label="Haptics"
-      hint="The tap the handset gives back on a flip."
-      on={!haptics.off}
-      onToggle={haptics.toggle}
-    />
-  );
-}
-
-function TiltRow() {
-  const wanted = useTiltWanted();
-
-  // The permission is asked for HERE, in the tap, because iOS only grants
-  // orientation from a gesture — and this is the only gesture there is going to
-  // be. Turning it off needs no permission, so it never asks.
-  const toggle = useCallback(() => {
-    if (wanted) {
-      setTiltWanted(false);
-      return;
-    }
-    void (async () => {
-      const access = await requestGyroAccess();
-      if (access === "granted") {
-        setTiltWanted(true);
-        return;
-      }
-      // The two failures are genuinely different and the fix for one is not the
-      // fix for the other, so they are told apart — same wording the player
-      // page's chip has used since tilt shipped.
-      toast.error(
-        access === "denied"
-          ? "Motion access denied"
-          : "This device has no motion sensor — try it on a phone.",
-      );
-    })();
-  }, [wanted]);
-
-  return (
-    <SettingRow
-      label="Tilt"
-      hint="Lean the card by tilting the phone."
-      on={wanted}
-      onToggle={toggle}
-    />
-  );
 }
 
 export default YouPage;

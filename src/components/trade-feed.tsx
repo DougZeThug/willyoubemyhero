@@ -1,3 +1,5 @@
+import { ArrowLeftRight } from "lucide-react";
+import { MascotPose } from "@/components/brand/brand-art";
 import { tradeSummaryParts, type TradeFeedEntry } from "@/lib/trades";
 
 /**
@@ -26,7 +28,7 @@ export function TradeFeedPanel({
   failed?: boolean;
 }) {
   if (loading && entries.length === 0) {
-    return <p className="text-sm text-muted-foreground">Reading the ledger…</p>;
+    return <p className="text-muted-foreground">Reading the ledger…</p>;
   }
   if (failed && entries.length === 0) {
     // A failed read is not an empty ledger, and saying "nothing has changed
@@ -37,7 +39,7 @@ export function TradeFeedPanel({
     // No retry button: the query already refetches on window focus, and party
     // phones lock and unlock constantly.
     return (
-      <p role="status" className="text-sm text-warn">
+      <p role="status" className="text-warn">
         Couldn&apos;t read the ledger. It will fill in when the connection does.
       </p>
     );
@@ -45,23 +47,31 @@ export function TradeFeedPanel({
   if (entries.length === 0) {
     // An empty section used to vanish entirely (§10 problem 7). A tab cannot
     // vanish, so it has to say what it is waiting for.
-    return <p className="text-sm text-muted-foreground">Nothing has changed hands yet.</p>;
+    return (
+      <div className="nf-blank">
+        <MascotPose pose="read" />
+        <h2 className="nf-heading">Quiet so far</h2>
+        <p className="mt-2 text-muted-foreground">Nothing has changed hands yet.</p>
+      </div>
+    );
   }
   return (
-    <div className="surface-panel overflow-hidden rounded-xl border">
-      <ul className="divide-y divide-white/10">
+    <div>
+      <ul>
         {entries.map((t) => (
-          <li key={t.id} className="px-3 py-2.5 text-meta leading-relaxed text-foreground">
-            <span className="font-display font-black uppercase tracking-wide">
-              {nameOf(t.proposerId)}
-            </span>{" "}
-            <span className="text-muted-foreground">sent</span>{" "}
-            <SummaryText items={t.proposerGave} /> <span className="text-muted-foreground">to</span>{" "}
-            <span className="font-display font-black uppercase tracking-wide">
-              {nameOf(t.recipientId)}
-            </span>{" "}
-            <span className="text-muted-foreground">for</span>{" "}
-            <SummaryText items={t.recipientGave} />
+          <li key={t.id} className="nf-line">
+            <span aria-hidden className="nf-line-icon text-mint">
+              <ArrowLeftRight />
+            </span>
+            <p className="min-w-0 leading-normal">
+              <span className="font-bold">{nameOf(t.proposerId)}</span>{" "}
+              <span className="text-muted-foreground">sent</span>{" "}
+              <SummaryText items={t.proposerGave} />{" "}
+              <span className="text-muted-foreground">to</span>{" "}
+              <span className="font-bold">{nameOf(t.recipientId)}</span>{" "}
+              <span className="text-muted-foreground">for</span>{" "}
+              <SummaryText items={t.recipientGave} />
+            </p>
           </li>
         ))}
       </ul>

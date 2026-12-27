@@ -58,6 +58,7 @@ const theirSecret = (viewerOwns: boolean): TradeOfferView["proposerGives"][numbe
 
 function renderPanel(over: Partial<React.ComponentProps<typeof TradeOffersPanel>> = {}) {
   const props: React.ComponentProps<typeof TradeOffersPanel> = {
+    show: "inbox",
     me: ME,
     inbox: [offer()],
     outbox: [],
@@ -65,6 +66,7 @@ function renderPanel(over: Partial<React.ComponentProps<typeof TradeOffersPanel>
     nameOf: (id) => NAMES[id] ?? "Someone",
     lookup: (id) => ({ name: NAMES[id] ?? "—", frontUrl: null, rarity: rarityStyle("base") }),
     backUrl: null,
+    heldOf: () => 2,
     pending: null,
     offline: false,
     onAccept: vi.fn(),
@@ -94,37 +96,59 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** Accept is two steps: read the deal again, then say yes to it. */
+async function reviewed() {
+  await userEvent.click(screen.getByRole("button", { name: "Review trade" }));
+  return within(await screen.findByRole("dialog", { name: "Confirm trade" }));
+}
+
 describe("accepting", () => {
   it("asks before it moves anything, and names both cards", async () => {
     const { props } = renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+    const sheet = await reviewed();
     expect(props.onAccept).not.toHaveBeenCalled();
     expect(
-      screen.getByText("Swap your Standard Alice Ace for Bob Blitz's Gold Bob Blitz?"),
-    ).toBeInTheDocument();
+      sheet.getByText(/Swap your Standard Alice Ace for Bob Blitz's Gold Bob Blitz\?/),
+    ).toHaveTextContent(/final/i);
   });
 
-  it("goes through only on Confirm", async () => {
+  it("shows how many of each card are left on your side of it", async () => {
+    renderPanel();
+    const sheet = await reviewed();
+    expect(sheet.getByLabelText("You give")).toHaveTextContent("2 → 1");
+    expect(sheet.getByLabelText("You get")).toHaveTextContent("2 → 3");
+  });
+
+  it("warns in words when a last secret copy is about to leave", async () => {
+    // Any secret can be handed over, the only one you hold included, and there is no undo.
+    renderPanel({
+      inbox: [offer({ recipientGives: [{ ...theirSecret(true), lastCopy: true } as never] })],
+    });
+    const sheet = await reviewed();
+    expect(sheet.getByText(/you will not have this card any more/i)).toBeInTheDocument();
+  });
+
+  it("goes through only on the second yes", async () => {
     const { props } = renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: "Accept" }));
-    await userEvent.click(screen.getByRole("button", { name: /^confirm$/i }));
+    const sheet = await reviewed();
+    await userEvent.click(sheet.getByRole("button", { name: "Accept trade" }));
     expect(props.onAccept).toHaveBeenCalledWith("offer-1");
   });
 
   it("moves nothing when the question is dismissed", async () => {
     const { props } = renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: "Accept" }));
-    await userEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    const sheet = await reviewed();
+    await userEvent.click(sheet.getByRole("button", { name: "Not yet" }));
     expect(props.onAccept).not.toHaveBeenCalled();
   });
 
-  it("takes Confirm with it when the signal drops mid-question", async () => {
-    // Signal can drop while the question is up; a lit Confirm would be the one control here to
+  it("takes the yes with it when the signal drops mid-question", async () => {
+    // Signal can drop while the question is up; a lit button would be the one control here to
     // throw a toast.
     const { rerender, props } = renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+    const sheet = await reviewed();
     rerender(<TradeOffersPanel {...props} offline />);
-    expect(screen.getByRole("button", { name: /^confirm$/i })).toBeDisabled();
+    expect(sheet.getByRole("button", { name: "Accept trade" })).toBeDisabled();
   });
 });
 
@@ -133,12 +157,12 @@ describe("the other two answers", () => {
     const { props } = renderPanel();
     await userEvent.click(screen.getByRole("button", { name: "Decline" }));
     expect(props.onDecline).toHaveBeenCalledWith("offer-1");
-    expect(screen.queryByRole("button", { name: /^confirm$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("takes an offer back on one tap", async () => {
     const { props } = renderPanel({
-      inbox: [],
+      show: "sent",
       outbox: [offer({ proposerId: ME, recipientId: THEM })],
     });
     await userEvent.click(screen.getByRole("button", { name: /take it back/i }));
@@ -162,6 +186,14 @@ describe("an empty inbox", () => {
   });
 });
 
+describe("nothing sent", () => {
+  it("says so where what you send would be, and does not mention the inbox", () => {
+    renderPanel({ show: "sent" });
+    expect(screen.getByRole("heading", { name: "No offers out" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review trade" })).toBeNull();
+  });
+});
+
 describe("more than one offer", () => {
   it("says which one is on screen, in words rather than dots", async () => {
     // The dots were decorative spans: no text, no label, nothing to anybody not
@@ -178,7 +210,7 @@ describe("more than one offer", () => {
 
 describe("a settled offer", () => {
   it("is a receipt: its status in words, folded to a line until you open it", () => {
-    renderPanel({ inbox: [], recent: [offer({ status: "accepted", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
+    renderPanel({ show: "sent", recent: [offer({ status: "accepted", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
     const receipt = screen.getByRole("article");
     expect(within(receipt).getByText("Done")).toBeInTheDocument();
     // The chip is readable folded. A status you have to open a receipt to read
@@ -188,7 +220,7 @@ describe("a settled offer", () => {
 
   it("names both sides on the one line it is folded to", () => {
     // tradeItemsLabel only counts roster cards, so the folded line names them via tradeItemName.
-    renderPanel({ inbox: [], recent: [offer({ status: "accepted", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
+    renderPanel({ show: "sent", recent: [offer({ status: "accepted", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
     const receipt = screen.getByRole("article");
     expect(within(receipt).getByText("Standard Alice Ace for Gold Bob Blitz")).toBeInTheDocument();
     expect(within(receipt).queryByText("1 card for 1 card")).not.toBeInTheDocument();
@@ -197,18 +229,18 @@ describe("a settled offer", () => {
   it("still has nothing on it that answers an offer", () => {
     // What the old assertion was really claiming. A receipt is not a control
     // panel: it has exactly one button now, and that button only opens it.
-    renderPanel({ inbox: [], recent: [offer({ status: "declined", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
+    renderPanel({ show: "sent", recent: [offer({ status: "declined", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
     const receipt = screen.getByRole("article");
     const [only, ...rest] = within(receipt).getAllByRole("button");
     expect(rest).toHaveLength(0);
     // Anchored, because the one button there IS wears the status chip in its
-    // accessible name — "Bob Blitz → You Declined" contains the word decline.
+    // accessible name: "Bob Blitz … Declined" contains the word decline.
     expect(only).toHaveAttribute("aria-expanded");
     expect(within(receipt).queryByRole("button", { name: /^(accept|decline|take it back)$/i })).not.toBeInTheDocument(); // prettier-ignore
   });
 
   it("opens onto the cards, and says so on the control that opened it", async () => {
-    renderPanel({ inbox: [], recent: [offer({ status: "accepted", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
+    renderPanel({ show: "sent", recent: [offer({ status: "accepted", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
     await userEvent.click(screen.getByRole("button", { expanded: false }));
     expect(screen.getByRole("button", { expanded: true })).toBeInTheDocument();
     expect(screen.getByLabelText("You get")).toBeInTheDocument();
@@ -217,8 +249,8 @@ describe("a settled offer", () => {
   it("stays reachable as a heading, which a button's contents are not", () => {
     // A heading wrapping a control, since a button's children are presentational and would leave
     // the rotor.
-    renderPanel({ inbox: [], recent: [offer({ status: "accepted", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
-    expect(screen.getByRole("heading", { name: /Bob Blitz → You/ })).toBeInTheDocument();
+    renderPanel({ show: "sent", recent: [offer({ status: "accepted", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
+    expect(screen.getByRole("heading", { name: /Bob Blitz/ })).toBeInTheDocument();
   });
 
   it("does not fold an offer that is still waiting on somebody", () => {

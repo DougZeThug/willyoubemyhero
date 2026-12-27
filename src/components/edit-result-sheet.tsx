@@ -370,7 +370,7 @@ export function EditResultSheet({
             </div>
           </div>
 
-          <div className="flex items-center justify-between rounded-md border border-primary/30 bg-primary/[0.06] px-3 py-2">
+          <div className="flex items-center justify-between rounded-md border border-line bg-primary/[0.06] px-3 py-2">
             <span className="text-label text-muted-foreground">Official time</span>
             <span className="timer-digits tabular text-lg text-primary">
               {rawMs == null ? "—" : formatTime(rawMs + penaltyMs)}

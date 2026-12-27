@@ -179,7 +179,7 @@ export function CardBackPanel({
         <p
           className={`border-t border-white/10 pt-1.5 text-center ${LABEL} font-bold uppercase tracking-[0.08em] text-muted-foreground`}
         >
-          Will YOU Be My Hero?
+          Nobody Famous
         </p>
       )}
     </div>

@@ -1,5 +1,5 @@
-// The dust shop's cache keys, spelled elsewhere and once wrong here. Also the last-copy confirm:
-// SQL lets any secret sell, so it alone guards a vanished mythic.
+// The dust desk's cache keys, spelled elsewhere and once wrong here. Also the terms every deal is
+// read on first: SQL lets any secret sell, so they alone guard a vanished mythic.
 import {
   collectionTrophiesKey,
   dustBalanceKey,
@@ -7,7 +7,8 @@ import {
   packStatusKey,
   tradeSparesKey,
 } from "@/lib/query-keys";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { rarityStyle } from "@/lib/card-rarity";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createQueryWrapper } from "@/test/query";
@@ -70,17 +71,19 @@ vi.mock("sonner", () => ({ toast: vi.fn() }));
 function renderShop(given: number | null = DUST_PRICES.bonusPull) {
   const { wrapper: Wrapper, client } = createQueryWrapper();
   const invalidate = vi.spyOn(client, "invalidateQueries") as unknown as Invalidate;
-  render(
+  const { unmount } = render(
     <Wrapper>
       <DustShopPanel
         balance={given ?? undefined}
         participantId={ME}
         eventId={EVENT}
         nameFor={() => "Alice Ace"}
+        lookup={() => ({ name: "Alice Ace", frontUrl: null, rarity: rarityStyle("base") })}
+        heldOf={() => 3}
       />
     </Wrapper>,
   );
-  return { client, invalidate };
+  return { client, invalidate, unmount };
 }
 
 type Invalidate = { mock: { calls: [{ queryKey: unknown }][] } };
@@ -113,17 +116,37 @@ const secretCopy = (pullId: string, name: string, tier: string, over: object = {
 });
 const tap = async (name: RegExp | string) =>
   userEvent.click(await screen.findByRole("button", { name }));
-const withConfirm = (answer: boolean) => vi.spyOn(window, "confirm").mockReturnValue(answer);
+/** Open a counter, and answer for what is lying on it. */
+async function at(
+  counter: "Bonus secret pull" | "Burn a spare" | "Sell a secret" | "Re-roll a finish",
+) {
+  await tap(new RegExp(`^${counter}`, "i"));
+  return within(await screen.findByRole("dialog", { name: counter }));
+}
+/** A card's row on the open counter. */
+const pick = async (sheet: ReturnType<typeof within>, name: string | RegExp) =>
+  userEvent.click(await sheet.findByRole("button", { name }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   holding({});
+  // The sheet is a vaul Drawer, which claims the pointer on press; jsdom has no capture.
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+  HTMLElement.prototype.releasePointerCapture = vi.fn();
+});
+
+afterEach(() => {
+  delete (HTMLElement.prototype as Partial<HTMLElement>).hasPointerCapture;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).setPointerCapture;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).releasePointerCapture;
 });
 
 describe("buying a pull", () => {
   async function buy(answer: object) {
     buyFn.mockResolvedValue(answer);
     const shop = renderShop();
+    await at("Bonus secret pull");
     await tap(/buy for/i);
     await waitFor(() => expect(buyFn).toHaveBeenCalled());
     return shop;
@@ -165,6 +188,26 @@ describe("buying a pull", () => {
     expect(keys(invalidate).includes(key(collectionTrophiesKey()))).toBe(refreshed);
   });
 
+  it("asks for the same pull again after a lost answer, even from a panel opened since", async () => {
+    // 150 dust may be gone already. Whoever goes to look at the shelf and comes back to try
+    // again must be answered with the pull they paid for, and not sold a second one.
+    buyFn.mockRejectedValue(new Error("no signal"));
+    const first = renderShop();
+    await at("Bonus secret pull");
+    await tap(/buy for/i);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Could not buy that just now"));
+    first.unmount();
+
+    const again = await buy(bought({ cardId: "sc-new" }));
+    const sent = () => buyFn.mock.calls.map((c) => (c[0] as { data: { requestId: string } }).data.requestId); // prettier-ignore
+    expect(sent()[1]).toBe(sent()[0]);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Pull bought — check your secrets"));
+    again.unmount();
+
+    await buy(bought({ cardId: "sc-newer" }));
+    expect(sent()[2]).not.toBe(sent()[0]);
+  });
+
   it("shows the card it bought with its introduction, whose sound the tap has woken", async () => {
     resetIntroductions();
     vi.mocked(cardAudio).mockReturnValue(null);
@@ -172,7 +215,9 @@ describe("buying a pull", () => {
     mineFn.mockResolvedValue({ cards: [{ ...card, intro: "/new.intro.webp" }], pulled: 1 });
     await buy(bought({ duplicate: false, cardId: "sc-new" }));
     expect(cardAudio).toHaveBeenCalledBefore(buyFn);
-    const film = await screen.findByRole("dialog", { name: "Your new card" }, { timeout: secretLadder("common").ms + 2_000 }); // prettier-ignore
+    // `hidden`: the sheet's way out is an animation, which never ends in jsdom, and until it
+    // does everything outside it is hidden from the accessibility tree.
+    const film = await screen.findByRole("dialog", { name: "Your new card", hidden: true }, { timeout: secretLadder("common").ms + 2_000 }); // prettier-ignore
     expect(engine.film.play).toHaveBeenCalled();
     act(() => engine.last().onEnd());
     await waitFor(() => expect(film).not.toBeInTheDocument());
@@ -187,6 +232,26 @@ describe("buying a pull", () => {
   });
 });
 
+describe("the terms of a pull", () => {
+  it("says what it costs, what is left, and what it may turn out to be", async () => {
+    renderShop(320);
+    const sheet = await at("Bonus secret pull");
+    expect(buyFn).not.toHaveBeenCalled();
+    expect(sheet.getByText(`320 → ${320 - DUST_PRICES.bonusPull}`)).toBeInTheDocument();
+    expect(sheet.getByText(/can be one you already have/i)).toBeInTheDocument();
+    expect(sheet.getByText(/doesn't touch your free pull/i)).toBeInTheDocument();
+  });
+
+  it("counts the shortfall and will not sell when the purse is short", async () => {
+    renderShop(DUST_PRICES.bonusPull - 30);
+    const sheet = await at("Bonus secret pull");
+    expect(sheet.getByText("30 more dust to go.")).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: /buy for/i })).toBeDisabled();
+    // A balance below zero is not a balance.
+    expect(sheet.queryByText(/→/)).toBeNull();
+  });
+});
+
 describe("re-rolling a finish", () => {
   const ONLY_COPY = "55555555-5555-4555-8555-555555555555";
 
@@ -196,20 +261,68 @@ describe("re-rolling a finish", () => {
     holding({ ownedRoster: [rosterCopy(ONLY_COPY, "client")] });
     rerollFn.mockResolvedValue({ ok: true, price: DUST_PRICES.reroll, from: "gold", to: "platinum", eventParticipantId: "ep-1", balance: 10 }); // prettier-ignore
     const { invalidate, client } = renderShop();
-    // The burn list is spares only and stays empty; the re-roll list is not.
-    await tap(/re-roll/i);
-    expect(screen.queryByRole("button", { name: /burn/i })).toBeNull();
+    const sheet = await at("Re-roll a finish");
+    await pick(sheet, /alice ace/i);
+    // Read first, and it says the part people get wrong.
+    expect(rerollFn).not.toHaveBeenCalled();
+    expect(sheet.getByText(/replaces this one, and it can go down/i)).toBeInTheDocument();
+    await pick(sheet, /re-roll for/i);
     await waitFor(() => expect(rerollFn).toHaveBeenCalledTimes(1));
     expect(keys(invalidate)).toContain(key(SPARES_KEY));
     expect(client.getQueryData(dustBalanceKey(ME))).toEqual({ balance: 10 });
 
-    // One gamble is never replayed.
-    await tap(/re-roll/i);
+    // One gamble is never replayed. The purse is topped back up to pay for the second.
+    act(() => client.setQueryData(dustBalanceKey(ME), { balance: 500 }));
+    await pick(sheet, "Done");
+    await pick(sheet, /alice ace/i);
+    await pick(sheet, /re-roll for/i);
     await waitFor(() => expect(rerollFn).toHaveBeenCalledTimes(2));
     const sent = rerollFn.mock.calls.map((c) => (c[0] as { data: { requestId: string; cardCopyId: string } }).data); // prettier-ignore
     expect(sent[0].requestId).not.toBe(sent[1].requestId);
     // And both name the copy, which is the half the RPC actually acts on.
     expect(sent.map((d) => d.cardCopyId)).toEqual([ONLY_COPY, ONLY_COPY]);
+  });
+
+  it("shows both finishes when it lands, because it can go down", async () => {
+    holding({ ownedRoster: [rosterCopy(ONLY_COPY)] });
+    rerollFn.mockResolvedValue({ ok: true, from: "gold", to: "platinum", balance: 10 });
+    renderShop();
+    const sheet = await at("Re-roll a finish");
+    await pick(sheet, /alice ace/i);
+    await pick(sheet, /re-roll for/i);
+    const result = await sheet.findByRole("status");
+    expect(result).toHaveTextContent(/Alice Ace.*Gold.*became.*Platinum/);
+  });
+
+  it("is a spares-only list at the burn counter", async () => {
+    holding({ ownedRoster: [rosterCopy(ONLY_COPY)] });
+    renderShop();
+    const sheet = await at("Burn a spare");
+    expect(await sheet.findByText("No spares yet.")).toBeInTheDocument();
+  });
+
+  it("calls out a finish from before the server settled them, and only that", async () => {
+    holding({ ownedRoster: [rosterCopy(ONLY_COPY, "client")] });
+    renderShop();
+    const sheet = await at("Re-roll a finish");
+    expect(await sheet.findByText("unsettled")).toBeInTheDocument();
+  });
+
+  it("counts the shortfall when the purse is under the price", async () => {
+    holding({ ownedRoster: [rosterCopy(ONLY_COPY)] });
+    renderShop(DUST_PRICES.reroll - 7);
+    const sheet = await at("Re-roll a finish");
+    expect(sheet.getByText("7 more dust to go.")).toBeInTheDocument();
+    await pick(sheet, /alice ace/i);
+    expect(sheet.getByRole("button", { name: /re-roll for/i })).toBeDisabled();
+  });
+
+  it("says nothing about a shortfall while the balance is still unknown", async () => {
+    holding({ ownedRoster: [rosterCopy(ONLY_COPY)] });
+    renderShop(null);
+    const sheet = await at("Re-roll a finish");
+    await sheet.findByRole("button", { name: /alice ace/i });
+    expect(sheet.queryByText(/more dust to go/i)).toBeNull();
   });
 });
 
@@ -230,8 +343,12 @@ describe("selling a secret", () => {
     // lingers.
     withSecret();
     sellFn.mockResolvedValue(sold);
-    const { invalidate, client } = renderShop();
-    await tap(new RegExp(`sell \\+${SELL_BY_SECRET_TIER.legendary}`, "i"));
+    const { invalidate, client } = renderShop(20);
+    const sheet = await at("Sell a secret");
+    await pick(sheet, /gary the grill/i);
+    expect(sheet.getByText("3 → 2")).toBeInTheDocument();
+    expect(sheet.getByText(`20 → ${20 + SELL_BY_SECRET_TIER.legendary}`)).toBeInTheDocument();
+    await pick(sheet, `Sell for ${SELL_BY_SECRET_TIER.legendary} dust`);
     await waitFor(() => expect(sellFn).toHaveBeenCalled());
     expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: PULL } });
     const seen = keys(invalidate);
@@ -243,31 +360,35 @@ describe("selling a secret", () => {
     expect(client.getQueryData(dustBalanceKey(ME))).toEqual({ balance: 320 });
   });
 
-  // There is no last-copy rule in SQL — any secret sells, which is the feature —
-  // so this confirm is the only thing between a thumb and a vanished mythic.
-  it.each([
-    ["warns before a last copy leaves, and stops on no", true, false, true, 0],
-    ["sells the last copy once it has been confirmed", true, true, true, 1],
-    ["asks nothing before selling a copy you hold more than one of", false, true, false, 1],
-  ])("%s", async (_, lastCopy, answer, asked, sales) => {
-    withSecret({ lastCopy });
-    const confirmSpy = withConfirm(answer);
-    sellFn.mockResolvedValue(sold);
-    try {
-      renderShop();
-      await tap(/sell \+/i);
-      await waitFor(() => expect(sellFn).toHaveBeenCalledTimes(sales));
-      expect(confirmSpy.mock.calls.length > 0).toBe(asked);
-    } finally {
-      confirmSpy.mockRestore();
-    }
+  // There is no last-copy rule in SQL: any secret sells, which is the feature. So these terms are
+  // the only thing between a thumb and a vanished mythic.
+  it("warns before a last copy leaves, and lets go of it", async () => {
+    withSecret({ lastCopy: true });
+    renderShop();
+    const sheet = await at("Sell a secret");
+    await pick(sheet, /gary the grill/i);
+    expect(sheet.getByText(/it leaves your vault/i)).toBeInTheDocument();
+    await pick(sheet, "Pick another");
+    expect(sheet.queryByText(/it leaves your vault/i)).toBeNull();
+    expect(sellFn).not.toHaveBeenCalled();
+  });
+
+  it("warns of nothing when another copy stays", async () => {
+    withSecret();
+    renderShop();
+    const sheet = await at("Sell a secret");
+    await pick(sheet, /gary the grill/i);
+    expect(sheet.queryByText(/leaves your vault/i)).toBeNull();
+    expect(sheet.getByText(/cannot be taken back/i)).toBeInTheDocument();
   });
 
   it("refreshes nothing when the sale was refused", async () => {
     withSecret();
     sellFn.mockResolvedValue({ ok: false, reason: "staked" });
     const { invalidate, client } = renderShop();
-    await tap(/sell \+/i);
+    const sheet = await at("Sell a secret");
+    await pick(sheet, /gary the grill/i);
+    await pick(sheet, /sell for/i);
     await waitFor(() => expect(sellFn).toHaveBeenCalled());
     expect(keys(invalidate)).not.toContain(key(mySecretsKey(ACTOR)));
     expect(client.getQueryData(dustBalanceKey(ME))).toBeUndefined();
@@ -289,19 +410,24 @@ describe("toasts", () => {
   // An old server answered `too_fresh` for listed pulls, which read as a bug; none since
   // 20260930120000.
   it.each([
-    ["burn", millFn, /burn \+/i],
-    ["sale", sellFn, /sell \+/i],
-  ])("say an older server's same-day %s refusal in words", async (_, fn, button) => {
+    ["burn", millFn, "Burn a spare", /burn for/i],
+    ["sale", sellFn, "Sell a secret", /sell for/i],
+  ] as const)("say an older server's same-day %s refusal in words", async (_, fn, counter, go) => {
     fn.mockResolvedValue({ ok: false, reason: "too_fresh" });
     renderShop();
-    await tap(button);
+    const sheet = await at(counter);
+    await pick(sheet, /alice ace|gary the grill/i);
+    await pick(sheet, go);
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Today's pull can be dusted from tomorrow")); // prettier-ignore
   });
 
   it("name who was burned and for how much", async () => {
     millFn.mockResolvedValue({ ok: true, awarded: 40, balance: 90 });
     renderShop();
-    await tap(/burn \+/i);
+    const sheet = await at("Burn a spare");
+    await pick(sheet, /alice ace/i);
+    expect(sheet.getByText(/destroys this copy/i)).toBeInTheDocument();
+    await pick(sheet, /burn for/i);
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Burned Alice Ace · +40 dust"));
     // The name is for the toast only. What reaches the server is the copy id and
     // nothing else: it is the client's word for who, and the server never needs it.
@@ -311,59 +437,59 @@ describe("toasts", () => {
   it("name the secret sold and for how much", async () => {
     sellFn.mockResolvedValue({ ok: true, awarded: 120, balance: 200 });
     renderShop();
-    await tap(/sell \+/i);
+    const sheet = await at("Sell a secret");
+    await pick(sheet, /gary the grill/i);
+    await pick(sheet, /sell for/i);
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Sold Gary The Grill · +120 dust"));
     expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: PULL } });
-  });
-
-  it("name who was re-rolled, and both finishes", async () => {
-    rerollFn.mockResolvedValue({ ok: true, from: "gold", to: "platinum", balance: 10 });
-    renderShop();
-    await tap(/re-roll/i);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Alice Ace: Gold → Platinum"));
   });
 });
 
 describe("a failed spares read", () => {
-  it("says so in all three lists instead of reading as empty, and Try again asks once more", async () => {
-    // spares runs retry:false, so one rejection is the whole outage. Before this
-    // the three lists fell through to "No spares yet." and friends.
+  const COUNTERS = [
+    ["Burn a spare", "Couldn't read your spares just now.", "No spares yet."],
+    ["Sell a secret", "Couldn't read your secrets just now.", "No secrets yet."],
+    ["Re-roll a finish", "Couldn't read your cards just now.", "No cards yet."],
+  ] as const;
+
+  it.each(COUNTERS)("says so at %s instead of reading as empty", async (counter, failed, empty) => {
+    // spares runs retry:false, so one rejection is the whole outage.
     sparesFn.mockRejectedValue(new Error("boom"));
     renderShop();
-
-    expect(await screen.findByText("Couldn't read your spares just now.")).toBeTruthy();
-    expect(screen.getByText("Couldn't read your secrets just now.")).toBeTruthy();
-    expect(screen.getByText("Couldn't read your cards just now.")).toBeTruthy();
-    expect(screen.queryByText("No spares yet.")).toBeNull();
-    expect(screen.queryByText("No secrets yet.")).toBeNull();
+    const sheet = await at(counter);
+    expect(await sheet.findByText(failed)).toBeInTheDocument();
+    expect(sheet.queryByText(empty)).toBeNull();
 
     sparesFn.mockClear();
-    await userEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]);
+    await pick(sheet, "Try again");
     await waitFor(() => expect(sparesFn).toHaveBeenCalledTimes(1));
   });
 
-  it("keeps the plain empty lines for a read that succeeded with nothing", async () => {
-    renderShop();
-    expect(await screen.findByText("No spares yet.")).toBeTruthy();
-    expect(screen.queryByText(/Couldn't read/)).toBeNull();
-  });
+  it.each(COUNTERS)(
+    "keeps the plain line at %s for a read that found nothing",
+    async (counter, failed, empty) => {
+      renderShop();
+      const sheet = await at(counter);
+      expect(await sheet.findByText(empty)).toBeInTheDocument();
+      expect(sheet.queryByText(failed)).toBeNull();
+    },
+  );
 });
 
-describe("sell a secret: duplicates grouped by name", () => {
-  /** Hold these secrets, render, and hand back the Sell section once its buttons are up. */
-  async function sellSection(...secrets: object[]) {
+describe("the secrets on the counter", () => {
+  async function rows(...secrets: object[]) {
     holding({ secrets });
     renderShop();
-    const heading = await screen.findByRole("heading", { name: /sell a secret/i });
-    const section = heading.closest("section") as HTMLElement;
-    const buttons = await within(section).findAllByRole("button", { name: /sell \+/i });
-    return { section, buttons };
+    const sheet = await at("Sell a secret");
+    await sheet.findAllByRole("listitem");
+    return { sheet, items: sheet.getAllByRole("listitem") };
   }
+  const v = SELL_BY_SECRET_TIER;
 
-  it("orders groups by their best copy and copies inside a group by value", async () => {
+  it("keeps copies of one card together, best card first", async () => {
     // Interleaved on purpose: a flat sort by value would put Loose Leaf's rare
     // between two Gary copies.
-    const { section, buttons } = await sellSection(
+    const { items } = await rows(
       secretCopy("p1", "Gary The Grill", "common"),
       secretCopy("p2", "Loose Leaf", "rare"),
       secretCopy("p3", "Gary The Grill", "legendary"),
@@ -371,195 +497,77 @@ describe("sell a secret: duplicates grouped by name", () => {
       secretCopy("p5", "Gary The Grill", "rare"),
       secretCopy("p6", "Sir Barks A Lot", "common"),
     );
-    const text = (el: Element) => el.textContent ?? "";
-    const names = within(section)
-      .getAllByText(/^(Gary The Grill|Loose Leaf|Sir Barks A Lot)$/)
-      .map(text);
-    expect(names).toEqual(["Gary The Grill", "Sir Barks A Lot", "Loose Leaf"]);
-    const v = SELL_BY_SECRET_TIER;
-    expect(buttons.map((b) => Number(/\d+/.exec(text(b))?.[0]))).toEqual([
-      v.legendary,
-      v.rare,
-      v.common,
-      v.epic,
-      v.common,
-      v.rare,
+    const said = items.map((li) => {
+      const [, name, value] = /(Gary The Grill|Loose Leaf|Sir Barks A Lot).*\+(\d+)/.exec(
+        li.textContent,
+      )!;
+      return [name, Number(value)];
+    });
+    expect(said).toEqual([
+      ["Gary The Grill", v.legendary],
+      ["Gary The Grill", v.rare],
+      ["Gary The Grill", v.common],
+      ["Sir Barks A Lot", v.epic],
+      ["Sir Barks A Lot", v.common],
+      ["Loose Leaf", v.rare],
     ]);
   });
 
-  it("keeps a single copy as a plain row with no count", async () => {
-    const { section } = await sellSection(secretCopy("p1", "Loose Leaf", "rare"));
-    expect(within(section).queryByText(/×/)).toBeNull();
-    expect(within(section).getByText("Loose Leaf").closest("li")?.className).toMatch(/flex-wrap/);
-  });
-
-  it("shows a duplicate's name once with ×N and a Sell at each copy's own price", async () => {
-    const { section, buttons } = await sellSection(
+  it("sells the copy that was tapped, not the first of its name", async () => {
+    sellFn.mockResolvedValue({ ok: true, awarded: v.common, tier: "common", secretCardId: "x", balance: 1 }); // prettier-ignore
+    const { sheet, items } = await rows(
       secretCopy("p1", "Gary The Grill", "legendary"),
       secretCopy("p2", "Gary The Grill", "common"),
     );
-    expect(within(section).getAllByText("Gary The Grill")).toHaveLength(1);
-    expect(within(section).getByText("×2")).toBeTruthy();
-    expect(buttons.map((b) => b.textContent)).toEqual([
-      `Sell +${SELL_BY_SECRET_TIER.legendary}`,
-      `Sell +${SELL_BY_SECRET_TIER.common}`,
-    ]);
-    sellFn.mockResolvedValue({ ok: true, awarded: 1, tier: "common", secretCardId: "x", balance: 1 }); // prettier-ignore
-    await userEvent.click(buttons[1]);
+    await userEvent.click(within(items[1]).getByRole("button"));
+    await pick(sheet, `Sell for ${v.common} dust`);
     await waitFor(() => expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: "p2" } }));
   });
 
-  it("still confirms before selling a last copy inside a group", async () => {
-    const confirmSpy = withConfirm(false);
-    try {
-      const { buttons } = await sellSection(
-        secretCopy("p1", "Gary The Grill", "legendary", { lastCopy: true }),
-        secretCopy("p2", "Gary The Grill", "common"),
-      );
-      await userEvent.click(buttons[0]);
-      expect(confirmSpy).toHaveBeenCalled();
-      expect(sellFn).not.toHaveBeenCalled();
-    } finally {
-      confirmSpy.mockRestore();
-    }
-  });
-
-  it("counts copies in the badge, and describes each grouped Sell by name and level", async () => {
-    const { buttons } = await sellSection(
-      secretCopy("p1", "Gary The Grill", "legendary"),
-      secretCopy("p2", "Gary The Grill", "common"),
-      secretCopy("p3", "Loose Leaf", "rare"),
-    );
-    // Copies, not names.
-    expect(screen.getByRole("heading", { name: /sell a secret/i }).parentElement?.textContent).toMatch(/3/); // prettier-ignore
-    const [legendary, common, single] = buttons;
-    const describedBy = (b: HTMLElement) =>
-      (b.getAttribute("aria-describedby") ?? "")
-        .split(" ")
-        .filter(Boolean)
-        .map((id) => document.getElementById(id)?.textContent ?? "")
-        .join(" ");
-    expect(describedBy(legendary)).toBe("Gary The Grill Legendary");
-    expect(describedBy(common)).toBe("Gary The Grill Common");
-    // Singles not at all.
-    expect(single.hasAttribute("aria-describedby")).toBe(false);
-    // The visible label stays the accessible name the tests and e2e look up.
-    expect(legendary.textContent).toBe(`Sell +${SELL_BY_SECRET_TIER.legendary}`);
-  });
-
-  it.each([
-    ["apart two different cards that share a name", "card-b", "Gary The Grill", 2, null],
-    [
-      "together copies of one card id even when the name text differs",
-      "card-a",
-      "Gary the Grill",
-      1,
-      "×2",
-    ],
-  ])("groups by card id, keeping %s", async (_, secondId, secondName, nameRows, badge) => {
-    const { section } = await sellSection(
+  it("keeps two cards that share a name apart, and one card's copies together", async () => {
+    const { items } = await rows(
       secretCopy("p1", "Gary The Grill", "legendary", { cardId: "card-a" }),
-      secretCopy("p2", secondName, "common", { cardId: secondId }),
+      secretCopy("p2", "Gary The Grill", "epic", { cardId: "card-b" }),
+      secretCopy("p3", "Gary The Grill", "common", { cardId: "card-a" }),
     );
-    expect(within(section).getAllByText(/^Gary the Grill$/i)).toHaveLength(nameRows);
-    expect(within(section).queryByText(/×/)?.textContent ?? null).toBe(badge);
+    expect(items.map((li) => Number(/\+(\d+)/.exec(li.textContent)?.[1]))).toEqual([
+      v.legendary,
+      v.common,
+      v.epic,
+    ]);
   });
 
-  it("shows a shared set once under the name, differing sets per copy", async () => {
-    const { section } = await sellSection(
-      secretCopy("p1", "Gary The Grill", "legendary", { collection: "cornhole" }),
-      secretCopy("p2", "Gary The Grill", "common", { collection: "cornhole" }),
-      secretCopy("p3", "Sir Barks A Lot", "epic", { collection: "cornhole" }),
-      secretCopy("p4", "Sir Barks A Lot", "common", { collection: "pets" }),
+  it("marks a last copy and the set on the row itself", async () => {
+    const { items } = await rows(
+      secretCopy("p1", "Gary The Grill", "legendary", { collection: "cornhole", lastCopy: true }),
+      secretCopy("p2", "Loose Leaf", "rare"),
     );
-    expect(within(section).getAllByText("Cornhole Collection")).toHaveLength(2);
+    expect(items[0]).toHaveTextContent(/last copy/i);
+    expect(items[0]).toHaveTextContent("Cornhole Collection");
+    expect(items[1]).not.toHaveTextContent(/last copy|collection/i);
   });
 });
 
-describe("narrow-phone layout", () => {
-  it("shows the set chip outside the Sell button and apart from the last-copy tag", async () => {
-    // The chip lives under the whole row so it is not squeezed beside Sell on a
-    // narrow phone; jsdom has no layout, so what is checkable is who contains it.
-    holding({ secrets: [secretCopy("p1", "Gary The Grill", "legendary", { collection: "cornhole", lastCopy: true })] }); // prettier-ignore
+describe("the desk itself", () => {
+  it("says at each counter the part that must be seen without a tap", () => {
     renderShop();
-    const last = await screen.findByText("last copy");
-    const chip = screen.getByText("Cornhole Collection");
-    expect(chip).toBeVisible();
-    expect(screen.getByRole("button", { name: /sell \+/i }).contains(chip)).toBe(false);
-    expect(last.parentElement?.contains(chip)).toBe(false);
+    expect(screen.getByRole("button", { name: /burn a spare/i })).toHaveTextContent(/always keep one/i); // prettier-ignore
+    expect(screen.getByRole("button", { name: /sell a secret/i })).toHaveTextContent(/even your last/i); // prettier-ignore
+    expect(screen.getByRole("button", { name: /re-roll a finish/i })).toHaveTextContent(/can go down/i); // prettier-ignore
+    expect(screen.getByRole("button", { name: /bonus secret pull/i })).toHaveTextContent(String(DUST_PRICES.bonusPull)); // prettier-ignore
   });
 
-  it("leaves no empty chip line under a secret that is not filed in a set", async () => {
-    holding({ secrets: [secretCopy("p2", "Loose Leaf", "rare")] });
+  it("says the most a counter can pay for what you hold, and a dash for nothing", async () => {
+    holding({ secrets: [secretCopy("p1", "A", "rare"), secretCopy("p2", "B", "epic")] });
     renderShop();
-    await screen.findByRole("button", { name: /sell \+/i });
-    expect(screen.queryByText(/collection/i)).toBeNull();
-  });
-});
-
-describe("the settle list", () => {
-  const ROLL = "99999999-9999-4999-8999-999999999999";
-  const withCards = (n: number) =>
-    holding({
-      ownedRoster: Array.from({ length: n }, (_, i) => rosterCopy(i === 0 ? ROLL : `copy-${i}`)),
-    });
-  const rerolls = () => screen.getAllByRole("button", { name: /re-roll/i });
-  const NO_TOGGLE = { name: /show (all|less)/i };
-
-  it("shows no button at 3 cards or fewer", async () => {
-    withCards(3);
-    renderShop();
-    expect(await screen.findAllByRole("button", { name: /re-roll/i })).toHaveLength(3);
-    expect(screen.queryByRole("button", NO_TOGGLE)).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /sell a secret/i })).toHaveTextContent(
+        `up to+${SELL_BY_SECRET_TIER.epic}`,
+      ),
+    );
+    expect(screen.getByRole("button", { name: /burn a spare/i })).toHaveTextContent("—");
   });
 
-  it("shows 3 rows and Show all N past 3, reveals every row, flips to Show less, and folds back", async () => {
-    withCards(5);
-    renderShop();
-    expect(await screen.findAllByRole("button", { name: /re-roll/i })).toHaveLength(3);
-    const all = screen.getByRole("button", { name: "Show all 5" });
-    expect(all).toHaveAttribute("aria-expanded", "false");
-    // The total is in the badge.
-    expect(screen.getByRole("heading", { name: /settle a finish/i }).parentElement?.textContent).toMatch(/5/); // prettier-ignore
-    await userEvent.click(all);
-    expect(rerolls()).toHaveLength(5);
-    const less = screen.getByRole("button", { name: "Show less" });
-    expect(less).toHaveAttribute("aria-expanded", "true");
-    expect(document.getElementById(less.getAttribute("aria-controls") ?? "")).toBeTruthy();
-    await userEvent.click(less);
-    expect(rerolls()).toHaveLength(3);
-  });
-
-  it("drops the button when a refetch leaves 3 or fewer", async () => {
-    withCards(4);
-    const { client } = renderShop();
-    await tap("Show all 4");
-    withCards(3);
-    await client.invalidateQueries({ queryKey: SPARES_KEY });
-    await waitFor(() => expect(screen.queryByRole("button", NO_TOGGLE)).toBeNull());
-    expect(rerolls()).toHaveLength(3);
-  });
-
-  it("counts the shortfall when the balance is under the price and there are rows", async () => {
-    withCards(1);
-    renderShop(DUST_PRICES.reroll - 7);
-    expect(await screen.findByText("7 more to re-roll")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /re-roll/i })).toBeDisabled();
-  });
-
-  it.each([
-    ["once the price is covered", 1, DUST_PRICES.reroll],
-    ["when there is nothing to re-roll", 0, 0],
-    ["while the balance is still unknown", 1, null],
-  ])("says nothing about a shortfall %s", async (_, rows, balance) => {
-    withCards(rows);
-    renderShop(balance);
-    await (rows ? screen.findByRole("button", { name: /re-roll/i }) : screen.findByText("No cards yet.")); // prettier-ignore
-    expect(screen.queryByText(/more to re-roll/)).toBeNull();
-  });
-});
-
-describe("the static copy", () => {
   it("keeps the price table closed by default, with its rungs in the DOM, and opens it on click", async () => {
     renderShop();
     const summary = screen.getByText(/where dust comes from/i);
@@ -572,21 +580,5 @@ describe("the static copy", () => {
     expect(screen.getByRole("heading", { name: /where dust comes from/i })).toBeTruthy();
     await userEvent.click(summary);
     expect(details.open).toBe(true);
-  });
-
-  it("puts the shortfall and the free-pull fact on one line when short", () => {
-    renderShop(DUST_PRICES.bonusPull - 30);
-    expect(screen.getByText("30 more to go · doesn't touch tomorrow's free one")).toBeTruthy();
-    expect(screen.queryByText("Doesn't touch tomorrow's free one.")).toBeNull();
-  });
-
-  it("drops the shortfall once affordable, keeping the facts that must be seen without a tap", () => {
-    renderShop();
-    expect(screen.getByText("Doesn't touch tomorrow's free one.")).toBeTruthy();
-    expect(screen.queryByText(/more to go/)).toBeNull();
-    expect(screen.getByText(/you always keep one/i)).toBeTruthy();
-    expect(screen.getByText(/includes your only copy/i)).toBeTruthy();
-    expect(screen.getByText(/it can go down/i)).toBeTruthy();
-    expect(screen.getByText(/doesn't touch tomorrow's free one/i)).toBeTruthy();
   });
 });

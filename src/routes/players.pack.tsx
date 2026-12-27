@@ -9,12 +9,12 @@ import {
   tradeSparesKey,
 } from "@/lib/query-keys";
 import { deviceIdentity, isMemberIdentity } from "@/lib/identity";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { motion } from "motion/react";
-import { ArrowLeft } from "lucide-react";
+import { MoveHorizontal } from "lucide-react";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEnsureGuestSession } from "@/hooks/use-guest-session";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
@@ -24,11 +24,10 @@ import { usePackStatus } from "@/hooks/use-pack-status";
 import { PackScene } from "@/components/pack-scene";
 import { PackStand } from "@/components/pack-stand";
 import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandSlot } from "@/lib/stand-view";
-import { PresentationMode, PresentationStage } from "@/components/presentation-mode";
+import { PresentationMode } from "@/components/presentation-mode";
 import { PackSummary } from "@/components/pack-summary";
 import { RevealFilm } from "@/components/reveal-film";
-import { SoundToggle } from "@/components/sound-toggle";
-import { StreakFlame } from "@/components/streak-flame";
+import { PackTop } from "@/components/pack-top";
 import { MilestoneReveal } from "@/components/milestone-reveal";
 import { CollectionComplete } from "@/components/collection-complete";
 import { markTrophiesCelebrated, trophyKey } from "@/lib/trophy-seen";
@@ -89,7 +88,7 @@ import { buildStandSlots, type SoldSlot } from "@/lib/pack-stand-slots";
 export const Route = createFileRoute("/players/pack")({
   head: () => ({
     meta: [
-      { title: "Open a Pack — Will YOU Be My Hero? Draft Combine" },
+      { title: "Open a Pack — Nobody Famous" },
       {
         name: "description",
         content:
@@ -1227,8 +1226,9 @@ function PackPage() {
   // use for a read they cannot make.
   if (eventFailed) {
     return (
-      <div className="card-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-4xl px-page-x py-10">
+      <div className="nf-pack">
+        <PackTop title="Daily pack" opening={false} />
+        <div className="nf-pack-main max-w-md">
           <FeedError
             message="Your cards are safe on this phone — today's pack needs the roster before it can be dealt."
             onRetry={() => void refetch()}
@@ -1241,7 +1241,14 @@ function PackPage() {
   // The sealed pack must not flash on a day already opened, so nothing renders
   // until the stored state has been read.
   if (!stateLoaded) {
-    return <div className="p-10 text-center text-sm text-muted-foreground">Loading…</div>;
+    return (
+      <div className="nf-pack">
+        <PackTop title="Daily pack" opening={false} />
+        <p role="status" className="nf-pack-main text-sm text-muted-foreground">
+          Checking your pack…
+        </p>
+      </div>
+    );
   }
 
   // The scene owns the device from the moment the rip commits until the pack is
@@ -1257,17 +1264,8 @@ function PackPage() {
   const dealing = torn && !opening && (slots == null || slots.length === 0);
 
   return (
-    <div className="card-bg min-h-[var(--page-min-h)]">
-      {/* The same banner five other screens show. Silent while the ceremony has
-          the screen: a warning strip over the one moment this app is asking for
-          your attention is noise, and the pack is not where anybody can act on
-          it. It comes back the instant the summary lands. */}
-      {!presentingAny && (realtimeDegraded || !!error) && <FeedDegradedBanner className="mb-4" />}
+    <div className="nf-pack" data-room={stage}>
       <PresentationMode active={presentingAny} />
-      <PresentationStage active={presentingAny} />
-      {/* Mounted here rather than inside the summary: the stage above uses
-          backdrop-filter, which is a grouping property, so anything it wraps
-          loses its 3D and the card would flip flat. */}
       {completion && (
         <CollectionComplete
           label={completion.label}
@@ -1287,122 +1285,78 @@ function PackPage() {
           onDone={dismissMilestone}
         />
       )}
-      {/* The one control that has to survive the whole pack.
-
-          Fixed and outside the content wrapper on purpose: it is above the
-          presentation stage's z-0 scrim, and it is in none of the three motion
-          wrappers that fade for the tear, so it is reachable on the sealed
-          screen, mid-reveal and on the summary alike — the same corner every
-          time. Lifted to clear the mobile tab bar, which is fixed at the bottom
-          and only exists below md. */}
-      <SoundToggle className="fixed bottom-[calc(var(--tab-bar-h)+0.25rem)] left-1 z-40 rounded-full border border-border-strong bg-background/70 backdrop-blur-sm md:bottom-4" />
-      <div className="relative z-10 mx-auto max-w-4xl px-page-x py-3 sm:py-6">
+      <PackTop
+        title={stage === "complete" && !dealing ? "Pack recap" : "Daily pack"}
+        opening={stage === "opening"}
+      />
+      {/* The same banner five other screens show. Silent while the ceremony has
+          the screen: a warning strip over the one moment this app is asking for
+          your attention is noise, and the pack is not where anybody can act on
+          it. It comes back the instant the summary lands. */}
+      {!presentingAny && (realtimeDegraded || !!error) && (
+        <FeedDegradedBanner className="relative z-10 mx-auto mt-2 w-full max-w-[568px]" />
+      )}
+      <div className="nf-pack-main">
         {/* Same gate as the vault, and here for the same reason: a pack opened
             before they pick a name lands on the device, not on them. Kept out of
             the ceremony itself — only while the pack is still sealed. */}
-        {stage === "sealed" && <CollectorSignupGate className="mb-3" compact />}
-        {/* Only while the pack is still sealed. A phone screen is short, and this
-            row is 90px of running total above a card whose whole job is to be the
-            biggest thing on it. The summary owns the counter once the pack is
-            done, and owns the way back to the vault with it. */}
-        {(stage === "sealed" || stage === "opening") && (
-          // For the opening it fades out and goes inert rather than unmounting.
-          //
-          // Gone from the screen and gone from the tab order, which is the part
-          // that was a bug — a Vault link dimmed to 20% under a backdrop is still
-          // a link somebody can reach. What it deliberately does *not* do is give
-          // its 90px back: taking those out of the flow at the moment the rip
-          // commits slides the pack, the strip and the cards in it upward on the
-          // one frame the tear is meant to be the only thing moving.
-          <motion.div
-            inert={stage === "opening"}
-            animate={{ opacity: stage === "opening" ? 0 : 1 }}
-            transition={{ duration: 0.3 }}
-            className="mb-3 flex items-center justify-between border-b border-primary/20 pb-2"
-          >
-            <div className="flex items-center gap-3">
-              <Link
-                to="/players"
-                className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-label font-semibold text-primary hover:underline"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" /> Vault
-              </Link>
-            </div>
-            {/* Height-matched to the Collected block beside it, so the row still
-                gives back none of its 90px when it fades for the tear. */}
-            {streak && <StreakFlame streak={streak} />}
-            <div className="text-right">
-              <div className="text-label font-semibold text-muted-foreground">Collected</div>
-              {/* Dashed until reconciled. Also the one place on this screen that
-                  says out loud whether the collection has landed, which is part
-                  of what decides whether a rip will take at all — `tearOpen`
-                  refuses while it is still out. The e2e suite waits on the dash
-                  clearing for exactly that reason, hence the test id. */}
-              <div
-                data-testid="collected-count"
-                className="font-display text-lg font-black text-primary"
-              >
-                {mine.ready ? `${collectedCount} / ${total}` : `— / ${total}`}
-              </div>
-            </div>
-          </motion.div>
-        )}
-
+        {stage === "sealed" && <CollectorSignupGate className="mt-1 mb-3 w-full" compact />}
         {stage === "sealed" || stage === "opening" ? (
-          <div className="flex flex-col items-center gap-3 py-2 sm:gap-5 sm:py-4">
-            {/* Faded rather than unmounted. Removing the copy at the moment the
-                rip commits reflows the pack upward on the exact frame the tear is
-                meant to be the only thing moving. */}
-            <motion.div
-              className="text-center"
-              animate={{ opacity: stage === "opening" ? 0.12 : 1 }}
-              transition={{ duration: 0.3 }}
-            >
-              <h1 className="font-display text-2xl font-black uppercase leading-none sm:text-3xl">
-                Today&apos;s Pack
-              </h1>
-              <p className="mt-1 max-w-xs px-2 text-meta leading-snug text-muted-foreground sm:mt-2 sm:max-w-sm">
-                One pack a day, dealt to you and nobody else.
-              </p>
-              {streak && streakLine(streak) && (
-                <p
-                  className="mt-1 text-meta font-bold sm:mt-2"
-                  style={{ color: "oklch(0.82 0.19 85)" }}
-                >
-                  {streakLine(streak)}
+          <PackScene
+            // Only the look is seeded off this — how the pack tears, and which way
+            // each card leans as it leaves. Nothing about which cards they are.
+            seed={`${dayKey}:${identity ?? ""}`}
+            backUrl={packBack.data?.urls ?? null}
+            packSize={PACK_SIZE}
+            year={String(event?.year ?? "")}
+            // Three, always: the server deals exactly that many, and every one
+            // shows the same back. Which of them is a secret is the stand's
+            // news to break.
+            slots={PACK_SIZE}
+            onTear={tearOpen}
+            onDone={closeCeremony}
+            // Faded rather than unmounted. Removing the words at the moment the rip
+            // commits would move the pack on the exact frame the tear is meant to be
+            // the only thing moving.
+            head={
+              <motion.div
+                className="nf-pack-head"
+                animate={{ opacity: stage === "opening" ? 0 : 1 }}
+                transition={{ duration: 0.3 }}
+              >
+                <h1 className="nf-title">Ready to rip?</h1>
+                <p className="mt-1.5 text-sm font-medium text-muted-foreground">
+                  One pack a day. This one&apos;s yours.
                 </p>
-              )}
-            </motion.div>
-
-            <PackScene
-              // Only the look is seeded off this — how the pack tears, and which way
-              // each card leans as it leaves. Nothing about which cards they are.
-              seed={`${dayKey}:${identity ?? ""}`}
-              artUrl={packBack.data?.urls ?? null}
-              packSize={PACK_SIZE}
-              year={String(event?.year ?? "")}
-              // Three, always: the server deals exactly that many, and every one
-              // shows the same back. Which of them is a secret is the stand's
-              // news to break.
-              slots={PACK_SIZE}
-              onTear={tearOpen}
-              onDone={closeCeremony}
-            />
-
-            <motion.div
-              className="text-label font-semibold text-muted-foreground"
-              animate={{ opacity: stage === "opening" ? 0 : 1 }}
-              transition={{ duration: 0.2 }}
-            >
-              Drag across the tear
-              {/* Hidden, not removed: "press Enter" means nothing on a touch
-                  screen, but keyboard users on a fine pointer still need it. */}
-              <span className="pointer-coarse:hidden"> · or press Enter</span>
-            </motion.div>
-          </div>
+                {streak && streakLine(streak) && (
+                  <p className="mt-1 text-meta font-bold text-gold">{streakLine(streak)}</p>
+                )}
+              </motion.div>
+            }
+            foot={
+              <>
+                <p className="nf-pack-note">
+                  <MoveHorizontal aria-hidden className="h-4 w-4" />
+                  Or swipe across the gold seam
+                </p>
+                {/* Dashed until reconciled. Also the one place on this screen that
+                      says out loud whether the collection has landed, which is part
+                      of what decides whether a rip will take at all — `tearOpen`
+                      refuses while it is still out. The e2e suite waits on the dash
+                      clearing for exactly that reason, hence the test id. */}
+                <p className="nf-mark">
+                  Collected{" "}
+                  <span data-testid="collected-count" className="text-foreground">
+                    {mine.ready ? `${collectedCount} / ${total}` : `— / ${total}`}
+                  </span>
+                </p>
+              </>
+            }
+          />
         ) : dealing ? (
           <PackDealingSlot
             state={openState}
+            art={universalBack(packBack.data?.urls)}
             onRetry={() => {
               setOpenState("pending");
               setOpenRequest((r) => ({ kind: r?.kind ?? "tear", nonce: (r?.nonce ?? 0) + 1 }));
@@ -1412,52 +1366,43 @@ function PackPage() {
           // No heading. The card is the interface — a title over it is a web page
           // telling you what the thing below it is for, and with the shell gone
           // the only thing on screen should be the card.
-          <div className="space-y-3">
-            <PackStand
-              slots={standSlots}
-              bundle={bundle}
-              cursor={cursor}
-              cards={cards.data}
-              revealed={packFilm.shown}
-              universalBack={universalBack(packBack.data?.urls)}
-              pullCounts={pullCounts.data}
-              peeking={peeking === cursor}
-              busy={autoRunning}
-              revealing={revealing}
-              film={packFilm.stand}
-              boxRef={packFilm.boxRef}
-              fromPack={ceremonyRanRef.current}
-              enteringFrom={entering}
-              onEntered={() => setEntering(null)}
-              onReveal={(i) => void revealAt(i)}
-              onAdvance={() => {
-                steppedAtRef.current = performance.now();
-                setCursor((c) => c + 1);
-              }}
-            />
-
-            <div className="flex justify-center pt-2">
-              {/* Kept, and kept findable by name — the e2e suite drives the
-                  whole sequence through it — but demoted to a ghost. An escape
-                  hatch competing with the card for attention is an invitation
-                  to skip the thing you came for. */}
+          <PackStand
+            slots={standSlots}
+            bundle={bundle}
+            cursor={cursor}
+            cards={cards.data}
+            revealed={packFilm.shown}
+            universalBack={universalBack(packBack.data?.urls)}
+            pullCounts={pullCounts.data}
+            peeking={peeking === cursor}
+            busy={autoRunning}
+            revealing={revealing}
+            film={packFilm.stand}
+            boxRef={packFilm.boxRef}
+            fromPack={ceremonyRanRef.current}
+            enteringFrom={entering}
+            onEntered={() => setEntering(null)}
+            onReveal={(i) => void revealAt(i)}
+            onAdvance={() => {
+              steppedAtRef.current = performance.now();
+              setCursor((c) => c + 1);
+            }}
+            footer={
               <button
+                type="button"
                 onClick={() => void revealEverything()}
                 // Also off while the deck is still landing: for those few
                 // hundred milliseconds the real card is invisible behind the
                 // flight, and this would turn a card nobody can see.
                 disabled={autoRunning || entering != null}
-                // Disabled is not a rare state here — it covers the whole auto-run and
-                // the hand-off after the tear — and stacking the /70 under opacity-30
-                // multiplied to 1.40:1, which is nothing at all in a garden. Full-strength
-                // muted at a single opacity step is what the neon family already does;
-                // 0.55 lands at 3.28:1, just above where their 0.45 puts them.
-                className="inline-flex min-h-11 items-center rounded-full px-3 text-label font-semibold text-muted-foreground/70 hover:text-primary disabled:text-muted-foreground disabled:opacity-55 disabled:hover:text-muted-foreground"
+                // Full-strength words at a single opacity step: this is off for the whole
+                // automatic run, and has to be readable in a garden for all of it.
+                className="nf-btn nf-btn-ghost nf-btn-sm disabled:opacity-55"
               >
                 Reveal all
               </button>
-            </div>
-          </div>
+            }
+          />
         ) : (
           <PackSummary
             slots={standSlots}

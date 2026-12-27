@@ -6,7 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { listArchives } from "@/lib/media.functions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHead } from "@/components/page-head";
 import { formatTime } from "@/lib/format";
 import { stationSplitStats } from "@/lib/card-stats";
 import { standingsRows } from "@/hooks/use-standings-rows";
@@ -23,7 +23,7 @@ import { RefreshCw } from "lucide-react";
 export const Route = createFileRoute("/analytics")({
   head: () => ({
     meta: [
-      { title: "Analytics — Draft Combine" },
+      { title: "Analytics — Nobody Famous" },
       {
         name: "description",
         content: "Split analysis, personal bests, and historical event archive.",
@@ -65,8 +65,8 @@ function AnalyticsPage() {
   // was given feed-state.tsx for.
   if (loading && !bundle) {
     return (
-      <div className="circuit-bg min-h-[var(--page-min-h)] px-4 py-6">
-        <div className="mx-auto max-w-3xl">
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="nf-page" data-narrow="">
           <FeedLoading label="Reading the splits…" />
         </div>
       </div>
@@ -75,8 +75,8 @@ function AnalyticsPage() {
 
   if (error && !bundle) {
     return (
-      <div className="circuit-bg min-h-[var(--page-min-h)] px-4 py-6">
-        <div className="mx-auto max-w-3xl">
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="nf-page" data-narrow="">
           <FeedError message={error.message} onRetry={() => void refetch()} />
         </div>
       </div>
@@ -84,27 +84,24 @@ function AnalyticsPage() {
   }
 
   return (
-    <div className="circuit-bg min-h-[var(--page-min-h)] px-4 py-6">
-      <div className="mx-auto max-w-3xl space-y-4">
-        {(realtimeDegraded || !!error) && <FeedDegradedBanner />}
-        <header>
-          <div className="text-label font-semibold text-primary">Analytics</div>
-          <h1 className="font-display text-3xl font-black uppercase leading-none">
-            Splits & Records
-          </h1>
-        </header>
+    <div className="card-bg min-h-[var(--page-min-h)]">
+      <div className="nf-page" data-narrow="">
+        <PageHead
+          title="Splits & records"
+          back={{ to: "/league", label: "Back to the League" }}
+          className="mb-6"
+        />
+        {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mb-5" />}
 
-        <Card className="hud-bezel border-primary/20">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-primary/80">Average Split by Station</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            {stationAverages.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                {read.splits ? readFailedMessage("splits") : "No split data yet."}
-              </p>
-            ) : (
-              <div className="h-56 w-full">
+        <section className="mb-10">
+          <h2 className="nf-heading mb-3 border-b border-line pb-2 text-section">Station splits</h2>
+          {stationAverages.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {read.splits ? readFailedMessage("splits") : "No split data yet."}
+            </p>
+          ) : (
+            <>
+              <div aria-hidden className="h-56 w-full">
                 <ResponsiveContainer>
                   <BarChart
                     data={stationAverages}
@@ -140,101 +137,122 @@ function AnalyticsPage() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            )}
-          </CardContent>
-        </Card>
+              {/* The same numbers as text: the chart needs a mouse to read a value off, and a
+                  screen reader gets nothing from it at all. */}
+              <table className="mt-4 w-full text-sm">
+                <thead>
+                  <tr className="border-b border-line text-left text-muted-foreground">
+                    <th scope="col" className="py-2 font-medium">
+                      Station
+                    </th>
+                    <th scope="col" className="py-2 text-right font-medium">
+                      Average
+                    </th>
+                    <th scope="col" className="py-2 text-right font-medium">
+                      Best
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stationAverages.map((station) => (
+                    <tr key={station.name} className="border-b border-line">
+                      <th scope="row" className="py-2.5 pr-3 text-left font-semibold">
+                        {station.name}
+                      </th>
+                      <td className="py-2.5 text-right font-mono text-muted-foreground">
+                        {station.avgSec}s
+                      </td>
+                      <td className="py-2.5 text-right font-mono text-primary">
+                        {station.bestSec}s
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </section>
 
-        <Card className="hud-bezel border-primary/20">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-primary/80">Personal bests</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            {bests.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                {read.runs || read.roster
-                  ? readFailedMessage("results")
-                  : "No official finishes yet."}
-              </p>
-            ) : (
-              <ol className="space-y-1.5">
-                {bests.map((b) => (
-                  <li
-                    // The participant, not the name: two athletes called Dave
-                    // collided, and this list re-renders on every realtime nudge,
-                    // which is where an undefined reconciliation goes wrong.
-                    key={b.participantId}
-                    className="flex items-center gap-3 rounded-md bg-panel px-3 py-2"
-                  >
-                    <span className="grid h-6 w-6 place-items-center rounded-full bg-primary/15 text-label font-black text-primary">
-                      {b.place}
-                    </span>
-                    <span className="flex-1 line-clamp-2 text-sm font-semibold uppercase tracking-wide">
-                      {b.name}
-                    </span>
-                    <span className="timer-digits text-primary">{formatTime(b.bestMs)}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="hud-bezel border-primary/20">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-primary/80">Archive</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            {/* A failed read, a pending one and a combine nobody has archived used
-                to render the same "No archived events yet." */}
-            {/* Nothing to show covers a cached [] too: after an empty read, a failed
-                refetch leaves data at [] and must not pass for "never archived". */}
-            {archives.isError && !archives.data?.length ? (
-              <div className="flex flex-col items-start gap-2">
-                <p className="text-xs text-muted-foreground">
-                  Couldn&apos;t read the archive just now.
-                </p>
-                <Button
-                  size="default"
-                  variant="secondary"
-                  className="min-h-11"
-                  onClick={() => void archives.refetch()}
+        <section className="mb-10">
+          <h2 className="nf-heading mb-3 border-b border-line pb-2 text-section">Personal bests</h2>
+          {bests.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {read.runs || read.roster
+                ? readFailedMessage("results")
+                : "No official finishes yet."}
+            </p>
+          ) : (
+            <ol>
+              {bests.map((b) => (
+                <li
+                  // The participant, not the name: two athletes called Dave
+                  // collided, and this list re-renders on every realtime nudge,
+                  // which is where an undefined reconciliation goes wrong.
+                  key={b.participantId}
+                  className="nf-run"
+                  data-podium={b.place <= 3 ? "" : undefined}
                 >
-                  <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Try again
-                </Button>
-              </div>
-            ) : !archives.data?.length ? (
-              <p className="text-xs text-muted-foreground">
-                {archives.isPending ? "Reading the archive…" : "No archived events yet."}
+                  <span className="nf-place">{String(b.place).padStart(2, "0")}</span>
+                  <span className="min-w-0 flex-1 line-clamp-2 font-bold">{b.name}</span>
+                  <span className="nf-time text-base">{formatTime(b.bestMs)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <section className="mb-10">
+          <h2 className="nf-heading mb-3 border-b border-line pb-2 text-section">Archive</h2>
+          {/* A failed read, a pending one and a combine nobody has archived used
+                to render the same "No archived events yet." */}
+          {/* Nothing to show covers a cached [] too: after an empty read, a failed
+                refetch leaves data at [] and must not pass for "never archived". */}
+          {archives.isError && !archives.data?.length ? (
+            <div className="flex flex-col items-start gap-2">
+              <p className="text-sm text-muted-foreground">
+                Couldn&apos;t read the archive just now.
               </p>
-            ) : (
-              <ul className="space-y-1.5">
-                {/* Stale rows are kept when a refetch fails, which would otherwise
+              <Button
+                size="default"
+                variant="secondary"
+                className="min-h-11"
+                onClick={() => void archives.refetch()}
+              >
+                <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Try again
+              </Button>
+            </div>
+          ) : !archives.data?.length ? (
+            <p className="text-sm text-muted-foreground">
+              {archives.isPending ? "Reading the archive…" : "No archived events yet."}
+            </p>
+          ) : (
+            <ul>
+              {/* Stale rows are kept when a refetch fails, which would otherwise
                     pass for a fresh list. */}
-                {archives.isError && (
-                  <li className="list-none">
-                    <FeedPartialBanner message="Couldn't refresh the archive — showing what we had." />
-                  </li>
-                )}
-                {archives.data.map((a) => (
-                  <li key={a.id}>
-                    <Link
-                      to="/recap/$slug"
-                      params={{ slug: a.slug }}
-                      className="flex min-h-11 items-center justify-between rounded-md border border-primary/50 bg-panel px-3 py-2 text-sm hover:border-primary"
-                    >
-                      <span className="font-semibold">
-                        {a.event_name} {a.event_year ?? ""}
-                      </span>
-                      <span className="text-label text-muted-foreground">
-                        {new Date(a.created_at).toLocaleDateString()}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+              {archives.isError && (
+                <li className="list-none">
+                  <FeedPartialBanner message="Couldn't refresh the archive — showing what we had." />
+                </li>
+              )}
+              {archives.data.map((a) => (
+                <li key={a.id}>
+                  <Link
+                    to="/recap/$slug"
+                    params={{ slug: a.slug }}
+                    className="flex min-h-14 items-center justify-between gap-3 border-b border-line py-2 hover:text-primary"
+                  >
+                    <span className="font-semibold">
+                      {a.event_name} {a.event_year ?? ""}
+                    </span>
+                    <span className="text-label text-muted-foreground">
+                      {new Date(a.created_at).toLocaleDateString()}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </div>
   );

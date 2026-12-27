@@ -3,6 +3,12 @@ import { prefersReducedMotionNow } from "@/lib/motion";
 import { useModalSurface } from "@/hooks/use-modal-surface";
 import { motion, AnimatePresence } from "motion/react";
 import { formatTime } from "@/lib/format";
+import { oklchToHex } from "@/lib/color";
+
+/** Thrown for whoever just finished. Gold, paper and violet, as the canvas reads them. */
+const CONFETTI = ["oklch(0.871 0.146 86)", "oklch(0.957 0.0531 89)", "oklch(0.762 0.138 296)"].map(
+  oklchToHex,
+);
 
 export function FinishCelebration({
   runId,
@@ -48,14 +54,14 @@ export function FinishCelebration({
             angle: 60,
             spread: 55,
             origin: { x: 0, y: 0.6 },
-            colors: ["#38bdf8", "#22d3ee", "#a5f3fc"],
+            colors: CONFETTI,
           });
           confetti({
             particleCount: 6,
             angle: 120,
             spread: 55,
             origin: { x: 1, y: 0.6 },
-            colors: ["#38bdf8", "#22d3ee", "#a5f3fc"],
+            colors: CONFETTI,
           });
           if (Date.now() < end) requestAnimationFrame(frame);
         })();
@@ -102,18 +108,11 @@ export function FinishCelebration({
               transition: { duration: 0.15, ease: [0.23, 1, 0.32, 1] },
             }}
             transition={{ type: "spring", stiffness: 220, damping: 18 }}
-            className="hud-bezel hud-glow mx-4 max-w-lg rounded-3xl border border-primary/40 p-8 text-center"
+            className="nf-score mx-4 max-w-lg p-8 text-center shadow-2xl"
           >
-            <div className="text-xs font-semibold text-primary">Finish</div>
-            <div className="mt-2 font-display text-4xl font-black uppercase leading-none">
-              {name}
-            </div>
-            <div
-              className="mt-4 timer-digits text-6xl text-primary"
-              style={{ textShadow: "0 0 24px var(--color-primary)" }}
-            >
-              {formatTime(timeMs ?? 0)}
-            </div>
+            <div className="nf-mark text-mint">Finish</div>
+            <div className="mt-2 nf-title text-4xl">{name}</div>
+            <div className="mt-4 timer-digits text-6xl text-primary">{formatTime(timeMs ?? 0)}</div>
             {deltaMs != null && (
               <div className="mt-2 text-sm font-semibold">
                 {deltaMs === 0 ? (

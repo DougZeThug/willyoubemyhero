@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { prefersReducedMotionNow, REDUCED_MOTION_QUERY } from "@/lib/motion";
+import { onMotionPrefChange } from "@/lib/motion-pref";
 
 /**
  * Whether the device asks for less motion, as a live subscription.
@@ -17,8 +18,20 @@ import { prefersReducedMotionNow, REDUCED_MOTION_QUERY } from "@/lib/motion";
  * The two forms can disagree for a frame after the setting changes. Nothing in the
  * app can tell, because the module-scope reads happen inside event handlers that
  * are a whole gesture away from a media query flipping.
+ *
+ * Two sources: the system's setting, and the app's own switch for somebody whose phone
+ * is not the place they want to say it.
  */
 function subscribe(onChange: () => void) {
+  const offSwitch = onMotionPrefChange(onChange);
+  const offSystem = subscribeSystem(onChange);
+  return () => {
+    offSwitch();
+    offSystem();
+  };
+}
+
+function subscribeSystem(onChange: () => void) {
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom and old WebViews have no matchMedia
   if (!window.matchMedia) return () => undefined;
   const mq = window.matchMedia(REDUCED_MOTION_QUERY);

@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { PackCardBack } from "@/components/pack-card-back";
 import {
+  deckShade,
   entryTransform,
   restingDeckOffset,
   standDeckOffset,
@@ -50,9 +51,15 @@ export function StandEntrance({
           // one event.
           onAnimationComplete={i === 0 ? onLanded : undefined}
           style={{ position: "absolute", inset: 0, zIndex: 20 - i }}
-          className="rounded-xl border border-primary/30 shadow-2xl"
+          className="rounded-xl border border-line shadow-2xl"
         >
           <PackCardBack art={art} />
+          <motion.div
+            className="absolute inset-0 rounded-xl bg-black"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: deckShade(i) }}
+            transition={{ duration: 0.4 }}
+          />
         </motion.div>
       ))}
     </div>
@@ -89,17 +96,17 @@ export function StandDeck({
         return (
           <div
             key={i}
-            className="absolute inset-0 overflow-hidden rounded-xl border border-primary/20"
+            className="absolute inset-0 overflow-hidden rounded-xl border border-line"
             style={{
-              transform: `translate(${at.x}px, ${at.y}px) scale(${at.scale})`,
+              transform: `translate(${at.x}px, ${at.y}px) rotate(${at.rotate}deg) scale(${at.scale})`,
               // Behind the card on the stand, and behind each other in order.
               zIndex: -1 - i,
-              // Progressively dimmer with depth, so the stack recedes rather than
-              // reading as three equally bright cards fanned out.
-              opacity: 1 - i * 0.18,
             }}
           >
             <PackCardBack art={art} />
+            {/* Darker with depth, so the stack recedes. Shade and not opacity: a card you can
+                see another card through is not a card. */}
+            <div className="absolute inset-0 bg-black" style={{ opacity: deckShade(i + 1) }} />
           </div>
         );
       })}

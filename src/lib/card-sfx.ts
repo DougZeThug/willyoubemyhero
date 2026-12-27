@@ -46,9 +46,14 @@ function audio(): AudioContext | null {
  */
 export { audio as cardAudio };
 
+/**
+ * Silent until somebody asks for sound. A phone that has never chosen says nothing: this is
+ * opened in kitchens and offices as well as in the garden, and nobody expects it to speak.
+ * Somebody who has chosen, either way, keeps what they chose.
+ */
 const muteStore = createDeviceStore<boolean>({
   key: STORAGE_KEYS.sfxMuted,
-  empty: false,
+  empty: true,
   parse: parseFlag,
   serialize: (on) => (on ? "1" : "0"),
 });
@@ -97,8 +102,9 @@ export function useCardSfx() {
     setCardSfxMuted(next);
     // Unmuting is itself a user gesture, so it is the ideal moment to unlock
     // Safari's suspended AudioContext — otherwise the first sound after
-    // unmuting is silently dropped.
-    if (!next) audio();
+    // unmuting is silently dropped. And it answers, so nobody has to go and flip a
+    // card to find out whether it worked.
+    if (!next) playCardPick();
   }, []);
 
   return { muted, toggle };
@@ -295,6 +301,30 @@ function playCollectionComplete() {
   thud(150, 34, 1.1, 0.24);
   noiseBurst(0.3, 2600, 400, 0.07);
   buzz([40, 60, 40, 60, 120]);
+}
+
+/** A card slid out of the pile: onto the table, or up onto the display. */
+function playCardPick() {
+  noiseBurst(0.08, 1500, 5200, 0.05);
+  buzz([6]);
+}
+
+/** And put back. The same slide the other way, and quieter, because nothing was gained. */
+function playCardPut() {
+  noiseBurst(0.07, 3600, 1100, 0.03);
+  buzz([4]);
+}
+
+/**
+ * A deal done: bought, listed, sold, offered, agreed.
+ *
+ * A rubber stamp on card. One sound for all of them, because they are one thing, and never a
+ * chime: a chime in this app means a card was turned over.
+ */
+function playStamp() {
+  thud(170, 78, 0.11, 0.1);
+  noiseBurst(0.045, 3200, 900, 0.06);
+  buzz([14]);
 }
 
 /** Foil wrapper tearing open — longer, rougher, downward. */
@@ -539,8 +569,8 @@ export function playEditionShine(edition: string) {
 }
 
 /**
- * Every sound the pack sequence makes, by the name of the thing it is the sound
- * of.
+ * Every sound the pack and the trading floor make, by the name of the thing it is the
+ * sound of.
  *
  * Two reasons this exists rather than the sequence calling the synths directly.
  *
@@ -574,6 +604,12 @@ const CUES = {
   secretImpact: playSecretImpact,
   /** A set closing: the last card seating into it. */
   collectionComplete: playCollectionComplete,
+  /** A card taken up. */
+  cardPick: playCardPick,
+  /** A card put back. */
+  cardPut: playCardPut,
+  /** A deal done. */
+  stamp: playStamp,
 } as const;
 
 export type SfxCue = keyof typeof CUES;

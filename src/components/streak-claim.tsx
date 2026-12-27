@@ -41,7 +41,7 @@ export function StreakClaim({
           onClick={onClaim}
           disabled={claiming || offline}
           {...offlineReason(offline)}
-          className="neon-btn-sm disabled:opacity-55"
+          className="nf-btn nf-btn-alt nf-btn-sm disabled:opacity-55"
           data-testid={testId}
         >
           {claiming ? "Opening…" : `Claim ${claimable.label}`}
@@ -52,7 +52,7 @@ export function StreakClaim({
   }
   return (
     <>
-      <Link to="/auth" search={{ mode: "signup", next }} className="neon-btn-sm">
+      <Link to="/auth" search={{ mode: "signup", next }} className="nf-btn nf-btn-alt nf-btn-sm">
         Sign in to claim
       </Link>
       {/* Deliberately not "claim your player": thirteen people are on the roster

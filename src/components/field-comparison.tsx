@@ -36,7 +36,7 @@ export function FieldComparison({
   return (
     <section className="mt-8">
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-label font-semibold text-muted-foreground">Vs. the field</h2>
+        <h2 className="nf-heading text-section">Vs. the field</h2>
         <div className="text-label font-semibold text-muted-foreground">
           {rank != null && fieldSize > 0 && (
             <span style={{ color: "var(--tier)" }}>
@@ -56,7 +56,7 @@ export function FieldComparison({
 
       {/* Said once here rather than on every row: the gap column was the part
           people could not read, and repeating the caption seven times is worse. */}
-      <p className="mb-3 text-label text-muted-foreground/70">
+      <p className="mb-3 text-meta text-muted-foreground">
         Place at each station · gap vs. field median
       </p>
 

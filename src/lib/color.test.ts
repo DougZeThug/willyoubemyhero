@@ -164,24 +164,25 @@ describe("the interactive border token", () => {
     expect(ratio).toBeLessThan(2);
   });
 
-  it("reaches the two control edges that are written in CSS, not in classes", () => {
-    // .neon-btn-quiet and .tier-chip paint their own borders, so no className
-    // assertion anywhere could notice either one being reverted.
-    expect(css).toMatch(/\.neon-btn-quiet\s*\{[^}]*border:\s*1px solid var\(--border-strong\);/);
-    expect(css).toMatch(/\.tier-chip\s*\{[^}]*border-color:\s*var\(--border-strong\);/);
+  it("reaches the control edges that are written in CSS, not in classes", () => {
+    // The quiet button, the fields and the chips paint their own borders, so no className
+    // assertion anywhere could notice one being reverted.
+    expect(css).toMatch(/\.nf-btn-alt\s*\{[^}]*border-color:\s*var\(--border-strong\);/);
+    for (const [sheet, rule] of [
+      ["brand", "nf-field"],
+      ["vault", "nf-chip"],
+    ]) {
+      const own = readFileSync(resolve(process.cwd(), `src/styles/${sheet}.css`), "utf8");
+      expect(own).toMatch(
+        new RegExp(`\\.${rule}\\s*\\{[^}]*border:\\s*1px solid var\\(--border-strong\\);`),
+      );
+    }
   });
 
-  it("keeps the quiet button's hover edge brighter than its resting one", () => {
-    // This hover was 25% white over a 15% rest; against 35% it reads dimmer. `@custom-variant
-    // hover` promotes hover: to :active on touch, so a phone can show the inversion.
-    const hover = /\.neon-btn-quiet:hover\s*\{[^}]*border-color:\s*(oklch\([^)]*\));/.exec(
-      css,
-    )?.[1];
-    expect(hover).toBeDefined();
-    const ground = oklchToLinearRgb(resolve1("--bg")!)!;
-    const white = oklchToLinearRgb("oklch(1 0 0)")!;
-    const rest = compositeOver(white, oklchAlpha(resolve1("--border-strong")!), ground);
-    const lit = compositeOver(white, oklchAlpha(hover!), ground);
-    expect(relativeLuminance(lit)).toBeGreaterThan(relativeLuminance(rest));
+  it("never dims a button on hover", () => {
+    // `@custom-variant hover` promotes hover: to :active on touch, so a hover that went
+    // darker would show on a phone as a button going away.
+    const lit = /\.nf-btn:hover:not\(:disabled\)[^{]*\{[^}]*brightness\(([\d.]+)\)/.exec(css)?.[1];
+    expect(Number(lit)).toBeGreaterThan(1);
   });
 });

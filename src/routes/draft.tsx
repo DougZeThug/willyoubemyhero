@@ -10,11 +10,12 @@ import { useEventPhotoUrls, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { useEventAdmin } from "@/hooks/use-event-admin";
 import { recordDraftSelection, undoLastDraftSelection } from "@/lib/admin-write.functions";
 import { ParticipantAvatar } from "@/components/participant-avatar";
-import { Card, CardContent } from "@/components/ui/card";
+import { MascotPose } from "@/components/brand/brand-art";
+import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/format";
 import { standingsRows } from "@/hooks/use-standings-rows";
-import { ClipboardList, Undo2 } from "lucide-react";
+import { Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FeedDegradedBanner, FeedError, FeedLoading } from "@/components/feed-state";
 import { feedReadError, readFailedMessage } from "@/lib/feed-read";
@@ -22,9 +23,9 @@ import { feedReadError, readFailedMessage } from "@/lib/feed-read";
 export const Route = createFileRoute("/draft")({
   head: () => ({
     meta: [
-      { title: "Draft Order — Will YOU Be My Hero? Draft Combine" },
+      { title: "Draft Order — Nobody Famous" },
       { name: "description", content: "Live draft pick selection based on combine results." },
-      { property: "og:title", content: "Will YOU Be My Hero? Draft Combine — Draft" },
+      { property: "og:title", content: "Nobody Famous — Draft" },
       {
         property: "og:description",
         content: "Combine winners select their fantasy draft positions live.",
@@ -122,8 +123,8 @@ function DraftPage() {
 
   if (loading && !bundle) {
     return (
-      <div className="circuit-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-5xl px-4 py-10">
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="nf-page">
           <FeedLoading label="Reading the draft board…" />
         </div>
       </div>
@@ -132,8 +133,8 @@ function DraftPage() {
 
   if (error && !bundle) {
     return (
-      <div className="circuit-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-5xl px-4 py-10">
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="nf-page">
           <FeedError message={error.message} onRetry={() => void refetch()} />
         </div>
       </div>
@@ -141,80 +142,72 @@ function DraftPage() {
   }
 
   return (
-    <div className="circuit-bg min-h-[var(--page-min-h)]">
-      <div className="mx-auto max-w-5xl space-y-6 px-4 py-6">
-        {(realtimeDegraded || !!error) && <FeedDegradedBanner />}
-        <div className="flex items-end justify-between gap-2 border-b border-primary/20 pb-4">
-          <div>
-            <div className="flex items-center gap-2 text-primary">
-              <ClipboardList className="h-5 w-5" />
-              <span className="text-xs font-semibold">Draft</span>
-            </div>
-            <h1 className="mt-1 font-display text-3xl font-black uppercase leading-none">
-              Draft Board
-            </h1>
-          </div>
+    <div className="card-bg min-h-[var(--page-min-h)]">
+      <div className="nf-page">
+        <PageHead
+          title="Draft board"
+          back={{ to: "/league", label: "Back to the League" }}
+          className="mb-4"
+        >
           {isAdmin && (
             <Button onClick={undo} disabled={busy} size="sm" variant="secondary">
               <Undo2 className="mr-1.5 h-4 w-4" />
               Undo last
             </Button>
           )}
-        </div>
+        </PageHead>
+        {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mb-4" />}
 
         {currentPicker ? (
-          <Card className="hud-bezel border-primary/40 hud-glow">
-            <CardContent className="flex items-center gap-4 p-5">
-              <ParticipantAvatar
-                name={currentPicker.ep.participant.name}
-                cardUrl={cards.data?.[currentPicker.ep.id]?.front ?? null}
-                photoUrl={
-                  photos.data?.[currentPicker.ep.id] ??
-                  currentPicker.ep.participant.profile_image_url ??
-                  null
-                }
-                size={72}
-              />
-              <div className="flex-1">
-                <div className="text-xs font-semibold text-primary">On the clock</div>
-                <Link
-                  to="/players/$id"
-                  params={{ id: currentPicker.ep.id }}
-                  // `inline-flex items-center` and the floor, because a bare
-                  // inline <a> is only as tall as its line box — 36px here,
-                  // under the §18 floor, and the one control in the app still
-                  // below it when the third pass measured. This route was in no
-                  // sweep, which is the only reason it survived.
-                  className="inline-flex min-h-11 items-center font-display text-3xl font-black uppercase hover:text-primary pointer-fine:min-h-0"
-                >
-                  {currentPicker.ep.participant.name}
-                </Link>
-                <div className="text-xs text-muted-foreground">
-                  Combine time {formatTime(currentPicker.run.official_time_ms)}
-                  {isAdmin ? " · Tap a position below to lock the pick" : ""}
-                </div>
+          <div className="nf-score flex items-center gap-4">
+            <ParticipantAvatar
+              name={currentPicker.ep.participant.name}
+              cardUrl={cards.data?.[currentPicker.ep.id]?.front ?? null}
+              photoUrl={
+                photos.data?.[currentPicker.ep.id] ??
+                currentPicker.ep.participant.profile_image_url ??
+                null
+              }
+              size={72}
+            />
+            <div className="flex-1">
+              <div className="nf-mark text-mint">On the clock</div>
+              <Link
+                to="/players/$id"
+                params={{ id: currentPicker.ep.id }}
+                // `inline-flex items-center` and the floor, because a bare
+                // inline <a> is only as tall as its line box — 36px here,
+                // under the §18 floor, and the one control in the app still
+                // below it when the third pass measured. This route was in no
+                // sweep, which is the only reason it survived.
+                className="inline-flex min-h-11 items-center nf-heading text-[1.6875rem] hover:text-primary pointer-fine:min-h-0"
+              >
+                {currentPicker.ep.participant.name}
+              </Link>
+              <div className="text-xs text-muted-foreground">
+                Combine time {formatTime(currentPicker.run.official_time_ms)}
+                {isAdmin ? " · Tap a position below to lock the pick" : ""}
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         ) : (
-          <Card className="hud-bezel border-white/10">
-            <CardContent className="p-6 text-center text-sm text-muted-foreground">
-              {/* The two tables the board is built from, not any of the seven:
+          <div className="nf-blank text-sm text-muted-foreground">
+            <MascotPose pose={rankings.length === 0 ? "sign" : "cheer"} />
+            {/* The two tables the board is built from, not any of the seven:
                   a failed splits or stations read cannot empty the clock, and
                   counting it put a retry alarm over a draft that was visibly
                   finished. Same narrowing the leaderboard and /tv make. */}
-              {read.roster || read.runs
-                ? readFailedMessage("combine")
-                : rankings.length === 0
-                  ? "No combine results yet. Draft board opens once athletes finish."
-                  : "All picks are in. Congrats on a clean draft."}
-            </CardContent>
-          </Card>
+            {read.roster || read.runs
+              ? readFailedMessage("combine")
+              : rankings.length === 0
+                ? "No combine results yet. Draft board opens once athletes finish."
+                : "All picks are in. Congrats on a clean draft."}
+          </div>
         )}
 
         <div>
-          <h2 className="mb-3 text-lg font-semibold text-muted-foreground">Positions</h2>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6">
+          <h2 className="nf-heading mb-3 mt-8 text-section">Positions</h2>
+          <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-6">
             {Array.from({ length: totalPositions }, (_, i) => i + 1).map((pos) => {
               const holder = bundle?.participants.find((p) => p.selected_draft_position === pos);
               const isTaken = taken.has(pos);
@@ -224,23 +217,28 @@ function DraftPage() {
                   onClick={() => isAdmin && !isTaken && currentPicker && pick(pos)}
                   disabled={isTaken || !isAdmin || !currentPicker || busy}
                   className={cn(
-                    "aspect-square rounded-lg border p-2 text-left transition duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] enabled:active:scale-[0.97]",
+                    "aspect-square rounded-xl border p-3 text-left transition duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] enabled:active:scale-[0.97]",
                     isTaken
-                      ? "border-primary/60 bg-primary/15 hud-glow"
+                      ? "border-paper/60 bg-paper text-ink"
                       : isAdmin && currentPicker
-                        ? "border-primary/40 bg-white/5 hover:border-primary hover:bg-primary/10 hover:hud-glow"
-                        : "border-white/5 bg-white/5 opacity-70",
+                        ? "cursor-pointer border-dashed border-primary bg-card hover:bg-primary/10"
+                        : "border-dashed border-line",
                   )}
                 >
                   <div
                     className={cn(
                       "font-display text-3xl font-black tabular leading-none",
-                      isTaken ? "text-primary" : "text-foreground",
+                      isTaken ? "text-ink" : "text-muted-foreground",
                     )}
                   >
                     {pos}
                   </div>
-                  <div className="mt-2 text-label font-semibold text-muted-foreground">
+                  <div
+                    className={cn(
+                      "mt-2 text-label font-semibold",
+                      !isTaken && "text-muted-foreground",
+                    )}
+                  >
                     {holder?.participant.name ?? (isTaken ? "" : "Open")}
                   </div>
                 </button>

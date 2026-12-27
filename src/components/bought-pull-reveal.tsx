@@ -6,6 +6,7 @@ import { SealedBack } from "@/components/pack-card-back";
 import { RevealAmbience } from "@/components/reveal-ambience";
 import { RevealFilm } from "@/components/reveal-film";
 import { RevealLight } from "@/components/reveal-light";
+import { RevealRoom } from "@/components/reveal-room";
 import { SecretBackPanel } from "@/components/secret-back-panel";
 import { useSecretRevealTurn } from "@/components/secret-reveal-turn";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
@@ -70,67 +71,72 @@ export function BoughtPullReveal({
   const surfaceRef = useModalSurface<HTMLDivElement>();
 
   return (
-    <div
-      ref={surfaceRef}
-      tabIndex={-1}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 px-6 pt-safe pb-safe outline-none"
-      data-testid="bought-pull-reveal"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Bought secret card"
-    >
-      <RevealAmbience
-        rarity={shown}
-        secret
-        revealed={revealed}
-        anticipating={!revealed}
-        climb={climb}
-      />
-
-      <div className="relative z-10 text-center">
-        <div className="text-label font-semibold text-muted-foreground">Bought pull</div>
-        {/* A blank line until the card has turned, so its level is the card's to say and
-            the card does not move when it does. */}
-        <div
-          className="mt-1 text-badge font-semibold"
-          style={{ color: revealed ? tier.accent : undefined }}
+    <>
+      <RevealRoom
+        ref={surfaceRef}
+        modal
+        testId="bought-pull-reveal"
+        label="Bought secret card"
+        tint={landed ? rarity.accent : null}
+        ambience={
+          <RevealAmbience
+            rarity={shown}
+            secret
+            revealed={revealed}
+            anticipating={!revealed}
+            climb={climb}
+          />
+        }
+        head={
+          <>
+            <p className="nf-mark">Bought pull</p>
+            <h2 className="nf-title mt-1">{landed ? card.name : "Who's inside?"}</h2>
+            {/* A blank line until the card has turned, so its level is the card's to say and
+                the card does not move when it does. */}
+            <p
+              className="mt-1 text-badge font-semibold"
+              style={{ color: revealed ? tier.accent : undefined }}
+            >
+              {revealed ? tier.label : "\u00a0"}
+              {landed && duplicate && (
+                <span className="text-muted-foreground"> · You already had this one</span>
+              )}
+            </p>
+          </>
+        }
+        foot={
+          // Out while a film is due, or somebody would press it and lose both.
+          <button
+            type="button"
+            onClick={onDone}
+            className={cn("nf-btn nf-btn-lg w-full", film.expected && "invisible")}
+            data-testid="bought-pull-done"
+          >
+            {landed && duplicate ? "Another one for the pile" : "Nice"}
+          </button>
+        }
+      >
+        <motion.div
+          ref={boxRef}
+          className="relative w-full"
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.35, ease: EASE_OUT }}
         >
-          {revealed ? tier.label : "\u00a0"}
-        </div>
-        {duplicate && (
-          <div className="mt-1 text-meta text-muted-foreground">You already had this one</div>
-        )}
-      </div>
-
-      <motion.div
-        ref={boxRef}
-        className="relative z-10 w-full max-w-[280px]"
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.35, ease: EASE_OUT }}
-      >
-        {!reduced && <RevealLight at={climb} turned={revealed} flipMs={FLIP_MS} />}
-        <HoloCard
-          frontUrl={secretFront(card)}
-          backUrl={universalBack ?? card.backUrl}
-          // Its name would tell a screen reader which card it is before anybody can see it.
-          name={revealed ? card.name : "Your new card"}
-          rarity={shown}
-          tilt="hero"
-          {...turn}
-          backContent={landed ? <SecretBackPanel card={card} rarity={rarity} /> : <SealedBack />}
-        />
-      </motion.div>
-
-      {/* Out while a film is due, or somebody would press it and lose both. */}
-      <button
-        onClick={onDone}
-        className={cn("neon-btn-sm relative z-10", film.expected && "invisible")}
-        data-testid="bought-pull-done"
-      >
-        {duplicate ? "Another one for the pile" : "Nice"}
-      </button>
+          {!reduced && <RevealLight at={climb} turned={revealed} flipMs={FLIP_MS} />}
+          <HoloCard
+            frontUrl={secretFront(card)}
+            backUrl={universalBack ?? card.backUrl}
+            // Its name would tell a screen reader which card it is before anybody can see it.
+            name={revealed ? card.name : "Your new card"}
+            rarity={shown}
+            tilt="hero"
+            {...turn}
+            backContent={landed ? <SecretBackPanel card={card} rarity={rarity} /> : <SealedBack />}
+          />
+        </motion.div>
+      </RevealRoom>
       <RevealFilm film={film} target={boxRef} />
-    </div>
+    </>
   );
 }

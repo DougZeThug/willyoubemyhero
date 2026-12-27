@@ -16,14 +16,10 @@ export function SectionTitle({
   count?: number;
 }) {
   return (
-    <div className="mb-2 flex items-center gap-2 text-primary">
+    <div className="nf-rule mb-3">
       {icon}
-      <h2 className="text-badge font-semibold">{label}</h2>
-      {count !== undefined && (
-        <span className="rounded-full bg-primary px-2 py-0.5 font-display text-meta font-black tabular text-background">
-          {count}
-        </span>
-      )}
+      <h2 className="nf-heading text-section">{label}</h2>
+      {count !== undefined && <span className="nf-mark text-mint">{count}</span>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useRef, useState } from "react";
-import { Layers, Check, Medal } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Check, Medal, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
@@ -16,7 +16,6 @@ import { useWasMember } from "@/hooks/use-was-member";
 import { useTransientId } from "@/hooks/use-transient-id";
 import {
   collectionSettled,
-  dustHolder,
   idOf,
   LOCKED_RARITY_RANK,
   summaryLine,
@@ -28,8 +27,6 @@ import { useCardPullCounts } from "@/hooks/use-card-pulls";
 import { useTradeBadge } from "@/hooks/use-trade-badge";
 import { useStreakStatus } from "@/hooks/use-streak";
 import { useMyCollection } from "@/hooks/use-my-collection";
-import { useDustBalance } from "@/hooks/use-dust";
-import { dustLive } from "@/lib/dust";
 import { packedByLabel } from "@/lib/card-pulls";
 import { formatDay } from "@/lib/format";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
@@ -39,12 +36,19 @@ import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import { SecretBackPanel } from "@/components/secret-back-panel";
 import { setTradeIntent } from "@/lib/trade-intent";
 import { VaultSection } from "@/components/vault-section";
-import { VaultHero } from "@/components/vault-hero";
+import { VaultHero, VaultNotices } from "@/components/vault-hero";
+import { VaultViewSwitch } from "@/components/vault-view-switch";
+import { MascotPose } from "@/components/brand/brand-art";
+import { ShowcaseSheet } from "@/components/showcase-sheet";
+import { ShowcaseStage } from "@/components/showcase-stage";
+import { comeHome, flyCard, takeOff } from "@/lib/card-flight";
+import { takeSecretIntent } from "@/lib/secret-intent";
+import { useStage } from "@/hooks/use-stage";
 import { TodayCard } from "@/components/today-card";
 import type { NewSinceItem } from "@/components/new-since-strip";
 import { VaultSortChip, VaultSortSheet } from "@/components/vault-sort-sheet";
 import { MilestoneReveal } from "@/components/milestone-reveal";
-import { PresentationMode, PresentationStage } from "@/components/presentation-mode";
+import { PresentationMode } from "@/components/presentation-mode";
 import { FavouriteButton } from "@/components/favourite-button";
 import { LevelPips } from "@/components/level-pips";
 import {
@@ -63,15 +67,16 @@ import {
   TROPHIES_SECTION,
   useVaultLayout,
   useVaultPrefs,
+  VAULT_FILTERS,
   type VaultFilter,
   type VaultSort,
 } from "@/lib/vault-layout";
+import { useDisplayPin } from "@/hooks/use-display-pin";
 import { useCollectionTrophies } from "@/hooks/use-collection-trophies";
 import {
   completedIds,
   trophiesFor,
   trophySizeLabel,
-  TROPHY_RARITY,
   type CollectionTrophy,
 } from "@/lib/collection-trophies";
 import {
@@ -99,16 +104,17 @@ import {
 } from "@/lib/vault-last-seen";
 import { useRecentAcquisitions } from "@/hooks/use-recent-acquisitions";
 import { useSecretCollections } from "@/hooks/use-secret-collections";
+import { cue } from "@/lib/card-sfx";
 
 export const Route = createFileRoute("/players/")({
   head: () => ({
     meta: [
-      { title: "The Vault — Will YOU Be My Hero?" },
+      { title: "The Vault — Nobody Famous" },
       {
         name: "description",
         content: "Every card you hold. Tilt them, flip them, collect the set.",
       },
-      { property: "og:title", content: "Will YOU Be My Hero? — The Vault" },
+      { property: "og:title", content: "Nobody Famous — The Vault" },
       { property: "og:description", content: "Every athlete, every card." },
     ],
   }),
@@ -237,15 +243,16 @@ function PlayersPage() {
   // How this device reads the binder. Read here rather than beside the shelf
   // arrangement below, because the sort is what builds the grid the arrangement
   // is then computed from — see useVaultPrefs.
-  const { sort, filter, density, setSort, setFilter, setDensity } = useVaultPrefs();
+  const { sort, filter, view, setSort, setFilter, setView } = useVaultPrefs();
+  // Not a preference: a search is a question you ask once, so it is never stored.
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const wanted = searching ? query.trim().toLowerCase() : "";
+  const matches = useCallback(
+    (name: string) => wanted === "" || name.toLowerCase().includes(wanted),
+    [wanted],
+  );
   const member = useMemberSession();
-  // Members only: dust_ledger is keyed on a participant, so a guest has no
-  // balance to show and the hook stays disabled rather than asking and being
-  // refused. And only while the commissioner has the economy switched on —
-  // asking for a balance nobody can spend is a round trip for a chip that is
-  // not going to render.
-  const dustOn = dustLive(event);
-  const dust = useDustBalance(dustHolder(dustOn, member));
   // A guest holds secrets too, so the shelf follows whoever this device is
   // pulling as. No session is minted here — that happens on the pack screen,
   // where a card is actually at stake; the vault only ever reads.
@@ -438,7 +445,7 @@ function PlayersPage() {
     [filter, isLocked, collected],
   );
 
-  // The Today card turns this into an "Offer waiting" pill, and only above zero. The
+  // The ticket turns this into an "Offer waiting" slip, and only above zero. The
   // Trade tab carries the same news permanently, but its dot is easy to miss
   // under a thumb on the screen you are already looking at.
   const tradeUnread = useTradeBadge();
@@ -495,9 +502,11 @@ function PlayersPage() {
     (favourite: string) => {
       if (isFavourite(favourite)) {
         toggleFavourite(favourite);
+        cue("cardPut");
         return;
       }
       toggleFavourite(favourite);
+      cue("cardPick");
       toast("Pinned to Favourites", {
         id: "vault-pinned",
         action: {
@@ -556,51 +565,47 @@ function PlayersPage() {
     () => rows.filter((p) => !pinnedIds.has(rosterFavouriteId(p.id))),
     [rows, pinnedIds],
   );
-  const rosterRows = useMemo(() => filterRoster(unpinnedRows), [filterRoster, unpinnedRows]);
+  const rosterRows = useMemo(
+    () => filterRoster(unpinnedRows).filter((p) => matches(p.participant.name)),
+    [filterRoster, unpinnedRows, matches],
+  );
+  const shownFavourites = useMemo(
+    () =>
+      favourites.filter((f) => matches(f.kind === "roster" ? f.row.participant.name : f.card.name)),
+    [favourites, matches],
+  );
 
   // Only sets this person owns something from ever become a shelf. An empty
   // "Pets" header leaks the shape of the set they have not pulled yet, which is
   // the one thing the whole feature withholds — and a set whose every card is
   // pinned upstairs drops out here by exactly the same rule.
-  /**
-   * How many sets the secrets you hold came FROM.
-   *
-   * Its own grouping rather than `secretGroups.length` below, because that one
-   * has the pinned cards taken out of it — and pinning a card does not un-visit
-   * the set it came from. Never how many sets exist.
-   */
-  const secretSetCount = useMemo(
-    () => groupBySecretCollection(ownedSecrets, collections).length,
-    [ownedSecrets, collections],
-  );
-
   const secretGroups = useMemo(
     () =>
       groupBySecretCollection(
-        ownedSecrets.filter((s) => !pinnedIds.has(secretFavouriteId(s.id))),
+        ownedSecrets.filter((s) => !pinnedIds.has(secretFavouriteId(s.id)) && matches(s.name)),
         collections,
       ),
-    [ownedSecrets, pinnedIds, collections],
+    [ownedSecrets, pinnedIds, collections, matches],
   );
 
   const sections = useMemo(
     () => [
       // First in this array is top of the page by default: orderSections seeds
       // from the order sections are presented in. It stays movable like any other.
-      ...(favourites.length > 0
+      ...(shownFavourites.length > 0
         ? [
             {
               kind: "favourites" as const,
               id: FAVOURITES_SECTION,
               title: "Favourites",
-              meta: favourites.length,
-              items: favourites,
+              meta: shownFavourites.length,
+              items: shownFavourites,
             },
           ]
         : []),
       // Above the sets themselves: the finished ones are the answer to what the
       // shelves below are asking.
-      ...(myTrophies.length > 0
+      ...(myTrophies.length > 0 && wanted === ""
         ? [
             {
               kind: "trophies" as const,
@@ -620,7 +625,7 @@ function PlayersPage() {
         setId: g.id,
         title: g.id === null ? VAULT_UNSORTED_LABEL : g.label,
         // How many of this set you hold. Never a denominator — see the shelf below.
-        meta: g.items.length,
+        meta: `${g.items.length} found`,
         // The set's own colour when an admin has given it one, else the shared
         // secret green — which is what every shelf wore before sets had themes.
         accent: g.accent ?? SECRET_RARITY.accent,
@@ -628,31 +633,40 @@ function PlayersPage() {
       })),
       // Last by default: the roster is the one shelf you already know by heart,
       // so the sets you are collecting lead the page.
-      {
-        kind: "roster" as const,
-        id: ROSTER_SECTION,
-        title: "Roster",
-        // "3 of 13" while a filter is on, so a shelf showing a subset never
-        // reads as a shelf that has lost cards. A roster denominator is the one
-        // this app has always been allowed: thirteen people, publicly.
-        // Off the FILTER and not off the two lengths. "Owned" while you own
-        // everything matches every card, and a bare count there would read as
-        // the whole shelf while a filter was quietly on.
-        meta: rosterFailed
-          ? undefined
-          : filter === "all"
-            ? rosterRows.length
-            : `${rosterRows.length} of ${unpinnedRows.length}`,
-      },
+      ...(wanted !== "" && rosterRows.length === 0
+        ? []
+        : [
+            {
+              kind: "roster" as const,
+              id: ROSTER_SECTION,
+              title: "Roster",
+              // Held over all of them, which is the one denominator this app has always
+              // been allowed: who is on the roster is public. "3 of 13" while a filter is
+              // on, so a shelf showing a subset never reads as a shelf that has lost
+              // cards. Off the FILTER and not off the two lengths: "Owned" while you own
+              // everything matches every card, and the plain count there would read as the
+              // whole shelf while a filter was quietly on.
+              meta:
+                rosterFailed || shelfWaiting || rows.length === 0
+                  ? undefined
+                  : filter === "all" && wanted === ""
+                    ? `${mine.collectedCount} / ${rows.length}`
+                    : `${rosterRows.length} of ${unpinnedRows.length}`,
+            },
+          ]),
     ],
     [
-      favourites,
+      shownFavourites,
       myTrophies,
       rosterRows.length,
       unpinnedRows.length,
+      rows.length,
+      mine.collectedCount,
       filter,
+      wanted,
       secretGroups,
       rosterFailed,
+      shelfWaiting,
     ],
   );
 
@@ -716,6 +730,47 @@ function PlayersPage() {
       }),
     [order, sectionsById, collapsed],
   );
+
+  const [editingStage, setEditingStage] = useState(false);
+  const openStaged = useCallback((card: OwnedSecret) => {
+    flyCard(secretFavouriteId(card.id), "open", () =>
+      setOpenSecret({ cards: [card], index: 0, id: card.id }),
+    );
+  }, []);
+  const faceUp = useMemo(() => rows.filter((p) => !isLocked(p.id)), [rows, isLocked]);
+  const {
+    held: heldCards,
+    staged,
+    ids: stagedNow,
+    pins,
+    save: savePins,
+  } = useStage({
+    actor,
+    eventId,
+    waiting: shelfWaiting,
+    roster: faceUp,
+    faces: cards.data,
+    collected,
+    secrets,
+    // Nobody has chosen yet: their favourites first, then whatever came last.
+    suggested: favouriteIds,
+    onSecret: openStaged,
+  });
+  const display = useDisplayPin(pins, savePins);
+
+  // Sent here from the display on your own page, to look at one secret.
+  useEffect(() => {
+    if (ownedSecrets.length === 0) return;
+    const wanted = takeSecretIntent();
+    const card = ownedSecrets.find((c) => c.id === wanted);
+    if (card) setOpenSecret({ cards: [card], index: 0, id: card.id });
+  }, [ownedSecrets]);
+
+  // Back from a card's page: name its sleeve before the browser takes its second picture,
+  // so the card goes home rather than away. See card-flight.ts.
+  useLayoutEffect(() => {
+    if (!shelfWaiting) comeHome();
+  }, [shelfWaiting]);
 
   /**
    * The open shelf, or the strip's snapshot, as the viewer draws it.
@@ -915,34 +970,30 @@ function PlayersPage() {
     const shelf = shelfForTrophy(t.collection);
     const body = (
       <>
-        <Medal
-          aria-hidden
-          className="h-9 w-9"
-          style={{ color: TROPHY_RARITY.accent, filter: "drop-shadow(0 0 10px currentColor)" }}
-        />
-        <div className="truncate text-label font-semibold">{t.label}</div>
-        <div className="text-badge font-semibold" style={{ color: TROPHY_RARITY.accent }}>
-          {trophySizeLabel(t.size)}
-        </div>
-        {/* Backfilled trophies carry the day this table came into existence, not the
-          day the set was finished — nothing in the schema records when a given
-          person acquired a given card, and a traded row keeps the GIVER's pull
-          date. Better to say nothing than to state a date the data cannot
-          support, and better than eight people appearing to finish the same
-          afternoon. */}
-        {t.via !== "backfill" && (
-          <div className="text-meta font-semibold text-muted-foreground">
-            {formatDay(t.completedOn)}
-          </div>
-        )}
-        {shelf && <div className="text-label font-semibold text-muted-foreground">View set</div>}
+        <span className="nf-rosette" aria-hidden>
+          <Medal className="h-7 w-7" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-bold">{t.label}</span>
+          <span className="nf-mark block text-paper">{trophySizeLabel(t.size)}</span>
+          {/* Backfilled trophies carry the day this table came into existence, not the
+              day the set was finished — nothing in the schema records when a given
+              person acquired a given card, and a traded row keeps the GIVER's pull
+              date. Better to say nothing than to state a date the data cannot
+              support, and better than eight people appearing to finish the same
+              afternoon. */}
+          {t.via !== "backfill" && (
+            <span className="block text-meta text-muted-foreground">
+              {formatDay(t.completedOn)}
+            </span>
+          )}
+        </span>
+        {shelf && <span className="text-label font-semibold text-mint">View set</span>}
       </>
     );
-    const shell =
-      "hud-bezel flex aspect-[3/4] w-full flex-col items-center justify-center gap-2 rounded-xl border p-3 text-center";
     if (!shelf) {
       return (
-        <div key={t.collection} className={shell} style={{ borderColor: TROPHY_RARITY.border }}>
+        <div key={t.collection} className="nf-plaque">
           {body}
         </div>
       );
@@ -953,23 +1004,19 @@ function PlayersPage() {
         type="button"
         onClick={() => openShelf(shelf)}
         aria-label={`Show your ${t.label} cards`}
-        className={cn(
-          shell,
-          "transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:scale-[1.02] active:scale-[0.97]",
-        )}
-        style={{ borderColor: TROPHY_RARITY.border }}
+        className="nf-plaque"
       >
         {body}
       </button>
     );
   };
 
-  const secretTile = (s: OwnedSecret) => {
+  const secretTile = (s: OwnedSecret, onOwnShelf: boolean) => {
     const rarity = secretFoil(s.foil, s.borderFx, s.tier);
     const favourite = secretFavouriteId(s.id);
     return (
-      <div key={s.id} className="flex flex-col gap-2">
-        <div className="relative">
+      <div key={s.id} className="nf-tile">
+        <div className="nf-sleeve" data-flight={favourite}>
           <HoloCard
             frontUrl={s.artUrl}
             backUrl={null}
@@ -978,53 +1025,40 @@ function PlayersPage() {
             intensity="subtle"
             interactive={false}
             onClick={() =>
-              setOpenSecret({ cards: null, index: visibleSecrets.indexOf(s), id: s.id })
+              flyCard(favourite, "open", () =>
+                setOpenSecret({ cards: null, index: visibleSecrets.indexOf(s), id: s.id }),
+              )
             }
           />
           <FavouriteButton
             name={s.name}
             on={isFavourite(favourite)}
             onToggle={() => togglePin(favourite)}
-            className="absolute right-0 top-0"
+            className="absolute right-0 top-0 z-[1]"
           />
         </div>
-        <div className="text-center">
-          {/* Clamped like the summary's and the filmstrip's: at 15px in a
-              124px tile "Gary The Grill" was 20px over at 320, and a secret you
-              cannot read the name of is a poor trophy. */}
-          <div className="line-clamp-2 font-display text-card-name font-black uppercase tracking-wide">
-            {s.name}
-          </div>
-          {/* The level of your copy leads, in its own colour — the same
-              hierarchy a special finish takes on a roster tile. The pips go
-              above the word rather than below it because at this size they are
-              the thing that is actually read. */}
-          <LevelPips tier={s.tier} className="mt-0.5" />
-          {/* Wraps outright rather than clamping like the name above it: this
-              line is one of five fixed captions, so a second line is the worst
-              it can ever cost — and at 320, or at 3-up on any phone, it costs
-              one: "Common · 70%" wants 23px more than a tile has (§23 F8). */}
-          <div
-            className="text-meta font-semibold"
-            style={{ color: secretTierStyle(s.tier).accent }}
-          >
-            {secretTierCaption(s.tier)}
-          </div>
-          <div className="text-meta font-semibold" style={{ color: rarity.border }}>
-            {/* Same vocabulary as card-slab.tsx, so the two halves of the
-                collection speak the same language. */}
-            {s.count > 1 ? `Pulled ×${s.count}` : "Secret"}
-          </div>
-          {/* On the tile as well as on the shelf above it, because a favourite
-              leaves its set's panel for the pinned shelf and would otherwise
-              arrive there with nothing left saying where it came from. */}
-          <SetChip collection={s.collection} className="mt-1" />
-          {packedByLabel(s.ownerCount) && (
-            <div className="text-meta font-semibold text-muted-foreground">
-              {packedByLabel(s.ownerCount)}
-            </div>
+        <div className="nf-tile-cap">
+          <span className="nf-tile-name">{s.name}</span>
+          {s.count > 1 && (
+            <span className="nf-tile-count" aria-label={`${s.count} copies`}>
+              ×{s.count}
+            </span>
           )}
         </div>
+        {/* The level of your copy, in its own colour, with the pips above the word:
+            at this size they are the thing that is actually read. */}
+        <LevelPips tier={s.tier} className="mx-0.5 mt-0.5" />
+        {view !== "compact" && (
+          <div className="nf-tile-meta">
+            {/* Wraps outright rather than clamping like the name above it: this line is
+                one of five fixed captions, so a second line is the worst it can cost. */}
+            <div style={{ color: secretTierStyle(s.tier).accent }}>{secretTierCaption(s.tier)}</div>
+            {packedByLabel(s.ownerCount) && <div>{packedByLabel(s.ownerCount)}</div>}
+            {/* Only off its own shelf: a favourite leaves its set's shelf for the pinned
+                one and would otherwise arrive with nothing left saying where it is from. */}
+            {!onOwnShelf && <SetChip collection={s.collection} className="mt-1" />}
+          </div>
+        )}
       </div>
     );
   };
@@ -1041,24 +1075,33 @@ function PlayersPage() {
       { label: rarity.label, reason: "", accent: rarity.accent },
       locked ? "standard" : toEdition(collected[p.id]?.edition),
     );
+    const finishColor = tileBadge.isEdition
+      ? tileBadge.color
+      : rarity.tier === "base"
+        ? undefined
+        : rarity.border;
     return (
-      <div key={p.id} className="relative">
+      <div key={p.id} className="nf-tile relative">
         {/* `?view=1` is what makes a tap show the CARD (§6) rather than the
             stats page it used to land on. Still a real Link: it is a shareable
             address, it right-clicks, and Back off the viewer returns to this
             shelf scrolled where it was left. */}
-        <Link to="/players/$id" params={{ id: p.id }} search={{ view: 1 }} className="group block">
-          {/* Its own positioned box, so the pip below sits on the CARD rather
-              than at the bottom of the caption under it. */}
-          <div className="relative">
-            {/* The link survives the lock: the detail page is gated too, and
-                it is where someone finds out what they are missing. */}
+        <Link
+          to="/players/$id"
+          params={{ id: p.id }}
+          search={{ view: 1 }}
+          onClick={() => takeOff(favourite)}
+          className="group block"
+        >
+          {/* The link survives the lock: the detail page is gated too, and
+              it is where someone finds out what they are missing. */}
+          <div className="nf-sleeve" data-flight={favourite}>
             {locked ? (
               <LockedCard
                 back={cardBack.data?.urls ?? null}
                 name={name}
                 inGrid
-                className="transition-transform group-hover:scale-[1.02]"
+                className="opacity-45 grayscale transition-opacity group-hover:opacity-80"
               />
             ) : (
               <HoloCard
@@ -1073,69 +1116,41 @@ function PlayersPage() {
                 // as the top-ranked edition across every row in card_copies.
                 edition={toEdition(collected[p.id]?.edition)}
                 intensity="subtle"
-                className="transition-transform group-hover:scale-[1.02]"
               />
             )}
-            {/* The physical stack cue, and the one number that makes a card
-                TRADEABLE — until now it appeared only on secrets and on the
-                detail slab, which is nowhere near where trading decisions start
-                (§5). Never on a locked slot: there is no copy to count, and a
-                pip there would say the slot is yours. */}
-            {!locked && copies > 1 && (
-              <span
-                className="absolute bottom-1 right-1 rounded-full bg-background/85 px-1.5 py-0.5 text-badge font-black leading-none tabular-nums text-primary ring-1 ring-primary/40"
-                aria-label={`${copies} copies`}
-              >
+          </div>
+          <div className="nf-tile-cap">
+            <span className="nf-tile-name group-hover:text-primary">{name}</span>
+            {/* The one number that makes a card TRADEABLE (§5). Never on a locked slot:
+                there is no copy to count, and a number there would say the slot is yours. */}
+            {!locked && copies > 1 ? (
+              <span className="nf-tile-count" aria-label={`${copies} copies`}>
                 ×{copies}
               </span>
+            ) : (
+              !locked && (
+                <Check
+                  className="h-3.5 w-3.5 shrink-0 self-center text-mint"
+                  aria-label="Collected"
+                />
+              )
             )}
           </div>
-          <div className="mt-2 text-center">
-            {/* Same rule as the secret tile's name beside it on the same shelf
-                — two kinds of tile, one way of handling a name that is longer
-                than the tile is wide. */}
-            <div className="line-clamp-2 font-display text-sm font-black uppercase tracking-wide text-foreground group-hover:text-primary">
-              {name}
-            </div>
-            {/* A tick, not a word: the label is the line's real content,
-                and the set only fills in a card at a time. On a special
-                finish that label is the metal, in its own colour, with the
-                tier demoted to the muted line under it — see cardBadge. */}
-            <div className="flex items-center justify-center gap-1">
-              {!locked && (
-                <Check className="h-3 w-3 shrink-0 text-primary" aria-label="Collected" />
-              )}
-              {/* Wraps rather than truncates: "Not packed yet" ran 6px over at
-                  320, and it is the line that says the tile is a card you have
-                  not got. The tick and this label never share a line — the tick
-                  means packed and this text only reaches its full length when it
-                  is not. */}
-              <span
-                className="text-meta font-semibold"
-                style={{
-                  color: locked
-                    ? undefined
-                    : !urls?.front
-                      ? undefined
-                      : tileBadge.isEdition
-                        ? tileBadge.color
-                        : rarity.tier === "base"
-                          ? undefined
-                          : rarity.border,
-                }}
-              >
+          {view !== "compact" && (
+            <div className="nf-tile-meta">
+              {/* On a special finish this is the metal, in its own colour — see cardBadge.
+                  Wraps rather than truncates: "Not packed yet" is the line that says the
+                  tile is a card you have not got. */}
+              <div style={{ color: locked || !urls?.front ? undefined : finishColor }}>
                 {locked ? "Not packed yet" : urls?.front ? tileBadge.headline : "No card yet"}
-              </span>
-            </div>
-            {/* The league's number, not yours. Its own line and muted, so
-                it never reads as one statement with the tick above it —
-                that tick is "you have this", this is "they do". */}
-            {packedByLabel(pullCounts.data?.[p.id]) && (
-              <div className="text-meta font-semibold text-muted-foreground">
-                {packedByLabel(pullCounts.data?.[p.id])}
               </div>
-            )}
-          </div>
+              {/* The league's number, not yours: its own line, so it never reads as one
+                  statement with the tick above it. */}
+              {packedByLabel(pullCounts.data?.[p.id]) && (
+                <div>{packedByLabel(pullCounts.data?.[p.id])}</div>
+              )}
+            </div>
+          )}
         </Link>
         {/* A sibling of the Link, never a child: nested, every tap to pin a card
             would navigate to that card's page as well. Same lesson as the move
@@ -1146,7 +1161,7 @@ function PlayersPage() {
             name={name}
             on={isFavourite(favourite)}
             onToggle={() => togglePin(favourite)}
-            className="absolute right-0 top-0"
+            className="absolute right-0 top-0 z-[1]"
           />
         )}
       </div>
@@ -1154,20 +1169,11 @@ function PlayersPage() {
   };
 
   /**
-   * Every shelf, at whatever size this device reads at.
-   *
-   * The density is deliberately not roster-only even though its control lives on
-   * the roster's header: it is how big you like cards, and a binder whose pages
-   * were different sizes would be a strange binder. Only the phone breakpoint
-   * moves — above `sm` there is room for three or four either way.
+   * Every shelf in the one view. Not a shelf's own choice: it is how big you like cards,
+   * and a binder whose pages were different sizes would be a strange binder.
    */
   const cardGrid = (tiles: React.ReactNode) => (
-    <div
-      className={cn(
-        "grid gap-4 sm:grid-cols-3 lg:grid-cols-4",
-        density === 3 ? "grid-cols-3" : "grid-cols-2",
-      )}
-    >
+    <div className="nf-grid" data-view={view}>
       {tiles}
     </div>
   );
@@ -1193,7 +1199,7 @@ function PlayersPage() {
           <p>Couldn&apos;t read the roster just now.</p>
           <button
             type="button"
-            className="neon-btn-sm"
+            className="nf-btn nf-btn-alt nf-btn-sm"
             onClick={() => {
               refetch();
             }}
@@ -1213,35 +1219,24 @@ function PlayersPage() {
           )}
         </>
       ) : rows.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-muted-foreground">
-          <Layers className="h-6 w-6 opacity-50" />
+        <div className="flex flex-col items-center gap-2 p-8 text-center text-muted-foreground">
+          <MascotPose pose="shrug" />
           No participants yet.
         </div>
       ) : rosterRows.length === 0 ? (
-        <p className="p-6 text-center text-meta text-muted-foreground">{emptyRosterLine}</p>
+        <p className="p-6 text-center text-muted-foreground">{emptyRosterLine}</p>
       ) : (
         cardGrid(rosterRows.map(rosterTile))
       )}
     </>
   );
 
-  // The vault's own summary, under the card that says what to do next. One line
-  // instead of the four-counter stack: how much of the ROSTER you hold (public,
-  // so a fraction is fine), how many secrets you have found and across how many
-  // sets — never how many exist — and how many sets you have finished.
-  //
-  // Blank, not zero, until the roster has answered: `ready` is the collection's
-  // flag, and a bundle still in the air reads as "Roster 0 / 0".
+  // Blank, not zero, until the roster has answered: `ready` is the collection's flag,
+  // and a bundle still in the air reads as somebody who holds nothing.
   const summary = summaryLine(
     ready,
     { loading: eventLoading, error, hasBundle: Boolean(bundle), failedTables },
-    {
-      rosterHeld: mine.collectedCount,
-      rosterSize: rows.length,
-      secrets: secrets.data?.pulled ?? 0,
-      sets: secretSetCount,
-      complete: myTrophies.length,
-    },
+    { roster: mine.collectedCount, secrets: secrets.data?.pulled ?? 0 },
   );
 
   // A claim's reveal takes the whole screen the way the pack's ceremony does, so
@@ -1275,7 +1270,11 @@ function PlayersPage() {
               id: openSecretCards[index]?.id ?? prev?.id ?? "",
             }))
           }
-          onClose={() => setOpenSecret(null)}
+          onClose={() => {
+            const card = openSecretCards[openSecretIndex];
+            if (!card) return setOpenSecret(null);
+            return flyCard(secretFavouriteId(card.id), "close", () => setOpenSecret(null));
+          }}
           onOffer={() => {
             const card = openSecretCards[openSecretIndex];
             if (!card) return;
@@ -1287,10 +1286,14 @@ function PlayersPage() {
             });
             void navigate({ to: "/players/trade" });
           }}
+          display={display}
           {...viewerIntroduction}
         />
       )}
-      <div className="mx-auto max-w-6xl px-page-x py-6" inert={openSecretIndex !== null}>
+      <div
+        className="mx-auto max-w-[1270px] px-page-x pb-8 pt-4 wide:pt-7"
+        inert={openSecretIndex !== null}
+      >
         {/* The same banner five other screens show. This one watches the event
           channel too and said nothing at all when it went down — a frozen
           screen with no signal is the exact failure the health states exist
@@ -1299,10 +1302,6 @@ function PlayersPage() {
           <FeedDegradedBanner className="mb-4" />
         )}
         <PresentationMode active={presenting} />
-        <PresentationStage active={presenting} />
-        {/* A sibling of the stage, never inside it: `backdrop-filter` is a
-            grouping property and flattens the 3D the card turns in. Same
-            arrangement as players.pack.tsx, for the same reason. */}
         {milestone.milestoneReveal && (
           <MilestoneReveal
             milestone={milestone.milestoneReveal.milestone}
@@ -1320,146 +1319,182 @@ function PlayersPage() {
             handset and nobody can trade with them until they name themselves.
             The vault is where they land, so it is where the prompt belongs. */}
         <CollectorSignupGate className="mb-5" />
-        <VaultHero
-          dustOn={dustOn}
-          dustBalance={dust.data?.balance}
-          isMember={!!member}
-          wasMember={wasMember}
-          syncError={sync.status === "error" ? sync.message : null}
-        />
+        <div className="nf-vault" data-solo={view === "showcase" ? "" : undefined}>
+          <aside className="nf-rail min-w-0" aria-label="Your display and today's pack">
+            {/* A search is for finding one card, and Compact is for seeing all of them. */}
+            {!searching &&
+              view !== "compact" &&
+              (shelfWaiting ? (
+                <div className="nf-stage-waiting" />
+              ) : (
+                <ShowcaseStage
+                  cards={staged}
+                  canChoose={heldCards.length > 0}
+                  onEdit={heldCards.length > 0 ? () => setEditingStage(true) : undefined}
+                />
+              ))}
+            <TodayCard
+              pack={packProgress}
+              packWaiting={packWaiting}
+              nextPackAt={nextPackAt}
+              now={packProgress.now}
+              streak={streak}
+              streakPending={streakPending}
+              claimable={milestone.claimable}
+              canClaim={streak?.canClaim ?? false}
+              claiming={milestone.claiming}
+              claimError={milestone.claimError}
+              offline={offline}
+              onClaim={() => {
+                if (milestone.claimable) void milestone.claim(milestone.claimable.days);
+              }}
+              tradeUnread={tradeUnread}
+              newCards={newCards}
+              onOpenNewCard={openNewCard}
+              onDismissNew={dismissNew}
+            />
+            <VaultNotices
+              isMember={!!member}
+              wasMember={wasMember}
+              syncError={sync.status === "error" ? sync.message : null}
+            />
+            {view === "showcase" && (
+              <button
+                type="button"
+                className="nf-btn nf-btn-alt mt-2 w-full"
+                onClick={() => setView("binder")}
+              >
+                Back to the binder
+              </button>
+            )}
+          </aside>
 
-        <TodayCard
-          pack={packProgress}
-          packWaiting={packWaiting}
-          nextPackAt={nextPackAt}
-          now={packProgress.now}
-          streak={streak}
-          streakPending={streakPending}
-          claimable={milestone.claimable}
-          canClaim={streak?.canClaim ?? false}
-          claiming={milestone.claiming}
-          claimError={milestone.claimError}
-          offline={offline}
-          onClaim={() => {
-            if (milestone.claimable) void milestone.claim(milestone.claimable.days);
-          }}
-          tradeUnread={tradeUnread}
-          newCards={newCards}
-          onOpenNewCard={openNewCard}
-          onDismissNew={dismissNew}
-        />
-
-        {/* Reserved whether or not the collection has reconciled, so the shelves
-            below do not step down by a line when it does. */}
-        <p className="mb-4 min-h-4 text-meta text-muted-foreground">{summary}</p>
-
-        <VaultSortSheet
-          open={sortSheetOpen}
-          onOpenChange={setSortSheetOpen}
-          sort={sort}
-          onSort={(next: VaultSort) => {
-            setSort(next);
-            // Pressing Shuffle again is a NEW order, not a no-op — which is the
-            // one way this control differs from the other five.
-            if (next === "shuffle") setShuffleSeed(newSeed());
-          }}
-          filter={filter}
-          onFilter={setFilter}
-          density={density}
-          onDensity={setDensity}
-          rearranging={rearranging}
-          onRearranging={setRearranging}
-        />
-
-        {/* A failed secrets read renders no shelves, which reads as "my secrets
+          {view !== "showcase" && (
+            <div className="min-w-0">
+              <VaultHero
+                summary={summary}
+                actions={
+                  <>
+                    <button
+                      type="button"
+                      className="nf-icon-btn"
+                      aria-label={searching ? "End the search" : "Search your vault"}
+                      aria-expanded={searching}
+                      onClick={() => {
+                        setSearching((on) => !on);
+                        setQuery("");
+                      }}
+                    >
+                      {searching ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
+                    </button>
+                    <VaultSortChip
+                      onOpen={() => setSortSheetOpen(true)}
+                      active={sort !== "name" || filter !== "all"}
+                    />
+                  </>
+                }
+              >
+                <div className="mt-3">
+                  <VaultViewSwitch view={view} onView={setView} />
+                </div>
+                {searching && (
+                  <input
+                    type="search"
+                    // The person just pressed Search: the keyboard is what they asked for.
+                    autoFocus
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    aria-label="Find a card by name"
+                    placeholder="Find a card by name"
+                    className="nf-field mt-3"
+                  />
+                )}
+                {filter !== "all" && (
+                  <button
+                    type="button"
+                    className="nf-chip nf-chip-on mt-3"
+                    onClick={() => setFilter("all")}
+                  >
+                    {VAULT_FILTERS.find((f) => f.key === filter)?.label} only
+                    <X aria-hidden className="h-4 w-4" />
+                    <span className="sr-only">Show every card</span>
+                  </button>
+                )}
+              </VaultHero>
+              {/* A failed secrets read renders no shelves, which reads as "my secrets
             are gone". Say it failed instead. Deliberately silent on how many
             cards or sets exist: that count is withheld. Only when there is
             nothing to show: a background refetch that fails keeps the last good
             data on screen, and a "couldn't read" banner over visible shelves
             would contradict them. */}
-        {secrets.isError && !secrets.data && (
-          <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <p>Couldn&apos;t read your secrets just now.</p>
-            <button
-              type="button"
-              className="neon-btn-sm"
-              onClick={() => {
-                void secrets.refetch();
-              }}
-            >
-              Try again
-            </button>
-          </div>
-        )}
+              {secrets.isError && !secrets.data && (
+                <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  <p>Couldn&apos;t read your secrets just now.</p>
+                  <button
+                    type="button"
+                    className="nf-btn nf-btn-alt nf-btn-sm"
+                    onClick={() => {
+                      void secrets.refetch();
+                    }}
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
 
-        {/* Secrets keep shelves of their own rather than being interleaved into
+              {/* Secrets keep shelves of their own rather than being interleaved into
             the roster: every roster sort reads a field a secret does not have,
             and editorially a secret is not a roster card. Now that the shelves
             sit as peers, the accent on their headers is what says so. Nothing is
             rendered at zero — no header, no slots, no silhouettes. An unpulled
             secret is not "missing", it is unknown. */}
-        {order.map((id, i) => {
-          const section = sectionsById.get(id);
-          if (!section) return null;
-          return (
-            // Scroll target for the Complete plaques, plus a brief ring so it is
-            // obvious which shelf you just landed on.
-            <div
-              key={id}
-              ref={(el) => {
-                shelfRefs.current.set(id, el);
-              }}
-              className={cn(
-                // Clears the sticky site header (4rem + its safe-area inset) plus
-                // a little air: scrollIntoView({block:"start"}) otherwise lands the
-                // shelf's title underneath it.
-                "scroll-mt-[calc(4rem+env(safe-area-inset-top)+1rem)] rounded-xl transition-shadow",
-                flashed === id && "ring-2 ring-primary/60",
-              )}
-            >
-              <VaultSection
-                title={section.title}
-                meta={section.meta}
-                accent={section.kind === "secrets" ? section.accent : undefined}
-                open={!collapsed.has(id)}
-                onOpenChange={() => toggle(id)}
-                canMoveUp={i > 0}
-                canMoveDown={i < order.length - 1}
-                onMove={(delta) => move(id, delta)}
-                rearranging={rearranging}
-                // The one control the sort sheet is behind, on the shelf it
-                // sorts. In the page header it would sit above a shelf that can
-                // be rolled up, controlling nothing you can see.
-                // Icon-only while rearranging: the arrows take the row's width and
-                // at 320px the full label truncates the title to nothing. Not
-                // removed, because "Done rearranging" lives in the sheet this
-                // chip opens and the mode would have no exit.
-                action={
-                  section.kind === "roster" ? (
-                    <VaultSortChip
-                      onOpen={() => setSortSheetOpen(true)}
-                      compact={rearranging}
-                      active={sort !== "name" || filter !== "all" || density !== 2}
-                    />
-                  ) : undefined
-                }
-              >
-                {section.kind === "roster"
-                  ? renderRosterBody()
-                  : section.kind === "trophies"
-                    ? cardGrid(section.trophies.map(trophyTile))
-                    : section.kind === "favourites"
-                      ? // Both kinds of card land on one shelf, each drawn by the
+              {order.map((id, i) => {
+                const section = sectionsById.get(id);
+                if (!section) return null;
+                return (
+                  // Scroll target for the Complete plaques, plus a brief ring so it is
+                  // obvious which shelf you just landed on.
+                  <div
+                    key={id}
+                    ref={(el) => {
+                      shelfRefs.current.set(id, el);
+                    }}
+                    className={cn(
+                      // Clears the sticky site header (4rem + its safe-area inset) plus
+                      // a little air: scrollIntoView({block:"start"}) otherwise lands the
+                      // shelf's title underneath it.
+                      "scroll-mt-[calc(4rem+env(safe-area-inset-top)+1rem)] rounded-xl transition-shadow wide:scroll-mt-24",
+                      flashed === id && "ring-2 ring-primary/60",
+                    )}
+                  >
+                    <VaultSection
+                      title={section.title}
+                      meta={section.meta}
+                      accent={section.kind === "secrets" ? section.accent : undefined}
+                      open={wanted !== "" || !collapsed.has(id)}
+                      onOpenChange={() => toggle(id)}
+                      canMoveUp={i > 0}
+                      canMoveDown={i < order.length - 1}
+                      onMove={(delta) => move(id, delta)}
+                      rearranging={rearranging}
+                    >
+                      {section.kind === "roster" ? (
+                        renderRosterBody()
+                      ) : section.kind === "trophies" ? (
+                        <div className="nf-plaques">{section.trophies.map(trophyTile)}</div>
+                      ) : section.kind === "favourites" ? (
+                        // Both kinds of card land on one shelf, each drawn by the
                         // renderer it would have had downstairs, so a pinned card
                         // looks like itself rather than like a third thing.
                         cardGrid(
                           section.items.map((f) =>
-                            f.kind === "roster" ? rosterTile(f.row) : secretTile(f.card),
+                            f.kind === "roster" ? rosterTile(f.row) : secretTile(f.card, false),
                           ),
                         )
-                      : cardGrid(
+                      ) : (
+                        cardGrid(
                           <>
-                            {section.items.map(secretTile)}
+                            {section.items.map((card) => secretTile(card, true))}
                             {/* The one exception to this feature's silence, and only
                                 in this exact shape: ONE tile at the end of an open
                                 set, whether one card is left in it or twenty.
@@ -1487,16 +1522,59 @@ function PlayersPage() {
                                 know, and a horizon that might be a lie is worse
                                 than no horizon. */}
                             {section.setId !== null &&
+                              wanted === "" &&
                               !!member?.participantId &&
                               !myCompleted.has(section.setId) && (
                                 <MysterySlot back={cardBack.data?.urls ?? null} />
                               )}
                           </>,
-                        )}
-              </VaultSection>
+                        )
+                      )}
+                    </VaultSection>
+                  </div>
+                );
+              })}
+              {wanted !== "" && order.length === 0 && (
+                <div className="nf-stage-empty">
+                  <MascotPose pose="read" />
+                  <div>
+                    <h2 className="nf-heading">Nothing here</h2>
+                    <p className="mt-1 text-muted-foreground">No card you can see has that name.</p>
+                    <button type="button" className="nf-textlink" onClick={() => setQuery("")}>
+                      Clear the search
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          );
-        })}
+          )}
+        </div>
+        <VaultSortSheet
+          open={sortSheetOpen}
+          onOpenChange={setSortSheetOpen}
+          sort={sort}
+          onSort={(next: VaultSort) => {
+            setSort(next);
+            // Pressing Shuffle again is a NEW order, not a no-op — which is the
+            // one way this control differs from the other five.
+            if (next === "shuffle") setShuffleSeed(newSeed());
+          }}
+          filter={filter}
+          onFilter={setFilter}
+          rearranging={rearranging}
+          onRearranging={setRearranging}
+        />
+
+        <ShowcaseSheet
+          open={editingStage}
+          onOpenChange={setEditingStage}
+          held={heldCards}
+          staged={stagedNow}
+          onSave={(ids) => {
+            savePins(ids);
+            toast("Display saved", { id: "vault-display" });
+          }}
+        />
       </div>
     </div>
   );

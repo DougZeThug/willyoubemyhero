@@ -1,5 +1,5 @@
 import { collectionTrophiesKey, mySecretsKey } from "@/lib/query-keys";
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -12,24 +12,28 @@ import {
   SECRET_SELL_LADDER,
   secretSellValue,
 } from "@/lib/dust";
-import { secretTierStyle, type SecretTier } from "@/lib/secret-rarity";
+import { secretTierStyle } from "@/lib/secret-rarity";
 import { buyBonusSecretPull } from "@/lib/dust.functions";
 import { getMySecrets } from "@/lib/secret-cards.functions";
 import { BoughtPullReveal } from "@/components/bought-pull-reveal";
 import { LevelPips } from "@/components/level-pips";
+import { ChevronDown, ChevronRight, Dices, Flame, Gem, Gift } from "lucide-react";
 import { ListError } from "@/components/list-error";
-import { ChevronDown } from "lucide-react";
-import { SectionTitle } from "@/components/section-title";
-import { ROW, ROW_LIST } from "@/components/shop-rows";
+import { CardThumb, MarketSheet, QuotePanel } from "@/components/quote-panel";
+import { DealWarning } from "@/components/trade-table";
+import type { RosterCardLookup } from "@/components/trade-offer-card";
+import type { HeldOf } from "@/hooks/use-held";
 import { settleDustMutation, useDustSpares } from "@/hooks/use-dust-cache";
-import { cardAudio } from "@/lib/card-sfx";
+import { cardAudio, cue } from "@/lib/card-sfx";
 import { SetChip } from "@/components/set-chip";
 import { PresentationMode } from "@/components/presentation-mode";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
+import { useOverdue } from "@/hooks/use-overdue";
+import { spendId, spendLanded } from "@/lib/spend-id";
 import type { OwnedSecret } from "@/lib/secret-cards";
 import { memberIdentityOrNull } from "@/lib/identity";
-import { cn } from "@/lib/utils";
 import type { ImageUrlSet } from "@/lib/media";
+import type { RosterSpare, SecretSpare } from "@/lib/trades";
 import { millCardCopy, rerollCopyEdition, sellSecretCard } from "@/lib/dust.functions";
 
 /**
@@ -54,16 +58,19 @@ const REROLL_REFUSALS: Record<string, string> = {
   staked: STAKED,
 };
 
-/** Settle rows shown before "Show all". */
-const SETTLE_CAP = 3;
+type Counter = "bonus" | "burn" | "sell" | "roll";
+
+/** The card whose terms are being read, at the counter it was picked from. */
+type Picked = { at: "burn" | "roll"; copy: RosterSpare } | { at: "sell"; copy: SecretSpare };
 
 /**
  * What dust buys, and what it is made of.
  *
- * Four sections and a price table: a bonus pull, the mill, the secret counter,
- * and a re-roll. This was a sheet behind the vault's dust chip until it grew all
- * of them, which is a screen — /players/shop renders it now, and gets a nav tab
- * whenever the commissioner has the economy switched on.
+ * Four counters and a price table: a bonus pull, the mill, the secret counter, and a
+ * re-roll. Each counter is one line saying what it does and what it moves; behind it is the
+ * list of cards it takes, and behind a card the terms, because none of the four can be
+ * taken back. They used to be four long lists down one page, with a button on every row
+ * that did it at once.
  *
  * Still a prop-driven panel rather than the route itself. Everything below is
  * cache bookkeeping whose keys are spelled somewhere else, and getting one wrong
@@ -76,12 +83,13 @@ const SETTLE_CAP = 3;
  * number fetched — nothing says how big the secret set is or what anybody else
  * has got.
  */
-// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function DustShopPanel({
   balance,
   participantId,
   eventId,
   nameFor,
+  lookup,
+  heldOf,
   backUrl = null,
 }: {
   balance: number | undefined;
@@ -89,6 +97,10 @@ export function DustShopPanel({
   eventId: string | null | undefined;
   /** `event_participants.id` → the name on the card. */
   nameFor: (eventParticipantId: string) => string;
+  /** The same id → the picture on the card. */
+  lookup: RosterCardLookup;
+  /** How many of a card are in the vault, for the "3 → 2" on the terms. */
+  heldOf?: HeldOf;
   /**
    * The event's universal card back, for the reveal a purchase ends on. Taken as
    * a prop rather than fetched: the route already holds it, and secrets carry no
@@ -99,6 +111,13 @@ export function DustShopPanel({
   const qc = useQueryClient();
   const ids = { participantId, eventId };
   const actor = memberIdentityOrNull(participantId);
+  /** The counter that is open, and the card on it. */
+  const [counter, setCounter] = useState<Counter | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  /** What a re-roll came to, shown where the terms were. */
+  const [rolled, setRolled] = useState<{ copy: RosterSpare; from: string; to: string } | null>(
+    null,
+  );
   const buyFn = useServerFn(buyBonusSecretPull);
   const mySecretsFn = useServerFn(getMySecrets);
   /**
@@ -111,14 +130,13 @@ export function DustShopPanel({
   const [bought, setBought] = useState<{ card: OwnedSecret; duplicate: boolean } | null>(null);
   /** A completed set celebrates AFTER the card, never behind it. */
   const [trophyPending, setTrophyPending] = useState(false);
-  // One id per tap, held until that tap resolves. A lost response on a
-  // 150-dust purchase is the worst bug this feature could ship, and the RPC
-  // answers a repeat of the same id with the pull it already sold rather than a
-  // second one. A fresh tap mints a fresh id, so buying twice still works.
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  // One id per purchase, held until it lands: see spend-id.ts. Buying twice still works,
+  // because the next press after a pull that landed goes out under a new one.
+  const pullSpend = `pull:${participantId}`;
+  const rollSpend = (copyId: string) => `roll:${participantId}:${copyId}`;
 
   const buy = useMutation({
-    mutationFn: () => buyFn({ data: { requestId } }),
+    mutationFn: () => buyFn({ data: { requestId: spendId(pullSpend) } }),
     onSuccess: (res) => {
       if (!res.ok) {
         toast(BUY_REFUSALS[res.reason] ?? "Nothing left in the pool right now");
@@ -128,13 +146,14 @@ export function DustShopPanel({
       // rather than refetched — dust_ledger is not published to realtime and a
       // round trip here would show a stale number behind the ceremony.
       settleDustMutation(qc, ids, res.balance, { secrets: true });
+      setCounter(null);
       // A bought pull is a real pull: buy_bonus_secret_pull delegates to
       // pull_bonus_secret_card, which mints the row and awards the trophy. Buying
       // the card that finishes a set is the best moment this feature has, so the
       // shelf should not wait on a realtime event to notice.
       const completed = Boolean(res.pull.completedCollection);
       setTrophyPending(completed);
-      setRequestId(crypto.randomUUID());
+      spendLanded(pullSpend);
 
       // The purchase names the card it bought but not its face, so the shelf is
       // asked once, directly, and the answer is written into the cache the vault
@@ -179,7 +198,6 @@ export function DustShopPanel({
   );
 
   const millFn = useServerFn(millCardCopy);
-  const [burning, setBurning] = useState<string | null>(null);
   const mill = useMutation({
     // The name rides along in the variables: the spares list is invalidated the
     // moment the copy goes, so looking it up in onSuccess would race the refetch.
@@ -191,48 +209,38 @@ export function DustShopPanel({
         return;
       }
       settleDustMutation(qc, ids, res.balance, { stats: true });
+      // Back to the list: whoever burns one spare usually has another.
+      setPicked(null);
+      cue("stamp");
       toast(`Burned ${v.name} · +${res.awarded} dust`);
     },
     onError: () => toast("Could not burn that one"),
-    onSettled: () => setBurning(null),
   });
 
   // `secrets` is already exactly the right subset — every copy you hold, today's
   // pull included, which is precisely what sell_secret_card accepts — so this
-  // needs no query of its own. Copies of one card sit together so a duplicate
-  // reads as one card held several times. Keyed by the card's id where the
-  // server gave one (names are not unique), else by name. Groups order by their
-  // best copy so the biggest payout is still at the top of the thumb.
+  // needs no query of its own. Copies of one card stay together, so a duplicate
+  // reads as one card held several times; cards order by their best copy so the
+  // biggest payout is still at the top of the thumb.
   const sparesData = spares.data;
-  const sellGroups = useMemo(() => {
-    // Non-empty by construction, so `copies[0]` is a copy, not a maybe.
-    type Spare = NonNullable<typeof sparesData>["secrets"][number];
-    const byKey = new Map<string, [Spare, ...Spare[]]>();
+  const sellable = useMemo(() => {
+    // By the card's id where the server gave one (names are not unique), else by name.
+    const keyOf = (s: SecretSpare) => s.cardId ?? `name:${s.name}`;
+    const best = new Map<string, number>();
     for (const s of sparesData?.secrets ?? []) {
-      const key = s.cardId ?? `name:${s.name}`;
-      const prev = byKey.get(key);
-      byKey.set(key, prev ? [...prev, s] : [s]);
+      best.set(keyOf(s), Math.max(best.get(keyOf(s)) ?? 0, secretSellValue(s.tier)));
     }
-    return [...byKey.entries()]
-      .map(([key, copies]) => ({
-        key,
-        name: copies[0].name,
-        copies: copies.sort(
-          (a, b) =>
-            secretSellValue(b.tier) - secretSellValue(a.tier) || a.pullId.localeCompare(b.pullId),
-        ),
-      }))
-      .sort(
-        (a, b) =>
-          secretSellValue(b.copies[0].tier) - secretSellValue(a.copies[0].tier) ||
-          a.name.localeCompare(b.name),
-      );
+    return [...(sparesData?.secrets ?? [])].sort(
+      (a, b) =>
+        (best.get(keyOf(b)) ?? 0) - (best.get(keyOf(a)) ?? 0) ||
+        a.name.localeCompare(b.name) ||
+        keyOf(a).localeCompare(keyOf(b)) ||
+        secretSellValue(b.tier) - secretSellValue(a.tier) ||
+        a.pullId.localeCompare(b.pullId),
+    );
   }, [sparesData]);
-  // The badge counts copies, not names.
-  const sellableCount = sellGroups.reduce((n, g) => n + g.copies.length, 0);
 
   const sellFn = useServerFn(sellSecretCard);
-  const [selling, setSelling] = useState<string | null>(null);
   const sell = useMutation({
     mutationFn: (v: { secretPullId: string; name: string }) =>
       sellFn({ data: { secretPullId: v.secretPullId } }),
@@ -242,50 +250,12 @@ export function DustShopPanel({
         return;
       }
       settleDustMutation(qc, ids, res.balance, { secrets: true });
+      setPicked(null);
+      cue("stamp");
       toast(`Sold ${v.name} · +${res.awarded} dust`);
     },
     onError: () => toast("Could not sell that one"),
-    onSettled: () => setSelling(null),
   });
-
-  // Ids for the grouped copies' accessible description. Index-based, not name-based:
-  // a name has spaces and colons, and aria-describedby is a space-separated list.
-  const sellUid = useId();
-
-  const sellButton = (
-    s: { pullId: string; name: string; tier: SecretTier; lastCopy: boolean },
-    describedBy?: string,
-  ) => {
-    const worth = secretSellValue(s.tier);
-    return (
-      <button
-        type="button"
-        className="neon-btn-quiet shrink-0"
-        // Inside a group every button reads "Sell +N"; the card's name and this
-        // copy's level are what tell a screen reader which is which. Not an
-        // aria-label: that would replace the visible text the tests and the
-        // e2e suite look the buttons up by.
-        aria-describedby={describedBy}
-        disabled={sell.isPending || offline}
-        {...offlineReason(offline)}
-        onClick={() => {
-          // The card genuinely leaves the collection when it is the
-          // only one, which is what `lastCopy` is carried for. Same
-          // shape as the confirm in dust-admin-panel.tsx.
-          if (
-            s.lastCopy &&
-            !confirm(`Sell your only ${s.name} for ${worth}? It leaves your vault.`)
-          ) {
-            return;
-          }
-          setSelling(s.pullId);
-          sell.mutate({ secretPullId: s.pullId, name: s.name });
-        }}
-      >
-        {selling === s.pullId && sell.isPending ? "…" : `Sell +${worth}`}
-      </button>
-    );
-  };
 
   // Every copy, not just the spares: reroll_copy_edition has no spare rule, and a
   // card you hold once is the one most worth settling. Unsettled finishes lead,
@@ -299,25 +269,14 @@ export function DustShopPanel({
       ),
     [spares.data, nameFor],
   );
-  const settleCapped = rerollable.length > SETTLE_CAP;
 
   const rerollFn = useServerFn(rerollCopyEdition);
-  // Only the first few finishes show until asked. Local and keyed on nothing: a
-  // refetch that shrinks the list simply stops rendering the button (see
-  // `settleCapped`), so there is no stale flag to strand.
-  const [showAllSettle, setShowAllSettle] = useState(false);
-  const [rolling, setRolling] = useState<string | null>(null);
-  // One id per tap, same rule as the purchase: the RPC answers a repeat with the
+  // One id per roll, same rule as the purchase: the RPC answers a repeat with the
   // roll it already sold rather than charging twice for it.
-  const [rerollIds, setRerollIds] = useState<Record<string, string>>({});
   const reroll = useMutation({
-    mutationFn: (v: { copyId: string; name: string }) => {
-      const copyId = v.copyId;
-      const requestId = rerollIds[copyId] ?? crypto.randomUUID();
-      setRerollIds((prev) => ({ ...prev, [copyId]: requestId }));
-      return rerollFn({ data: { cardCopyId: copyId, requestId } });
-    },
-    onSuccess: (res, { copyId, name }) => {
+    mutationFn: ({ copyId }: RosterSpare) =>
+      rerollFn({ data: { cardCopyId: copyId, requestId: spendId(rollSpend(copyId)) } }),
+    onSuccess: (res, copy) => {
       if (!res.ok) {
         toast(REROLL_REFUSALS[res.reason] ?? "Could not re-roll that one");
         return;
@@ -325,17 +284,13 @@ export function DustShopPanel({
       settleDustMutation(qc, ids, res.balance, { stats: true });
       // A fresh id, so the next tap on this card is a new gamble rather than a
       // replay of the one just paid for.
-      setRerollIds((prev) => ({ ...prev, [copyId]: crypto.randomUUID() }));
+      spendLanded(rollSpend(copy.copyId));
       // Both ends, because it can go down — saying only the new one would read as
       // a win every time.
-      toast(
-        `${name}: ${editionStyle(toEdition(res.from)).label} → ${
-          editionStyle(toEdition(res.to)).label
-        }`,
-      );
+      setPicked(null);
+      setRolled({ copy, from: res.from, to: res.to });
     },
     onError: () => toast("Could not re-roll that one"),
-    onSettled: () => setRolling(null),
   });
 
   const canAfford = (balance ?? 0) >= DUST_PRICES.bonusPull;
@@ -345,261 +300,373 @@ export function DustShopPanel({
   // three ways this could read.
   const offline = !useIsOnline();
 
-  return (
-    <div className="space-y-section-gap">
-      <section>
-        <SectionTitle label="Bonus secret pull" />
-        <button
-          type="button"
-          className="neon-btn neon-btn-hero mt-3 w-full"
-          disabled={!canAfford || buy.isPending || offline}
-          {...offlineReason(offline)}
-          onClick={() => {
-            // In the tap, before the server is asked: the card may come with a film, and
-            // an iPhone only lets sound begin from a tap.
-            cardAudio();
-            buy.mutate();
-          }}
-        >
-          {buy.isPending ? "Pulling…" : `Buy for ${DUST_PRICES.bonusPull}`}
-        </button>
-        {/* One line, not two: the shortfall (when there is one) and the one fact
-            from the old intro worth keeping, that buying does not spend the free pull. */}
-        <p className="mt-2 text-center text-meta text-muted-foreground">
-          {!canAfford && balance != null
-            ? `${DUST_PRICES.bonusPull - balance} more to go · doesn't touch tomorrow's free one`
-            : "Doesn't touch tomorrow's free one."}
-        </p>
-      </section>
+  const busy = buy.isPending || mill.isPending || sell.isPending || reroll.isPending;
 
-      <section>
-        <SectionTitle label="Burn a spare" count={burnable.length || undefined} />
-        <p className="text-meta text-muted-foreground">
-          Spares only, today&apos;s pull included. You always keep one.
-        </p>
-        {spares.isLoading ? (
-          <p className="mt-3 text-meta text-muted-foreground">Counting spares…</p>
-        ) : spares.isError ? (
-          <ListError what="your spares" onRetry={() => void spares.refetch()} />
-        ) : burnable.length === 0 ? (
-          <p className="mt-3 text-meta text-muted-foreground">No spares yet.</p>
-        ) : (
-          <ul className={cn(ROW_LIST, "mt-3")}>
-            {burnable.map((r) => {
-              const style = editionStyle(r.edition);
-              const worth = millValue(r.edition, r.assertedBy);
-              return (
-                <li key={r.copyId} className={ROW}>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-badge font-bold">
-                      {nameFor(r.eventParticipantId)}
-                    </span>
-                    {style.label && (
-                      <span className="mt-0.5 block text-meta" style={{ color: style.accent }}>
-                        {style.label}
-                      </span>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    className="neon-btn-quiet shrink-0"
-                    disabled={mill.isPending || offline}
-                    {...offlineReason(offline)}
-                    onClick={() => {
-                      setBurning(r.copyId);
-                      mill.mutate({ cardCopyId: r.copyId, name: nameFor(r.eventParticipantId) });
-                    }}
-                  >
-                    {burning === r.copyId && mill.isPending ? "…" : `Burn +${worth}`}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+  const overdue = useOverdue(busy);
 
-      <section>
-        <SectionTitle label="Sell a secret" count={sellableCount || undefined} />
-        <p className="text-meta text-muted-foreground">
-          Includes your only copy, and today&apos;s pull.
-        </p>
-        {spares.isLoading ? (
-          <p className="mt-3 text-meta text-muted-foreground">Counting secrets…</p>
-        ) : spares.isError ? (
-          <ListError what="your secrets" onRetry={() => void spares.refetch()} />
-        ) : sellableCount === 0 ? (
-          <p className="mt-3 text-meta text-muted-foreground">No secrets yet.</p>
-        ) : (
-          <ul className={cn(ROW_LIST, "mt-3")}>
-            {sellGroups.map((g, gi) => {
-              if (g.copies.length === 1) {
-                const s = g.copies[0];
-                const style = secretTierStyle(s.tier);
-                return (
-                  // Wraps: name block and Sell are line one, the set chip is line two
-                  // across the whole row, under the button too.
-                  <li key={s.pullId} className={cn(ROW, "flex-wrap gap-y-1")}>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-badge font-bold">{s.name}</span>
-                      {/* Wraps rather than truncates: at 320 the level and "last copy"
-                        run under the Sell button, and the one fact that must never
-                        be cut is that this is the only copy. */}
-                      <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta text-muted-foreground">
-                        {/* The level decides what this is worth — the row's whole
-                          point — so it gets the shape as well as the word. */}
-                        <LevelPips tier={s.tier} />
-                        <span style={{ color: style.accent }}>{style.label}</span>
-                        {s.lastCopy && <span className="shrink-0">last copy</span>}
-                      </span>
-                    </span>
-                    {sellButton(s)}
-                    {/* Which set you would be selling it out of. Two secrets of the
-                      same level are worth the same dust, so the set is the only
-                      thing on this row that makes them different cards. Its own
-                      full-width line: beside the Sell button "Cornhole Collection"
-                      ellipsised at 320. Block (not the chip's inline-flex, where
-                      truncate clips without an ellipsis) plus max-w-full keeps the
-                      ellipsis as the safety net for a very long set name. */}
-                    {/* Only when filed: an unfiled secret has no chip, and an empty
-                      full-width line would still cost the row's gap-y. */}
-                    {s.collection && (
-                      <div className="min-w-0 basis-full">
-                        <SetChip collection={s.collection} className="block w-fit max-w-full" />
-                      </div>
-                    )}
-                  </li>
-                );
-              }
-              // A duplicate: the name once, then a line per copy with its own price.
-              // The set shows once under the name when every copy shares it, else on
-              // each copy line, since the set is what tells two copies apart.
-              const sharedSet = g.copies.every((c) => c.collection === g.copies[0].collection);
-              const chip = (collection: string) => (
-                <div className="min-w-0 basis-full">
-                  <SetChip collection={collection} className="block w-fit max-w-full" />
-                </div>
-              );
-              return (
-                <li key={g.key} className="px-3 py-2">
-                  <div className="flex min-h-6 items-center gap-2">
-                    <span
-                      id={`${sellUid}-n${gi}`}
-                      className="block min-w-0 truncate text-badge font-bold"
-                    >
-                      {g.name}
-                    </span>
-                    <span className="shrink-0 rounded-full bg-white/10 px-1.5 text-meta text-muted-foreground">
-                      ×{g.copies.length}
-                    </span>
-                  </div>
-                  {sharedSet && g.copies[0].collection && chip(g.copies[0].collection)}
-                  <ul className="divide-y divide-white/5">
-                    {g.copies.map((s) => {
-                      const style = secretTierStyle(s.tier);
-                      return (
-                        <li
-                          key={s.pullId}
-                          className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1"
-                        >
-                          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta text-muted-foreground">
-                            <LevelPips tier={s.tier} />
-                            <span id={`${sellUid}-l-${s.pullId}`} style={{ color: style.accent }}>
-                              {style.label}
-                            </span>
-                            {s.lastCopy && <span className="shrink-0">last copy</span>}
-                          </span>
-                          {sellButton(s, `${sellUid}-n${gi} ${sellUid}-l-${s.pullId}`)}
-                          {!sharedSet && s.collection && chip(s.collection)}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+  function close() {
+    // Not while something is in the air: closing then would hide whether it went through.
+    if (busy && !overdue) return;
+    setCounter(null);
+    setPicked(null);
+    setRolled(null);
+  }
 
-      <section>
-        <SectionTitle label="Settle a finish" count={rerollable.length || undefined} />
-        <p className="text-meta text-muted-foreground">
-          Roll a card&apos;s finish again for {DUST_PRICES.reroll}. Any card, even your only one —
-          and it can go down.
-        </p>
-        {/* Same voice as the bonus pull's "more to go": a row of dead buttons with no
-            reason beside them reads as broken, not as short of dust. */}
-        {rerollable.length > 0 && !canReroll && balance != null && (
-          <p className="mt-2 text-meta text-muted-foreground">
-            {DUST_PRICES.reroll - balance} more to re-roll
+  const finishOf = (copy: RosterSpare) => {
+    const style = editionStyle(toEdition(copy.edition));
+    return (
+      <span className="flex flex-wrap items-center gap-x-1.5 text-meta text-muted-foreground">
+        {style.label && <span style={{ color: style.accent }}>{style.label}</span>}
+        {/* A finish from before the server decided them. It pays the flat rate. */}
+        {copy.assertedBy !== "server" && <span>unsettled</span>}
+      </span>
+    );
+  };
+  const levelOf = (copy: SecretSpare) => (
+    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-muted-foreground">
+      <LevelPips tier={copy.tier} />
+      <span style={{ color: secretTierStyle(copy.tier).accent }}>
+        {secretTierStyle(copy.tier).label}
+      </span>
+      {copy.lastCopy && <span>Last copy</span>}
+      <SetChip collection={copy.collection} />
+    </span>
+  );
+  const rosterFace = (copy: RosterSpare) => ({
+    name: nameFor(copy.eventParticipantId),
+    url: lookup(copy.eventParticipantId).frontUrl,
+  });
+
+  /** One counter's cards, or why there are none. */
+  function list<Copy>({
+    copies,
+    empty,
+    what,
+    row,
+  }: {
+    copies: Copy[];
+    empty: string;
+    what: string;
+    row: (copy: Copy) => {
+      key: string;
+      face: { name: string; url: ImageUrlSet | string | null };
+      detail: ReactNode;
+      moves: string;
+      pick: Picked;
+    };
+  }) {
+    if (spares.isLoading)
+      return <p className="text-meta text-muted-foreground">Counting your cards…</p>;
+    if (spares.isError) return <ListError what={what} onRetry={() => void spares.refetch()} />;
+    if (copies.length === 0) return <p className="text-meta text-muted-foreground">{empty}</p>;
+    return (
+      <ul>
+        {copies.map((copy) => {
+          const { key, face, detail, moves, pick } = row(copy);
+          return (
+            <li key={key}>
+              <button type="button" className="nf-line" onClick={() => setPicked(pick)}>
+                <CardThumb {...face} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{face.name}</span>
+                  {detail}
+                </span>
+                <span
+                  className={pick.at === "roll" ? "nf-moves text-primary" : "nf-moves text-mint"}
+                >
+                  {moves}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
+  const confirmButton = (label: string, waiting: string, onClick: () => void, able = true) => (
+    <button
+      type="button"
+      className="nf-btn w-full"
+      disabled={!able || busy || offline}
+      {...offlineReason(offline)}
+      onClick={onClick}
+    >
+      {busy ? waiting : label}
+    </button>
+  );
+  const backButton = (
+    <button
+      type="button"
+      className="nf-btn nf-btn-ghost w-full"
+      disabled={busy}
+      onClick={() => setPicked(null)}
+    >
+      Pick another
+    </button>
+  );
+  const shortOf = (price: number) =>
+    balance != null && balance < price
+      ? `${(price - balance).toLocaleString()} more dust to go.`
+      : null;
+
+  /** What is on the counter: a card's terms, or the cards it takes. */
+  function onCounter() {
+    if (rolled) {
+      const face = rosterFace(rolled.copy);
+      return (
+        <div className="grid justify-items-center gap-1 pb-1 text-center" role="status">
+          <CardThumb {...face} className="mb-3 w-36 -rotate-3 rounded-[9px] shadow-xl" />
+          <p className="font-bold">{face.name}</p>
+          {/* Both ends, because it can go down: saying only the new one would read as a
+              win every time. */}
+          <p className="nf-heading text-section">
+            <span className="text-muted-foreground">
+              {editionStyle(toEdition(rolled.from)).label}
+            </span>{" "}
+            <span aria-hidden>→</span> <span className="sr-only">became</span>{" "}
+            <span style={{ color: editionStyle(toEdition(rolled.to)).accent }}>
+              {editionStyle(toEdition(rolled.to)).label}
+            </span>
           </p>
-        )}
-        {spares.isLoading ? (
-          <p className="mt-3 text-meta text-muted-foreground">Counting cards…</p>
-        ) : spares.isError ? (
-          <ListError what="your cards" onRetry={() => void spares.refetch()} />
-        ) : rerollable.length === 0 ? (
-          <p className="mt-3 text-meta text-muted-foreground">No cards yet.</p>
-        ) : (
-          <ul id="settle-list" className={cn(ROW_LIST, "mt-3")}>
-            {(settleCapped && !showAllSettle ? rerollable.slice(0, SETTLE_CAP) : rerollable).map(
-              (r) => {
-                const style = editionStyle(r.edition);
-                return (
-                  <li key={r.copyId} className={ROW}>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-badge font-bold">
-                        {nameFor(r.eventParticipantId)}
-                      </span>
-                      {(style.label || r.assertedBy !== "server") && (
-                        <span className="mt-0.5 flex items-center gap-1.5 text-meta text-muted-foreground">
-                          {style.label && (
-                            <span style={{ color: style.accent }}>{style.label}</span>
-                          )}
-                          {r.assertedBy !== "server" && <span>unsettled</span>}
-                        </span>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      className="neon-btn-quiet shrink-0"
-                      disabled={!canReroll || reroll.isPending || offline}
-                      {...offlineReason(offline)}
-                      onClick={() => {
-                        setRolling(r.copyId);
-                        reroll.mutate({ copyId: r.copyId, name: nameFor(r.eventParticipantId) });
-                      }}
-                    >
-                      {rolling === r.copyId && reroll.isPending
-                        ? "…"
-                        : `Re-roll ${DUST_PRICES.reroll}`}
-                    </button>
-                  </li>
-                );
-              },
-            )}
-          </ul>
-        )}
-        {settleCapped && !spares.isLoading && !spares.isError && (
-          <button
-            type="button"
-            className="neon-btn-quiet mt-2 min-h-11 w-full"
-            aria-expanded={showAllSettle}
-            aria-controls="settle-list"
-            onClick={() => setShowAllSettle((v) => !v)}
-          >
-            {showAllSettle ? "Show less" : `Show all ${rerollable.length}`}
+          <button type="button" className="nf-btn mt-4 w-full" onClick={() => setRolled(null)}>
+            Done
           </button>
+        </div>
+      );
+    }
+    if (counter === "bonus") {
+      return (
+        <QuotePanel
+          balance={balance}
+          change={-DUST_PRICES.bonusPull}
+          note="One surprise from the secret sets. It can be one you already have, and it doesn't touch your free pull."
+        >
+          {shortOf(DUST_PRICES.bonusPull) && (
+            <p className="text-meta text-muted-foreground">{shortOf(DUST_PRICES.bonusPull)}</p>
+          )}
+          {confirmButton(
+            `Buy for ${DUST_PRICES.bonusPull} dust`,
+            "Pulling…",
+            () => {
+              // In the tap, before the server is asked: the card may come with a film, and
+              // an iPhone only lets sound begin from a tap.
+              cardAudio();
+              buy.mutate();
+            },
+            canAfford,
+          )}
+        </QuotePanel>
+      );
+    }
+    if (picked?.at === "sell") {
+      const { copy } = picked;
+      const worth = secretSellValue(copy.tier);
+      const now = heldOf?.({ kind: "secret", ...copy }) ?? null;
+      return (
+        <QuotePanel
+          card={{ name: copy.name, url: copy.artUrl, detail: levelOf(copy) }}
+          balance={balance}
+          change={worth}
+          held={now ? { now, after: now - 1 } : null}
+          warning={
+            copy.lastCopy && (
+              <DealWarning>
+                Last copy of <b>{copy.name}</b>. It leaves your vault.
+              </DealWarning>
+            )
+          }
+          note="A sale cannot be taken back."
+        >
+          {confirmButton(`Sell for ${worth} dust`, "Selling…", () =>
+            sell.mutate({ secretPullId: copy.pullId, name: copy.name }),
+          )}
+          {backButton}
+        </QuotePanel>
+      );
+    }
+    if (picked) {
+      const { at, copy } = picked;
+      const face = rosterFace(copy);
+      if (at === "roll") {
+        return (
+          <QuotePanel
+            card={{ ...face, detail: finishOf(copy) }}
+            balance={balance}
+            change={-DUST_PRICES.reroll}
+            note="The new finish replaces this one, and it can go down."
+          >
+            {confirmButton(
+              `Re-roll for ${DUST_PRICES.reroll} dust`,
+              "Rolling…",
+              () => reroll.mutate(copy),
+              canReroll,
+            )}
+            {backButton}
+          </QuotePanel>
+        );
+      }
+      const worth = millValue(copy.edition, copy.assertedBy);
+      const now =
+        heldOf?.({
+          kind: "roster",
+          copyId: copy.copyId,
+          eventParticipantId: copy.eventParticipantId,
+          edition: toEdition(copy.edition),
+        }) ?? null;
+      return (
+        <QuotePanel
+          card={{ ...face, detail: finishOf(copy) }}
+          balance={balance}
+          change={worth}
+          held={now ? { now, after: now - 1 } : null}
+          note="Burning destroys this copy."
+        >
+          {confirmButton(`Burn for ${worth} dust`, "Burning…", () =>
+            mill.mutate({ cardCopyId: copy.copyId, name: face.name }),
+          )}
+          {backButton}
+        </QuotePanel>
+      );
+    }
+    if (counter === "burn") {
+      return list({
+        copies: burnable,
+        what: "your spares",
+        empty: "No spares yet.",
+        row: (copy) => ({
+          key: copy.copyId,
+          face: rosterFace(copy),
+          detail: finishOf(copy),
+          moves: `+${millValue(copy.edition, copy.assertedBy)}`,
+          pick: { at: "burn", copy },
+        }),
+      });
+    }
+    if (counter === "sell") {
+      return list({
+        copies: sellable,
+        what: "your secrets",
+        empty: "No secrets yet.",
+        row: (copy) => ({
+          key: copy.pullId,
+          face: { name: copy.name, url: copy.artUrl },
+          detail: levelOf(copy),
+          moves: `+${secretSellValue(copy.tier)}`,
+          pick: { at: "sell", copy },
+        }),
+      });
+    }
+    return (
+      <>
+        {/* A list of dead ends with no reason beside it reads as broken, not as short. */}
+        {shortOf(DUST_PRICES.reroll) && (
+          <p className="mb-2 text-meta text-muted-foreground">{shortOf(DUST_PRICES.reroll)}</p>
         )}
+        {list({
+          copies: rerollable,
+          what: "your cards",
+          empty: "No cards yet.",
+          row: (copy) => ({
+            key: copy.copyId,
+            face: rosterFace(copy),
+            detail: finishOf(copy),
+            moves: `${DUST_PRICES.reroll}`,
+            pick: { at: "roll", copy },
+          }),
+        })}
+      </>
+    );
+  }
+
+  const best = (values: number[]) => (values.length > 0 ? `+${Math.max(...values)}` : "—");
+  const counters: {
+    key: Counter;
+    icon: ReactNode;
+    title: string;
+    detail: string;
+    /** What it moves: a price in gold, the most it pays in mint. */
+    moves: string;
+    pays: boolean;
+  }[] = [
+    {
+      key: "bonus",
+      icon: <Gift />,
+      title: "Bonus secret pull",
+      detail: "A surprise from the secret sets.",
+      moves: `${DUST_PRICES.bonusPull}`,
+      pays: false,
+    },
+    {
+      key: "burn",
+      icon: <Flame />,
+      title: "Burn a spare",
+      detail: "Player cards. You always keep one.",
+      moves: best(burnable.map((c) => millValue(c.edition, c.assertedBy))),
+      pays: true,
+    },
+    {
+      key: "sell",
+      icon: <Gem />,
+      title: "Sell a secret",
+      detail: "Any copy, even your last.",
+      moves: best(sellable.map((c) => secretSellValue(c.tier))),
+      pays: true,
+    },
+    {
+      key: "roll",
+      icon: <Dices />,
+      title: "Re-roll a finish",
+      detail: "Any player card. It can go down.",
+      moves: `${DUST_PRICES.reroll}`,
+      pays: false,
+    },
+  ];
+  const open = counters.find((c) => c.key === counter);
+
+  return (
+    <div>
+      <section aria-label="Dust desk">
+        <ul>
+          {counters.map((c) => (
+            <li key={c.key}>
+              <button type="button" className="nf-line py-4" onClick={() => setCounter(c.key)}>
+                <span aria-hidden className="nf-bullet">
+                  {c.icon}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold leading-tight">{c.title}</span>
+                  <span className="mt-1 block text-meta text-muted-foreground">{c.detail}</span>
+                </span>
+                <span className={c.pays ? "nf-moves text-mint" : "nf-moves text-primary"}>
+                  {c.pays && c.moves !== "—" && (
+                    <span className="block text-right text-xs text-muted-foreground">up to</span>
+                  )}
+                  {c.moves}
+                  {c.moves !== "—" && <span className="sr-only"> dust</span>}
+                </span>
+                <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+              </button>
+            </li>
+          ))}
+        </ul>
       </section>
 
-      <section>
+      <MarketSheet
+        open={counter !== null}
+        onClose={close}
+        title={open?.title ?? ""}
+        description={open?.detail ?? ""}
+      >
+        {onCounter()}
+      </MarketSheet>
+
+      <section className="mt-6">
         {/* Reference, not an action: closed until asked for. The h2 lives inside the
             summary so the heading role (and the e2e's name lookup) survives. */}
         <details className="group">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-primary [&::-webkit-details-marker]:hidden">
-            <h2 className="text-badge font-semibold">Where dust comes from</h2>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-mint [&::-webkit-details-marker]:hidden">
+            <h2 className="text-sm font-semibold">Where dust comes from</h2>
             <ChevronDown
               aria-hidden
               className="h-4 w-4 transition-transform group-open:rotate-180"
@@ -608,15 +675,7 @@ export function DustShopPanel({
           {/* The one panel on this screen that is a table rather than a list of
             actions, and the only place the rarity ladder is written down
             anywhere in the app. */}
-          <div
-            className={cn(
-              "surface-panel mt-3 grid rounded-xl border p-3",
-              // Under 380px a 50/50 split leaves the level column ~119px for pips,
-              // "Legendary" and "120", which does not fit; the finish column is
-              // short, so it takes its content and the level column gets the rest.
-              "grid-cols-[auto_minmax(0,1fr)] gap-x-4 min-[380px]:grid-cols-2 min-[380px]:gap-x-6",
-            )}
-          >
+          <div className="nf-field mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 p-4 min-[380px]:grid-cols-2 min-[380px]:gap-x-6">
             <ul className="space-y-1">
               {MILL_LADDER.map(({ edition, value }) => (
                 <li key={edition} className="flex items-center justify-between gap-2 text-meta">
@@ -643,7 +702,7 @@ export function DustShopPanel({
           </div>
           <p className="mt-3 text-meta text-muted-foreground">
             Cards from before finishes were settled server-side pay a flat {MILL_CLIENT_FLAT},
-            whatever they say on them. Settling one above fixes that.
+            whatever they say on them. A re-roll settles one.
           </p>
         </details>
       </section>

@@ -1,60 +1,58 @@
-import { cn } from "@/lib/utils";
+import type { ReactNode } from "react";
+import { MascotPose } from "@/components/brand/brand-art";
+
+/** Past this a name takes two lines at the big size, so it is set smaller. */
+const LONG_NAME = 13;
 
 /**
- * The step counter and the one line under it that says what the card wants.
+ * What is said over the card on the stand.
  *
- * Purely a reading of the stand's state: it owns nothing, and the e2e suite
- * reads both of its elements by test id.
+ * Face down it says the same of every card, in words and to a screen reader: nothing here
+ * may know what is coming. It is quiet while the card is turning, because the card has the
+ * floor, and then it names it.
  */
 export function StandHeader({
   heading,
-  accent,
+  name,
+  spare = false,
   quiet,
-  onSecret,
-  isRevealed,
-  tapRefused,
+  children,
 }: {
+  /** "1 / 3". The e2e suite reads it to know the stand has the screen, and which step it is on. */
   heading: string;
-  /** What the heading is printed in for a secret: its own colour once it is turned. */
-  accent: string;
-  /** The card is building up or turning, and has the floor. */
+  /** Null until the card has been turned and has come to rest. */
+  name: string | null;
+  /** Another copy of a card they hold, no better than the one they have. */
+  spare?: boolean;
+  /** The light is climbing, or the card is turning. */
   quiet: boolean;
-  onSecret: boolean;
-  isRevealed: boolean;
-  tapRefused: boolean;
+  /** The line under the name. */
+  children?: ReactNode;
 }) {
+  const [at, of] = heading.split(" / ");
   return (
-    <div className="text-center">
-      {/* Carries a test id because the e2e suite reads it to know the stand
-          has the screen and which step it is on. It used to match the prose
-          ("Card 1 of 3") out of the whole document body, which made a copy
-          change a five-spec failure with no obvious cause. */}
-      <div
-        data-testid="stand-step"
-        className={cn("text-label font-semibold", !onSecret && "text-muted-foreground/70")}
-        style={{ color: onSecret ? accent : undefined }}
-      >
+    <div className="nf-pack-head" data-long={(name?.length ?? 0) > LONG_NAME ? "" : undefined}>
+      <span data-testid="stand-step" className="sr-only">
         {heading}
+      </span>
+      {/* Announced once it says something new. Nothing before the turn is news. */}
+      <div role="status" className="flex max-w-full items-end justify-center gap-2">
+        {name && spare && <MascotPose pose="shrug" className="w-[58px]" />}
+        {name && (
+          <div className={spare ? "min-w-0 text-left" : "min-w-0"}>
+            <h2 className="nf-title">{name}</h2>
+            {children}
+          </div>
+        )}
       </div>
-      {/* Kept in the tree at every step — it is what a screen reader and the
-          e2e suite both read to know what the card wants — but dimmed to the
-          edge of legibility once there is a card to look at instead. */}
-      <p className="mt-1 h-5 text-meta leading-snug text-muted-foreground/70">
-        {quiet
-          ? ""
-          : onSecret
-            ? isRevealed
-              ? "Swipe for the next card · tap for the back"
-              : "Not on the roster. Yours for good."
-            : isRevealed
-              ? "Swipe for the next card · tap for the back"
-              : // Only the invitation goes quiet when the tap would be
-                // refused. The secret's line above is a statement about the
-                // card, not an offer, so it has nothing to take back.
-                tapRefused
-                ? ""
-                : "Tap the card to turn it"}
-      </p>
+      {!name && !quiet && (
+        <>
+          <h2 className="nf-title">Who&apos;s inside?</h2>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Card {at} of {of}
+          </p>
+        </>
+      )}
     </div>
   );
 }

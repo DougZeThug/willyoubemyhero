@@ -1,4 +1,4 @@
-// The sheet that replaced six controls: state is said out loud with `aria-pressed`, not colour,
+// The sheet that replaced five controls: state is said out loud with `aria-pressed`, not colour,
 // which the old sort chips got wrong.
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
@@ -29,8 +29,6 @@ function renderSheet(over: Partial<React.ComponentProps<typeof VaultSortSheet>> 
     onSort: vi.fn(),
     filter: "all",
     onFilter: vi.fn(),
-    density: 2,
-    onDensity: vi.fn(),
     rearranging: false,
     onRearranging: vi.fn(),
     ...over,
@@ -84,18 +82,6 @@ describe("filtering", () => {
   });
 });
 
-describe("density", () => {
-  it("switches how many cards a phone row holds", async () => {
-    const { props } = renderSheet({ density: 2 });
-    expect(screen.getByRole("button", { name: "2 across" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await userEvent.click(screen.getByRole("button", { name: "3 across" }));
-    expect(props.onDensity).toHaveBeenCalledWith(3);
-  });
-});
-
 describe("rearranging", () => {
   it("closes the sheet on the way in, because the arrows are behind it", async () => {
     const { props } = renderSheet({ rearranging: false });
@@ -114,7 +100,8 @@ describe("rearranging", () => {
 describe("the chip the sheet is behind", () => {
   it("sits quiet on the defaults", () => {
     render(<VaultSortChip onOpen={vi.fn()} active={false} />);
-    expect(screen.getByRole("button", { name: "Sort and filter the roster" })).toBeInTheDocument();
+    const chip = screen.getByRole("button", { name: "Sort and filter" });
+    expect(chip.className).not.toMatch(/text-mint/);
   });
 
   it("opens the sheet", async () => {
@@ -124,15 +111,10 @@ describe("the chip the sheet is behind", () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
-  it("keeps the button but hides its words when compact", () => {
-    render(<VaultSortChip onOpen={vi.fn()} active={false} compact />);
-    const chip = screen.getByRole("button", { name: "Sort and filter the roster" });
-    expect(chip.querySelector("span")?.className).toContain("sr-only");
-  });
-
-  it("lights up while anything is off the default", () => {
+  it("lights up while anything is off the default, and says so", () => {
     // So a filtered shelf never reads as a shelf that has lost cards.
-    const { container } = render(<VaultSortChip onOpen={vi.fn()} active />);
-    expect(container.querySelector("button")?.className).toMatch(/text-primary/);
+    render(<VaultSortChip onOpen={vi.fn()} active />);
+    const chip = screen.getByRole("button", { name: "Sort and filter, changed" });
+    expect(chip.className).toMatch(/text-mint/);
   });
 });

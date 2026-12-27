@@ -20,12 +20,11 @@ describe("LockedCard", () => {
     expect(img!.getAttribute("src")).toBe(BACK.large);
   });
 
-  it("falls back to the drawn back on an event with no uploaded one", () => {
+  it("falls back to the printed back on an event with no uploaded one", () => {
     // The designed fallback, not a spinner: an event that never uploads a back
     // gets this permanently and the vault still looks like a pack of cards.
     const { container } = renderLocked();
-    expect(container.querySelector("img")).toBeNull();
-    expect(screen.getByText(/draft combine/i)).toBeInTheDocument();
+    expect(container.querySelector("img")!.getAttribute("src")).toMatch(/^\/brand\/card-back/);
   });
 
   it("names the player behind the slot, and says it is shut", () => {

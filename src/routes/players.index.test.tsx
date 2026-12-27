@@ -160,12 +160,9 @@ function petsShelf() {
   return shelf;
 }
 
-/** The set chips on cards, not the shelf heading, or a shelf with no cards could still pass. */
-function setChips() {
-  return within(petsShelf())
-    .getAllByText("Pets")
-    .filter((el) => el.tagName !== "H2");
-}
+/** The cards themselves, not the shelf heading, or a shelf with no cards could still pass. */
+const cardsOnShelf = () =>
+  within(petsShelf()).getAllByRole("button", { name: /^(Gary The Grill|The Gazebo)/ });
 
 beforeEach(() => {
   resetFixtureIds();
@@ -184,15 +181,19 @@ beforeEach(() => {
 
 describe("the vault's summary line", () => {
   // `ready` is the collection's flag and the roster is a second request, so the
-  // line used to print "Roster 0 / 0" over a bundle that simply had not answered.
+  // line used to print a count over a bundle that simply had not answered.
   const roster = () => [makeParticipant(), makeParticipant()];
 
-  it("states the roster once the bundle has landed", () => {
+  it("counts what is held once the bundle has landed, every card alike", () => {
     useEventBundle.mockReturnValue(
       settledBundle({ bundle: makeBundle({ participants: roster() }) }),
     );
     render(<PlayersPage />);
-    expect(screen.getByText(/Roster 0 \/ 2/)).toBeInTheDocument();
+    // Two secrets and no players. How many secrets there are is nobody's to say.
+    expect(screen.getByText("2 owned")).toBeInTheDocument();
+    // The roster's size is public, so its own shelf carries the fraction.
+    const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section");
+    expect(within(shelf!).getByText("0 / 2")).toBeInTheDocument();
   });
 
   it.each([
@@ -201,7 +202,8 @@ describe("the vault's summary line", () => {
   ])("stays blank %s", (_, over) => {
     useEventBundle.mockReturnValue(settledBundle(over));
     render(<PlayersPage />);
-    expect(screen.queryByText(/Roster \d+ \/ \d+/)).toBeNull();
+    expect(screen.queryByText(/\d+ owned/)).toBeNull();
+    expect(screen.queryByText(/\d+ \/ \d+/)).toBeNull();
   });
 
   it("reports a failed roster read without a zero count and allows a retry", async () => {
@@ -214,7 +216,8 @@ describe("the vault's summary line", () => {
       }),
     );
     render(<PlayersPage />);
-    expect(screen.queryByText(/Roster \d+ \/ \d+/)).toBeNull();
+    expect(screen.queryByText(/\d+ owned/)).toBeNull();
+    expect(screen.queryByText(/\d+ \/ \d+/)).toBeNull();
     const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section");
     if (!shelf) throw new Error("Roster shelf has no section");
     expect(within(shelf).getByText("Couldn't read the roster just now.")).toBeInTheDocument();
@@ -237,7 +240,6 @@ describe("the vault's summary line", () => {
       const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section");
       if (!shelf) throw new Error("Roster shelf has no section");
       expect(within(shelf).getByText("No participants yet.")).toBeInTheDocument();
-      expect(within(shelf).getByText("0")).toBeInTheDocument();
     },
   );
 });
@@ -253,11 +255,9 @@ describe("the mystery slot on a set shelf", () => {
     expect(within(shelf).getAllByText("More in this set")).toHaveLength(1);
     // The header says how many of this set you HOLD. The slot is not one of them,
     // and a shelf reading 3 over two cards would be a denominator by accident.
-    expect(within(shelf).getByText("2")).toBeInTheDocument();
-    expect(within(shelf).queryByText("3")).toBeNull();
-    // Favourites leave their set's panel, and the viewer and trade screen have none, so cards carry
-    // the set.
-    expect(setChips()).toHaveLength(PETS.length);
+    expect(within(shelf).getByText("2 found")).toBeInTheDocument();
+    expect(within(shelf).queryByText(/\b3\b/)).toBeNull();
+    expect(cardsOnShelf()).toHaveLength(PETS.length);
   });
 
   it("says nothing at the end of a set you have finished", () => {
@@ -289,9 +289,9 @@ describe("the mystery slot on a set shelf", () => {
     useMemberSession.mockReturnValue(null);
     render(<PlayersPage />);
 
-    // The shelf and its cards are still theirs; only the horizon is withheld. A
-    // chip per card, so this cannot pass on a shelf that rendered no cards at all.
-    expect(setChips()).toHaveLength(PETS.length);
+    // The shelf and its cards are still theirs; only the horizon is withheld. Counting
+    // them means this cannot pass on a shelf that rendered no cards at all.
+    expect(cardsOnShelf()).toHaveLength(PETS.length);
     expect(screen.queryByRole("img", { name: "Unknown cards remain" })).toBeNull();
     expect(screen.queryByText("More in this set")).toBeNull();
   });
@@ -323,12 +323,12 @@ describe("a secret open in the viewer", () => {
     return view;
   }
 
-  it("stays on the same card after it is pinned from the viewer's own menu", async () => {
+  it("stays on the same card after it is pinned from the viewer", async () => {
     // Pinning lifts the card out of its shelf into Favourites, which reorders the
     // list the viewer is reading. An index kept across that landed on a neighbour.
     await openGazebo();
-    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: /^pin$/i }));
+    const viewer = within(screen.getByRole("dialog", { name: "The Gazebo" }));
+    await userEvent.click(viewer.getByRole("button", { name: /^Pin The Gazebo/ }));
 
     expect(screen.getByRole("dialog", { name: "The Gazebo" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Gary The Grill" })).toBeNull();
@@ -470,7 +470,7 @@ describe("why the roster shelf is empty", () => {
 
   function showRoster(filter: VaultFilter, collection: Record<string, unknown>, pinned: string[]) {
     // Before render: the page reads the stored filter, not a prop.
-    setVaultLayout({ order: [], collapsed: [], sort: "name", filter, density: 2 });
+    setVaultLayout({ order: [], collapsed: [], sort: "name", filter, density: 2, view: "binder" });
     setVaultFavourites(pinned.map(rosterFavouriteId));
     // No secrets, so no secret shelf can stand in for the roster's own message.
     useMySecrets.mockReturnValue({ data: { cards: [], pulled: 0 } });
@@ -488,7 +488,14 @@ describe("why the roster shelf is empty", () => {
 
   afterEach(() => {
     // `current` in both stores outlives the test that set it.
-    setVaultLayout({ order: [], collapsed: [], sort: "name", filter: "all", density: 2 });
+    setVaultLayout({
+      order: [],
+      collapsed: [],
+      sort: "name",
+      filter: "all",
+      density: 2,
+      view: "binder",
+    });
     setVaultFavourites([]);
   });
 
@@ -628,20 +635,27 @@ describe("vault mobile polish", () => {
     delete (HTMLElement.prototype as Partial<HTMLElement>).releasePointerCapture;
   });
 
-  it("collapses the sort chip to an icon while shelves are rearranged, keeping its way back", async () => {
+  it("moves shelves only while they are being rearranged, and says how to stop", async () => {
     // vaul claims the pointer on press and jsdom has no pointer capture.
     HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
     HTMLElement.prototype.setPointerCapture = vi.fn();
     HTMLElement.prototype.releasePointerCapture = vi.fn();
     render(<PlayersPage />);
-    const chip = () => screen.getByRole("button", { name: "Sort and filter the roster" });
-    expect(chip().querySelector("span")?.className ?? "").not.toContain("sr-only");
-    await userEvent.click(chip());
+    const settings = () => userEvent.click(screen.getByRole("button", { name: /^sort and filter/i })); // prettier-ignore
+    const movers = () => screen.queryAllByRole("button", { name: /^move .* (up|down)$/i });
+    expect(movers()).toHaveLength(0);
+
+    await settings();
     await userEvent.click(await screen.findByRole("button", { name: "Rearrange shelves" }));
     // The closed sheet keeps the rest of the page aria-hidden until its exit
     // animation ends, which jsdom never plays.
     finishSheetExit();
-    expect(chip().querySelector("span")?.className).toContain("sr-only");
+    expect(movers().length).toBeGreaterThan(0);
+
+    await settings();
+    await userEvent.click(await screen.findByRole("button", { name: "Done rearranging" }));
+    finishSheetExit();
+    expect(movers()).toHaveLength(0);
   });
 });
 

@@ -33,12 +33,12 @@ export function DustChip({
   const label = `${balance.toLocaleString()} dust`;
   const body = (
     <>
-      <Gem className="h-3.5 w-3.5" aria-hidden />
-      <span className="text-label font-semibold">{label}</span>
+      <Gem className="h-[18px] w-[18px] fill-mint/25 text-mint" aria-hidden />
+      <span className="text-sm font-bold tabular-nums">{balance.toLocaleString()}</span>
+      <span className="sr-only"> dust</span>
     </>
   );
-  const base =
-    "inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-primary";
+  const base = "inline-flex items-center gap-1.5 rounded-full px-1.5 py-1.5 text-paper";
 
   if (!to) {
     return (
@@ -50,12 +50,12 @@ export function DustChip({
   return (
     <Link
       to={to}
-      aria-label={`${label} — open the dust shop`}
+      aria-label={`${label} — open the Market`}
       className={cn(
         base,
         // A real 44px target: this sits next to a heading in a garden, held in
         // one hand, and the pill itself is only 28px tall.
-        "min-h-11 transition-colors hover:bg-primary/20 active:bg-primary/25",
+        "min-h-11 transition-colors hover:text-primary",
         className,
       )}
     >

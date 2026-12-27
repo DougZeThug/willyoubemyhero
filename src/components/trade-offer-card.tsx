@@ -1,5 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ChevronDown, TriangleAlert } from "lucide-react";
+import { Check, ChevronDown, TriangleAlert } from "lucide-react";
+import { ParticipantAvatar } from "@/components/participant-avatar";
+import { TradeTable } from "@/components/trade-table";
+import type { HeldOf } from "@/hooks/use-held";
+import { timeAgo } from "@/lib/format";
 import { HoloCard } from "@/components/holo-card";
 import { SealedBack } from "@/components/pack-card-back";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
@@ -37,11 +41,10 @@ type TradeItemTileProps = {
   /** Rendered dimmed with this caption instead of as a control. */
   blockedLabel?: string;
   /**
-   * `sm` is the picker strip, where eight of these live side by side. `lg` is a
-   * live offer, which is the loudest thing on the screen and gets a card you can
-   * actually read across a garden.
+   * `sm` is a receipt, `lg` a picker or a tray, and `felt` is a live offer: the
+   * loudest thing on the screen, as wide as its half of the table lets it be.
    */
-  size?: "sm" | "lg";
+  size?: TileSize;
   /**
    * Render face-down against the universal deck back instead of showing the art.
    *
@@ -54,9 +57,12 @@ type TradeItemTileProps = {
   backUrl?: ImageUrlSet | string | null;
 };
 
-const TILE_WIDTH: Record<"sm" | "lg", string> = {
+type TileSize = "sm" | "lg" | "felt";
+
+const TILE_WIDTH: Record<TileSize, string> = {
   sm: "w-[84px]",
   lg: "w-[110px]",
+  felt: "w-full",
 };
 
 /**
@@ -79,7 +85,7 @@ export function TradeItemTile({
   backUrl = null,
 }: TradeItemTileProps) {
   const width = TILE_WIDTH[size];
-  const big = size === "lg";
+  const big = size !== "sm";
   const roster = item.kind === "roster" ? lookup(item.eventParticipantId) : null;
   // Two reads of the same field: the style for the word, the raw level for the
   // pips. Kept as one narrowing here rather than repeated in the JSX below.
@@ -94,7 +100,11 @@ export function TradeItemTile({
   const body = (
     <>
       <HoloCard
-        frontUrl={item.kind === "roster" ? (roster?.frontUrl ?? null) : item.artUrl}
+        // Not handed over at all while it is concealed: a face that is only turned away has
+        // still been fetched, and is one "inspect" from being seen.
+        frontUrl={
+          concealed ? null : item.kind === "roster" ? (roster?.frontUrl ?? null) : item.artUrl
+        }
         backUrl={concealed ? backUrl : null}
         // Controlled at false with `faceDown`, so a concealed card shows the deck
         // back and stays there — tapping the tile stages the card, it does not
@@ -117,11 +127,11 @@ export function TradeItemTile({
         intensity={big ? "full" : "subtle"}
         interactive={false}
       />
-      <div className={cn("text-center", big ? "mt-2" : "mt-1.5")}>
+      <div className={cn("nf-tile-text text-center", big ? "mt-2" : "mt-1.5")}>
         <div
           className={cn(
-            "truncate font-display font-black uppercase tracking-wide",
-            big ? "text-card-name" : "text-badge",
+            "font-bold leading-tight [overflow-wrap:anywhere]",
+            big ? "line-clamp-2 text-[0.875rem]" : "truncate text-meta",
           )}
         >
           {name}
@@ -192,11 +202,16 @@ export function TradeItemTile({
       aria-pressed={selected}
       className={cn(
         width,
-        "shrink-0 rounded-md p-1 text-left transition-[background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        selected ? "bg-primary/15 ring-2 ring-primary" : "hover:bg-white/[0.04]",
+        "nf-pickable relative shrink-0 rounded-[10px] p-1 text-left transition-[background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
+        selected && "bg-mint/10 ring-2 ring-mint",
       )}
     >
       {body}
+      {selected && (
+        <span aria-hidden className="nf-picked">
+          <Check className="h-4 w-4" strokeWidth={3} />
+        </span>
+      )}
     </button>
   );
 }
@@ -204,13 +219,11 @@ export function TradeItemTile({
 function CardStrip({
   items,
   lookup,
-  size,
   conceal = false,
   backUrl = null,
 }: {
   items: TradeItemView[];
   lookup: RosterCardLookup;
-  size: "sm" | "lg";
   /** Hide the art on anything in this strip the viewer does not already hold. */
   conceal?: boolean;
   backUrl?: ImageUrlSet | string | null;
@@ -221,23 +234,12 @@ function CardStrip({
     return <p className="text-meta text-muted-foreground">Nothing left on this side.</p>;
   }
   return (
-    <div
-      className={cn(
-        "flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-px-1 pb-1",
-        // Centred by margin rather than by `justify-center`, which on an
-        // OVERFLOWING flex row pushes the first item off the left edge and out of
-        // scroll reach entirely — exactly the four-card side this exists for.
-        // And only from `sm` up: stacked, a centred row of cards under a
-        // left-aligned label reads as two unrelated things.
-        size === "lg" && "sm:mx-auto sm:w-fit sm:max-w-full",
-      )}
-    >
+    <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-px-1 pb-1">
       {items.map((item) => (
         <div key={item.kind === "secret" ? item.pullId : item.copyId} className="snap-start">
           <TradeItemTile
             item={item}
             lookup={lookup}
-            size={size}
             concealed={conceal && item.viewerOwns === false}
             backUrl={backUrl}
           />
@@ -261,55 +263,18 @@ function StatusChip({ offer }: { offer: TradeOfferView }) {
   return (
     <span
       className={cn(
-        "shrink-0 rounded-full border px-2 py-0.5 text-label font-semibold",
+        "nf-seal nf-mark",
         tone === "live"
-          ? "border-primary/50 bg-primary/10 text-primary"
+          ? "text-violet"
           : tone === "won"
-            ? "border-success/50 bg-success/10 text-success"
+            ? "text-mint"
             : tone === "dead"
-              ? "border-destructive/50 bg-destructive/10 text-destructive"
-              : "border-white/15 text-muted-foreground",
+              ? "text-destructive"
+              : "text-muted-foreground",
       )}
     >
       {offerStatusLabel(offer.status)}
     </span>
-  );
-}
-
-function SideLabel({ pending, children }: { pending: boolean; children: ReactNode }) {
-  return (
-    <div
-      className={cn(
-        "mb-1 text-label font-semibold text-muted-foreground",
-        // Centred over a centred row of cards, left over a left-aligned one.
-        // Stacked, both sides start at the same edge whatever the size.
-        pending ? "text-left sm:text-center" : "text-left",
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
-/**
- * The direction of travel, as one node restyled by breakpoint rather than two
- * swapped ones.
- *
- * Stacked, a pair of left/right arrows between two full-width rows points at
- * nothing; a rule across the gap with a down arrow in it is what "and then"
- * looks like in a column. Still `aria-hidden` — the two labelled sections carry
- * the meaning now.
- */
-function Exchange({ pending }: { pending: boolean }) {
-  const size = pending ? "h-6 w-6" : "h-4 w-4 text-muted-foreground";
-  return (
-    <div aria-hidden className="flex shrink-0 items-center gap-2 text-primary sm:flex-col sm:gap-0">
-      <span className="h-px flex-1 bg-white/10 sm:hidden" />
-      <ArrowDown className={cn(size, "sm:hidden")} />
-      <ArrowRight className={cn(size, "hidden sm:block")} />
-      <ArrowLeft className={cn(size, "hidden sm:block")} />
-      <span className="h-px flex-1 bg-white/10 sm:hidden" />
-    </div>
   );
 }
 
@@ -323,6 +288,8 @@ type TradeOfferCardProps = {
   actions?: ReactNode;
   /** The event's universal back, used to conceal art on the "you get" side. */
   backUrl?: ImageUrlSet | string | null;
+  /** For the before and after under each card of a live offer. */
+  heldOf?: HeldOf;
   /**
    * Just sent from the builder, so it can be found in an outbox of four.
    *
@@ -345,7 +312,6 @@ type TradeOfferCardProps = {
   collapsible?: boolean;
 };
 
-// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function TradeOfferCard({
   offer,
   me,
@@ -353,6 +319,7 @@ export function TradeOfferCard({
   lookup,
   actions,
   backUrl = null,
+  heldOf,
   highlighted = false,
   collapsible = false,
 }: TradeOfferCardProps) {
@@ -360,14 +327,11 @@ export function TradeOfferCard({
   const tone = offerStatusTone(offer.status);
   const pending = tone === "live";
 
-  // A live offer is the loudest thing on the screen: ringed, big cards. A
-  // settled one is a receipt.
-  const size = pending ? "lg" : "sm";
-
   const [open, setOpen] = useState(false);
   const folded = collapsible && !open;
 
-  const heading = iAmProposer ? `You → ${nameOf(theirId)}` : `${nameOf(theirId)} → You`;
+  const theirName = nameOf(theirId);
+  const settled = offer.resolvedAt ?? offer.createdAt;
 
   // `tradeItemsLabel` COUNTS roster cards — it cannot resolve an
   // event_participant_id, and does not have the resolver. Under a row of tiles
@@ -384,134 +348,99 @@ export function TradeOfferCard({
     : `${tradeItemsLabel(iGive)} for ${tradeItemsLabel(iGet)}`;
 
   return (
-    <article
-      data-highlighted={highlighted ? "true" : undefined}
-      className={cn(
-        "surface-panel rounded-xl p-4",
-        // The ring REPLACES the border rather than sitting outside it. A state
-        // ring drawn around a bordered panel that already contains a bordered
-        // status chip is three concentric edges within 12px, and the outer two
-        // say the same thing.
-        !pending && !highlighted && "border",
-        // A ring, not a bloom (§15). All three states used to glow, and all
-        // three used hud-glow — which is the cyan --glow-primary — so an
-        // accepted offer and a declined one bloomed the same colour as each
-        // other and disagreed with their own borders. The status now lives in
-        // the chip below, which is the only thing on this card that is coloured
-        // by it.
-        pending && "ring-2 ring-primary/50",
-        highlighted && "ring-2 ring-success",
-        // The tighter padding a status outside the known five would have got
-        // before, kept rather than quietly widened.
-        tone === "quiet" && "p-3",
-      )}
-    >
-      <div className="mb-1 flex items-baseline justify-between gap-2">
-        {collapsible ? (
-          // THE HEADING WRAPS THE BUTTON, never the other way round. A button's
-          // children are presentational in ARIA, so an <h3> placed INSIDE one is
-          // struck out of the accessibility tree entirely — a strip of ten
-          // receipts would vanish from the heading rotor, which is the one way
-          // anybody navigates a strip of ten of anything. (It is also invalid
-          // HTML: <button> takes phrasing content and a heading is not.)
-          <h3 className="min-w-0 flex-1">
-            <button
-              type="button"
-              onClick={() => setOpen((v) => !v)}
-              aria-expanded={open}
-              // No `aria-controls`: the block below is not in the document while
-              // this is shut, and that is the whole point — ten receipts must not
-              // mount twenty HoloCards and fetch their art to be scrolled past.
-              // An aria-controls naming an id that is not there is an invalid
-              // value rather than a weaker hint, so aria-expanded carries it
-              // alone, which is what it is for.
-              className="flex min-h-11 w-full items-center gap-2 text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <span className="min-w-0 flex-1 truncate font-display text-sm font-black uppercase tracking-wide">
-                {heading}
-              </span>
-              <StatusChip offer={offer} />
-              <ChevronDown
-                aria-hidden
-                className={cn(
-                  "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
-                  open && "rotate-180",
-                )}
-              />
-            </button>
-          </h3>
-        ) : (
-          <>
-            <h3
-              className={cn(
-                "min-w-0 truncate font-display font-black uppercase tracking-wide",
-                pending ? "text-xl" : "text-sm",
-              )}
-            >
-              {heading}
-            </h3>
-            {/* The status, and now the only thing wearing its colour. A settled
-                offer is still legible in one glance, without a bloom the size of
-                the card behind it. */}
+    <article data-highlighted={highlighted ? "true" : undefined} className="nf-offer">
+      {collapsible ? (
+        // THE HEADING WRAPS THE BUTTON, never the other way round. A button's
+        // children are presentational in ARIA, so an <h3> placed INSIDE one is
+        // struck out of the accessibility tree entirely — a strip of ten
+        // receipts would vanish from the heading rotor, which is the one way
+        // anybody navigates a strip of ten of anything. (It is also invalid
+        // HTML: <button> takes phrasing content and a heading is not.)
+        <h3>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            // No `aria-controls`: the block below is not in the document while
+            // this is shut, and that is the whole point — ten receipts must not
+            // mount twenty HoloCards and fetch their art to be scrolled past.
+            // An aria-controls naming an id that is not there is an invalid
+            // value rather than a weaker hint, so aria-expanded carries it
+            // alone, which is what it is for.
+            className="nf-host w-full cursor-pointer text-left"
+          >
+            <OfferHost
+              name={theirName}
+              line={`${iAmProposer ? "Your offer" : "Their offer"} · ${timeAgo(settled, Date.now())}`}
+            />
             <StatusChip offer={offer} />
-          </>
-        )}
-      </div>
+            <ChevronDown
+              aria-hidden
+              className={cn(
+                "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+                open && "rotate-180",
+              )}
+            />
+          </button>
+        </h3>
+      ) : (
+        <div className="nf-host">
+          <h3 className="contents">
+            <OfferHost
+              name={theirName}
+              line={`${iAmProposer ? "You sent this" : "Wants to trade"} · ${timeAgo(offer.createdAt, Date.now())}`}
+            />
+          </h3>
+          <StatusChip offer={offer} />
+        </div>
+      )}
 
-      {/* The one-line version, which is also what the public feed shows. It is
-          above the tiles rather than below because on a phone, in a garden, it is
-          usually the only part anyone reads — and on a folded receipt it is the
-          only part there IS, which is what makes the fold safe. Outside the
-          button on purpose: inside, it would swallow text selection and stretch
-          the control's accessible name past the two facts it needs to carry. */}
+      {/* The one-line version, which is also what the public feed shows. On a folded
+          receipt it is the only part there IS, which is what makes the fold safe.
+          Outside the button on purpose: inside, it would swallow text selection and
+          stretch the control's accessible name past the facts it needs to carry. */}
       <p
         className={cn(
-          "text-muted-foreground",
-          pending ? "text-sm" : "text-meta",
-          !folded && "mb-3",
+          "px-4 text-muted-foreground",
+          pending ? "sr-only" : "pb-3 text-meta leading-relaxed",
         )}
       >
         {summary}
       </p>
 
-      {/* Stacked on a phone, side by side from `sm` up (§10). Two 139px columns
-          at 390 meant a second card on either side scrolled out of view, and the
-          labels had to live in their own row above so the columns could line up.
-          Each side owns its label now, which is also what gives the two halves an
-          accessible name — the arrows never had one. */}
-      {!folded && (
-        <div
-          className={cn("flex flex-col sm:flex-row sm:items-center", pending ? "gap-2" : "gap-3")}
-        >
-          <section aria-label="You give" className="min-w-0 flex-1">
-            <SideLabel pending={pending}>You give</SideLabel>
-            <CardStrip items={iGive} lookup={lookup} size={size} />
-          </section>
-          <Exchange pending={pending} />
-          <section aria-label="You get" className="min-w-0 flex-1">
-            <SideLabel pending={pending}>You get</SideLabel>
-            {/* Their side only: what you are being offered can include art you
-                have never pulled, and an offer should not be a way to see it.
-                What DID reach you is not concealed — toOfferViews marks the
-                receiving side of an accepted offer as owned, so a receipt draws
-                the card that arrived even after you have traded it on. */}
-            <CardStrip items={iGet} lookup={lookup} size={size} conceal backUrl={backUrl} />
-          </section>
-        </div>
+      {pending ? (
+        <TradeTable give={iGive} get={iGet} lookup={lookup} backUrl={backUrl} heldOf={heldOf} />
+      ) : (
+        !folded && (
+          <div className="grid gap-3 border-t border-line p-4 sm:grid-cols-2">
+            <section aria-label="You give" className="min-w-0">
+              <h4 className="nf-mark mb-2 text-paper">You gave</h4>
+              <CardStrip items={iGive} lookup={lookup} />
+            </section>
+            <section aria-label="You get" className="min-w-0">
+              <h4 className="nf-mark mb-2 text-mint">You got</h4>
+              {/* What DID reach you is not concealed: toOfferViews marks the receiving
+                  side of an accepted offer as owned, so a receipt draws the card that
+                  arrived even after you have traded it on. */}
+              <CardStrip items={iGet} lookup={lookup} conceal backUrl={backUrl} />
+            </section>
+          </div>
+        )
       )}
 
-      {actions && (
-        <div
-          className={cn(
-            // Stacked at 390: a 56px primary and a 44px quiet control side by
-            // side leave neither enough width to read.
-            "mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap",
-            pending ? "sm:justify-center" : "sm:justify-start",
-          )}
-        >
-          {actions}
-        </div>
-      )}
+      {actions && <div className="nf-deal">{actions}</div>}
     </article>
+  );
+}
+
+function OfferHost({ name, line }: { name: string; line: string }) {
+  return (
+    <>
+      <ParticipantAvatar name={name} size={40} className="rounded-full" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold leading-tight [overflow-wrap:anywhere]">{name}</span>
+        <span className="mt-0.5 block text-meta font-medium text-muted-foreground">{line}</span>
+      </span>
+    </>
   );
 }

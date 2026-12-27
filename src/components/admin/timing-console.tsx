@@ -75,7 +75,7 @@ export function TimingConsole() {
           console frozen behind a dead socket with nothing on screen saying
           so is the failure the health states were added for. */}
       {(realtimeDegraded || Boolean(bundleError)) && <FeedDegradedBanner />}
-      <div className="flex items-end justify-between gap-2 border-b border-primary/20 pb-3">
+      <div className="flex items-end justify-between gap-2 border-b border-line pb-3">
         <div>
           <div className="flex items-center gap-2 text-primary">
             <TimerIcon className="h-4 w-4" />
@@ -120,7 +120,7 @@ export function TimingConsole() {
           onSetOnClock={setOnClock}
         />
       ) : (
-        <Card className={cn("hud-bezel", paused ? "border-warn/60" : "border-primary/50 hud-glow")}>
+        <Card className={cn(paused ? "border-warn/60" : "border-primary/50")}>
           <CardContent className="p-4 sm:p-5">
             <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-center gap-3">

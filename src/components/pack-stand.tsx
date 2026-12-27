@@ -1,4 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { ArrowRight } from "lucide-react";
+import { PackLight } from "@/components/pack-light";
 import { motion, AnimatePresence } from "motion/react";
 import { StandCardFace } from "@/components/stand-card-face";
 import { StandHeader } from "@/components/stand-header";
@@ -9,7 +19,8 @@ import { editionEarnsTheBeat, type Edition } from "@/lib/card-edition";
 import { RevealAmbience } from "@/components/reveal-ambience";
 import { RevealLight } from "@/components/reveal-light";
 import { useLadder } from "@/hooks/use-ladder";
-import { ladderFor, NEUTRAL_LIGHT } from "@/lib/reveal-ladder";
+import { pullDetail, pullNews } from "@/lib/pull-news";
+import { ladderFor } from "@/lib/reveal-ladder";
 import { ambienceStrength } from "@/lib/reveal-ambience";
 import { burst } from "@/lib/card-confetti";
 import { cue, playEditionShine } from "@/lib/card-sfx";
@@ -33,7 +44,6 @@ import {
   steppedInitial,
   turnTimes,
 } from "@/lib/stand-view";
-import { cn } from "@/lib/utils";
 
 /**
  * Whether what is on the stand has earned a second beat.
@@ -59,24 +69,12 @@ function earnsTheBeat(args: {
   );
 }
 
-/**
- * Where the eye should be: which card of how many, and which are already turned.
- *
- * Deliberately faint. This is a position indicator, not a progress bar somebody
- * is meant to be watching — the card is what they came for.
- */
-function StepDots({ total, at, accent }: { total: number; at: number; accent: string }) {
+/** Which card of how many, and which are already turned. Said in words by the header. */
+function StepDots({ total, at }: { total: number; at: number }) {
   return (
-    <div className="flex items-center justify-center gap-1.5 opacity-55" aria-hidden>
+    <div className="nf-dots" aria-hidden>
       {Array.from({ length: total }, (_, i) => (
-        <span
-          key={i}
-          className={cn(
-            "h-1 rounded-full transition-[width,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
-            i === at ? "w-4" : "w-1",
-          )}
-          style={{ background: i <= at ? accent : "oklch(1 0 0 / 18%)" }}
-        />
+        <i key={i} data-at={i < at ? "past" : i === at ? "here" : undefined} />
       ))}
     </div>
   );
@@ -115,6 +113,7 @@ export function PackStand({
   onEntered,
   onReveal,
   onAdvance,
+  footer,
 }: {
   slots: StandSlot[];
   bundle: StatsBundle | null | undefined;
@@ -164,6 +163,8 @@ export function PackStand({
   onEntered?: () => void;
   onReveal: (i: number) => void;
   onAdvance: () => void;
+  /** Under the button. */
+  footer?: ReactNode;
 }) {
   const reduced = usePrefersReducedMotion();
 
@@ -200,8 +201,6 @@ export function PackStand({
   const climb = film ? null : ladder;
   /** Its film has shown this card already, so it does not land the way the others do. */
   const filmed = film === "landed";
-  /** What a secret's heading and dots are printed in: nothing told before the turn. */
-  const accent = isRevealed ? rarity.accent : NEUTRAL_LIGHT;
   /** How many cards are still waiting behind the one on the stand. */
   const behind = slots.length - shownIndex - 1;
 
@@ -398,6 +397,8 @@ export function PackStand({
     // what keeps the beat to one per card without needing it in the list.
   }, [isRevealed, onSecret, reduced, filmed, shownKey]);
 
+  const news = pullNews({ outcome: current?.outcome ?? "duplicate", copies: standCopies, climbed });
+
   // The card is mid-ceremony: turned over already in everything but appearance.
   const canAdvance = isRevealed && !busy && !peeking;
 
@@ -444,8 +445,8 @@ export function PackStand({
     // reads as something having hit hard enough to jolt the room. A few pixels
     // is plenty; past about five it stops being an impact and becomes an
     // earthquake, on a phone somebody is holding at arm's length.
-    <div className="relative flex flex-col items-center gap-3">
-      <SecretScrim onSecret={onSecret} reduced={reduced} />
+    <div className="relative w-full">
+      <SecretScrim onSecret={onSecret && isRevealed} reduced={reduced} />
 
       <SlamFlash slam={slam} reduced={reduced} accent={rarity.accent} />
 
@@ -476,7 +477,7 @@ export function PackStand({
         // touch-action — is a pan the browser may claim. It answers with
         // pointercancel, the swipe dies, and with no Next button that is a
         // player stuck on the card.
-        className="relative z-10 flex w-full touch-pan-y flex-col items-center gap-3"
+        className="nf-pack-scene z-10 touch-pan-y"
         onPointerDown={handlers.onPointerDown}
         onPointerMove={handlers.onPointerMove}
         onPointerUp={handlers.onPointerUp}
@@ -485,12 +486,15 @@ export function PackStand({
       >
         <StandHeader
           heading={heading}
-          accent={accent}
-          quiet={peeking || (isRevealed && !settled)}
-          onSecret={onSecret}
-          isRevealed={isRevealed}
-          tapRefused={tapRefused}
-        />
+          name={showStats ? name : null}
+          spare={news?.kind === "duplicate"}
+          quiet={peeking || isRevealed}
+        >
+          <StandCaption news={news} detail={pullDetail({ secret, rarity, edition })} />
+        </StandHeader>
+
+        {/* The room's colour is the card's own from the moment its face has landed. */}
+        <PackLight tint={showStats ? rarity.accent : null} />
 
         {/* The slot, not the card.
             It carries the size, so it has one on the commit *before* there is a
@@ -498,27 +502,13 @@ export function PackStand({
             nowhere — and so the deck behind can sit still while the card in front
             of it is stepped through.
 
-            Sized off the viewport's *height*, not just its width. HoloCard
-            derives its height from its width via aspect-ratio, so on a short
-            phone a 300px-wide card is 420px tall and pushes the name and the step
-            dots below the fold.
-
-            21rem of chrome: the header costs its height even while faded out —
-            it is `sticky`, which stays in flow — main keeps the bottom nav's
-            reserved padding on purpose, and the Next and Reveal all controls
-            below (two 44px targets) are part of the budget too. At 19rem
-            "Reveal all" sat half below the edge on a 320x568 phone. A 320px card
-            still binds from 844px of height up (844 - 336 = 508 * 5/7 = 363).
-
-            max(10rem, ...) is the floor: under 336px of height the calc goes
-            negative, which CSS clamps to 0 for a width, collapsing the card in a
-            short landscape phone. 160px is above 568px's 166px result, so that
-            size is unchanged. */}
-        <div
-          ref={slotRef}
-          className="relative aspect-[5/7] w-full max-w-[min(320px,max(10rem,calc((100svh-21rem)*5/7)))]"
-        >
-          <DeckBehind reduced={reduced} count={behind} art={universalBack} slot={slot} />
+            Sized off the viewport's *height* as well as its width, in pack.css: HoloCard
+            derives its height from its width, so on a short phone a card as wide as the
+            screen pushes its own button below the fold. */}
+        <div ref={slotRef} className="nf-pack-here relative aspect-[5/7] w-(--pk-card)">
+          {/* Not while the pack is still in the air: the flight draws these same cards, and a
+              second deck lying ready at full size under a small one coming in gives it away. */}
+          {!landing && <DeckBehind count={behind} art={universalBack} slot={slot} />}
           {!reduced && <RevealLight at={climb} turned={isRevealed} flipMs={flipMsFor(onSecret)} />}
 
           {/* `mode="wait"` serialises the two mounts, so the card leaving and the
@@ -583,10 +573,6 @@ export function PackStand({
 
           <StandCardOverlays
             beat={beat}
-            isRevealed={isRevealed}
-            settled={settled}
-            standCopies={standCopies}
-            climbed={climbed}
             entry={entry}
             landing={landing}
             universalBack={universalBack}
@@ -594,45 +580,22 @@ export function PackStand({
           />
         </div>
 
-        {/* Reserved height, so turning a card never shunts the dots below it. */}
-        <div className="flex min-h-12 flex-col items-center justify-start gap-0.5 text-center">
-          <AnimatePresence>
-            {showStats && current && (
-              <StandCaption
-                name={name}
-                onSecret={onSecret}
-                secret={secret}
-                isDupe={isDupe}
-                rarity={rarity}
-                edition={edition}
-                ep={ep}
-                pullCounts={pullCounts}
-                sellValue={current.sellValue}
-              />
-            )}
-          </AnimatePresence>
+        <div className="nf-pack-foot">
+          <StepDots total={slots.length} at={shownIndex} />
+          {/* The same thing the card's own tap and swipe do, for a keyboard, a screen reader,
+              and anybody whose swipe the browser took for a scroll. One button that changes
+              its word, so a thumb never has to look for the next one. */}
+          <button
+            type="button"
+            onClick={isRevealed ? onAdvance : () => onReveal(shownIndex)}
+            disabled={isRevealed ? !canAdvance || !settled : tapRefused || landing}
+            className="nf-btn nf-btn-lg w-full"
+          >
+            {!isRevealed ? "Reveal card" : behind > 0 ? "Next card" : "Finish pack"}
+            <ArrowRight aria-hidden className="h-5 w-5" />
+          </button>
+          {footer}
         </div>
-
-        {/* Three dots for three cards, whatever kind they are. */}
-        <StepDots
-          total={slots.length}
-          at={shownIndex}
-          accent={onSecret ? accent : "oklch(0.82 0.14 210)"}
-        />
-
-        {/* A real control for the step, not just a swipe and an unannounced
-            arrow key. The line above it is the hint for a thumb; this is what a
-            keyboard, a screen reader, or anybody whose swipe the browser
-            claimed as a pan actually has. Kept out of the way rather than out
-            of the tree — the gesture is still the intended way through. */}
-        <button
-          type="button"
-          onClick={onAdvance}
-          disabled={!canAdvance}
-          className="mt-1 min-h-11 rounded-full px-4 text-label font-semibold text-muted-foreground transition-colors hover:text-primary focus-visible:text-primary disabled:opacity-0"
-        >
-          Next
-        </button>
       </motion.div>
     </div>
   );

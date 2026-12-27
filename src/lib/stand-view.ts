@@ -158,6 +158,9 @@ export function resolveStand(current?: StandSlot) {
   return { onSecret, ep, secret, rarity, edition, name, outcome, isDupe, standCopies, climbed };
 }
 
+/** How long a card takes to leave the stand. Short, because the next one waits for it. */
+export const STEP_OUT_MS = 180;
+
 /**
  * Where the card starts when the ceremony has just gathered a deck onto this mark.
  *
@@ -178,9 +181,21 @@ export function steppedInitial(reduced: boolean) {
   return { opacity: 0, x: reduced ? 0 : 64, scale: 0.94 };
 }
 
-/** A variant, so the exit can read where the finger left the card. */
+/**
+ * A variant, so the exit can read where the finger left the card.
+ *
+ * On its own short tween rather than the entrance's spring. The stand shows one card at a
+ * time, so the next one waits for this to be over, and a spring spends most of its length
+ * settling by fractions of a pixel on a card that has already faded out: a third of a second
+ * of empty stand between one card and the next.
+ */
 export function exitVariants(reduced: boolean): Variants {
   return {
-    out: (x: number) => ({ opacity: 0, x: reduced ? 0 : x, scale: 0.94 }),
+    out: (x: number) => ({
+      opacity: 0,
+      x: reduced ? 0 : x,
+      scale: 0.94,
+      transition: { duration: STEP_OUT_MS / 1000, ease: "easeOut" },
+    }),
   };
 }

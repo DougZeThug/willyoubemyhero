@@ -1,6 +1,6 @@
 // The pack as a piece of foil: two sheets of points held together by links.
 //
-// Lengths are in pack widths, so the pack is 1 wide and 1.4 tall, centred on the
+// Lengths are in pack widths, so the pack is 1 wide and 1.5 tall, centred on the
 // origin with z toward the viewer. Nothing here knows about pixels, the DOM or
 // WebGL, which is what lets a test pull on it and measure what happens.
 //
@@ -10,7 +10,8 @@
 import { seededRng } from "./format";
 import { TEAR } from "./pack";
 
-export const PACK_ASPECT = 1.4;
+/** The printed foil is 2:3. The cards in it are 5:7: a packet is taller than what it holds. */
+export const PACK_ASPECT = 1.5;
 const COLS = 22;
 const BODY_ROWS = 26;
 const STRIP_ROWS = 6;

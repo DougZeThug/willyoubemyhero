@@ -1,12 +1,12 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { LoaderCircle, LogIn, LogOut, ShieldCheck, UserRoundPlus } from "lucide-react";
+import { LoaderCircle, LogIn, LogOut, UserRoundPlus } from "lucide-react";
 import { browserSupabase } from "@/lib/browser-supabase";
 import { lovable } from "@/integrations/lovable";
 import { signOutAccount, useAuthUser } from "@/hooks/use-account";
 import { useMemberSession } from "@/lib/member-token";
-import { Card, CardContent } from "@/components/ui/card";
+import { MascotPose } from "@/components/brand/brand-art";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,13 +28,13 @@ export const Route = createFileRoute("/auth")({
   }),
   head: () => ({
     meta: [
-      { title: "Sign In — Will YOU Be My Hero? Draft Combine" },
+      { title: "Sign In — Nobody Famous" },
       {
         name: "description",
         content:
           "Create an account to keep your card collection, secret pulls and trades on every device.",
       },
-      { property: "og:title", content: "Sign In — Will YOU Be My Hero? Draft Combine" },
+      { property: "og:title", content: "Sign In — Nobody Famous" },
       {
         property: "og:description",
         content: "Keep your combine card collection on every phone you play from.",
@@ -224,63 +224,59 @@ function AuthPage() {
   if (user) {
     return (
       <div className="mx-auto max-w-md px-page-x py-10">
-        <Card className="border-primary/20 bg-card/70">
-          <CardContent className="space-y-4 p-6 text-center">
-            {sync.status === "ready" ? (
-              <ShieldCheck className="mx-auto h-8 w-8 text-primary" />
+        <div className="space-y-5 text-center">
+          {sync.status === "ready" ? (
+            <MascotPose pose="cards" className="mx-auto w-[132px]" />
+          ) : (
+            <LoaderCircle className="mx-auto h-8 w-8 animate-spin text-primary" />
+          )}
+          <div>
+            <h1 className="nf-title text-[1.75rem]">
+              {sync.status === "error" ? "Link needs another try" : "Securing your cards"}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">{user.email}</p>
+            <p className="mt-3 text-sm text-muted-foreground">
+              {sync.status === "error"
+                ? sync.message
+                : sync.status !== "ready"
+                  ? "Keep this page open while this phone's collection is linked."
+                  : member?.name
+                    ? `Your cards are saved to ${member.name}.`
+                    : "Your cards are saved to this account — they'll follow you to any phone."}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2">
+            {sync.status === "error" ? (
+              <Button onClick={() => window.location.reload()}>Try linking again</Button>
             ) : (
-              <LoaderCircle className="mx-auto h-8 w-8 animate-spin text-primary" />
-            )}
-            <div>
-              <h1 className="font-display text-xl font-black uppercase tracking-[0.08em]">
-                {sync.status === "error" ? "Link needs another try" : "Securing your cards"}
-              </h1>
-              <p className="mt-1 text-sm text-muted-foreground">{user.email}</p>
-              <p className="mt-3 text-sm text-muted-foreground">
-                {sync.status === "error"
-                  ? sync.message
-                  : sync.status !== "ready"
-                    ? "Keep this page open while this phone's collection is linked."
-                    : member?.name
-                      ? `Your cards are saved to ${member.name}.`
-                      : "Your cards are saved to this account — they'll follow you to any phone."}
-              </p>
-            </div>
-            <div className="flex flex-col gap-2">
-              {sync.status === "error" ? (
-                <Button onClick={() => window.location.reload()}>Try linking again</Button>
-              ) : (
-                <Button asChild disabled={sync.status !== "ready"}>
-                  <Link to="/players">Go to the vault</Link>
-                </Button>
-              )}
-              {!member && (
-                <Button variant="outline" asChild>
-                  <Link to="/claim">I have a player code</Link>
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                onClick={async () => {
-                  await signOutAccount();
-                  toast.success("Signed out");
-                }}
-              >
-                <LogOut className="mr-2 h-4 w-4" /> Sign out
+              <Button asChild disabled={sync.status !== "ready"}>
+                <Link to="/players">Go to the vault</Link>
               </Button>
-            </div>
-          </CardContent>
-        </Card>
+            )}
+            {!member && (
+              <Button variant="outline" asChild>
+                <Link to="/claim">I have a player code</Link>
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              onClick={async () => {
+                await signOutAccount();
+                toast.success("Signed out");
+              }}
+            >
+              <LogOut className="mr-2 h-4 w-4" /> Sign out
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="mx-auto max-w-md px-page-x py-10">
-      <header className="mb-6 text-center">
-        <h1 className="font-display text-2xl font-black uppercase tracking-[0.08em] text-foreground">
-          {mode === "signup" ? "Create an account" : "Sign in"}
-        </h1>
+      <header className="mb-7">
+        <h1 className="nf-title">{mode === "signup" ? "Create an account" : "Sign in"}</h1>
         {goTo === "/players/trade" && (
           <p className="mt-2 text-sm font-bold text-primary">
             Trading needs an account — it's how the other player knows who they're swapping with.
@@ -301,83 +297,79 @@ function AuthPage() {
         </p>
       </header>
 
-      <Card className="border-primary/20 bg-card/70">
-        <CardContent className="space-y-5 p-6">
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full"
-            disabled={busy || loading}
-            onClick={() => void signInWithGoogle()}
-          >
-            Continue with Google
-          </Button>
+      <div className="space-y-5">
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          disabled={busy || loading}
+          onClick={() => void signInWithGoogle()}
+        >
+          Continue with Google
+        </Button>
 
-          <div className="flex items-center gap-3 text-label font-semibold text-muted-foreground">
-            <span className="h-px flex-1 bg-border" />
-            or
-            <span className="h-px flex-1 bg-border" />
+        <div className="flex items-center gap-3 text-label font-semibold text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          or
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
+        {sentTo ? (
+          <p className="nf-slip text-sm text-muted-foreground">
+            Confirmation sent to <span className="text-foreground">{sentTo}</span>. Click the link,
+            then come back and sign in.
+          </p>
+        ) : null}
+
+        <form className="space-y-4" onSubmit={submit}>
+          <div className="space-y-1.5">
+            <Label htmlFor="email">Email</Label>
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
           </div>
-
-          {sentTo ? (
-            <p className="rounded-md border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">
-              Confirmation sent to <span className="text-foreground">{sentTo}</span>. Click the
-              link, then come back and sign in.
-            </p>
-          ) : null}
-
-          <form className="space-y-4" onSubmit={submit}>
-            <div className="space-y-1.5">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                minLength={6}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            {/* Same call as /claim: the form's one action carries the hero glow
-                rather than sitting flat under neon chrome. */}
-            <button type="submit" className="neon-btn-lg neon-btn-hero w-full" disabled={busy}>
-              {mode === "signup" ? (
-                <>
-                  <UserRoundPlus className="mr-2 h-4 w-4" /> Create account
-                </>
-              ) : (
-                <>
-                  <LogIn className="mr-2 h-4 w-4" /> Sign in
-                </>
-              )}
-            </button>
-          </form>
-
-          <button
-            type="button"
-            className={cn(
-              "flex min-h-11 w-full items-center justify-center text-center",
-              "text-label font-semibold",
-              "text-muted-foreground transition-colors hover:text-primary",
+          <div className="space-y-1.5">
+            <Label htmlFor="password">Password</Label>
+            <Input
+              id="password"
+              type="password"
+              autoComplete={mode === "signup" ? "new-password" : "current-password"}
+              minLength={6}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="nf-btn nf-btn-lg w-full" disabled={busy}>
+            {mode === "signup" ? (
+              <>
+                <UserRoundPlus className="mr-2 h-4 w-4" /> Create account
+              </>
+            ) : (
+              <>
+                <LogIn className="mr-2 h-4 w-4" /> Sign in
+              </>
             )}
-            onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
-          >
-            {mode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
           </button>
-        </CardContent>
-      </Card>
+        </form>
+
+        <button
+          type="button"
+          className={cn(
+            "flex min-h-11 w-full items-center justify-center text-center",
+            "text-label font-semibold",
+            "text-muted-foreground transition-colors hover:text-primary",
+          )}
+          onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
+        >
+          {mode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
+        </button>
+      </div>
 
       {/* The signed-out screen had no route to /claim at all, so somebody
           holding a paper code — who needs no account — was left creating one. */}
@@ -385,7 +377,7 @@ function AuthPage() {
         Got a player code from the commissioner?{" "}
         <Link
           to="/claim"
-          className="inline-flex min-h-11 items-center font-bold text-primary underline"
+          className="inline-flex min-h-11 items-center font-bold text-primary underline active:opacity-70"
         >
           Claim your player
         </Link>{" "}

@@ -138,9 +138,12 @@ function renderStand(over: Partial<React.ComponentProps<typeof PackStand>> = {})
 
 /** Wait for the face: what the stand prints under a card waits for it, by 540ms for a roster card
  * and 1140ms for a secret. */
-const faceUp = () => screen.findByText(/swipe for the next card/i, {}, { timeout: 4000 });
-/** The lines under the card, apart from the same words printed on the card itself. */
-const caption = () => find(document.body, ".min-h-12");
+const faceUp = () => screen.findByTestId("stand-news", {}, { timeout: 4000 });
+/** The words over the card, apart from the same words printed on the card itself. */
+const caption = () => find(document.body, '.nf-pack-head [role="status"]');
+/** The one button under the card. */
+const go = (name: "Reveal card" | "Next card" | "Finish pack") =>
+  screen.getByRole("button", { name });
 
 describe("mounting without a ceremony behind it", () => {
   it("shows the card straight away and reports nothing to land", () => {
@@ -188,6 +191,16 @@ describe("while the deck is still landing", () => {
     }
   });
 
+  it("hides the card at once, and draws no second deck under the one flying in", () => {
+    const { container } = withLayout(() => renderStand({ enteringFrom: MEASURED }));
+    const held = container.querySelector(".invisible")!;
+    // Without this the faces keep their half-a-turn delay and the card shows through the flight.
+    expect(held.className).toContain("[&_.holo-face]:transition-none");
+    // The three cards in the air and the one on the stand: no resting deck until they are down.
+    const deck = container.querySelectorAll(".nf-pack-here > [aria-hidden]:not([data-testid])");
+    expect([...deck].filter((el) => el.tagName !== "CANVAS")).toHaveLength(0);
+  });
+
   it("has not told the route it has landed yet", () => {
     const { onEntered } = withLayout(() => renderStand({ enteringFrom: MEASURED }));
     // Motion never ticks here, which is the point: `onEntered` waits for the flight, not the mount.
@@ -225,9 +238,14 @@ describe("a secret in its slot", () => {
     expect(screen.queryByText(/one more card|pack complete/i)).toBeNull();
   });
 
-  it("wears the breathing ring while face-down, and drops it once turned", () => {
-    const { container, rerender } = withSecretSecond();
-    expect(container.querySelector(".secret-seal")).not.toBeNull();
+  it("wears the breathing ring only while its light climbs, and drops it once turned", async () => {
+    // At rest every back on the stand is the same back. A ring on a card nobody has touched
+    // used to say which of the three was the secret.
+    const resting = withSecretSecond();
+    expect(resting.container.querySelector(".secret-seal")).toBeNull();
+    resting.unmount();
+    const { container, rerender } = withSecretSecond({ peeking: true });
+    await waitFor(() => expect(container.querySelector(".secret-seal")).not.toBeNull());
     rerender(
       <PackStand
         slots={[roster(0), secret(), roster(2)]}
@@ -247,9 +265,11 @@ describe("a secret in its slot", () => {
     expect(container.querySelector(".secret-seal")).toBeNull();
   });
 
-  it("says what a secret is, before it is turned", () => {
+  it("asks the same question over it as over any card", () => {
     withSecretSecond();
-    expect(screen.getByText(/not on the roster/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Who's inside?" })).toBeInTheDocument();
+    expect(screen.getByText("Card 2 of 3")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/secret|roster/i);
   });
 
   it("never puts a finish on a secret", () => {
@@ -336,7 +356,8 @@ describe("face down, whatever the card is", () => {
     const page = container.cloneNode(true) as HTMLElement;
     for (const el of page.querySelectorAll<HTMLElement>("*")) {
       for (const name of ["src", "srcset", "id", "aria-labelledby"]) el.removeAttribute(name);
-      for (const name of ["opacity", "transform"]) el.style.removeProperty(name);
+      // How long the turn will take goes with them: it says something only once it runs.
+      for (const name of ["opacity", "transform", "transition-duration", "--holo-flip-ms", "--holo-flip-half", "--holo-shine-delay"]) el.style.removeProperty(name); // prettier-ignore
       if (!el.style.length) el.removeAttribute("style");
     }
     expect(container.querySelector('[data-face-down="true"]')).not.toBeNull();
@@ -347,6 +368,7 @@ describe("face down, whatever the card is", () => {
   it.each([
     ["a mythic secret like a common one", level("mythic"), level("common")],
     ["a platinum champion like a standard base card", finish("platinum"), finish("standard")],
+    ["a secret like a player's card", level("mythic"), finish("standard")],
   ])("looks and reads the same: %s", async (_, best, plain) => {
     const sealed = await markup(best, false);
     expect(sealed).toBe(await markup(plain, false));
@@ -362,7 +384,9 @@ describe("face down, whatever the card is", () => {
       [roster(0, { outcome: "upgrade" })],
     ]) {
       const { container, unmount } = renderStand({ slots, peeking: true });
-      expect(find(container, '[data-testid="stand-step"] + p')).toBeEmptyDOMElement();
+      expect(find(container, '.nf-pack-head [role="status"]')).toBeEmptyDOMElement();
+      expect(screen.queryByRole("heading")).toBeNull();
+      expect(go("Reveal card")).toBeDisabled();
       unmount();
     }
   });
@@ -381,12 +405,15 @@ describe("the climb", () => {
   const rare = () =>
     secret({ slot: { card: { ...(secret().slot as PackSecretSlot).card, tier: "rare" } } });
   const edge = (container: HTMLElement) =>
-    find(container, ".secret-seal").style.getPropertyValue("--seal-edge");
+    find(container, '[data-holding="true"] > *').style.getPropertyValue("--seal-edge");
 
   beforeEach(() => {
     vi.useFakeTimers();
   });
-  afterEach(() => {
+  afterEach(async () => {
+    // Motion's last frame, before the clock that owes it goes away.
+    cleanup();
+    await vi.advanceTimersByTimeAsync(100);
     vi.useRealTimers();
   });
 
@@ -418,6 +445,7 @@ describe("the climb", () => {
     await pass(5000);
     expect(playLadderStep).not.toHaveBeenCalled();
     expect(edge(container)).toBe(NEUTRAL_LIGHT);
+    expect(container.querySelector(".secret-seal")).toBeNull();
     expect(container.querySelector("canvas")).toBeNull();
   });
 
@@ -446,9 +474,16 @@ describe("a tap the stand will not take", () => {
     const card = faceDown(container);
 
     expect(card).not.toHaveAttribute("aria-disabled");
-    expect(screen.getByText(/tap the card to turn it/i)).toBeInTheDocument();
     await userEvent.click(card);
     expect(onReveal).toHaveBeenCalledWith(0);
+  });
+
+  it("does the same from the button under the card", async () => {
+    // For a keyboard, a screen reader, and a thumb that never thought to touch the picture.
+    const onReveal = vi.fn();
+    renderStand({ onReveal, cursor: 1, revealed: [0] });
+    await userEvent.click(go("Reveal card"));
+    expect(onReveal).toHaveBeenCalledWith(1);
   });
 
   it("refuses it, and stops advertising it, while the card before is still revealing", async () => {
@@ -459,7 +494,7 @@ describe("a tap the stand will not take", () => {
     const card = faceDown(container);
 
     expect(card).toHaveAttribute("aria-disabled", "true");
-    expect(screen.queryByText(/tap the card to turn it/i)).toBeNull();
+    expect(go("Reveal card")).toBeDisabled();
     await userEvent.click(card);
     expect(onReveal).not.toHaveBeenCalled();
   });
@@ -504,25 +539,19 @@ describe("the level on the stand", () => {
     expect(caption()).toHaveTextContent("Pickles");
   });
 
-  it("announces the level beside the pips on a fresh pull", async () => {
-    // The caption already says the tier, so the pips add only the rank, or a screen reader hears it
-    // twice.
+  it("announces the level with the news on a fresh pull", async () => {
     renderStand(onSecret);
-    await faceUp();
-    expect(screen.getByRole("img", { name: /^Level \d of \d$/ })).toBeInTheDocument();
+    expect(await faceUp()).toHaveTextContent("First pull/Common");
   });
 
-  it("still names the level when a duplicate replaces the caption", async () => {
-    // The regression: a duplicate's caption never says the level, so the pips must, or it goes
-    // unheard.
+  it("still names the level on a duplicate", async () => {
+    // The regression: a duplicate's own line once pushed the level out, and it went unheard.
     renderStand({
       slots: [secret({ outcome: "duplicate", copies: 2, slot: { duplicate: true } })],
       cursor: 0,
       revealed: [0],
     });
-    await faceUp();
-    expect(screen.getByText(/already yours/i)).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /^Common, \d of \d$/ })).toBeInTheDocument();
+    expect(await faceUp()).toHaveTextContent("Spare · 2 held/Common");
   });
 
   it("keeps the level line on an upgrade", async () => {
@@ -531,14 +560,12 @@ describe("the level on the stand", () => {
       cursor: 0,
       revealed: [0],
     });
-    await faceUp();
-    expect(screen.queryByText(/already yours/i)).toBeNull();
-    expect(caption()).toHaveTextContent("Common · 70%");
+    expect(await faceUp()).toHaveTextContent("Upgrade to Common/Common");
   });
 });
 
 describe("the finish on the stand", () => {
-  /** The chip under the card only: its own title and its back name the finish too, once turned. */
+  /** The line over the card only: its own title and its back name the finish too, once turned. */
   const chips = (pattern: RegExp) => within(caption()).queryAllByText(pattern);
 
   it.each([
@@ -647,92 +674,69 @@ describe("the second beat", () => {
   });
 });
 
-/** New, better or another one. By role, since the glyph is aria-hidden and the label is what
- * VoiceOver says. */
-describe("the NEW / ×N / ↑ ribbon", () => {
-  /** The stamp waits for `settled`, a flip after the tap (540ms roster, 1140ms secret); 3s clears
-   * both. */
-  const ribbon = (name: string | RegExp) => screen.findByRole("img", { name }, { timeout: 3000 });
-
-  /** Real timers, for the same reason the beat above uses them. */
-  const waitOutTheFlip = () =>
-    act(async () => {
-      await new Promise((r) => setTimeout(r, 700));
-    });
+/** New, better or another one, said over the card once there is a face under it. */
+describe("the news", () => {
+  /** The news waits for `settled`, a flip after the tap (540ms roster, 1140ms secret). */
+  const news = async () => (await faceUp()).querySelector("strong")?.textContent ?? null;
 
   it("says nothing at all before the card is turned", () => {
-    // Same rule the badge follows. A ribbon on a face-down card answers the
-    // question the flip exists to ask.
+    // News over a face-down card answers the question the flip exists to ask.
     renderStand({ slots: [roster(0, { outcome: "new", copies: 1 })] });
-    expect(screen.queryByRole("img", { name: /new card|you now hold/i })).toBeNull();
+    expect(screen.queryByTestId("stand-news")).toBeNull();
   });
 
-  it("waits for the turn to finish rather than stamping a card edge-on", async () => {
-    // `isRevealed` flips on the tap, half a second before there is a face to read, so the ribbon
-    // waits like the badge.
+  it("waits for the turn to finish rather than speaking over a card edge-on", async () => {
+    // `isRevealed` flips on the tap, half a second before there is a face to read.
     renderStand({ slots: [roster(0, { copies: 3 })], revealed: [0] });
-    expect(screen.queryByRole("img", { name: /you now hold/i })).toBeNull();
-    expect(await ribbon("You now hold 3 of this card")).toBeInTheDocument();
+    expect(screen.queryByTestId("stand-news")).toBeNull();
+    expect(await news()).toBe("Spare · 3 held");
   });
 
-  it("shows nothing for a card the route could not count", async () => {
-    // Silence beats a guess: assuming 1 here would stamp NEW on a card this
-    // component knows nothing about.
+  it("claims nothing for a card the route could not count", async () => {
+    // Silence beats a guess: assuming 1 here would call a card new that this component
+    // knows nothing about.
     renderStand({ revealed: [0] });
-    await waitOutTheFlip();
-    expect(screen.queryByRole("img", { name: /new card|you now hold/i })).toBeNull();
+    expect(await news()).toBeNull();
   });
 
-  it.each([
-    ["calls a roster card held zero times NEW", [roster(0, { outcome: "new", copies: 1 })], 0, "New card", null], // prettier-ignore
-    ["counts a roster card already held twice as the third copy", [roster(0, { copies: 3 })], 0, "You now hold 3 of this card", "New card"], // prettier-ignore
-    ["reads the count for the card actually on the stand", [roster(0, { copies: 4 }), roster(1, { outcome: "new", copies: 1 })], 1, "New card", null], // prettier-ignore
-    ["calls a secret that is not a duplicate NEW", [secret()], 0, "New card", null],
-    ["counts a duplicate secret", [secret({ outcome: "duplicate", copies: 2, slot: { duplicate: true } })], 0, "You now hold 2 of this card", "New card"], // prettier-ignore
-    ["names the level an upgraded secret climbed to", [secret({ outcome: "upgrade", copies: 2, slot: { duplicate: true, tierBefore: "common" } })], 0, /^Upgraded to Common/, null], // prettier-ignore
-  ])("%s", async (_, slots, cursor, name, absent) => {
+  it.each<[string, StandSlot[], number, string]>([
+    ["calls a roster card held zero times a first pull", [roster(0, { outcome: "new", copies: 1 })], 0, "First pull"], // prettier-ignore
+    ["reads the count for the card actually on the stand", [roster(0, { copies: 4 }), roster(1, { outcome: "new", copies: 1 })], 1, "First pull"], // prettier-ignore
+    ["calls a secret that is not a duplicate a first pull", [secret()], 0, "First pull"],
+    ["counts a duplicate secret", [secret({ outcome: "duplicate", copies: 2, slot: { duplicate: true } })], 0, "Spare · 2 held"], // prettier-ignore
+    ["names the level an upgraded secret climbed to", [secret({ outcome: "upgrade", copies: 2, slot: { duplicate: true, tierBefore: "common" } })], 0, "Upgrade to Common"], // prettier-ignore
+    ["names the rung a better copy climbed to", [roster(0, { outcome: "upgrade", copies: 2, slot: { edition: "gold" } })], 0, "Upgrade to Gold"], // prettier-ignore
+  ])("%s", async (_, slots, cursor, text) => {
     renderStand({ slots, cursor, revealed: [cursor] });
-    expect(await ribbon(name)).toBeInTheDocument();
-    if (absent) expect(screen.queryByRole("img", { name: absent })).toBeNull();
+    expect(await news()).toBe(text);
   });
 
-  it("names the rung a better copy climbed to", async () => {
-    renderStand({
-      slots: [roster(0, { outcome: "upgrade", copies: 2, slot: { edition: "gold" } })],
-      revealed: [0],
-    });
-    expect(await ribbon(/^Upgraded to Gold/)).toHaveTextContent("↑ Gold");
+  it("puts no price on a card that has only just been turned", async () => {
+    // What a spare is worth is the recap's to say, once the pack is over.
+    renderStand({ slots: [roster(0, { copies: 2, sellValue: 40 })], revealed: [0] });
+    await faceUp();
+    expect(document.body.textContent).not.toMatch(/sell|dust/i);
   });
 });
 
-/** The spare copy is worth something, and this is where that is said. */
-describe("the sell hint", () => {
-  const worth = () =>
-    screen.queryAllByText(/^Sell for \d+$/).filter((el) => !el.closest(".sr-only"));
-
-  it("offers a price for a spare when dust is on", async () => {
-    renderStand({ slots: [roster(0, { copies: 2, sellValue: 40 })], revealed: [0] });
+describe("the button under the card", () => {
+  it("steps on once the face has landed, and not while it is still turning", async () => {
+    const onAdvance = vi.fn();
+    renderStand({ revealed: [0], onAdvance });
+    expect(go("Next card")).toBeDisabled();
     await faceUp();
-    expect(worth()).toHaveLength(1);
-    expect(worth()[0]).toHaveTextContent("Sell for 40");
+    await userEvent.click(go("Next card"));
+    expect(onAdvance).toHaveBeenCalledOnce();
   });
 
-  it("prices a duplicate secret beside the wink", async () => {
-    renderStand({
-      slots: [secret({ outcome: "duplicate", copies: 2, sellValue: 30, slot: { duplicate: true } })], // prettier-ignore
-      cursor: 0,
-      revealed: [0],
-    });
-    await faceUp();
-    expect(worth()[0]).toHaveTextContent("Sell for 30");
+  it("says when the next step is the end of the pack", () => {
+    renderStand({ revealed: [2], cursor: 2 });
+    expect(go("Finish pack")).toBeInTheDocument();
   });
 
-  it("stays quiet when the route offers no price", async () => {
-    // Which covers all three of the route's gates at once — a first copy, a
-    // guest, and dust switched off all arrive here as null.
-    renderStand({ slots: [roster(0, { outcome: "new", copies: 1 })], revealed: [0] });
-    await faceUp();
-    expect(worth()).toHaveLength(0);
+  it("carries whatever the route puts under it", () => {
+    renderStand({ footer: <button>Reveal all</button> });
+    expect(screen.getByRole("button", { name: "Reveal all" })).toBeInTheDocument();
   });
 });
 
@@ -848,8 +852,9 @@ describe("a secret with an introduction", () => {
     vi.mocked(cue).mockClear();
     vi.mocked(burst).mockClear();
   });
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await vi.advanceTimersByTimeAsync(100);
     vi.useRealTimers();
   });
 
