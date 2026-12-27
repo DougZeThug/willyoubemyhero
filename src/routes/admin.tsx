@@ -10,7 +10,7 @@ import { TimingConsole } from "@/components/admin/timing-console";
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "Admin — Will YOU Be My Hero? Draft Combine" },
+      { title: "Admin — Nobody Famous" },
       { name: "description", content: "Timing console and event controls for combine admins." },
       { name: "robots", content: "noindex" },
     ],

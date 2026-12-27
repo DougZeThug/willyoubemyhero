@@ -1,4 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { PageHead } from "@/components/page-head";
 import { getArchivedRecap } from "@/lib/media.functions";
 import { formatTime } from "@/lib/format";
 import { jsonLd } from "@/lib/json-ld";
@@ -7,7 +8,7 @@ import { standingsRows } from "@/hooks/use-standings-rows";
 export const Route = createFileRoute("/recap/$slug")({
   head: ({ params }) => ({
     meta: [
-      { title: `Recap · ${params.slug} — Draft Combine` },
+      { title: `Recap · ${params.slug} — Nobody Famous` },
       {
         name: "description",
         content: "Archived draft combine recap: final leaderboard and draft order.",
@@ -84,54 +85,41 @@ function RecapPage() {
   const drafts = [...snap.drafts].sort((a, b) => a.draft_position - b.draft_position);
 
   return (
-    <div className="circuit-bg min-h-[var(--page-min-h)] px-page-x py-6">
-      <div className="mx-auto max-w-3xl space-y-6">
-        <header>
-          <div className="text-label font-semibold text-primary">
-            Recap · Archived {new Date(recap.created_at).toLocaleDateString()}
-          </div>
-          <h1 className="font-display text-3xl font-black uppercase leading-none">
-            {snap.event.name} {snap.event.year ?? ""}
-          </h1>
-        </header>
+    <div className="card-bg min-h-[var(--page-min-h)]">
+      <div className="nf-page" data-narrow="">
+        <PageHead
+          title={`${snap.event.name} ${snap.event.year ?? ""}`.trim()}
+          back={{ to: "/analytics", label: "Back to splits and records" }}
+        />
+        <p className="mb-7 mt-2 text-sm text-muted-foreground">
+          Archived {new Date(recap.created_at).toLocaleDateString()}
+        </p>
 
-        <section>
-          <h2 className="mb-2 text-label font-semibold text-primary/80">Final leaderboard</h2>
-          <ol className="space-y-1.5">
+        <section className="mb-10">
+          <h2 className="nf-heading border-b border-line pb-2 text-section">Final leaderboard</h2>
+          <ol>
             {results.map((r) => (
-              <li
-                key={r.run.id}
-                className="flex items-center gap-3 rounded-md border border-primary/10 bg-panel px-3 py-2"
-              >
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/15 text-meta font-black text-primary">
-                  {r.place}
-                </span>
-                <span className="flex-1 truncate text-sm font-semibold uppercase tracking-wide">
+              <li key={r.run.id} className="nf-run" data-podium={r.place <= 3 ? "" : undefined}>
+                <span className="nf-place">{String(r.place).padStart(2, "0")}</span>
+                <span className="min-w-0 flex-1 truncate font-bold">
                   {r.ep?.participant?.name ?? "?"}
                 </span>
-                <span className="timer-digits text-primary">
-                  {formatTime(r.run.official_time_ms)}
-                </span>
+                <span className="nf-time text-base">{formatTime(r.run.official_time_ms)}</span>
               </li>
             ))}
           </ol>
         </section>
 
         {drafts.length > 0 && (
-          <section>
-            <h2 className="mb-2 text-label font-semibold text-primary/80">Final draft order</h2>
-            <ol className="space-y-1.5">
+          <section className="mb-10">
+            <h2 className="nf-heading border-b border-line pb-2 text-section">Final draft order</h2>
+            <ol>
               {drafts.map((d) => {
                 const ep = snap.participants.find((p) => p.participant_id === d.participant_id);
                 return (
-                  <li
-                    key={d.selection_order}
-                    className="flex items-center gap-3 rounded-md border border-primary/10 bg-panel px-3 py-2"
-                  >
-                    <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground text-meta font-black">
-                      {d.draft_position}
-                    </span>
-                    <span className="flex-1 truncate text-sm font-semibold uppercase tracking-wide">
+                  <li key={d.selection_order} className="nf-run">
+                    <span className="nf-place">{String(d.draft_position).padStart(2, "0")}</span>
+                    <span className="min-w-0 flex-1 truncate font-bold">
                       {ep?.participant?.name ?? "?"}
                     </span>
                   </li>

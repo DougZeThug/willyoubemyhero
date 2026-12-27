@@ -12,6 +12,7 @@ import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventPhotoUrls, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { usePageAudio } from "@/hooks/use-page-audio";
 import { IntroductionScreen } from "@/components/introduction-screen";
+import { Wordmark } from "@/components/brand/brand-art";
 import { ParticipantAvatar } from "@/components/participant-avatar";
 import { formatTime } from "@/lib/format";
 import { useStandingsRows } from "@/hooks/use-standings-rows";
@@ -21,7 +22,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/tv")({
   head: () => ({
     meta: [
-      { title: "TV Broadcast — Draft Combine" },
+      { title: "TV Broadcast — Nobody Famous" },
       { name: "description", content: "Big-screen broadcast leaderboard for the draft combine." },
       { property: "og:title", content: "Draft Combine — TV Broadcast" },
       { property: "og:description", content: "Full-screen leaderboard for spectators." },
@@ -54,16 +55,13 @@ function TvPage() {
 
   if ((loading || error) && !bundle) {
     return (
-      <div className="circuit-bg grid min-h-screen place-items-center px-8 py-8 sm:px-10">
+      <div className="card-bg grid min-h-screen place-items-center px-8 py-8 sm:px-10">
         <div className="text-center">
-          <div className="font-display text-4xl font-black uppercase tracking-[0.2em] text-muted-foreground">
+          <div className="nf-title text-4xl text-muted-foreground">
             {error ? "Can't reach the combine" : "Reading the combine…"}
           </div>
           {error && (
-            <button
-              onClick={() => void refetch()}
-              className="mt-6 rounded-md border border-warn/40 bg-warn/10 px-6 py-3 font-display text-xl font-black uppercase tracking-widest text-warn"
-            >
+            <button onClick={() => void refetch()} className="nf-btn nf-btn-lg mt-6">
               Try again
             </button>
           )}
@@ -73,9 +71,9 @@ function TvPage() {
   }
 
   return (
-    <div className="circuit-bg min-h-screen px-8 py-8 sm:px-10">
+    <div className="card-bg min-h-screen px-page-x py-8 sm:px-10">
       {(realtimeDegraded || !!error) && (
-        <div className="mb-4 rounded-md border border-warn/30 bg-warn/10 px-4 py-2 text-center font-display text-lg font-black uppercase tracking-[0.2em] text-warn">
+        <div className="mb-4 rounded-md border border-warn/30 bg-warn/10 px-4 py-2 text-center text-lg font-bold text-warn">
           Live feed down — refreshing every few seconds
         </div>
       )}
@@ -84,54 +82,42 @@ function TvPage() {
         // one above is hand-rolled: this screen is read from across a garden.
         <div
           role="status"
-          className="mb-4 rounded-md border border-warn/30 bg-warn/10 px-4 py-2 text-center font-display text-lg font-black uppercase tracking-[0.2em] text-warn"
+          className="mb-4 rounded-md border border-warn/30 bg-warn/10 px-4 py-2 text-center text-lg font-bold text-warn"
         >
           Couldn&apos;t read the roster just now — retrying
         </div>
       )}
       <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
-          <div className="font-display text-xs font-black uppercase tracking-[0.5em] text-primary">
-            Will YOU Be My Hero?
-          </div>
-          <h1 className="font-display text-5xl font-black uppercase leading-none">
-            Draft Combine {event?.year ?? ""}
-          </h1>
+          <Wordmark className="mb-3 w-[190px]" />
+          <h1 className="nf-title text-5xl">Draft Combine {event?.year ?? ""}</h1>
         </div>
         <div className="flex min-w-0 flex-wrap items-end gap-x-6 gap-y-3">
           <SoundButton {...sound} />
           {current && (
             <div className="text-right">
-              <div className="text-[11px] uppercase tracking-[0.4em] text-muted-foreground">
-                {onClock ? "On the Clock" : "Up Next"}
-              </div>
-              <div className="font-display text-3xl font-black uppercase text-primary">
-                {current.participant.name}
-              </div>
+              <div className="nf-mark text-mint">{onClock ? "On the Clock" : "Up Next"}</div>
+              <div className="nf-heading text-3xl text-primary">{current.participant.name}</div>
             </div>
           )}
         </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-x-10 md:grid-cols-2">
         {rows.slice(0, 16).map((row) => (
           <div
             key={row.run.id}
             className={cn(
-              "flex items-center gap-4 rounded-2xl border p-4",
-              row.place === 1
-                ? "hud-bezel border-primary/60 hud-glow"
-                : "border-primary/15 bg-panel",
+              "flex items-center gap-3 border-b py-3.5 sm:gap-4",
+              row.place === 1 ? "border-primary" : "border-line",
             )}
           >
             {/* place, not the row index: a three-way tie for first is three
                 medals and a fourth place, not a medal for whoever sorted third. */}
             <span
               className={cn(
-                "grid h-14 w-14 place-items-center rounded-full font-display text-2xl font-black",
-                row.place <= 3
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-primary/10 text-primary",
+                "w-9 shrink-0 font-mono text-2xl font-medium sm:w-12 sm:text-3xl",
+                row.place <= 3 ? "text-primary" : "text-muted-foreground",
               )}
             >
               {row.place}
@@ -149,31 +135,26 @@ function TvPage() {
                 <Link
                   to="/players/$id"
                   params={{ id: row.ep.id }}
-                  className="block truncate font-display text-2xl font-black uppercase leading-tight hover:text-primary"
+                  className="block nf-heading truncate text-2xl leading-tight hover:text-primary"
                 >
                   {row.ep.participant.name}
                 </Link>
               ) : (
-                <div className="truncate font-display text-2xl font-black uppercase leading-tight">
-                  —
-                </div>
+                <div className="nf-heading truncate text-2xl leading-tight">—</div>
               )}
               {row.ep?.participant.fantasy_team_name && (
-                <div className="truncate text-xs uppercase tracking-widest text-muted-foreground">
+                <div className="truncate text-sm text-muted-foreground">
                   {row.ep.participant.fantasy_team_name}
                 </div>
               )}
             </div>
-            <div
-              className="timer-digits text-4xl text-primary"
-              style={{ textShadow: "0 0 12px var(--color-primary)" }}
-            >
+            <div className="shrink-0 font-mono text-2xl font-medium sm:text-4xl tabular-nums text-primary">
               {formatTime(row.run.official_time_ms)}
             </div>
           </div>
         ))}
         {rows.length === 0 && (
-          <div className="col-span-2 rounded-2xl border border-primary/20 bg-panel p-10 text-center text-muted-foreground">
+          <div className="nf-blank text-xl text-muted-foreground md:col-span-2">
             {/* The one read that can empty the board, not any of the seven — a
                 failed splits or stations read cannot, and nor can the roster,
                 which has its own banner above. */}
@@ -190,7 +171,7 @@ function TvPage() {
 function SoundButton({ available, on, toggle }: ReturnType<typeof usePageAudio>) {
   if (!available) return null;
   return (
-    <button type="button" onClick={toggle} className="neon-btn-quiet shrink-0">
+    <button type="button" onClick={toggle} className="nf-btn nf-btn-alt nf-btn-sm shrink-0">
       {on ? "Sound on" : "Sound off"}
     </button>
   );

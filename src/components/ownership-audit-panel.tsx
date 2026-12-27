@@ -80,7 +80,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
       meta={stranded.length > 0 ? `${stranded.length} loose` : "all filed"}
     >
       <div className="mb-3 flex items-center gap-2">
-        <div className="grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-lg border border-primary/20 bg-black/40 p-1">
+        <div className="grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-lg border border-line bg-black/40 p-1">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -182,7 +182,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
                             // 16px iOS zooms the page on focus, and this is the
                             // one control that ends a "why can't I see my card"
                             // conversation.
-                            className="min-h-11 w-full min-w-0 rounded-md border border-primary/30 bg-background px-2 text-base text-foreground pointer-fine:min-h-0 pointer-fine:text-xs"
+                            className="min-h-11 w-full min-w-0 rounded-md border border-line bg-background px-2 text-base text-foreground pointer-fine:min-h-0 pointer-fine:text-xs"
                             value={targets[d.guestId] ?? ""}
                             onChange={(e) =>
                               setTargets((t) => ({ ...t, [d.guestId]: e.target.value }))

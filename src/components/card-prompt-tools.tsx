@@ -390,7 +390,7 @@ export function CardPromptBatch({
     <details
       open={open}
       onToggle={(e) => setOpen(e.currentTarget.open)}
-      className="mt-5 rounded-md border border-primary/20 p-3"
+      className="mt-5 rounded-md border border-line p-3"
     >
       <summary className="min-h-11 cursor-pointer text-xs font-semibold">Batch Production</summary>
       <div className="mt-3 space-y-4">
@@ -579,7 +579,7 @@ export function CardPromptBatch({
               : "Add names and associations"}
         </Button>
         {current && (
-          <div className="space-y-2 rounded border border-primary/30 p-3">
+          <div className="space-y-2 rounded border border-line p-3">
             <p className="font-semibold">
               {index + 1} of {queue.length} — {current.subjectName}{" "}
               {copied.has(current.key) ? "✓ copied" : ""}

@@ -7,9 +7,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventPhotoUrls, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { ParticipantAvatar } from "@/components/participant-avatar";
-import { Card, CardContent } from "@/components/ui/card";
+import { MascotPose } from "@/components/brand/brand-art";
+import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
-import { ListOrdered, Shuffle } from "lucide-react";
+import { Shuffle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEventAdmin } from "@/hooks/use-event-admin";
 import { recordRandomization, setRunningOrder } from "@/lib/admin-write.functions";
@@ -21,13 +22,13 @@ import { feedReadError, readFailedMessage } from "@/lib/feed-read";
 export const Route = createFileRoute("/order")({
   head: () => ({
     meta: [
-      { title: "Running Order — Will YOU Be My Hero? Draft Combine" },
+      { title: "Running Order — Nobody Famous" },
       {
         name: "description",
         content:
-          "View the randomized athlete running order for the Will YOU Be My Hero? fantasy draft combine.",
+          "View the randomized athlete running order for the Nobody Famous fantasy draft combine.",
       },
-      { property: "og:title", content: "Will YOU Be My Hero? Draft Combine — Order" },
+      { property: "og:title", content: "Nobody Famous — Order" },
       { property: "og:description", content: "Who's up when." },
     ],
   }),
@@ -114,8 +115,8 @@ function OrderPage() {
 
   if (loading && !bundle) {
     return (
-      <div className="circuit-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-3xl px-4 py-10">
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="nf-page" data-narrow="">
           <FeedLoading label="Reading the running order…" />
         </div>
       </div>
@@ -124,8 +125,8 @@ function OrderPage() {
 
   if (error && !bundle) {
     return (
-      <div className="circuit-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-3xl px-4 py-10">
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="nf-page" data-narrow="">
           <FeedError message={error.message} onRetry={() => void refetch()} />
         </div>
       </div>
@@ -133,19 +134,13 @@ function OrderPage() {
   }
 
   return (
-    <div className="circuit-bg min-h-[var(--page-min-h)]">
-      <div className="mx-auto max-w-3xl px-4 py-6">
-        {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mb-4" />}
-        <div className="mb-5 flex items-end justify-between gap-2 border-b border-primary/20 pb-4">
-          <div>
-            <div className="flex items-center gap-2 text-primary">
-              <ListOrdered className="h-5 w-5" />
-              <span className="text-xs font-semibold">Order</span>
-            </div>
-            <h1 className="mt-1 font-display text-3xl font-black uppercase leading-none">
-              Running Order
-            </h1>
-          </div>
+    <div className="card-bg min-h-[var(--page-min-h)]">
+      <div className="nf-page" data-narrow="">
+        <PageHead
+          title="Running order"
+          back={{ to: "/league", label: "Back to the League" }}
+          className="mb-4"
+        >
           {/* The running_order_locked guard used to sit here. Nothing in the
               app could set the flag, so it was always false and the check was
               decoration. See B-27 in the triage: the lock was dropped rather
@@ -156,61 +151,52 @@ function OrderPage() {
               {busy ? "Shuffling…" : "Re-randomize"}
             </Button>
           )}
-        </div>
+        </PageHead>
+        {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mb-4" />}
 
-        <Card className="hud-bezel border-white/10">
-          <CardContent className="p-0">
-            {rows.length === 0 && (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                {feedReadError(failedTables).roster
-                  ? readFailedMessage("roster")
-                  : "No roster yet. The commissioner sets the field."}
-              </div>
-            )}
-            <ol className="divide-y divide-white/5">
-              {rows.map((r) => {
-                const status = r.participation_status;
-                const accent =
-                  status === "running"
-                    ? "shadow-[inset_3px_0_0_0_var(--color-primary)] bg-primary/[0.06]"
-                    : "";
-                return (
-                  <li
-                    key={r.id}
-                    className={cn("flex items-center gap-3 px-4 py-3 transition", accent)}
+        {rows.length === 0 && (
+          <div className="nf-blank text-sm text-muted-foreground">
+            <MascotPose pose="sign" />
+            {feedReadError(failedTables).roster
+              ? readFailedMessage("roster")
+              : "No roster yet. The commissioner sets the field."}
+          </div>
+        )}
+        <ol className="border-t border-line">
+          {rows.map((r) => {
+            const status = r.participation_status;
+            const accent =
+              status === "running" ? "bg-gold/5 shadow-[inset_3px_0_0_0_var(--gold)] pl-3" : "";
+            return (
+              <li key={r.id} className={cn("nf-run", accent)}>
+                <span className="nf-place">{String(r.running_order).padStart(2, "0")}</span>
+                <ParticipantAvatar
+                  name={r.participant.name}
+                  cardUrl={cards.data?.[r.id]?.front ?? null}
+                  photoUrl={photos.data?.[r.id] ?? r.participant.profile_image_url ?? null}
+                  size={40}
+                />
+                <div className="min-w-0 flex-1">
+                  <Link
+                    to="/players/$id"
+                    params={{ id: r.id }}
+                    className="flex min-h-11 items-center hover:text-primary"
                   >
-                    <span className="hud-bezel grid h-8 w-8 shrink-0 place-items-center rounded-md font-display text-lg font-black tabular text-primary">
-                      {r.running_order}
+                    <span className="line-clamp-2 font-bold leading-tight">
+                      {r.participant.name}
                     </span>
-                    <ParticipantAvatar
-                      name={r.participant.name}
-                      cardUrl={cards.data?.[r.id]?.front ?? null}
-                      photoUrl={photos.data?.[r.id] ?? r.participant.profile_image_url ?? null}
-                      size={40}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        to="/players/$id"
-                        params={{ id: r.id }}
-                        className="flex min-h-11 items-center hover:text-primary"
-                      >
-                        <span className="line-clamp-2 font-display text-lg font-bold uppercase leading-tight">
-                          {r.participant.name}
-                        </span>
-                      </Link>
-                      {r.participant.fantasy_team_name && (
-                        <div className="line-clamp-2 text-xs text-muted-foreground">
-                          {r.participant.fantasy_team_name}
-                        </div>
-                      )}
+                  </Link>
+                  {r.participant.fantasy_team_name && (
+                    <div className="line-clamp-2 text-xs text-muted-foreground">
+                      {r.participant.fantasy_team_name}
                     </div>
-                    <StatusBadge status={status} />
-                  </li>
-                );
-              })}
-            </ol>
-          </CardContent>
-        </Card>
+                  )}
+                </div>
+                <StatusBadge status={status} />
+              </li>
+            );
+          })}
+        </ol>
       </div>
     </div>
   );
@@ -221,7 +207,7 @@ function StatusBadge({ status }: { status: string }) {
     status === "running"
       ? "bg-primary text-primary-foreground"
       : status === "finished"
-        ? "bg-primary/15 text-primary"
+        ? "bg-mint/12 text-mint"
         : status === "scratched"
           ? "bg-destructive/20 text-destructive"
           : "bg-white/10 text-muted-foreground";

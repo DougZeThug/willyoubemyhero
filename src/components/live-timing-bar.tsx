@@ -59,11 +59,11 @@ export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
   return (
     <section
       aria-label="Admin timing controls"
-      className="hud-bezel rounded-lg border border-primary/30 bg-[oklch(0.14_0.02_240)]/80 p-3"
+      className="rounded-xl border border-line bg-card p-3"
     >
       <div className="mb-2 flex items-center gap-2">
         <Radio className="h-3.5 w-3.5 text-primary" />
-        <span className="text-label font-semibold text-primary/80">Commissioner</span>
+        <span className="nf-mark text-mint">Commissioner</span>
         <Badge variant="secondary" className="h-5 px-1.5 text-label">
           Admin
         </Badge>
@@ -108,7 +108,7 @@ export function LiveTimingBar({ console: rc }: { console: RunConsole }) {
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="truncate font-display text-lg font-black uppercase leading-tight">
+              <div className="nf-heading truncate text-lg leading-tight">
                 {currentEp?.participant.name ?? "—"}
               </div>
             </div>

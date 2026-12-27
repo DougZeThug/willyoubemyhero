@@ -42,8 +42,8 @@ export function StartCard({
   return (
     <Card>
       <CardContent className="p-4 sm:p-5">
-        <h2 className="mb-3 font-display text-xl font-black uppercase">Send next athlete</h2>
-        <div className="mb-3 flex items-center gap-2 rounded-md border border-primary/20 bg-primary/[0.06] px-3 py-2">
+        <h2 className="nf-heading mb-3 text-section">Send next athlete</h2>
+        <div className="mb-3 flex items-center gap-2 rounded-md border border-line bg-primary/[0.06] px-3 py-2">
           <Radio
             className={cn(
               "h-4 w-4 shrink-0",

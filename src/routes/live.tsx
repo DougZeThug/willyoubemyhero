@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { User2, Trophy, Radio } from "lucide-react";
+import { User2, Radio } from "lucide-react";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventPhotoUrls, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { ParticipantAvatar } from "@/components/participant-avatar";
@@ -9,7 +9,7 @@ import { HudTimer } from "@/components/hud-timer";
 import { FinishCelebration } from "@/components/finish-celebration";
 import { IntroductionScreen } from "@/components/introduction-screen";
 import { formatTime } from "@/lib/format";
-import { Card, CardContent } from "@/components/ui/card";
+import { PageHead } from "@/components/page-head";
 import { useFinishWatcher, type FinishPayload } from "@/hooks/use-finish-watcher";
 import { INTRODUCTIONS_ON_LIVE } from "@/lib/introductions";
 import { currentAthlete, idleFieldState } from "@/lib/current-athlete";
@@ -20,18 +20,17 @@ import { feedReadError, readFailedMessage } from "@/lib/feed-read";
 import { hudStatus, onClockElapsedMs, type HudStatus, type OnClockEntry } from "@/lib/live-clock";
 import { useLiveHud } from "@/hooks/use-live-hud";
 import { LiveTimingBar } from "@/components/live-timing-bar";
-import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/live")({
   head: () => ({
     meta: [
-      { title: "Live Spectator — Will YOU Be My Hero? Draft Combine" },
+      { title: "Live Spectator — Nobody Famous" },
       {
         name: "description",
         content:
           "Spectator broadcast view of the draft combine — timer, current athlete, and leaderboard.",
       },
-      { property: "og:title", content: "Will YOU Be My Hero? Draft Combine — Live" },
+      { property: "og:title", content: "Nobody Famous — Live" },
       { property: "og:description", content: "Read-only broadcast feed of the timed combine." },
       { property: "og:type", content: "website" },
       // `summary`, not `summary_large_image`: a large card with no og:image
@@ -129,8 +128,8 @@ function LivePage() {
 
   if (loading && !bundle) {
     return (
-      <div className="circuit-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-6xl px-4 pb-6 pt-10">
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="nf-page">
           <FeedLoading />
         </div>
       </div>
@@ -139,8 +138,8 @@ function LivePage() {
 
   if (error && !bundle) {
     return (
-      <div className="circuit-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-6xl px-4 pb-6 pt-10">
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="nf-page">
           <FeedError message={error.message} onRetry={() => void refetch()} />
         </div>
       </div>
@@ -148,13 +147,12 @@ function LivePage() {
   }
 
   return (
-    <div className="circuit-bg min-h-[var(--page-min-h)]">
-      <div className="mx-auto max-w-6xl space-y-6 px-4 pb-6 pt-4 sm:pt-6">
-        <div className="flex items-center justify-center gap-2 text-primary">
-          <Radio className="h-4 w-4 motion-safe:animate-pulse" />
-          {/* The page's only h1, so the sections below aren't orphaned h2s. */}
-          <h1 className="text-label font-semibold">Live · Spectator</h1>
-        </div>
+    <div className="card-bg min-h-[var(--page-min-h)]">
+      <div className="nf-page space-y-6">
+        {/* The page's only h1, so the sections below aren't orphaned h2s. */}
+        <PageHead title="Live" back={{ to: "/league", label: "Back to the League" }}>
+          <Radio aria-hidden className="h-5 w-5 text-mint motion-safe:animate-pulse" />
+        </PageHead>
 
         {(realtimeDegraded || !!error) && <FeedDegradedBanner />}
 
@@ -318,7 +316,7 @@ function LiveHero({
           <Link
             to="/players/$id"
             params={{ id: shown.id }}
-            className="font-display text-3xl font-black uppercase tracking-wide hover:text-primary"
+            className="nf-heading text-3xl hover:text-primary"
           >
             {shown.participant.name}
           </Link>
@@ -359,72 +357,55 @@ function LiveTopFive({
   photos: PhotoUrls;
 }) {
   return (
-    <Card className="hud-bezel border-primary/20">
-      <CardContent className="p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-xs font-semibold text-primary/80">Top 5</h2>
-          <span className="text-label text-muted-foreground">
-            {/* An unread count is a dash, not a zero. */}
-            {runsFailed ? "—" : done}/{total} done
-          </span>
-          <Trophy className="h-3.5 w-3.5 text-primary/60" />
-        </div>
-        {leaderboard.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            {runsFailed ? readFailedMessage("results") : "No official times yet."}
-          </p>
-        ) : (
-          <ol className="space-y-1.5">
-            {leaderboard.map((row) => {
-              const art = avatarFor(row.ep, cards, photos);
-              return (
-                <motion.li
-                  key={row.run.id}
-                  layout="position"
-                  transition={{ type: "spring", duration: 0.5, bounce: 0.2 }}
-                  className="flex items-center gap-2 rounded-md border border-primary/5 bg-panel px-2 py-2"
-                >
-                  <span
-                    className={cn(
-                      "grid h-7 w-7 place-items-center rounded-full text-meta font-black",
-                      row.place === 1
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-primary/10 text-primary",
-                    )}
+    <section aria-label="Top 5" className="mx-auto max-w-[720px]">
+      <div className="flex items-baseline justify-between border-b border-line pb-2">
+        <h2 className="nf-heading text-section">Top 5</h2>
+        <span className="nf-mark text-mint">
+          {/* An unread count is a dash, not a zero. */}
+          {runsFailed ? "—" : done}/{total} done
+        </span>
+      </div>
+      {leaderboard.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {runsFailed ? readFailedMessage("results") : "No official times yet."}
+        </p>
+      ) : (
+        <ol>
+          {leaderboard.map((row) => {
+            const art = avatarFor(row.ep, cards, photos);
+            return (
+              <motion.li
+                key={row.run.id}
+                layout="position"
+                transition={{ type: "spring", duration: 0.5, bounce: 0.2 }}
+                className="nf-run"
+                data-podium={row.place <= 3 ? "" : undefined}
+              >
+                <span className="nf-place">{String(row.place).padStart(2, "0")}</span>
+                <ParticipantAvatar
+                  name={art.name}
+                  cardUrl={art.cardUrl}
+                  photoUrl={art.photoUrl}
+                  size={32}
+                />
+                {row.ep ? (
+                  <Link
+                    to="/players/$id"
+                    params={{ id: row.ep.id }}
+                    className="flex min-h-11 min-w-0 flex-1 items-center hover:text-primary"
                   >
-                    {row.place}
-                  </span>
-                  <ParticipantAvatar
-                    name={art.name}
-                    cardUrl={art.cardUrl}
-                    photoUrl={art.photoUrl}
-                    size={32}
-                  />
-                  {row.ep ? (
-                    <Link
-                      to="/players/$id"
-                      params={{ id: row.ep.id }}
-                      className="flex min-h-11 min-w-0 flex-1 items-center hover:text-primary"
-                    >
-                      <span className="line-clamp-2 text-sm font-semibold uppercase tracking-wide">
-                        {row.ep.participant.name}
-                      </span>
-                    </Link>
-                  ) : (
-                    <span className="flex-1 line-clamp-2 text-sm font-semibold uppercase tracking-wide">
-                      —
-                    </span>
-                  )}
-                  <span className="timer-digits tabular text-primary text-lg">
-                    {formatTime(row.run.official_time_ms)}
-                  </span>
-                </motion.li>
-              );
-            })}
-          </ol>
-        )}
-      </CardContent>
-    </Card>
+                    <span className="line-clamp-2 font-bold">{row.ep.participant.name}</span>
+                  </Link>
+                ) : (
+                  <span className="flex-1 line-clamp-2 font-bold">—</span>
+                )}
+                <span className="nf-time text-base">{formatTime(row.run.official_time_ms)}</span>
+              </motion.li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
   );
 }
 
