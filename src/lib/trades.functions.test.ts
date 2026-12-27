@@ -450,11 +450,33 @@ const offerRow = {
   resolved_at: null as string | null,
   staked_count: 3 as number | null,
 };
-const staked = [
-  { id: "i1", giver_side: "proposer", kind: "secret", card_copy_id: null, secret_pull_id: PULL_ID },
-  { id: "i2", giver_side: "proposer", kind: "roster", card_copy_id: COPY_1, secret_pull_id: null },
-  { id: "i3", giver_side: "recipient", kind: "roster", card_copy_id: COPY_2, secret_pull_id: null },
-].map((i) => ({ ...i, offer_id: OFFER_ID }));
+type Staked = Record<"id" | "giver_side" | "kind", string> &
+  Record<"card_copy_id" | "secret_pull_id", string | null>;
+const staked = (
+  [
+    {
+      id: "i1",
+      giver_side: "proposer",
+      kind: "secret",
+      card_copy_id: null,
+      secret_pull_id: PULL_ID,
+    },
+    {
+      id: "i2",
+      giver_side: "proposer",
+      kind: "roster",
+      card_copy_id: COPY_1,
+      secret_pull_id: null,
+    },
+    {
+      id: "i3",
+      giver_side: "recipient",
+      kind: "roster",
+      card_copy_id: COPY_2,
+      secret_pull_id: null,
+    },
+  ] as Staked[]
+).map((i) => ({ ...i, offer_id: OFFER_ID }));
 const pulled = (id: string, participant_id: string, secret_card_id = SECRET_ID) => ({
   id,
   participant_id,
