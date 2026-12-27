@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { Minus, RotateCcw, ZoomIn } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { MIN_ZOOM } from "@/lib/zoom";
 import { useCardZoom } from "@/hooks/use-card-zoom";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 
@@ -66,17 +65,28 @@ export function ZoomPanFrame({
   const zoomer = useCardZoom({ onSwipe, onVerticalSwipe, onTap });
   const { zoom, zoomed, reset, contentRef } = zoomer;
 
-  // The ways back to 1x take themselves off the bar, and the keyboard's place with them.
+  // The ways back to 1x take themselves off the bar, and the keyboard's place with them. Caught
+  // once they have gone and not before: from all the way in, "Zoom in" is refusing focus until
+  // the zoom has let go.
   const bar = useRef<HTMLDivElement>(null);
   const zoomIn = useRef<HTMLButtonElement>(null);
-  const keepFocus = () => zoomIn.current?.focus();
+  const onBar = useRef(false);
+  const keepFocus = () => {
+    onBar.current = !!bar.current?.contains(document.activeElement);
+  };
+  useLayoutEffect(() => {
+    if (zoomed || !onBar.current) return;
+    onBar.current = false;
+    // Only a place that was lost. They may have moved on by themselves since.
+    if (document.activeElement === document.body) zoomIn.current?.focus();
+  }, [zoomed]);
 
   const shown = useRef(subject);
   useLayoutEffect(() => {
     if (shown.current === subject) return;
     shown.current = subject;
     if (!zoomed) return;
-    if (bar.current?.contains(document.activeElement)) zoomIn.current?.focus();
+    keepFocus();
     reset();
     // Read back at once, while there is no transition on it yet: the new card is whole from
     // its first frame, instead of shrinking down out of somebody else's close-up.
@@ -117,8 +127,8 @@ export function ZoomPanFrame({
             <FrameButton
               label="Zoom out"
               onClick={() => {
+                keepFocus();
                 zoomer.zoomBy(1 / STEP);
-                if (zoom / STEP <= MIN_ZOOM) keepFocus();
               }}
             >
               <Minus aria-hidden className="h-[18px] w-[18px]" />
@@ -126,8 +136,8 @@ export function ZoomPanFrame({
             <FrameButton
               label="Reset zoom"
               onClick={() => {
-                reset();
                 keepFocus();
+                reset();
               }}
             >
               <RotateCcw aria-hidden className="h-[18px] w-[18px]" />

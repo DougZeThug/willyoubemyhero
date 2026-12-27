@@ -9,7 +9,7 @@ import {
 } from "@/lib/query-keys";
 import { memberIdentityOrNull } from "@/lib/identity";
 import { createFileRoute, useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -153,7 +153,13 @@ function TradePage() {
    */
   const [intent, setIntent] = useState<TradeIntent | null>(() => takeTradeIntent());
   /** The same thing from somebody who had to go and get a name first. */
-  const asking = useTradeAsk(event?.id ?? null, bundle, setIntent);
+  const [arrivals, setArrivals] = useState(0);
+  const arrive = useCallback((wanted: TradeIntent) => {
+    setIntent(wanted);
+    setArrivals((n) => n + 1);
+  }, []);
+  const builderOpen = make === 1;
+  const asking = useTradeAsk(event?.id ?? null, bundle, arrive, builderOpen);
 
   const acceptFn = useServerFn(acceptTradeOffer);
   const declineFn = useServerFn(declineTradeOffer);
@@ -202,8 +208,6 @@ function TradePage() {
 
   const rosterIds = useMemo(() => (bundle?.participants ?? []).map((p) => p.id), [bundle]);
   const heldOf = useHeld(event?.id ?? null, rosterIds);
-
-  const builderOpen = make === 1;
 
   function openBuilder() {
     void navigate({ to: ".", search: (old) => ({ ...old, make: 1 as const }) });
@@ -497,6 +501,9 @@ function TradePage() {
 
       {builderOpen && (
         <TradeBuilder
+          // It reads `intent` once, as it opens. One that was opened a moment too soon for the
+          // card they came to ask for starts again with it.
+          key={arrivals}
           me={me.participantId}
           counterparties={counterparties}
           nameOf={nameOf}

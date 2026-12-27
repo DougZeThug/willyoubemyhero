@@ -613,14 +613,21 @@ function PlayersPage() {
   // "Pets" header leaks the shape of the set they have not pulled yet, which is
   // the one thing the whole feature withholds — and a set whose every card is
   // pinned upstairs drops out here by exactly the same rule.
-  const secretGroups = useMemo(
-    () =>
-      groupBySecretCollection(
-        ownedSecrets.filter((s) => !pinnedIds.has(secretFavouriteId(s.id)) && secretAnswers(s)),
-        collections,
+  //
+  // Grouped as they came and only then sorted, shelf by shelf. A set that is not on the list of
+  // sets stands where its first card does, and a sort must not move a whole shelf.
+  const secretGroups = useMemo(() => {
+    const place = new Map(ownedSecrets.map((s, i) => [s.id, i]));
+    return groupBySecretCollection(
+      (secrets.data?.cards ?? []).filter(
+        (s) => !pinnedIds.has(secretFavouriteId(s.id)) && secretAnswers(s),
       ),
-    [ownedSecrets, pinnedIds, collections, secretAnswers],
-  );
+      collections,
+    ).map((group) => ({
+      ...group,
+      items: group.items.sort((a, b) => (place.get(a.id) ?? 0) - (place.get(b.id) ?? 0)),
+    }));
+  }, [secrets.data, ownedSecrets, pinnedIds, collections, secretAnswers]);
 
   const sections = useMemo(
     () => [

@@ -295,6 +295,39 @@ describe("the vault's summary line", () => {
   );
 });
 
+describe("a sort", () => {
+  it("moves the cards on a shelf and never the shelves, listed among the sets or not", () => {
+    // Two sets the list does not name: hidden ones, or a list that has not come. They stand in
+    // the order their first cards came in, whichever of them holds the newest card.
+    const inSet = (id: string, name: string, day: string, collection: string) => ({
+      ...pet(id, name, "common", day, 1),
+      collection,
+    });
+    const cards = [
+      inSet("a", "Zed", "2026-07-04", "retired-one"),
+      inSet("b", "Moe", "2026-07-09", "retired-two"),
+      inSet("c", "Abe", "2026-07-03", "retired-one"),
+    ];
+    useMySecrets.mockReturnValue({ data: { cards, pulled: 3 } });
+    const by = (sort: "name" | "newest") => {
+      const layout = {
+        order: [],
+        collapsed: [],
+        filter: "all",
+        density: 2,
+        view: "binder",
+      } as const;
+      setVaultLayout({ ...layout, order: [], collapsed: [], sort });
+      render(<PlayersPage />);
+      const names = [...document.querySelectorAll(".nf-tile-name")].map((el) => el.textContent);
+      cleanup();
+      return names.slice(0, 3);
+    };
+    expect(by("newest")).toEqual(["Zed", "Abe", "Moe"]);
+    expect(by("name")).toEqual(["Abe", "Zed", "Moe"]);
+  });
+});
+
 describe("a shelf with one card on it", () => {
   const grid = () => petsShelf().querySelector(".nf-grid")!;
   const guestWith = (cards: typeof PETS) => {

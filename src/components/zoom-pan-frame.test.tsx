@@ -42,6 +42,21 @@ describe("ZoomPanFrame from one card to the next", () => {
     expect(button("Zoom in")).toHaveFocus();
   });
 
+  it("keeps the keyboard's place from all the way in, where Zoom in is refusing it", async () => {
+    const { rerender } = render(<Frame subject="a" />);
+    const allTheWay = async () => {
+      while (!(button("Zoom in") as HTMLButtonElement).disabled)
+        await userEvent.click(button("Zoom in"));
+    };
+    await allTheWay();
+    await userEvent.click(button("Reset zoom"));
+    expect(button("Zoom in")).toHaveFocus();
+    await allTheWay();
+    button("Reset zoom").focus();
+    rerender(<Frame subject="b" />);
+    expect(button("Zoom in")).toHaveFocus();
+  });
+
   it("leaves the focus on the arrow that turned to it, while nothing is magnified", () => {
     const { rerender } = render(<Frame subject="a" />);
     button("Next").focus();

@@ -98,7 +98,9 @@ export function useStage({
 
   const secretsUnread = !mySecrets;
   const unread = useCallback(
-    (id: string) => (isSecretFavourite(id) ? secretsUnread : waiting || rosterUnread),
+    // `waiting` for a secret too: nothing is in `held` then, whichever half is being read. A
+    // retry goes through here with the sheet open, and Save would write down what it left.
+    (id: string) => waiting || (isSecretFavourite(id) ? secretsUnread : rosterUnread),
     [secretsUnread, waiting, rosterUnread],
   );
   // A card nobody can look up keeps its spot: starring one player's card, or saving a display
@@ -108,11 +110,8 @@ export function useStage({
   /** What pinning one more card starts from, or null while that would lose somebody's pins. */
   const pins = waiting || loading ? null : standing;
 
-  const late: StageEditor["late"] = loading
-    ? "loading"
-    : (actor && secretsUnread) || rosterUnread
-      ? "failed"
-      : null;
+  const late: StageEditor["late"] =
+    waiting || loading ? "loading" : (actor && secretsUnread) || rosterUnread ? "failed" : null;
   /** The same for the display itself: some of what is pinned there is not in `staged`. */
   const missing = standing.length > ids.length ? late : null;
 

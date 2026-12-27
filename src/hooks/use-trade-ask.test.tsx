@@ -28,8 +28,13 @@ const BUNDLE = {
 } as unknown as Parameters<typeof useTradeAsk>[1];
 const WANT = { side: "want", kind: "roster", eventParticipantId: "ep-aj" };
 const onArrive = vi.fn();
-const visit = (bundle = BUNDLE) =>
-  renderHook(({ b }) => useTradeAsk("e1", b, onArrive), { initialProps: { b: bundle } });
+const visit = (bundle = BUNDLE, open = false) =>
+  renderHook(({ b }) => useTradeAsk("e1", b, onArrive, open), { initialProps: { b: bundle } });
+/** Which tab is in front, and the news of it changing. */
+const look = (state: "visible" | "hidden") => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
 const ask = (over = {}) =>
   tradeAsk.set({
     eventId: "e1",
@@ -46,6 +51,7 @@ beforeEach(() => {
   now.location = { pathname: "/players/trade", state: {} };
   now.mine = { ready: true, statsKnown: true, collection: {} };
   tradeAsk.set(null);
+  look("visible");
 });
 
 describe("with no name yet", () => {
@@ -57,9 +63,17 @@ describe("with no name yet", () => {
   });
 
   it("has nobody to name on an ordinary visit, and forgets whoever was asked for before", () => {
-    ask();
+    ask({ at: Date.now() - 60_000 });
     expect(visit().result.current).toBeUndefined();
     expect(tradeAsk.load()).toBeNull();
+  });
+
+  it("leaves alone what another tab asks for while this one stands open", () => {
+    const page = visit();
+    act(() => ask({ at: Date.now() + 1 }));
+    page.rerender({ b: BUNDLE });
+    expect(page.result.current).toBeUndefined();
+    expect(tradeAsk.load()).not.toBeNull();
   });
 
   it("does not take the way to the door for an ordinary visit", () => {
@@ -109,6 +123,25 @@ describe("once they have one", () => {
     expect(onArrive).not.toHaveBeenCalled();
     now.me = { participantId: "p-me" };
     act(() => page.rerender({ b: BUNDLE }));
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith(WANT);
+  });
+
+  it("leaves the card for the tab in front, when an email link signs in both", () => {
+    look("hidden");
+    ask();
+    const page = visit();
+    expect(onArrive).not.toHaveBeenCalled();
+    expect(tradeAsk.load()).not.toBeNull();
+    // Nobody else took it, and they came back to this one.
+    act(() => look("visible"));
+    page.rerender({ b: BUNDLE });
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith(WANT);
+  });
+
+  it("does not keep a builder waiting that was opened before their cards were counted", () => {
+    ask();
+    now.mine.ready = false;
+    visit(BUNDLE, true);
     expect(onArrive).toHaveBeenCalledExactlyOnceWith(WANT);
   });
 

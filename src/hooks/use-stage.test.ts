@@ -72,6 +72,17 @@ describe("editing a display with a shelf missing", () => {
     expect(view.result.current.ids).toEqual(PINS);
   });
 
+  it("loses none of them to a retry that is still reading with the sheet open", () => {
+    // The count failed, "Try again" was pressed in the sheet, and nothing is held meanwhile.
+    const view = stage({ rosterUnread: true });
+    expect(view.result.current.editor.start).toEqual(PINS);
+    view.rerender({ ...BASE, rosterUnread: true, waiting: true });
+    const { editor } = view.result.current;
+    expect(editor.held).toEqual([]);
+    expect(PINS.map(editor.unread)).toEqual([true, true, true]);
+    expect(editor.late).toBe("loading");
+  });
+
   it("offers nothing to edit while a suggestion is still being made up", () => {
     pin(null);
     expect(stage({ secrets: LOADING }).result.current.editor.start).toBeNull();

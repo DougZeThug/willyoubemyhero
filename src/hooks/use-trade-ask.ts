@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useMyCollection } from "@/hooks/use-my-collection";
@@ -8,6 +8,17 @@ import { useMemberSession } from "@/lib/member-token";
 import { tradeAsk } from "@/lib/trade-ask";
 import type { TradeIntent } from "@/lib/trade-intent";
 
+/** Whether this is the tab somebody is looking at. */
+const useInFront = () =>
+  useSyncExternalStore(
+    (changed) => {
+      document.addEventListener("visibilitychange", changed);
+      return () => document.removeEventListener("visibilitychange", changed);
+    },
+    () => document.visibilityState !== "hidden",
+    () => true,
+  );
+
 /**
  * The ask somebody left on the device while they went for a name (trade-ask.ts), on the
  * screen they come back to.
@@ -15,11 +26,15 @@ import type { TradeIntent } from "@/lib/trade-intent";
  * Answers with whose card it is while they still have no name. Once they have one it hands
  * the card to `onArrive`, once: the ask is taken off the device first, so a second visit, or
  * the arrow back to this page, is a blank Trade.
+ *
+ * `builderOpen` is somebody who pressed Offer before their cards were counted. The card goes in
+ * at once then, uncounted, rather than into a builder that has been standing there without it.
  */
 export function useTradeAsk(
   eventId: string | null,
   bundle: ReturnType<typeof useEventBundle>["bundle"],
   onArrive: (intent: TradeIntent) => void,
+  builderOpen: boolean,
 ): string | undefined {
   const me = useMemberSession();
   const { user, loading } = useAuthUser();
@@ -36,17 +51,24 @@ export function useTradeAsk(
   const arriving = me && roster.length > 0 ? ask : null;
   const mine = useMyCollection(arriving ? eventId : null, roster);
 
-  // Nobody signed in, and this visit to Trade was not opened by asking for that card: they
-  // turned round, and came back later for something else. Somebody who is signed in and still
-  // has to pick a name got here from the sign-in screen, which keeps no note of the ask.
-  const abandoned =
-    !!ask && !me && !loading && !user && askedHere !== null && askedHere !== ask.eventParticipantId;
+  // Nobody signed in, and this visit to Trade was not opened by asking for that card. Somebody
+  // who is signed in and still has to pick a name got here from the sign-in screen, which keeps
+  // no note of the ask.
+  const [opened] = useState(() => Date.now());
+  const elsewhere =
+    !!ask && !me && !user && askedHere !== null && askedHere !== ask.eventParticipantId;
+  // Then they turned round, and came back later for something else. Unless they asked after
+  // this page was opened, which is another tab on its way to a name.
+  const abandoned = elsewhere && !loading && ask.at < opened;
   useEffect(() => {
     if (abandoned) tradeAsk.set(null);
   }, [abandoned]);
 
+  // An email link opens a tab of its own, and signs in the one it was sent from as well. The
+  // one in front is where they are.
+  const inFront = useInFront();
   useEffect(() => {
-    if (!arriving || !bundle || !mine.ready) return;
+    if (!arriving || !bundle || !inFront || !(mine.ready || builderOpen)) return;
     tradeAsk.set(null);
     const card = bundle.participants.find((p) => p.id === arriving.eventParticipantId);
     // A new event since, or somebody taken off the roster. There is no card to ask for.
@@ -58,7 +80,17 @@ export function useTradeAsk(
       return;
     }
     onArrive({ side: "want", kind: "roster", eventParticipantId: card.id });
-  }, [arriving, bundle, eventId, mine.ready, mine.statsKnown, mine.collection, onArrive]);
+  }, [
+    arriving,
+    bundle,
+    eventId,
+    inFront,
+    builderOpen,
+    mine.ready,
+    mine.statsKnown,
+    mine.collection,
+    onArrive,
+  ]);
 
-  return me || abandoned ? undefined : ask?.name;
+  return me || elsewhere ? undefined : ask?.name;
 }
