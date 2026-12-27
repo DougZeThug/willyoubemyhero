@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { standBy } from "@/lib/mascot/paparazzi";
 import type { ShareOutcome } from "@/lib/share-card";
 import { SharePackSheet } from "./share-pack-sheet";
 
@@ -120,6 +121,19 @@ describe("the picture", () => {
     open();
     const source = document.querySelector('[inert][aria-hidden="true"]');
     expect(source).toHaveTextContent("Pickles");
+  });
+});
+
+describe("the photographer", () => {
+  it("comes once as the sheet opens, and not for every picture drawn on it", async () => {
+    const appear = vi.fn(() => false);
+    const off = standBy(appear);
+    open();
+    await ready();
+    await leaveOut("Pickles");
+    await waitFor(() => expect(drawn).toHaveLength(2));
+    expect(appear).toHaveBeenCalledOnce();
+    off();
   });
 });
 

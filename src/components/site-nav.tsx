@@ -2,7 +2,8 @@ import { Fragment, useEffect, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { Menu } from "lucide-react";
-import { Mascot, Wordmark } from "@/components/brand/brand-art";
+import { Wordmark } from "@/components/brand/brand-art";
+import { LiveMascot } from "@/components/brand/live-mascot";
 import { NavGlyph, type NavGlyphName } from "@/components/brand/nav-glyph";
 import { DustChip } from "@/components/dust-chip";
 import { SiteMenu } from "@/components/site-menu";
@@ -165,7 +166,7 @@ export function SiteNav() {
             aria-label="Nobody Famous, home"
             className="flex min-h-11 items-center gap-1 active:opacity-80"
           >
-            <Mascot className="w-9 min-[361px]:w-[42px] wide:w-12" />
+            <LiveMascot offstage={presenting} className="w-9 min-[361px]:w-[42px] wide:w-12" />
             <Wordmark className="wide:w-[174px]" />
           </Link>
           <nav

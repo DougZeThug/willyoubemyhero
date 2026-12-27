@@ -3,6 +3,7 @@ import { Download, RotateCw, Share2 } from "lucide-react";
 import { MarketSheet } from "@/components/quote-panel";
 import { SharePack, type SharePackCard } from "@/components/share-pack-graphic";
 import { Switch } from "@/components/ui/switch";
+import { callPaparazzi } from "@/lib/mascot/paparazzi";
 import {
   canShareFile,
   renderCardPng,
@@ -56,6 +57,11 @@ export function SharePackSheet({
     // the artwork and the roster count are here, and the picture stayed as it was without them.
     JSON.stringify([kept, eventYear, progress]),
   );
+  // This picture is taken as the sheet opens and not on the press, so that is when he comes.
+  // Once: leaving a print out draws it again, and he has gone by then.
+  useEffect(() => {
+    if (open) void callPaparazzi();
+  }, [open]);
   const labels = labelsOf(cards);
   const canShare = open && canShareFile(new File([], FILE_NAME, { type: "image/png" }));
 

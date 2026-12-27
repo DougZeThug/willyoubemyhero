@@ -145,6 +145,32 @@ it has been turned and its stats are up, and only where Tilt is already on and
 still permitted: the stand never asks. A finger on the card always wins, and the
 phone takes the card back when it lifts.
 
+**The mascot is alive, a little.** He moves in five places and in each of them once, and
+then he holds still:
+
+| Where                                               | What he does                                                                                                                                          |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The header                                          | Blinks, and his crown resettles, every six to sixteen seconds. One time in ten he straightens it by hand.                                             |
+| The pack recap, when a card was new or a better one | Comes up, throws his fists in the air, and his crown goes up further than he does and is caught.                                                      |
+| Over a spare on the stand                           | Looks sideways at you, heaves his shoulders, and holds up his palms.                                                                                  |
+| An empty binder, or a search nothing answers to     | Lowers his newspaper, looks one way and then the other, and goes back to reading.                                                                     |
+| The bottom corner, when a card is shared            | Comes up with a camera, takes one picture with a flash, winks, and is gone in under a second. For a pack that is as the sheet with its picture opens. |
+
+Tap him in the header and he straightens his crown, looks straight at you, grins and winks.
+Tap him again within twenty seconds and you get two quick blinks. The tap still goes to the
+vault. He keeps still while anything has the whole screen, and while the app is in the
+background. A pack of nothing but spares, or one you are only coming back to, gets his
+picture over the recap and no dance.
+
+The photographer makes a shutter click and a tick on the handset, on the flash. The share
+sheet waits for the flash where the picture was ready before it, which is half a second after
+the tap at the most.
+
+> Technical note: he is drawn, not filmed: outlines traced from the brand's own art, moved by
+> springs, on a canvas a worker draws. A page that is busy, and turning a card into a picture
+> keeps one busy for a third of a second, does not cost him a frame. The still picture is
+> always underneath, and is what a browser that cannot draw outside the page shows.
+
 ### It settles
 
 The room comes up and the screen is ordinary again. Nothing about motion or sound is
@@ -157,7 +183,8 @@ in the same tick, which is exactly what the screen did before the ceremony
 existed. Also: all sound, all haptics, all confetti, the fake ending, the
 secret's blackout-flash-shake, the climb behind a face-down card and the hold that
 goes with it, the foil pack, the introduction films, the camera shake, the card's tilt and gyro, the
-light on a full-size card, the idle shimmer and sparkle, the blur behind presentation mode, and the flip
+light on a full-size card, the idle shimmer and sparkle, the blur behind presentation mode, everything the mascot does (he is
+his picture, and nobody photographs a shared card), and the flip
 animation — a card turns instantly instead of over half a second.
 
 What it does **not** turn off is the sequence itself. The roster card is still
@@ -243,6 +270,8 @@ genuinely inert rather than merely invisible.
 - **Gyro tilt is opt-in and asks the system for permission**, from a tap
   rather than on arrival, because iOS requires it. A refusal says "Motion access
   denied" and the card stays still. Reduced motion disables it outright.
+- **The mascot covers a button for a moment** when a pack is shared: he stands over the end
+  of Share for under a second. Nothing of him can be touched, so a tap goes through.
 - **Toasts are not part of presentation mode.** They render outside it, so a
   message can land on top of a ceremony.
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MascotPose } from "@/components/brand/brand-art";
+import { LivePose } from "@/components/brand/live-mascot";
 
 /** Past this a name takes two lines at the big size, so it is set smaller. */
 const LONG_NAME = 13;
@@ -37,7 +37,7 @@ export function StandHeader({
       </span>
       {/* Announced once it says something new. Nothing before the turn is news. */}
       <div role="status" className="flex max-w-full items-end justify-center gap-2">
-        {name && spare && <MascotPose pose="shrug" className="w-[58px]" />}
+        {name && spare && <LivePose pose="shrug" className="w-[58px]" />}
         {name && (
           <div className={spare ? "min-w-0 text-left" : "min-w-0"}>
             <h2 className="nf-title">{name}</h2>

@@ -1497,6 +1497,7 @@ function PackPage() {
               mySecretCards !== undefined &&
               collectedCount + mySecretCards.length === standSlots.length
             }
+            justFinished={steppedAtRef.current > 0}
             guest={!me}
             onLook={(id) => quiet.show(pulled.map(favouriteIdOf), id)}
             eventYear={event?.year ?? null}

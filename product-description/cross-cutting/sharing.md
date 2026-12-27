@@ -104,6 +104,9 @@ nothing happening: no file, no message, no "Shared".
 
 ### It settles
 
+The mascot has come up in the bottom corner, taken his picture and gone by then, unless motion
+is turned down: see [motion and sound](motion-and-sound.md#while-it-runs).
+
 The button comes back. The pack's sheet says "Shared." once the phone reports the
 hand-over, and "Saved on this device." after Save image: a file in Downloads is
 never called sent.

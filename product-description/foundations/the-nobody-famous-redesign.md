@@ -186,7 +186,8 @@ roster has not been read, the line says neither.
 
 Sound is **off until somebody turns it on**. The switch is in the menu, on You and on the
 pack screen. A phone that had already chosen keeps its choice. The rest is in
-[motion and sound](../cross-cutting/motion-and-sound.md).
+[motion and sound](../cross-cutting/motion-and-sound.md), and so is
+[what the mascot does](../cross-cutting/motion-and-sound.md#while-it-runs) and where.
 
 ## What a phone keeps
 
@@ -200,7 +201,7 @@ pack screen. A phone that had already chosen keeps its choice. The rest is in
 ## Open questions and verification
 
 - Seen in a desktop browser with made-up cards, at phone and desktop sizes. Not yet tried on
-  a real phone: the smoothness of the foil, haptics, tilt, the sound itself, Safari on iOS
+  a real phone: the smoothness of the foil and of the mascot, haptics, tilt, the sound itself, Safari on iOS
   and an update over an installed app.
 - The installed app's name and icons are set at the install service and not in this repository.
 

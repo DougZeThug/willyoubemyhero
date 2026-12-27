@@ -17,6 +17,7 @@ import { MotionConfig } from "motion/react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AppToaster } from "@/components/app-toaster";
+import { Paparazzi } from "@/components/brand/paparazzi";
 import { SiteNav } from "@/components/site-nav";
 import { PresentationProvider } from "@/components/presentation-mode";
 import { OfflineBanner } from "@/components/offline-banner";
@@ -295,6 +296,7 @@ function RootComponent() {
             </main>
           </div>
           <ShellFeedback />
+          <Paparazzi />
         </PresentationProvider>
       </MotionConfig>
     </QueryClientProvider>

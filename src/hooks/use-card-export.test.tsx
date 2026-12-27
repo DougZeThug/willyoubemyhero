@@ -13,6 +13,8 @@ const toast = vi.hoisted(() =>
   Object.assign(vi.fn<(text: string, offer: Offer) => void>(), { error: vi.fn() }),
 );
 vi.mock("@/lib/share-card", () => card);
+const callPaparazzi = vi.hoisted(() => vi.fn<() => Promise<void>>());
+vi.mock("@/lib/mascot/paparazzi", () => ({ callPaparazzi }));
 vi.mock("sonner", () => ({ toast }));
 
 import { useCardExport } from "./use-card-export";
@@ -20,6 +22,7 @@ import { useCardExport } from "./use-card-export";
 const file = new File(["x"], "x.png");
 beforeEach(() => {
   vi.clearAllMocks();
+  callPaparazzi.mockResolvedValue(undefined);
   card.waitForPaint.mockResolvedValue(undefined);
   card.renderCardPng.mockResolvedValue(file);
   card.shareFile.mockResolvedValue("shared");
@@ -49,6 +52,18 @@ describe("useCardExport", () => {
     expect(card.renderCardPng).toHaveBeenCalledWith(node, "x.png");
     expect(card.shareFile).toHaveBeenCalledWith(file);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("draws the card while the photographer is up, and opens the sheet after his flash", async () => {
+    let flash = () => {};
+    callPaparazzi.mockReturnValue(new Promise<void>((resolve) => (flash = resolve)));
+    const sharing = exportOne();
+    await vi.waitFor(() => expect(card.renderCardPng).toHaveBeenCalled());
+    await act(async () => {});
+    expect(card.shareFile).not.toHaveBeenCalled();
+    flash();
+    await sharing;
+    expect(card.shareFile).toHaveBeenCalledWith(file);
   });
 
   it.each<ShareOutcome>(["shared", "cancelled"])("says nothing once it is %s", async (outcome) => {

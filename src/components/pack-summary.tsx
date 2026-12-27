@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { ArrowRight, Flame, Share2 } from "lucide-react";
-import { MascotPose } from "@/components/brand/brand-art";
+import { LivePose } from "@/components/brand/live-mascot";
 import { PackReceipt } from "@/components/pack-receipt";
 import { PackRoll } from "@/components/pack-roll";
 import type { SharePackCard } from "@/components/share-pack-graphic";
@@ -13,7 +13,7 @@ import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { EASE_OUT } from "@/lib/motion";
 import { useSetName } from "@/hooks/use-secret-collections";
 import { nextPackLabel, packResetAt } from "@/lib/pack";
-import { packHeadline } from "@/lib/pull-news";
+import { packHeadline, slotNews } from "@/lib/pull-news";
 import { secretTierFloorLabel, secretTierStyle } from "@/lib/secret-rarity";
 import type { StandSlot } from "@/lib/stand-view";
 import { nextMilestoneLine, type Streak } from "@/lib/streaks";
@@ -47,6 +47,7 @@ export function PackSummary({
   universalBack,
   progress,
   firstPack,
+  justFinished = false,
   guest,
   onLook,
   eventYear,
@@ -74,6 +75,8 @@ export function PackSummary({
   progress: { collected: number; total: number } | null;
   /** These are every print they have, so the vault is three cards and can be called that. */
   firstPack: boolean;
+  /** The last card was turned a moment ago. Coming back to a finished pack is not news. */
+  justFinished?: boolean;
   /** Nobody has put a name to this collection yet. */
   guest: boolean;
   /** Hold one of the prints up, by its sleeve's name. */
@@ -112,6 +115,11 @@ export function PackSummary({
   const [sharing, setSharing] = useState(false);
   const setName = useSetName();
   const headline = packHeadline(slots, revealed);
+  // Something they did not have, on the way in. Three spares get his picture and no dance.
+  const gained = slots.some((slot, i) => {
+    const kind = revealed.includes(i) && slotNews(slot)?.kind;
+    return kind === "new" || kind === "upgrade";
+  });
 
   // In dealt order, exactly as the row below, and only what has been turned. A secret is
   // marked so the graphic can frame it, and names nothing about which secret it is beyond the
@@ -146,7 +154,7 @@ export function PackSummary({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, ease: EASE_OUT }}
       >
-        <MascotPose pose="cheer" className="w-[74px]" />
+        <LivePose pose="cheer" acts={justFinished && gained} className="w-[74px]" />
         <div>
           <h1 className="nf-title nf-recap-title" data-testid="pack-tally">
             {headline.lead}

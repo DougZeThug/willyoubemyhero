@@ -1,6 +1,7 @@
 import { errorMessage } from "@/lib/errors";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { callPaparazzi } from "@/lib/mascot/paparazzi";
 import { renderCardPng, saveFile, shareFile, waitForPaint } from "@/lib/share-card";
 
 /** Long enough to read the sentence and reach the button. */
@@ -26,6 +27,7 @@ export function useCardExport<T extends HTMLElement = HTMLDivElement>() {
     { fallback, prepare }: { fallback: string; prepare?: () => Promise<unknown> },
   ) {
     setBusy(true);
+    const flashed = callPaparazzi();
     try {
       await prepare?.();
       const node = ref.current;
@@ -35,6 +37,7 @@ export function useCardExport<T extends HTMLElement = HTMLDivElement>() {
       // card showing initials where a face should be.
       await waitForPaint(node);
       const file = await renderCardPng(node, filename);
+      await flashed;
       const outcome = await shareFile(file);
       if (outcome === "unsupported" || outcome === "failed") {
         toast(
