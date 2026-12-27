@@ -41,6 +41,19 @@ export type Thing = {
   asPrinted?: boolean;
   /** Shows only up to `k` along `way`, or round its middle when there is no way. */
   wipe?: { way: [number, number]; k: number; soft: number };
+  /** Soft places in the picture, moved against the rest of it. */
+  bend?: Bend[];
+};
+
+/** `by` moves its middle; `sway` runs through it as a wave, `phase` in radians. */
+export type Bend = {
+  at: [number, number];
+  reach: [number, number, number, number];
+  core: number;
+  by: [number, number];
+  sway: [number, number];
+  way: [number, number];
+  phase: number;
 };
 
 export type Pool = { x: number; y: number; r: number; shape?: number; k?: number };

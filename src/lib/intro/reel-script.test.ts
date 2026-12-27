@@ -10,6 +10,7 @@ const meta: IntroFile["meta"] = { ...header.meta, props: [[1, 1, 9, 9]] };
 const film = (reel: unknown, over: Partial<IntroFile> = {}) =>
   readIntroFile(buildIntroFile({ opening: "reel", meta, reel: reel as Reel, ...over }));
 const [piece, ball] = TINY_REEL.things;
+const [bend] = piece?.bend ?? [];
 const [spray] = TINY_REEL.sprays;
 const [tone, hiss] = TINY_REEL.sounds;
 const [spot] = TINY_REEL.spots;
@@ -82,6 +83,23 @@ describe("a part out of place", () => {
     ["a piece with no place", { things: [{ ...piece, x: undefined }] }],
     ["a hole with no size", { things: [{ ...piece, hole: { from: 1, at: [1, 1, 9] } }] }],
     ["a wipe with no edge", { things: [{ ...piece, wipe: { way: [1, 0], k: 1, soft: 0 } }] }],
+    [
+      "a soft place with no size",
+      { things: [{ ...piece, bend: [{ ...bend, reach: [9, 9, 9, 0] }] }] },
+    ],
+    ["a soft place with no edge", { things: [{ ...piece, bend: [{ ...bend, core: 1 }] }] }],
+    [
+      "a soft place that goes nowhere",
+      { things: [{ ...piece, bend: [{ ...bend, y: undefined }] }] },
+    ],
+    [
+      "a wave with no beginning",
+      { things: [{ ...piece, bend: [{ ...bend, sway: { ...bend?.sway, phase: undefined } }] }] },
+    ],
+    [
+      "more soft places than a picture has room for",
+      { things: [{ ...piece, bend: Array.from({ length: 17 }, () => bend) }] },
+    ],
     ["a yes that is a one", { things: [{ ...piece, held: 1 }] }],
     ["too many things", { things: Array.from({ length: 61 }, () => piece) }],
     ["half a speck", { sprays: [{ ...spray, n: 2.5 }] }],

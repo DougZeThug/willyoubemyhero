@@ -77,6 +77,17 @@ describe("the opening", () => {
     expect(shown(9)).toEqual([0]);
   });
 
+  it("moves the soft places of a picture, and lets a wave run through one", () => {
+    const bends = (t: number) => act.things(t, at(t))[0]?.bend;
+    expect(bends(1)).toEqual([
+      expect.objectContaining({ by: [6, -2], sway: [1.5, 0.5], way: [0.1, 0], phase: 2 }),
+      expect.objectContaining({ by: [0, 0], sway: [0, 0], way: [0, 0], phase: 0 }),
+    ]);
+    expect(bends(0.6)?.[0]?.by[0]).toBeCloseTo(3);
+    expect(bends(9)?.[1]?.by).toEqual([0, 4]);
+    expect(act.things(1, at(1))[1]?.bend).toBeUndefined();
+  });
+
   it("throws the same specks every time, and only while they live", () => {
     expect(specksAt(0.9)).toEqual([]);
     expect(specksAt(1.3).length).toBeGreaterThan(0);

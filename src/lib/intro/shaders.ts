@@ -79,13 +79,29 @@ void main(){
   o=vec4(mix(lit,printed,uReal),1.);
 }`;
 
+/**
+ * Soft places in a loose picture. Asked the other way round, "what is seen here", so nothing tears:
+ * a picture's own edge stays where it is as long as no place reaches past it.
+ */
+const BENDS = `
+uniform int uBends;uniform vec4 uRect,uBendAt[16],uBendReach[16],uBendSway[16];uniform vec2 uBendMore[16];
+vec2 bent(vec2 uv,vec2 art){
+  vec2 by=vec2(0.);
+  for(int i=0;i<16;i++){
+    if(i>=uBends)break;
+    vec2 d=art-uBendAt[i].xy,q=d/mix(uBendReach[i].xy,uBendReach[i].zw,step(0.,d));float r=length(q);
+    if(r<1.)by+=(1.-smoothstep(uBendMore[i].x,1.,r))*(uBendAt[i].zw+uBendSway[i].xy*sin(uBendMore[i].y-dot(d,uBendSway[i].zw)));
+  }
+  return uv-by/uRect.zw;
+}`;
+
 export const LIT_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv,vArt,vAt;in float vZ;out vec4 o;
 uniform sampler2D uTex,uNorm;
-uniform float uReal,uKey,uPop,uHasNorm,uFoot,uFootY,uDx,uPoolY,uOwn,uAlpha,uCut,uShade;uniform vec3 uAmb,uPoolCol,uGlowCol,uTintL,uTintR,uTintC;uniform vec4 uGlowAt,uHole;uniform vec4 uPool;uniform vec3 uLamps,uWipe;uniform vec2 uWay;uniform vec3 uKeyCol,uKeyFrom,uKeyWay,uKeyRound;${SPOTS}${GRADE}
+uniform float uReal,uKey,uPop,uHasNorm,uFoot,uFootY,uDx,uPoolY,uOwn,uAlpha,uCut,uShade;uniform vec3 uAmb,uPoolCol,uGlowCol,uTintL,uTintR,uTintC;uniform vec4 uGlowAt,uHole;uniform vec4 uPool;uniform vec3 uLamps,uWipe;uniform vec2 uWay;uniform vec3 uKeyCol,uKeyFrom,uKeyWay,uKeyRound;${SPOTS}${GRADE}${BENDS}
 void main(){
-  vec4 t=texture(uTex,vUv);
+  vec4 t=texture(uTex,uBends>0?bent(vUv,vArt):vUv);
   if(t.a<.004||vArt.y>uCut)discard;
   if(uHole.z>0.){float k=(vAt.x-uHole.x)/uHole.z;if(abs(k)>=1.?vAt.y>uHole.y:vAt.y>uHole.y+uHole.w*sqrt(1.-k*k))discard;}
   if(uWipe.y>0.){vec2 w=vUv-.5;float s=dot(uWay,uWay)>0.?dot(w,uWay)/(abs(uWay.x)+abs(uWay.y))+.5:fract(atan(w.x,-w.y)/6.2832);t*=1.-smoothstep(uWipe.x-uWipe.y,uWipe.x,s);if(t.a<.004)discard;}

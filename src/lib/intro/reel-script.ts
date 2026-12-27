@@ -19,6 +19,22 @@ export type ReelPool = {
 /** A light of its own colour. `edge` 1 is soft; higher draws a sharper circle. */
 export type ReelSpot = ReelPool & { color: V3; edge: number };
 
+/**
+ * A soft place in a picture: what lies in its middle is moved this far, less and less towards its
+ * edge, and past that nothing is. A cheek, an eyelid, the ends of a fringe. All in card pixels.
+ */
+export type ReelBend = {
+  at: [number, number];
+  /** How far it reaches to the left, up, to the right and down. */
+  reach: [number, number, number, number];
+  /** The share of that which goes along whole. */
+  core: number;
+  x: Track;
+  y: Track;
+  /** A wave running through it: how far at most, how much of that, and radians in time and by pixel. */
+  sway?: { by: [number, number]; k: Track; phase: Track; way: [number, number] };
+};
+
 export type ReelThing = {
   /** A loose piece by its place in the file, or a ball drawn on the spot. */
   prop: number | "fx" | "pong" | "basket";
@@ -43,6 +59,7 @@ export type ReelThing = {
   shadow?: { x: Track; y: Track; z: Track; size: Track; k: Track };
   /** Shows only up to `k` along this way over it, or round its middle when there is no way. */
   wipe?: { way: [number, number]; k: Track; soft: number };
+  bend?: ReelBend[];
 };
 
 /** Specks thrown out together or one after another; each is worked out from its own birth. */
@@ -122,7 +139,7 @@ export type Reel = {
 };
 
 /** More than any film needs; past it a phone would be drawing one file for good. */
-const MOST = { things: 60, spots: 10, sprays: 60, specks: 240, sounds: 500 };
+const MOST = { things: 60, bends: 16, spots: 10, sprays: 60, specks: 240, sounds: 500 };
 
 function pool(v: unknown, what: string): ReelPool {
   const o = object(v, what);
@@ -136,6 +153,28 @@ function spot(v: unknown): ReelSpot {
     ...pool(v, "spots"),
     color: colour(o.color, "spots"),
     edge: number(o.edge, 0.5, 12, "spots"),
+  };
+}
+
+function bend(v: unknown): ReelBend {
+  const o = object(v, "bend");
+  const read = moving("bend");
+  const [left = 0, up = 0, right = 0, down = 0] = numbers(o.reach, 4, "bend", 0.5, 4096);
+  return {
+    at: two(o.at, "bend"),
+    reach: [left, up, right, down],
+    core: number(o.core, 0, 0.95, "bend"),
+    x: read(o.x),
+    y: read(o.y),
+    sway: maybe(o.sway, (w) => {
+      const it = object(w, "bend");
+      return {
+        by: two(it.by, "bend", -400, 400),
+        k: read(it.k),
+        phase: read(it.phase),
+        way: two(it.way, "bend", -4, 4),
+      };
+    }),
   };
 }
 
@@ -183,6 +222,7 @@ function thing(v: unknown, pieces: number): ReelThing {
         soft: number(it.soft, 0.001, 2, "wipe"),
       };
     }),
+    bend: maybe(o.bend, (b) => some(b, MOST.bends, "bend").map(bend)),
   };
 }
 

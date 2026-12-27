@@ -112,6 +112,17 @@ export const TINY_REEL: Reel = {
       held: true,
       shadow: { x: 300, y: 500, z: -20, size: 40, k: 0.5 },
       wipe: { way: [1, 0], k: [0.2, 0, 1, 1], soft: 0.1 },
+      bend: [
+        {
+          at: [270, 440],
+          reach: [20, 10, 24, 12],
+          core: 0.2,
+          x: [0.2, 0, 1, 6],
+          y: -2,
+          sway: { by: [3, 1], k: [0.2, 0, 1, 0.5], phase: [0, 0, 9, 18], way: [0.1, 0] },
+        },
+        { at: [250, 430], reach: [8, 8, 8, 8], core: 0, x: 0, y: [1, 0, 2, 4] },
+      ],
     },
     { prop: "pong", show: [0.5, 1.5], x: [0.5, 100, 1.5, 300], y: 300, z: 10, r: 12, behind: true },
   ],
