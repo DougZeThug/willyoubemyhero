@@ -154,7 +154,10 @@ test.describe("trading post", () => {
     await expect(page.getByRole("button", { name: "Decline" })).toBeVisible();
   });
 
-  test("accepting sends the offer id and the deal that was on the sheet, and no person", async ({ page, server }) => {
+  test("accepting sends the offer id and the deal that was on the sheet, and no person", async ({
+    page,
+    server,
+  }) => {
     await signIn(page);
     server.set("getMyTradeOffers", { inbox: [INBOX_OFFER], outbox: [], recent: [] });
     server.set("acceptTradeOffer", { ok: true, tradeId: "t1", completedCollections: [] });
