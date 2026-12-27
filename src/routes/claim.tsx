@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { useWaitingAsk } from "@/hooks/use-trade-ask";
 import { tradeAsk } from "@/lib/trade-ask";
 import { throughDoor, useWayOut } from "@/lib/way-out";
 
@@ -54,7 +55,7 @@ function ClaimPage() {
   const claimFn = useServerFn(claimPlayer);
   const linkFn = useServerFn(linkClaimedPlayer);
   const { user } = useAuthUser();
-  const ask = tradeAsk.useValue();
+  const ask = useWaitingAsk();
   const asking = next === "/players/trade" ? ask?.name : undefined;
   const qc = useQueryClient();
 

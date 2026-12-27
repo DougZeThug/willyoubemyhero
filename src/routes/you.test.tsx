@@ -11,6 +11,8 @@ import { isHapticsOff, setCardSfxMuted, setHapticsOff } from "@/lib/card-sfx";
 import { isTiltWanted, setTiltWanted } from "@/lib/gyro";
 import { setAccountSyncState } from "@/lib/account-sync-state";
 import { WAS_MEMBER_KEY } from "@/lib/member-token";
+import { showcaseOwner } from "@/lib/showcase";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 const useMemberSession = vi.fn();
 const useStreakStatus = vi.fn();
@@ -173,6 +175,7 @@ beforeEach(() => {
   useMySecrets.mockReturnValue({ data: { cards: SECRETS, pulled: 2 } });
   // The breadcrumb outlives its token by design, so it also outlives a test.
   localStorage.removeItem(WAS_MEMBER_KEY);
+  localStorage.removeItem(STORAGE_KEYS.showcase);
   setAccountSyncState({ status: "idle", userId: null, message: null });
   useMyCollection.mockReturnValue(COLLECTION);
   useEventBundle.mockReturnValue(settledBundle());
@@ -210,6 +213,7 @@ const FRIEND =
   "Your cards are filed under your name, so they follow you to another phone. A code opens the collection of the player it was given to.";
 const RETURNING =
   "This phone has been signed in before. Your cards are on your name, not on the handset — put the code back in to see them.";
+const NOBODY_CAN_SAY = "Your cards are filed under your name, so they follow you to another phone.";
 const FRESH = "For the people on the roster. The commissioner gives the codes out.";
 
 /** One number on the pass, by the word under it. */
@@ -252,6 +256,60 @@ describe("/you", () => {
     expect(screen.getByText(FRIEND)).toBeInTheDocument();
     expect(screen.queryByText(MEMBER)).toBeNull();
     expect(screen.queryByRole("link", { name: /switch player/i })).toBeNull();
+  });
+
+  it.each([
+    ["is still on its way", { bundle: undefined, loading: true }],
+    [
+      "would not come",
+      {
+        bundle: makeBundle({ participants: [], failed: ["event_participants"] }),
+        failedTables: ["event_participants"],
+      },
+    ],
+  ])("says neither that a name has a code nor that it has none while the roster %s", (_, over) => {
+    useEventBundle.mockReturnValue(settledBundle(over));
+    render(<YouPage />);
+    expect(screen.getByRole("link", { name: /^player code/i })).toHaveAttribute("href", "/claim");
+    expect(screen.getByText(NOBODY_CAN_SAY)).toBeInTheDocument();
+    for (const guess of [MEMBER, FRIEND]) expect(screen.queryByText(guess)).toBeNull();
+  });
+
+  it("still lets the display be changed when none of the cards on it could be read", async () => {
+    localStorage.setItem(
+      STORAGE_KEYS.showcase,
+      JSON.stringify({ v: 1, pins: { [showcaseOwner("m:me", EVENT_ID)]: ["s:sec-gary"] } }),
+    );
+    const refetch = vi.fn();
+    useMySecrets.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch });
+    render(<YouPage />);
+    const display = within(screen.getByRole("region", { name: "On display" }));
+    expect(display.getByRole("heading", { name: "Couldn't get your cards out" })).toBeVisible();
+    await userEvent.click(display.getByRole("button", { name: "Edit showcase" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Edit showcase" }));
+    expect(sheet.getByRole("button", { name: /could not be read/ })).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it("says in the open sheet that the roster broke, rather than that it is on its way", async () => {
+    const { rerender } = render(<YouPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Edit showcase" }));
+    const refetch = vi.fn(() => Promise.resolve());
+    const broken = {
+      bundle: makeBundle({ participants: [], failed: ["event_participants"] }),
+      failedTables: ["event_participants"],
+      refetch,
+    };
+    useEventBundle.mockReturnValue(settledBundle({ ...broken, loading: true }));
+    rerender(<YouPage />);
+    const sheet = within(screen.getByRole("dialog", { name: "Edit showcase" }));
+    expect(sheet.queryByRole("button", { name: "Try again" })).toBeNull();
+    useEventBundle.mockReturnValue(settledBundle(broken));
+    rerender(<YouPage />);
+    expect(sheet.queryByText("Loading…")).toBeNull();
+    await userEvent.click(sheet.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledOnce();
   });
 
   it("cannot say how many spares there are while the secrets are still coming", () => {

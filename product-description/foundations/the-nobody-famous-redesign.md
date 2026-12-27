@@ -179,7 +179,8 @@ counted from the cards themselves, so a guest sees them too. Under it are the st
 showcase, medals for sets and milestones, the clubhouse (Market, Draft Combine, League,
 Awards), your player and account, and this phone's switches. "Switch player" and the line about a
 claimed code are for somebody on the roster. A friend who only saved a name is told that their
-cards are under that name, and that a code opens the collection of the player it was given to.
+cards are under that name, and that a code opens the collection of the player it was given to. While the
+roster has not been read, the line says neither.
 
 ## Sound, touch and motion
 

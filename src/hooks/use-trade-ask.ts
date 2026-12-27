@@ -6,8 +6,26 @@ import { useAuthUser } from "@/hooks/use-account";
 import { useDocumentVisible } from "@/hooks/use-document-visible";
 import type { useEventBundle } from "@/hooks/use-event-bundle";
 import { useMemberSession } from "@/lib/member-token";
-import { tradeAsk } from "@/lib/trade-ask";
+import { askLeft, tradeAsk } from "@/lib/trade-ask";
 import type { TradeIntent } from "@/lib/trade-intent";
+
+/**
+ * The ask that is waiting, for the screens that say whose card it is.
+ *
+ * Its hour is looked at whenever it is read off the device, and a page that stands open reads
+ * it once. So it is taken down here when its time is up, or on the first look at a phone that
+ * slept through it.
+ */
+export function useWaitingAsk() {
+  const ask = tradeAsk.useValue();
+  const inFront = useDocumentVisible();
+  useEffect(() => {
+    if (!ask || !inFront) return;
+    const timer = setTimeout(() => tradeAsk.set(null), Math.max(0, askLeft(ask)));
+    return () => clearTimeout(timer);
+  }, [ask, inFront]);
+  return ask;
+}
 
 /**
  * The ask somebody left on the device while they went for a name (trade-ask.ts), on the
@@ -28,7 +46,7 @@ export function useTradeAsk(
 ): string | undefined {
   const me = useMemberSession();
   const { user, loading } = useAuthUser();
-  const ask = tradeAsk.useValue();
+  const ask = useWaitingAsk();
   // Null while this page is on its way out: the address has already changed to the door, and
   // the door's own history entry says nothing about a card.
   const askedHere = useRouterState({
@@ -60,6 +78,8 @@ export function useTradeAsk(
   useEffect(() => {
     if (!arriving || !bundle || !inFront || !(mine.ready || builderOpen)) return;
     tradeAsk.set(null);
+    // A phone that slept can get its name before the timer above gets its turn.
+    if (askLeft(arriving) < 0) return;
     const card = bundle.participants.find((p) => p.id === arriving.eventParticipantId);
     // A new event since, or somebody taken off the roster. There is no card to ask for.
     if (!card || eventId !== arriving.eventId) return;

@@ -89,8 +89,14 @@ function trophiesOf(
 /**
  * The line about player codes. A friend who saved a name is signed in the same way as a
  * player who claimed a code, so only a name that is on the roster is told about "your code".
+ * Null while nobody can say which of the two this is, and then neither is claimed.
  */
-function playerLine(member: { onRoster: boolean } | null, wasMember: boolean) {
+function playerLine(member: { onRoster: boolean | null } | null, wasMember: boolean) {
+  if (member?.onRoster === null)
+    return {
+      title: "Player code",
+      detail: "Your cards are filed under your name, so they follow you to another phone.",
+    };
   if (member?.onRoster)
     return {
       title: "Switch player",
@@ -199,7 +205,9 @@ function YouPage() {
   const stage = useStage({
     actor,
     eventId: idOf(event),
-    waiting: players === null,
+    // Only what is still coming, or has nobody to be about. A read that broke is `rosterUnread`,
+    // so the sheet can say so and ask again.
+    waiting: !settled || signedOut || eventLoading,
     rosterUnread: countFailed || rosterFailed,
     roster: faceUp,
     faces: cards.data,
@@ -212,8 +220,9 @@ function YouPage() {
   // one count, and known exactly when the prints are. A guest's are the ones on this phone.
   const spares =
     prints === null ? null : spareCards(rosterIds, mine.collection, ownedSecrets ?? []);
-  const onRoster =
-    bundle?.participants.some((p) => p.participant_id === member?.participantId) ?? false;
+  const onRoster = rosterKnown(roster)
+    ? (bundle?.participants.some((p) => p.participant_id === member?.participantId) ?? false)
+    : null;
   const [editing, setEditing] = useState(false);
   const [reading, setReading] = useState(false);
   const rows = navTabs(useNavShape(event));

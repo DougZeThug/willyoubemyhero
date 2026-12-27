@@ -58,6 +58,12 @@ export function ShowcaseStage({
         <div>
           <h2 className="nf-heading">Couldn't get your cards out</h2>
           <p className="mt-1 text-muted-foreground">They still have their places here.</p>
+          {/* The sheet can ask for them again, and take one down by hand. */}
+          {onEdit && (
+            <button type="button" onClick={onEdit} className="nf-textlink">
+              Edit showcase
+            </button>
+          )}
         </div>
       </section>
     );

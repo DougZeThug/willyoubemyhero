@@ -1,6 +1,6 @@
 // The Trading Post, for somebody who asked for a card before they had a name.
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tradeAsk } from "@/lib/trade-ask";
 import { useTradeAsk } from "./use-trade-ask";
 
@@ -56,6 +56,7 @@ beforeEach(() => {
   tradeAsk.set(null);
   look("visible");
 });
+afterEach(() => vi.useRealTimers());
 
 describe("with no name yet", () => {
   it("says whose card it is on the visit that asked for it", () => {
@@ -99,6 +100,44 @@ describe("with no name yet", () => {
     ask();
     now.account = { user: { id: "u" }, loading: false };
     expect(visit().result.current).toBe("AJ Dewalt");
+  });
+});
+
+/** Signed in, and an hour goes by over the form that asks what to call them. */
+describe("when the name takes too long", () => {
+  const MINUTE = 60_000;
+  const wait = () => {
+    ask();
+    now.account = { user: { id: "u" }, loading: false };
+    return visit();
+  };
+  beforeEach(() => void vi.useFakeTimers());
+
+  it("stops naming the card after the hour, on a page that never went anywhere", () => {
+    const page = wait();
+    act(() => void vi.advanceTimersByTime(59 * MINUTE));
+    expect(page.result.current).toBe("AJ Dewalt");
+    act(() => void vi.advanceTimersByTime(2 * MINUTE));
+    expect(page.result.current).toBeUndefined();
+    expect(tradeAsk.load()).toBeNull();
+  });
+
+  it("does not hand an old one over, though the phone slept through the hour", () => {
+    const page = wait();
+    // Asleep: the clock went on and no timer did.
+    vi.setSystemTime(Date.now() + 61 * MINUTE);
+    now.me = { participantId: "p-me" };
+    act(() => page.rerender({ b: BUNDLE }));
+    expect(onArrive).not.toHaveBeenCalled();
+    expect(tradeAsk.load()).toBeNull();
+  });
+
+  it("still hands over one that is almost an hour old", () => {
+    const page = wait();
+    act(() => void vi.advanceTimersByTime(59 * MINUTE));
+    now.me = { participantId: "p-me" };
+    act(() => page.rerender({ b: BUNDLE }));
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith(WANT);
   });
 });
 

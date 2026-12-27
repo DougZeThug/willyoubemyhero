@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { preserveAccountHandoff } from "@/lib/account-handoff";
 import { sanitizeNext, stashAuthNext, takeAuthNext } from "@/lib/auth-next";
 import { useAccountSyncState } from "@/lib/account-sync-state";
-import { tradeAsk } from "@/lib/trade-ask";
+import { useWaitingAsk } from "@/hooks/use-trade-ask";
 import { throughDoor, useWayOut } from "@/lib/way-out";
 import { BackArrow, PageHead } from "@/components/page-head";
 
@@ -125,7 +125,7 @@ function AuthPage() {
     setStashedNext(takeAuthNext());
   }, [next]);
   const goTo = next ?? stashedNext;
-  const ask = tradeAsk.useValue();
+  const ask = useWaitingAsk();
   const out = useWayOut(goTo);
 
   useEffect(() => {

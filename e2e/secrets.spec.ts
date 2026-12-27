@@ -788,6 +788,7 @@ test.describe("the vault's Today card", () => {
     await page.goto("/players");
     const invitation = page.getByRole("region", { name: "Who do you know in here?" });
     // Names to look at. The list a screen reader gets is the roster under it.
+    await expect(invitation.locator(".nf-invite-names")).toBeVisible();
     await expect(invitation.getByRole("listitem", { includeHidden: true })).toHaveCount(
       PLAYERS.length,
     );

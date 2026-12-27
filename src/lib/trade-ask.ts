@@ -28,6 +28,9 @@ export type TradeAsk = {
 /** As long as a destination waits for the email link that goes with it (auth-next.ts). */
 const TTL_MS = 60 * 60 * 1000;
 
+/** How much longer an ask is worth keeping, in milliseconds. Nothing or less, and it is over. */
+export const askLeft = (ask: Pick<TradeAsk, "at">) => ask.at + TTL_MS - Date.now();
+
 const text = (value: unknown): value is string => typeof value === "string" && value !== "";
 
 export const tradeAsk = createDeviceStore<TradeAsk | null>({
@@ -38,7 +41,7 @@ export const tradeAsk = createDeviceStore<TradeAsk | null>({
       Record<keyof TradeAsk, unknown>
     >;
     if (!text(eventId) || !text(eventParticipantId) || !text(name)) return null;
-    if (typeof at !== "number" || Date.now() - at > TTL_MS) return null;
+    if (typeof at !== "number" || askLeft({ at }) < 0) return null;
     return { eventId, eventParticipantId, name, at };
   },
   serialize: (ask) => (ask ? JSON.stringify(ask) : null),

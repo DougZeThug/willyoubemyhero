@@ -223,9 +223,9 @@ thumb-width apart is the mistap the mode exists to remove. A move arrow that has
 reached the end of the list is marked unavailable rather than genuinely disabled,
 so a keyboard user does not lose their place mid-rearrange. A face-down slot
 is one link, read out as "<player>, missing from your Vault" with the number of
-collectors behind it, and the card back in it is only a picture. Shelves can only be
-moved while every one of them is in sight: under a search or a filter the switch is
-off and says why.
+collectors behind it when anybody is known to have the card, and the card back in it is
+only a picture. Shelves can only be moved while every one of them is in sight: under a
+search or a filter the switch is off and says why.
 
 ## Edge cases
 
