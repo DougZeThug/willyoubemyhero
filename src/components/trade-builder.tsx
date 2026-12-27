@@ -498,6 +498,8 @@ function WhoList({
   );
 }
 
+const toTrade = (count: number) => (count === 0 ? "nothing to trade" : `${count} to trade`);
+
 /**
  * One person, and what they have.
  *
@@ -532,10 +534,9 @@ function WhoRow({
   // count, and an ellipsis that never resolves is the worse of the two to show.
   const known = !spares.isError && count !== null;
   const has = known && wanted !== null && spareForIntent(wanted, spares.data) !== null;
-  const counted = count === 0 ? "nothing to trade" : `${count} to trade`;
   // Asked again by the same tap that picks them: there is no other way to it from this list.
   const unread = spares.isError && !spares.isFetching;
-  const spareLine = unread ? "couldn’t check, tap to try again" : known ? counted : null;
+  const spareLine = unread ? "couldn’t check, tap to try again" : known ? toTrade(count) : null;
   const hasLine = has ? `Has ${wantedName}` : null;
   const lacksLine = known && wanted && !has && count > 0 ? `no ${wantedName}` : null;
 
