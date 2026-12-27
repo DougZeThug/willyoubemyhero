@@ -1,8 +1,17 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ChevronLeft, ChevronRight, IdCard, Rotate3d } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  IdCard,
+  Pencil,
+  Rotate3d,
+  type LucideIcon,
+} from "lucide-react";
 import { ViewerFace, type ViewerCard } from "@/components/card-viewer";
 import { PresentationMode } from "@/components/presentation-mode";
+import { PrintImage } from "@/components/print-image";
 import { TierScope } from "@/components/tier-scope";
 import { favouriteIdOf } from "@/components/viewer-cards";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
@@ -14,6 +23,18 @@ import { playFlip } from "@/lib/card-sfx";
 import { formatDay } from "@/lib/format";
 import { setSecretIntent } from "@/lib/secret-intent";
 import { stepIndex } from "@/lib/zoom";
+
+/** What the Showcase puts round the print, on top of what a single card has. */
+export type ShowcaseParts = {
+  /** Choosing what stands here. Left out while there is nothing to choose from. */
+  onEdit?: () => void;
+  /** In place of a print, while there is none to show. */
+  empty: ReactNode;
+  /** The sheet those are chosen on, drawn into the stage: outside it, it would be under it. */
+  editor: (surface: HTMLElement | null) => ReactNode;
+  /** That sheet is up, so the stage is not to be reached and does not answer the keys. */
+  covered: boolean;
+};
 
 /**
  * One print, for somebody standing next to you.
@@ -33,6 +54,7 @@ export function QuietStage({
   onStep,
   onClose,
   onDetails,
+  showcase,
 }: {
   /** Only cards that are face up to this person. */
   cards: readonly ViewerCard[];
@@ -41,139 +63,324 @@ export function QuietStage({
   onClose: () => void;
   /** To the card's own page, for whoever wants more than to look at it. */
   onDetails?: () => void;
+  showcase?: ShowcaseParts;
 }) {
   const card = cards[index] ?? null;
   const [bare, setBare] = useState(false);
-  const { gyro } = useCardGyro();
-  const surface = useModalSurface<HTMLDivElement>(!!card);
-  useBodyScrollLock();
+  const covered = showcase?.covered ?? false;
+  // As state, because the sheet over it is portalled into it: see CardViewer's menu.
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+  useStageKeys({ index, count: cards.length, off: covered, onStep, onClose });
+  const editButton = useFocusBack(covered);
 
-  // A new card always lands face up. Reset while rendering, so it never paints turned over.
-  const [flipped, setFlipped] = useState(false);
-  const [flippedFor, setFlippedFor] = useState(card?.id);
-  if (flippedFor !== card?.id) {
-    setFlippedFor(card?.id);
-    setFlipped(false);
-  }
+  if (!card && !showcase) return null;
 
+  const toggleBare = () => setBare((on) => !on);
+  return (
+    <Surface card={card} showcase={!!showcase} bare={bare && !!card} onNode={setSurface}>
+      <PresentationMode active />
+      <div aria-hidden className="card-bg absolute inset-0" />
+      {/* The dark round the card brings the buttons back, and clears them, like the card
+          does. Not a control: everything it can do has a button of its own. */}
+      <div aria-hidden className="absolute inset-0" onClick={toggleBare} />
+      {/* Which one this is, for whoever turned to it by ear. */}
+      <p aria-live="polite" className="sr-only">
+        {card && cards.length > 1 && `Card ${index + 1} of ${cards.length}, ${card.name}`}
+      </p>
+
+      <div inert={covered} className="nf-quiet-top nf-quiet-bar">
+        <button type="button" onClick={onClose} className="nf-backlink">
+          <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
+          Back
+        </button>
+        {onDetails && <TopButton icon={IdCard} label="Details" onClick={onDetails} />}
+        {showcase?.onEdit && (
+          <TopButton ref={editButton} icon={Pencil} label="Edit" onClick={showcase.onEdit} />
+        )}
+      </div>
+
+      {card ? (
+        <Print
+          card={card}
+          cards={cards}
+          index={index}
+          onStep={onStep}
+          onClose={onClose}
+          covered={covered}
+          tap={{ label: bare ? "Show controls" : "Hide controls", run: toggleBare }}
+          strip={!!showcase}
+        />
+      ) : (
+        showcase?.empty
+      )}
+      {showcase?.editor(surface)}
+    </Surface>
+  );
+}
+
+/**
+ * Back to the button that put a sheet over the stage, once the sheet is gone. The sheet cannot
+ * do it: the button was inert by the time the sheet looked at where the focus had been.
+ */
+function useFocusBack(covered: boolean) {
+  const button = useRef<HTMLButtonElement>(null);
+  const was = useRef(covered);
   useEffect(() => {
+    if (was.current && !covered) button.current?.focus({ preventScroll: true });
+    was.current = covered;
+  }, [covered]);
+  return button;
+}
+
+/** Escape puts it away and the arrows turn to the next one, while nothing lies over it. */
+function useStageKeys({
+  index,
+  count,
+  off,
+  onStep,
+  onClose,
+}: {
+  index: number;
+  count: number;
+  off: boolean;
+  onStep: (next: number) => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (off) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
         onClose();
       }
-      if (cards.length < 2) return;
-      if (e.key === "ArrowLeft") onStep(stepIndex(index, cards.length, -1));
-      if (e.key === "ArrowRight") onStep(stepIndex(index, cards.length, 1));
+      if (count < 2) return;
+      if (e.key === "ArrowLeft") onStep(stepIndex(index, count, -1));
+      if (e.key === "ArrowRight") onStep(stepIndex(index, count, 1));
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [cards.length, index, onClose, onStep]);
+  }, [count, index, off, onClose, onStep]);
+}
 
-  if (!card) return null;
-
-  const go = (dir: -1 | 1) => {
-    if (cards.length > 1) onStep(stepIndex(index, cards.length, dir));
-  };
-  const flip = () => {
-    playFlip();
-    setFlipped((on) => !on);
-  };
-  const beside = (dir: -1 | 1) => cards[stepIndex(index, cards.length, dir)]?.name ?? "";
-
+/** The room it is all in, which has the screen and the keyboard to itself. */
+function Surface({
+  card,
+  showcase,
+  bare,
+  onNode,
+  children,
+}: {
+  card: ViewerCard | null;
+  showcase: boolean;
+  bare: boolean;
+  onNode: (node: HTMLDivElement | null) => void;
+  children: ReactNode;
+}) {
+  const surfaceRef = useModalSurface<HTMLDivElement>();
+  const take = useCallback(
+    (node: HTMLDivElement | null) => {
+      surfaceRef.current = node;
+      onNode(node);
+    },
+    [surfaceRef, onNode],
+  );
+  useBodyScrollLock();
   return (
     <TierScope
-      ref={surface}
-      accent={card.rarity.accent}
-      edition={card.kind === "roster" ? card.edition : "standard"}
+      ref={take}
+      accent={card?.rarity.accent ?? "var(--gold)"}
+      edition={card?.kind === "roster" ? card.edition : "standard"}
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label={card.name}
+      aria-label={showcase ? "Showcase" : card?.name}
       data-testid="quiet-stage"
       data-bare={bare ? "" : undefined}
+      data-showcase={showcase ? "" : undefined}
       className="nf-quiet"
     >
-      <PresentationMode active />
-      <div aria-hidden className="card-bg absolute inset-0" />
-      {/* The dark round the card brings the buttons back, and clears them, like the card
-          does. Not a control: everything it can do has a button of its own. */}
-      <div aria-hidden className="absolute inset-0" onClick={() => setBare((on) => !on)} />
-
-      <div className="nf-quiet-top nf-quiet-bar">
-        <button type="button" onClick={onClose} className="nf-backlink">
-          <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
-          Back
-        </button>
-        {onDetails && (
-          <button type="button" onClick={onDetails} className="nf-turn">
-            <IdCard aria-hidden className="h-[18px] w-[18px]" />
-            Details
-          </button>
-        )}
-      </div>
-
-      <div className="nf-quiet-card">
-        <div aria-hidden className="nf-aura" />
-        <ZoomPanFrame
-          onSwipe={go}
-          onVerticalSwipe={(dir) => {
-            if (dir === 1) onClose();
-          }}
-          onTap={() => setBare((on) => !on)}
-          note={<Caption card={card} />}
-          tools={
-            <>
-              {cards.length > 1 && (
-                <button
-                  type="button"
-                  className="nf-turn"
-                  aria-label={`Previous: ${beside(-1)}`}
-                  onClick={() => go(-1)}
-                >
-                  <ChevronLeft aria-hidden className="h-5 w-5" />
-                </button>
-              )}
-              <button type="button" onClick={flip} aria-pressed={flipped} className="nf-turn">
-                <Rotate3d aria-hidden className="h-[18px] w-[18px]" />
-                {flipped ? "Front" : "Flip"}
-              </button>
-              {cards.length > 1 && (
-                <button
-                  type="button"
-                  className="nf-turn"
-                  aria-label={`Next: ${beside(1)}`}
-                  onClick={() => go(1)}
-                >
-                  <ChevronRight aria-hidden className="h-5 w-5" />
-                </button>
-              )}
-            </>
-          }
-        >
-          {({ zoomed }) => (
-            <ViewerFace
-              card={card}
-              flipped={flipped}
-              onFlippedChange={setFlipped}
-              still={zoomed}
-              gyro={gyro}
-            />
-          )}
-        </ZoomPanFrame>
-      </div>
+      {children}
     </TierScope>
   );
 }
 
+function Print({
+  card,
+  cards,
+  index,
+  onStep,
+  onClose,
+  covered,
+  tap,
+  strip,
+}: {
+  card: ViewerCard;
+  cards: readonly ViewerCard[];
+  index: number;
+  onStep: (next: number) => void;
+  onClose: () => void;
+  covered: boolean;
+  tap: { label: string; run: () => void };
+  /** The others small underneath, for a display that is a few cards and not a whole pack. */
+  strip: boolean;
+}) {
+  const { gyro } = useCardGyro();
+
+  // A new card always lands face up. Reset while rendering, so it never paints turned over.
+  const [flipped, setFlipped] = useState(false);
+  const [flippedFor, setFlippedFor] = useState(card.id);
+  if (flippedFor !== card.id) {
+    setFlippedFor(card.id);
+    setFlipped(false);
+  }
+  const flip = () => {
+    playFlip();
+    setFlipped((on) => !on);
+  };
+
+  const alone = cards.length < 2;
+  const go = (dir: -1 | 1) => {
+    if (!alone) onStep(stepIndex(index, cards.length, dir));
+  };
+  const beside = (dir: -1 | 1) =>
+    alone ? null : (cards[stepIndex(index, cards.length, dir)]?.name ?? "");
+
+  return (
+    <div inert={covered} className="nf-quiet-card">
+      <div aria-hidden className="nf-aura" />
+      <ZoomPanFrame
+        onSwipe={go}
+        onVerticalSwipe={(dir) => {
+          if (dir === 1) onClose();
+        }}
+        onTap={tap.run}
+        note={<Caption card={card} />}
+        foot={strip && !alone && <Strip cards={cards} index={index} onStep={onStep} />}
+        tools={
+          <PrintTools
+            before={beside(-1)}
+            after={beside(1)}
+            onGo={go}
+            flipped={flipped}
+            onFlip={flip}
+          />
+        }
+      >
+        {({ zoomed }) => (
+          <ViewerFace
+            card={card}
+            flipped={flipped}
+            onFlippedChange={setFlipped}
+            still={zoomed || covered}
+            gyro={gyro}
+            tap={tap}
+          />
+        )}
+      </ZoomPanFrame>
+    </div>
+  );
+}
+
+function TopButton({
+  icon: Icon,
+  label,
+  onClick,
+  ref,
+}: {
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+  ref?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <button ref={ref} type="button" onClick={onClick} className="nf-turn">
+      <Icon aria-hidden className="h-[18px] w-[18px]" />
+      {label}
+    </button>
+  );
+}
+
+/** Over to the next one, and over to its back. */
+function PrintTools({
+  before,
+  after,
+  onGo,
+  flipped,
+  onFlip,
+}: {
+  /** Whose cards are on either side. Null where this is the only one. */
+  before: string | null;
+  after: string | null;
+  onGo: (dir: -1 | 1) => void;
+  flipped: boolean;
+  onFlip: () => void;
+}) {
+  return (
+    <>
+      {before !== null && (
+        <button
+          type="button"
+          className="nf-turn"
+          aria-label={`Previous: ${before}`}
+          onClick={() => onGo(-1)}
+        >
+          <ChevronLeft aria-hidden className="h-5 w-5" />
+        </button>
+      )}
+      <button type="button" onClick={onFlip} aria-pressed={flipped} className="nf-turn">
+        <Rotate3d aria-hidden className="h-[18px] w-[18px]" />
+        {flipped ? "Front" : "Flip"}
+      </button>
+      {after !== null && (
+        <button
+          type="button"
+          className="nf-turn"
+          aria-label={`Next: ${after}`}
+          onClick={() => onGo(1)}
+        >
+          <ChevronRight aria-hidden className="h-5 w-5" />
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The rest of the display, small, for a thumb that knows which one it wants. */
+function Strip({
+  cards,
+  index,
+  onStep,
+}: {
+  cards: readonly ViewerCard[];
+  index: number;
+  onStep: (next: number) => void;
+}) {
+  return (
+    <div role="group" aria-label="On display" className="nf-strip">
+      {cards.map((card, i) => (
+        <button
+          key={card.id}
+          type="button"
+          aria-label={`Show ${card.name}`}
+          aria-current={i === index ? "true" : undefined}
+          onClick={() => onStep(i)}
+        >
+          <PrintImage url={card.frontUrl} name={card.name} sizes="60px" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
- * Where it is from and when it was pulled, under the print and never on it. Each half is left
- * out where nobody can vouch for it, and a card that knows neither has no caption.
+ * Where it is from, under the print and never on it, and the day it was pulled where the pack
+ * itself is there to say so. Held up out of the vault it has no day: a card that came in a
+ * trade carries somebody else's, and this is no place to be wrong about it.
  */
 function Caption({ card }: { card: ViewerCard }) {
   const setName = useSetName();
   const set = card.kind === "roster" ? "Roster" : setName(card.collection);
-  const day = card.kind === "secret" ? card.firstPulledOn : card.pulledOn;
+  const day = card.pulledOn;
   const pulled = day && formatDay(day) !== "—" ? `Pulled ${formatDay(day)}` : null;
   const line = [set, pulled].filter(Boolean).join(" · ");
   if (!line) return null;
@@ -194,7 +401,9 @@ export function QuietDisplay({
   cards: readonly ViewerCard[];
   onDetails?: (card: ViewerCard) => void;
 }) {
-  const { open, step, close } = quiet;
+  const { open: standing, step, close } = quiet;
+  // The Showcase is a stage of its own: see showcase-display.tsx.
+  const open = standing?.showcase ? null : standing;
   const index = open ? cards.findIndex((card) => favouriteIdOf(card) === open.id) : -1;
   // Traded away from another phone while it stood here. The page behind is inert as long as
   // the stage is up, so a stage with nothing on it has to go.

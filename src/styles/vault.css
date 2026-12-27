@@ -675,13 +675,13 @@ a.nf-ticket-main:active {
 /* ---- Side by side ---------------------------------------------------------- */
 
 @media (min-width: 60rem) {
-  .nf-vault:not([data-solo]) {
+  .nf-vault {
     display: grid;
     grid-template-columns: minmax(330px, 36%) minmax(0, 1fr);
     align-items: start;
     gap: 5%;
   }
-  .nf-vault:not([data-solo]) .nf-rail {
+  .nf-vault .nf-rail {
     position: sticky;
     top: calc(78px + 22px);
   }
@@ -698,7 +698,7 @@ a.nf-ticket-main:active {
 /* A short wide window cannot hold the whole rail, and a sticky rail taller than the
    screen has a bottom nobody can reach. */
 @media (min-width: 60rem) and (max-height: 690px) {
-  .nf-vault:not([data-solo]) .nf-rail {
+  .nf-vault .nf-rail {
     position: static;
   }
 }
@@ -706,23 +706,6 @@ a.nf-ticket-main:active {
   .nf-beams {
     mask-image: radial-gradient(ellipse at 50% 60%, oklch(0 0 0) 34%, transparent 71%);
   }
-}
-.nf-vault[data-solo] .nf-rail {
-  max-width: 540px;
-  margin-inline: auto;
-}
-/* On its own the fan closes up, so the cards can be taller in the same width: 1.48 to one.
-   And no taller than a phone on its side can show under the bar. */
-.nf-vault[data-solo] .nf-fan {
-  height: min((100cqi - 16px) / 1.48, 400px, max(170px, 100svh - 15rem));
-}
-.nf-vault[data-solo] .nf-fan[data-count="3"] .nf-spot-0 {
-  --x: -52%;
-  --r: -9deg;
-}
-.nf-vault[data-solo] .nf-fan[data-count="3"] .nf-spot-2 {
-  --x: 52%;
-  --r: 9deg;
 }
 
 /* ---- Finished sets -------------------------------------------------------- */
@@ -982,6 +965,10 @@ button.nf-plaque:active {
 
 /* ---- Two ways in ----------------------------------------------------------- */
 
+/* As wide as it is read, and no wider: on a desktop two doors were two shallow strips. */
+.nf-front {
+  max-width: 34rem;
+}
 .nf-doors {
   display: grid;
   gap: 10px;
@@ -1081,25 +1068,32 @@ button.nf-plaque:active {
     width: 116px;
     margin-top: -36px;
   }
-  .nf-invite :is(.nf-invite-go, .nf-invite-back) {
+  /* The question as well: from 600 to about 680 wide it ran in behind the pack. */
+  .nf-invite :is(.nf-invite-top, .nf-invite-go, .nf-invite-back) {
     max-width: calc(100% - 156px);
   }
 }
 /* The tear line, and the names printed under it. */
-.nf-invite-names {
+.nf-invite-foot {
   position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1px 0;
-  margin: 18px -16px 0;
+  margin: 18px -16px -10px;
   padding: 12px 16px 0;
   border-top: 2px dashed oklch(0.502 0.1 57 / 47%);
+  text-align: center;
+}
+/* Two lines of whole names. What does not fit goes under the edge, a line at a time. */
+.nf-invite-names {
+  display: flex;
+  max-height: 2lh;
+  flex-wrap: wrap;
+  justify-content: center;
+  overflow: hidden;
   font-size: 0.875rem;
   font-weight: 650;
   line-height: 1.45;
 }
-.nf-invite-names::before,
-.nf-invite-names::after {
+.nf-invite-foot::before,
+.nf-invite-foot::after {
   content: "";
   position: absolute;
   top: -8px;
@@ -1108,17 +1102,17 @@ button.nf-plaque:active {
   border-radius: 50%;
   background: var(--ink);
 }
-.nf-invite-names::before {
+.nf-invite-foot::before {
   left: -7px;
 }
-.nf-invite-names::after {
+.nf-invite-foot::after {
   right: -7px;
 }
 .nf-invite-names li:not(:last-child)::after {
   content: "·";
   margin-inline: 0.45em;
 }
-.nf-invite-back .nf-textlink {
+.nf-invite :is(.nf-invite-back, .nf-invite-foot) .nf-textlink {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1187,11 +1181,57 @@ button.nf-plaque:active {
   color: var(--muted-foreground);
   text-align: center;
 }
-.nf-quiet :is(.nf-quiet-bar, .nf-turnbar) {
+/* The rest of the display. As small as a thumb can still hit, because the print is the point. */
+.nf-strip {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.nf-strip button {
+  width: 44px;
+  aspect-ratio: 5/7;
+  overflow: hidden;
+  border-radius: 5px;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 120ms var(--ease-out);
+}
+.nf-strip [aria-current] {
+  box-shadow: 0 0 0 2px var(--gold);
+  opacity: 1;
+}
+@media (hover: hover) {
+  .nf-strip button:hover {
+    opacity: 1;
+  }
+}
+/* One more row under the print, so the buttons at the top get their own room as well. */
+.nf-quiet[data-showcase] {
+  padding: calc(env(safe-area-inset-top) + 52px) 0 calc(env(safe-area-inset-bottom) + 12px);
+}
+.nf-quiet[data-showcase] .nf-quiet-card {
+  width: min(
+    84vw,
+    34rem,
+    (100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 14.75rem) * 5 / 7
+  );
+}
+.nf-quiet-empty {
+  position: relative;
+  width: min(84vw, 20rem);
+  text-align: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nf-quiet[data-showcase] .nf-quiet-card {
+    animation: nf-spot-in 320ms var(--ease-snap) backwards;
+  }
+}
+.nf-quiet :is(.nf-quiet-bar, .nf-turnbar, .nf-strip) {
   transition: opacity 180ms var(--ease-out);
 }
 /* Cleared, and still there for a keyboard: the moment one has the focus it is back. */
-.nf-quiet[data-bare] :is(.nf-quiet-bar, .nf-turnbar):not(:has(:focus-visible)) {
+.nf-quiet[data-bare] :is(.nf-quiet-bar, .nf-turnbar, .nf-strip):not(:has(:focus-visible)) {
   opacity: 0;
   pointer-events: none;
 }
@@ -1209,9 +1249,26 @@ button.nf-plaque:active {
   .nf-quiet .nf-turnbar {
     margin-top: 0;
   }
+  /* And none at all for the others under it, so they stand beside it. */
+  .nf-quiet[data-showcase] {
+    padding-block: 0;
+  }
+  .nf-quiet[data-showcase] .nf-quiet-card {
+    width: min(
+      50vw,
+      (100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 6.5rem) * 5 / 7
+    );
+  }
+  .nf-strip {
+    position: absolute;
+    top: 0;
+    left: calc(100% + 24px);
+    flex-direction: column;
+    margin-top: 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nf-quiet :is(.nf-quiet-bar, .nf-turnbar) {
+  .nf-quiet :is(.nf-quiet-bar, .nf-turnbar, .nf-strip) {
     transition: none;
   }
 }

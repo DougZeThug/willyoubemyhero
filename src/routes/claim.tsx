@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { Check, LogOut, ShieldCheck } from "lucide-react";
 import { FrontDoor } from "@/components/front-door";
 import { claimPlayer, getClaimRoster } from "@/lib/member.functions";
 import { linkClaimedPlayer } from "@/lib/account.functions";
@@ -17,11 +17,12 @@ import { deviceId } from "@/lib/device-id";
 import { sanitizeNext } from "@/lib/auth-next";
 import { FeedError } from "@/components/feed-state";
 import { MascotPose } from "@/components/brand/brand-art";
-import { PageHead } from "@/components/page-head";
+import { BackArrow, PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { throughDoor, useWayOut } from "@/lib/way-out";
 
 export const Route = createFileRoute("/claim")({
   validateSearch: (search: Record<string, unknown>): { with?: "code"; next?: string } => ({
@@ -46,6 +47,7 @@ export const Route = createFileRoute("/claim")({
 function ClaimPage() {
   const navigate = useNavigate();
   const { with: door, next } = Route.useSearch();
+  const out = useWayOut(next);
   const session = useMemberSession();
   const rosterFn = useServerFn(getClaimRoster);
   const claimFn = useServerFn(claimPlayer);
@@ -152,7 +154,8 @@ function ClaimPage() {
   if (session) {
     return (
       <div className="card-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-md px-page-x py-12">
+        <div className="mx-auto max-w-md px-page-x py-8">
+          <BackArrow {...out} />
           <div className="space-y-5 text-center">
             <MascotPose pose="cheer" className="mx-auto w-[132px]" />
             <div>
@@ -204,7 +207,7 @@ function ClaimPage() {
     return (
       <div className="card-bg min-h-[var(--page-min-h)]">
         <div className="mx-auto max-w-lg px-page-x py-8">
-          <PageHead title="Your collection" back={{ to: "/players", label: "Back to the vault" }} />
+          <PageHead title="Your collection" back={out} />
           <FrontDoor title="How do you collect?" next={next} onNamed={leave} className="mt-5">
             Either way, what this phone has already collected comes with you.
           </FrontDoor>
@@ -216,7 +219,7 @@ function ClaimPage() {
   return (
     <div className="card-bg min-h-[var(--page-min-h)]">
       <div className="mx-auto max-w-lg px-page-x py-8">
-        <PageHead title="Claim your player" back={{ to: "/you", label: "Back to your pass" }} />
+        <PageHead title="Claim your player" back={out} />
         {/* The old copy said "One time only — it sticks on this device", which
               is the opposite of what claimPlayer does: codes stay valid on
               purpose, because people get new phones and clear browsers. */}
@@ -264,6 +267,7 @@ function ClaimPage() {
                   <button
                     key={p.id}
                     type="button"
+                    aria-pressed={selected === p.id}
                     onClick={() => setSelected(p.id)}
                     className={cn(
                       "flex min-h-12 cursor-pointer items-center rounded-lg border px-3.5 py-2 text-left text-sm font-bold transition-colors",
@@ -276,10 +280,8 @@ function ClaimPage() {
                         line reads "Alice A…", and this is the screen where somebody
                         has to find their own name. */}
                     <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{p.name}</span>
-                    {p.claimed && (
-                      <span className="ml-1 shrink-0 text-label font-bold tracking-[0.08em] text-muted-foreground">
-                        ✓
-                      </span>
+                    {selected === p.id && (
+                      <Check aria-hidden className="ml-auto h-4 w-4 shrink-0" />
                     )}
                   </button>
                 ))}
@@ -287,6 +289,10 @@ function ClaimPage() {
             )}
             {pickable.length > 0 && (
               <p className="mt-2 text-meta text-muted-foreground">
+                {/* A tick on every name somebody has used before read as twelve choices
+                    already made, so that is a sentence now and the tick is the choice. */}
+                {pickable.some((p) => p.claimed) &&
+                  "A name that is in use on another phone still opens with its own code. "}
                 Name not here? Ask the commissioner for a code.
               </p>
             )}
@@ -347,6 +353,7 @@ function ClaimPage() {
           <Link
             to="/auth"
             search={{ mode: "signup" as const, next }}
+            state={throughDoor}
             className="inline-flex min-h-11 items-center font-bold text-primary underline active:opacity-70"
           >
             Collect as a friend

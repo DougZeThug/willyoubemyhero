@@ -62,14 +62,15 @@ stateDiagram-v2
 
 ### Arrive
 
-The roster loads from the server: every active participant, in name order, with a
-tick beside anybody whose code has already been redeemed. _Collectors_ — people
+The roster loads from the server: every active participant, in name order. A tick
+is on the name somebody has just chosen and on no other. When any code on the list
+has already been redeemed, a sentence under it says that a name in use on another
+phone still opens with its own code. _Collectors_ — people
 who signed in to trade but never ran the course — are filtered out, because there
 is no paper code to type for them.
 
-Which players have been _issued_ a code is not shown. The tick means redeemed,
-not issued, and nothing on the screen distinguishes a player the commissioner has
-never printed a slip for from one whose slip is still in a pocket.
+Neither which players have been _issued_ a code nor which have used theirs is
+shown name by name.
 
 If the device already holds a member token, none of this is drawn. The page
 becomes a single card with the player's name on it, a line about what you can now
@@ -192,9 +193,8 @@ the slip.
 
 **Accessibility.** The picker is a grid of ordinary buttons with the player's
 name as their text; the field carries a real label and is announced as such.
-Failures arrive as toasts. The tick marking an already-claimed player is a bare
-character rather than a labelled state, so it reads as punctuation to a screen
-reader.
+Failures arrive as toasts. The chosen name reports itself as pressed, so the
+choice does not rest on its colour or its tick.
 
 ## Edge cases
 
@@ -211,9 +211,6 @@ reader.
   indistinguishable from one.
 - **A collector never appears in the picker.** They signed in, they can trade,
   and no slip was ever printed for them.
-- **The tick is about redemption, not reachability.** A player whose account is
-  linked but whose paper code was never redeemed shows no tick here, even though
-  an offer can reach them perfectly well.
 - **Claiming while signed in to an account that already holds a different
   player.** The claim succeeds on this device and the binding is refused; nothing
   on screen says so, and the account still points at the other player.

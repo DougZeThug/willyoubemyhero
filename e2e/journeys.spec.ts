@@ -174,7 +174,7 @@ test.describe("results", () => {
     // nothing is collected and the whole set starts shut. The names stay
     // readable — the slot says which card it is hiding, just not what is on it.
     await page.goto("/players");
-    await expect(page.getByText(/not packed yet/i)).toHaveCount(PLAYERS.length);
+    await expect(page.getByText("Missing from your Vault")).toHaveCount(PLAYERS.length);
   });
 
   /**
@@ -222,7 +222,7 @@ test.describe("results", () => {
     // for a sort to name. Asserted rather than assumed — a shelf that went back
     // to drawing backs here would reopen the leak below.
     await expect(page.getByTestId("card-skeleton")).toHaveCount(PLAYERS.length);
-    const slots = page.locator('[role="img"][aria-label$="not packed yet"]');
+    const slots = page.locator('[role="img"][aria-label$="missing from your Vault"]');
     await expect(slots).toHaveCount(0);
 
     // Then the answer lands: nobody owns anything, so every slot is face-down
@@ -750,7 +750,7 @@ test.describe("opening a pack", () => {
     await columns.nth(1).click();
     const held = page.getByRole("dialog");
     await expect(held).toBeVisible();
-    const card = (await held.locator('[role="button"][aria-pressed]').first().boundingBox())!;
+    const card = (await held.getByRole("button", { name: /hide controls/i }).boundingBox())!;
     expect(card.width).toBeGreaterThanOrEqual(220);
     await page.keyboard.press("Escape");
     await expect(held).toHaveCount(0);
@@ -787,7 +787,7 @@ test.describe("opening a pack", () => {
     // A pack is three distinct roster cards, so on a four-player fixture exactly
     // one slot is still shut — which is also what stops this passing on a page
     // that simply unlocked everything.
-    await expect(page.getByText(/not packed yet/i)).toHaveCount(PLAYERS.length - PACK_SIZE);
+    await expect(page.getByText("Missing from your Vault")).toHaveCount(PLAYERS.length - PACK_SIZE);
   });
 
   test("takes the compare sheet with it when a card you have not packed comes up", async ({
@@ -801,7 +801,7 @@ test.describe("opening a pack", () => {
     // Which card the pack leaves out is the server's decision, so it is read
     // off the vault rather than assumed.
     await page.goto("/players");
-    const shut = page.locator('[role="img"][aria-label$="not packed yet"]');
+    const shut = page.locator('[role="img"][aria-label$="missing from your Vault"]');
     await expect(shut).toHaveCount(PLAYERS.length - PACK_SIZE);
     const shutName = (await shut.first().getAttribute("aria-label"))!.split(" — ")[0];
     const tiles = await page

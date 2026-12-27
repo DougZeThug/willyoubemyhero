@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { FeedDegradedBanner, FeedError, FeedLoading } from "@/components/feed-state";
 import { readFailedMessage } from "@/lib/feed-read";
 import { cue } from "@/lib/card-sfx";
+import { throughDoor } from "@/lib/way-out";
 
 export const Route = createFileRoute("/awards")({
   head: () => ({
@@ -150,6 +151,7 @@ function AwardsPage() {
           <div className="nf-slip mt-5">
             <Link
               to="/claim"
+              state={throughDoor}
               search={{ next: "/awards" }}
               className="inline-flex min-h-11 items-center font-bold text-primary underline active:opacity-70"
             >

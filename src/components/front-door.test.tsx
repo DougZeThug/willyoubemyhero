@@ -45,6 +45,12 @@ describe("the front door", () => {
     ]);
   });
 
+  it("says in a line what each way is", () => {
+    door();
+    expect(screen.getByText("Save your cards and trade with friends.")).toBeInTheDocument();
+    expect(screen.getByText("Use the code your commissioner gave you.")).toBeInTheDocument();
+  });
+
   it("asks somebody who has made an account for their name, and offers no second account", () => {
     account.user = { id: "u" };
     door();

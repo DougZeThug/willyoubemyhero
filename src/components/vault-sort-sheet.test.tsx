@@ -31,6 +31,7 @@ function renderSheet(over: Partial<React.ComponentProps<typeof VaultSortSheet>> 
     onFilter: vi.fn(),
     rearranging: false,
     onRearranging: vi.fn(),
+    someHidden: false,
     ...over,
   };
   return { props, ...render(<VaultSortSheet {...props} />) };
@@ -94,6 +95,15 @@ describe("rearranging", () => {
     const { props } = renderSheet({ rearranging: true });
     await userEvent.click(screen.getByRole("button", { name: /done rearranging/i }));
     expect(props.onRearranging).toHaveBeenCalledWith(false);
+  });
+
+  it("is not on offer while some shelves are out of sight, and says why", async () => {
+    const { props, rerender } = renderSheet({ someHidden: true });
+    expect(screen.getByRole("button", { name: /rearrange shelves/i })).toBeDisabled();
+    expect(screen.getByText(/clear the search or the filter to move shelves/i)).toBeInTheDocument();
+    rerender(<VaultSortSheet {...props} someHidden={false} />);
+    expect(screen.getByRole("button", { name: /rearrange shelves/i })).toBeEnabled();
+    expect(screen.queryByText(/clear the search or the filter to move shelves/i)).toBeNull();
   });
 });
 

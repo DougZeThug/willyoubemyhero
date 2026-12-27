@@ -34,7 +34,8 @@ nothing chosen the stage shows your favorites, then your newest cards. This is a
 [favorites](../cards/favourites.md), the star, which still pins a card to the top of the vault.
 
 Tapping a card on the stage holds it up on a **quiet stage**: the whole print, the name of its
-set and the day it was pulled under it, and nothing about the account. A tap on the card clears
+set under it, and nothing about the account. The day it was pulled is there only when it is held
+up from the pack it came in: a card that came in a trade carries somebody else's day. A tap on the card clears
 the buttons too, for a phone that is being turned round, and another brings them back. Back,
 Escape, or a throw downwards puts the card away and leaves the vault exactly where it was. The
 same stage opens from the showcase on You and from every card and line of a pack's recap.
@@ -45,18 +46,28 @@ open it shrinks to one line. "Finish your pack" takes its place when a pack is h
 a day with nothing to deal it says "No pack today" and leads nowhere.
 
 Somebody who has **never opened a pack** and has one waiting gets one ticket in place of all of
-that: "Who do you know in here?", the names on the roster, and Open your first pack. Signing in
-and the player code are on it too, above the names. There is no showcase, title, search or sort
-until there is a card.
+that: "Who do you know in here?", two lines of names from the roster, and Open your first pack.
+"See all 18 players" under the names goes down to the roster itself. Signing in and the player code
+are on it too, above the names. There is no showcase, title, search or sort until there is a card.
 
-Then the cards, in one of four views: **Binder** is two to a row on a phone, **Gallery** one
-large print at a time, **Compact** three to a row, and **Showcase** the stage alone. Going to
-Showcase sets a search aside and coming back returns it. The Showcase is not remembered: the app
-opens on the binder, where today's pack is. Sorting, folding and moving sections work as described
-in [the vault](../cards/the-vault.md), with three differences:
+Then the cards, in one of three views: **Binder** is two to a row on a phone, **Gallery** one
+large print at a time, **Compact** three to a row. Beside them, **Showcase** opens the display on
+the quiet stage: one print as large as the screen lets it be, starting with the one at the front,
+and the others small under it. The arrows, a swipe or a tap on a small one turns to the next, a tap
+on the card clears everything but the card, and Edit chooses what stands there. The bars of the app
+are gone while it is up. It lies over the vault, so Back finds the search, the place and the view
+as they were. With nothing on display it says so and has a way back.
+
+Sorting, folding and moving sections work as described in [the vault](../cards/the-vault.md), with
+these differences:
 
 - What you can see you can tap. A search opens every section and its headings stop folding, a
   match in a folded one opens on the first tap, and clearing the search folds it again.
+- A search, a filter and the place on the page are still there after a card has been looked at,
+  whether somebody comes back by the vault link or by the phone's Back, and the focus is on that
+  card. What was typed is not in the address and is gone with a reload or another person.
+- Sections can only be moved while all of them are in sight. Under a search or a filter the switch
+  is off and says why.
 - **Spares only** counts every set and not only the roster, favorites included. With no spares
   there is one message for the whole vault.
 - A card's page steps through the cards in the order the vault was showing, and counts them the
@@ -70,6 +81,13 @@ A tapped card flies out of its sleeve to its own page, and back into the same sl
 The card stands on a lit stage. Its finish, copies and pull rate are one line above the name,
 and the buttons are Put on display, Trade (only with a spare) and Share. Times and splits, comments and the set come after.
 
+**A card you have not packed** never promises that a pack holds it. It says "Missing from your
+Vault", and how many collectors have it. The button is what can be done now: "Open today's pack"
+while there is one, "Finish your pack" for one half turned, and nothing but the time of the next one
+once today's is spent. "Ask for this card" stands first for a member when somebody holds one, and
+second for a guest, who needs a name to trade. While the collection is still being read it says it is
+checking, and a read that failed has Try again.
+
 A card you have not packed gives less away than it used to: its page no longer says, or
 shows in a colour, which tier or finish it has. Times, ranks and splits from the combine are
 public and still there.
@@ -82,7 +100,9 @@ The pack screen has no bars. It holds the pack, a way back to the vault and a so
    together, once there is a pack to open and its picture is there: until then the button says
    "Getting your pack…". Without a signal it says the pack will wait, and a load that failed
    has Try again. Swipe across the gold seam, or tap Tear open. Let go early and the tear waits where it is; let go in the first seventh
-   and it springs shut.
+   and it springs shut. On a day with nothing to deal there is no tear: it says that nothing is
+   in the packs right now and can look again. A pack already opened on another phone is headed
+   "Already opened".
 2. **Who's inside?** The cards come up face down. Tap the card or Reveal card. Nothing on
    the screen says how good it is before it has turned: that rule is unchanged and covers
    colour, sound, dots and what a screen reader hears.
@@ -107,6 +127,12 @@ is what a guest finds on Trade, Market, You and at the claim address, and each b
 to where they were going. The roster to pick from comes after "I have a player code". A phone
 that has had a name before is offered its cards back and no new account.
 
+The arrow at the top of the code form and of the sign-in page goes back to the screen it was opened
+from, and is named for it. Opened straight from its address, it goes to You. In the list of names
+only the one somebody has just chosen is ticked. That a name is already in use on another phone is
+a sentence under the list. Somebody with an account and no name is asked "What should friends call
+you?".
+
 ## Trade, Market and You
 
 **Trade** has three lists: Inbox, Sent and Feed. An offer lies on a table, yours on the left
@@ -123,7 +149,9 @@ copies, the price and the balance before and after. If the signal drops after yo
 yes, trying again can never charge twice. If the answer takes longer than six seconds the
 sheet can be closed.
 
-**You** opens on your collector pass with three counts. Under it are the streak, your
+**You** opens on your collector pass with three counts. A count that is not known yet is a dash and
+never a zero, here and at the top of the vault, and a read that failed has Try again. Spares are
+counted from the cards themselves, so a guest sees them too. Under it are the streak, your
 showcase, medals for sets and milestones, the clubhouse (Market, Draft Combine, League,
 Awards), your player and account, and this phone's switches.
 
@@ -153,4 +181,4 @@ pack screen. A phone that had already chosen keeps its choice. The rest is in
   app: an event without a back of its own shows plain foil.
 
 First read against willyoubemyhero commit `4f076bc`, and again with the changes that followed
-the audit of December 26, 2026.
+the audit of December 26, 2026 and its second round.

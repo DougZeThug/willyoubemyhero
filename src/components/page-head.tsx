@@ -1,10 +1,26 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useActiveEvent } from "@/hooks/use-active-event";
 import { eventTabs, navTabs } from "@/lib/nav";
 import { useNavShape } from "@/lib/nav-shape";
 import { cn } from "@/lib/utils";
+
+type Back = {
+  to: LinkProps["to"];
+  label: string;
+  replace?: boolean;
+  onClick?: (e: MouseEvent) => void;
+};
+
+/** The arrow on its own, for a screen whose name is not at the top of it. */
+export function BackArrow({ to, label, replace, onClick }: Back) {
+  return (
+    <Link to={to} replace={replace} onClick={onClick} aria-label={label} className="nf-round">
+      <ArrowLeft aria-hidden className="h-5 w-5" />
+    </Link>
+  );
+}
 
 /** A screen's own name, the way back out of it, and at most one control beside it. */
 export function PageHead({
@@ -14,18 +30,14 @@ export function PageHead({
   className,
 }: {
   title: string;
-  back?: { to: LinkProps["to"]; label: string };
+  back?: Back;
   children?: ReactNode;
   className?: string;
 }) {
   return (
     <header className={cn("nf-page-head", className)}>
       <div className="flex min-w-0 items-center gap-3">
-        {back && (
-          <Link to={back.to} aria-label={back.label} className="nf-round">
-            <ArrowLeft aria-hidden className="h-5 w-5" />
-          </Link>
-        )}
+        {back && <BackArrow {...back} />}
         <h1 className="nf-title">{title}</h1>
       </div>
       {children}

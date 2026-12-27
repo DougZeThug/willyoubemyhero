@@ -796,7 +796,9 @@ const SCENES: Scene[] = [
     // The gate renders above the pack, only for a signed-in non-member.
     ready: async (page) => {
       await packReady(page);
-      await expect(page.getByRole("heading", { name: "Pick a trading name" })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: /pick a trading name|what should friends call you/i }),
+      ).toBeVisible();
     },
   },
   {
@@ -806,7 +808,9 @@ const SCENES: Scene[] = [
     signedIn: true,
     ready: async (page) => {
       await packReady(page);
-      await expect(page.getByRole("heading", { name: "Pick a trading name" })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: /pick a trading name|what should friends call you/i }),
+      ).toBeVisible();
     },
     // The before tree has no such button (its card is always open), so this is
     // tolerant: click it only where it exists, then wait for the name input.

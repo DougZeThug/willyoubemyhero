@@ -24,6 +24,18 @@ export function packedByLabel(count: number | undefined): string | null {
   return `Packed by ${count}`;
 }
 
+/**
+ * The same count, for a card on the roster: "15 collectors".
+ *
+ * Said of people because the row it counts is one a person, taken away again when their last
+ * copy goes. A secret's count is not: a guest with two phones is in it twice, so a secret
+ * stays "Packed by".
+ */
+export function collectorsLabel(count: number | undefined): string | null {
+  if (!count || count <= 0) return null;
+  return count === 1 ? "1 collector" : `${count} collectors`;
+}
+
 /** One of your own card_pulls rows. `tier` is not stored server-side. */
 export type MyCard = {
   eventParticipantId: string;

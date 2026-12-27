@@ -14,7 +14,7 @@ import {
 import { PackCardBack } from "@/components/pack-card-back";
 import { PACK_FOIL_MINI } from "@/lib/brand";
 import type { ImageUrlSet } from "@/lib/media";
-import { nextPackLabel } from "@/lib/pack";
+import { nextPackLabel, type PackStep } from "@/lib/pack";
 import type { StreakStatus, StreakMilestoneStatus } from "@/lib/streaks.functions";
 import { cn } from "@/lib/utils";
 
@@ -51,7 +51,7 @@ type TodayCardPack = {
 export function TodayCard({
   pack,
   packWaiting,
-  noPackToday = false,
+  step,
   back = null,
   nextPackAt,
   now,
@@ -71,8 +71,12 @@ export function TodayCard({
   pack: TodayCardPack;
   /** Today's pack is still sealed, and this device has an identity to open it. See `packWaiting`. */
   packWaiting: boolean;
-  /** The server has said there is nothing to deal today. A ticket for no pack is a lie. */
-  noPackToday?: boolean;
+  /**
+   * What the pack is good for, once the server has been heard as well. Only the two things the
+   * row on this phone cannot know are read off it here: that there is nothing to deal, and
+   * that today's was opened on another phone. A ticket for either would be a lie.
+   */
+  step?: PackStep;
   /** The back this event's cards wear, for the stub of an opened pack. */
   back?: ImageUrlSet | null;
   /**
@@ -119,8 +123,9 @@ export function TodayCard({
   // is the whole at-risk question.
   const atRisk = running && !streak.openedToday;
   const done = pack.state === "done";
-  const none = noPackToday && pack.state === "sealed";
-  const spent = done || none;
+  const none = step?.kind === "none" && pack.state === "sealed";
+  const elsewhere = step?.kind === "spent" && step.elsewhere;
+  const spent = done || none || elsewhere;
 
   const claim = claimable && (
     <StreakClaim
@@ -161,10 +166,10 @@ export function TodayCard({
             className="nf-ticket-main"
             // What the control does, in the words it has always had. The print on the
             // ticket is a shout, and a shout is a poor thing to be read out.
-            aria-label={ticketLabel(pack)}
+            aria-label={elsewhere ? "See today's cards again" : ticketLabel(pack)}
           >
             <span className="nf-ticket-pack" aria-hidden>
-              {done ? (
+              {done || elsewhere ? (
                 <span className="nf-ticket-back">
                   <PackCardBack art={back} inGrid className="rounded-[3px]" />
                 </span>
@@ -173,9 +178,9 @@ export function TodayCard({
               )}
             </span>
             <span className="min-w-0 flex-1">
-              <b className="nf-ticket-title">{ticketTitle(pack)}</b>
+              <b className="nf-ticket-title">{elsewhere ? "Already opened" : ticketTitle(pack)}</b>
               <small className="block">
-                {done
+                {done || elsewhere
                   ? nextPackLabel(nextPackAt, now)
                   : pack.state === "torn"
                     ? `${pack.left} ${pack.left === 1 ? "card" : "cards"} left`

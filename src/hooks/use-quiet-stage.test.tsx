@@ -29,6 +29,7 @@ function Vault() {
   useLayoutEffect(() => {
     quiet = stage;
   });
+  if (stage.open?.showcase) return <p>showcase {stage.open.id || "featured"}</p>;
   return <p>{stage.open ? `up ${stage.open.id}` : "vault"}</p>;
 }
 
@@ -109,5 +110,38 @@ describe("the quiet stage's place in the history", () => {
     act(() => history.forward());
     await waitFor(() => expect(history.location.state.quietStage).toBeUndefined());
     expect(screen.getByText("vault")).toBeInTheDocument();
+  });
+
+  it("stands the whole Showcase up without a flight, and Back puts it away", async () => {
+    const history = await openVault();
+    act(() => quiet.present());
+    await screen.findByText("showcase featured");
+    await waitFor(() => expect(history.length).toBe(3));
+    expect(history.location.href).toBe("/players?sort=name");
+    act(() => quiet.step(SECRET));
+    await screen.findByText(`showcase ${SECRET}`);
+    // Turned to a card or not, the entry does not say which one.
+    expect(written(history)).not.toContain("a-card-with-no-address");
+    act(() => history.back());
+    await screen.findByText("vault");
+    expect(history.location.href).toBe("/players?sort=name");
+    // It came from a button, so there is no sleeve for a card to leave or go back to.
+    expect(flown).not.toHaveBeenCalled();
+  });
+
+  it("flies the next single card again after a Showcase", async () => {
+    await openVault();
+    act(() => quiet.present());
+    await screen.findByText("showcase featured");
+    act(() => quiet.close());
+    await screen.findByText("vault");
+    act(() => quiet.show(["p:one"], "p:one"));
+    await screen.findByText("up p:one");
+    act(() => quiet.close());
+    await screen.findByText("vault");
+    expect(flown.mock.calls).toEqual([
+      ["p:one", "open"],
+      ["p:one", "close"],
+    ]);
   });
 });

@@ -70,7 +70,7 @@ async function renderGate(props: { compact?: boolean } = {}) {
 const TOKEN = `m.${PID}.${Date.now() + 90 * 86_400_000}.signature`;
 
 const nameBox = () => screen.getByPlaceholderText("Your name");
-const startTrading = () => userEvent.click(screen.getByRole("button", { name: /start trading/i }));
+const startTrading = () => userEvent.click(screen.getByRole("button", { name: "Save my name" }));
 const addName = () => userEvent.click(screen.getByRole("button", { name: "Add name" }));
 const signedOut = () => authUser.mockReturnValue({ user: null, loading: false });
 const member = () => setMemberToken(`m.${PID}.${Date.now() + 60_000}.signature`, "Doug");
@@ -123,7 +123,7 @@ describe("the gate", () => {
       const { unmount } = await renderGate({ compact });
       expect(screen.queryByPlaceholderText("Your name")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Add name" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: "Pick a trading name" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "What should friends call you?" })).not.toBeInTheDocument();
       unmount();
     }
   });
@@ -141,13 +141,15 @@ describe("the gate", () => {
 describe("compact", () => {
   it("collapses to the heading and an Add name button, with no input", async () => {
     await renderSignup({ compact: true });
-    expect(screen.getAllByRole("heading", { name: "Pick a trading name" })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { name: "What should friends call you?" })).toHaveLength(
+      1,
+    );
     expect(screen.getByRole("button", { name: "Add name" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
     expect(screen.queryByPlaceholderText("Your name")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /start trading/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save my name" })).not.toBeInTheDocument();
   });
 
   it("expands in place to the named form, focuses the box, and submits as the open one does", async () => {
@@ -160,7 +162,9 @@ describe("compact", () => {
     expect(box).toHaveFocus();
     expect(box.closest("form")).toHaveAttribute("id", controls);
     expect(screen.queryByRole("button", { name: "Add name" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { name: "Pick a trading name" })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { name: "What should friends call you?" })).toHaveLength(
+      1,
+    );
 
     await startTrading();
     await waitFor(() =>
@@ -185,7 +189,7 @@ describe("naming yourself", () => {
   it("refuses a name too short to identify anyone", async () => {
     authUser.mockReturnValue({ user: user("a@example.com"), loading: false });
     await renderSignup();
-    expect(screen.getByRole("button", { name: /start trading/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save my name" })).toBeDisabled();
   });
 
   it("sends the trimmed name and says who you are now", async () => {

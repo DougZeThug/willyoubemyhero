@@ -55,6 +55,7 @@ export function SharePackSheet({
     // the artwork and the roster count are here, and the picture stayed as it was without them.
     JSON.stringify([kept, eventYear, progress]),
   );
+  const labels = labelsOf(cards);
   const canShare = open && canShareFile(new File([], FILE_NAME, { type: "image/png" }));
 
   // A second tap while the phone is still putting its sheet up is refused by the browser,
@@ -96,7 +97,12 @@ export function SharePackSheet({
         description="This is the picture that goes out, and nothing else does."
       >
         <div className="nf-share-preview" aria-busy={drawing}>
-          {picture && <img src={picture.url} alt={`Your pack: ${pictured(kept)}`} />}
+          {picture && (
+            <img
+              src={picture.url}
+              alt={`Your pack: ${kept.map((card) => labels.get(card.id)).join("; ")}`}
+            />
+          )}
           {(drawing || failed || kept.length === 0) && (
             <p role="status" className="nf-share-wait">
               {kept.length === 0
@@ -118,9 +124,11 @@ export function SharePackSheet({
           {cards.map((card) => (
             <li key={card.id}>
               <label className="flex min-h-11 items-center justify-between gap-4">
-                <span className="min-w-0 truncate text-sm font-semibold">{card.name}</span>
+                <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
+                  {labels.get(card.id)}
+                </span>
                 <Switch
-                  aria-label={`Show ${card.name}`}
+                  aria-label={`Show ${labels.get(card.id)}`}
                   checked={!leftOut.has(card.id)}
                   onCheckedChange={(on) => {
                     setSaid(null);
@@ -171,7 +179,25 @@ export function SharePackSheet({
   );
 }
 
-const pictured = (cards: readonly SharePackCard[]) => cards.map((card) => card.name).join(", ");
+/**
+ * What each print is called beside its switch. Its name; its set as well where another print in
+ * the pack has that name, since somebody can be in one as a player and in two sets; and its
+ * place in the picture where even that is the same twice.
+ */
+function labelsOf(cards: readonly SharePackCard[]): ReadonlyMap<string, string> {
+  const inSet = cards.map((card) => {
+    const twice = cards.some((other) => other !== card && other.name === card.name);
+    return twice && card.set ? `${card.name}, ${card.set}` : card.name;
+  });
+  return new Map(
+    cards.map((card, i) => {
+      const label = inSet[i] ?? card.name;
+      const same = inSet.filter((other) => other === label).length;
+      const nth = inSet.slice(0, i + 1).filter((other) => other === label).length;
+      return [card.id, same > 1 ? `${label} (${nth} of ${same})` : label];
+    }),
+  );
+}
 
 /**
  * The file behind the preview, redrawn whenever what is on it changes.

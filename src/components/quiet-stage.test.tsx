@@ -1,7 +1,7 @@
 // The card held up for somebody else: what is on the glass, what a tap clears, and that nothing
 // it clears is out of reach. Where it sits in the history is use-quiet-stage.test.tsx.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ViewerCard } from "./card-viewer";
 import { QuietDisplay, QuietStage } from "./quiet-stage";
@@ -78,7 +78,7 @@ describe("the quiet stage", () => {
 
   it("names the set a secret is from, and never its level", () => {
     stand({ index: 1 });
-    expect(screen.getByText("Pets · Pulled 28 Jul")).toBeInTheDocument();
+    expect(screen.getByText("Pets")).toBeInTheDocument();
     expect(screen.queryByText(/mythic/i)).toBeNull();
   });
 
@@ -99,6 +99,22 @@ describe("the quiet stage", () => {
       expect(screen.getByRole("button", { name })).toBeEnabled();
     tapCard();
     await waitFor(() => expect(dialog()).not.toHaveAttribute("data-bare"));
+  });
+
+  it("says what a press on the card does, and leaves the turning to its own button", async () => {
+    stand();
+    const print = () => within(screen.getByTestId("card-viewer-card")).getByRole("button");
+    expect(print()).toHaveAccessibleName(/^Alice Ace.*\. Hide controls$/);
+    expect(print()).not.toHaveAttribute("aria-pressed");
+    print().focus();
+    await userEvent.keyboard("{Enter}");
+    expect(dialog()).toHaveAttribute("data-bare");
+    expect(print()).toHaveAccessibleName(/\. Show controls$/);
+    // Still face up: the press never reached the flip.
+    expect(screen.getByRole("button", { name: "Flip" })).toHaveAttribute("aria-pressed", "false");
+    // What a screen reader sends is a click with no pointer behind it, and does the same.
+    fireEvent.click(print());
+    expect(dialog()).not.toHaveAttribute("data-bare");
   });
 
   it("steps and closes from a keyboard", () => {
@@ -130,8 +146,9 @@ describe("the quiet stage", () => {
 describe("over a page", () => {
   const quiet = (id: string | null) =>
     ({
-      open: id === null ? null : { ids: ["p:ep-alice", "s:pickles"], id },
+      open: id === null ? null : { ids: ["p:ep-alice", "s:pickles"], id, showcase: false },
       show: vi.fn(),
+      present: vi.fn(),
       step: vi.fn(),
       close: vi.fn(),
       leave: vi.fn(),

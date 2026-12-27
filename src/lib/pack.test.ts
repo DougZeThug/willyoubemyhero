@@ -10,6 +10,7 @@ import {
   nextPackLabel,
   packResetAt,
   packStage,
+  packStep,
   packWaiting,
   TEAR,
   tearProgress,
@@ -311,5 +312,77 @@ describe("copiesAfterSale", () => {
 
   it("never goes below none", () => {
     expect(copiesAfterSale({ copies: 2, held: 0 })).toBe(0);
+  });
+});
+
+describe("what today's pack is good for, on every button that points at it", () => {
+  const TODAY = "2026-09-08";
+  const status = (over: Partial<PackStatus> = {}): PackStatus => ({
+    claimed: true,
+    day: TODAY,
+    openedToday: false,
+    dealable: true,
+    secretsOwned: 0,
+    resetsAt: "2026-09-09T04:00:00Z",
+    ...over,
+  });
+  const sealed = { state: "sealed", left: 0 } as const;
+  const torn = { state: "torn", left: 2 } as const;
+  const done = { state: "done", left: 0 } as const;
+  const loading = { state: "loading", left: 0 } as const;
+
+  it.each([
+    ["this phone's row is still being read", loading, status(), false, { kind: "checking" }],
+    ["the server has not answered yet", sealed, undefined, true, { kind: "checking" }],
+    ["it is sealed and there is something in it", sealed, status(), false, { kind: "open" }],
+    [
+      "it is torn, with cards still face down",
+      torn,
+      status({ openedToday: true }),
+      false,
+      { kind: "finish", left: 2 },
+    ],
+    [
+      "it was finished here",
+      done,
+      status({ openedToday: true }),
+      false,
+      { kind: "spent", elsewhere: false },
+    ],
+    [
+      "it was opened on another phone",
+      sealed,
+      status({ openedToday: true }),
+      false,
+      { kind: "spent", elsewhere: true },
+    ],
+    ["there is nothing to deal", sealed, status({ dealable: false }), false, { kind: "none" }],
+    // Nobody to ask about: a phone that has never pulled anything has its first pack waiting.
+    ["nobody has pulled anything on this phone", sealed, undefined, false, { kind: "open" }],
+    [
+      "the server does not know this phone",
+      sealed,
+      status({ claimed: false, day: null, dealable: false }),
+      false,
+      { kind: "open" },
+    ],
+    // The row rolled over at midnight and the answer did not.
+    [
+      "the answer is yesterday's, and a new one is coming",
+      sealed,
+      status({ day: "2026-09-07", openedToday: true }),
+      true,
+      { kind: "checking" },
+    ],
+    [
+      "the answer is yesterday's and that is all there is",
+      sealed,
+      status({ day: "2026-09-07", openedToday: true }),
+      false,
+      { kind: "open" },
+    ],
+  ] as const)("when %s", (_, progress, answer, asking, step) => {
+    // prettier-ignore
+    expect(packStep({ progress, status: answer, asking, today: TODAY })).toEqual(step);
   });
 });

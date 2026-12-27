@@ -81,7 +81,9 @@ test.describe("waiting", () => {
     await expect(page.getByRole("img", { name: /Alice Ace/ })).toHaveCount(0);
 
     // Then the real shelf, in the same boxes.
-    await expect(page.getByRole("img", { name: /Alice Ace — not packed yet/ })).toBeVisible();
+    await expect(
+      page.getByRole("img", { name: /Alice Ace — missing from your Vault/ }),
+    ).toBeVisible();
     await expect(skeletons).toHaveCount(0);
   });
 

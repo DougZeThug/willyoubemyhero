@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { offlineReason } from "@/hooks/use-online";
 import type { StreakMilestoneStatus } from "@/lib/streaks.functions";
+import { throughDoor } from "@/lib/way-out";
 
 /**
  * The claim control for an earned streak rung: the button when this device can
@@ -52,7 +53,12 @@ export function StreakClaim({
   }
   return (
     <>
-      <Link to="/auth" search={{ mode: "signup", next }} className="nf-btn nf-btn-alt nf-btn-sm">
+      <Link
+        to="/auth"
+        state={throughDoor}
+        search={{ mode: "signup", next }}
+        className="nf-btn nf-btn-alt nf-btn-sm"
+      >
         Sign in to claim
       </Link>
       {/* Deliberately not "claim your player": thirteen people are on the roster

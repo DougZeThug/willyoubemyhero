@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { LineButton, LineLink } from "@/components/line-row";
 import { signOutAccount, useAuthUser } from "@/hooks/use-account";
+import { throughDoor } from "@/lib/way-out";
 
 /**
  * The account, as lines on a page rather than a menu in the header.
@@ -37,6 +38,7 @@ export function AccountPanel() {
     return (
       <LineLink
         to="/auth"
+        state={throughDoor}
         icon={<Mail />}
         title="Sign in"
         detail={
@@ -55,6 +57,7 @@ export function AccountPanel() {
     <>
       <LineLink
         to="/auth"
+        state={throughDoor}
         icon={<Mail />}
         title="Account"
         detail={<span className="block truncate">{user.email ?? "Signed in"}</span>}

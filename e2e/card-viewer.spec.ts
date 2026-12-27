@@ -136,9 +136,9 @@ test.describe("the full-screen card viewer", () => {
     await page.goto("/players/ep-bob?view=1");
 
     await expect(viewer(page)).toBeVisible();
-    await expect(
-      viewer(page).getByRole("link", { name: /rip a pack to see this card/i }),
-    ).toBeVisible();
+    // A pack, and not this card out of it: the deal is random.
+    await expect(viewer(page).getByRole("link", { name: "Open today's pack" })).toBeVisible();
+    await expect(viewer(page).getByText(/to see this card/i)).toHaveCount(0);
     // The tier of a card you have not packed is the one thing the face-down slot
     // exists to withhold — the same rule the vault's rarity sort goes to lengths
     // to keep.

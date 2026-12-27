@@ -1,6 +1,6 @@
 // Where sign-in lands you after leaving the origin: Google and email links return to a bare /auth,
 // so the destination is stashed on the device across the trip.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -20,7 +20,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    Link: (props: { to: string; children: ReactNode }) => <a href={props.to}>{props.children}</a>,
+    Link: (props: { to: string; "aria-label"?: string; children: ReactNode }) => (
+      <a href={props.to} aria-label={props["aria-label"]}>
+        {props.children}
+      </a>
+    ),
     useNavigate: () => navigate,
     // `Route.useSearch()` needs a router; validation is pinned in auth-next.test.ts.
     createFileRoute: () => (opts: Record<string, unknown>) => ({
@@ -229,5 +233,31 @@ describe("the reason printed on the page", () => {
     stashAuthNext("/players/pack");
     render(<AuthPage />);
     expect(await screen.findByText(/an account keeps the cards you pull/i)).toBeInTheDocument();
+  });
+});
+
+describe("the arrow at the top", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("goes back to where the door was opened from", () => {
+    window.history.replaceState({ door: { from: "/players/shop", steps: 1 } }, "", "/auth");
+    search.mockReturnValue({ next: "/players/shop" });
+    render(<AuthPage />);
+    expect(screen.getByRole("link", { name: "Back to the Market" })).toHaveAttribute(
+      "href",
+      "/players/shop",
+    );
+  });
+
+  it("is there on the account screen of somebody signed in", async () => {
+    signedIn();
+    render(<AuthPage />);
+    await screen.findByText(USER.email);
+    expect(screen.getByRole("link", { name: "Back to your pass" })).toBeInTheDocument();
+  });
+
+  it("goes to the pass for a page opened straight from its address", () => {
+    render(<AuthPage />);
+    expect(screen.getByRole("link", { name: "Back to your pass" })).toHaveAttribute("href", "/you");
   });
 });

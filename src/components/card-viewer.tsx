@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
-import { Link } from "@tanstack/react-router";
+
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -8,7 +8,6 @@ import {
   History,
   IdCard,
   MoreHorizontal,
-  PackageOpen,
   Pin,
   Rotate3d,
   Share2,
@@ -70,7 +69,10 @@ export type ViewerCard =
       locked: boolean;
       /** Copies you hold. 0 while locked. */
       copies: number;
-      /** The league day it came out of a pack, or null if nobody knows. */
+      /**
+       * The league day this copy came out of a pack in these hands. Only the pack it was in
+       * can vouch for that, so everywhere but on its receipt it is left out.
+       */
       pulledOn?: string | null;
     }
   | {
@@ -83,7 +85,13 @@ export type ViewerCard =
       /** The set it is filed into, so the card carries its shelf in here with it. */
       collection: string | null;
       flavour: string | null;
+      /**
+       * The day the oldest copy they hold came out of a pack. Not always out of theirs: a
+       * traded copy keeps the day its first owner pulled it.
+       */
       firstPulledOn: string;
+      /** The day it came out of a pack here, off the pack itself. See the roster's. */
+      pulledOn?: string | null;
       /** How many PEOPLE have found this. Never how many cards exist. */
       ownerCount: number;
       frontUrl: ImageUrlSet | string | null;
@@ -104,6 +112,7 @@ export function ViewerFace({
   onFlippedChange,
   still,
   gyro,
+  tap,
 }: {
   card: ViewerCard;
   flipped: boolean;
@@ -113,6 +122,9 @@ export function ViewerFace({
       its light's WebGL context back, for the film's own. */
   still: boolean;
   gyro: boolean;
+  /** Where a tap does something other than turn the card. For a keyboard and a screen
+      reader, whose press lands on the card: a thumb's is the frame's (use-card-zoom.ts). */
+  tap?: { label: string; run: () => void };
 }) {
   return (
     <div data-testid="card-viewer-card" style={{ viewTransitionName: FLIGHT_NAME }}>
@@ -132,6 +144,8 @@ export function ViewerFace({
           // The horizontal throw means "next card" here.
           gestures={gyro ? NO_FLICK_GYRO : NO_FLICK}
           backContent={card.back}
+          onClick={tap?.run}
+          clickLabel={tap?.label}
         />
       )}
     </div>
@@ -164,11 +178,10 @@ export function CardViewer({
   sharing = false,
   onCompare,
   onOffer,
-  onAsk,
+  missing,
   introduction,
   display,
   backLabel = "Vault",
-  waiting = false,
   over,
 }: {
   cards: ViewerCard[];
@@ -184,16 +197,14 @@ export function CardViewer({
   onCompare?: () => void;
   /** Hand this card over. Offered only when there is a spare of it. */
   onOffer?: () => void;
-  /** Go asking for it. Offered only on a card you have not packed. */
-  onAsk?: () => void;
+  /** What stands under a card nobody here has packed: `MissingCard`, off the page's own data. */
+  missing?: ReactNode;
   /** Plays the card's introduction. Left out for a card with none, or a phone that cannot. */
   introduction?: Introduction;
   /** The vault's three-card stage: whether this one stands on it, and the tap for that. */
   display?: DisplayPin;
   /** Where closing goes. */
   backLabel?: string;
-  /** What this person holds is not known yet, so a shut card is not one they lack. */
-  waiting?: boolean;
   /**
    * Something that has the screen for now: the introduction playing. Drawn inside this
    * surface, so the viewer keeps its place, its dark room and the focus it has to give
@@ -355,7 +366,7 @@ export function CardViewer({
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label={locked ? `${card.name} — not packed yet` : card.name}
+      aria-label={locked ? `${card.name} — missing from your Vault` : card.name}
       data-testid="card-viewer"
       className="fixed inset-0 z-50 outline-none"
     >
@@ -471,28 +482,8 @@ export function CardViewer({
             <h2 className="nf-title mt-1.5 text-[clamp(2rem,10vw,3.5rem)] text-balance [overflow-wrap:anywhere]">
               {card.name}
             </h2>
-            {locked && waiting ? (
-              <p role="status" className="nf-story">
-                Checking your binder…
-              </p>
-            ) : locked ? (
-              <>
-                <p className="nf-story">
-                  You have not found this card yet. The art stays under wraps until you do.
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Link to="/players/pack" className="nf-btn grow">
-                    <PackageOpen aria-hidden className="h-4 w-4" />
-                    Rip a pack to see this card
-                  </Link>
-                  {onAsk && (
-                    <button type="button" onClick={onAsk} className="nf-btn nf-btn-alt grow">
-                      <ArrowLeftRight aria-hidden className="h-4 w-4" />
-                      Ask for this card
-                    </button>
-                  )}
-                </div>
-              </>
+            {locked ? (
+              missing
             ) : (
               <>
                 {card.kind === "secret" && card.flavour && (
@@ -611,8 +602,8 @@ function CardFacts({ card, locked }: { card: ViewerCard; locked: boolean }) {
 
 /**
  * Everything else a secret says about itself, which is deliberately less than a roster
- * card says: when you found it, and how many PEOPLE have. Never a denominator, never a
- * set size.
+ * card says: when the copy was pulled, and how many PEOPLE have. Never a denominator, never
+ * a set size. "This copy" and not "you", because it may have come in a trade.
  */
 function SecretHistory({ card }: { card: Extract<ViewerCard, { kind: "secret" }> }) {
   const found =
@@ -620,6 +611,10 @@ function SecretHistory({ card }: { card: Extract<ViewerCard, { kind: "secret" }>
       ? "You are the only one who has found this"
       : packedByLabel(card.ownerCount);
   return (
-    <LineFact icon={<History />} title={`Pulled ${formatDay(card.firstPulledOn)}`} detail={found} />
+    <LineFact
+      icon={<History />}
+      title={`${card.copies > 1 ? "Oldest copy" : "This copy was"} pulled ${formatDay(card.firstPulledOn)}`}
+      detail={found}
+    />
   );
 }

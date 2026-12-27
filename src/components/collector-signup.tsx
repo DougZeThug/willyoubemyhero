@@ -16,6 +16,7 @@ import {
 } from "@/lib/adopt-collection";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errors";
+import { throughDoor } from "@/lib/way-out";
 
 /**
  * The one-time name prompt for a signed-in person who is not on the roster.
@@ -119,9 +120,11 @@ export function CollectorSignup({
           className,
         )}
       >
-        {/* One line at 320: the label step and tight tracking keep the title
-            beside a 44px button; the full form below keeps its own larger title. */}
-        <h2 className="min-w-0 text-label font-semibold text-primary">Pick a trading name</h2>
+        {/* The label step, so that at 320 its two lines are still no taller than the 44px
+            button beside them. The full form below keeps its own larger title. */}
+        <h2 className="min-w-0 text-label font-semibold text-primary">
+          What should friends call you?
+        </h2>
         <button
           type="button"
           aria-expanded={false}
@@ -144,11 +147,8 @@ export function CollectorSignup({
       onSubmit={submit}
       className={cn("surface-panel rounded-xl border border-line p-4", className)}
     >
-      <h2 className="text-sm font-semibold text-primary">Pick a trading name</h2>
-      <p className="mt-1 text-meta text-muted-foreground">
-        You&apos;re not in the combine, but you can still collect and trade. This is the name the
-        league sees on your offers.
-      </p>
+      <h2 className="text-sm font-semibold text-primary">What should friends call you?</h2>
+      <p className="mt-1 text-meta text-muted-foreground">This name appears on your offers.</p>
       <input
         ref={inputRef}
         value={name}
@@ -163,13 +163,18 @@ export function CollectorSignup({
         disabled={busy || name.trim().length < 2}
         className="nf-btn nf-btn-alt nf-btn-sm mt-3 w-full disabled:opacity-50"
       >
-        {busy ? "Setting up…" : "Start trading"}
+        {busy ? "Saving…" : "Save my name"}
       </button>
       {/* A name here is a collection of its own, and it cannot be folded into a player
           afterwards. Somebody holding a code has to hear that before they type one. */}
       <p className="mt-1 text-center text-meta text-muted-foreground">
         On the roster?{" "}
-        <Link to="/claim" search={{ with: "code", next }} className="nf-textlink">
+        <Link
+          to="/claim"
+          state={throughDoor}
+          search={{ with: "code", next }}
+          className="nf-textlink"
+        >
           Use your player code instead
         </Link>
       </p>

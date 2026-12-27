@@ -56,7 +56,14 @@ import { introOf, SECRET_CHIME, SECRET_DUPE_CHIME } from "@/lib/secret-cards";
 import { clearMemberToken, useMemberSession } from "@/lib/member-token";
 import { deviceId, usePackIdentity } from "@/lib/device-id";
 import { PACK_FOIL } from "@/lib/brand";
-import { copiesAfterSale, packStage, type PackRosterSlot, type PackSlot } from "@/lib/pack";
+import {
+  copiesAfterSale,
+  packStage,
+  packStep,
+  type PackRosterSlot,
+  type PackSlot,
+  type PackStep,
+} from "@/lib/pack";
 import { celebrationFor, upgradeLabel, type LocalBefore } from "@/lib/pack-outcome";
 import { ladderFor } from "@/lib/reveal-ladder";
 import { prefersReducedMotionNow } from "@/lib/motion";
@@ -124,6 +131,15 @@ type OpenRequest = {
   kind: "tear" | "resume";
   /** Bumped by the retry button, so an identical request still re-runs the effect. */
   nonce: number;
+};
+
+/** What stands over a wrapper that is not simply waiting to be torn. */
+const SEALED_HEAD: Partial<Record<PackStep["kind"], { title: string; line: string }>> = {
+  spent: {
+    title: "Already opened",
+    line: "Today's pack has been opened. The same cards come out again.",
+  },
+  none: { title: "Nothing to rip yet", line: "One pack a day, once there are cards to put in it." },
 };
 
 /** The one slot ref the row stores per card, from a dealt slot. */
@@ -632,7 +648,17 @@ function PackPage() {
    * alone when the event has no roster yet, and a gate here would keep a pack
    * the server is willing to deal from ever being asked for.
    */
-  const canTear = !torn && !!identity && !!actor && !!status.data && !!bundle && collectionLoaded;
+  // What the server says of today's pack while none is torn here: one it opened for another
+  // phone comes out again, and a day with nothing to deal must not get as far as a ceremony.
+  const today = packStep({
+    progress: { state: "sealed", left: 0 },
+    status: status.data,
+    asking: false,
+    today: dayKey,
+  });
+  const nothingIn = !torn && today.kind === "none";
+  const canTear =
+    !torn && !nothingIn && !!identity && !!actor && !!status.data && !!bundle && collectionLoaded;
   /**
    * Why it cannot, once that is more than a matter of time.
    *
@@ -644,6 +670,12 @@ function PackPage() {
     if (!online) return { says: "No signal. Your pack will wait for you." };
     // Between combines, which is an answer and not a wait.
     if (!event && !eventLoading) return { says: "No pack to open right now." };
+    if (nothingIn) {
+      return {
+        says: "Nothing is in the packs right now. Look again tomorrow.",
+        retry: () => void status.refetch(),
+      };
+    }
     const retry = guestSession.failed
       ? guestSession.retry
       : status.isError
@@ -1365,11 +1397,12 @@ function PackPage() {
                 animate={{ opacity: stage === "opening" ? 0 : 1 }}
                 transition={{ duration: 0.3 }}
               >
-                <h1 className="nf-title">Ready to rip?</h1>
+                <h1 className="nf-title">{SEALED_HEAD[today.kind]?.title ?? "Ready to rip?"}</h1>
                 <p className="mt-1.5 text-sm font-medium text-muted-foreground">
-                  One pack a day. This one&apos;s yours.
+                  {SEALED_HEAD[today.kind]?.line ?? "One pack a day. This one's yours."}
                 </p>
-                {streak && streakLine(streak) && (
+                {/* Not over an empty pack, which is not theirs to open or to miss. */}
+                {!nothingIn && streak && streakLine(streak) && (
                   <p className="mt-1 text-meta font-bold text-gold">{streakLine(streak)}</p>
                 )}
               </motion.div>

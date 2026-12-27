@@ -5,7 +5,7 @@
 // locally-generated uuid, but that one only ever decides which pack this device is
 // dealt — a purely client-side determinism that nothing is at stake in. A secret
 // card *is* at stake, so its identity has to be one the server issued and signed.
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { GUEST_PREFIX, parsePrefixedToken } from "./token-format";
 import {
   emitLocal,
@@ -52,27 +52,27 @@ export function clearGuestToken() {
   emitLocal(CHANGED);
 }
 
-function read(): GuestSession | null {
-  if (typeof window === "undefined") return null;
-  return parse(readStored(KEY));
+// Read at render time and handed back by reference until the string in storage changes, as
+// member-token.ts does it. Set from an effect it was null for the first frame of every
+// screen, and a guest holding nothing but secrets was told "0 prints" for that frame.
+let cached: GuestSession | null = null;
+
+function snapshot(): GuestSession | null {
+  const next = parse(readStored(KEY));
+  if (next?.token !== cached?.token) cached = next;
+  return cached;
+}
+
+function subscribe(onStoreChange: () => void) {
+  const offTheirs = onOtherTab([KEY], onStoreChange);
+  const offHere = onLocal(CHANGED, onStoreChange);
+  return () => {
+    offTheirs();
+    offHere();
+  };
 }
 
 export function useGuestSession(): GuestSession | null {
-  // Starts null so server and first client render agree, exactly as
-  // useMemberSession does — a mismatched first paint is the bug both are written
-  // around.
-  const [session, setSession] = useState<GuestSession | null>(null);
-  useEffect(() => {
-    function refresh() {
-      setSession(read());
-    }
-    refresh();
-    const offTheirs = onOtherTab([KEY], refresh);
-    const offHere = onLocal(CHANGED, refresh);
-    return () => {
-      offTheirs();
-      offHere();
-    };
-  }, []);
-  return session;
+  // Null on the server and for the hydration render, so the two agree.
+  return useSyncExternalStore(subscribe, snapshot, () => null);
 }

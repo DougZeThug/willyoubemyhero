@@ -65,7 +65,7 @@ export function useModalSurface<T extends HTMLElement>(active = true) {
         ...surface.querySelectorAll<HTMLElement>(
           'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
-      ].filter((el) => !el.hasAttribute("hidden"));
+      ].filter((el) => !el.hasAttribute("hidden") && !el.closest("[inert]"));
       // Nothing to cycle between — hold focus on the surface rather than letting
       // it escape to the nav underneath.
       if (focusable.length === 0) {

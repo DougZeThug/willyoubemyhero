@@ -37,6 +37,7 @@ export function VaultSortSheet({
   onFilter,
   rearranging,
   onRearranging,
+  someHidden,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -46,6 +47,8 @@ export function VaultSortSheet({
   onFilter: (filter: VaultFilter) => void;
   rearranging: boolean;
   onRearranging: (on: boolean) => void;
+  /** A search or a filter has shelves out of sight, so there is no arranging the rest. */
+  someHidden: boolean;
 }) {
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -86,6 +89,7 @@ export function VaultSortSheet({
               label={rearranging ? "Done rearranging" : "Rearrange shelves"}
               icon={<ArrowUpDown aria-hidden className="h-3.5 w-3.5" />}
               on={rearranging}
+              disabled={someHidden}
               onPress={() => {
                 onRearranging(!rearranging);
                 // Turning it on closes the sheet, because the arrows it reveals
@@ -95,6 +99,11 @@ export function VaultSortSheet({
               }}
             />
           </Group>
+          {someHidden && (
+            <p className="-mt-1 text-meta text-muted-foreground">
+              Clear the search or the filter to move shelves. Some are out of sight right now.
+            </p>
+          )}
         </div>
       </DrawerContent>
     </Drawer>
@@ -117,14 +126,22 @@ function Choice({
   on,
   onPress,
   icon,
+  disabled = false,
 }: {
   label: string;
   on: boolean;
   onPress: () => void;
+  disabled?: boolean;
   icon?: React.ReactNode;
 }) {
   return (
-    <button type="button" aria-pressed={on} onClick={onPress} className="nf-chip">
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={disabled}
+      onClick={onPress}
+      className="nf-chip disabled:opacity-50"
+    >
       {icon}
       {label}
     </button>

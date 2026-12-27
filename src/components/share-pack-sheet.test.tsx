@@ -62,7 +62,7 @@ describe("the picture", () => {
     open();
     expect(press("Share")).toBeDisabled();
     expect(press("Save image")).toBeDisabled();
-    expect(await screen.findByRole("img", { name: /Alice Ace, Bob Blitz, Pickles/ })).toHaveAttribute("src", "blob:1"); // prettier-ignore
+    expect(await screen.findByRole("img", { name: /Alice Ace; Bob Blitz; Pickles/ })).toHaveAttribute("src", "blob:1"); // prettier-ignore
     expect(press("Share")).toBeEnabled();
     expect(card.renderCardPng).toHaveBeenCalledExactlyOnceWith(expect.anything(), "nobody-famous-pack.png"); // prettier-ignore
   });
@@ -120,6 +120,35 @@ describe("the picture", () => {
     open();
     const source = document.querySelector('[inert][aria-hidden="true"]');
     expect(source).toHaveTextContent("Pickles");
+  });
+});
+
+describe("two prints with the same name", () => {
+  const same = (id: string, set?: string) => ({ ...cards[2]!, id, name: "Pickles", set });
+  const switches = () => screen.getAllByRole("switch").map((el) => el.getAttribute("aria-label"));
+  const show = (...both: ReturnType<typeof same>[]) =>
+    render(
+      <SharePackSheet
+        open
+        onClose={vi.fn()}
+        cards={[cards[0]!, ...both]}
+        eventYear={2026}
+        progress={null}
+      />,
+    );
+
+  it("are told apart by the set each is from", () => {
+    show(same("one", "Pets"), same("two", "Cornhole"));
+    expect(switches()).toEqual(["Show Alice Ace", "Show Pickles, Pets", "Show Pickles, Cornhole"]);
+  });
+
+  it("and by their place where the set is the same as well", () => {
+    show(same("one", "Pets"), same("two", "Pets"));
+    expect(switches()).toEqual([
+      "Show Alice Ace",
+      "Show Pickles, Pets (1 of 2)",
+      "Show Pickles, Pets (2 of 2)",
+    ]);
   });
 });
 

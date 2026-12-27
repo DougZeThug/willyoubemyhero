@@ -2,7 +2,15 @@
 // is read back, whose it is, and what is met with the collection before anything is drawn.
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { cleanPins, parseShowcase, pinnedIds, stagedIds, togglePin, useShowcase } from "./showcase";
+import {
+  cleanPins,
+  featuredSpot,
+  parseShowcase,
+  pinnedIds,
+  stagedIds,
+  togglePin,
+  useShowcase,
+} from "./showcase";
 import { STORAGE_KEYS } from "./storage-keys";
 
 describe("what is read back", () => {
@@ -38,6 +46,16 @@ describe("what stands on the stage", () => {
 
   it("stays empty for somebody who emptied it", () => {
     expect(stagedIds([], held, ["a"])).toEqual([]);
+  });
+});
+
+describe("which of them looking through it starts on", () => {
+  it.each([
+    [3, 1],
+    [2, 0],
+    [1, 0],
+  ])("of %i it is number %i, the one at the front of the fan", (count, spot) => {
+    expect(featuredSpot(count)).toBe(spot);
   });
 });
 

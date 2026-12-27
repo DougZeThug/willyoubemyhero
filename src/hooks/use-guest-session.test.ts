@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useEnsureGuestSession } from "./use-guest-session";
-import { getGuestToken } from "@/lib/guest-token";
+import { clearGuestToken, getGuestToken, setGuestToken, useGuestSession } from "@/lib/guest-token";
 
 /** The shape a phone will keep: anything else, or anything out of date, is no session. */
 const TOKEN = `g.guest-1.${Date.now() + 60_000}.sig`;
@@ -10,6 +10,34 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useServerFn: () => start,
 }));
+
+describe("useGuestSession", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("knows the guest on the first render, so no screen counts them as nobody for a frame", () => {
+    setGuestToken(TOKEN);
+    const seen: (string | undefined)[] = [];
+    renderHook(() => seen.push(useGuestSession()?.token));
+    expect(seen[0]).toBe(TOKEN);
+  });
+
+  it("follows a guest who starts or leaves, here or in another tab", () => {
+    const { result } = renderHook(() => useGuestSession());
+    expect(result.current).toBeNull();
+    act(() => setGuestToken(TOKEN));
+    expect(result.current?.token).toBe(TOKEN);
+    act(() => clearGuestToken());
+    expect(result.current).toBeNull();
+  });
+
+  it("is the same object until the token changes, or React would never stop rendering", () => {
+    setGuestToken(TOKEN);
+    const { result, rerender } = renderHook(() => useGuestSession());
+    const first = result.current;
+    rerender();
+    expect(result.current).toBe(first);
+  });
+});
 
 describe("useEnsureGuestSession", () => {
   beforeEach(() => {

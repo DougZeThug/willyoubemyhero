@@ -135,9 +135,17 @@ async function settledBox(target: Locator): Promise<Box | null> {
   return box;
 }
 
-/** Hold, watch, release, watch. Findings go in `out`; nothing throws. */
-async function pressAndRelease(target: Locator, label: string, out: string[]) {
+/**
+ * Hold, watch, release, watch. Findings go in `out`; nothing throws.
+ *
+ * A press that never reached the control is made once more, because it says nothing about the
+ * control. The notice that the live feed is down comes in above a card page at a moment of its
+ * own, and on a slow machine that is between the measuring and the press. Something that covers
+ * the control for good is still there the second time, and is reported.
+ */
+async function pressAndRelease(target: Locator, label: string, out: string[], again = true) {
   const page = target.page();
+  let missed = false;
   try {
     // Retrying, because half these screens fill in from a server function after
     // the heading lands and a bare isVisible() would call that "not there".
@@ -180,7 +188,8 @@ async function pressAndRelease(target: Locator, label: string, out: string[]) {
       // rather than reused from above because the press itself can move things.
       const onIt = await pressPointIsOn(el, box);
       const miss = onIt ? "" : " (and the press point was not on it)";
-      out.push(`${label}: nothing changed while it was held — ${rest}${miss}`);
+      missed = !onIt && again;
+      if (!missed) out.push(`${label}: nothing changed while it was held — ${rest}${miss}`);
     } else if (after !== rest) out.push(`${label}: kept ${after} after release (rest is ${rest})`);
   } finally {
     await el.evaluate((node, attr) => node.removeAttribute(attr), UNDER_TEST);
@@ -188,6 +197,7 @@ async function pressAndRelease(target: Locator, label: string, out: string[]) {
     const menu = page.locator('[role="menu"]');
     if (await menu.first().isVisible()) await page.keyboard.press("Escape");
   }
+  if (missed) await pressAndRelease(target, label, out, false);
 }
 
 const PRESS_HINT =

@@ -25,6 +25,7 @@ export function ZoomPanFrame({
   allowPageScroll = false,
   tools,
   note,
+  foot,
   hint,
   className,
 }: {
@@ -49,6 +50,8 @@ export function ZoomPanFrame({
   tools?: ReactNode;
   /** Between the card and its buttons, and staying put when they do not. */
   note?: ReactNode;
+  /** Under the buttons. Out of sight while the card is magnified, and keeping its room. */
+  foot?: ReactNode;
   hint?: string;
   className?: string;
 }) {
@@ -104,6 +107,8 @@ export function ZoomPanFrame({
           {!zoomed && <span className="max-[379px]:sr-only">Zoom</span>}
         </FrameButton>
       </div>
+
+      {foot && <div className={cn(zoomed && "invisible")}>{foot}</div>}
 
       {hint && !zoomed && (
         <p className="mt-0.5 text-center text-meta text-muted-foreground">{hint}</p>

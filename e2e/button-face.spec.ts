@@ -9,7 +9,7 @@
 // Only a real browser can answer this. The faces are custom properties resolved through a
 // component-layer cascade where ties break on source order — a class-name assertion would
 // prove the markup and nothing about which shadow actually paints.
-import { BEEN_BEFORE, expect, PLAYERS, test } from "./fixtures";
+import { BEEN_BEFORE, expect, LEAGUE_DAY, PLAYERS, test } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 
 const MEMBER_KEY = "wwbh:member-token";
@@ -27,7 +27,7 @@ async function asMember(page: Page) {
 /** Today's pack already torn, stated rather than inherited from the shared fixture. */
 const NOTHING_WAITING = {
   claimed: true,
-  day: "2026-07-28",
+  day: LEAGUE_DAY,
   openedToday: true,
   dealable: true,
   secretsOwned: 1,
@@ -37,7 +37,7 @@ const NOTHING_WAITING = {
 /** A pack still sealed, which is what puts the dot on the ticket. */
 const PACK_WAITING = {
   claimed: true,
-  day: "2026-07-28",
+  day: LEAGUE_DAY,
   openedToday: false,
   dealable: true,
   secretsOwned: 1,
@@ -52,7 +52,7 @@ const PACK_WAITING = {
  */
 const NOTHING_DEALABLE = {
   claimed: true,
-  day: "2026-07-28",
+  day: LEAGUE_DAY,
   openedToday: false,
   dealable: false,
   secretsOwned: 1,

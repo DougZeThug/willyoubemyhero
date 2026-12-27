@@ -4,7 +4,7 @@ import { SellSpareDialog } from "@/components/sell-spare-dialog";
 import { pulledIdOf } from "@/components/viewer-cards";
 import { offlineReason } from "@/hooks/use-online";
 import { useSetName } from "@/hooks/use-secret-collections";
-import { packedByLabel } from "@/lib/card-pulls";
+import { collectorsLabel } from "@/lib/card-pulls";
 import { EASE_OUT } from "@/lib/motion";
 import { copiesAfterSale } from "@/lib/pack";
 import { slotDetail, slotName, slotNews } from "@/lib/pull-news";
@@ -66,7 +66,7 @@ export function PackReceipt({
               slotDetail(stand).text,
               slot.kind === "secret"
                 ? slot.completedCollection && `Finished ${slot.completedCollection.label}`
-                : packedByLabel(pullCounts?.[slot.id]),
+                : collectorsLabel(pullCounts?.[slot.id]),
             ].filter(Boolean);
             return (
               <motion.li

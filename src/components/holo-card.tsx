@@ -164,6 +164,11 @@ export type HoloCardProps = {
   backContent?: React.ReactNode;
   className?: string;
   onClick?: () => void;
+  /**
+   * What `onClick` does, where that is not turning the card. Said in place of "press to
+   * flip", and the card stops being a pressed button: which face is up is not its state then.
+   */
+  clickLabel?: string;
 };
 
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it. skipcq: JS-R1005
@@ -185,6 +190,7 @@ function HoloCardImpl({
   backContent,
   className,
   onClick,
+  clickLabel,
 }: HoloCardProps) {
   const reduced = usePrefersReducedMotion();
   const titleId = useId();
@@ -456,7 +462,7 @@ function HoloCardImpl({
           role={canFlip || onClick ? "button" : undefined}
           tabIndex={canFlip || onClick ? 0 : undefined}
           aria-labelledby={titleId}
-          aria-pressed={canFlip ? isFlipped : undefined}
+          aria-pressed={canFlip && !clickLabel ? isFlipped : undefined}
           aria-disabled={tapDisabled || undefined}
           onClick={handleClick}
           onKeyDown={(e) => {
@@ -508,7 +514,7 @@ function HoloCardImpl({
           <span id={titleId} className="sr-only">
             {name} — {rarity.label} card
             {editionLabel(edition) ? `, ${editionLabel(edition)}` : ""}
-            {canFlip && !tapDisabled ? ", press to flip" : ""}
+            {clickLabel ? `. ${clickLabel}` : canFlip && !tapDisabled ? ", press to flip" : ""}
           </span>
 
           {/* Front. `invisible` rather than backface-visibility alone — see the

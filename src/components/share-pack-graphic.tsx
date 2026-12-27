@@ -28,7 +28,18 @@ export type SharePackCard = {
   artUrl?: ImageUrlSet | string | null;
   /** A secret, which is printed larger and on its own row. A pack can hold several. */
   secret?: boolean;
+  /** The set it is out of, as this person already sees it. Null where it has none. */
+  set?: string | null;
 };
+
+/**
+ * What stands over the secrets. "One more" is one more than the players above it, so a secret
+ * that is alone in the picture goes under its own set's name.
+ */
+function secretsHeading(secrets: readonly SharePackCard[], withPlayers: boolean): string {
+  if (secrets.length > 1) return "Secret Cards";
+  return withPlayers ? "One More Card" : (secrets[0]?.set ?? "Secret Card");
+}
 
 type SharePackData = {
   eventYear?: number | null;
@@ -189,7 +200,7 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
                 color: nth(secrets, 0).rarityColor,
               }}
             >
-              {secrets.length === 1 ? "One More Card" : "Secret Cards"}
+              {secretsHeading(secrets, roster.length > 0)}
             </div>
             {/* Bigger than the roster cards where there is room, which is the whole
               point of them. */}
