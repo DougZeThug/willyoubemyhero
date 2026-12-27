@@ -133,19 +133,25 @@ test.describe("buttons are printed, not lit", () => {
     await asMember(page);
     server.set("getPackStatus", NOTHING_WAITING);
     server.set("getMyTradeOffers", { inbox: [OFFER], outbox: [], recent: [] });
+    server.set("getStreakStatus", CLAIMABLE);
     await page.goto("/players/trade");
 
     const gold = page.getByRole("button", { name: "Review trade" });
-    const quiet = page.getByRole("button", { name: "Decline" });
     await expect(gold).toBeVisible();
-    await expect(quiet).toBeVisible();
+    const goldEdge = await shadowOf(gold);
+    // The way out beside it is words and nothing else.
+    expect(await shadowOf(page.getByRole("button", { name: "Decline" }))).toBe("none");
 
-    const edges = { gold: await shadowOf(gold), quiet: await shadowOf(quiet) };
-    expect(glowLayers(edges.gold)).toBe(0);
-    expect(glowLayers(edges.quiet)).toBe(0);
+    await page.goto("/players");
+    const quiet = page.getByRole("button", { name: /claim three days/i });
+    await expect(quiet).toBeVisible();
+    const quietEdge = await shadowOf(quiet);
+
+    expect(glowLayers(goldEdge)).toBe(0);
+    expect(glowLayers(quietEdge)).toBe(0);
     // Both stand off the page, and gold further: three hard layers against two.
-    expect(shadowLayers(edges.gold)).toHaveLength(3);
-    expect(shadowLayers(edges.quiet)).toHaveLength(2);
+    expect(shadowLayers(goldEdge)).toHaveLength(3);
+    expect(shadowLayers(quietEdge)).toHaveLength(2);
   });
 
   test("puts one dot on a pack nobody has opened", async ({ page, server }) => {

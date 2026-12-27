@@ -26,6 +26,7 @@ import { useIsPresenting } from "@/hooks/use-presentation";
 import { useIsOnline } from "@/hooks/use-online";
 import { hydrateCardSfxMuted, hydrateHapticsOff } from "@/lib/card-sfx";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
+import { EARLY_TAP_SCRIPT } from "@/lib/early-tap";
 import { hydrateMotionOff } from "@/lib/motion-pref";
 import { isChromeless } from "@/lib/nav";
 import { cn } from "@/lib/utils";
@@ -147,6 +148,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
     ],
     scripts: [
+      { children: EARLY_TAP_SCRIPT },
       {
         src: "https://progressier.app/exUpvbkPunrEKfGQew3K/script.js",
         defer: true,

@@ -272,12 +272,11 @@ test.beforeEach(async ({ page }, testInfo) => {
  * any of the app state that carries them.
  *
  * Redefining the built-in `hover` variant keeps its cascade position upstream, so
- * an explicit `active:` utility still outranks the promoted one. That matters
- * once: players.index.tsx's trophy tile pairs `hover:scale-[1.02]` with
- * `active:scale-[0.97]`, and getting it wrong means a pressed tile GROWS. The
- * pair is asserted against a control carrying only the `active:` half, so the
- * test cannot pass by both being inert — the "changed at all" check above it is
- * what closes that door.
+ * an explicit `active:` utility still outranks the promoted one. Get it wrong
+ * and a control that names both answers a press with its hover. The pair is
+ * asserted against a control carrying only the `active:` half, so the test
+ * cannot pass by both being inert — the "changed at all" check above it is what
+ * closes that door.
  *
  * The probes carry only classes that already exist in src/, because Tailwind
  * scans `@source "../src"` and never sees this file. A class that has since left
@@ -291,10 +290,8 @@ test("an explicit active: still outranks the hover it was promoted alongside", a
 
   await page.evaluate(() => {
     const probes: [string, string][] = [
-      ["probe-scale-pair", "hover:scale-[1.02] active:scale-[0.97]"],
-      ["probe-scale-only", "active:scale-[0.97]"],
-      ["probe-bg-pair", "hover:bg-primary/20 active:bg-primary/25"],
-      ["probe-bg-only", "active:bg-primary/25"],
+      ["probe-pair", "hover:opacity-80 active:opacity-70"],
+      ["probe-only", "active:opacity-70"],
     ];
     probes.forEach(([id, cls], i) => {
       const el = document.createElement("button");
@@ -320,10 +317,7 @@ test("an explicit active: still outranks the hover it was promoted alongside", a
   });
 
   const offenders: string[] = [];
-  for (const [pair, only, what] of [
-    ["#probe-scale-pair", "#probe-scale-only", "scale"],
-    ["#probe-bg-pair", "#probe-bg-only", "background"],
-  ] as const) {
+  for (const [pair, only, what] of [["#probe-pair", "#probe-only", "opacity"]] as const) {
     const a = page.locator(pair);
     const b = page.locator(only);
     await pressAndRelease(a, `${what} pair`, offenders);

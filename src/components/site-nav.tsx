@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { Menu } from "lucide-react";
@@ -16,6 +16,7 @@ import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { PACK_FOIL_MINI } from "@/lib/brand";
 import { dustHolder } from "@/lib/collection-view";
 import { dustLive } from "@/lib/dust";
+import { takeEarlyTap } from "@/lib/early-tap";
 import { useMemberSession } from "@/lib/member-token";
 import { packWaiting as packStillSealed } from "@/lib/pack";
 import { activeTab, dockTabs, eventTabs, isChromeless, navTabs, type DockTab } from "@/lib/nav";
@@ -82,6 +83,9 @@ export function SiteNav() {
     links.map((l) => l.to),
   );
   const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    if (takeEarlyTap("menu")) setMenuOpen(true);
+  }, []);
   // The dust total stands once, in the header, so no screen has to carry its own. Gated
   // the way the vault always gated it: no switch or no player, no question asked.
   const holder = dustHolder(dustLive(event), useMemberSession());
@@ -175,6 +179,7 @@ export function SiteNav() {
             <button
               type="button"
               aria-label="Menu"
+              data-early-tap="menu"
               aria-haspopup="dialog"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen(true)}

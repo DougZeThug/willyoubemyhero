@@ -336,7 +336,7 @@ export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventNa
                   const busy = cardUpload.busyKey === `${p.id}:${side}`;
                   return (
                     <span key={side} className="flex flex-1 items-center sm:flex-none">
-                      <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded border border-line bg-primary/10 px-3 text-label font-semibold text-primary hover:bg-primary/20 sm:min-h-0 sm:flex-none sm:px-2 sm:py-1">
+                      <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded border border-border-strong bg-primary/10 px-3 text-label font-semibold text-primary hover:bg-primary/20 sm:min-h-0 sm:flex-none sm:px-2 sm:py-1">
                         <IdCard className="mr-1 inline h-3 w-3 shrink-0" />
                         {busy ? "…" : has ? `${side} ✓` : side}
                         <input

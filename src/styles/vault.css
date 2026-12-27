@@ -921,7 +921,7 @@ button.nf-plaque:active {
 }
 /* What a phone needs besides the card: the bar, the tools, the name and the button. */
 .nf-viewer .nf-studio-card {
-  --card-w: clamp(12.5rem, calc((100svh - 17rem) * 5 / 7), min(84%, 24rem));
+  --card-w: clamp(12.5rem, calc((100svh - 17rem) * 5 / 7), min(86%, 24rem));
 }
 
 @media (min-width: 60rem), (orientation: landscape) and (max-height: 34rem) {

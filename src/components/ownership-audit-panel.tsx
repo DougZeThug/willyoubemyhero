@@ -182,7 +182,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
                             // 16px iOS zooms the page on focus, and this is the
                             // one control that ends a "why can't I see my card"
                             // conversation.
-                            className="min-h-11 w-full min-w-0 rounded-md border border-line bg-background px-2 text-base text-foreground pointer-fine:min-h-0 pointer-fine:text-xs"
+                            className="min-h-11 w-full min-w-0 rounded-md border border-border-strong bg-background px-2 text-base text-foreground pointer-fine:min-h-0 pointer-fine:text-xs"
                             value={targets[d.guestId] ?? ""}
                             onChange={(e) =>
                               setTargets((t) => ({ ...t, [d.guestId]: e.target.value }))

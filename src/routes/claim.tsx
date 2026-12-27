@@ -236,7 +236,7 @@ function ClaimPage() {
                       "flex min-h-12 cursor-pointer items-center rounded-lg border px-3.5 py-2 text-left text-sm font-bold transition-colors",
                       selected === p.id
                         ? "border-gold bg-gold/10 text-gold"
-                        : "border-line bg-card hover:border-violet",
+                        : "border-border-strong bg-card hover:border-violet",
                     )}
                   >
                     {/* Two lines, not an ellipsis: on a phone set to large text one

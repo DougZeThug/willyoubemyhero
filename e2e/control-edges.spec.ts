@@ -241,7 +241,10 @@ test.describe("control edges clear 3:1", () => {
 
     // Resting and pressable. Not a disabled one: 1.4.11 exempts an inactive component,
     // and the fade it carries takes the edge down with it.
-    const quiet = page.getByRole("button", { name: "Trade a spare Alice Ace" });
+    // Scoped to the viewer: the page it covers is inert, and has the same button.
+    const quiet = page
+      .getByTestId("card-viewer")
+      .getByRole("button", { name: "Trade a spare Alice Ace" });
     await expect(quiet).toBeEnabled();
     const edge = await topEdgeContrast(page, quiet);
     expect(edge, `the resting quiet button reads ${edge.toFixed(2)}:1`).toBeGreaterThanOrEqual(
