@@ -217,8 +217,13 @@ describe("useVaultPrefs", () => {
     const result = prefs();
     act(() => result.current.setView("compact"));
     expect(saved().density).toBe(3);
-    act(() => result.current.setView("showcase"));
+    act(() => result.current.setView("gallery"));
     expect(saved().density).toBe(2);
+  });
+
+  it("never opens on the Showcase, which would be there in the place of today's pack", () => {
+    store({ order: [], collapsed: [], view: "showcase" });
+    expect(prefs().current.view).toBe("binder");
   });
 });
 

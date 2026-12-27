@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { startGuestSession } from "@/lib/guest.functions";
-import { getGuestToken, setGuestToken, useGuestSession } from "@/lib/guest-token";
+import { getGuestToken, setGuestToken } from "@/lib/guest-token";
 import { getMemberToken, useMemberSession } from "@/lib/member-token";
 
 type StartGuest = ReturnType<typeof useServerFn<typeof startGuestSession>>;
@@ -32,10 +32,12 @@ function ensureOneGuest(start: StartGuest) {
  */
 export function useEnsureGuestSession(enabled: boolean) {
   const member = useMemberSession();
-  const guest = useGuestSession();
   const start = useServerFn(startGuestSession);
   const firedRef = useRef(false);
   const priorMemberRef = useRef(member);
+  // Said out loud to the one screen that cannot go on without it.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     // Signing out (usually in another tab) clears both tokens, so the latch has
@@ -57,15 +59,20 @@ export function useEnsureGuestSession(enabled: boolean) {
       try {
         await ensureOneGuest(start);
       } catch {
-        // A guest without a session simply gets no fourth card, which is exactly
-        // the behaviour that shipped before guests could pull at all.
+        // Quiet everywhere but on the pack screen: a guest without a session can look at
+        // everything and be dealt nothing.
         firedRef.current = false;
+        setFailed(true);
       }
     })();
     // `member` is a dependency but not read in the body: it is here so signing
     // out re-runs this and the phone picks up a guest identity, rather than
     // sitting there with no way to pull until the next navigation.
-  }, [enabled, member, start]);
+  }, [enabled, member, start, attempt]);
 
-  return guest;
+  const retry = useCallback(() => {
+    setFailed(false);
+    setAttempt((n) => n + 1);
+  }, []);
+  return { failed, retry };
 }

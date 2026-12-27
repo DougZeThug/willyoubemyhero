@@ -1,7 +1,7 @@
 // The shared card before rasterising. Cache-busting a signed URL broke its signature and fixed
 // sleeps hoped for the best; both put initials where a face should be.
-import { describe, expect, it, vi } from "vitest";
-import { waitForPaint } from "./share-card";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { canShareFile, saveFile, shareFile, waitForPaint } from "./share-card";
 
 function nodeWith(images: { complete: boolean }[]): HTMLElement {
   const node = document.createElement("div");
@@ -64,21 +64,67 @@ describe("waitForPaint", () => {
   });
 });
 
-describe("exportCardPng", () => {
+describe("renderCardPng", () => {
   it("never cache-busts, because the artwork URL is signed", async () => {
     const toPng = vi.fn().mockResolvedValue("data:image/png;base64,AAAA");
     vi.doMock("html-to-image", () => ({ toPng }));
-    // fetch is only reached for the blob; a share that cannot build one still
-    // must not have cache-busted on the way.
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({ blob: async () => new Blob([""], { type: "image/png" }) }),
     );
-    const { exportCardPng } = await import("./share-card");
+    const { renderCardPng } = await import("./share-card");
     const node = document.createElement("div");
-    await exportCardPng(node, "card.png").catch(() => {});
+    const file = await renderCardPng(node, "card.png");
     expect(toPng).toHaveBeenCalledWith(node, expect.objectContaining({ cacheBust: false }));
+    expect([file.name, file.type]).toEqual(["card.png", "image/png"]);
     vi.unstubAllGlobals();
     vi.doUnmock("html-to-image");
+  });
+});
+
+describe("offering a picture to the share sheet", () => {
+  const file = new File(["x"], "nobody-famous-pack.png", { type: "image/png" });
+  const phone = (over: Partial<Navigator>) =>
+    vi.stubGlobal("navigator", { canShare: () => true, share: vi.fn(), ...over });
+  // Every way of saving a file goes through a link that is clicked for you.
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    click.mockClear();
+  });
+
+  it("is shared once the sheet has taken it", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    phone({ share });
+    expect(await shareFile(file)).toBe("shared");
+    expect(share).toHaveBeenCalledWith({ files: [file] });
+  });
+
+  it.each<[string, unknown, string]>([
+    ["somebody changing their mind", new DOMException("no", "AbortError"), "cancelled"],
+    ["a tap the browser has forgotten", new DOMException("no", "NotAllowedError"), "failed"],
+    ["anything else", new Error("no"), "failed"],
+  ])("knows %s from the rest, and saves nothing", async (_, thrown, outcome) => {
+    phone({ share: vi.fn().mockRejectedValue(thrown) });
+    expect(await shareFile(file)).toBe(outcome);
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<Navigator>]>([
+    ["has no sheet", { share: undefined, canShare: undefined }],
+    ["has one for links only", { canShare: () => false }],
+  ])("says so of a browser that %s, and saves nothing", async (_, nav) => {
+    phone(nav);
+    expect(canShareFile(file)).toBe(false);
+    expect(await shareFile(file)).toBe("unsupported");
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it("saves under the file's own name", () => {
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:here", revokeObjectURL: vi.fn() });
+    saveFile(file);
+    expect(click.mock.contexts).toEqual([
+      expect.objectContaining({ download: "nobody-famous-pack.png", href: "blob:here" }),
+    ]);
   });
 });

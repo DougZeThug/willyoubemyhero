@@ -23,7 +23,6 @@ export function useStage({
   collected,
   secrets,
   suggested,
-  onSecret,
 }: {
   actor: string | null;
   eventId: string | null;
@@ -37,7 +36,6 @@ export function useStage({
   secrets: { data?: { cards: readonly OwnedSecret[] }; isLoading: boolean };
   /** Ids to stand there while nobody has chosen, before the newest cards do. */
   suggested?: readonly string[];
-  onSecret: (card: OwnedSecret) => void;
 }) {
   const { chosen, save } = useShowcase(actor, eventId);
   const mySecrets = secrets.data?.cards;
@@ -48,25 +46,19 @@ export function useStage({
       at: collected[p.id]?.pulledAt ?? 0,
       card: {
         id: rosterFavouriteId(p.id),
-        rosterId: p.id,
         name: p.participant.name,
         url: faces?.[p.id]?.front ?? null,
       },
     }));
     const secret = (mySecrets ?? []).map((s) => ({
       at: Date.parse(s.firstPulledOn),
-      card: {
-        id: secretFavouriteId(s.id),
-        name: s.name,
-        url: s.artUrl,
-        onOpen: () => onSecret(s),
-      },
+      card: { id: secretFavouriteId(s.id), name: s.name, url: s.artUrl },
     }));
     // By id where two arrived together, so every page that asks suggests the same three.
     return [...secret, ...players]
       .sort((a, b) => b.at - a.at || a.card.id.localeCompare(b.card.id))
       .map((entry) => entry.card);
-  }, [waiting, roster, faces, collected, mySecrets, onSecret]);
+  }, [waiting, roster, faces, collected, mySecrets]);
 
   const staged = useMemo(() => {
     const byId = new Map(held.map((card) => [card.id, card]));

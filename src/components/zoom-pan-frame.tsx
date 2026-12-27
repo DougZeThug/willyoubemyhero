@@ -24,6 +24,7 @@ export function ZoomPanFrame({
   onTap,
   allowPageScroll = false,
   tools,
+  note,
   hint,
   className,
 }: {
@@ -46,6 +47,8 @@ export function ZoomPanFrame({
   allowPageScroll?: boolean;
   /** What else can be done to the card, beside the zoom. Away while it is magnified. */
   tools?: ReactNode;
+  /** Between the card and its buttons, and staying put when they do not. */
+  note?: ReactNode;
   hint?: string;
   className?: string;
 }) {
@@ -77,6 +80,8 @@ export function ZoomPanFrame({
           {children({ zoom, zoomed })}
         </div>
       </div>
+
+      {note}
 
       <div className="nf-turnbar">
         {!zoomed && tools}

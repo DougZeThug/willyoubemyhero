@@ -6,6 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useMemberSession } from "@/lib/member-token";
+import { FrontDoor } from "@/components/front-door";
+import { useAuthUser } from "@/hooks/use-account";
 import { useDustBalance } from "@/hooks/use-dust";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { useMarketListings } from "@/hooks/use-market";
@@ -56,6 +58,7 @@ function ShopPage() {
   const { event, bundle, loading, error, realtimeDegraded, refetch } = useEventBundle();
   const member = useMemberSession();
   const participantId = member?.participantId ?? null;
+  const { loading: authLoading } = useAuthUser();
   const dustOn = dustLive(event);
   // Same gate the vault's chip uses: no balance to ask for while the economy is
   // off, and none to ask for on behalf of somebody with no name yet.
@@ -201,18 +204,12 @@ function ShopPage() {
             )}
           </>
         ) : !participantId ? (
-          <p className="text-sm text-muted-foreground">
-            Dust is banked against your name rather than this phone, so it needs a claimed player.{" "}
-            {/* A pseudo-element hit area rather than min-h-11: padding or flex on an
-                inline link inflates the paragraph's line gap. The ::before reaches
-                about 44px to a thumb and leaves the text where it was. */}
-            <Link
-              to="/claim"
-              className="relative font-bold text-primary before:absolute before:-inset-x-1 before:-inset-y-3.5 before:content-[''] hover:underline"
-            >
-              Claim yours
-            </Link>
-          </p>
+          !authLoading && (
+            <FrontDoor title="Dust needs a name" next="/players/shop" className="mt-4">
+              Dust and everything you buy with it are kept under a name. An account works, and so
+              does a player code.
+            </FrontDoor>
+          )
         ) : (
           <div className="nf-cols">
             <div className="min-w-0">

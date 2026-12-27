@@ -472,11 +472,13 @@
   font-family: var(--font-display);
   font-style: italic;
   font-weight: 900;
-  font-size: clamp(2.375rem, 10vw, 3.375rem);
+  /* As variables, because this is a utility: a rule in one of the component sheets loses to
+     it whatever its selector, and a title on yellow stock was printed in cream. */
+  font-size: var(--title-size, clamp(2.375rem, 10vw, 3.375rem));
   line-height: 1;
   letter-spacing: -0.015em;
   text-transform: uppercase;
-  color: var(--paper);
+  color: var(--title-ink, var(--paper));
   text-wrap: balance;
 }
 

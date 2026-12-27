@@ -11,6 +11,9 @@ import { installFakeFoil, motionSwitch, PACK_BOX, stages, stallPictures } from "
 import { settle } from "@/test/fake-webgl";
 
 vi.mock("@/lib/foil-pack", () => import("@/test/fake-foil"));
+/** Whether the wrapper's own picture is here. jsdom never loads one. */
+const print = vi.hoisted(() => ({ here: true }));
+vi.mock("@/hooks/use-print-settled", () => ({ usePrintSettled: () => print.here }));
 vi.mock("@/lib/card-sfx", () => ({ cue: vi.fn(), playTearTick: vi.fn() }));
 
 const art = (url: string): ImageUrlSet => ({ thumb: url, medium: url, large: url });
@@ -28,6 +31,7 @@ function renderScene(over: Partial<Props> = {}) {
       packSize={3}
       year="2026"
       slots={3}
+      ready
       onTear={onTear}
       onDone={onDone}
       {...over}
@@ -59,6 +63,7 @@ let restore: () => void;
 beforeEach(() => {
   vi.useFakeTimers();
   restore = installFakeFoil();
+  print.here = true;
 });
 afterEach(() => {
   restore();
@@ -402,5 +407,87 @@ describe("less motion, asked for on the way", () => {
     expect(onDone.mock.calls).toEqual([[null]]);
     expect(onTear).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+  });
+});
+
+// The seam and the button used to be there before the pack was, and before there was a pack to
+// deal: a quick thumb on either got nothing, and no word about it.
+describe("a pack that is not ready", () => {
+  const getting = () => screen.getByRole("button", { name: "Getting your pack…" });
+  const grips = (root: HTMLElement) => root.querySelectorAll(".nf-grip").length;
+
+  /** Everything a hand could try on it, on whichever pack is on the screen. */
+  function tryIt(root: HTMLElement) {
+    fireEvent.click(getting());
+    for (const el of root.querySelectorAll(".nf-pack-here, .nf-pack-here *")) {
+      fireEvent.keyDown(el, { key: "Enter" });
+      fireEvent.pointerDown(el, { pointerId: 1, clientX: PACK_BOX.left + 10, clientY: 240 });
+      fireEvent.pointerMove(el, { pointerId: 1, clientX: PACK_BOX.left + PACK_BOX.width, clientY: 240 }); // prettier-ignore
+      fireEvent.pointerUp(el, { pointerId: 1, clientX: PACK_BOX.left + PACK_BOX.width, clientY: 240 }); // prettier-ignore
+    }
+  }
+
+  it.each<[string, () => Partial<Props>]>([
+    ["there is nothing to deal yet", () => ({ ready: false })],
+    [
+      "its print has not come",
+      () => {
+        print.here = false;
+        return {};
+      },
+    ],
+  ])("cannot be torn by seam or button while %s", async (_, arrange) => {
+    const { container, onTear } = renderScene(arrange());
+    expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+    expect(getting()).toBeDisabled();
+    expect(grips(container)).toBe(0);
+    tryIt(container);
+    expect(onTear).not.toHaveBeenCalled();
+  });
+
+  it("gets its seam and its button together, plain or foil", async () => {
+    const { container, update, onTear } = renderScene({ ready: false });
+    // The foil has had all the time it needs and is still not to be torn.
+    await settle(50);
+    expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+    expect(grips(container)).toBe(0);
+    update({ ready: true });
+    expect(onScreen()).toBe("foil");
+    expect(grips(container)).toBe(1);
+    expect(screen.getByRole("button", { name: "Tear open" })).toBeEnabled();
+    openIt();
+    expect(onTear).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the pack's place while its print is on the way", () => {
+    print.here = false;
+    const { container, update } = renderScene();
+    const scene = container.querySelector(".nf-pack-scene");
+    expect(scene).toHaveAttribute("data-unprinted");
+    expect(container.querySelector(".nf-pack-here")).not.toBeNull();
+    print.here = true;
+    update({});
+    expect(scene).not.toHaveAttribute("data-unprinted");
+  });
+
+  it("says why, and asks again where asking again would help", () => {
+    const retry = vi.fn();
+    const { update } = renderScene({ ready: false, hold: { says: "It's still yours.", retry } });
+    expect(screen.getByRole("status")).toHaveTextContent("It's still yours.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    update({ hold: { says: "No signal." } });
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    update({ ready: true, hold: null });
+    expect(screen.getByRole("button", { name: "Tear open" })).toBeEnabled();
+  });
+
+  it("does not go back to waiting once it is torn", async () => {
+    const { container, update, onDone } = renderScene();
+    openIt();
+    update({ ready: false });
+    expect(container.querySelector(".nf-pack-scene")).not.toHaveAttribute("data-unprinted");
+    await pass(LONGEST);
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 });

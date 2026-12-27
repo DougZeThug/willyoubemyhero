@@ -36,12 +36,16 @@ function renderNotices(over: Partial<React.ComponentProps<typeof VaultNotices>> 
 }
 
 describe("VaultNotices", () => {
-  it("asks a guest to claim", () => {
+  it("offers a guest a way to keep their cards that fits a friend as well as a player", () => {
     renderNotices({ isMember: false });
-    expect(screen.getByRole("link", { name: /claim your player/i })).toHaveAttribute(
-      "href",
-      "/claim",
-    );
+    const link = screen.getByRole("link", { name: /save your collection/i });
+    expect(link).toHaveAttribute("href", "/claim");
+    expect(link).toHaveTextContent(/an account or a player code/i);
+  });
+
+  it("leaves somebody signed in without a name to the box that asks for one", () => {
+    const { container } = renderNotices({ isMember: false, signedIn: true });
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("takes no room at all from a member", () => {
@@ -51,7 +55,7 @@ describe("VaultNotices", () => {
 
   it("tells a member on a new phone where their collection went", () => {
     renderNotices({ isMember: false, wasMember: true });
-    expect(screen.getByText(/on your name, not on this phone/i)).toBeInTheDocument();
+    expect(screen.getByText(/under your name, not on this phone/i)).toBeInTheDocument();
   });
 
   it("says why the shelf is empty when linking failed", () => {

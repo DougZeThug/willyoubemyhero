@@ -96,38 +96,40 @@ test("FND-N5 the Shop tab appears while dust is on", async ({ page, server }) =>
 test("VLT-F1 no Favourites shelf exists when nothing is pinned", async ({ page }) => {
   await page.goto("/players");
   await expect(page.locator("body")).not.toBeEmpty();
-  await expect(page.getByRole("heading", { name: /^favourites$/i })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^favorites$/i })).toHaveCount(0);
 });
 
 test("VLT-F2 the star names the card and the direction of travel", async ({ page }) => {
   await seedCollection(page);
-  const star = page.getByRole("button", { name: /^Pin .+ to the top$/ }).first();
+  const star = page.getByRole("button", { name: /^Add .+ to your favorites$/ }).first();
   await expect(star).toBeVisible();
   await expect(star).toHaveAttribute("aria-pressed", "false");
 });
 
 test("VLT-F3 pinning writes the device key and raises a Favourites shelf", async ({ page }) => {
   await seedCollection(page);
-  const star = page.getByRole("button", { name: /^Pin .+ to the top$/ }).first();
+  const star = page.getByRole("button", { name: /^Add .+ to your favorites$/ }).first();
   await star.click();
-  await expect(page.getByRole("button", { name: /^Unpin .+ from the top$/ }).first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Remove .+ from your favorites$/ }).first(),
+  ).toBeVisible();
   const stored = await page.evaluate(() => window.localStorage.getItem("wwbh:vault-favourites"));
   expect(stored).toBeTruthy();
   const ids = JSON.parse(stored!).ids;
   expect(Array.isArray(ids)).toBe(true);
   expect(ids).toHaveLength(1);
   expect(String(ids[0])).toMatch(/^p:/);
-  await expect(page.getByRole("heading", { name: /^favourites$/i }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^favorites$/i }).first()).toBeVisible();
 });
 
 test("VLT-F4 pinning a second card appends rather than prepends", async ({ page }) => {
   await seedCollection(page);
-  const first = page.getByRole("button", { name: /^Pin .+ to the top$/ }).first();
+  const first = page.getByRole("button", { name: /^Add .+ to your favorites$/ }).first();
   await first.click();
   const firstId = await page.evaluate(
     () => JSON.parse(window.localStorage.getItem("wwbh:vault-favourites")!).ids[0],
   );
-  const next = page.getByRole("button", { name: /^Pin .+ to the top$/ }).first();
+  const next = page.getByRole("button", { name: /^Add .+ to your favorites$/ }).first();
   await next.click();
   const ids = await page.evaluate(
     () => JSON.parse(window.localStorage.getItem("wwbh:vault-favourites")!).ids,
@@ -138,14 +140,14 @@ test("VLT-F4 pinning a second card appends rather than prepends", async ({ page 
 
 test("VLT-F5 unpinning removes the shelf entirely rather than emptying it", async ({ page }) => {
   await seedCollection(page);
-  const star = page.getByRole("button", { name: /^Pin .+ to the top$/ }).first();
+  const star = page.getByRole("button", { name: /^Add .+ to your favorites$/ }).first();
   await star.click();
-  await expect(page.getByRole("heading", { name: /^favourites$/i }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^favorites$/i }).first()).toBeVisible();
   await page
-    .getByRole("button", { name: /^Unpin .+ from the top$/ })
+    .getByRole("button", { name: /^Remove .+ from your favorites$/ })
     .first()
     .click();
-  await expect(page.getByRole("heading", { name: /^favourites$/i })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^favorites$/i })).toHaveCount(0);
 });
 
 test("VLT-F6 junk under the favourites key reads as an empty shelf", async ({ page }) => {
@@ -153,7 +155,7 @@ test("VLT-F6 junk under the favourites key reads as an empty shelf", async ({ pa
   await page.evaluate(() => window.localStorage.setItem("wwbh:vault-favourites", "not json"));
   await page.reload();
   await expect(page.locator("body")).not.toBeEmpty();
-  await expect(page.getByRole("heading", { name: /^favourites$/i })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^favorites$/i })).toHaveCount(0);
 });
 
 // ---------- Gated and empty states ----------

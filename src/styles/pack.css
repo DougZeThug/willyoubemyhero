@@ -138,6 +138,13 @@
   align-self: center;
   justify-self: center;
 }
+/* Its place is held while its print is on the way, so the button under it never moves. */
+.nf-pack-scene > .nf-pack-here {
+  transition: opacity 180ms linear;
+}
+.nf-pack-scene[data-unprinted] > .nf-pack-here {
+  opacity: 0;
+}
 .nf-pack-foot,
 .nf-pack-skip {
   grid-area: foot;
@@ -411,6 +418,11 @@
     z-index: 2;
   }
 }
+/* A sentence and not a word: at the size of the other shouts it is four lines on a small
+   phone, and the cards it is about start below the fold. */
+.nf-recap-title {
+  --title-size: clamp(1.75rem, 8vw, 2.75rem);
+}
 .nf-receipt {
   position: relative;
   width: 100%;
@@ -452,13 +464,19 @@
   flex: 1;
   line-height: 1.35;
 }
+button.nf-receipt-what:not(:disabled) {
+  cursor: pointer;
+}
+/* Two lines, because beside a stamp and a price one line of a long name was its first word. */
 .nf-receipt-name {
-  display: block;
+  display: -webkit-box;
+  max-width: 100%;
   overflow: hidden;
   font-size: 0.9375rem;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .nf-receipt-detail {
   display: block;
@@ -494,12 +512,46 @@
   cursor: pointer;
 }
 /* A finger on paper: the line darkens under it. */
-a.nf-receipt-what:active,
+button.nf-receipt-what:active:not(:disabled),
 .nf-receipt-act:active:not(:disabled) {
   background: oklch(0.39 0.06 78 / 12%);
 }
 .nf-receipt-act:disabled {
   opacity: 0.55;
+}
+
+/* ---- What a pack looks like to whoever it is sent to ---------------------------------- */
+
+/* The picture's own shape, held while it is being drawn: the switches under it are what
+   somebody is reaching for while it changes. */
+.nf-share-preview {
+  position: relative;
+  /* What the sheet has left once the switches and the buttons are in it, so the button that
+     sends the picture is on screen with the picture. */
+  height: clamp(9.5rem, 85dvh - 26.5rem, 26rem);
+  aspect-ratio: 4/5;
+  max-width: 100%;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.nf-share-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.nf-share-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+  color: var(--muted-foreground);
 }
 
 /* ---- Small, tall, sideways ------------------------------------------------------------ */

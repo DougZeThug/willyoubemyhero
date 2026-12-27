@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getSecretCollections } from "@/lib/secret-cards.functions";
-import type { SecretCollection } from "@/lib/secret-cards";
+import { secretCollectionLabel, type SecretCollection } from "@/lib/secret-cards";
 
 /**
  * The sets, purely for their names, their colours and their order.
@@ -28,4 +28,19 @@ export function useSecretCollections(): readonly SecretCollection[] | undefined 
     staleTime: 30 * 60_000,
   });
   return q.data?.collections;
+}
+
+/**
+ * What to call the set a card is filed in, or null for a card filed in none.
+ *
+ * The live list first, then the sets that shipped, then the id itself. An admin can hide a
+ * set while its cards are still in somebody's vault, and the live list leaves hidden sets
+ * out: asked for one of those it would answer `legacyPets`, which reads as a bug.
+ */
+export function useSetName(): (collection: string | null | undefined) => string | null {
+  const sets = useSecretCollections();
+  return (collection) =>
+    collection
+      ? secretCollectionLabel(collection, sets?.some((c) => c.id === collection) ? sets : undefined)
+      : null;
 }

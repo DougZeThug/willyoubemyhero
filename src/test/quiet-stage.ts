@@ -1,0 +1,19 @@
+// The quiet stage without a router, for screens tested with the router's own pieces stubbed.
+//
+//   vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
+//
+// The real hook keeps its place in the history, and use-quiet-stage.test.tsx holds it to that
+// with a real router under it. A screen only needs a card to come up and go away.
+import { useState } from "react";
+import type { useQuietStage as real } from "@/hooks/use-quiet-stage";
+
+export function useQuietStage(): ReturnType<typeof real> {
+  const [open, setOpen] = useState<{ ids: readonly string[]; id: string } | null>(null);
+  return {
+    open,
+    show: (ids, id) => setOpen({ ids, id }),
+    step: (id) => setOpen((now) => now && { ...now, id }),
+    close: () => setOpen(null),
+    leave: () => setOpen(null),
+  };
+}

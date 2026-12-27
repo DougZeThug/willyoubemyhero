@@ -9,7 +9,7 @@ describe("FavouriteButton", () => {
     const { rerender } = render(
       <FavouriteButton name="Alice Ace" on={false} onToggle={onToggle} />,
     );
-    const off = screen.getByRole("button", { name: "Pin Alice Ace to the top" });
+    const off = screen.getByRole("button", { name: "Add Alice Ace to your favorites" });
     expect(off).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(off);
     expect(onToggle).toHaveBeenCalledTimes(1);
@@ -17,7 +17,7 @@ describe("FavouriteButton", () => {
     // The same control reporting a new state, not a different control: a screen
     // reader announces the change on the button the user just operated.
     rerender(<FavouriteButton name="Alice Ace" on onToggle={onToggle} />);
-    const on = screen.getByRole("button", { name: "Unpin Alice Ace from the top" });
+    const on = screen.getByRole("button", { name: "Remove Alice Ace from your favorites" });
     expect(on).toHaveAttribute("aria-pressed", "true");
   });
 

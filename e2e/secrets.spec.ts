@@ -6,6 +6,7 @@
 // copy say, and — the point of the whole feature — that the vault shows only
 // what you pulled and never hints at what you did not.
 import {
+  BEEN_BEFORE,
   test,
   expect,
   BUNDLE,
@@ -14,6 +15,7 @@ import {
   leagueDayAt,
   packRecap,
   packResponse,
+  PLAYERS,
   rosterSlot,
   SECRET_CARD,
   sealedPack,
@@ -106,7 +108,7 @@ test.describe("a secret in the pack", () => {
 
     await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(SECRET_CARD.name).first()).toBeVisible();
-    await expect(page.getByTestId("pack-tally")).toHaveText("3 new");
+    await expect(page.getByTestId("pack-tally")).toHaveText("3 new prints in your Vault");
 
     // The row knows the shape of the pack — which slot was the secret — and the
     // roster ids alone are what `ids` still carries, for the claim and the
@@ -305,7 +307,8 @@ test.describe("a secret in the pack", () => {
     await revealAll(page);
 
     await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId("pack-tally")).toHaveText("2 new · 1 spare");
+    await expect(page.getByTestId("pack-tally")).toHaveText("2 new prints in your Vault");
+    await expect(page.getByText("And 1 spare")).toBeVisible();
     const line = packRecord(page).getByRole("listitem").filter({ hasText: SECRET_CARD.name });
     await expect(line.getByText("Spare", { exact: true })).toBeVisible();
   });
@@ -635,11 +638,12 @@ test.describe("the vault's secret shelf", () => {
     // reinstalled watches their secrets vanish with no explanation.
     await page.addInitScript(() => localStorage.setItem("wwbh:was-member", "1"));
     await page.goto("/players");
-    await expect(page.getByText(/on your name, not on this phone/i)).toBeVisible();
+    await expect(page.getByText(/under your name, not on this phone/i)).toBeVisible();
   });
 
   test("puts a cue on the pack button while today's pack is unopened", async ({ page, server }) => {
     await asMember(page);
+    server.set("getMyCardStats", BEEN_BEFORE);
     server.set("getPackStatus", {
       claimed: true,
       day: LEAGUE_DAY,
@@ -657,6 +661,7 @@ test.describe("the vault's secret shelf", () => {
 
   test("leaves the pack button alone once it is opened", async ({ page, server }) => {
     await asMember(page);
+    server.set("getMyCardStats", BEEN_BEFORE);
     server.set("getPackStatus", {
       claimed: true,
       day: LEAGUE_DAY,
@@ -721,11 +726,24 @@ test.describe("the vault's Today card", () => {
     );
   }
 
-  test("offers the pack while it is still sealed", async ({ page }) => {
+  test("offers the pack while it is still sealed", async ({ page, server }) => {
+    await asMember(page);
+    server.set("getMyCardStats", BEEN_BEFORE);
     await page.goto("/players");
     await expect(
       page.getByRole("main").getByRole("link", { name: /^open today's pack$/i }),
     ).toBeVisible();
+  });
+
+  test("asks somebody new who they know, and leads them to their first pack", async ({ page }) => {
+    await page.goto("/players");
+    const invitation = page.getByRole("region", { name: "Who do you know in here?" });
+    await expect(invitation.getByRole("listitem")).toHaveCount(PLAYERS.length);
+    // One thing to do up here. The shelf has nothing on it to arrange yet.
+    await expect(page.getByRole("button", { name: /sort and filter/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /^open today's pack$/i })).toHaveCount(0);
+    await invitation.getByRole("link", { name: /open your first pack/i }).click();
+    await expect(page).toHaveURL(/\/players\/pack$/);
   });
 
   test("asks somebody to finish a pack they walked away from", async ({ page }) => {
@@ -764,6 +782,7 @@ test.describe("the vault's Today card", () => {
     server,
   }) => {
     await asMember(page);
+    server.set("getMyCardStats", BEEN_BEFORE);
     server.set("getStreakStatus", {
       kind: "member",
       current: 3,

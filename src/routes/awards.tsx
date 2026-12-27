@@ -27,7 +27,7 @@ export const Route = createFileRoute("/awards")({
         name: "description",
         content: "Vote on the league superlatives. One vote per member per category.",
       },
-      { property: "og:title", content: "Draft Combine — League Awards" },
+      { property: "og:title", content: "Nobody Famous — League Awards" },
       { property: "og:description", content: "Vote on the superlatives that actually matter." },
     ],
   }),
@@ -150,6 +150,7 @@ function AwardsPage() {
           <div className="nf-slip mt-5">
             <Link
               to="/claim"
+              search={{ next: "/awards" }}
               className="inline-flex min-h-11 items-center font-bold text-primary underline active:opacity-70"
             >
               Claim your player

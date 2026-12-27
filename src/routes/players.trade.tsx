@@ -8,13 +8,7 @@ import {
   tradeOffersKey,
 } from "@/lib/query-keys";
 import { memberIdentityOrNull } from "@/lib/identity";
-import {
-  createFileRoute,
-  Link,
-  useCanGoBack,
-  useNavigate,
-  useRouter,
-} from "@tanstack/react-router";
+import { createFileRoute, useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -47,7 +41,7 @@ import type { RosterCardLookup } from "@/components/trade-offer-card";
 import { TradeBuilder } from "@/components/trade-builder";
 import { TradeFeedPanel } from "@/components/trade-feed";
 import { TradeOffersPanel } from "@/components/trade-offers";
-import { CollectorSignup } from "@/components/collector-signup";
+import { FrontDoor } from "@/components/front-door";
 import { PageTabs } from "@/components/page-tabs";
 import { TradeTray } from "@/components/trade-tray";
 import { useHeld } from "@/hooks/use-held";
@@ -79,7 +73,7 @@ export const Route = createFileRoute("/players/trade")({
         name: "description",
         content: "Swap your spare cards with the rest of the league. Offer, haggle, accept.",
       },
-      { property: "og:title", content: "Draft Combine — Trading Post" },
+      { property: "og:title", content: "Nobody Famous — Trading Post" },
       { property: "og:description", content: "Your dupes are somebody else's missing card." },
     ],
   }),
@@ -105,7 +99,7 @@ function TradePage() {
   const router = useRouter();
   const canGoBack = useCanGoBack();
   const { make } = Route.useSearch();
-  const { user, loading: authLoading } = useAuthUser();
+  const { loading: authLoading } = useAuthUser();
   const qc = useQueryClient();
   const cards = useEventCardUrls(event?.id ?? null);
   // The event's universal back, never a player's — it is what a card you have not
@@ -449,21 +443,6 @@ function TradePage() {
     }
   }
 
-  // A visitor with neither a player token nor an account has nothing to trade
-  // with, so send them somewhere they can get one rather than parking them on a
-  // dead end. Waits for both identities to settle: `me` hydrates in an effect,
-  // and `authLoading` covers the session lookup.
-  //
-  // /claim, not /auth?mode=signup. Most people arriving here are league members
-  // holding a paper code, for whom an account is optional — pushing them into
-  // creating one sends the commonest visitor down the wrong path. The claim
-  // screen carries the account route for anybody who is not on the roster.
-  const anonymous = !me && !authLoading && !user;
-  useEffect(() => {
-    if (!anonymous) return;
-    void navigate({ to: "/claim", replace: true });
-  }, [anonymous, navigate]);
-
   // Null on the first render whether or not a token exists — useMemberSession
   // hydrates in an effect so server and client agree — so this must not be read
   // as "signed out" until the query below has something to say.
@@ -472,21 +451,13 @@ function TradePage() {
       <div className="card-bg min-h-[var(--page-min-h)]">
         <div className="nf-page">
           <Header />
-          {/* Signed in but nobody yet: they are not on the roster, so a paper
-              code will never arrive. Name themselves and they can trade. */}
-          {user && <CollectorSignup />}
-          {!anonymous && !user && (
-            <div className="nf-slip gap-x-1.5">
-              {/* The only thing to press in this panel, so it is a control
-                  rather than a word in a sentence that happens to be blue. */}
-              <Link
-                to="/claim"
-                className="inline-flex min-h-11 items-center font-bold text-primary underline active:opacity-70"
-              >
-                Claim your player
-              </Link>
-              <span className="text-muted-foreground">to trade cards.</span>
-            </div>
+          {/* Said here rather than on another screen: the tab they tapped is still the tab
+              they are on, and both ways in come back to it. Waits for the account lookup,
+              or a collector who is already signed in is asked to choose for a frame. */}
+          {!authLoading && (
+            <FrontDoor title="Keep your cards and trade" next="/players/trade" className="mt-4">
+              An offer needs a name on it, so the other collector knows who is asking.
+            </FrontDoor>
           )}
         </div>
       </div>

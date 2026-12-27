@@ -1,0 +1,177 @@
+// What leaves the phone, and what it takes to make it leave. The picture is drawn for real only
+// in a browser; here it is a file, and the question is which prints were on it when it was made.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ShareOutcome } from "@/lib/share-card";
+import { SharePackSheet } from "./share-pack-sheet";
+
+const card = vi.hoisted(() => ({
+  supported: true,
+  waitForPaint: vi.fn(() => Promise.resolve()),
+  renderCardPng: vi.fn<(node: HTMLElement, name: string) => Promise<File>>(),
+  shareFile: vi.fn<(file: File) => Promise<ShareOutcome>>(),
+  saveFile: vi.fn<(file: File) => void>(),
+}));
+vi.mock("@/lib/share-card", () => ({ ...card, canShareFile: () => card.supported }));
+
+const NAMES = ["Alice Ace", "Bob Blitz", "Pickles"];
+const cards = NAMES.map((name) => ({
+  id: name,
+  name,
+  rarityLabel: "Base",
+  rarityColor: "#fff",
+  secret: name === "Pickles",
+}));
+/** Which prints were on each picture that was drawn, in order. */
+const drawn: string[][] = [];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  drawn.length = 0;
+  card.supported = true;
+  card.shareFile.mockResolvedValue("shared");
+  card.renderCardPng.mockImplementation((node, name) => {
+    drawn.push(NAMES.filter((who) => node.textContent.includes(who)));
+    return Promise.resolve(new File(["x"], name, { type: "image/png" }));
+  });
+  URL.createObjectURL = vi.fn(() => `blob:${drawn.length}`);
+  URL.revokeObjectURL = vi.fn();
+  // The sheet is a vaul drawer, which claims the pointer on press; jsdom has no capture.
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+  HTMLElement.prototype.releasePointerCapture = vi.fn();
+});
+afterEach(() => {
+  delete (HTMLElement.prototype as Partial<HTMLElement>).hasPointerCapture;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).setPointerCapture;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).releasePointerCapture;
+});
+
+function open() {
+  const onClose = vi.fn();
+  render(<SharePackSheet open onClose={onClose} cards={cards} eventYear={2026} progress={null} />);
+  return onClose;
+}
+const press = (name: string) => screen.getByRole("button", { name });
+const ready = () => waitFor(() => expect(press("Save image")).toBeEnabled());
+const leaveOut = (name: string) => userEvent.click(screen.getByRole("switch", { name: `Show ${name}` })); // prettier-ignore
+
+describe("the picture", () => {
+  it("is on screen before anything can be done with it", async () => {
+    open();
+    expect(press("Share")).toBeDisabled();
+    expect(press("Save image")).toBeDisabled();
+    expect(await screen.findByRole("img", { name: /Alice Ace, Bob Blitz, Pickles/ })).toHaveAttribute("src", "blob:1"); // prettier-ignore
+    expect(press("Share")).toBeEnabled();
+    expect(card.renderCardPng).toHaveBeenCalledExactlyOnceWith(expect.anything(), "nobody-famous-pack.png"); // prettier-ignore
+  });
+
+  it("is drawn again without a print that is left out, and that is the one that goes", async () => {
+    open();
+    await ready();
+    await leaveOut("Pickles");
+    await waitFor(() => expect(drawn).toHaveLength(2));
+    expect(drawn[1]).toEqual(["Alice Ace", "Bob Blitz"]);
+    await ready();
+    expect(screen.getByRole("img")).toHaveAccessibleName(expect.not.stringContaining("Pickles"));
+    await userEvent.click(press("Share"));
+    expect(card.shareFile).toHaveBeenCalledExactlyOnceWith(await card.renderCardPng.mock.results[1]!.value); // prettier-ignore
+  });
+
+  it("cannot go anywhere with nothing on it", async () => {
+    open();
+    await ready();
+    for (const name of NAMES) await leaveOut(name);
+    expect(screen.getByText("Keep at least one print in.")).toBeInTheDocument();
+    expect(press("Share")).toBeDisabled();
+    expect(press("Save image")).toBeDisabled();
+  });
+
+  it("is drawn again when the artwork or the roster count arrives after it", async () => {
+    const props = { open: true, onClose: vi.fn(), cards, eventYear: 2026 };
+    const { rerender } = render(<SharePackSheet {...props} progress={null} />);
+    await ready();
+    const progress = { collected: 4, total: 18 };
+    rerender(<SharePackSheet {...props} progress={progress} />);
+    expect(press("Save image")).toBeDisabled();
+    await ready();
+    const withArt = cards.map((c) => ({ ...c, artUrl: "https://art.test/late" }));
+    rerender(<SharePackSheet {...props} cards={withArt} progress={progress} />);
+    expect(press("Save image")).toBeDisabled();
+    await ready();
+    expect(drawn).toHaveLength(3);
+    // The same things in a new array are the same picture.
+    rerender(<SharePackSheet {...props} cards={[...withArt]} progress={{ ...progress }} />);
+    expect(press("Save image")).toBeEnabled();
+    expect(drawn).toHaveLength(3);
+  });
+
+  it("can be tried again when it would not draw", async () => {
+    card.renderCardPng.mockRejectedValueOnce(new Error("no canvas"));
+    open();
+    expect(await screen.findByText("Couldn't draw the picture.")).toBeInTheDocument();
+    expect(press("Share")).toBeDisabled();
+    await userEvent.click(press("Try again"));
+    await ready();
+  });
+
+  it("is drawn from something no screen reader is read twice", () => {
+    open();
+    const source = document.querySelector('[inert][aria-hidden="true"]');
+    expect(source).toHaveTextContent("Pickles");
+  });
+});
+
+describe("the button that sends it", () => {
+  it("says it was shared once it was", async () => {
+    open();
+    await ready();
+    await userEvent.click(press("Share"));
+    expect(await screen.findByText("Shared.")).toBeInTheDocument();
+    expect(card.saveFile).not.toHaveBeenCalled();
+  });
+
+  it("asks the phone once, however often it is tapped", async () => {
+    let answer!: (outcome: "cancelled") => void;
+    card.shareFile.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    open();
+    await ready();
+    await userEvent.dblClick(press("Share"));
+    expect(card.shareFile).toHaveBeenCalledTimes(1);
+    await act(async () => answer("cancelled"));
+    await userEvent.click(press("Share"));
+    expect(card.shareFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("does nothing at all when somebody changes their mind", async () => {
+    card.shareFile.mockResolvedValue("cancelled");
+    const onClose = open();
+    await ready();
+    await userEvent.click(press("Share"));
+    expect(card.saveFile).not.toHaveBeenCalled();
+    expect(screen.queryByText(/shared|saved|didn't/i)).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(press("Share")).toBeEnabled();
+  });
+
+  it("points at saving when the sheet would not take it", async () => {
+    card.shareFile.mockResolvedValue("failed");
+    open();
+    await ready();
+    await userEvent.click(press("Share"));
+    expect(await screen.findByText(/save it instead/i)).toBeInTheDocument();
+    expect(card.saveFile).not.toHaveBeenCalled();
+  });
+
+  it("is not there in a browser with no share sheet, and saving is called saving", async () => {
+    card.supported = false;
+    open();
+    await ready();
+    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+    await userEvent.click(press("Save image"));
+    expect(card.saveFile).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Saved on this device.")).toBeInTheDocument();
+    expect(screen.queryByText(/shared/i)).toBeNull();
+  });
+});

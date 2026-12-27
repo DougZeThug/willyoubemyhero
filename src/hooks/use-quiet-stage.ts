@@ -1,0 +1,89 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { flyCard } from "@/lib/card-flight";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** A card is standing on the quiet stage. Which one is nobody's business but the page's. */
+    quietStage?: true;
+  }
+}
+
+/**
+ * The quiet stage's place in the history, so the phone's own Back puts the card away.
+ *
+ * It opens over the page rather than on one of its own. The page never unmounts, so closing
+ * is back at the same print and the same scroll without anybody having to put either back.
+ * The entry says only that a stage is up. A secret's id in there would be an address for it,
+ * and it has to stay a card without one.
+ *
+ * `ids` are the vault's favourite ids, which is what the sleeves are named after.
+ */
+export function useQuietStage() {
+  const router = useRouter();
+  const navigate = useNavigate();
+  const up = useRouterState({ select: (s) => s.location.state.quietStage === true });
+  const [open, setOpen] = useState<{ ids: readonly string[]; id: string } | null>(null);
+  // Ahead of the state above: a flight changes the screen a frame late, and the entry can
+  // land in between.
+  const standing = useRef<string | null>(null);
+  const wasUp = useRef(false);
+
+  const goHome = useCallback(() => {
+    const id = standing.current;
+    standing.current = null;
+    if (id !== null) flyCard(id, "close", () => setOpen(null));
+  }, []);
+
+  useEffect(() => {
+    if (up) {
+      wasUp.current = true;
+      // A reload, or Forward: the entry outlived the card it was for. Back over it, since the
+      // page it was opened from is the entry before, and a second one of those is a Back that
+      // does nothing.
+      if (standing.current !== null) return;
+      if (router.history.canGoBack()) router.history.back();
+      else void navigate({ to: ".", search: true, state: {}, replace: true, resetScroll: false });
+      return;
+    }
+    // Its entry has gone, by whichever way back.
+    if (wasUp.current) goHome();
+    wasUp.current = false;
+  }, [up, router, navigate, goHome]);
+
+  const show = useCallback(
+    (ids: readonly string[], id: string) => {
+      standing.current = id;
+      flyCard(id, "open", () => setOpen({ ids, id }));
+      void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
+    },
+    [navigate],
+  );
+
+  const step = useCallback((id: string) => {
+    standing.current = id;
+    setOpen((now) => now && { ...now, id });
+  }, []);
+
+  const close = useCallback(() => {
+    // Asked of the history itself. Going back from a stage whose entry never landed would
+    // be going back from the page.
+    if (router.history.location.state.quietStage) router.history.back();
+    else goHome();
+  }, [router, goHome]);
+
+  /**
+   * Gone at once, for another screen that is about to stand where it stood. The caller
+   * replaces the entry, or asks for it to be taken out of the history here.
+   */
+  const leave = useCallback(
+    (entry: "keep" | "drop") => {
+      standing.current = null;
+      setOpen(null);
+      if (entry === "drop" && router.history.location.state.quietStage) router.history.back();
+    },
+    [router],
+  );
+
+  return { open, show, step, close, leave };
+}

@@ -70,21 +70,26 @@ const INBOX_OFFER = {
 };
 
 test.describe("trading post", () => {
-  test("sends a signed-out visitor to claim their player", async ({ page, server }) => {
-    void server;
+  test("gives a signed-out visitor both ways in, and brings them back", async ({ page }) => {
     await page.goto("/players/trade");
-    // The panel is transient — asserting on it alone is what let this pass while
-    // the redirect underneath went to /auth?mode=signup, pushing somebody
-    // holding a paper code into creating an account they do not need.
-    await expect(page).toHaveURL(/\/claim$/);
-    await expect(page.getByRole("heading", { name: /claim your player/i })).toBeVisible();
+    // A friend and a player, side by side and before any list of names. It used to be the
+    // claim screen, where a friend read down a roster they are not on.
+    await expect(page.getByRole("link", { name: /collect as a friend/i })).toHaveAttribute(
+      "href",
+      /\/auth\?.*next=%2Fplayers%2Ftrade/,
+    );
+    await expect(page).toHaveURL(/\/players\/trade$/);
     // And offers nothing to press: there is no counterparty picker without a
     // member session, so an unclaimed visitor cannot start composing and then
     // discover they cannot send it.
     await expect(page.getByRole("button", { name: /send offer/i })).toHaveCount(0);
     // And nothing to open the builder with either: the sticky CTA belongs to the
-    // signed-in screen, and the gate stays exactly what it was.
+    // signed-in screen.
     await expect(page.getByRole("button", { name: /make an offer/i })).toHaveCount(0);
+
+    await page.getByRole("link", { name: /i have a player code/i }).click();
+    await expect(page.getByRole("heading", { name: /claim your player/i })).toBeVisible();
+    await expect(page).toHaveURL(/next=%2Fplayers%2Ftrade/);
   });
 
   test("shows an offer waiting on you, naming both sides", async ({ page, server }) => {

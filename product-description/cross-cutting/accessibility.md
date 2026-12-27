@@ -18,8 +18,8 @@ to go and find.
 ## The simple case
 
 You open the vault with a screen reader. Each tile is a card announced as its
-player, its tier and its finish, and beside it a toggle button that says "Pin
-Alice Ace to the top" and reports pressed once you have. You reach the pack tab
+player, its tier and its finish, and beside it a toggle button that says "Add
+Alice Ace to your favorites" and reports pressed once you have. You reach the pack tab
 and it says "Pack — today's pack is unopened", so you know before you get there.
 
 You open the pack. The wrapper is a button called "Tear the pack open"; Enter

@@ -23,6 +23,7 @@ export function VaultSection({
   canMoveDown,
   onMove,
   rearranging = false,
+  heldOpen = false,
   action,
   children,
 }: {
@@ -42,6 +43,12 @@ export function VaultSection({
    * exists to remove.
    */
   rearranging?: boolean;
+  /**
+   * Open because of a search and not because its owner opened it, so the header does not
+   * toggle. It would change what is stored with nothing to see for it, and the shelf would
+   * be found the other way round once the search was gone.
+   */
+  heldOpen?: boolean;
   /**
    * One control belonging to this shelf, drawn in its header.
    *
@@ -63,7 +70,7 @@ export function VaultSection({
             every tap to reorder would also roll the shelf up or down. */}
         <div className="flex items-center">
           <CollapsibleTrigger
-            disabled={rearranging}
+            disabled={rearranging || heldOpen}
             className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left active:opacity-70 disabled:cursor-default"
           >
             <h2 className="nf-heading flex min-w-0 items-center gap-2">
@@ -77,7 +84,7 @@ export function VaultSection({
               className={cn(
                 "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
                 !open && "-rotate-90",
-                rearranging && "opacity-30",
+                (rearranging || heldOpen) && "opacity-30",
               )}
             />
             <span aria-hidden className="nf-shelf-rule" />

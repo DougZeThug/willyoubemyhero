@@ -6,6 +6,7 @@ import {
   useCanGoBack,
   useNavigate,
   useRouter,
+  useRouterState,
 } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -52,6 +53,7 @@ import { rosterFavouriteId, useVaultFavourites } from "@/lib/vault-favourites";
 import { packedByLabel } from "@/lib/card-pulls";
 import { CardCompare } from "@/components/card-compare";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
+import { rosterViewerCard } from "@/components/viewer-cards";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -85,15 +87,20 @@ import { setTradeIntent } from "@/lib/trade-intent";
 // The card sits on a page that still has to scroll under a thumb.
 const PAGE_CARD: HoloGestures = { ...NO_FLICK, pageScroll: true };
 const PAGE_CARD_GYRO: HoloGestures = { ...PAGE_CARD, gyro: true };
-/** The stage is not drawn on this page, so nothing on it is ever opened from here. */
-const nothing = () => undefined;
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The roster cards on the binder somebody tapped this one in, in the order they stood. */
+    binder?: readonly string[];
+  }
+}
 
 export const Route = createFileRoute("/players/$id")({
   head: () => ({
     meta: [
       { title: "Player Card — Nobody Famous" },
-      { name: "description", content: "Full player trading card for the draft combine." },
-      { property: "og:title", content: "Draft Combine — Player Card" },
+      { name: "description", content: "A player's full trading card." },
+      { property: "og:title", content: "Nobody Famous — Player Card" },
       { property: "og:description", content: "Tilt it, flip it, send it to the group chat." },
     ],
   }),
@@ -166,14 +173,27 @@ function PlayerCardPage() {
   const [comparing, setComparing] = useState(!!vs);
   const { ref: shareRef, busy: sharing, exportCard } = useCardExport();
 
-  // Roster in running order gives prev/next a stable, meaningful sequence.
   const roster = useMemo(
     () => [...(bundle?.participants ?? [])].sort((a, b) => a.running_order - b.running_order),
     [bundle],
   );
-  const index = roster.findIndex((p) => p.id === id);
-  const prev = index > 0 ? roster[index - 1] : roster[roster.length - 1];
-  const next = index >= 0 && index < roster.length - 1 ? roster[index + 1] : roster[0];
+  /**
+   * Which card is next to this one.
+   *
+   * From the vault it is the next one on the shelf, sorted, filtered and searched as it was
+   * left: the card to the right of the one somebody tapped is the one a swipe should bring.
+   * Everybody else, a link in the group chat above all, walks the roster in running order,
+   * and so does anyone who has got to a card the shelf did not have on it.
+   */
+  const binder = useRouterState({ select: (s) => s.location.state.binder });
+  const walk = useMemo(() => {
+    if (!binder?.includes(id)) return roster;
+    const byId = new Map(roster.map((p) => [p.id, p]));
+    return binder.flatMap((shelved) => byId.get(shelved) ?? []);
+  }, [binder, id, roster]);
+  const index = walk.findIndex((p) => p.id === id);
+  const prev = index > 0 ? walk[index - 1] : walk[walk.length - 1];
+  const next = index >= 0 && index < walk.length - 1 ? walk[index + 1] : walk[0];
 
   const go = useCallback(
     (targetId: string | undefined) => {
@@ -182,7 +202,7 @@ function PlayerCardPage() {
       // filename still says this one. Freeze navigation until it finishes.
       if (!targetId || targetId === id || sharing) return;
       setFlipped(false);
-      navigate({ to: "/players/$id", params: { id: targetId } });
+      navigate({ to: "/players/$id", params: { id: targetId }, state: true });
     },
     [id, navigate, sharing],
   );
@@ -223,7 +243,6 @@ function PlayerCardPage() {
     collected: collection,
     secrets: useMySecrets(actor),
     suggested: favourites.ids,
-    onSecret: nothing,
   });
   const display = useDisplayPin(stage.pins, stage.save);
 
@@ -329,10 +348,10 @@ function PlayerCardPage() {
   const countedTime = useCountUp(stats.bestRun?.official_time_ms ?? null);
   const countedRank = useCountUp(stats.rank);
 
-  // Same running order as prev/next, so the strip and the chevrons agree.
+  // The same walk as prev/next, so the strip and the chevrons agree.
   const filmstrip = useMemo(
     () =>
-      roster.map((p) => {
+      walk.map((p) => {
         // A card you have not packed is a name on the strip, not its art — and
         // not its tier colour either. `RosterFilmstrip` already draws an
         // initials chip for an entry with no art, so no art is all it needs.
@@ -348,7 +367,7 @@ function PlayerCardPage() {
           edition: own ? toEdition(collection[p.id]?.edition) : LOCKED_EDITION,
         };
       }),
-    [roster, cards.data, rarities, mine.ready, collection],
+    [walk, cards.data, rarities, mine.ready, collection],
   );
 
   const comparePool = useMemo(
@@ -392,8 +411,7 @@ function PlayerCardPage() {
   const name = ep.participant.name;
 
   /**
-   * The roster as the viewer swipes it: running order, every card, locked ones
-   * included.
+   * The walk as the viewer swipes it: every card on it, locked ones included.
    *
    * Built here rather than in the viewer because every one of these values is
    * already resolved on this page — and because a viewer that fetched for itself
@@ -408,26 +426,16 @@ function PlayerCardPage() {
    */
   const viewerCards: ViewerCard[] = !viewing
     ? []
-    : roster.map((p) => {
-        const shut = !mine.ready || !collection[p.id];
-        const art = cards.data?.[p.id];
-        const r = rarities.get(p.id) ?? rarityStyle("base");
-        const e = toEdition(collection[p.id]?.edition);
-        return {
-          kind: "roster",
-          id: p.id,
-          name: p.participant.name,
-          rarity: r,
-          edition: shut ? LOCKED_EDITION : e,
-          frontUrl: art?.front ?? null,
-          // A locked slot wears the event's universal back, so the face-down
-          // card gives nothing away about the one underneath it.
-          backUrl: shut ? (cardBack.data?.urls ?? null) : (art?.back ?? null),
-          back: <CardBackPanel ep={p} bundle={bundle} rarity={r} edition={e} />,
-          locked: shut,
-          copies: shut ? 0 : (collection[p.id]?.count ?? 0),
-        };
-      });
+    : walk.map((p) =>
+        rosterViewerCard({
+          ep: p,
+          bundle,
+          art: cards.data?.[p.id],
+          eventBack: cardBack.data?.urls ?? null,
+          rarity: rarities.get(p.id) ?? rarityStyle("base"),
+          held: mine.ready ? (collection[p.id] ?? null) : null,
+        }),
+      );
 
   /**
    * Out of the viewer.
@@ -444,7 +452,12 @@ function PlayerCardPage() {
 
   /** Down to the stats, in place — the viewer is the page you came for. */
   const showDetails = () =>
-    void navigate({ to: ".", search: (old) => ({ ...old, view: undefined }), replace: true });
+    void navigate({
+      to: ".",
+      search: (old) => ({ ...old, view: undefined }),
+      state: true,
+      replace: true,
+    });
 
   /**
    * Back up to the card, and PUSHED rather than replaced.
@@ -457,7 +470,7 @@ function PlayerCardPage() {
    */
   const openViewer = () => {
     setEnlarged(true);
-    void navigate({ to: ".", search: (old) => ({ ...old, view: 1 as const }) });
+    void navigate({ to: ".", search: (old) => ({ ...old, view: 1 as const }), state: true });
   };
 
   /**
@@ -476,6 +489,7 @@ function PlayerCardPage() {
       to: "/players/$id",
       params: { id: target.id },
       search: { view: 1 as const },
+      state: true,
       replace: true,
     });
   };
@@ -611,7 +625,7 @@ function PlayerCardPage() {
   ];
 
   const step = (to: (typeof roster)[number] | undefined, word: string) =>
-    roster.length > 1 && to
+    walk.length > 1 && to
       ? { label: `${word}: ${to.participant.name}`, go: () => go(to.id) }
       : undefined;
 
@@ -642,10 +656,11 @@ function PlayerCardPage() {
             <Link to="/players" activeOptions={{ exact: true }} className="nf-backlink">
               <ArrowLeft aria-hidden className="h-[18px] w-[18px]" /> Vault
             </Link>
-            {/* The number printed on the physical card: running order over the roster. */}
+            {/* Where this is in the walk, as the viewer counts it. The number printed on
+                the card is a different thing and stands with the card's other facts. */}
             <span className="nf-mark text-muted-foreground">
-              <span className="max-[430px]:sr-only">No. </span>
-              {ep.running_order} / {roster.length}
+              <span className="sr-only">Card </span>
+              {index + 1} / {walk.length}
             </span>
             <div>
               {/* Only on a card you own: there is nothing to pin about a slot you have
@@ -654,7 +669,9 @@ function PlayerCardPage() {
                 <button
                   type="button"
                   aria-pressed={pinned}
-                  aria-label={pinned ? `Unpin ${name} from the top` : `Pin ${name} to the top`}
+                  aria-label={
+                    pinned ? `Remove ${name} from your favorites` : `Add ${name} to your favorites`
+                  }
                   onClick={() => favourites.toggle(favouriteId)}
                   className="nf-icon-btn nf-star-btn"
                 >
@@ -765,7 +782,7 @@ function PlayerCardPage() {
             <section className="nf-curator" aria-label="About the player">
               <div className="flex flex-wrap items-baseline gap-x-3.5">
                 <div className="nf-mark nf-facts">
-                  <span>Roster</span>
+                  <span>Roster No. {ep.running_order}</span>
                   {badge && (
                     <span style={{ color: badge.isEdition ? "var(--edn)" : "var(--tier)" }}>
                       {badge.headline}
@@ -958,6 +975,7 @@ function PlayerCardPage() {
               to: "/players/$id",
               params: { id },
               search: { vs: targetId ?? undefined },
+              state: true,
               replace: true,
             })
           }

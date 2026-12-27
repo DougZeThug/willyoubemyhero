@@ -37,7 +37,7 @@ const rosterShelf = (page: Page) =>
   page.locator("section").filter({ has: page.getByRole("heading", { name: "Roster" }) });
 
 const favouritesShelf = (page: Page) =>
-  page.locator("section").filter({ has: page.getByRole("heading", { name: "Favourites" }) });
+  page.locator("section").filter({ has: page.getByRole("heading", { name: "Favorites" }) });
 
 // The tile by its link, not by its text: one tile carries the name three times
 // over (the holo card's sr-only label, its caption, and the tile caption), and a
@@ -54,7 +54,7 @@ test.describe("pinning cards to the top", () => {
     server.set("getMyCardStats", OWNS_ALICE);
     await page.goto("/players");
 
-    const pin = page.getByRole("button", { name: "Pin Alice Ace to the top" });
+    const pin = page.getByRole("button", { name: "Add Alice Ace to your favorites" });
     await expect(pin).toBeVisible();
     // Nothing pinned yet, so the shelf does not exist at all.
     await expect(favouritesShelf(page)).toHaveCount(0);
@@ -69,14 +69,16 @@ test.describe("pinning cards to the top", () => {
     await expect(aliceIn(favouritesShelf(page))).toBeVisible();
     // Moved, not copied.
     await expect(aliceIn(rosterShelf(page))).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Unpin Alice Ace from the top" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Remove Alice Ace from your favorites" }),
+    ).toBeVisible();
   });
 
   test("keeps the pin, and the finish, across a reload", async ({ page, server }) => {
     await asMember(page);
     server.set("getMyCardStats", OWNS_ALICE);
     await page.goto("/players");
-    await page.getByRole("button", { name: "Pin Alice Ace to the top" }).click();
+    await page.getByRole("button", { name: "Add Alice Ace to your favorites" }).click();
     await expect(aliceIn(favouritesShelf(page))).toBeVisible();
 
     await page.reload();
@@ -93,17 +95,17 @@ test.describe("pinning cards to the top", () => {
     // have no copy to show.
     await asMember(page);
     await page.goto("/players");
-    await expect(page.getByRole("button", { name: /^Pin / })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /to your favorites$/ })).toHaveCount(0);
   });
 
   test("unpinning sends the card back to its shelf", async ({ page, server }) => {
     await asMember(page);
     server.set("getMyCardStats", OWNS_ALICE);
     await page.goto("/players");
-    await page.getByRole("button", { name: "Pin Alice Ace to the top" }).click();
+    await page.getByRole("button", { name: "Add Alice Ace to your favorites" }).click();
     await expect(favouritesShelf(page)).toHaveCount(1);
 
-    await page.getByRole("button", { name: "Unpin Alice Ace from the top" }).click();
+    await page.getByRole("button", { name: "Remove Alice Ace from your favorites" }).click();
 
     await expect(favouritesShelf(page)).toHaveCount(0);
     await expect(aliceIn(rosterShelf(page))).toBeVisible();

@@ -1,7 +1,7 @@
 // Answering an offer. Accept moves two people's cards, so the confirm sheet matters most: cancel
 // must not call through, and losing signal must disable Confirm.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TradeOffersPanel } from "./trade-offers";
 import { rarityStyle } from "@/lib/card-rarity";
@@ -200,6 +200,80 @@ describe("more than one offer", () => {
     // looking at them (§10 problem 8).
     renderPanel({ inbox: [offer(), offer({ id: "offer-2" })] });
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
+  });
+
+  it("starts again at the first when a declined one comes back", async () => {
+    const two = [offer(), offer({ id: "offer-2" })];
+    const { props, rerender } = renderPanel({ inbox: two });
+    const strip = screen.getByRole("group", { name: "Offers waiting on you" });
+    strip.scrollTo = vi.fn() as never;
+    await userEvent.click(screen.getByRole("button", { name: "Next offer" }));
+    expect(screen.getByRole("status")).toHaveTextContent("2 of 2");
+    rerender(<TradeOffersPanel {...props} inbox={two.slice(0, 1)} />);
+    rerender(<TradeOffersPanel {...props} inbox={two} />);
+    expect(screen.getByRole("status")).toHaveTextContent("1 of 2");
+    expect(screen.getByRole("button", { name: "Next offer" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  /** jsdom lays nothing out: three offers of 300 with a gap of 12, as a phone has them. */
+  function threeOffers() {
+    renderPanel({ inbox: [offer(), offer({ id: "offer-2" }), offer({ id: "offer-3" })] });
+    const strip = screen.getByRole("group", { name: "Offers waiting on you" });
+    [...strip.children].forEach((slide, i) =>
+      Object.defineProperty(slide, "offsetLeft", { value: 16 + i * 312 }),
+    );
+    strip.scrollTo = vi.fn() as never;
+    const to = (left: number) => {
+      strip.scrollLeft = left;
+      fireEvent.scroll(strip);
+    };
+    return { strip, to, press: (name: string) => userEvent.click(screen.getByRole("button", { name })) }; // prettier-ignore
+  }
+
+  it("has a way to the next one for anybody who does not think to swipe", async () => {
+    const { strip, to, press } = threeOffers();
+    expect(screen.getByRole("button", { name: "Previous offer" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await press("Next offer");
+    expect(strip.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ left: 312 }));
+    expect(screen.getByRole("status")).toHaveTextContent("2 of 3");
+    // On its way past the first one, which is not news.
+    to(80);
+    expect(screen.getByRole("status")).toHaveTextContent("2 of 3");
+    to(312);
+    await press("Next offer");
+    expect(strip.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ left: 624 }));
+    to(624);
+    // The last one: nowhere to go, and the focus stays on the button that got here.
+    await press("Next offer");
+    expect(strip.scrollTo).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Next offer" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("3 of 3");
+  });
+
+  it("counts along with a finger, which can change its mind halfway", async () => {
+    const { strip, to, press } = threeOffers();
+    to(300);
+    expect(screen.getByRole("status")).toHaveTextContent("2 of 3");
+    await press("Next offer");
+    fireEvent.pointerDown(strip);
+    to(20);
+    expect(screen.getByRole("status")).toHaveTextContent("1 of 3");
+  });
+
+  it("works from a keyboard", async () => {
+    threeOffers();
+    screen.getByRole("button", { name: "Next offer" }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("status")).toHaveTextContent("2 of 3");
+    await userEvent.tab({ shift: true });
+    await userEvent.keyboard(" ");
+    expect(screen.getByRole("status")).toHaveTextContent("1 of 3");
   });
 
   it("says nothing at all when there is only one", () => {

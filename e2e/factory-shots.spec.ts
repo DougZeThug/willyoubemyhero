@@ -32,6 +32,7 @@ import {
   test,
   turnCard,
   type ServerFnMock,
+  packRecap,
 } from "./fixtures";
 
 const LABEL = process.env.FACTORY_SHOTS ?? "";
@@ -234,7 +235,7 @@ const halfTorn = async (page: Page) => {
 const toSummary = async (page: Page) => {
   await toStand(page);
   await page.getByRole("button", { name: /reveal all/i }).click();
-  await expect(page.getByRole("heading", { name: "Today's pulls" })).toBeVisible({ timeout: 30_000 }); // prettier-ignore
+  await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
   // The record is below the fold on a phone, and it is what a capture is here to compare.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 };
@@ -485,8 +486,10 @@ const SCENES: Scene[] = [
     member: false,
     arrange: (server) => server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: true }),
     act: async (page) => {
-      await expect(page.getByText(/needs a claimed player/i)).toBeVisible({ timeout: 40_000 });
-      await expect(page.getByRole("link", { name: /claim yours/i })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Dust needs a name" })).toBeVisible({
+        timeout: 40_000,
+      });
+      await expect(page.getByRole("link", { name: /i have a player code/i })).toBeVisible();
     },
   },
   {
@@ -539,8 +542,8 @@ const SCENES: Scene[] = [
   {
     name: "vault-pinned",
     act: async (page) => {
-      await page.getByRole("button", { name: "Pin Alice Ace to the top" }).click();
-      await page.getByRole("heading", { name: "Favourites" }).waitFor();
+      await page.getByRole("button", { name: "Add Alice Ace to your favorites" }).click();
+      await page.getByRole("heading", { name: "Favorites" }).waitFor();
     },
   },
   {

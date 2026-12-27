@@ -298,6 +298,7 @@ export function PackWrapper({
   packSize,
   year,
   phase,
+  waiting = false,
   onTear,
   children,
 }: {
@@ -312,6 +313,8 @@ export function PackWrapper({
    * rip has committed.
    */
   phase: CeremonyPhase | null;
+  /** There is no pack to open yet. It is drawn, with nothing on it that asks to be torn. */
+  waiting?: boolean;
   onTear: () => void;
   /**
    * Whatever is coming out of the pack.
@@ -381,6 +384,8 @@ export function PackWrapper({
   }, [seed]);
 
   const sealed = phase == null;
+  /** Sealed, and it will open if it is torn. */
+  const tearable = sealed && !waiting;
   // The pack takes the strain before anything comes apart. Two phases of nothing
   // *moving* would be a dead start, so this is where the anticipation lives: a
   // squash, a seam that lights up under tension, the corners easing outward and
@@ -485,12 +490,12 @@ export function PackWrapper({
       ref={packRef}
       // Dropped wholesale the instant the rip commits, rather than disabled. A
       // sealed pack is a button; an opening one is a short film.
-      role={sealed ? "button" : undefined}
-      tabIndex={sealed ? 0 : undefined}
-      aria-label={sealed ? "Tear the pack open" : undefined}
-      aria-hidden={sealed ? undefined : true}
+      role={tearable ? "button" : undefined}
+      tabIndex={tearable ? 0 : undefined}
+      aria-label={tearable ? "Tear the pack open" : undefined}
+      aria-hidden={tearable ? undefined : true}
       onKeyDown={
-        sealed
+        tearable
           ? (e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
@@ -500,7 +505,7 @@ export function PackWrapper({
           : undefined
       }
       onPointerDown={
-        sealed
+        tearable
           ? (e) => {
               recoilRef.current?.stop();
               recoilRef.current = null;
@@ -517,7 +522,7 @@ export function PackWrapper({
           : undefined
       }
       onPointerMove={
-        sealed
+        tearable
           ? (e) => {
               const drag = dragRef.current;
               const rect = packRef.current?.getBoundingClientRect();
@@ -555,14 +560,14 @@ export function PackWrapper({
             }
           : undefined
       }
-      onPointerUp={sealed ? end : undefined}
-      onPointerCancel={sealed ? end : undefined}
+      onPointerUp={tearable ? end : undefined}
+      onPointerCancel={tearable ? end : undefined}
       className={cn(
         // No overflow-hidden and no background: the torn pieces have to leave this
         // box, and the cards behind it have to be occluded by it in 3D rather than
         // clipped by it in 2D. Both live on the inner box below.
         "relative mx-auto aspect-[2/3] w-full outline-offset-8",
-        sealed && "cursor-grab touch-none active:cursor-grabbing",
+        tearable && "cursor-grab touch-none active:cursor-grabbing",
       )}
       style={{
         transformOrigin: "50% 100%",
@@ -902,7 +907,7 @@ export function PackWrapper({
 
       {/* Where to start, until somebody has. Faded by the front rather than unmounted, because
           unmounting it would need the drag to go through React. */}
-      {sealed && <SeamGrip opacity={hintOpacity} />}
+      {tearable && <SeamGrip opacity={hintOpacity} />}
     </motion.div>
   );
 }

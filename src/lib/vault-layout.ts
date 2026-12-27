@@ -25,6 +25,12 @@ export type VaultFilter = "all" | "owned" | "missing" | "spares";
  */
 export type VaultView = "binder" | "gallery" | "compact" | "showcase";
 
+/**
+ * The ones a phone keeps. The Showcase is held up to somebody and put away again: kept, it
+ * was the first thing on the screen the next morning, in the place of today's pack.
+ */
+export type StoredView = Exclude<VaultView, "showcase">;
+
 /** Cards per row on a phone. The older half of `view`: `setView` writes both. */
 type VaultDensity = 2 | 3;
 
@@ -36,7 +42,7 @@ export type VaultLayout = {
   sort: VaultSort;
   filter: VaultFilter;
   density: VaultDensity;
-  view: VaultView;
+  view: StoredView;
 };
 
 /**
@@ -71,7 +77,7 @@ export const VAULT_VIEWS: readonly { key: VaultView; label: string }[] = [
   { key: "showcase", label: "Showcase" },
 ];
 
-const VIEWS: readonly VaultView[] = VAULT_VIEWS.map((v) => v.key);
+const VIEWS = VAULT_VIEWS.map((v) => v.key).filter((v): v is StoredView => v !== "showcase");
 const SORTS: readonly VaultSort[] = VAULT_SORTS.map((s) => s.key);
 const FILTERS: readonly VaultFilter[] = VAULT_FILTERS.map((f) => f.key);
 
@@ -264,7 +270,7 @@ export function useVaultPrefs() {
   // `density` is written along with it, so a phone that goes back to an older build
   // finds the binder the way it left it rather than reset.
   const setView = useCallback(
-    (view: VaultView) =>
+    (view: StoredView) =>
       setVaultLayout({ ...store.get(), view, density: view === "compact" ? 3 : 2 }),
     [],
   );

@@ -9,7 +9,7 @@
 // Only a real browser can answer this. The faces are custom properties resolved through a
 // component-layer cascade where ties break on source order — a class-name assertion would
 // prove the markup and nothing about which shadow actually paints.
-import { expect, PLAYERS, test } from "./fixtures";
+import { BEEN_BEFORE, expect, PLAYERS, test } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 
 const MEMBER_KEY = "wwbh:member-token";
@@ -156,6 +156,7 @@ test.describe("buttons are printed, not lit", () => {
 
   test("puts one dot on a pack nobody has opened", async ({ page, server }) => {
     await asMember(page);
+    server.set("getMyCardStats", BEEN_BEFORE);
     server.set("getPackStatus", PACK_WAITING);
     await page.goto("/players");
     // Scoped to the page: the dock's pack wears the same cue.
@@ -167,12 +168,15 @@ test.describe("buttons are printed, not lit", () => {
 
   test("wears no dot on a day with nothing to deal", async ({ page, server }) => {
     await asMember(page);
+    server.set("getMyCardStats", BEEN_BEFORE);
     server.set("getPackStatus", NOTHING_DEALABLE);
     await page.goto("/players");
 
-    const ticket = page.getByRole("main").getByRole("link", { name: /^open today's pack$/i });
-    await expect(ticket).toBeVisible();
-    await expect(ticket.getByTestId("pack-waiting-dot")).toHaveCount(0);
+    // Nor a ticket to a pack that is not there.
+    const main = page.getByRole("main");
+    await expect(main.getByText("No pack today")).toBeVisible();
+    await expect(main.getByRole("link", { name: /open .*pack/i })).toHaveCount(0);
+    await expect(main.getByTestId("pack-waiting-dot")).toHaveCount(0);
     // And the tab it shares the cue with is quiet too.
     await expect(page.getByRole("link", { name: /today's pack is unopened/iu })).toHaveCount(0);
   });
@@ -180,6 +184,7 @@ test.describe("buttons are printed, not lit", () => {
   test("lays a refused control flat", async ({ page, server }) => {
     // Offline, which is the state every spend button in this app has to survive.
     await asMember(page);
+    server.set("getMyCardStats", BEEN_BEFORE);
     server.set("getStreakStatus", CLAIMABLE);
     await page.goto("/players");
     const claim = page.getByRole("button", { name: /claim three days/i });

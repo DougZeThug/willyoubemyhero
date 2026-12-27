@@ -33,9 +33,8 @@ export type SharePackCard = {
 type SharePackData = {
   eventYear?: number | null;
   cards: SharePackCard[];
-  /** How much of the roster this person has, after the pack. */
-  collected: number;
-  total: number;
+  /** How much of the roster this person has, after the pack. Null while it is unknown. */
+  progress: { collected: number; total: number } | null;
 };
 
 /** One card in the row, sized by the caller so the secret can be bigger. */
@@ -150,72 +149,87 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
         <div style={{ fontSize: 62, ...SHARE_TITLE }}>Today&apos;s Pack {data.eventYear ?? ""}</div>
       </div>
 
-      {/* Left out when empty: an all-secret pack has no roster, and an empty row
+      {/* The cards stand in the middle of what is left. One row of three used to hang under
+          the title with half a picture of nothing below it. */}
+      <div
+        style={{
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+          gap: 28,
+        }}
+      >
+        {/* Left out when empty: an all-secret pack has no roster, and an empty row
           would still cost a flex gap the layout did not budget for. */}
-      {roster.length > 0 && (
-        <div style={{ display: "flex", justifyContent: "center", gap: 28 }}>
-          {roster.map((card) => (
-            <Slot key={card.id} card={card} width={size.roster} />
-          ))}
-        </div>
-      )}
+        {roster.length > 0 && (
+          <div style={{ display: "flex", justifyContent: "center", gap: 28 }}>
+            {roster.map((card) => (
+              <Slot key={card.id} card={card} width={size.roster} />
+            ))}
+          </div>
+        )}
 
-      {secrets.length > 0 && (
+        {secrets.length > 0 && (
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 10,
+              marginTop: 4,
+            }}
+          >
+            <div
+              style={{
+                fontSize: 22,
+                fontWeight: 900,
+                textTransform: "uppercase",
+                letterSpacing: "0.35em",
+                color: nth(secrets, 0).rarityColor,
+              }}
+            >
+              {secrets.length === 1 ? "One More Card" : "Secret Cards"}
+            </div>
+            {/* Bigger than the roster cards where there is room, which is the whole
+              point of them. */}
+            <div style={{ display: "flex", justifyContent: "center", gap: 28 }}>
+              {secrets.map((card) => (
+                <Slot key={card.id} card={card} width={size.secret} />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* The receipt's own rule: under a picture of secrets this count is about cards that
+          are not in it. */}
+      {roster.length > 0 && data.progress && (
         <div
           style={{
             display: "flex",
-            flexDirection: "column",
             alignItems: "center",
-            gap: 10,
-            marginTop: 4,
+            justifyContent: "space-between",
+            borderTop: `2px dashed ${SHARE_INK.line}`,
+            paddingTop: 22,
           }}
         >
           <div
             style={{
-              fontSize: 22,
-              fontWeight: 900,
+              fontSize: 24,
+              fontWeight: 800,
               textTransform: "uppercase",
-              letterSpacing: "0.35em",
-              color: nth(secrets, 0).rarityColor,
+              letterSpacing: "0.25em",
+              color: SHARE_INK.muted,
             }}
           >
-            {secrets.length === 1 ? "One More Card" : "Secret Cards"}
+            Roster progress
           </div>
-          {/* Bigger than the roster cards where there is room, which is the whole
-              point of them. */}
-          <div style={{ display: "flex", justifyContent: "center", gap: 28 }}>
-            {secrets.map((card) => (
-              <Slot key={card.id} card={card} width={size.secret} />
-            ))}
+          <div style={{ fontSize: 44, fontWeight: 900, color: SHARE_INK.gold, lineHeight: 1 }}>
+            {data.progress.collected} / {data.progress.total}
           </div>
         </div>
       )}
-
-      <div
-        style={{
-          marginTop: "auto",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          borderTop: `2px dashed ${SHARE_INK.line}`,
-          paddingTop: 22,
-        }}
-      >
-        <div
-          style={{
-            fontSize: 24,
-            fontWeight: 800,
-            textTransform: "uppercase",
-            letterSpacing: "0.25em",
-            color: SHARE_INK.muted,
-          }}
-        >
-          Collected
-        </div>
-        <div style={{ fontSize: 44, fontWeight: 900, color: SHARE_INK.gold, lineHeight: 1 }}>
-          {data.collected} / {data.total}
-        </div>
-      </div>
     </div>
   );
 });

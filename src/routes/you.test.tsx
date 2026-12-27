@@ -18,6 +18,7 @@ const useSecretActor = vi.fn();
 const useQuery = vi.fn();
 const requestGyroAccess = vi.fn();
 const navigate = vi.fn();
+const useMySecrets = vi.fn();
 const useMyCollection = vi.fn();
 const useEventBundle = vi.fn();
 
@@ -30,6 +31,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   };
 });
 
+vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
 vi.mock("@tanstack/react-start", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, useServerFn: (fn: unknown) => fn };
@@ -63,9 +65,12 @@ const settledBundle = (over: Record<string, unknown> = {}) => ({
 
 vi.mock("@/hooks/use-daily-secret", () => ({
   useSecretActor: () => useSecretActor(),
-  useMySecrets: () => ({ data: { cards: [], pulled: 2 } }),
+  useMySecrets: () => useMySecrets(),
 }));
-vi.mock("@/hooks/use-secret-collections", () => ({ useSecretCollections: () => undefined }));
+vi.mock("@/hooks/use-secret-collections", () => ({
+  useSecretCollections: () => undefined,
+  useSetName: () => () => null,
+}));
 vi.mock("@/hooks/use-collection-trophies", () => ({
   useCollectionTrophies: () => ({ data: { trophies: [] } }),
 }));
@@ -127,7 +132,10 @@ const streak = {
 
 /** What the hook hands back once it trusts its own answer. */
 const COLLECTION = {
-  collection: {},
+  // One spare among three, whatever the copies come to.
+  collection: Object.fromEntries(
+    [1, 3, 1].map((count, i) => [ROSTER[i]!.id, { count, pulledAt: 1, tier: "base" }]),
+  ),
   collectedCount: 3,
   packsOpened: 7,
   dupes: 2,
@@ -138,8 +146,26 @@ const COLLECTION = {
   markCollected: vi.fn(),
 };
 
+/** Two secrets, one of them twice. */
+const secret = (id: string, name: string, count: number) => ({
+  id,
+  name,
+  flavour: null,
+  foil: "rosette",
+  borderFx: "spin",
+  collection: "pets",
+  artUrl: null,
+  backUrl: null,
+  tier: "rare",
+  firstPulledOn: "2026-08-20",
+  count,
+  ownerCount: 1,
+});
+const SECRETS = [secret("sec-gary", "Gary The Grill", 2), secret("sec-gazebo", "The Gazebo", 1)];
+
 beforeEach(() => {
   resetFixtureIds();
+  useMySecrets.mockReturnValue({ data: { cards: SECRETS, pulled: 2 } });
   // The breadcrumb outlives its token by design, so it also outlives a test.
   localStorage.removeItem(WAS_MEMBER_KEY);
   setAccountSyncState({ status: "idle", userId: null, message: null });
@@ -177,7 +203,7 @@ const MEMBER =
   "Your player code is claimed on this phone. Your cards are filed under your name, so they follow you to another one.";
 const RETURNING =
   "This phone has been signed in before. Your cards are on your name, not on the handset — put the code back in to see them.";
-const FRESH = "Nothing is claimed here yet. A player code turns this phone into your collection.";
+const FRESH = "For the people on the roster. The commissioner gives the codes out.";
 
 /** One number on the pass, by the word under it. */
 const fact = (label: string) =>
@@ -193,6 +219,7 @@ describe("/you", () => {
     expect(screen.getByText(MEMBER)).toBeInTheDocument();
     // Three players and two secrets, every card held weighing the same.
     expect(fact("Prints")).toBe("5");
+    // Cards you could trade, the same ones "Spares only" lays out, and not three copies.
     expect(fact("Spares")).toBe("2");
     expect(fact("Day streak")).toBe("4");
     expect(screen.getByText(/7 packs opened/i)).toBeInTheDocument();
@@ -206,15 +233,42 @@ describe("/you", () => {
     expect(screen.getByRole("link", { name: /admin/i })).toHaveAttribute("href", "/admin");
   });
 
-  it("offers the code to a phone with nothing claimed on it", () => {
+  it("cannot say how many spares there are while the secrets are still coming", () => {
+    useMySecrets.mockReturnValue({ data: undefined, isLoading: true });
+    render(<YouPage />);
+    expect(fact("Spares")).toBe("–");
+  });
+
+  it("puts a displayed card on the quiet stage, over a pass nobody can reach", async () => {
+    render(<YouPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Look at Gary The Grill" }));
+    const stage = screen.getByTestId("quiet-stage");
+    expect(stage).toHaveAccessibleName("Gary The Grill");
+    expect(screen.getByText("Bob Blitz").closest("[inert]")).not.toBeNull();
+    // Its own page is the vault, since a secret has no address to go to.
+    await userEvent.click(within(stage).getByRole("button", { name: "Details" }));
+    expect(navigate).toHaveBeenCalledWith({ to: "/players", replace: true });
+  });
+
+  it("offers a phone with nobody on it both ways to a name", () => {
     signedOut(false);
+    useMyCollection.mockReturnValue({ ...COLLECTION, collection: {}, collectedCount: 0 });
+    useMySecrets.mockReturnValue({ data: { cards: [], pulled: 0 } });
     render(<YouPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Guest" })).toBeInTheDocument();
     expect(screen.getByText(FRESH)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /claim your player/i })).toHaveAttribute(
+    // Beside the friend's way in, and the same size, before any list of names.
+    const doors = within(screen.getByRole("region", { name: "Save your collection" }));
+    expect(doors.getByRole("link", { name: /collect as a friend/i })).toHaveAttribute(
+      "href",
+      "/auth",
+    );
+    expect(doors.getByRole("link", { name: /i have a player code/i })).toHaveAttribute(
       "href",
       "/claim",
     );
+    // With nothing to put on it, nobody is asked to arrange a display.
+    expect(screen.queryByRole("region", { name: "On display" })).toBeNull();
   });
 
   // Who this phone is, in one sentence. The order is the point: a member who also

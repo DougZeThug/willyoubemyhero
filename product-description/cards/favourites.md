@@ -180,8 +180,8 @@ changes, it is one module's worth of work.
 **Accessibility.** The star is a single toggle button reporting its state through
 `aria-pressed` rather than swapping to a different control, so a screen reader
 announces the change on the button the user just operated. Its label names the
-card and the direction of travel — "Pin Alice Ace to the top", "Unpin Alice Ace
-from the top" — so the control is unambiguous in a grid of thirty identical
+card and the direction of travel — "Add Alice Ace to your favorites", "Remove
+Alice Ace from your favorites" — so the control is unambiguous in a grid of thirty identical
 stars. The star glyph itself is hidden from assistive technology.
 
 ## Edge cases

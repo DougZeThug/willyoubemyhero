@@ -7,7 +7,7 @@ import LeaderboardPage from "./leaderboard";
 import { EVENT_ID, makeBundle, makeParticipant, makeRun, resetFixtureIds } from "@/test/fixtures";
 
 const useEventBundle = vi.fn();
-const exportCardPng = vi.fn();
+const renderCardPng = vi.fn();
 
 vi.mock("@/hooks/use-event-bundle", () => ({
   useEventBundle: (...args: unknown[]) => useEventBundle(...args),
@@ -20,8 +20,9 @@ vi.mock("@/hooks/use-photo-urls", () => ({
 }));
 
 vi.mock("@/lib/share-card", () => ({
-  exportCardPng: (...args: unknown[]) => exportCardPng(...args),
+  renderCardPng: (...args: unknown[]) => renderCardPng(...args),
   waitForPaint: vi.fn(async () => {}),
+  shareFile: vi.fn(async () => "shared"),
 }));
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -81,14 +82,14 @@ function twoFinishers() {
 beforeEach(() => {
   resetFixtureIds();
   useEventBundle.mockReset();
-  exportCardPng.mockReset();
+  renderCardPng.mockReset();
 });
 
 describe("LeaderboardPage sharing", () => {
   it("disables every share button while one export is in flight", async () => {
     // Only the clicked row went inert, so a second tap made A's PNG show B under A's filename.
     twoFinishers();
-    exportCardPng.mockReturnValue(new Promise(() => {}));
+    renderCardPng.mockReturnValue(new Promise(() => {}));
 
     render(<LeaderboardPage />);
     const buttons = screen.getAllByRole("button", { name: /share .* result card/i });
@@ -112,7 +113,7 @@ describe("LeaderboardPage sharing", () => {
       if (!exportedNode) throw new Error("card was never exported");
       return exportedNode;
     };
-    exportCardPng.mockImplementation((node: HTMLElement) => {
+    renderCardPng.mockImplementation((node: HTMLElement) => {
       exportedNode = node;
       return new Promise<void>((r) => {
         release = r;
@@ -121,7 +122,7 @@ describe("LeaderboardPage sharing", () => {
 
     const { rerender } = render(<LeaderboardPage />);
     await userEvent.click(screen.getAllByRole("button", { name: /share .* result card/i })[0]);
-    await waitFor(() => expect(exportCardPng).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(renderCardPng).toHaveBeenCalledTimes(1));
     expect(exported().isConnected).toBe(true);
     expect(exported().textContent).toContain("Official Time50.00");
 
@@ -153,7 +154,7 @@ describe("LeaderboardPage sharing", () => {
         expect(b).toBeEnabled();
       }
     });
-    expect(exportCardPng).toHaveBeenCalledTimes(1);
+    expect(renderCardPng).toHaveBeenCalledTimes(1);
   });
 });
 

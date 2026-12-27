@@ -26,7 +26,8 @@ export async function waitForPaint(node: HTMLElement) {
   await new Promise((r) => requestAnimationFrame(() => r(null)));
 }
 
-export async function exportCardPng(node: HTMLElement, filename: string) {
+/** Draws `node` to a PNG file. Nothing leaves the phone: see `shareFile` and `saveFile`. */
+export async function renderCardPng(node: HTMLElement, filename: string): Promise<File> {
   const { toPng } = await import("html-to-image");
   const dataUrl = await toPng(node, {
     // NOT cacheBust. It appends a query parameter to every image URL, and the
@@ -40,22 +41,41 @@ export async function exportCardPng(node: HTMLElement, filename: string) {
     height: 1350,
   });
   const blob = await (await fetch(dataUrl)).blob();
-  const file = new File([blob], filename, { type: "image/png" });
-  const nav = navigator as Navigator & {
-    canShare?: (d: { files: File[] }) => boolean;
-    share?: (d: { files: File[]; title?: string }) => Promise<void>;
-  };
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- canShare is missing on desktop Firefox
-  if (nav.canShare?.({ files: [file] }) && nav.share) {
-    try {
-      await nav.share({ files: [file], title: filename });
-      return;
-    } catch {
-      /* fall through */
-    }
+  return new File([blob], filename, { type: "image/png" });
+}
+
+/** Whether this browser has a share sheet that takes a picture. Desktop Firefox has neither half. */
+export function canShareFile(file: File): boolean {
+  const nav = navigator as Partial<Pick<Navigator, "canShare" | "share">>;
+  return !!nav.share && !!nav.canShare?.({ files: [file] });
+}
+
+/**
+ * What came of offering a picture to the phone's share sheet.
+ *
+ * Four answers and not a boolean, because each one is a different sentence on screen.
+ * `cancelled` is somebody changing their mind, and the answer to that is nothing at all: it
+ * used to be caught along with every other error and turned into a download nobody asked for.
+ */
+export type ShareOutcome = "shared" | "cancelled" | "unsupported" | "failed";
+
+export async function shareFile(file: File): Promise<ShareOutcome> {
+  if (!canShareFile(file)) return "unsupported";
+  try {
+    await navigator.share({ files: [file] });
+    return "shared";
+  } catch (e) {
+    return e instanceof DOMException && e.name === "AbortError" ? "cancelled" : "failed";
   }
+}
+
+/** Saves the picture on this device. Only ever behind a button that says so. */
+export function saveFile(file: File) {
+  const url = URL.createObjectURL(file);
   const a = document.createElement("a");
-  a.href = dataUrl;
-  a.download = filename;
+  a.href = url;
+  a.download = file.name;
   a.click();
+  // Not in the same breath: Safari reads the address after the click has returned.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

@@ -24,7 +24,7 @@ export const Route = createFileRoute("/tv")({
     meta: [
       { title: "TV Broadcast — Nobody Famous" },
       { name: "description", content: "Big-screen broadcast leaderboard for the draft combine." },
-      { property: "og:title", content: "Draft Combine — TV Broadcast" },
+      { property: "og:title", content: "Nobody Famous — TV Broadcast" },
       { property: "og:description", content: "Full-screen leaderboard for spectators." },
       { name: "robots", content: "noindex" },
     ],

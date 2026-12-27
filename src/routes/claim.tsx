@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { LogOut, ShieldCheck } from "lucide-react";
+import { FrontDoor } from "@/components/front-door";
 import { claimPlayer, getClaimRoster } from "@/lib/member.functions";
 import { linkClaimedPlayer } from "@/lib/account.functions";
 import { signOutAccount, useAuthUser } from "@/hooks/use-account";
@@ -13,6 +14,7 @@ import { clearMemberToken, useMemberSession } from "@/lib/member-token";
 import { snapshotLocalCollection } from "@/lib/adopt-collection";
 import { becomeMember } from "@/lib/become-member";
 import { deviceId } from "@/lib/device-id";
+import { sanitizeNext } from "@/lib/auth-next";
 import { FeedError } from "@/components/feed-state";
 import { MascotPose } from "@/components/brand/brand-art";
 import { PageHead } from "@/components/page-head";
@@ -22,12 +24,18 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/claim")({
+  validateSearch: (search: Record<string, unknown>): { with?: "code"; next?: string } => ({
+    // Which door they came through. Without it this screen asks before it lists anybody.
+    with: search["with"] === "code" ? ("code" as const) : undefined,
+    // Where they were headed. The same rule /auth applies, from the same place.
+    next: sanitizeNext(search["next"]),
+  }),
   head: () => ({
     meta: [
       { title: "Claim Your Player — Nobody Famous" },
       {
         name: "description",
-        content: "Claim your player card to react, talk trash, and vote on league awards.",
+        content: "Put a name to your cards, as a friend or with a player code.",
       },
       { name: "robots", content: "noindex" },
     ],
@@ -37,6 +45,7 @@ export const Route = createFileRoute("/claim")({
 
 function ClaimPage() {
   const navigate = useNavigate();
+  const { with: door, next } = Route.useSearch();
   const session = useMemberSession();
   const rosterFn = useServerFn(getClaimRoster);
   const claimFn = useServerFn(claimPlayer);
@@ -48,13 +57,14 @@ function ClaimPage() {
     queryKey: claimRosterKey(),
     queryFn: () => rosterFn(),
     staleTime: 60_000,
+    enabled: door === "code",
   });
 
-  // Collectors are signed-in traders, not athletes — there is no paper code to
-  // type here for them. Filtered once rather than inside the grid, because the
-  // empty branch below has to ask about the list this screen actually offers: a
-  // league of nothing but collectors has a roster and still nothing to tap.
-  const pickable = (roster.data ?? []).filter((p) => !p.isCollector);
+  // Only names a code can open. A collector signs in and has no paper code, and a row
+  // nobody ever issued one for cannot be claimed by anybody: the event's own title was
+  // sitting at the top of this list as a person. Filtered once rather than inside the grid,
+  // because the empty branch below has to ask about the list this screen actually offers.
+  const pickable = (roster.data ?? []).filter((p) => p.hasCode && !p.isCollector);
 
   const [selected, setSelected] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -64,6 +74,11 @@ function ClaimPage() {
   // Once you're claimed there's nothing to do here but sign out.
   // Adjusted during render rather than from an effect: same answer, one render fewer.
   if (session && selected !== session.participantId) setSelected(session.participantId);
+
+  /** On to what they came for. Replaced, so Back is not a second go at claiming. */
+  function leave() {
+    void navigate({ to: next ?? "/players", replace: true });
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -117,7 +132,7 @@ function ClaimPage() {
                 : "Claimed on this phone, but your account is already linked to another player — sign out of the account first, or use a different one.",
               { duration: 10_000 },
             );
-            navigate({ to: "/players" });
+            leave();
             return;
           }
         } catch {
@@ -126,7 +141,7 @@ function ClaimPage() {
       }
 
       toast.success(`Welcome, ${res.name}`);
-      navigate({ to: "/players" });
+      leave();
     } catch (err) {
       toast.error(errorMessage(err, "Could not claim"));
     } finally {
@@ -185,6 +200,19 @@ function ClaimPage() {
     );
   }
 
+  if (door !== "code") {
+    return (
+      <div className="card-bg min-h-[var(--page-min-h)]">
+        <div className="mx-auto max-w-lg px-page-x py-8">
+          <PageHead title="Your collection" back={{ to: "/players", label: "Back to the vault" }} />
+          <FrontDoor title="How do you collect?" next={next} onNamed={leave} className="mt-5">
+            Either way, what this phone has already collected comes with you.
+          </FrontDoor>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="card-bg min-h-[var(--page-min-h)]">
       <div className="mx-auto max-w-lg px-page-x py-8">
@@ -221,10 +249,15 @@ function ClaimPage() {
               <FeedError message={roster.error.message} onRetry={() => roster.refetch()} />
             ) : pickable.length === 0 ? (
               // Said out loud for the same reason: the branch above only helps
-              // if the silent grid underneath it no longer means two things.
-              <p className="text-meta text-muted-foreground">
-                Nobody on the roster yet — ask the commissioner to add you.
-              </p>
+              // if the silent grid underneath it no longer means two things. With a
+              // way to ask again, because the codes are a read of their own and one that
+              // failed looks exactly like a league that has not handed any out.
+              <div className="text-meta text-muted-foreground">
+                <p>Nobody has a player code yet. Ask the commissioner for yours.</p>
+                <button type="button" className="nf-textlink" onClick={() => void roster.refetch()}>
+                  Check again
+                </button>
+              </div>
             ) : (
               <div className="grid grid-cols-2 gap-2">
                 {pickable.map((p) => (
@@ -251,6 +284,11 @@ function ClaimPage() {
                   </button>
                 ))}
               </div>
+            )}
+            {pickable.length > 0 && (
+              <p className="mt-2 text-meta text-muted-foreground">
+                Name not here? Ask the commissioner for a code.
+              </p>
             )}
           </div>
 
@@ -308,12 +346,11 @@ function ClaimPage() {
           Not on the roster?{" "}
           <Link
             to="/auth"
-            search={{ mode: "signup" as const, next: undefined }}
+            search={{ mode: "signup" as const, next }}
             className="inline-flex min-h-11 items-center font-bold text-primary underline active:opacity-70"
           >
-            Create an account
-          </Link>{" "}
-          to collect and trade.
+            Collect as a friend
+          </Link>
         </p>
       </div>
     </div>

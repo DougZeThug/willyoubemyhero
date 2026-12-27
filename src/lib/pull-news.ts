@@ -47,18 +47,38 @@ export function slotNews({ slot, outcome, copies }: StandSlot) {
   return pullNews({ outcome, copies, climbed: outcome === "upgrade" ? upgradeLabel(slot) : null });
 }
 
-/** "2 new · 1 spare", counting only what has been turned and what can be said. */
-export function tally(slots: readonly StandSlot[], revealed: readonly number[]): string {
+const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/**
+ * A whole pack as a heading, and what is left over for the line under it.
+ *
+ * The best of it leads: somebody who opened one pack should be able to answer "what did you
+ * get?" by reading one line. Only what has been turned and what can be said counts, so a pack
+ * whose collection is still unknown says how many prints there were and nothing about them.
+ */
+export function packHeadline(
+  slots: readonly StandSlot[],
+  revealed: readonly number[],
+): { lead: string; rest: string } {
   const count = { new: 0, upgrade: 0, duplicate: 0 };
+  let unknown = 0;
   slots.forEach((slot, i) => {
-    const news = revealed.includes(i) ? slotNews(slot) : null;
+    if (!revealed.includes(i)) return;
+    const news = slotNews(slot);
     if (news) count[news.kind] += 1;
+    else unknown += 1;
   });
-  return [
-    count.new && `${count.new} new`,
-    count.upgrade && `${count.upgrade} ${count.upgrade === 1 ? "upgrade" : "upgrades"}`,
-    count.duplicate && `${count.duplicate} ${count.duplicate === 1 ? "spare" : "spares"}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  // Only a first copy is said to be in the vault. The others can be sold from the receipt
+  // under this heading, which would make a liar of it.
+  const lines = [
+    count.new > 0 && { lead: `${counted(count.new, "new print")} in your Vault`, short: `${count.new} new` }, // prettier-ignore
+    count.upgrade > 0 && { lead: `${counted(count.upgrade, "upgrade")} from today's pack`, short: counted(count.upgrade, "upgrade") }, // prettier-ignore
+    count.duplicate > 0 && { lead: `${counted(count.duplicate, "spare")} from today's pack`, short: counted(count.duplicate, "spare") }, // prettier-ignore
+    unknown > 0 && { lead: `${counted(unknown, "print")} from today's pack`, short: counted(unknown, "print") }, // prettier-ignore
+  ].filter((line) => line !== false);
+  const [first, ...others] = lines;
+  return {
+    lead: first?.lead ?? "Today's pack",
+    rest: others.map((line) => line.short).join(" · "),
+  };
 }

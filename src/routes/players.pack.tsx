@@ -21,7 +21,7 @@ import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
 import { usePackFilm } from "@/hooks/use-pack-film";
 import { usePackStatus } from "@/hooks/use-pack-status";
-import { PackScene } from "@/components/pack-scene";
+import { PackScene, type PackHold } from "@/components/pack-scene";
 import { PackStand } from "@/components/pack-stand";
 import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandSlot } from "@/lib/stand-view";
 import { PresentationMode } from "@/components/presentation-mode";
@@ -55,6 +55,7 @@ import { adoptCollection } from "@/lib/card-pulls.functions";
 import { introOf, SECRET_CHIME, SECRET_DUPE_CHIME } from "@/lib/secret-cards";
 import { clearMemberToken, useMemberSession } from "@/lib/member-token";
 import { deviceId, usePackIdentity } from "@/lib/device-id";
+import { PACK_FOIL } from "@/lib/brand";
 import { copiesAfterSale, packStage, type PackRosterSlot, type PackSlot } from "@/lib/pack";
 import { celebrationFor, upgradeLabel, type LocalBefore } from "@/lib/pack-outcome";
 import { ladderFor } from "@/lib/reveal-ladder";
@@ -72,6 +73,7 @@ import { useCardPullCounts } from "@/hooks/use-card-pulls";
 import { CollectorSignupGate } from "@/components/collector-signup";
 import { FeedDegradedBanner, FeedError } from "@/components/feed-state";
 import { universalBack } from "@/lib/collection-view";
+import { cn } from "@/lib/utils";
 import {
   AUTO_ARRIVE_MS,
   AUTO_MOUNT_MS,
@@ -83,6 +85,10 @@ import {
   wait,
 } from "@/lib/pack-ceremony";
 import { PackDealingSlot } from "@/components/pack-dealing-slot";
+import { QuietDisplayAway } from "@/components/quiet-stage";
+import { favouriteIdOf, pulledCards } from "@/components/viewer-cards";
+import { useIsOnline } from "@/hooks/use-online";
+import { useQuietStage } from "@/hooks/use-quiet-stage";
 import { buildStandSlots, type SoldSlot } from "@/lib/pack-stand-slots";
 
 export const Route = createFileRoute("/players/pack")({
@@ -94,9 +100,12 @@ export const Route = createFileRoute("/players/pack")({
         content:
           "Rip today's pack of combine trading cards. Three cards, dealt to you and nobody else.",
       },
-      { property: "og:title", content: "Draft Combine — Open a Pack" },
+      { property: "og:title", content: "Nobody Famous — Open a Pack" },
       { property: "og:description", content: "Three cards. Any of them could be a secret." },
     ],
+    // The pack waits for its own print before it can be torn, so the print is asked for with
+    // the page and not once the page has worked out whose pack it is.
+    links: [{ rel: "preload", as: "image", href: PACK_FOIL, crossOrigin: "anonymous" as const }],
   }),
   component: PackPage,
 });
@@ -234,7 +243,9 @@ function PackPage() {
   // A guest gets an identity minted for them the moment they land here, so the
   // pack is theirs rather than a locked wrapper. Only for the unclaimed — a
   // member already has one.
-  useEnsureGuestSession(true);
+  const guestSession = useEnsureGuestSession(true);
+  const online = useIsOnline();
+  const quiet = useQuietStage();
   const actor = useSecretActor();
   const streakQuery = useStreakStatus(actor);
   const status = usePackStatus(actor);
@@ -281,20 +292,19 @@ function PackPage() {
   const pendingCompletionsRef = useRef<number[]>([]);
   const [pendingCompletions, setPendingCompletions] = useState<number[]>([]);
   /**
-   * Owed completions whose card is ALREADY face-up, found by a resume.
+   * Owed completions whose time has come, waiting for an empty screen.
    *
-   * The debt above is written to the row the moment the card turns and only
-   * dropped once the ceremony has actually played, which is what carries it
-   * across a reload. A reload inside that beat comes back with both facts — the
-   * index in `revealed` and the index still owed — and nothing that can pay it:
-   * `revealAt` turns away an index already revealed at its first line, and
-   * `setCompletion` lives inside the block that line guards. The trophy is no
-   * safety net either, marked celebrated at deal time so the global host stays
-   * out of the way of this screen's own ceremony.
+   * Two ways in. A card that has just been turned joins once its beat is over.
+   * And a resume: the debt above is only dropped once the ceremony has actually
+   * played, so a reload inside that beat comes back with a card that is face-up
+   * and still owed, and `revealAt` turns such an index away at its first line.
+   * The trophy is no safety net either, marked celebrated at deal time so the
+   * global host stays out of the way of this screen's own ceremony.
    *
-   * So the resume hands them here instead, and the effect below plays them.
+   * A queue, because one pack can finish two sets. The second used to be put
+   * straight on the screen, over the first, which nobody then ever saw.
    */
-  const [strandedCompletions, setStrandedCompletions] = useState<number[]>([]);
+  const [dueCompletions, setDueCompletions] = useState<number[]>([]);
   const [completion, setCompletion] = useState<CompletedCollection | null>(null);
   /**
    * A ceremony is running.
@@ -439,7 +449,7 @@ function PackPage() {
     setLocalBefore({});
     pendingCompletionsRef.current = [];
     setPendingCompletions([]);
-    setStrandedCompletions([]);
+    setDueCompletions([]);
     carriedFromRef.current = null;
     carriedAdoptedRef.current = [];
     dealtForRef.current = null;
@@ -623,6 +633,26 @@ function PackPage() {
    * the server is willing to deal from ever being asked for.
    */
   const canTear = !torn && !!identity && !!actor && !!status.data && !!bundle && collectionLoaded;
+  /**
+   * Why it cannot, once that is more than a matter of time.
+   *
+   * Offline is asked first and holds back a pack that could be torn: the deal has to reach
+   * the server, and a whole ceremony with "No signal" at the end of it is worse than a
+   * sentence before it. Nothing to press for that one, since it ends by itself.
+   */
+  const hold = ((): PackHold | null => {
+    if (!online) return { says: "No signal. Your pack will wait for you." };
+    // Between combines, which is an answer and not a wait.
+    if (!event && !eventLoading) return { says: "No pack to open right now." };
+    const retry = guestSession.failed
+      ? guestSession.retry
+      : status.isError
+        ? () => void status.refetch()
+        : null;
+    return retry && !canTear
+      ? { says: "Couldn't fetch your pack. It's still yours.", retry }
+      : null;
+  })();
 
   /**
    * Tear today's pack. Answers whether it did.
@@ -658,7 +688,7 @@ function PackPage() {
     dealtOnRef.current = dayKey;
     pendingCompletionsRef.current = [];
     setPendingCompletions([]);
-    setStrandedCompletions([]);
+    setDueCompletions([]);
     setOpenState("pending");
     openFiredRef.current = null;
     setOpenRequest({ kind: "tear", nonce: 0 });
@@ -797,10 +827,10 @@ function PackPage() {
         pendingCompletionsRef.current = owed;
         setPendingCompletions(owed);
         // Anything owed over a card that is already face-up is a ceremony a
-        // reload caught mid-beat — see `strandedCompletions`. Empty on a tear,
+        // reload caught mid-beat — see `dueCompletions`. Empty on a tear,
         // where nothing has been turned yet, and empty on a resume the mismatch
         // branch above started over.
-        setStrandedCompletions(owed.filter((i) => revealedRef.current.includes(i)));
+        setDueCompletions(owed.filter((i) => revealedRef.current.includes(i)));
         if (kind === "tear") {
           // Claimed HERE rather than when the ceremony fires, because the fire
           // is a beat behind the card and the refetch below is not. Left until
@@ -1075,14 +1105,10 @@ function PackPage() {
       // "that was the last one". Two celebrations on top of each other is one
       // celebration nobody can read.
       if (isSecret && slot.completedCollection && pendingCompletionsRef.current.includes(i)) {
-        const rest = pendingCompletionsRef.current.filter((n) => n !== i);
-        pendingCompletionsRef.current = rest;
         await wait(COMPLETION_BEAT_MS);
-        setCompletion(slot.completedCollection);
-        // And only once it has actually fired does the row let go of it. Cleared
-        // with the ref instead, a reload during the beat above would lose the
-        // ceremony exactly as it used to.
-        setPendingCompletions(rest);
+        // Still owed until it has actually played, which the effect below sees to: a
+        // reload during the beat above would otherwise lose the ceremony.
+        setDueCompletions((due) => [...due, i]);
       }
     } finally {
       revealingRef.current = false;
@@ -1123,32 +1149,30 @@ function PackPage() {
   }, [slots, dayKey, revealed, stateLoaded, identity, cursor, pendingCompletions, localBefore]);
 
   /**
-   * Pay a ceremony a reload caught mid-beat.
+   * Play the ceremonies that are due.
    *
-   * Keyed on `strandedCompletions` and NOT on `pendingCompletions ∩ revealed`,
-   * which is the same set and the wrong trigger: during a normal reveal that
-   * intersection holds for the whole of COMPLETION_BEAT_MS, so an effect
-   * watching it would fire the set closing on the render the card turns — over
-   * the top of the card, which is the one thing the beat exists to prevent. Only
-   * a resume puts anything in here.
+   * Keyed on `dueCompletions` and NOT on `pendingCompletions ∩ revealed`, which
+   * holds for the whole of COMPLETION_BEAT_MS: an effect watching that would fire
+   * the set closing on the render the card turns — over the top of the card,
+   * which is the one thing the beat exists to prevent.
    *
-   * No beat on the way out either. The card was turned last session; the pause
-   * that belonged to it has already been and gone.
+   * No beat in here. A card just turned has had its own, and one a reload caught
+   * mid-beat was turned last session.
    *
    * One at a time, waiting on an empty screen, because a pack really can close
    * two sets and `completion` renders one. The debt is dropped as each is
    * played, so the row stops owing it.
    */
   useEffect(() => {
-    if (completion || strandedCompletions.length === 0 || !slots) return;
-    const [i, ...rest] = strandedCompletions;
-    setStrandedCompletions(rest);
+    if (completion || dueCompletions.length === 0 || !slots) return;
+    const [i, ...rest] = dueCompletions;
+    setDueCompletions(rest);
     pendingCompletionsRef.current = pendingCompletionsRef.current.filter((n) => n !== i);
     setPendingCompletions(pendingCompletionsRef.current);
     const slot = i === undefined ? undefined : slots[i];
     if (slot?.kind === "secret" && slot.completedCollection)
       setCompletion(slot.completedCollection);
-  }, [completion, strandedCompletions, slots]);
+  }, [completion, dueCompletions, slots]);
 
   const stage = packStage({
     torn,
@@ -1188,7 +1212,12 @@ function PackPage() {
         // the cursor move and the reveal batch into one render, so the stand
         // mounts the next card already face-up and the flip — the thing being
         // animated — is skipped for every card the sequence advances to.
-        const arrives = steppedAtRef.current + AUTO_ARRIVE_MS - performance.now();
+        // Asked again for every card, as `revealAt` does. With less motion the next card is
+        // simply there, so there is no flight to wait out, and somebody who asked for less
+        // of the show gets through it sooner. How long a face can be read is not show, and
+        // `AUTO_STEP_MS` below is the same for everybody.
+        const flies = prefersReducedMotionNow() ? 0 : AUTO_ARRIVE_MS;
+        const arrives = steppedAtRef.current + flies - performance.now();
         await wait(Math.max(AUTO_MOUNT_MS, arrives));
         // Sealed again meanwhile, for somebody else or for a new day. These are not the
         // cards on the stand any more, and turning one would file it a second time.
@@ -1262,6 +1291,14 @@ function PackPage() {
 
   /** The wrapper is off and the cards are not here yet, or never will be. */
   const dealing = torn && !opening && (slots == null || slots.length === 0);
+  /** What the recap can hold up: this pack's own prints, and only those turned over. */
+  const pulled =
+    stage === "complete"
+      ? pulledCards(
+          standSlots.filter((_, i) => revealed.includes(i)),
+          { bundle, art: cards.data, eventBack: universalBack(packBack.data?.urls), day: dayKey },
+        )
+      : [];
 
   return (
     <div className="nf-pack" data-room={stage}>
@@ -1285,9 +1322,11 @@ function PackPage() {
           onDone={dismissMilestone}
         />
       )}
+      <QuietDisplayAway quiet={quiet} cards={pulled} />
       <PackTop
         title={stage === "complete" && !dealing ? "Pack recap" : "Daily pack"}
         opening={stage === "opening"}
+        covered={quiet.open !== null}
       />
       {/* The same banner five other screens show. Silent while the ceremony has
           the screen: a warning strip over the one moment this app is asking for
@@ -1296,7 +1335,7 @@ function PackPage() {
       {!presentingAny && (realtimeDegraded || !!error) && (
         <FeedDegradedBanner className="relative z-10 mx-auto mt-2 w-full max-w-[568px]" />
       )}
-      <div className="nf-pack-main">
+      <div className="nf-pack-main" inert={quiet.open !== null}>
         {/* Same gate as the vault, and here for the same reason: a pack opened
             before they pick a name lands on the device, not on them. Kept out of
             the ceremony itself — only while the pack is still sealed. */}
@@ -1313,6 +1352,8 @@ function PackPage() {
             // shows the same back. Which of them is a secret is the stand's
             // news to break.
             slots={PACK_SIZE}
+            ready={canTear && online}
+            hold={hold}
             onTear={tearOpen}
             onDone={closeCeremony}
             // Faded rather than unmounted. Removing the words at the moment the rip
@@ -1339,16 +1380,16 @@ function PackPage() {
                   <MoveHorizontal aria-hidden className="h-4 w-4" />
                   Or swipe across the gold seam
                 </p>
-                {/* Dashed until reconciled. Also the one place on this screen that
-                      says out loud whether the collection has landed, which is part
-                      of what decides whether a rip will take at all — `tearOpen`
-                      refuses while it is still out. The e2e suite waits on the dash
-                      clearing for exactly that reason, hence the test id. */}
-                <p className="nf-mark">
-                  Collected{" "}
-                  <span data-testid="collected-count" className="text-foreground">
-                    {mine.ready ? `${collectedCount} / ${total}` : `— / ${total}`}
-                  </span>
+                {/* Only for somebody it can mean something to. "0 / 18" under a first pack
+                      is a score in a game nobody has explained yet, and three secrets do not
+                      move it. The dash is the collection still being reconciled, which the
+                      e2e suite waits out, hence the test id. */}
+                <p className="nf-mark" data-testid="collected-count">
+                  {!mine.ready
+                    ? "Roster progress —"
+                    : collectedCount > 0 && total > 0
+                      ? `Roster progress ${collectedCount} / ${total}`
+                      : `${PACK_SIZE} prints in every pack`}
                 </p>
               </>
             }
@@ -1397,7 +1438,13 @@ function PackPage() {
                 disabled={autoRunning || entering != null}
                 // Full-strength words at a single opacity step: this is off for the whole
                 // automatic run, and has to be readable in a garden for all of it.
-                className="nf-btn nf-btn-ghost nf-btn-sm disabled:opacity-55"
+                // Gone once there is nothing left for it to turn, and its place kept: the
+                // button above it is the one being pressed.
+                className={cn(
+                  "nf-btn nf-btn-ghost nf-btn-sm disabled:opacity-55",
+                  !standSlots.some((_, i) => i >= cursor && !packFilm.shown.includes(i)) &&
+                    "invisible",
+                )}
               >
                 Reveal all
               </button>
@@ -1406,13 +1453,19 @@ function PackPage() {
         ) : (
           <PackSummary
             slots={standSlots}
-            bundle={bundle}
             cards={cards.data}
             revealed={revealed}
             pullCounts={pullCounts.data}
             universalBack={universalBack(packBack.data?.urls)}
-            collected={collectedCount}
-            total={total}
+            progress={mine.ready && total > 0 ? { collected: collectedCount, total } : null}
+            // Every print they own came out of this pack.
+            firstPack={
+              mine.ready &&
+              mySecretCards !== undefined &&
+              collectedCount + mySecretCards.length === standSlots.length
+            }
+            guest={!me}
+            onLook={(id) => quiet.show(pulled.map(favouriteIdOf), id)}
             eventYear={event?.year ?? null}
             streak={streak}
             resetsAt={status.data?.resetsAt}

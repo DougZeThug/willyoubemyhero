@@ -5,6 +5,9 @@
   isolation: isolate;
   max-width: 540px;
   margin-inline: auto;
+  /* The fan is cut to this width and not to the window's, which knows nothing of what
+     stands beside the stage. */
+  container-type: inline-size;
   /* Where a mouse is looking from, -1 to 1. Written by showcase-stage.tsx. */
   --look: 0;
 }
@@ -45,7 +48,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: clamp(174px, 54vw, 286px);
+  /* Three cards leaning like this are 1.66 times as wide as they are tall. So the height
+     follows from the stage, less a little air on both sides, and no corner leaves it. */
+  height: min((100cqi - 16px) / 1.66, 286px);
   perspective: 800px;
 }
 .nf-fan::before,
@@ -185,7 +190,14 @@
 }
 /* A stage whose cards are still being counted: the light is on and nobody is up yet. */
 .nf-stage-waiting {
-  height: calc(clamp(174px, 54vw, 286px) + 53px);
+  max-width: 540px;
+  margin-inline: auto;
+  container-type: inline-size;
+}
+.nf-stage-waiting::before {
+  content: "";
+  display: block;
+  height: calc(min((100cqi - 16px) / 1.66, 286px) + 53px);
 }
 .nf-textlink {
   display: inline-flex;
@@ -407,11 +419,14 @@ a.nf-ticket-main:active {
 .nf-ticket-spent .nf-ticket-pack {
   width: 48px;
 }
-.nf-ticket-spent .nf-ticket-pack img {
+.nf-ticket-back {
+  position: absolute;
   top: 6%;
   left: 14px;
   height: 88%;
-  border-radius: 3px;
+  aspect-ratio: 5/7;
+  rotate: -10deg;
+  filter: drop-shadow(1px 3px 2px oklch(0.28 0.0594 10 / 40%));
 }
 .nf-ticket-spent .nf-ticket-title {
   font-size: 1.25rem;
@@ -670,12 +685,6 @@ a.nf-ticket-main:active {
     position: sticky;
     top: calc(78px + 22px);
   }
-  .nf-fan {
-    height: clamp(198px, 19.5vw, 265px);
-  }
-  .nf-stage-waiting {
-    height: calc(clamp(198px, 19.5vw, 265px) + 53px);
-  }
   .nf-grid {
     column-gap: 17px;
   }
@@ -702,8 +711,18 @@ a.nf-ticket-main:active {
   max-width: 540px;
   margin-inline: auto;
 }
+/* On its own the fan closes up, so the cards can be taller in the same width: 1.48 to one.
+   And no taller than a phone on its side can show under the bar. */
 .nf-vault[data-solo] .nf-fan {
-  height: clamp(210px, 66vw, 380px);
+  height: min((100cqi - 16px) / 1.48, 400px, max(170px, 100svh - 15rem));
+}
+.nf-vault[data-solo] .nf-fan[data-count="3"] .nf-spot-0 {
+  --x: -52%;
+  --r: -9deg;
+}
+.nf-vault[data-solo] .nf-fan[data-count="3"] .nf-spot-2 {
+  --x: 52%;
+  --r: 9deg;
 }
 
 /* ---- Finished sets -------------------------------------------------------- */
@@ -958,5 +977,241 @@ button.nf-plaque:active {
   .nf-duo[data-sticky] > .nf-studio {
     position: sticky;
     top: 6.5rem;
+  }
+}
+
+/* ---- Two ways in ----------------------------------------------------------- */
+
+.nf-doors {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  margin-top: 16px;
+}
+/* The same card twice. Neither door is the main one: whoever is standing here knows which. */
+.nf-door {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  transition: translate 90ms var(--ease-out);
+}
+.nf-door:active {
+  translate: 0 2px;
+}
+.nf-door svg {
+  width: 24px;
+  height: 24px;
+  color: var(--gold);
+}
+.nf-door b {
+  font-size: 1.0625rem;
+  line-height: 1.2;
+}
+.nf-door small {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+@media (hover: hover) {
+  .nf-door:hover {
+    border-color: var(--gold);
+  }
+}
+
+/* ---- Before the first pack ------------------------------------------------- */
+
+.nf-ticket.nf-invite {
+  display: block;
+  margin-top: 26px;
+  padding: 16px 16px 14px;
+}
+.nf-invite-top {
+  display: flex;
+  gap: 8px;
+}
+.nf-invite h1 {
+  --title-size: clamp(1.9375rem, 9.6vw, 2.75rem);
+  --title-ink: var(--ink);
+}
+.nf-invite-top p {
+  margin-top: 8px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+/* Out over the edge, the way it leans out of every ticket after this one. */
+.nf-invite-top img {
+  width: 27%;
+  max-width: 116px;
+  height: auto;
+  flex: none;
+  align-self: flex-start;
+  margin: -32px -4px 0 0;
+  rotate: 8deg;
+  filter: drop-shadow(1px 4px 3px oklch(0.28 0.0594 10 / 40%));
+}
+.nf-invite-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  margin-top: 14px;
+  border-radius: 10px;
+  background: oklch(0.233 0.0481 315);
+  box-shadow: 0 3px 0 oklch(0.12 0.03 315);
+  color: var(--paper);
+  font-size: 1.125rem;
+  font-weight: 750;
+  transition: translate 90ms var(--ease-out);
+}
+.nf-invite-go:active {
+  translate: 0 2px;
+}
+/* Wide and not yet beside a binder: a tablet, or a phone on its side. The pack stands past the
+   end of the button and not above it, which on its side is the button on the first screen. */
+@media (min-width: 600px) and (max-width: 59.99rem) {
+  .nf-invite-top img {
+    position: absolute;
+    right: 24px;
+    width: 116px;
+    margin-top: -36px;
+  }
+  .nf-invite :is(.nf-invite-go, .nf-invite-back) {
+    max-width: calc(100% - 156px);
+  }
+}
+/* The tear line, and the names printed under it. */
+.nf-invite-names {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 0;
+  margin: 18px -16px 0;
+  padding: 12px 16px 0;
+  border-top: 2px dashed oklch(0.502 0.1 57 / 47%);
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+.nf-invite-names::before,
+.nf-invite-names::after {
+  content: "";
+  position: absolute;
+  top: -8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.nf-invite-names::before {
+  left: -7px;
+}
+.nf-invite-names::after {
+  right: -7px;
+}
+.nf-invite-names li:not(:last-child)::after {
+  content: "·";
+  margin-inline: 0.45em;
+}
+.nf-invite-back .nf-textlink {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.nf-invite-back {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 1.25rem;
+  margin: 12px 0 -10px;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* ---- The quiet stage ------------------------------------------------------- */
+
+.nf-quiet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  overflow: hidden;
+  place-items: center;
+  /* Solid: what is behind it is somebody's account, and the phone is being turned round. */
+  background: var(--ink);
+}
+.nf-quiet:focus {
+  outline: none;
+}
+.nf-quiet-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 0
+    calc(env(safe-area-inset-left) + 20px);
+}
+/* As big as the glass allows with the buttons on it, so clearing them moves nothing. */
+.nf-quiet-card {
+  position: relative;
+  z-index: 1;
+  width: min(
+    92vw,
+    34rem,
+    (100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 11.5rem) * 5 / 7
+  );
+  pointer-events: none;
+}
+.nf-quiet-card > * {
+  pointer-events: auto;
+}
+.nf-quiet-card > .nf-aura {
+  inset: -14% -30%;
+  /* Out before its own edge. There is room round a card on a tablet to see where it stops. */
+  mask-image: radial-gradient(ellipse closest-side, oklch(0 0 0) 55%, transparent);
+  pointer-events: none;
+}
+.nf-quiet-note {
+  position: relative;
+  margin-top: 14px;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+.nf-quiet :is(.nf-quiet-bar, .nf-turnbar) {
+  transition: opacity 180ms var(--ease-out);
+}
+/* Cleared, and still there for a keyboard: the moment one has the focus it is back. */
+.nf-quiet[data-bare] :is(.nf-quiet-bar, .nf-turnbar):not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Sideways there is no room for a card and its buttons one above the other. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .nf-quiet-card {
+    width: min(
+      50vw,
+      (100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 6.5rem) * 5 / 7
+    );
+  }
+  .nf-quiet-note {
+    margin-top: 6px;
+  }
+  .nf-quiet .nf-turnbar {
+    margin-top: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-quiet :is(.nf-quiet-bar, .nf-turnbar) {
+    transition: none;
   }
 }

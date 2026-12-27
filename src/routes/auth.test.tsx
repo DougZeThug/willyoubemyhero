@@ -228,6 +228,6 @@ describe("the reason printed on the page", () => {
     // Landing back signed out, they need the line they were shown, or it is a bare form.
     stashAuthNext("/players/pack");
     render(<AuthPage />);
-    expect(await screen.findByText(/your streak reward is waiting/i)).toBeInTheDocument();
+    expect(await screen.findByText(/an account keeps the cards you pull/i)).toBeInTheDocument();
   });
 });
