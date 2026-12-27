@@ -109,6 +109,13 @@ describe("a film with one", () => {
     expect(seamAt(from, { show: undefined })).toBe(1);
   });
 
+  it("goes dark nowhere at all when both halves are one take", () => {
+    const { from } = own.show!;
+    const oneTake = { show: { ...own.show!, join: true } };
+    for (const t of [0, from - 0.2, from - 0.01, from, from + 0.05, 9])
+      expect(seamAt(t, oneTake)).toBe(1);
+  });
+
   it("does not draw a part of the frame before it comes in", () => {
     expect(piecesAt(5, own)).toEqual([]);
     expect(piecesAt(6.15, own)).toHaveLength(6);
