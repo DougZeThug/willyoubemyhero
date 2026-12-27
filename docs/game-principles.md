@@ -84,7 +84,7 @@ Source: `src/lib/streaks.ts`.
   for secrets), each with its own finish or level. A _spare_ is a copy beyond the
   first of a card you hold.
 - Roster card: you always **keep one**; you choose which copy goes. The public
-  "Packed by N" count must not move because of a trade.
+  "Held by N" count must not move because of a trade.
 - Secret card: **any copy**, including your only one, may be traded or sold.
 - A duplicate secret never rewrites a level: if it rolls better, it becomes your
   owned copy and the old one becomes a spare (`promote_best_secret_copy`,

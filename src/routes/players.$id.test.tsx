@@ -336,7 +336,7 @@ describe("AC 14: the introduction on a player's page", () => {
   });
 });
 
-describe("putting this card on display", () => {
+describe("putting this card in the Showcase", () => {
   const stored = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.showcase) ?? "null");
   /** Four cards held, Alice's open. Whatever was chosen before is under this event's key. */
   function openAlice(chosen: string[] | null) {
@@ -356,7 +356,7 @@ describe("putting this card on display", () => {
     render(<PlayerCardPage />, { wrapper: createQueryWrapper().wrapper });
     return id;
   }
-  const put = () => fireEvent.click(screen.getByRole("button", { name: "Put on display" }));
+  const put = () => fireEvent.click(screen.getByRole("button", { name: "Add to Showcase" }));
   const up = () => stored().pins[`m:me|${EVENT_ID}`];
 
   beforeEach(() => {
@@ -393,7 +393,7 @@ describe("putting this card on display", () => {
   it("waits for the secrets before it changes anything", () => {
     secrets.current = { data: undefined, isLoading: true };
     openAlice(null);
-    expect(screen.getByRole("button", { name: "Put on display" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add to Showcase" })).toBeDisabled();
   });
 });
 

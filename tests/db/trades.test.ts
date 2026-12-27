@@ -279,7 +279,7 @@ describe("create_trade_offer", () => {
       /duplicate key/,
     ],
     [
-      // Each copy passes the spare check alone; together they empty the holding and drop "Packed by
+      // Each copy passes the spare check alone; together they empty the holding and drop "Held by
       // N".
       "an offer that would empty a card out",
       async () => {
@@ -406,7 +406,7 @@ describe("accept_trade_offer — roster cards", () => {
 
     expect((await swap([copy(mine[0])], [copy(theirs[0])])).ok).toBe(true);
 
-    // Both givers keep their row: a deleted one would move the public "Packed by N" count.
+    // Both givers keep their row: a deleted one would move the public "Held by N" count.
     expect(await pullCount(IDS.alice, aliceCard)).toBe(1);
     expect(await pullCount(IDS.bob, bobCard)).toBe(1);
     expect(await pullCount(IDS.bob, aliceCard)).toBe(1);

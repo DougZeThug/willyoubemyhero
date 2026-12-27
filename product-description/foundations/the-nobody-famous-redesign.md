@@ -27,7 +27,7 @@ one table per area: what the old text calls a thing, and what a person sees now.
 ## The vault
 
 At the top is the **showcase**: three cards you put on display, standing in the light. They
-are chosen with "Put on display" on a card or with Edit on the stage. They are kept on this
+are chosen with "Add to Showcase" on a card or with Edit on the stage. They are kept on this
 phone, for whoever is using it, and nobody else sees them. A card you no longer hold leaves
 the stage by itself. A fourth takes the place of the third, and a message offers Undo. With
 nothing chosen the stage shows your favorites, then your newest cards. This is apart from
@@ -101,8 +101,9 @@ A tapped card flies out of its sleeve to its own page, and back into the same sl
 
 ## A card's page and the full-screen card
 
-The card stands on a lit stage. Its finish, copies and pull rate are one line above the name,
-and the buttons are Put on display, Trade (only with a spare) and Share. Times and splits, comments and the set come after.
+The card stands on a lit stage. The name is first and the set and finish are one line under it. Copies,
+pull rate and holders are under Print details. The buttons are Add to Showcase, Trade (only with a
+spare) and Share, and a card that is already there says "In your Showcase" with a Remove. Times and splits, comments and the set come after.
 
 **A card you have not packed** never promises that a pack holds it. It says "Missing from your
 Vault", and how many collectors have it. The button is what can be done now: "Open today's pack"

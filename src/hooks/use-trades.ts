@@ -103,7 +103,7 @@ export function useTradeFeed(eventId: string | null | undefined, participantId?:
         // A trade landing is the moment two collections changed, so the feed is
         // not the only thing stale. Everything a swap can move gets invalidated
         // off the one event — including on the phones of people who were not in
-        // it, whose "Packed by N" counts have genuinely moved.
+        // it, whose "Held by N" counts have genuinely moved.
         qc.invalidateQueries({ queryKey: tradeFeedKey(eventId) });
         qc.invalidateQueries({ queryKey: tradeOffersKey(participantId) });
         void invalidateCardsMoved(qc, {

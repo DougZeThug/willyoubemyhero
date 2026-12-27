@@ -1,4 +1,4 @@
-// "Put on display", wherever a card is open. The third spot is given up for a fourth card, so the
+// In and out of the Showcase, wherever a card is open. The third spot is given up for a fourth card, so the
 // toast says so and can put it back exactly as it was.
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,10 +24,10 @@ describe("useDisplayPin", () => {
     expect([isOn("a"), isOn("b")]).toEqual([true, false]);
     act(() => toggle("b", "Bob Blitz"));
     expect(save).toHaveBeenLastCalledWith(["a", "b"]);
-    expect(said()[0]).toBe("Bob Blitz is on display");
+    expect(said()[0]).toBe("Bob Blitz is in your Showcase");
     act(() => toggle("a", "Alice Ace"));
     expect(save).toHaveBeenLastCalledWith([]);
-    expect(said()[0]).toBe("Alice Ace is off display");
+    expect(said()[0]).toBe("Alice Ace is out of your Showcase");
   });
 
   it("changes nothing while nobody knows what is up there", () => {

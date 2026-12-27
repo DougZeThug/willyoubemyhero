@@ -1,5 +1,5 @@
 import { SECRET_REASON, type OwnedSecret, type SecretCardView } from "@/lib/secret-cards";
-import { secretTierLabel, secretTierOddsLabel, secretTierStyle } from "@/lib/secret-rarity";
+import { secretTierLabel, secretTierStyle } from "@/lib/secret-rarity";
 import type { Rarity } from "@/lib/card-rarity";
 import { formatDay } from "@/lib/format";
 
@@ -100,10 +100,9 @@ export function SecretBackPanel({
           className={`font-semibold ${large ? "text-badge" : "text-[clamp(10px,4cqw,13px)]"}`}
           style={{ color: secretTierStyle(card.tier).accent }}
         >
-          {/* The level of this copy and the rate that produced it — the one fact
-              about a secret worth a second line on the back, exactly as the pull
-              odds are for a metal finish. */}
-          {secretTierLabel(card.tier)} · {secretTierOddsLabel(card.tier)}
+          {/* The level of this copy, without the rate. This back is also what a streak reward
+              turns over to, where the level was promised and the rate is not how it came. */}
+          {secretTierLabel(card.tier)}
         </span>
         {/* Takes the slot rather than sharing it: two facts in a footer this
             narrow wrap on a phone, and on a card from a finished set the set is

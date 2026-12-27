@@ -75,8 +75,8 @@ export function CardGrantPanel({ eventId }: { eventId: string }) {
     <AdminSection icon={<Gift className="h-4 w-4 shrink-0" />} title="Give a Card">
       <p className="mb-3 text-xs text-muted-foreground">
         Hands a player a copy of a base card. For putting back cards somebody lost — it does not
-        count as one of their daily pulls, and the public “packed by” number moves the same way a
-        real pull would.
+        count as one of their daily pulls, and the public “held by” number moves the same way a real
+        pull would.
       </p>
 
       <div className="space-y-2">

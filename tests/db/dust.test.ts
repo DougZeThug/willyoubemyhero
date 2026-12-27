@@ -550,7 +550,7 @@ describe("mill_card_copy", () => {
   });
 
   it("leaves the public count alone, drops the private one, recomputes the finish, and pays once", async () => {
-    // "Packed by N" counts card_pulls rows and a spare always survives, but the derived edition
+    // "Held by N" counts card_pulls rows and a spare always survives, but the derived edition
     // must fall.
     const { spareId, cardId } = await twoCopies("gold", "server");
     expect(await pullRow(cardId)).toMatchObject({ pull_count: 2, edition: "gold" });

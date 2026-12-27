@@ -53,8 +53,10 @@ Next control. Right arrow steps forward, and nothing says so.
   Showcase, the card says that: "Hide controls" or "Show controls", and turning it
   over is the Flip button's.
 - **A locked slot says what it is, once.** In the vault it is one link, "_Name_, missing from
-  your Vault, 15 collectors", with the back and the caption out of the way. On the card's own
+  your Vault, Held by 15 collectors", with the back and the caption out of the way. On the card's own
   page the back is one image, "_Name_ — missing from your Vault".
+- **The focus follows a control that is replaced.** Add to Showcase turns into a line with Remove, and
+  back, and the focus goes to the new button.
 - **Two cards with one name are told apart.** Where cards are picked or stepped through by
   name, a name two of them share is read with its set.
 - **The face-down cards flying out of the pack are hidden entirely**, so the

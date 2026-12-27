@@ -136,12 +136,12 @@ progress bar, no silhouettes of cards you have not found, and no empty slots. An
 unpulled secret is not _missing_ — it is unknown, and the page says nothing about
 it.
 
-The card sheet keeps the same rule. It shows the level of your copy and that
-level's pull rate, the date you first pulled it, "Pulled ×3" if you hold spares,
-and how many _people_ have found the card — never how many cards there are. That count is a read of
-its own. Where it did not arrive the sheet says nothing about other people, and least of all that you
-are the only one. The
-back prints the card's name, its flavour line, its level and odds, and either the
+The card sheet keeps the same rule. It shows the level of your copy, and under Print details that
+level's base chance, how many copies you hold, the date the oldest was pulled,
+and how many _people_ hold the card now — never how many cards there are. That count is a read of
+its own. Where it did not arrive the sheet says nothing about other people, and nobody is ever told
+that they are the only one. The
+back prints the card's name, its flavour line, its level, and either the
 date you pulled it or, on a card from a set you have finished, a "Set complete"
 mark in its place.
 

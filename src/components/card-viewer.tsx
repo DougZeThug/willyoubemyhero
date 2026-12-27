@@ -5,10 +5,8 @@ import {
   ArrowLeftRight,
   Clapperboard,
   GitCompareArrows,
-  History,
   IdCard,
   MoreHorizontal,
-  Pin,
   Rotate3d,
   Share2,
   Smartphone,
@@ -20,9 +18,11 @@ import { ZoomPanFrame } from "@/components/zoom-pan-frame";
 import { badgeFor } from "@/components/card-badge";
 import { CardLine } from "@/components/card-line";
 import { CardStage } from "@/components/card-stage";
-import { LineButton, LineFact } from "@/components/line-row";
+import { LineButton } from "@/components/line-row";
 import { LevelPips } from "@/components/level-pips";
 import { PresentationMode } from "@/components/presentation-mode";
+import { PrintDetails, rosterPrintFacts, secretPrintFacts } from "@/components/print-details";
+import { ShowcaseSpot } from "@/components/showcase-spot";
 import type { DisplayPin } from "@/hooks/use-display-pin";
 import {
   DropdownMenu,
@@ -36,12 +36,10 @@ import type { Edition } from "@/lib/card-edition";
 import { TierScope } from "@/components/tier-scope";
 import { FLIGHT_NAME } from "@/lib/card-flight";
 import { useSetName } from "@/hooks/use-secret-collections";
-import { packedByLabel } from "@/lib/card-pulls";
 import { playFlip } from "@/lib/card-sfx";
-import { formatDay } from "@/lib/format";
 import type { ImageUrlSet } from "@/lib/media";
 import type { Rarity } from "@/lib/card-rarity";
-import { secretTierCaption, secretTierStyle } from "@/lib/secret-rarity";
+import { secretTierLabel, secretTierStyle } from "@/lib/secret-rarity";
 import { rosterFavouriteId, secretFavouriteId, useVaultFavourites } from "@/lib/vault-favourites";
 import { stepIndex } from "@/lib/zoom";
 
@@ -355,7 +353,6 @@ export function CardViewer({
           go: () => go(dir),
         }
       : undefined;
-  const onDisplay = display?.isOn(favouriteId) ?? false;
 
   return (
     // Outside the details page's subtree, so the viewer is a tier scope of its own.
@@ -479,10 +476,10 @@ export function CardViewer({
           </CardStage>
 
           <section className="nf-curator" aria-label="About the card">
-            <CardFacts card={card} locked={locked} />
-            <h2 className="nf-title mt-1.5 text-[clamp(2rem,10vw,3.5rem)] text-balance [overflow-wrap:anywhere]">
+            <h2 className="nf-title text-[clamp(2rem,10vw,3.5rem)] text-balance [overflow-wrap:anywhere]">
               {card.name}
             </h2>
+            <CardFacts card={card} locked={locked} />
             {locked ? (
               missing
             ) : (
@@ -492,20 +489,12 @@ export function CardViewer({
                 )}
                 <div className="mt-4 flex flex-wrap gap-2">
                   {display && (
-                    <button
-                      type="button"
-                      aria-pressed={onDisplay}
-                      disabled={!display.ready}
-                      onClick={() => display.toggle(favouriteId, card.name)}
-                      className="nf-btn grow"
-                    >
-                      <Pin
-                        aria-hidden
-                        className="h-4 w-4"
-                        fill={onDisplay ? "currentColor" : "none"}
-                      />
-                      {onDisplay ? "On display" : "Put on display"}
-                    </button>
+                    <ShowcaseSpot
+                      key={card.id}
+                      display={display}
+                      id={favouriteId}
+                      name={card.name}
+                    />
                   )}
                   {/* Spares, not copies: handing over the only one you hold is a decision the
                       trade screen makes you look at, not something to start from a button. */}
@@ -529,12 +518,17 @@ export function CardViewer({
               {onDetails && (
                 <LineButton
                   icon={<IdCard />}
-                  title="Details"
+                  title="Player details"
                   detail="Times, splits and what people said"
                   onClick={onDetails}
                 />
               )}
-              {card.kind === "secret" && <SecretHistory card={card} />}
+              {/* Shut on a slot nobody has opened: what the copy is would give the card away. */}
+              {!locked && (
+                <PrintDetails
+                  facts={card.kind === "secret" ? secretPrintFacts(card) : rosterPrintFacts(card)}
+                />
+              )}
             </div>
           </section>
         </div>
@@ -562,13 +556,13 @@ function IntroductionButton({ ref, play }: Introduction) {
   );
 }
 
-/** Which shelf it is from, what this copy is, and how many you hold. */
+/** Which shelf it is from and what this copy is, under its name. */
 function CardFacts({ card, locked }: { card: ViewerCard; locked: boolean }) {
   const setName = useSetName()(card.kind === "secret" ? card.collection : null);
   if (card.kind === "roster") {
     const badge = locked ? null : badgeFor(card.rarity, card.edition);
     return (
-      <div className="flex flex-wrap items-baseline gap-x-3.5">
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3.5">
         <CardLine
           from="Roster"
           copy={
@@ -577,44 +571,23 @@ function CardFacts({ card, locked }: { card: ViewerCard; locked: boolean }) {
               color: badge.isEdition ? "var(--edn)" : "var(--tier)",
             }
           }
-          copies={locked ? null : card.copies}
         />
         {/* Why it is that: "Station King" is only a flex if you know what it took. */}
-        {badge?.subLine && <p className="text-meta text-muted-foreground">{badge.subLine}</p>}
+        {badge?.sub && <p className="text-meta text-muted-foreground">{badge.sub}</p>}
       </div>
     );
   }
   return (
-    <>
+    <div className="mt-1.5">
       <CardLine
         // Which page of the binder this is, now that the card is on its own. Still no
         // size: a name is not a count.
         from={setName}
         // The level of this copy, in its own colour. The foil is the card's look and
         // says nothing about how lucky the pull was.
-        copy={{ label: secretTierCaption(card.tier), color: secretTierStyle(card.tier).accent }}
-        copies={card.copies}
+        copy={{ label: secretTierLabel(card.tier), color: secretTierStyle(card.tier).accent }}
       />
       <LevelPips tier={card.tier} className="mt-1.5" />
-    </>
-  );
-}
-
-/**
- * Everything else a secret says about itself, which is deliberately less than a roster
- * card says: when the copy was pulled, and how many PEOPLE have. Never a denominator, never
- * a set size. "This copy" and not "you", because it may have come in a trade.
- */
-function SecretHistory({ card }: { card: Extract<ViewerCard, { kind: "secret" }> }) {
-  const found =
-    card.ownerCount === 1
-      ? "You are the only one who has found this"
-      : packedByLabel(card.ownerCount);
-  return (
-    <LineFact
-      icon={<History />}
-      title={`${card.copies > 1 ? "Oldest copy" : "This copy was"} pulled ${formatDay(card.firstPulledOn)}`}
-      detail={found}
-    />
+    </div>
   );
 }

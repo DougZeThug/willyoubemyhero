@@ -28,7 +28,7 @@ import { useCardPullCounts } from "@/hooks/use-card-pulls";
 import { useTradeBadge } from "@/hooks/use-trade-badge";
 import { useStreakStatus } from "@/hooks/use-streak";
 import { useMyCollection } from "@/hooks/use-my-collection";
-import { collectorsLabel, packedByLabel } from "@/lib/card-pulls";
+import { heldByLabel } from "@/lib/card-pulls";
 import { ReadFailed } from "@/components/read-failed";
 import { formatDay } from "@/lib/format";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
@@ -95,7 +95,7 @@ import {
   useVaultFavourites,
 } from "@/lib/vault-favourites";
 import { orderSecrets } from "@/lib/secret-order";
-import { secretTierCaption, secretTierStyle } from "@/lib/secret-rarity";
+import { secretTierLabel, secretTierStyle } from "@/lib/secret-rarity";
 import { newSeed, seededRng, shuffle } from "@/lib/format";
 import { CollectorSignupGate } from "@/components/collector-signup";
 import { cn } from "@/lib/utils";
@@ -1115,9 +1115,9 @@ function PlayersPage() {
   const secretTile = (s: OwnedSecret, onOwnShelf: boolean, lone: boolean) => {
     const rarity = secretFoil(s.foil, s.borderFx, s.tier);
     const favourite = secretFavouriteId(s.id);
-    const caption = secretTierCaption(s.tier);
+    const caption = secretTierLabel(s.tier);
     const copies = s.count > 1 ? `${s.count} copies` : null;
-    const packed = packedByLabel(s.ownerCount);
+    const held = heldByLabel(s.ownerCount);
     return (
       <div key={s.id} className="nf-tile relative">
         {/* The caption and what is left over open the card as well as the art does. Beside a
@@ -1133,7 +1133,7 @@ function PlayersPage() {
             );
           }}
           // One sentence again: the art and the caption both say the name.
-          aria-label={[s.name, caption, copies, packed].filter(Boolean).join(", ")}
+          aria-label={[s.name, caption, copies, held].filter(Boolean).join(", ")}
         >
           <div className="nf-sleeve" data-flight={favourite}>
             <HoloCard
@@ -1157,7 +1157,7 @@ function PlayersPage() {
               {/* Wraps outright rather than clamping like the name above it: this line is
                   one of five fixed captions, so a second line is the worst it can cost. */}
               <div style={{ color: secretTierStyle(s.tier).accent }}>{caption}</div>
-              {packed && <div>{packed}</div>}
+              {held && <div>{held}</div>}
               {/* Only off its own shelf: a favourite leaves its set's shelf for the pinned
                   one and would otherwise arrive with nothing left saying where it is from. */}
               {!onOwnShelf && <SetChip collection={s.collection} className="mt-1" />}
@@ -1183,7 +1183,7 @@ function PlayersPage() {
     const locked = isLocked(p.id);
     const copies = collected[p.id]?.count ?? 0;
     const favourite = rosterFavouriteId(p.id);
-    const collectors = collectorsLabel(pullCounts.data?.[p.id]);
+    const collectors = heldByLabel(pullCounts.data?.[p.id]);
     const tileBadge = cardBadge(
       { label: rarity.label, reason: "", accent: rarity.accent },
       locked ? "standard" : toEdition(collected[p.id]?.edition),

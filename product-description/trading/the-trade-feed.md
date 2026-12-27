@@ -89,7 +89,7 @@ described in [answering an offer](answering-an-offer.md).
 The feed is live. Completed trades are the one trading table published to
 realtime, and an insert into it redraws this panel on every connected phone —
 including the phones of people with no stake in the trade at all, whose public
-"packed by" counts have genuinely moved.
+"held by" counts have genuinely moved.
 
 Pending offers are not published and never will be. Publishing that table would
 make every card named in every open offer readable by anyone with a browser, so
@@ -148,7 +148,7 @@ the refetch lands, a beat after the toast that told you it worked.
 
 **The card economy.** The feed is the only public trace that a card moved between
 two people. It deliberately does not say which copy or what finish, so it cannot
-be used to track who holds the good print of anything. The public "packed by"
+be used to track who holds the good print of anything. The public "held by"
 count that appears on a card's back is unaffected by trading altogether — a giver
 always keeps a copy — so nothing in the feed contradicts anything on a card.
 

@@ -245,7 +245,7 @@ describe("buying", () => {
       tradeSparesKey(ME),
       myCardStatsKey(EVENT, ME),
       // A buyer who held none of that card now holds one, so the public
-      // "Packed by N" has genuinely risen.
+      // "Held by N" has genuinely risen.
       cardPullCountsKey(EVENT),
       mySecretsKey(ACTOR),
       packStatusKey(ACTOR),

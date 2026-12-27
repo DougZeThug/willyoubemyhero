@@ -143,7 +143,7 @@ const mill = (participantId: string, copyId: string) =>
 const statusOf = (listingId: string) =>
   one<string>("SELECT status AS r FROM public.market_listings WHERE id = $1", [listingId]);
 
-/** The public "Packed by N": one card_pulls row per person who holds the card. */
+/** The public "Held by N": one card_pulls row per person who holds the card. */
 const packedBy = (cardId: string) =>
   count("FROM public.card_pulls WHERE event_participant_id = $1", [cardId]);
 
@@ -242,7 +242,7 @@ describe("list_card_for_dust", () => {
   it.each([
     ["somebody else's card", "not_yours", (c: string[]) => list(IDS.bob, { copyId: c[0] })],
     // The rule the whole design hangs off: a sale may never take somebody to zero
-    // copies, because the row count per card is the public "Packed by N".
+    // copies, because the row count per card is the public "Held by N".
     ["an only copy", "last_copy", (c: string[]) => list(IDS.alice, { copyId: c[0] }), 1],
     ["a zero price, without raising", "bad_price", (c: string[]) => list(IDS.alice, { copyId: c[0], price: 0 })], // prettier-ignore
     ["a price past the ceiling, without raising", "bad_price", (c: string[]) => list(IDS.alice, { copyId: c[0], price: 10000 })], // prettier-ignore
@@ -359,7 +359,7 @@ describe("cancel_market_listing", () => {
 });
 
 describe("buy_market_listing", () => {
-  it("moves the card and the dust in two ledger rows that sum to zero, and never lowers Packed by N", async () => {
+  it("moves the card and the dust in two ledger rows that sum to zero, and never lowers Held by N", async () => {
     // NO HOUSE CUT. The marketplace moves dust and creates none, which is what
     // keeps the economy's only faucets the mill and the secret sale.
     const { listingId, cardId } = await shelf(120, 500);

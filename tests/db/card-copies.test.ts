@@ -175,7 +175,7 @@ describe("resync_card_pull", () => {
 
   it("removes the derived row when the last copy goes", async () => {
     // Unreachable through trading, which always leaves the giver a copy — which is
-    // precisely what stops a trade ever moving the public "Packed by N" count.
+    // precisely what stops a trade ever moving the public "Held by N" count.
     const ids = await cardIds();
     await record(IDS.alice, [ids[0]]);
     expect(await derived(IDS.alice, ids[0])).not.toBeNull();

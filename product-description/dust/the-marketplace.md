@@ -108,7 +108,7 @@ marketplace moves dust and creates none — which is what keeps the economy's on
 faucets the mill and the secret sale.
 
 The buyer's screen refreshes everything a card arriving touches: their spares,
-their vault counts, the public "packed by" count for that card, their secret
+their vault counts, the public "held by" count for that card, their secret
 shelf and, if the card finished a set, the trophy shelf. The seller's phone is
 poked with a content-free message meaning only "something of yours moved", and
 goes back for its stall, its balance and the shelf. A listing whose card has

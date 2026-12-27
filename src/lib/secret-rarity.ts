@@ -110,26 +110,23 @@ export function secretTierLabel(tier: string | null | undefined): string {
 }
 
 /**
- * "0.5%". Derived from the odds table rather than written out, so the copy
- * printed under a card cannot drift from the rate that produced it. No "pull"
- * suffix — the tier word beside it already says what the number is about.
+ * "0.5%". Derived from the odds table rather than written out, so what is printed about a
+ * card cannot drift from the rate that produced it.
+ *
+ * The chance of the LEVEL on a standard roll, and of nothing else: not of this card, and not of
+ * a copy a reward guaranteed, which was never rolled over the whole ladder. So it is only ever
+ * printed beside a line that says which chance it is (print-details.tsx), and never after the
+ * level's name, where "Common · 70%" read as seven packs in ten having the card in them.
  */
 export function secretTierOddsLabel(tier: string | null | undefined): string {
   return `${WEIGHT_BP[toSecretTier(tier)] / 100}%`;
 }
 
-/** "MYTHIC · 0.5%" — the one line printed under a secret. */
-export function secretTierCaption(tier: string | null | undefined): string {
-  return `${secretTierLabel(tier)} · ${secretTierOddsLabel(tier)}`;
-}
-
 /**
  * "Legendary or better" — what a streak milestone PROMISED, not what a copy is.
  *
- * Its own phrasing rather than reusing secretTierCaption, which prints the base
- * pull rate: under a card that was guaranteed, "3.5%" is the odds of the
- * thing that did not happen. The caption stays right in the vault, where a copy
- * carries no memory of how it was earned; this line belongs only on the screen
+ * Its own phrasing rather than the level and its rate: under a card that was guaranteed,
+ * "3.5%" is the odds of the thing that did not happen. This line belongs only on the screen
  * making the promise.
  *
  * Typed strictly, unlike its neighbours. They are loose because their values

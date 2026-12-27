@@ -89,9 +89,18 @@ Opened full screen out of the vault, a card has a previous and a next one as soo
 its kind on the page. A card that is the only one of its kind has no arrows. Where there is room
 beside the card the two arrows stand there. Where there is not, as on most phones, they stand in the
 row of buttons under it, with Flip and Zoom: never on the card, which stays as big as it is. Each is
-a full 44 pixels in both places, and the arrow keys do the same. Above the name is the set and,
-together, the level or finish and how many you hold. When they don't fit beside the set's name they
-take a line of their own, and no line begins with a slash.
+a full 44 pixels in both places, and the arrow keys do the same.
+
+Under the card the name comes first, and under the name the set and the level or finish of your copy.
+When the two don't fit side by side the level takes a line of its own, and no line begins with a
+slash. A card in the Showcase says "In your Showcase" with a Remove beside it. Any other has the
+button that puts it there.
+
+**Print details** is shut until it is pressed. It has how many copies you hold, the day the (oldest)
+one was pulled, how many collectors hold the card now, and the level or finish with its base chance.
+That chance is always explained: it is the chance of the level on a standard roll, a reward with a
+guaranteed level has better odds, and it is not the chance of drawing this card. A number nobody
+could read is left out. One holder is "1 current holder", and nobody is ever told they are the only one.
 
 ### Leave without acting
 

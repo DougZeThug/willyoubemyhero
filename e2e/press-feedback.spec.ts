@@ -453,7 +453,7 @@ const SWEEPS: Sweep[] = [
         // be the one button in the row nobody checked.
         flip: viewer.getByRole("button", { name: "Flip", exact: true }),
         "more actions": viewer.getByRole("button", { name: "More actions", exact: true }),
-        details: viewer.getByRole("button", { name: /^details/i }),
+        details: viewer.getByRole("button", { name: /^player details/i }),
         back: viewer.getByRole("button", { name: "Vault", exact: true }),
       };
     },

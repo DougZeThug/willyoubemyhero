@@ -78,7 +78,7 @@ except the run console.
 
 There is one exception in the middle. **Tearing a pack** deals from the roster
 already on screen and writes the three cards to the device immediately; only the
-"packed by" counts go to the server, and those retry three times with a pause
+"held by" counts go to the server, and those retry three times with a pause
 between them, then wait for the connection to come back before trying again. It
 is the one place in the app that watches for reconnection deliberately.
 

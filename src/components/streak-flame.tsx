@@ -32,7 +32,7 @@ export function StreakFlame({
    */
   compact?: boolean;
 }) {
-  // Nothing to say at zero, same rule as streakLine and packedByLabel. A streak
+  // Nothing to say at zero, same rule as streakLine and heldByLabel. A streak
   // nobody has is not worth a third of a phone-width header row.
   if (streak.current === 0) return null;
 

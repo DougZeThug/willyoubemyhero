@@ -128,7 +128,7 @@ test.describe("the full-screen card viewer", () => {
     server.set("getMyCardStats", OWNS_ALICE);
     await page.goto("/players/ep-alice?view=1");
 
-    await page.getByRole("button", { name: /details/i }).click();
+    await page.getByRole("button", { name: /player details/i }).click();
     await expect(viewer(page)).toBeHidden();
     await expect(page).toHaveURL(/\/players\/ep-alice$/);
     // The details page's own controls, which is what the second step is for.
@@ -266,8 +266,9 @@ test.describe("the full-screen card viewer", () => {
     // The load-bearing assertion of this whole file: a secret card has no
     // address, because an address is shareable.
     await expect(page).toHaveURL(/\/players\/?$/);
-    await expect(viewer(page).getByLabel("2 held")).toHaveText("×2");
-    await expect(viewer(page).getByText(/Packed by 3/)).toBeVisible();
+    await viewer(page).getByText("Print details").click();
+    await expect(viewer(page).getByText("2 copies")).toBeVisible();
+    await expect(viewer(page).getByText("Held by 3 collectors")).toBeVisible();
 
     // And still no denominator anywhere, viewer included.
     await expect(page.locator("body")).not.toContainText(/of \d+ secrets/i);

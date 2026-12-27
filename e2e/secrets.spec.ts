@@ -536,7 +536,7 @@ test.describe("the vault's secret shelf", () => {
 
     // A count of PEOPLE is allowed and is stated here deliberately, so the
     // distinction below is a rule rather than an accident.
-    await expect(shelf.getByText(/packed by 3/i)).toBeVisible();
+    await expect(shelf.getByText("Held by 3 collectors")).toBeVisible();
 
     // The one marker the page is allowed, and only in this exact shape: ONE tile
     // at the end of an open set, whatever is left in it. Two of them would be a
