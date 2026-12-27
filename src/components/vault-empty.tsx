@@ -22,6 +22,7 @@ const OF = { owned: "cards you own", missing: "missing cards", spares: "spares" 
 export function VaultEmpty({
   filter,
   query,
+  searchId,
   counting,
   onClearSearch,
   onShowAll,
@@ -29,6 +30,8 @@ export function VaultEmpty({
   filter: VaultFilter;
   /** What is in the search box, as it was typed. */
   query: string;
+  /** He looks up from his paper once in a search, not at every letter that is put right. */
+  searchId: string;
   /** A shelf has not answered yet, so "none" would be a guess. */
   counting: boolean;
   onClearSearch: () => void;
@@ -52,7 +55,7 @@ export function VaultEmpty({
           { title: `No ${OF[filter]} match “${wanted}”`, line: "It may be with your other cards." };
   return (
     <div className="nf-stage-empty">
-      <LivePose pose="read" />
+      <LivePose pose="read" once={searchId} />
       <div>
         <h2 className="nf-heading [overflow-wrap:anywhere]">{title}</h2>
         <p className="mt-1 text-muted-foreground">{line}</p>

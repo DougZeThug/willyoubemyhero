@@ -33,7 +33,7 @@ import { useMyCollection } from "@/hooks/use-my-collection";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
-import { useSecretCollections } from "@/hooks/use-secret-collections";
+import { useSetName } from "@/hooks/use-secret-collections";
 import { useStage } from "@/hooks/use-stage";
 import { useStreakStatus } from "@/hooks/use-streak";
 import { useWasMember } from "@/hooks/use-was-member";
@@ -54,8 +54,7 @@ import { dustLive } from "@/lib/dust";
 import { useMemberSession } from "@/lib/member-token";
 import { eventTabs, navTabs } from "@/lib/nav";
 import { useNavShape } from "@/lib/nav-shape";
-import { secretCollectionLabel } from "@/lib/secret-cards";
-import { nextMilestoneLine, STREAK_MILESTONES } from "@/lib/streaks";
+import { nextMilestoneLine, streakClaimNeeds, STREAK_MILESTONES } from "@/lib/streaks";
 import { getStreakHistory } from "@/lib/streaks.functions";
 import { useVaultFavourites } from "@/lib/vault-favourites";
 import { rosterKnown } from "@/lib/vault-summary";
@@ -147,7 +146,7 @@ function YouPage() {
   const history = useStreakHistory(actor);
 
   const secrets = useMySecrets(actor);
-  const collections = useSecretCollections();
+  const setName = useSetName();
   const allTrophies = useCollectionTrophies();
   const rosterIds = useMemo(() => (bundle?.participants ?? []).map((p) => p.id), [bundle]);
   // Third argument as the vault passes it, and for the same reason: without it
@@ -225,7 +224,12 @@ function YouPage() {
     : null;
   const [editing, setEditing] = useState(false);
   const [reading, setReading] = useState(false);
-  const rows = navTabs(useNavShape(event));
+  const gameDay = eventTabs(navTabs(useNavShape(event)));
+  /** Zero is a balance too, and the row is how somebody with none finds out what earns it. */
+  const balance = dustOn ? dust.data?.balance : null;
+  // Between seasons a guest is allowed none of the rows, and a heading over none of them reads
+  // as a list that did not load.
+  const hasClubhouse = balance != null || gameDay.length > 0;
 
   const streak = actor ? streakQuery.data : undefined;
   const claimedDays = new Set((history.data ?? []).map((entry) => entry.milestone));
@@ -233,7 +237,7 @@ function YouPage() {
     ...myTrophies.map((trophy) => ({
       key: `set-${trophy.collection}`,
       icon: <Trophy />,
-      title: secretCollectionLabel(trophy.collection, collections),
+      title: setName(trophy.collection) ?? trophy.label,
       note: "Set complete",
       won: true,
     })),
@@ -330,7 +334,9 @@ function YouPage() {
                         : "Start a streak"}
                 </span>
                 {streak && streak.current > 0 && (
-                  <span className="mt-0.5 block text-meta">{nextMilestoneLine(streak)}</span>
+                  <span className="mt-0.5 block text-meta">
+                    {nextMilestoneLine(streak, streakClaimNeeds(streak))}
+                  </span>
                 )}
               </span>
               <MascotPose pose="cheer" />
@@ -361,40 +367,42 @@ function YouPage() {
               <Medals medals={medals} />
             </section>
 
-            <section className="mt-9" aria-label="Clubhouse">
-              <h2 className="nf-heading text-section">Clubhouse</h2>
-              <div className="mt-1">
-                {dustOn && dust.data?.balance != null && (
-                  <LineLink
-                    to="/players/shop"
-                    icon={<Gem />}
-                    title={`${dust.data.balance.toLocaleString()} dust`}
-                    detail="Buy a card, sell a spare or take a bonus pull"
-                  />
-                )}
-                {eventTabs(rows).map((row) => (
-                  <LineLink
-                    key={row.id}
-                    to={row.to as "/leaderboard" | "/league"}
-                    icon={<row.icon />}
-                    title={row.id === "board" ? "Draft Combine" : row.label}
-                    detail={
-                      row.id === "board"
-                        ? "Every time on the board"
-                        : "Race day, draft, votes and archive"
-                    }
-                  />
-                ))}
-                {eventTabs(rows).some((row) => row.id === "league") && (
-                  <LineLink
-                    to="/awards"
-                    icon={<Award />}
-                    title="Awards"
-                    detail="Vote, and see who won what"
-                  />
-                )}
-              </div>
-            </section>
+            {hasClubhouse && (
+              <section className="mt-9" aria-label="Clubhouse">
+                <h2 className="nf-heading text-section">Clubhouse</h2>
+                <div className="mt-1">
+                  {balance != null && (
+                    <LineLink
+                      to="/players/shop"
+                      icon={<Gem />}
+                      title={`${balance.toLocaleString()} dust`}
+                      detail="Buy a card, sell a spare or take a bonus pull"
+                    />
+                  )}
+                  {gameDay.map((row) => (
+                    <LineLink
+                      key={row.id}
+                      to={row.to as "/leaderboard" | "/league"}
+                      icon={<row.icon />}
+                      title={row.id === "board" ? "Draft Combine" : row.label}
+                      detail={
+                        row.id === "board"
+                          ? "Every time on the board"
+                          : "Race day, draft, votes and archive"
+                      }
+                    />
+                  ))}
+                  {gameDay.some((row) => row.id === "league") && (
+                    <LineLink
+                      to="/awards"
+                      icon={<Award />}
+                      title="Awards"
+                      detail="Vote, and see who won what"
+                    />
+                  )}
+                </div>
+              </section>
+            )}
 
             <section className="mt-9" aria-label="Personal">
               <h2 className="nf-heading text-section">Personal</h2>

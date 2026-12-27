@@ -1,6 +1,6 @@
 // The profile screen, home to what used to be four places. Pinned: who the phone is, whether dust
 // shows, and the three device settings with no other home.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -85,7 +85,8 @@ vi.mock("@/hooks/use-streak", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-streak")>()),
   useStreakStatus: () => useStreakStatus(),
 }));
-vi.mock("@/hooks/use-dust", () => ({ useDustBalance: () => ({ data: { balance: 140 } }) }));
+const dust = vi.hoisted(() => ({ balance: 140 }));
+vi.mock("@/hooks/use-dust", () => ({ useDustBalance: () => ({ data: dust }) }));
 vi.mock("@/hooks/use-my-collection", () => ({ useMyCollection: () => useMyCollection() }));
 vi.mock("@/hooks/use-account", () => ({
   useAuthUser: () => ({ user: null, loading: false }),
@@ -570,6 +571,45 @@ describe("/you", () => {
       "href",
       "/players/shop",
     );
+  });
+
+  describe("the Clubhouse", () => {
+    const clubhouse = () => screen.queryByRole("region", { name: "Clubhouse" });
+    const season = (over: Record<string, unknown>) =>
+      useEventBundle.mockReturnValue(
+        settledBundle({ event: { id: EVENT_ID, name: "Draft Combine", active: true, ...over } }),
+      );
+    afterEach(() => {
+      dust.balance = 140;
+    });
+
+    it("is not there at all for somebody with no row in it", () => {
+      signedOut(false);
+      season({ dust_enabled: false, nav_hidden: ["board", "league"] });
+      render(<YouPage />);
+      expect(clubhouse()).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Clubhouse" })).toBeNull();
+      expect(screen.getByRole("region", { name: "Personal" })).toBeInTheDocument();
+    });
+
+    it("is there for an account with no dust, who has still to find out what earns it", () => {
+      dust.balance = 0;
+      season({ dust_enabled: true, nav_hidden: ["board", "league"] });
+      render(<YouPage />);
+      const rows = within(clubhouse()!).getAllByRole("link");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toHaveTextContent(/^0 dust/);
+    });
+
+    it("has the season's rows while there is a season", () => {
+      season({ dust_enabled: true, nav_hidden: [] });
+      render(<YouPage />);
+      expect(
+        within(clubhouse()!)
+          .getAllByRole("link")
+          .map((row) => row.getAttribute("href")),
+      ).toEqual(["/players/shop", "/leaderboard", "/league", "/awards"]);
+    });
   });
 
   it("waits for the streak status instead of reporting an empty streak", () => {

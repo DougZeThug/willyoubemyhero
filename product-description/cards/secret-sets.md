@@ -83,8 +83,9 @@ last. Empty groups are dropped, which is exactly what makes a set you own nothin
 from absent rather than empty.
 
 Until the set list lands, a shelf falls back to the four sets that shipped, so a
-newer set can briefly head itself with its raw identity before settling to its
-name.
+newer set can briefly head itself with its identity in words ("Cornhole Team
+Combo Cards") before settling to its name. Beside a card, and on the receipt, the
+set is left out until its name is known: that line is read out as it appears.
 
 > Technical note: the set list is fetched by every device that opens the vault
 > and is not gated on holding anything, so the _names_ of the active sets travel

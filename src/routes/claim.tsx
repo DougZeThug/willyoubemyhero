@@ -46,6 +46,34 @@ export const Route = createFileRoute("/claim")({
   component: ClaimPage,
 });
 
+/**
+ * The name picked and the code typed, for as long as they are the same person's.
+ *
+ * Somebody who signs out with this screen open leaves both of theirs on it, on a phone that is
+ * about to be handed on. Not while a claim is on its way, whose name goes back off the phone when
+ * the cards could not follow it: that person is still here, and tries again.
+ */
+function useClaimForm(
+  signedInAs: string | null,
+  busy: boolean,
+  pickable: readonly { id: string }[],
+) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  // Adjusted during render rather than from an effect: same answer, one render fewer.
+  const [wasSignedInAs, setWasSignedInAs] = useState(signedInAs);
+  if (wasSignedInAs !== signedInAs) {
+    setWasSignedInAs(signedInAs);
+    if (signedInAs === null && !busy) {
+      setSelected(null);
+      setCode("");
+    }
+  }
+  /** Only a name that can be seen to be chosen: a friend's is not on this list at all. */
+  const chosen = pickable.some((p) => p.id === selected) ? selected : null;
+  return { chosen, setSelected, code, setCode };
+}
+
 function ClaimPage() {
   const navigate = useNavigate();
   const { with: door, next } = Route.useSearch();
@@ -72,14 +100,13 @@ function ClaimPage() {
   // because the empty branch below has to ask about the list this screen actually offers.
   const pickable = (roster.data ?? []).filter((p) => p.hasCode && !p.isCollector);
 
-  const [selected, setSelected] = useState<string | null>(null);
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-
-  // Once you're claimed there's nothing to do here but sign out.
-  // Adjusted during render rather than from an effect: same answer, one render fewer.
-  if (session && selected !== session.participantId) setSelected(session.participantId);
+  const { chosen, setSelected, code, setCode } = useClaimForm(
+    session?.participantId ?? null,
+    busy,
+    pickable,
+  );
 
   /** On to what they came for. Replaced, so Back is not a second go at claiming. */
   function leave() {
@@ -88,13 +115,13 @@ function ClaimPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!selected || !code.trim() || busy) return;
+    if (!chosen || !code.trim() || busy) return;
     setBusy(true);
     try {
       // Read the cards on this handset BEFORE it becomes a member: the collection
       // hook starts pruning against the server the instant the token lands.
       const held = await snapshotLocalCollection();
-      const res = await claimFn({ data: { participantId: selected, code: code.trim() } });
+      const res = await claimFn({ data: { participantId: chosen, code: code.trim() } });
       if (!res.ok) {
         // Distinguished from a wrong code: during a lockout the RIGHT code
         // fails too, and "doesn't match" would read as a misprinted card.
@@ -107,7 +134,7 @@ function ClaimPage() {
         return;
       }
       const became = await becomeMember({
-        participantId: selected,
+        participantId: chosen,
         token: res.token,
         name: res.name,
         held,
@@ -187,7 +214,6 @@ function ClaimPage() {
                     if (user) await signOutAccount();
                     clearMemberToken();
                     tradeAsk.set(null);
-                    setCode("");
                     toast.success(
                       user ? "Signed out of your account" : "Signed out on this device",
                     );
@@ -283,11 +309,11 @@ function ClaimPage() {
                   <button
                     key={p.id}
                     type="button"
-                    aria-pressed={selected === p.id}
+                    aria-pressed={chosen === p.id}
                     onClick={() => setSelected(p.id)}
                     className={cn(
                       "flex min-h-12 cursor-pointer items-center rounded-lg border px-3.5 py-2 text-left text-sm font-bold transition-colors",
-                      selected === p.id
+                      chosen === p.id
                         ? "border-gold bg-gold/10 text-gold"
                         : "border-border-strong bg-card hover:border-violet",
                     )}
@@ -296,9 +322,7 @@ function ClaimPage() {
                         line reads "Alice A…", and this is the screen where somebody
                         has to find their own name. */}
                     <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{p.name}</span>
-                    {selected === p.id && (
-                      <Check aria-hidden className="ml-auto h-4 w-4 shrink-0" />
-                    )}
+                    {chosen === p.id && <Check aria-hidden className="ml-auto h-4 w-4 shrink-0" />}
                   </button>
                 ))}
               </div>
@@ -349,7 +373,7 @@ function ClaimPage() {
               here (§15: the strongest cyan goes to the one action that matters). */}
           <button
             type="submit"
-            disabled={busy || !selected || !code.trim()}
+            disabled={busy || !chosen || !code.trim()}
             className="nf-btn nf-btn-lg w-full"
           >
             {busy ? "Checking…" : "Claim"}

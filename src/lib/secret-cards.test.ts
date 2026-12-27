@@ -11,6 +11,7 @@ import {
   SECRET_RARITY,
   secretFoil,
   SECRET_REASON,
+  secretCollectionLabel,
   UNSORTED_COLLECTION_LABEL,
 } from "./secret-cards";
 
@@ -25,6 +26,19 @@ const RARITY_TIERS: RarityTier[] = [
 
 // Every admin-pickable foil, resolved through the same function the app uses.
 const FOILS = SECRET_FOIL_OPTIONS.map((o) => ({ id: o.id, rarity: secretFoil(o.id) }));
+
+describe("what a set is called", () => {
+  it.each([
+    ["pets", "Pets"],
+    // Nobody has a name for these any more, or not yet. Their own words, then, and never the id.
+    ["cornhole-team-combo-cards", "Cornhole Team Combo Cards"],
+    ["legacyPets", "Legacy Pets"],
+    ["backyard_2026", "Backyard 2026"],
+    [null, UNSORTED_COLLECTION_LABEL],
+  ])("%s is %s", (id, label) => {
+    expect(secretCollectionLabel(id)).toBe(label);
+  });
+});
 
 describe("every secret foil", () => {
   it.each(FOILS)("$id keeps its accent opaque, like every real tier does", ({ rarity }) => {
@@ -327,7 +341,7 @@ describe("groupBySecretCollection", () => {
 
   it("keeps a retired id visible, ahead of the unsorted pile", () => {
     // Ids are add-only, but a set dropped from the list still has rows pointing
-    // at it. Those cards render under their own id rather than vanishing.
+    // at it. Those cards render under their own id, in words, rather than vanishing.
     const groups = groupBySecretCollection([
       card(null, "Unfiled"),
       card("gazebos", "The Gazebo"),
@@ -335,7 +349,7 @@ describe("groupBySecretCollection", () => {
     ]);
     expect(groups.map((g) => g.label)).toEqual([
       "Cornhole Collection",
-      "gazebos",
+      "Gazebos",
       UNSORTED_COLLECTION_LABEL,
     ]);
   });
@@ -361,7 +375,7 @@ describe("groupBySecretCollection", () => {
       [card("gazebos", "The Gazebo")],
       [{ id: "cornhole", label: "Cornhole Collection" }],
     );
-    expect(groups.map((g) => g.label)).toEqual(["gazebos"]);
+    expect(groups.map((g) => g.label)).toEqual(["Gazebos"]);
   });
 
   it("prefers a live rename over the shipped label for a set still on the list", () => {

@@ -16,7 +16,7 @@ const SLOW_SIGNAL_MS = 3_000;
  * never touches the request or its timeout: it only says the wait is not a
  * lost pack.
  */
-function SlowSignal() {
+export function SlowSignal({ says = "Slow signal — it's yours either way" }: { says?: string }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setSlow(true), SLOW_SIGNAL_MS);
@@ -25,7 +25,7 @@ function SlowSignal() {
   if (!slow) return null;
   return (
     <p role="status" className="px-4 text-center text-meta font-semibold text-muted-foreground">
-      Slow signal — it&apos;s yours either way
+      {says}
     </p>
   );
 }
@@ -37,10 +37,13 @@ function SlowSignal() {
  */
 export function PackDealingSlot({
   state,
+  again = false,
   art,
   onRetry,
 }: {
   state: "idle" | "pending" | "failed" | "unavailable";
+  /** Back in a pack they were halfway through. It was dealt before, and is not dealt twice. */
+  again?: boolean;
   art: ImageUrlSet | null;
   onRetry: () => void;
 }) {
@@ -49,7 +52,9 @@ export function PackDealingSlot({
       ? "No signal"
       : state === "unavailable"
         ? "Nothing to deal today"
-        : "Dealing…";
+        : again
+          ? "Getting your cards…"
+          : "Dealing…";
   return (
     <div className="nf-pack-scene">
       <div className="nf-pack-head" data-long>

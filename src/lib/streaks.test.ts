@@ -4,8 +4,12 @@ import {
   isStreakMilestone,
   nextMilestone,
   nextMilestoneLine,
+  asOf,
+  rungAway,
+  streakClaimNeeds,
   previousDay,
   streakLine,
+  streakState,
   streakMilestone,
   walkStreak,
   type Streak,
@@ -67,14 +71,34 @@ describe("nextMilestoneLine", () => {
   const at = (current: number) => walkStreakOfLength(current);
 
   it("names the rung above and what it pays", () => {
-    expect(nextMilestoneLine(at(1))).toBe("Day 3 pays a bonus secret.");
-    expect(nextMilestoneLine(at(3))).toBe("Day 7 pays Rare or better.");
-    expect(nextMilestoneLine(at(13))).toBe("Day 14 pays Epic or better.");
-    expect(nextMilestoneLine(at(29))).toBe("Day 30 pays Legendary or better.");
+    expect(nextMilestoneLine(at(1))).toBe("Day 3 pays a bonus secret. 2 more days to go.");
+    expect(nextMilestoneLine(at(3))).toBe("Day 7 pays Rare or better. 4 more days to go.");
+    expect(nextMilestoneLine(at(12))).toBe("Day 14 pays Epic or better. 2 more days to go.");
+  });
+
+  it("names the pack instead, one pack short of a rung", () => {
+    expect(nextMilestoneLine(at(2))).toBe("Open tomorrow's pack to earn a bonus secret.");
+    expect(nextMilestoneLine({ ...at(2), openedToday: false })).toBe(
+      "Open today's pack to earn a bonus secret.",
+    );
+    expect(nextMilestoneLine(at(29))).toBe(
+      "Open tomorrow's pack to earn a bonus secret, Legendary or better.",
+    );
+  });
+
+  it("says what claiming takes before the day it can be claimed", () => {
+    const line = (kind: "guest" | "member", canClaim: boolean) =>
+      nextMilestoneLine(at(2), streakClaimNeeds({ kind, canClaim }));
+    expect(line("guest", false)).toBe(
+      "Open tomorrow's pack to earn a bonus secret. Sign in to claim it.",
+    );
+    // Here on a player code: signed in already, with no account to pay it to.
+    expect(line("member", false)).toMatch(/Add an account to claim it\.$/);
+    expect(line("member", true)).toMatch(/bonus secret\.$/);
   });
 
   it("says guaranteed at the top, where there is no better", () => {
-    expect(nextMilestoneLine(at(30))).toBe("Day 60 pays Mythic, guaranteed.");
+    expect(nextMilestoneLine(at(30))).toBe("Day 60 pays Mythic, guaranteed. 30 more days to go.");
   });
 
   it("says nothing once every rung is behind you", () => {
@@ -82,6 +106,36 @@ describe("nextMilestoneLine", () => {
     // of a phone screen.
     expect(nextMilestoneLine(at(60))).toBeNull();
     expect(nextMilestoneLine(at(365))).toBeNull();
+  });
+});
+
+describe("how far a rung is", () => {
+  const at = (current: number, openedToday = true) => ({
+    ...walkStreakOfLength(current),
+    openedToday,
+  });
+
+  it("counts what is left, and never the rung's own number", () => {
+    expect(rungAway(at(1), 3)).toBe("2 more days");
+    expect(rungAway(at(2), 3)).toBe("Tomorrow");
+    expect(rungAway(at(2, false), 3)).toBe("Today");
+    expect(rungAway(at(2), 60)).toBe("58 more days");
+  });
+
+  it("asks for the next pack once, whichever line does it", () => {
+    for (const streak of [at(2), at(2, false), at(4), at(4, false), at(70), at(70, false)]) {
+      const said = `${streakState(streak)} ${nextMilestoneLine(streak) ?? ""}`;
+      expect(said.match(/tomorrow|today's pack/gi) ?? []).toHaveLength(1);
+      expect(streakState(streak)).not.toMatch(/\d/);
+    }
+  });
+
+  it("does not still say tomorrow on a phone left open past midnight", () => {
+    const answer = { ...at(2), today: "2026-08-24" };
+    expect(rungAway(asOf(answer, "2026-08-24"), 3)).toBe("Tomorrow");
+    expect(rungAway(asOf(answer, "2026-08-25"), 3)).toBe("Today");
+    // A phone whose clock is behind takes nothing away.
+    expect(asOf(answer, "2026-08-23")).toBe(answer);
   });
 });
 

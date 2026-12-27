@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const enter = vi.hoisted(() => vi.fn(() => ({ play: vi.fn(), leave: vi.fn() })));
@@ -10,6 +10,7 @@ const empty = (over: Partial<React.ComponentProps<typeof VaultEmpty>> = {}) => (
   <VaultEmpty
     filter="all"
     query="z"
+    searchId="one"
     counting={false}
     onClearSearch={() => {}}
     onShowAll={() => {}}
@@ -17,6 +18,25 @@ const empty = (over: Partial<React.ComponentProps<typeof VaultEmpty>> = {}) => (
   />
 );
 beforeEach(() => enter.mockClear());
+
+it("leaves him to his paper when a search that found something comes to nothing again", async () => {
+  vi.useFakeTimers();
+  const look = async (searchId: string) => {
+    const calls = enter.mock.calls.length;
+    const { unmount } = render(empty({ searchId }));
+    const cues = (enter.mock.calls as unknown[][])[calls]?.[3] as
+      { onReady: () => void } | undefined;
+    act(() => cues?.onReady());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    unmount();
+  };
+  await look("a search");
+  await look("a search");
+  expect(enter).toHaveBeenCalledOnce();
+  await look("the next one");
+  expect(enter).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
+});
 
 it("has somebody look up from his newspaper once, and not again for every letter typed", () => {
   const { rerender } = render(empty());

@@ -391,6 +391,17 @@ describe("review", () => {
   });
 });
 
+const ASK = { side: "want", kind: "roster", eventParticipantId: "ep-alice" } as const;
+
+/** What one person has to trade: these and nothing else. */
+const only = (...held: TradeSpares["roster"]): TradeSpares => ({
+  participantId: THEM,
+  roster: held,
+  secrets: [],
+  blocked: [],
+  ownedRoster: [],
+});
+
 describe("arriving from a card", () => {
   it("stages the plainest copy of the card somebody tapped, once a partner is picked", async () => {
     renderBuilder({ intent: { side: "give", kind: "roster", eventParticipantId: "ep-alice" } });
@@ -402,6 +413,93 @@ describe("arriving from a card", () => {
       within(tray("You give")).getByRole("button", { name: /remove alice ace/i }),
     ).toBeInTheDocument();
     expect(tray("You give")).toHaveTextContent("1 / 4");
+  });
+
+  it("puts it on the table again for the next person asked", async () => {
+    SPARES.current[THEM] = only(roster({ copyId: "their-alice", viewerOwns: false }));
+    SPARES.current[OTHER] = only(roster({ copyId: "her-alice", viewerOwns: false }));
+    renderBuilder({ intent: ASK });
+    await userEvent.click(screen.getByRole("button", { name: /^Bob Blitz/ }));
+    expect(screen.getByText("Asking Bob Blitz for Alice Ace.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Carol Crush/ }));
+    expect(screen.getByText("Asking Carol Crush for Alice Ace.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(tray("You get")).toHaveTextContent("1 / 4");
+    expect(
+      within(tray("You get")).getByRole("button", { name: /remove alice ace/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("does not take a read that failed for a no, and finds the card once it is read", async () => {
+    SPARES.failed = true;
+    const { rerender, props } = renderBuilder({ intent: ASK });
+    await userEvent.click(screen.getByRole("button", { name: /^Bob Blitz/ }));
+    expect(screen.queryByText(/has no spare/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Couldn't check whether Bob Blitz has a spare Alice Ace."),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /try again/i }));
+    expect(SPARES.refetch).toHaveBeenCalledTimes(1);
+
+    SPARES.failed = false;
+    SPARES.current[THEM] = only(roster({ copyId: "their-alice", viewerOwns: false }));
+    rerender(<TradeBuilder {...props} />);
+    expect(screen.getByText("Asking Bob Blitz for Alice Ace.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /try again/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(tray("You get")).toHaveTextContent("1 / 4");
+  });
+
+  it("still says no after a retry that says no", async () => {
+    SPARES.failed = true;
+    const { rerender, props } = renderBuilder({ intent: ASK });
+    await userEvent.click(screen.getByRole("button", { name: /^Bob Blitz/ }));
+    SPARES.failed = false;
+    SPARES.current[THEM] = only(roster({ eventParticipantId: "ep-erin" }));
+    rerender(<TradeBuilder {...props} />);
+    expect(screen.getByText("Bob Blitz has no spare Alice Ace.")).toBeInTheDocument();
+  });
+
+  describe("who has it", () => {
+    const rows = () =>
+      within(screen.getByRole("group", { name: "Who to trade with" }))
+        .getAllByRole("button")
+        .map((row) => row.getAttribute("aria-label"));
+
+    it("names the card beside whoever has a spare of it, and only there", () => {
+      SPARES.current[THEM] = only(roster({ eventParticipantId: "ep-erin" }));
+      SPARES.current[OTHER] = only(
+        roster({ viewerOwns: false }),
+        roster({ copyId: "x", eventParticipantId: "ep-dave" }),
+      );
+      renderBuilder({ intent: ASK });
+      expect(rows()).toEqual([
+        "Bob Blitz, 1 spare, no Alice Ace",
+        "Carol Crush, Has Alice Ace, 2 spares",
+      ]);
+    });
+
+    it("says nothing about it until the answer is in, and keeps the order when it is", () => {
+      SPARES.current[THEM] = undefined;
+      SPARES.current[OTHER] = undefined;
+      const { rerender, props } = renderBuilder({ intent: ASK });
+      expect(rows()).toEqual(["Bob Blitz", "Carol Crush"]);
+      SPARES.current[OTHER] = only(roster({ viewerOwns: false }));
+      rerender(<TradeBuilder {...props} />);
+      expect(rows()).toEqual(["Bob Blitz", "Carol Crush, Has Alice Ace, 1 spare"]);
+    });
+
+    it("claims nothing out of a read that failed", () => {
+      SPARES.failed = true;
+      renderBuilder({ intent: ASK });
+      expect(rows()).toEqual(["Bob Blitz, spares unknown", "Carol Crush, spares unknown"]);
+    });
+
+    it("stays out of it for somebody offering a card, or here for nothing in particular", () => {
+      SPARES.current[THEM] = only(roster({ viewerOwns: false }));
+      renderBuilder({ intent: { ...ASK, side: "give" } });
+      expect(rows()[0]).toBe("Bob Blitz, 1 spare");
+    });
   });
 
   it("says so when the person picked has no spare of it", async () => {

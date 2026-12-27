@@ -74,7 +74,9 @@ shown name by name.
 
 If the device already holds a member token, none of this is drawn. The page
 becomes a single card with the player's name on it, a line about what you can now
-do, a link to the vault, and a button reading "Sign out on this device".
+do, a link to the vault, and a button reading "Sign out on this device". Signing out brings the
+form back with no name chosen and no code in it, for whoever has the phone next, and Claim needs a
+name that can be seen to be chosen in the list.
 
 ### Leave without acting
 

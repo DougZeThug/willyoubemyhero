@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { HoloCardProps } from "@/components/holo-card";
 import { useLadder } from "@/hooks/use-ladder";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
@@ -11,6 +11,9 @@ import { secretLadder, type LightStep } from "@/lib/reveal-ladder";
 import { SECRET_CHIME, SECRET_DUPE_CHIME } from "@/lib/secret-cards";
 import { FACE_LANDS_AT, FLIP_MS } from "@/lib/stand-view";
 
+/** How long a face has to have been up before a tap can mean that it was seen. */
+const SEEN_MS = 400;
+
 export type SecretTurn = {
   /** The card has been turned over. */
   revealed: boolean;
@@ -22,6 +25,10 @@ export type SecretTurn = {
   turn: Pick<HoloCardProps, "faceDown" | "flipped" | "onFlippedChange" | "flipMs" | "shineDelayMs">;
   /** The card's introduction, for `RevealFilm`. */
   film: ReturnType<typeof useRevealFilm>;
+  /** Straight to the turn, or to the film before it. Null once either has begun. */
+  hurry: (() => void) | null;
+  /** The face has been up for a moment, so putting the card away loses nothing. */
+  seen: boolean;
 };
 
 /**
@@ -29,7 +36,9 @@ export type SecretTurn = {
  * and the card turns itself onto its art. A first copy with an introduction plays that
  * in between, and lies face up when it is over.
  *
- * With reduced motion there is no climb to watch, so it is turned at once.
+ * With reduced motion there is no climb to watch, so it is turned at once. And nobody has to
+ * watch it either: `hurry` goes straight to what comes after it. It may be called before
+ * `enabled`, and then nothing is left to wait for once it is.
  */
 export function useSecretRevealTurn({
   id,
@@ -52,10 +61,12 @@ export function useSecretRevealTurn({
   const [turned, setTurned] = useState<"by itself" | "by its film" | null>(null);
   const revealed = turned !== null;
   const [landed, setLanded] = useState(false);
+  const [seen, setSeen] = useState(false);
+  const [hurried, setHurried] = useState(false);
   /** Null until somebody turns it by hand. */
   const [flipped, setFlipped] = useState<boolean | null>(null);
   const { steps, ms } = secretLadder(tier);
-  const ladder = useLadder(steps, enabled && !revealed && !reduced, "secret");
+  const ladder = useLadder(steps, enabled && !revealed && !reduced && !hurried, "secret");
   const film = useRevealFilm({ cardId: revealed || duplicate ? null : id, url: intro });
   const filmed = turned === "by its film";
   const { play } = film;
@@ -66,20 +77,30 @@ export function useSecretRevealTurn({
     cardRef.current = { duplicate, rarity };
   });
 
+  // Once and never again: a second `play` while the first is waiting for its film answers that
+  // there is none, and the card would turn over with the film still to come.
+  const asked = useRef(false);
   useEffect(() => {
-    if (!enabled || revealed) return;
+    if (!enabled || revealed || asked.current) return;
     if (reduced) {
       setTurned("by itself");
       return;
     }
     const climbed = async () => {
+      asked.current = true;
       const answer = await play({ onTurn: () => setTurned("by its film") });
       if (answer) setFilmOver(answer);
       else setTurned("by itself");
     };
-    const t = setTimeout(() => void climbed(), ms);
+    const t = setTimeout(() => void climbed(), hurried ? 0 : ms);
     return () => clearTimeout(t);
-  }, [enabled, revealed, reduced, ms, play]);
+  }, [enabled, revealed, reduced, hurried, ms, play]);
+
+  useEffect(() => {
+    if (!landed) return;
+    const t = setTimeout(() => setSeen(true), SEEN_MS);
+    return () => clearTimeout(t);
+  }, [landed]);
 
   useEffect(() => {
     if (turned !== "by itself") return;
@@ -109,6 +130,8 @@ export function useSecretRevealTurn({
     void celebrateSecret(cardRef.current.rarity);
   }, [filmOver]);
 
+  const hurryUp = useCallback(() => setHurried(true), []);
+
   return {
     revealed,
     landed,
@@ -121,5 +144,7 @@ export function useSecretRevealTurn({
       ...(filmed && flipped === null && FILM_TURN),
     },
     film,
+    hurry: revealed || hurried || film.up ? null : hurryUp,
+    seen,
   };
 }

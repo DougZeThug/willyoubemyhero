@@ -34,7 +34,7 @@ it: a flame, "Day 3", and a button reading **Claim Three Days**. You tap it. The
 screen goes dark, the flame swells, a number climbs to 3, and a card lands
 face-down, lights up from behind and turns over. It is a secret you did not have.
 One button — "Nice" — and you are back on the summary, where the block now says
-_Streak alive. Come back tomorrow._ and, under it, _Day 7 pays Rare or better._
+_Streak alive. Come back tomorrow._ and, under it, _Day 7 pays Rare or better. 4 more days to go._
 
 Miss a day and the flame reads the same number for one more day, with the line
 changed to _open today's pack to keep it alive_. Miss two and it is gone.
@@ -86,7 +86,12 @@ purpose strictly beat keeping it. Now farming day 3 farms commons, and the thirt
 nobody broke is the only route to a guaranteed legendary.
 
 That promise is printed one rung ahead of wherever you are standing — _Day 7 pays
-Rare or better._ — because a ladder nobody can see is not a reason to come back.
+Rare or better._ — because a ladder nobody can see is not a reason to come back. The day before
+a rung it says so outright: _Open tomorrow's pack to earn a bonus secret._ A guest is told in the
+same breath to sign in to claim it, and an account with no player that it needs one. The receipt
+and the ladder use the same words. The ladder says the day you are on once, over its rungs. Each
+rung has its day on the badge and what is left of the way on the right: "Tomorrow", or "4 more
+days".
 
 ## The interaction, event by event
 
@@ -171,7 +176,13 @@ and the climb gives it away a step at a time.
 
 A card you did not have, and that has
 [an introduction](opening-a-pack.md#an-introduction), plays it between the climb and
-its face. "Nice" is not there until that is over, or a tap on it would cost you both.
+its face.
+
+Until the card is face up the button reads "Show my card", and a tap on it goes straight there: the
+count, the climb and the turn are skipped and the card is lying face up. Only then does it become
+"Nice", a moment after the card has landed, so a second tap of the same thumb can't put away a card
+nobody has seen. While an introduction plays a tap ends the introduction. The same goes for a bonus
+secret bought in the Market.
 
 A duplicate still gets the reveal, because it was bought with a month of showing
 up, but it gets its own quieter chime and no confetti, and the button underneath

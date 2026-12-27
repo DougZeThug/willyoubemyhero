@@ -328,6 +328,54 @@ describe("a sort", () => {
   });
 });
 
+describe("an owned card in a set", () => {
+  const LONG = "Bartholomew Longfellow The Third Of Westminster";
+  const tile = () =>
+    screen.getByRole("button", { name: new RegExp(`^${LONG}`) }).closest(".nf-tile") as HTMLElement;
+  const viewer = () => screen.queryByTestId("card-viewer");
+  beforeEach(() => {
+    window.localStorage.clear();
+    useMySecrets.mockReturnValue({
+      data: { cards: [{ ...PETS[0], name: LONG, count: 2 }], pulled: 1 },
+    });
+  });
+
+  it.each([
+    ["its name", () => tile().querySelector(".nf-tile-name")!],
+    ["its art", () => tile().querySelector(".nf-sleeve")!],
+    ["its rarity", () => tile().querySelector(".nf-tile-meta")!],
+  ])("opens when %s is pressed", async (_, part) => {
+    render(<PlayersPage />);
+    await userEvent.click(part());
+    expect(viewer()).toHaveAccessibleName(LONG);
+  });
+
+  it.each(["{Enter}", " "])("is one stop for a keyboard, and opens on '%s'", async (key) => {
+    render(<PlayersPage />);
+    // The card and its star, side by side and neither in the other.
+    const stops = within(tile()).getAllByRole("button");
+    expect(stops).toHaveLength(2);
+    expect(stops[0]).not.toContainElement(stops[1]);
+    expect(stops[0].querySelector("button, a, [tabindex]")).toBeNull();
+    stops[0].focus();
+    await userEvent.keyboard(key);
+    expect(viewer()).toHaveAccessibleName(LONG);
+  });
+
+  it("is starred without being opened", async () => {
+    render(<PlayersPage />);
+    const star = within(tile()).getAllByRole("button")[1];
+    expect(star).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(star);
+    expect(viewer()).toBeNull();
+    // It has a shelf of its own now, with the same star on it.
+    const starred = screen
+      .getAllByRole("button", { name: new RegExp(LONG) })
+      .filter((button) => button.getAttribute("aria-pressed") === "true");
+    expect(starred.length).toBeGreaterThan(0);
+  });
+});
+
 describe("a shelf with one card on it", () => {
   const grid = () => petsShelf().querySelector(".nf-grid")!;
   const guestWith = (cards: typeof PETS) => {
@@ -988,6 +1036,38 @@ describe("before there is a card", () => {
     expect(screen.queryByText(/display/i)).toBeNull();
     // The names themselves are still underneath.
     expect(screen.getByRole("heading", { name: "Roster" })).toBeInTheDocument();
+  });
+
+  it("finds a name on the roster for a guest, and says so when nobody has it", async () => {
+    guest();
+    render(<PlayersPage />);
+    const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    const names = () => [...shelf.querySelectorAll(".nf-tile-name")].map((el) => el.textContent);
+    const field = within(shelf).getByRole("searchbox", { name: "Find someone" });
+    expect(names()).toEqual(["Abe", "Bea"]);
+    await userEvent.type(field, "be");
+    expect(names()).toEqual(["Abe", "Bea"]);
+    await userEvent.type(field, "a");
+    expect(names()).toEqual(["Bea"]);
+    expect(within(shelf).getByRole("status")).toHaveTextContent("1 player called “bea”.");
+    await userEvent.type(field, "trice");
+    expect(names()).toEqual([]);
+    expect(within(shelf).getByRole("status")).toHaveTextContent(
+      "Nobody here is called “beatrice”.",
+    );
+    // The invitation above it has not gone anywhere, and the field still has what was typed.
+    expect(screen.getByTestId("first-pack")).toBeInTheDocument();
+    await userEvent.clear(field);
+    expect(names()).toEqual(["Abe", "Bea"]);
+  });
+
+  it("has the binder's own search, and only that, for somebody with cards", () => {
+    actor.current = "m:me";
+    useMySecrets.mockReturnValue({ data: { cards: PETS, pulled: 2 } });
+    packProgress.current = { state: "done", left: 0, now: 0 };
+    render(<PlayersPage />);
+    expect(screen.queryByRole("searchbox", { name: "Find someone" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Search your vault" })).toBeInTheDocument();
   });
 
   it("says nothing about a display to somebody with an empty vault and no invitation", () => {

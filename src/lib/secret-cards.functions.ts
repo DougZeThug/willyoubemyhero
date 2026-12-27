@@ -128,20 +128,30 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
 
   const { data: pulls, error } = await db
     .from("secret_card_pulls")
-    .select("secret_card_id, pulled_on, is_duplicate, tier")
+    .select("secret_card_id, pulled_on, is_duplicate, tier, acquired_at")
     .eq(actor.kind === "member" ? "participant_id" : "guest_id", actor.id)
     .order("pulled_on", { ascending: false })
-    .returns<Pick<SecretPullRow, "secret_card_id" | "pulled_on" | "is_duplicate" | "tier">[]>();
+    .returns<
+      Pick<
+        SecretPullRow,
+        "secret_card_id" | "pulled_on" | "is_duplicate" | "tier" | "acquired_at"
+      >[]
+    >();
   if (error) throw error;
 
   // Ownership comes from the non-duplicate rows; duplicates only bump the count.
-  const owned = new Map<string, { firstPulledOn: string; count: number; tier: string }>();
+  const owned = new Map<
+    string,
+    { firstPulledOn: string; acquiredAt: string; count: number; tier: string }
+  >();
   for (const p of pulls) {
     const seen = owned.get(p.secret_card_id);
     if (seen) {
       seen.count += 1;
       // Ordered newest first, so every later row is older than the one held.
       seen.firstPulledOn = p.pulled_on;
+      // Its own order: the copy with the oldest history can be the one that was traded in today.
+      if (Date.parse(p.acquired_at) < Date.parse(seen.acquiredAt)) seen.acquiredAt = p.acquired_at;
       // Best wins across every copy. Postgres hands ownership to the best copy
       // when one is added, but a better copy that arrived before 20261007120000
       // by trade or purchase can still sit as a duplicate under a worse owner,
@@ -150,6 +160,7 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
     } else {
       owned.set(p.secret_card_id, {
         firstPulledOn: p.pulled_on,
+        acquiredAt: p.acquired_at,
         count: 1,
         tier: toSecretTier(p.tier),
       });
@@ -200,6 +211,7 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
         ...card,
         ...(intro && { intro }),
         firstPulledOn: mine.firstPulledOn,
+        acquiredAt: mine.acquiredAt,
         count: mine.count,
         // How many people have found this one. A count of 1 means you are the only
         // person who ever has — a statement about your card, which leaks nothing

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setMotionOff } from "@/lib/motion-pref";
 import { setMatchMedia } from "@/test/setup";
@@ -7,13 +8,18 @@ const stage = vi.hoisted(() => ({
   canDraw: vi.fn<() => boolean>(),
   atHand: vi.fn<() => boolean>(),
   enter: vi.fn(),
+  onCannotDraw: vi.fn((told: () => void) => {
+    stage.told = told;
+    return () => undefined;
+  }),
+  told: () => undefined as void,
 }));
 vi.mock("@/lib/mascot/actor", () => stage);
 const cue = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/card-sfx", () => ({ cue }));
 
 import { Cameo } from "./cameo";
-import { LiveMascot, LivePose } from "./live-mascot";
+import { LiveMascot, LivePose, useLively } from "./live-mascot";
 import { Paparazzi } from "./paparazzi";
 import { callPaparazzi } from "@/lib/mascot/paparazzi";
 
@@ -123,6 +129,35 @@ describe("a pose that is acted out", () => {
     expect(actor.play).toHaveBeenCalledTimes(2);
   });
 
+  it("looks up from his paper once in a search, however often there is nothing to find", async () => {
+    const nothing = async (search: string, ms = 1000) => {
+      const before = stage.enter.mock.calls.length;
+      const view = render(<LivePose pose="read" once={search} />);
+      if (stage.enter.mock.calls.length > before) act(() => cues().onReady());
+      await wait(ms);
+      view.unmount();
+    };
+    // Typed on past it before he had moved: he has not done it yet.
+    await nothing("first", 300);
+    expect(actor.play).not.toHaveBeenCalled();
+    await nothing("first");
+    expect(actor.play.mock.calls).toEqual([["peek"]]);
+    await nothing("first");
+    await nothing("first");
+    expect(actor.play).toHaveBeenCalledOnce();
+    await nothing("second");
+    expect(actor.play).toHaveBeenCalledTimes(2);
+  });
+
+  it("is not taken off in the middle of it by the next search", async () => {
+    const { rerender } = render(<LivePose pose="read" once="one" />);
+    act(() => cues().onReady());
+    await wait(1000);
+    rerender(<LivePose pose="read" once="two" />);
+    expect(actor.leave).not.toHaveBeenCalled();
+    expect(shown()).toBe("live");
+  });
+
   it("goes when the screen does", () => {
     const { unmount } = render(<LivePose pose="cheer" />);
     unmount();
@@ -131,13 +166,20 @@ describe("a pose that is acted out", () => {
 });
 
 describe("the head in the masthead", () => {
-  const head = (offstage = false) => (
-    <a href="#home">
-      <LiveMascot offstage={offstage} />
-      <span>Home</span>
-    </a>
-  );
-  const tapHim = () => fireEvent.click(document.querySelector(".nf-live") as Element);
+  /** The masthead: he has a button where he can answer, and is part of the way home elsewhere. */
+  function Masthead({ offstage }: { offstage: boolean }) {
+    const lively = useLively();
+    const greeted = useRef(-Infinity);
+    return (
+      <>
+        {lively && <LiveMascot offstage={offstage} greetedRef={greeted} />}
+        <a href="#home">{lively ? "" : "Head and "}Home</a>
+      </>
+    );
+  }
+  const head = (offstage = false) => <Masthead offstage={offstage} />;
+  const him = () => screen.getByRole("button", { name: "Say hello to the mascot" });
+  const tapHim = () => fireEvent.click(him());
   /** He is on and has done his first blink. */
   async function settled() {
     const view = render(head());
@@ -237,21 +279,41 @@ describe("the head in the masthead", () => {
     expect(actor.play.mock.calls).toEqual([["doubleBlink"]]);
   });
 
-  it("does not stand between a tap and where the link goes", async () => {
+  it("is no part of the way home, and says what he did to somebody who can't see it", async () => {
     await settled();
-    const click = vi.fn();
-    screen.getByRole("link").addEventListener("click", click);
+    expect(him().closest("a")).toBeNull();
+    expect(screen.getByRole("link")).not.toContainElement(him());
+    const said = screen.getByRole("status");
+    expect(said).toBeEmptyDOMElement();
     tapHim();
-    expect(click).toHaveBeenCalledOnce();
-    expect(click.mock.calls[0][0].defaultPrevented).toBe(false);
+    expect(said).toHaveTextContent(/straightens his crown/i);
+    act(() => cues().onDone?.("greet"));
+    expect(said).toBeEmptyDOMElement();
+    tapHim();
+    expect(said).toHaveTextContent(/blinks at you/i);
   });
 
-  it("is a picture with motion turned down, tapped or not", async () => {
-    setMatchMedia((q) => q.includes("reduce"));
+  it.each([
+    ["motion is turned down", () => setMatchMedia((q) => q.includes("reduce"))],
+    ["this browser can't draw him", () => stage.canDraw.mockReturnValue(false)],
+  ])("offers nothing to press where %s, and goes back to the way home", async (_, arrange) => {
+    arrange();
     render(head());
-    tapHim();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByRole("link", { name: "Head and Home" })).toBeInTheDocument();
     await wait(60_000);
     expect(stage.enter).not.toHaveBeenCalled();
+  });
+
+  it("stops being a button once drawing him has failed", async () => {
+    await settled();
+    stage.canDraw.mockReturnValue(false);
+    act(() => {
+      cues().onFail();
+      stage.told();
+    });
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByRole("link", { name: "Head and Home" })).toBeInTheDocument();
   });
 });
 

@@ -15,6 +15,8 @@ import { plainClick } from "./plain-click";
 export type BinderPlace = {
   searching: boolean;
   query: string;
+  /** Which search this is. The next one gets another, and correcting this one doesn't. */
+  searchId: string;
   /** Of a shuffled binder, or coming back would be a new deal. */
   shuffleSeed: string;
 };

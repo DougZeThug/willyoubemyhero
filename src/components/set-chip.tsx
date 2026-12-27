@@ -1,5 +1,5 @@
-import { useSecretCollections } from "@/hooks/use-secret-collections";
-import { SECRET_RARITY, secretCollectionLabel, setAccent } from "@/lib/secret-cards";
+import { useSecretCollections, useSetName } from "@/hooks/use-secret-collections";
+import { SECRET_RARITY, setAccent } from "@/lib/secret-cards";
 import { cn } from "@/lib/utils";
 
 /**
@@ -25,18 +25,12 @@ export function SetChip({
   collection: string | null | undefined;
   className?: string;
 }) {
-  // The live list, or undefined while it is still in the air — in which case the
-  // helpers below fall back to the sets that shipped. See useSecretCollections.
+  // The live list, or undefined while it is still in the air. An admin can HIDE a set, which
+  // takes it out of the answer while its cards are still in somebody's vault, and then the
+  // sets that shipped are asked instead. `useSetName` says the same about the name.
   const sets = useSecretCollections();
-  if (!collection) return null;
-  // The live list first, then the sets that shipped, then the id itself.
-  //
-  // An admin can HIDE a set, which takes it out of getSecretCollections' answer
-  // — it only returns active ones — while the cards filed into it are still in
-  // somebody's vault. Handing the helpers a list that does not contain this id
-  // would print `legacyPets` on the card, which reads as a bug rather than as a
-  // label. Passing undefined instead drops them onto SECRET_COLLECTIONS, which
-  // is exactly the fallback they were written with.
+  const name = useSetName()(collection);
+  if (!collection || name === null) return null;
   const list = sets?.some((c) => c.id === collection) ? sets : undefined;
   // The shelf's own fallback, so a card from an untinted set wears the shared
   // secret green rather than going colourless on its own.
@@ -54,7 +48,7 @@ export function SetChip({
         background: `color-mix(in oklab, ${accent} 18%, transparent)`,
       }}
     >
-      {secretCollectionLabel(collection, list)}
+      {name}
     </span>
   );
 }

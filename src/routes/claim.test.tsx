@@ -250,6 +250,62 @@ describe("which name is chosen", () => {
   });
 });
 
+describe("handing the phone on", () => {
+  const FRIEND = { participantId: "c-zoe", name: "Zoe" };
+  const claimButton = () => screen.getByRole("button", { name: /^claim$/i });
+
+  it("chooses nobody for the next person, least of all whoever just signed out", async () => {
+    // A friend is on nobody's list here, so their name would be chosen with nothing to show it.
+    useQuery.mockReturnValue(
+      rosterState({ data: [ATHLETE, { ...COLLECTOR, id: "c-zoe", name: "Zoe" }] }),
+    );
+    useMemberSession.mockReturnValue(FRIEND);
+    const { rerender } = render(<ClaimPage />);
+    useMemberSession.mockReturnValue(null);
+    rerender(<ClaimPage />);
+
+    expect(screen.queryByRole("button", { pressed: true })).toBeNull();
+    const code = screen.getByLabelText(/your code/i);
+    expect(code).toHaveValue("");
+    await userEvent.type(code, "ABC123");
+    expect(claimButton()).toBeDisabled();
+    await userEvent.type(code, "{Enter}");
+    expect(claimPlayer).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Doug" }));
+    expect(claimButton()).toBeEnabled();
+    await userEvent.click(claimButton());
+    expect(claimPlayer).toHaveBeenCalledWith({
+      data: { participantId: "p-doug", code: "ABC123" },
+    });
+  });
+
+  it("forgets a name and a code typed before somebody signed in", async () => {
+    const { rerender } = render(<ClaimPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Doug" }));
+    await userEvent.type(screen.getByLabelText(/your code/i), "ABC123");
+    useMemberSession.mockReturnValue(FRIEND);
+    rerender(<ClaimPage />);
+    useMemberSession.mockReturnValue(null);
+    rerender(<ClaimPage />);
+    expect(screen.queryByRole("button", { pressed: true })).toBeNull();
+    expect(screen.getByLabelText(/your code/i)).toHaveValue("");
+  });
+
+  it("will not claim a name that has left the list, and has it back when the list has", async () => {
+    const { rerender } = render(<ClaimPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Doug" }));
+    await userEvent.type(screen.getByLabelText(/your code/i), "ABC123");
+    useQuery.mockReturnValue(rosterState({ data: [{ ...ATHLETE, hasCode: false }] }));
+    rerender(<ClaimPage />);
+    expect(claimButton()).toBeDisabled();
+    useQuery.mockReturnValue(rosterState({ data: [ATHLETE] }));
+    rerender(<ClaimPage />);
+    expect(screen.getByRole("button", { pressed: true })).toHaveAccessibleName("Doug");
+    expect(claimButton()).toBeEnabled();
+  });
+});
+
 describe("the arrow at the top", () => {
   afterEach(() => history.replaceState(null, "", "/"));
 
@@ -361,6 +417,29 @@ describe("claiming a player", () => {
 
     expect(releaseAdoptionHold).toHaveBeenCalledTimes(1);
     expect(releaseAdoptionHold).toHaveBeenCalledWith("p-doug", {});
+  });
+
+  it("keeps the name and the code for another try when the cards cannot be filed", async () => {
+    // Signed in for as long as the cards were on their way, then off again by itself.
+    const view = render(<ClaimPage />);
+    await userEvent.click(screen.getByRole("button", { name: /doug/i }));
+    await userEvent.type(screen.getByLabelText(/your code/i), "ABC123");
+    let fail = (_: Error) => {};
+    adoptLocalCollection.mockImplementation(
+      () => new Promise((_, reject) => (fail = reject as typeof fail)),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^claim$/i }));
+    await waitFor(() => expect(adoptLocalCollection).toHaveBeenCalled());
+    useMemberSession.mockReturnValue({ participantId: "p-doug", name: "Doug" });
+    view.rerender(<ClaimPage />);
+    useMemberSession.mockReturnValue(null);
+    view.rerender(<ClaimPage />);
+    adoptLocalCollection.mockRejectedValue(new Error("offline"));
+    fail(new Error("offline"));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByRole("button", { pressed: true })).toHaveAccessibleName("Doug");
+    expect(screen.getByLabelText(/your code/i)).toHaveValue("ABC123");
   });
 
   it("claims nothing when this handset's cards could not be read", async () => {

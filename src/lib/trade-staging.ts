@@ -160,6 +160,14 @@ export function spareForIntent(want: TradeIntent, spares: TradeSpares | undefine
   return copies[0] ? stagedRoster(copies[0]) : null;
 }
 
+/** Whether what is staged is the card an intent means, whichever copy of it was picked. */
+export function isIntended(want: TradeIntent, { item }: Staged): boolean {
+  if (want.kind === "roster") {
+    return item.kind === "roster" && item.eventParticipantId === want.eventParticipantId;
+  }
+  return item.kind === "secret" && item.name === want.name;
+}
+
 /**
  * Whether anything on this side is its owner's only copy.
  *

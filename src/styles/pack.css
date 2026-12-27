@@ -483,6 +483,16 @@ button.nf-receipt-what:not(:disabled) {
   color: oklch(0.4 0.035 80);
   font: 500 0.6875rem/1.4 var(--font-mono);
 }
+/* A line that is not printed yet. Still, because nothing is being dealt. */
+.nf-receipt-blank {
+  display: block;
+  height: 0.625rem;
+  border-radius: 3px;
+  background: oklch(0.39 0.06 78 / 16%);
+}
+.nf-receipt[data-waiting] {
+  opacity: 0.72;
+}
 .nf-receipt-stamp {
   flex: none;
   padding: 3px 6px;

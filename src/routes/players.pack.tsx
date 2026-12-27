@@ -92,6 +92,7 @@ import {
   wait,
 } from "@/lib/pack-ceremony";
 import { PackDealingSlot } from "@/components/pack-dealing-slot";
+import { PackRecapWaiting } from "@/components/pack-recap-waiting";
 import { QuietDisplayAway } from "@/components/quiet-stage";
 import { favouriteIdOf, pulledCards } from "@/components/viewer-cards";
 import { useIsOnline } from "@/hooks/use-online";
@@ -1329,6 +1330,12 @@ function PackPage() {
 
   /** The wrapper is off and the cards are not here yet, or never will be. */
   const dealing = torn && !opening && (slots == null || slots.length === 0);
+  /** Which of the two is on its way: a pack finished before, or one still to be looked at. */
+  const recapDue = dealing && stage === "complete" && openState !== "unavailable";
+  const askAgain = () => {
+    setOpenState("pending");
+    setOpenRequest((r) => ({ kind: r?.kind ?? "tear", nonce: (r?.nonce ?? 0) + 1 }));
+  };
   /** What the recap can hold up: this pack's own prints, and only those turned over. */
   const pulled =
     stage === "complete"
@@ -1362,7 +1369,7 @@ function PackPage() {
       )}
       <QuietDisplayAway quiet={quiet} cards={pulled} />
       <PackTop
-        title={stage === "complete" && !dealing ? "Pack recap" : "Daily pack"}
+        title={stage === "complete" && (!dealing || recapDue) ? "Pack recap" : "Daily pack"}
         opening={stage === "opening"}
         covered={quiet.open !== null}
       />
@@ -1433,14 +1440,18 @@ function PackPage() {
               </>
             }
           />
+        ) : recapDue ? (
+          <PackRecapWaiting
+            prints={revealed.length}
+            failed={openState === "failed"}
+            onRetry={askAgain}
+          />
         ) : dealing ? (
           <PackDealingSlot
             state={openState}
+            again={openRequest?.kind === "resume"}
             art={universalBack(packBack.data?.urls)}
-            onRetry={() => {
-              setOpenState("pending");
-              setOpenRequest((r) => ({ kind: r?.kind ?? "tear", nonce: (r?.nonce ?? 0) + 1 }));
-            }}
+            onRetry={askAgain}
           />
         ) : stage === "revealing" ? (
           // No heading. The card is the interface — a title over it is a web page

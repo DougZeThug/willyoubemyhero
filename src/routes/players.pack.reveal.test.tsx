@@ -455,6 +455,78 @@ describe("the mascot over the recap", () => {
   });
 });
 
+describe("a pack that was dealt before, on a slow connection", () => {
+  const PACK = [roster("ep-2"), secret("rare"), roster("ep-1")];
+  const answer = { ok: true, day: leagueDay(), fresh: false, packsOpened: 1, cards: PACK };
+  /** The row this phone kept, with the prints themselves still to be fetched. */
+  async function comeBack(row: Partial<PackState>) {
+    loadPackState.mockResolvedValue({
+      dayKey: leagueDay(),
+      identity: "m:me",
+      ids: PACK.map((c) => c.id),
+      cards: PACK.map((c) => ({ kind: c.kind, id: c.id })),
+      revealed: [0, 1, 2],
+      cursor: 3,
+      ...row,
+    });
+    let deal: (cards: typeof answer) => void = () => undefined;
+    openPack.mockImplementation(() => new Promise((resolve) => (deal = resolve)));
+    render(<PackPage />);
+    await pass(50);
+    return () => act(async () => deal(answer));
+  }
+  const cheers = () => enter.mock.calls.filter((call) => call[2] === "celebrate").length;
+  const titles = () => screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent);
+  /** What stands on the receipt itself. */
+  const lines = () => [...document.querySelectorAll(".nf-receipt:not([data-waiting]) li")];
+
+  it("is a recap that is loading, and never a card being dealt", async () => {
+    const arrive = await comeBack({});
+    expect(titles()).toContain("Loading your recap…");
+    expect(document.body).toHaveTextContent("Pack recap");
+    expect(document.body).not.toHaveTextContent(/dealing|daily pack/i);
+    // Its shape only. Nothing on it says what was in the pack, or can be pressed.
+    expect(screen.getByTestId("recap-waiting")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByTestId("pack-tally")).toBeNull();
+    await pass(3500);
+    expect(screen.getByText(/your cards are in your vault already/i)).toBeInTheDocument();
+
+    await arrive();
+    await pass(100);
+    expect(screen.queryByTestId("recap-waiting")).toBeNull();
+    expect(lines()).toHaveLength(3);
+    // In the order they were dealt in.
+    expect(lines()[1]).toHaveTextContent("Pickles");
+    // One draw, and nothing to celebrate a second time.
+    expect(openPack).toHaveBeenCalledOnce();
+    expect(cheers()).toBe(0);
+    expect(burst).not.toHaveBeenCalled();
+    expect(celebrate).not.toHaveBeenCalled();
+    expect(celebrateSecret).not.toHaveBeenCalled();
+  });
+
+  it("says only the recap is missing when it can't be fetched, and tries again", async () => {
+    await comeBack({});
+    cleanup();
+    openPack.mockReset().mockRejectedValue(new Error("offline"));
+    render(<PackPage />);
+    await pass(9000);
+    expect(titles()).toContain("No signal");
+    expect(screen.getByText(/only the recap is missing/i)).toBeInTheDocument();
+    openPack.mockReset().mockResolvedValue(answer);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await pass(200);
+    expect(lines()).toHaveLength(3);
+    expect(openPack).toHaveBeenCalledOnce();
+  });
+
+  it("doesn't call it dealing when somebody comes back halfway through one", async () => {
+    await comeBack({ revealed: [0], cursor: 1 });
+    expect(document.body).toHaveTextContent("Getting your cards…");
+    expect(document.body).not.toHaveTextContent(/dealing|recap/i);
+  });
+});
+
 describe("Reveal all with less motion", () => {
   const pack = () => [
     roster("ep-1"),

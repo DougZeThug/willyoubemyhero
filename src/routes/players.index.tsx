@@ -265,6 +265,7 @@ function PlayersPage() {
   // Not a preference: a search is a question you ask once, so it is never stored.
   const [searching, setSearching] = useState(place?.searching ?? false);
   const [query, setQuery] = useState(place?.query ?? "");
+  const [searchId, setSearchId] = useState(() => place?.searchId ?? newSeed());
   // The keyboard is for somebody who has just pressed Search, not for one coming back to it.
   const [asked, setAsked] = useState(false);
   // Another person's cards from here on, on a phone that was handed over or signed out with the
@@ -278,8 +279,8 @@ function PlayersPage() {
     }
   }
   useEffect(() => {
-    keepPlace(actor, { searching, query, shuffleSeed });
-  }, [actor, searching, query, shuffleSeed]);
+    keepPlace(actor, { searching, query, searchId, shuffleSeed });
+  }, [actor, searching, query, searchId, shuffleSeed]);
   const wanted = searching ? query.trim().toLowerCase() : "";
   /** Nothing asked of the binder, so every shelf in it is whole. */
   const whole = filter === "all" && wanted === "";
@@ -1108,51 +1109,60 @@ function PlayersPage() {
   const secretTile = (s: OwnedSecret, onOwnShelf: boolean, lone: boolean) => {
     const rarity = secretFoil(s.foil, s.borderFx, s.tier);
     const favourite = secretFavouriteId(s.id);
+    const caption = secretTierCaption(s.tier);
+    const copies = s.count > 1 ? `${s.count} copies` : null;
+    const packed = packedByLabel(s.ownerCount);
     return (
       <div key={s.id} className="nf-tile relative">
-        <div className="nf-sleeve" data-flight={favourite}>
-          <HoloCard
-            frontUrl={s.artUrl}
-            backUrl={null}
-            name={s.name}
-            rarity={rarity}
-            intensity="subtle"
-            interactive={false}
-            onClick={() =>
-              flyCard(favourite, "open", () =>
-                setOpenSecret({ cards: null, index: visibleSecrets.indexOf(s), id: s.id }),
-              )
-            }
-          />
-        </div>
+        {/* The caption and what is left over open the card as well as the art does. Beside a
+            name that answers on every roster tile, one that does nothing reads as broken. */}
+        <button
+          type="button"
+          className="nf-tile-link group"
+          onClick={() =>
+            flyCard(favourite, "open", () =>
+              setOpenSecret({ cards: null, index: visibleSecrets.indexOf(s), id: s.id }),
+            )
+          }
+          // One sentence again: the art and the caption both say the name.
+          aria-label={[s.name, caption, copies, packed].filter(Boolean).join(", ")}
+        >
+          <div className="nf-sleeve" data-flight={favourite}>
+            <HoloCard
+              frontUrl={s.artUrl}
+              backUrl={null}
+              name={s.name}
+              rarity={rarity}
+              intensity="subtle"
+              interactive={false}
+            />
+          </div>
+          <div className="nf-tile-cap">
+            <span className="nf-tile-name group-hover:text-primary">{s.name}</span>
+            {copies && <span className="nf-tile-count">×{s.count}</span>}
+          </div>
+          {/* The level of your copy, in its own colour, with the pips above the word:
+              at this size they are the thing that is actually read. */}
+          <LevelPips tier={s.tier} className="nf-tile-pips mx-0.5 mt-0.5" />
+          {(lone || view !== "compact") && (
+            <div className="nf-tile-meta">
+              {/* Wraps outright rather than clamping like the name above it: this line is
+                  one of five fixed captions, so a second line is the worst it can cost. */}
+              <div style={{ color: secretTierStyle(s.tier).accent }}>{caption}</div>
+              {packed && <div>{packed}</div>}
+              {/* Only off its own shelf: a favourite leaves its set's shelf for the pinned
+                  one and would otherwise arrive with nothing left saying where it is from. */}
+              {!onOwnShelf && <SetChip collection={s.collection} className="mt-1" />}
+            </div>
+          )}
+        </button>
+        {/* A sibling, never a child, for the reason the roster tile below gives. */}
         <FavouriteButton
           name={s.name}
           on={isFavourite(favourite)}
           onToggle={() => togglePin(favourite)}
           className={starCorner(lone)}
         />
-        <div className="nf-tile-cap">
-          <span className="nf-tile-name">{s.name}</span>
-          {s.count > 1 && (
-            <span className="nf-tile-count" aria-label={`${s.count} copies`}>
-              ×{s.count}
-            </span>
-          )}
-        </div>
-        {/* The level of your copy, in its own colour, with the pips above the word:
-            at this size they are the thing that is actually read. */}
-        <LevelPips tier={s.tier} className="nf-tile-pips mx-0.5 mt-0.5" />
-        {(lone || view !== "compact") && (
-          <div className="nf-tile-meta">
-            {/* Wraps outright rather than clamping like the name above it: this line is
-                one of five fixed captions, so a second line is the worst it can cost. */}
-            <div style={{ color: secretTierStyle(s.tier).accent }}>{secretTierCaption(s.tier)}</div>
-            {packedByLabel(s.ownerCount) && <div>{packedByLabel(s.ownerCount)}</div>}
-            {/* Only off its own shelf: a favourite leaves its set's shelf for the pinned
-                one and would otherwise arrive with nothing left saying where it is from. */}
-            {!onOwnShelf && <SetChip collection={s.collection} className="mt-1" />}
-          </div>
-        )}
       </div>
     );
   };
@@ -1291,6 +1301,12 @@ function PlayersPage() {
     </div>
   );
 
+  // For somebody who has not opened a pack, and is deciding by who is in it. There is no search
+  // of the binder yet, because there is nothing in the binder.
+  const someone = invited ? query.trim() : "";
+  const found = someone
+    ? rosterRows.filter((p) => p.participant.name.toLowerCase().includes(someone.toLowerCase()))
+    : rosterRows;
   const renderRosterBody = () => (
     <>
       {/* A failed roster read is not an empty roster. Placeholders otherwise
@@ -1333,10 +1349,39 @@ function PlayersPage() {
       ) : rosterRows.length === 0 ? (
         <p className="p-6 text-center text-muted-foreground">Everybody is in your favorites.</p>
       ) : (
-        cardGrid(
-          rosterRows.map((p) => rosterTile(p, rosterRows.length === 1)),
-          rosterRows.length === 1,
-        )
+        // As tall as it was, near enough, or the field slides down the page as the names go.
+        <div className={cn(someone && "min-h-[70dvh]")}>
+          {invited && (
+            <>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label="Find someone"
+                placeholder="Find someone"
+                autoComplete="off"
+                className="nf-field mb-4"
+              />
+              <p
+                role="status"
+                className={cn(
+                  found.length > 0 ? "sr-only" : "p-4 text-center text-muted-foreground",
+                )}
+              >
+                {someone === ""
+                  ? ""
+                  : found.length === 0
+                    ? `Nobody here is called “${someone}”.`
+                    : `${found.length} ${found.length === 1 ? "player" : "players"} called “${someone}”.`}
+              </p>
+            </>
+          )}
+          {found.length > 0 &&
+            cardGrid(
+              found.map((p) => rosterTile(p, found.length === 1)),
+              found.length === 1,
+            )}
+        </div>
       )}
     </>
   );
@@ -1521,6 +1566,7 @@ function PlayersPage() {
                       onClick={() => {
                         setAsked(true);
                         setSearching((on) => !on);
+                        if (!searching) setSearchId(newSeed());
                         setQuery("");
                       }}
                     >
@@ -1683,6 +1729,7 @@ function PlayersPage() {
               <VaultEmpty
                 filter={filter}
                 query={searching ? query : ""}
+                searchId={searchId}
                 counting={Boolean(actor) && !secrets.data}
                 onClearSearch={() => setQuery("")}
                 onShowAll={() => setFilter("all")}

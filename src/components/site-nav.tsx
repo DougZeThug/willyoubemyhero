@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { Menu } from "lucide-react";
-import { Wordmark } from "@/components/brand/brand-art";
-import { LiveMascot } from "@/components/brand/live-mascot";
+import { Mascot, Wordmark } from "@/components/brand/brand-art";
+import { LiveMascot, useLively } from "@/components/brand/live-mascot";
 import { NavGlyph, type NavGlyphName } from "@/components/brand/nav-glyph";
 import { DustChip } from "@/components/dust-chip";
 import { SiteMenu } from "@/components/site-menu";
@@ -76,6 +76,8 @@ export function SiteNav() {
   // to nothing is still chrome a thumb or a tab key can reach.
   const presenting = useIsPresenting();
   const reduced = usePrefersReducedMotion();
+  const lively = useLively();
+  const greeted = useRef(-Infinity);
   // Fading *out* is part of the ceremony taking the screen. Coming back is not:
   // `inert` lifts the moment the flag clears, so a 300ms fade-in would leave the
   // nav tappable and focusable while it was still invisible.
@@ -158,17 +160,29 @@ export function SiteNav() {
         className="sticky top-0 z-30 border-b border-white/10 bg-ink/95 pt-safe px-safe"
       >
         <div className="mx-auto flex max-w-[1270px] items-center justify-between gap-2 px-page-x py-2.5 wide:h-[77px] wide:py-0">
-          <Link
-            to="/players"
-            // The mark goes to the Vault, so only the Vault is the page it stands for. Left loose
-            // it would also call itself the current page on every card, the pack and the market.
-            activeOptions={{ exact: true }}
-            aria-label="Nobody Famous, home"
-            className="flex min-h-11 items-center gap-1 active:opacity-80"
-          >
-            <LiveMascot offstage={presenting} className="w-9 min-[361px]:w-[42px] wide:w-12" />
-            <Wordmark className="wide:w-[174px]" />
-          </Link>
+          <div className="flex items-center gap-1">
+            {/* A thumb's worth of button round the same head in the same place, so the lettering
+                doesn't move when he wakes up. */}
+            {lively && (
+              <LiveMascot
+                offstage={presenting}
+                greetedRef={greeted}
+                className="-mx-1 h-11 w-11 px-1 min-[361px]:-mx-px min-[361px]:px-px wide:mx-0 wide:h-12 wide:w-12 wide:px-0"
+              />
+            )}
+            <Link
+              to="/players"
+              // The mark goes to the Vault, so only the Vault is the page it stands for. Left loose
+              // it would also call itself the current page on every card, the pack and the market.
+              activeOptions={{ exact: true }}
+              aria-label="Nobody Famous, home"
+              className="flex min-h-11 items-center gap-1 active:opacity-80"
+            >
+              {/* With nothing to say for himself, he is part of the mark. */}
+              {!lively && <Mascot className="w-9 min-[361px]:w-[42px] wide:w-12" />}
+              <Wordmark className="wide:w-[174px]" />
+            </Link>
+          </div>
           <nav
             aria-label="Sections"
             className="hidden h-full flex-1 justify-center gap-2 wide:flex"
