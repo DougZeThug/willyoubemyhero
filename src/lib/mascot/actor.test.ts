@@ -10,6 +10,7 @@ let size: number;
 /** Fresh each time: the module holds the one worker, and remembers a browser that failed. */
 let enter: typeof import("./actor").enter;
 let atHand: typeof import("./actor").atHand;
+let onCannotDraw: typeof import("./actor").onCannotDraw;
 
 beforeEach(async () => {
   undo = fakeStage();
@@ -30,7 +31,7 @@ beforeEach(async () => {
   host = document.createElement("span");
   Object.defineProperty(host, "offsetWidth", { get: () => size });
   vi.resetModules();
-  ({ enter, atHand } = await import("./actor"));
+  ({ enter, atHand, onCannotDraw } = await import("./actor"));
 });
 afterEach(() => undo());
 
@@ -160,7 +161,11 @@ describe("where he can't be drawn", () => {
         }
       },
     );
+    const told = vi.fn();
+    onCannotDraw(told);
     expect(enter(host, "portrait", "blink", cues())).toBeNull();
     expect(host.childElementCount).toBe(0);
+    // Or the button on his head would stay, with nobody in it to say hello.
+    expect(told).toHaveBeenCalledTimes(1);
   });
 });

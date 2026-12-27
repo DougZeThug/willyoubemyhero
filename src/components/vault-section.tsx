@@ -77,7 +77,9 @@ export function VaultSection({
               {/* The set's colour as a tab on the divider. The name stays paper, so a
                   dark set colour never has to be read as type. */}
               {accent && <span aria-hidden className="nf-shelf-tab" />}
-              <span className="truncate">{title}</span>
+              {/* A set is named by whoever made it, and the end of a long name is often the part
+                  that tells two of them apart. Two lines on most phones, three on a narrow one. */}
+              <span className="line-clamp-3 text-balance break-words">{title}</span>
             </h2>
             <ChevronDown
               aria-hidden

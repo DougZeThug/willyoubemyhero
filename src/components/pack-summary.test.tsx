@@ -296,6 +296,25 @@ describe("when the next pack comes", () => {
   });
 });
 
+describe("the streak on the receipt", () => {
+  const streak = { current: 2, startedOn: "2026-09-02", lastOpenedOn: "2026-09-03", openedToday: true }; // prettier-ignore
+
+  it("says the day once and names the pack that pays, with what a guest needs to claim it", () => {
+    renderSummary({ streak, guest: true });
+    const slip = screen.getByText("Day 2").closest(".nf-slip")!;
+    expect(slip).toHaveTextContent(
+      /^Day 2Streak alive\.Open tomorrow's pack to earn a bonus secret\. Sign in to claim it\.$/,
+    );
+  });
+
+  it("does not ask for today's pack under the receipt for it", () => {
+    // The pack is recorded, and the count of days has not been read again yet.
+    renderSummary({ streak: { ...streak, openedToday: false } });
+    expect(screen.getByText("Day 2")).toBeInTheDocument();
+    expect(screen.queryByText(/open today's pack|keep it alive/i)).toBeNull();
+  });
+});
+
 describe("the busy label", () => {
   // One 0.55 step, as 'Reveal all': under it the label is 'nothing at all in a garden'.
   it("dims 'Opening…' at 0.55, not 0.4", () => {

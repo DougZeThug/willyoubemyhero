@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { HoloCard } from "@/components/holo-card";
 import { SealedBack } from "@/components/pack-card-back";
 import { RevealAmbience } from "@/components/reveal-ambience";
+import { RevealDone } from "@/components/reveal-done";
 import { RevealFilm } from "@/components/reveal-film";
 import { RevealLight } from "@/components/reveal-light";
 import { RevealRoom } from "@/components/reveal-room";
@@ -17,7 +18,6 @@ import type { OwnedSecret, SecretCardView } from "@/lib/secret-cards";
 import { secretTierStyle } from "@/lib/secret-rarity";
 import { FLIP_MS } from "@/lib/stand-view";
 import type { ImageUrlSet } from "@/lib/media";
-import { cn } from "@/lib/utils";
 
 /**
  * The card a purchase bought, turned over in front of you.
@@ -53,13 +53,15 @@ export function BoughtPullReveal({
   const rarity = secretFoil(card.foil, card.borderFx, card.tier);
   const tier = secretTierStyle(card.tier);
   const reduced = usePrefersReducedMotion();
-  const { revealed, landed, climb, turn, film } = useSecretRevealTurn({
+  const reveal = useSecretRevealTurn({
     id: card.id,
+    art: card.artUrl,
     tier: card.tier,
     duplicate,
     rarity,
     intro: card.intro,
   });
+  const { revealed, landed, climb, turn, film } = reveal;
   const boxRef = useRef<HTMLDivElement>(null);
   /** What the card and the room are dressed in: nothing of its level before the turn. */
   const shown = revealed ? rarity : FACE_DOWN;
@@ -105,15 +107,12 @@ export function BoughtPullReveal({
           </>
         }
         foot={
-          // Out while a film is due, or somebody would press it and lose both.
-          <button
-            type="button"
-            onClick={onDone}
-            className={cn("nf-btn nf-btn-lg w-full", film.expected && "invisible")}
-            data-testid="bought-pull-done"
-          >
-            {landed && duplicate ? "Another one for the pile" : "Nice"}
-          </button>
+          <RevealDone
+            turn={reveal}
+            duplicate={duplicate}
+            onDone={onDone}
+            testId="bought-pull-done"
+          />
         }
       >
         <motion.div

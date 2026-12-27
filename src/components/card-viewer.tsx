@@ -34,13 +34,12 @@ import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
 import type { Edition } from "@/lib/card-edition";
 import { TierScope } from "@/components/tier-scope";
 import { FLIGHT_NAME } from "@/lib/card-flight";
-import { useSecretCollections } from "@/hooks/use-secret-collections";
+import { useSetName } from "@/hooks/use-secret-collections";
 import { packedByLabel } from "@/lib/card-pulls";
 import { playFlip } from "@/lib/card-sfx";
 import { formatDay } from "@/lib/format";
 import type { ImageUrlSet } from "@/lib/media";
 import type { Rarity } from "@/lib/card-rarity";
-import { secretCollectionLabel } from "@/lib/secret-cards";
 import { secretTierCaption, secretTierStyle } from "@/lib/secret-rarity";
 import { rosterFavouriteId, secretFavouriteId, useVaultFavourites } from "@/lib/vault-favourites";
 import { stepIndex } from "@/lib/zoom";
@@ -562,7 +561,7 @@ function IntroductionButton({ ref, play }: Introduction) {
 
 /** Which shelf it is from, what this copy is, and how many you hold. */
 function CardFacts({ card, locked }: { card: ViewerCard; locked: boolean }) {
-  const sets = useSecretCollections();
+  const setName = useSetName()(card.kind === "secret" ? card.collection : null);
   if (card.kind === "roster") {
     const badge = locked ? null : badgeFor(card.rarity, card.edition);
     return (
@@ -581,14 +580,12 @@ function CardFacts({ card, locked }: { card: ViewerCard; locked: boolean }) {
       </div>
     );
   }
-  // As SetChip: a set an admin has hidden is not in the list, and still has a name.
-  const list = sets?.some((c) => c.id === card.collection) ? sets : undefined;
   return (
     <>
       <div className="nf-mark nf-facts">
         {/* Which page of the binder this is, now that the card is on its own. Still no
             size: a name is not a count. */}
-        {card.collection && <span>{secretCollectionLabel(card.collection, list)}</span>}
+        {setName && <span>{setName}</span>}
         {/* The level of this copy, in its own colour. The foil is the card's look and
             says nothing about how lucky the pull was. */}
         <span style={{ color: secretTierStyle(card.tier).accent }}>

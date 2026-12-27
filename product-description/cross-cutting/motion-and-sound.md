@@ -153,15 +153,17 @@ and then, in the others once, and then he holds still or is gone:
 | The header                                          | Blinks, and his crown resettles, every six to sixteen seconds. One time in ten he straightens it by hand.                                                                             |
 | The pack recap, when a card was new or a better one | Comes up, throws his fists in the air, and his crown goes up further than he does and is caught.                                                                                      |
 | Over a spare on the stand                           | Looks sideways at you, heaves his shoulders, and holds up his palms.                                                                                                                  |
-| An empty binder, or a search nothing answers to     | Lowers his newspaper, looks one way and then the other, and goes back to reading.                                                                                                     |
+| An empty binder, or a search nothing answers to     | Lowers his newspaper, looks one way and then the other, and goes back to reading. Once in a search, however often it is corrected.                                                    |
 | The bottom corner, when a card is shared            | Comes up with a camera, takes one picture with a flash, winks, and is gone in under a second. For a pack that is as the sheet with its picture opens.                                 |
 | The collector pass, on You                          | Squares up his cards, throws them open into a fan, looks at you and raises an eyebrow while a light runs over the front one. Not again for five minutes, however often you come back. |
 | On the "Trade done" message                         | Comes up behind it with a card in each hand and throws them: one over his head, one under his chin. He catches both, shuts his eyes and nods, and is gone before the message is.      |
 | A streak reward, before its card                    | Jumps up behind the button while the days are counted. His crown leaves his head, turns once in the air and lands on it again, and he is gone before the card arrives.                |
 
 Tap him in the header and he straightens his crown, looks straight at you, grins and winks.
-Tap him again within twenty seconds and you get two quick blinks. The tap still goes to the
-vault. He keeps still while anything has the whole screen, and while the app is in the
+Tap him again within twenty seconds and you get two quick blinks. He is a button of
+his own, named "Say hello to the mascot", and a screen reader hears what he does; the lettering
+beside him is the way to the vault. With reduced motion, or on a phone that can't draw him, he is
+part of that link again. He keeps still while anything has the whole screen, and while the app is in the
 background. A pack of nothing but spares, or one you are only coming back to, gets his
 picture over the recap and no dance.
 
@@ -307,4 +309,4 @@ genuinely inert rather than merely invisible.
   trophy ceremony do at this commit.
 
 Verified against willyoubemyhero commit `b46f330`; the switches and the market's sounds were
-read again at `4f076bc`.
+read again at `4f076bc`, and the mascot at `e799764`.

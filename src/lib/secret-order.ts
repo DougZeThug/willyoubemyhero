@@ -4,7 +4,7 @@
 // the sets are where somebody goes looking. Only ever handed cards this person holds, so
 // there is nothing here to say about the ones they do not.
 import { seededRng, shuffle } from "./format";
-import type { OwnedSecret } from "./secret-cards";
+import { byNewestSecret, type OwnedSecret } from "./secret-cards";
 import { secretTierRank } from "./secret-rarity";
 import type { VaultSort } from "./vault-layout";
 
@@ -32,7 +32,7 @@ export function orderSecrets(
         seededRng(seed),
       );
     case "newest":
-      return list.sort((a, b) => b.firstPulledOn.localeCompare(a.firstPulledOn));
+      return list.sort(byNewestSecret);
     case "rarity":
       return list.sort((a, b) => secretTierRank(a.tier) - secretTierRank(b.tier));
     // The running order and the draft are about the roster. Nobody in a set has either.

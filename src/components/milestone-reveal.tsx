@@ -6,6 +6,7 @@ import { Cameo } from "@/components/brand/cameo";
 import { HoloCard } from "@/components/holo-card";
 import { SealedBack } from "@/components/pack-card-back";
 import { RevealAmbience } from "@/components/reveal-ambience";
+import { RevealDone } from "@/components/reveal-done";
 import { RevealFilm } from "@/components/reveal-film";
 import { RevealLight } from "@/components/reveal-light";
 import { RevealRoom } from "@/components/reveal-room";
@@ -23,7 +24,6 @@ import type { SecretCardView } from "@/lib/secret-cards";
 import { secretTierFloorLabel, secretTierStyle, type SecretTier } from "@/lib/secret-rarity";
 import { FLIP_MS } from "@/lib/stand-view";
 import type { ImageUrlSet } from "@/lib/media";
-import { cn } from "@/lib/utils";
 
 /**
  * The milestone payoff: a flame that counts the days up, then the card it bought.
@@ -88,14 +88,16 @@ export function MilestoneReveal({
   const days = useCountUp(phase === "flare" ? streak : null, COUNT_MS);
   // The card lands face-down and turns onto its ART. Afterwards a tap turns it to the
   // stats panel and back, exactly like the daily pull.
-  const { revealed, landed, climb, turn, film } = useSecretRevealTurn({
+  const reveal = useSecretRevealTurn({
     id: card.id,
+    art: card.artUrl,
     tier: card.tier,
     duplicate,
     rarity,
     intro,
     enabled: phase === "card",
   });
+  const { revealed, landed, climb, turn, film, hurry } = reveal;
   const boxRef = useRef<HTMLDivElement>(null);
   /** What the card and the room are dressed in: nothing of its level before the turn. */
   const shown = revealed ? rarity : FACE_DOWN;
@@ -166,19 +168,20 @@ export function MilestoneReveal({
           </>
         }
         foot={
-          // Out while a film is due, or somebody would press it and lose both.
           <div className="relative w-full">
             {/* Up from behind the button, into the box the card is about to be in. He is gone by
                 the time it is, and never shares it. */}
             {phase === "flare" && accompanied && <Cameo bit="streak" />}
-            <button
-              type="button"
-              onClick={onDone}
-              className={cn("nf-btn nf-btn-lg w-full", film.expected && "invisible")}
-              data-testid="milestone-done"
-            >
-              {landed && duplicate ? "Another one for the pile" : "Nice"}
-            </button>
+            <RevealDone
+              turn={reveal}
+              duplicate={duplicate}
+              onHurry={() => {
+                setPhase("card");
+                hurry?.();
+              }}
+              onDone={onDone}
+              testId="milestone-done"
+            />
           </div>
         }
       >

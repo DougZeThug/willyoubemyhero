@@ -65,6 +65,14 @@ their collection, on purpose — it is what they have spare and nothing else —
 it is the one place in the app where you are told anything about somebody else's
 cards. You cannot compose an offer blind.
 
+Somebody who came from a card's **Ask for this card** has it answered in the row of people: "Has
+Hank Hustle · 3 spares" where that person has one to trade, and "3 spares, no Hank Hustle" where
+not. It is the same narrow read, and says nothing until it is in: "…" while it is coming, "spares
+unknown" when it failed. The people never change places as the answers arrive. Picking one puts the
+card on the table, and picking another puts it on the table again if they have it. If the read
+failed, the line over the list says "Couldn't check whether Bob Blitz has a spare Hank Hustle." and
+has Try again. "Bob Blitz has no spare Hank Hustle." is only ever said out of an answer.
+
 Their strip is redacted in one direction: any card you have never pulled yourself
 is drawn face-down against the event's universal card back, captioned "not yours
 yet". The name and, for a secret, the level of that copy stay readable — you
@@ -242,4 +250,4 @@ limit is announced before it is hit.
   roster fails with the "has not claimed" sentence rather than something stranger.
   This was not tested.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; choosing who to ask was read again at `e799764`.

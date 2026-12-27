@@ -78,6 +78,12 @@ export type SecretCardView = {
 export type OwnedSecret = SecretCardView & {
   /** ISO date of the first pull, for the card back. */
   firstPulledOn: string;
+  /**
+   * When this card came into this collection: the moment the longest-held of the copies in it
+   * arrived, by pull, purchase or trade. Not `firstPulledOn`, which is the card's own history
+   * and comes along with a traded copy.
+   */
+  acquiredAt?: string;
   /** Pulls including duplicates. 1 means you have found it once. */
   count: number;
   /**
@@ -92,6 +98,23 @@ export type OwnedSecret = SecretCardView & {
    */
   intro?: string;
 };
+
+/**
+ * What "newest" goes by: when this collector got the card, and failing that its own day.
+ *
+ * Another copy of a card already held leaves it where it stands. It is the same card, and one
+ * that jumped to the front on every duplicate would make "newest" mean "pulled again". Handing
+ * the older copy on can move it, because what is left did arrive later.
+ */
+export function byNewestSecret(
+  a: Pick<OwnedSecret, "acquiredAt" | "firstPulledOn">,
+  b: Pick<OwnedSecret, "acquiredAt" | "firstPulledOn">,
+): number {
+  return (
+    Date.parse(b.acquiredAt ?? b.firstPulledOn) - Date.parse(a.acquiredAt ?? a.firstPulledOn) ||
+    b.firstPulledOn.localeCompare(a.firstPulledOn)
+  );
+}
 
 /**
  * The art as a full-size HoloCard takes it, with its depth when it has one.
@@ -488,16 +511,28 @@ export const UNSORTED_COLLECTION_LABEL = "Unsorted";
  */
 export const VAULT_UNSORTED_LABEL = "Secrets";
 
+/** "cornhole-team-combo-cards" and "legacyPets", the way somebody would write them. */
+function idInWords(id: string): string {
+  return id
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
 /**
  * Label for a stored value. An id retired from the list above still has rows
- * pointing at it, so an unknown id renders as itself rather than disappearing.
+ * pointing at it, and so does a set an admin has hidden or a list that did not load, so an
+ * unknown id renders as its own words rather than disappearing. Ids are slugged from the
+ * set's name, which is what makes that nearly always the name itself.
  */
 export function secretCollectionLabel(
   id: string | null | undefined,
   sets: readonly SecretCollection[] = SECRET_COLLECTIONS,
 ): string {
   if (!id) return UNSORTED_COLLECTION_LABEL;
-  return sets.find((c) => c.id === id)?.label ?? id;
+  return sets.find((c) => c.id === id)?.label ?? idInWords(id);
 }
 
 /**
@@ -534,10 +569,10 @@ export function groupBySecretCollection<T extends { collection?: string | null }
   groups.delete(null);
   // WITHOUT `sets`, and that is the fix rather than an oversight. The loop above
   // consumed every id `sets` names, so nothing reaching here is in it — passing
-  // it on could only ever miss, and the label fell through to the raw slug.
+  // it on could only ever miss, and the label fell through to the id.
   //
   // Two different things end up here and only one of them wants that. A retired
-  // id has no label anywhere and renders as itself, which is the documented
+  // id has no label anywhere and renders as its own words, which is the documented
   // intent. But an admin can also HIDE a shipped set while cards are still filed
   // under it in somebody's vault, and getSecretCollections only returns active
   // ones — so the vault's shelf printed `legacyPets` over cards whose own chip

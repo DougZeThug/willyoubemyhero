@@ -59,6 +59,7 @@ const tick = (ms: number) =>
 const toCard = () => tick(1100 + 60);
 const toTurn = () => tick(secretLadder("rare").ms + 60);
 const toLanding = () => tick(FLIP_MS * FACE_LANDS_AT + 60);
+const toSeen = () => tick(400 + 60);
 async function toFace() {
   await toCard();
   await toTurn();
@@ -195,13 +196,112 @@ describe("MilestoneReveal", () => {
     expect(playLadderStep).not.toHaveBeenCalled();
   });
 
-  it("hands control back when it is dismissed", async () => {
+  it("hands control back once the card has been seen, and not a moment before", async () => {
+    const { onDone } = renderReveal();
+    const done = screen.getByTestId("milestone-done");
+    await toFace();
+    expect(done).toHaveTextContent("Show my card");
+    expect(done).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(done);
+    expect(onDone).not.toHaveBeenCalled();
+    await toSeen();
+    expect(done).toHaveTextContent("Nice");
+    fireEvent.click(done);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, Partial<React.ComponentProps<typeof MilestoneReveal>>]>([
+    ["a new card", {}],
+    ["one they had already", { duplicate: true }],
+  ])("a tap on the way in shows %s instead of putting it away", async (_, over) => {
+    const { onDone } = renderReveal(over);
+    const done = screen.getByTestId("milestone-done");
+    await tick(300);
+    expect(screen.queryByRole("button", { name: /^(Your new card|The Ghost)/ })).toBeNull();
+    fireEvent.click(done);
+    // The second half of a double tap.
+    await tick(90);
+    fireEvent.click(done);
+    await toLanding();
+    fireEvent.click(done);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^The Ghost/ })).toBeInTheDocument();
+    expect(screen.getByTestId("milestone-reveal")).toHaveTextContent("7 days in a row");
+    // Neither the flame nor the climb goes on behind it.
+    await tick(1500);
+    expect(playLadderStep).not.toHaveBeenCalled();
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    fireEvent.click(done);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the card at once from halfway up the climb too", async () => {
     const { onDone } = renderReveal();
     await toCard();
-    await act(async () => {
-      screen.getByTestId("milestone-done").click();
+    await tick(20);
+    fireEvent.click(screen.getByTestId("milestone-done"));
+    await toLanding();
+    expect(screen.getByRole("button", { name: /^The Ghost/ })).toBeInTheDocument();
+    expect(playLadderStep).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("still wants the card looked at under reduced motion", async () => {
+    setMatchMedia((q) => q.includes("reduce"));
+    const { onDone } = renderReveal();
+    fireEvent.click(screen.getByTestId("milestone-done"));
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^The Ghost/ })).toBeInTheDocument();
+    await toSeen();
+    fireEvent.click(screen.getByTestId("milestone-done"));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  describe("with its picture", () => {
+    const ART = { ...CARD, artUrl: "/ghost.webp" };
+    let arrive: () => void;
+    let fail: () => void;
+    beforeEach(() => {
+      const decoded = new Promise<void>((resolve, reject) => {
+        arrive = resolve;
+        fail = () => reject(new Error("no such picture"));
+      });
+      Object.defineProperty(HTMLImageElement.prototype, "decode", {
+        configurable: true,
+        value: () => decoded,
+      });
     });
-    expect(onDone).toHaveBeenCalled();
+    afterEach(() => void Reflect.deleteProperty(HTMLImageElement.prototype, "decode"));
+
+    it.each([
+      ["here", () => arrive()],
+      ["not coming", () => fail()],
+    ])("is not put away before that is %s", async (_, settle) => {
+      const { onDone } = renderReveal({ card: ART });
+      const done = screen.getByTestId("milestone-done");
+      fireEvent.click(done);
+      await toLanding();
+      await toSeen();
+      expect(done).toHaveAttribute("aria-disabled", "true");
+      expect(done).toHaveTextContent("Show my card");
+      fireEvent.click(done);
+      expect(onDone).not.toHaveBeenCalled();
+      await act(async () => settle());
+      await toSeen();
+      fireEvent.click(done);
+      expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    it("traps nobody behind one that never comes", async () => {
+      const { onDone } = renderReveal({ card: ART });
+      const done = screen.getByTestId("milestone-done");
+      fireEvent.click(done);
+      await tick(90);
+      await toLanding();
+      await tick(5000 + 60);
+      fireEvent.click(done);
+      expect(onDone).toHaveBeenCalledTimes(1);
+    }, 12_000);
   });
 
   it("prints what the rung promised, above the card it bought", async () => {
@@ -232,9 +332,9 @@ describe("a first copy with an introduction", () => {
     vi.unstubAllGlobals();
   });
 
-  it("plays after the climb and leaves the card face up, with nothing to press before", async () => {
+  it("plays after the climb and leaves the card face up", async () => {
     renderReveal({ film: FILM });
-    expect(done()).toHaveClass("invisible");
+    expect(done()).toHaveTextContent("Show my card");
     await toCard();
     expect(film()).toBeNull();
     await toTurn();
@@ -255,6 +355,42 @@ describe("a first copy with an introduction", () => {
     // The film had music of its own, and the card was not slammed down.
     expect(playReveal).not.toHaveBeenCalled();
     expect(cue).not.toHaveBeenCalledWith("secretImpact");
+  });
+
+  it("goes straight to its film on a tap, once, and never past it", async () => {
+    const { onDone } = renderReveal({ film: FILM });
+    await tick(300);
+    fireEvent.click(done());
+    // The film is up by now, and the second half of a double tap is on the skip of it.
+    await tick(90);
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    fireEvent.click(done());
+    expect(done()).toHaveClass("invisible");
+    expect(engine.film.skip).not.toHaveBeenCalled();
+    expect(film()).toBeInTheDocument();
+    expect(face()).toBeNull();
+    // Past the moment the climb would have ended by itself.
+    await toCard();
+    await toTurn();
+    expect(engine.film.play).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    await tick(FILM_LANDS_MS + 60);
+    expect(face()).toBeInTheDocument();
+    expect(playReveal).toHaveBeenCalledTimes(1);
+    expect(celebrateSecret).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("shows the card on a tap while its film is late, and does not play it after that", async () => {
+    loadIntroFilm.mockReturnValue(new Promise(() => undefined));
+    renderReveal({ film: FILM });
+    fireEvent.click(done());
+    await tick(50);
+    expect(done()).toHaveClass("invisible");
+    await tick(FILM_GRACE_MS);
+    expect(face()).toBeInTheDocument();
+    expect(film()).toBeNull();
+    expect(playReveal).toHaveBeenCalledTimes(1);
   });
 
   it("uses an address that comes in during the flare", async () => {

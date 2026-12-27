@@ -4,7 +4,7 @@ import type { MouseEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { backToBinder, keepPlace, placeHere } from "./binder-place";
 
-const PLACE = { searching: true, query: "Dewalt", shuffleSeed: "s1" };
+const PLACE = { searching: true, query: "Dewalt", searchId: "s1", shuffleSeed: "s1" };
 const at = (key: string, index: number, more: object = {}) =>
   history.replaceState({ __TSR_key: key, __TSR_index: index, ...more }, "", "/players");
 /** A card's page that was opened from a binder carries the order it was opened in. */

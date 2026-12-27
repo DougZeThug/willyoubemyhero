@@ -7,7 +7,18 @@ import { SECRET_RARITY } from "@/lib/secret-cards";
 import type { SecretCollection } from "@/lib/secret-cards";
 
 let live: readonly SecretCollection[] | undefined;
-vi.mock("@/hooks/use-secret-collections", () => ({ useSecretCollections: () => live }));
+let fetching = false;
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: () => ({
+    data: live && { collections: live },
+    isPending: !live,
+    fetchStatus: fetching ? "fetching" : "idle",
+  }),
+}));
+vi.mock("@tanstack/react-start", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useServerFn: (fn: unknown) => fn,
+}));
 
 const SETS = [
   { id: "pets", label: "Pets", accent: "mint" },
@@ -17,6 +28,7 @@ const SETS = [
 describe("the set chip", () => {
   beforeEach(() => {
     live = SETS;
+    fetching = false;
   });
 
   it("names the set in the colour the commissioner gave it", () => {
@@ -38,6 +50,16 @@ describe("the set chip", () => {
     expect(screen.getByText("Pets")).toBeInTheDocument();
   });
 
+  it("keeps quiet about a set it can't name yet, and says it when it can", () => {
+    live = undefined;
+    fetching = true;
+    const { container, rerender } = render(<SetChip collection="cornhole-team-combo-cards" />);
+    expect(container).toBeEmptyDOMElement();
+    live = [{ id: "cornhole-team-combo-cards", label: "Cornhole Teams", accent: null }];
+    rerender(<SetChip collection="cornhole-team-combo-cards" />);
+    expect(screen.getByText("Cornhole Teams")).toBeInTheDocument();
+  });
+
   it("falls back to the shipped label for a set an admin has hidden", () => {
     // Hidden sets leave the live list while their cards stay; a raw id would look like a bug.
     live = [{ id: "wags", label: "WAGs", accent: null }];
@@ -49,7 +71,7 @@ describe("the set chip", () => {
     // An id nobody has a label for still has rows pointing at it, and a card that
     // silently loses its set reads as a bug.
     render(<SetChip collection="badgers" />);
-    expect(screen.getByText("badgers")).toBeInTheDocument();
+    expect(screen.getByText("Badgers")).toBeInTheDocument();
   });
 
   it("says nothing at all about an unfiled card", () => {

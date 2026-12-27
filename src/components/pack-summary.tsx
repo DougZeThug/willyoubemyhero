@@ -16,7 +16,7 @@ import { nextPackLabel, packResetAt } from "@/lib/pack";
 import { packHeadline, slotNews } from "@/lib/pull-news";
 import { secretTierFloorLabel, secretTierStyle } from "@/lib/secret-rarity";
 import type { StandSlot } from "@/lib/stand-view";
-import { nextMilestoneLine, type Streak } from "@/lib/streaks";
+import { nextMilestoneLine, streakClaimNeeds, streakState, type Streak } from "@/lib/streaks";
 import type { StreakMilestoneStatus } from "@/lib/streaks.functions";
 import { throughDoor } from "@/lib/way-out";
 
@@ -193,6 +193,7 @@ export function PackSummary({
           claiming={claiming}
           claimError={claimError}
           onClaim={onClaim}
+          guest={guest}
           offline={offline}
         />
       )}
@@ -243,14 +244,18 @@ function StreakSlip({
   claiming,
   claimError,
   onClaim,
+  guest,
   offline,
 }: Pick<
   React.ComponentProps<typeof PackSummary>,
-  "claimable" | "canClaim" | "claiming" | "claimError" | "onClaim"
+  "claimable" | "canClaim" | "claiming" | "claimError" | "onClaim" | "guest"
 > & { streak: Streak; offline: boolean }) {
   // The rung above wherever they are standing. Null once all five are behind
   // them, which is the one case with nothing left to promise.
-  const nextRung = nextMilestoneLine(streak);
+  const nextRung = nextMilestoneLine(
+    streak,
+    streakClaimNeeds({ kind: guest ? "guest" : "member", canClaim }),
+  );
   return (
     <div className="nf-slip w-full max-w-[568px] justify-center py-3 text-center">
       <span className="flex items-center gap-1.5 text-gold">
@@ -284,19 +289,23 @@ function StreakSlip({
           waitingNote=" An account keeps it on every phone you play from."
         />
       ) : (
-        <>
-          <span className="text-meta leading-snug text-muted-foreground">
-            {streak.openedToday
-              ? "Streak alive. Come back tomorrow."
-              : "Open today's pack to keep it alive."}
-          </span>
-          {/* The only place the ladder is visible BEFORE you are standing on
-              it. Without it "come back tomorrow" is a request with nothing
-              behind it. */}
-          {nextRung && (
-            <span className="w-full text-meta leading-snug text-muted-foreground">{nextRung}</span>
-          )}
-        </>
+        // This is today's pack, opened. A streak that has not heard about it yet would ask for it
+        // to be opened, right under the receipt.
+        streak.openedToday && (
+          <>
+            <span className="text-meta leading-snug text-muted-foreground">
+              {streakState(streak)}
+            </span>
+            {/* The only place the ladder is visible BEFORE you are standing on
+                it. Without it "come back tomorrow" is a request with nothing
+                behind it. */}
+            {nextRung && (
+              <span className="w-full text-balance text-meta font-semibold leading-snug">
+                {nextRung}
+              </span>
+            )}
+          </>
+        )
       )}
     </div>
   );

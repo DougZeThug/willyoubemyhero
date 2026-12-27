@@ -25,6 +25,7 @@ import {
   blockedItems,
   blockedKey,
   hasLastCopy,
+  isIntended,
   pickerItems,
   spareForIntent,
   stepBlocker,
@@ -124,7 +125,10 @@ export function TradeBuilder({
    * on a phone, and a closed sheet is genuinely gone whoever is looking.
    */
   const [sheetFor, setSheetFor] = useState<"give" | "want" | null>(null);
-  const [intentLeft, setIntentLeft] = useState<TradeIntent | null>(intent);
+  /** What somebody came here for. Never cleared: the route lets go of its own at once. */
+  const [asked] = useState(intent);
+  /** The same, until it is on the table. */
+  const [intentLeft, setIntentLeft] = useState(asked);
 
   const mySpares = useTradeSpares(me, me);
   const theirSpares = useTradeSpares(theirId, me);
@@ -173,8 +177,8 @@ export function TradeBuilder({
   /**
    * Stage the intended card the moment a counterparty is picked.
    *
-   * Deliberately survives a partner switch until it lands: "ask Bob, no, ask
-   * Carol" is the normal way this goes, and only one of them has the card.
+   * And again for the next one: "ask Bob, no, ask Carol" is the normal way this goes, and the
+   * trays are cleared on the way (`pickPartner`).
    */
   useEffect(() => {
     if (!intentLeft || !theirId) return;
@@ -188,27 +192,50 @@ export function TradeBuilder({
     set((list) => (list.some((x) => x.key === staged.key) ? list : [...list, staged]));
   }, [intentLeft, theirId, mySpares.data, theirSpares.data]);
 
+  function pickPartner(id: string) {
+    setTheirId(id === theirId ? null : id);
+    // Their spares are half of what is staged, so keeping the
+    // selection across a switch would send cards the new
+    // counterparty does not own.
+    setGive([]);
+    setWant([]);
+    setIntentLeft(asked);
+  }
+
   /**
    * What the Trading Post says back to somebody who arrived from a card.
    *
-   * Three states, and the third is the one worth having: the intent is still
-   * live, a counterparty is picked, and their spares have landed without it —
-   * which means they simply have not got a spare of it. Saying so beats leaving
-   * a tray mysteriously empty under a banner promising a card.
+   * That somebody "has no spare" is a claim about their collection, so it takes an answer that
+   * says so. A read that failed says nothing: the card is still being asked for, and the way to
+   * find out is to ask again.
    */
+  const askUnread =
+    intentLeft !== null && theirId !== null && (intentLeft.side === "give" ? mySpares : theirSpares).isError; // prettier-ignore
   const intentLine = useMemo(() => {
-    if (!intentLeft) return null;
-    const what = tradeItemBareName(intentLeft, (id) => lookup(id).name);
-    const side = intentLeft.side === "give" ? mySpares : theirSpares;
-    if (theirId && !side.isPending && !spareForIntent(intentLeft, side.data)) {
-      return intentLeft.side === "give"
-        ? `You have no spare ${what} to offer.`
-        : `${nameOf(theirId)} has no spare ${what}.`;
+    if (!asked) return null;
+    const what = tradeItemBareName(asked, (id) => lookup(id).name);
+    const giving = asked.side === "give";
+    if (!theirId) {
+      return giving
+        ? `Offering your spare ${what} — pick who to send it to.`
+        : `Asking for ${what} — pick who to ask.`;
     }
-    return intentLeft.side === "give"
-      ? `Offering your spare ${what} — pick who to send it to.`
-      : `Asking for ${what} — pick who to ask.`;
-  }, [intentLeft, lookup, mySpares, theirSpares, theirId, nameOf]);
+    const them = nameOf(theirId);
+    if (askUnread) {
+      return giving
+        ? `Couldn't check your spares for ${what}.`
+        : `Couldn't check whether ${them} has a spare ${what}.`;
+    }
+    const spares = (giving ? mySpares : theirSpares).data;
+    if (intentLeft && spares && !spareForIntent(intentLeft, spares)) {
+      return giving ? `You have no spare ${what} to offer.` : `${them} has no spare ${what}.`;
+    }
+    // On the table by then, which says it better. Over the list it stays, because the names
+    // under it would all move up as one of them was pressed.
+    const staged = (giving ? give : want).some((s) => isIntended(asked, s));
+    if (!intentLeft && (step !== "who" || !staged)) return null;
+    return giving ? `Offering ${what} to ${them}.` : `Asking ${them} for ${what}.`;
+  }, [asked, askUnread, intentLeft, lookup, mySpares, theirSpares, theirId, nameOf, step, give, want]); // prettier-ignore
 
   function toggle(side: "give" | "want", staged: Staged) {
     const [list, set] = side === "give" ? [give, setGive] : [want, setWant];
@@ -264,9 +291,19 @@ export function TradeBuilder({
             // Announced, not just drawn: somebody arrives here mid-thought from
             // a card they were looking at, and the screen has to pick that
             // thought back up.
-            <p role="status" className="mb-3 text-mint">
+            <p role="status" className={cn("mb-3", askUnread ? "text-warn" : "text-mint")}>
               {intentLine}
             </p>
+          )}
+          {/* The trays have one of their own, under the side that could not be counted. */}
+          {askUnread && step === "who" && (
+            <OfferButton
+              tone="dismiss"
+              onClick={() => void (asked?.side === "give" ? mySpares : theirSpares).refetch()}
+              className="mb-3 px-4"
+            >
+              Try again
+            </OfferButton>
           )}
 
           {/* Each step is UNMOUNTED rather than hidden. A hidden Who list leaves
@@ -277,14 +314,9 @@ export function TradeBuilder({
               me={me}
               counterparties={counterparties}
               theirId={theirId}
-              onPick={(id) => {
-                setTheirId(id === theirId ? null : id);
-                // Their spares are half of what is staged, so keeping the
-                // selection across a switch would send cards the new
-                // counterparty does not own.
-                setGive([]);
-                setWant([]);
-              }}
+              wanted={asked?.side === "want" ? asked : null}
+              wantedName={asked ? tradeItemBareName(asked, (id) => lookup(id).name) : ""}
+              onPick={pickPartner}
             />
           )}
 
@@ -408,11 +440,16 @@ function WhoList({
   me,
   counterparties,
   theirId,
+  wanted,
+  wantedName,
   onPick,
 }: {
   me: string;
   counterparties: BuilderCounterparty[];
   theirId: string | null;
+  /** The card they came to ask for, if they did. */
+  wanted: TradeIntent | null;
+  wantedName: string;
   onPick: (id: string) => void;
 }) {
   if (counterparties.length === 0) {
@@ -426,7 +463,14 @@ function WhoList({
     <ul role="group" aria-label="Who to trade with">
       {counterparties.map((p) => (
         <li key={p.id}>
-          <WhoRow person={p} me={me} selected={p.id === theirId} onPick={() => onPick(p.id)} />
+          <WhoRow
+            person={p}
+            me={me}
+            selected={p.id === theirId}
+            wanted={wanted}
+            wantedName={wantedName}
+            onPick={() => onPick(p.id)}
+          />
         </li>
       ))}
     </ul>
@@ -441,27 +485,36 @@ function WhoList({
  * thirteen-person league, each cached for thirty seconds; and it doubles as the
  * prefetch for the picker two taps later, which used to sit spinning on
  * "Counting spares…" the moment somebody was chosen.
+ *
+ * It answers the question of somebody who came here for one card, too: who has it. Said only
+ * out of an answer that arrived, on the line that was there already, and the rows stay in their
+ * order, so nothing moves under a thumb while twelve answers come in.
  */
 function WhoRow({
   person,
   me,
   selected,
+  wanted,
+  wantedName,
   onPick,
 }: {
   person: BuilderCounterparty;
   me: string;
   selected: boolean;
+  wanted: TradeIntent | null;
+  wantedName: string;
   onPick: () => void;
 }) {
   const spares = useTradeSpares(person.id, me);
   const count = spares.data ? spares.data.roster.length + spares.data.secrets.length : null;
   // Three states, not two: an unanswered read and a failed one both have no
   // count, and an ellipsis that never resolves is the worse of the two to show.
-  const spareLine = spares.isError
-    ? "spares unknown"
-    : count === null
-      ? null
-      : `${count} ${count === 1 ? "spare" : "spares"}`;
+  const known = !spares.isError && count !== null;
+  const has = known && wanted !== null && spareForIntent(wanted, spares.data) !== null;
+  const counted = `${count} ${count === 1 ? "spare" : "spares"}`;
+  const spareLine = spares.isError ? "spares unknown" : known ? counted : null;
+  const hasLine = has ? `Has ${wantedName}` : null;
+  const lacksLine = known && wanted && !has && count > 0 ? `no ${wantedName}` : null;
 
   return (
     <button
@@ -470,14 +523,24 @@ function WhoRow({
       // Spelled out rather than left to the name and the count running together:
       // two stacked block elements concatenate with no space between them, so
       // the row announced as "Bob Blitz5 spares".
-      aria-label={spareLine ? `${person.name}, ${spareLine}` : person.name}
+      aria-label={[person.name, hasLine, spareLine, lacksLine].filter(Boolean).join(", ")}
       onClick={onPick}
       className={cn("nf-line", selected && "bg-mint/5")}
     >
       <ParticipantAvatar name={person.name} size={40} className="rounded-full" />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-bold">{person.name}</span>
-        <span className="block text-meta text-muted-foreground">{spareLine ?? "…"}</span>
+        {/* A long name is cut and never the count, and never onto a line more: the rows must not
+            move as the answers come in, and the name is in full over the list. */}
+        <span className="flex text-meta whitespace-pre text-muted-foreground">
+          {hasLine && <b className="truncate text-mint">{hasLine}</b>}
+          <span className="shrink-0">
+            {hasLine && " · "}
+            {spareLine ?? "…"}
+            {lacksLine && ", "}
+          </span>
+          {lacksLine && <span className="truncate">{lacksLine}</span>}
+        </span>
       </span>
       {selected && <Check aria-hidden className="h-5 w-5 text-mint" strokeWidth={3} />}
     </button>

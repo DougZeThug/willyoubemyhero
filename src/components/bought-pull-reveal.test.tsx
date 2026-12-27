@@ -97,6 +97,23 @@ describe("the turn of a bought card", () => {
     expect(playReveal).toHaveBeenCalledTimes(1);
   });
 
+  it("a tap on the way in turns it at once, and only a later one puts it away", async () => {
+    const onDone = vi.fn();
+    render(<BoughtPullReveal card={card} duplicate={false} onDone={onDone} />);
+    const done = screen.getByTestId("bought-pull-done");
+    await pass(300);
+    fireEvent.click(done);
+    await pass(0);
+    fireEvent.click(done);
+    await pass(LANDS);
+    fireEvent.click(done);
+    expect(screen.getByRole("heading", { name: "Test Card" })).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+    await pass(400);
+    fireEvent.click(done);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
   it("climbs for a duplicate too, and throws nothing", async () => {
     render(reveal({}, true));
     await pass(secretLadder("legendary").ms);
@@ -171,7 +188,7 @@ describe("a bought card with an introduction", () => {
 
   it("plays it after the climb, and celebrates once it is on the card", async () => {
     render(reveal({ intro: FILM }));
-    expect(done()).toHaveClass("invisible");
+    expect(done()).toHaveTextContent("Show my card");
     await pass(climb - 1);
     expect(film()).toBeNull();
     await pass(1);

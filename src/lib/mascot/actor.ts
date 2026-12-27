@@ -25,6 +25,7 @@ let broken = false;
 let awake = false;
 let ids = 0;
 const waiting = new Map<number, Cues>();
+const watching = new Set<() => void>();
 
 function giveUp() {
   broken = true;
@@ -34,6 +35,7 @@ function giveUp() {
   const all = [...waiting.values()];
   waiting.clear();
   for (const cues of all) cues.onFail();
+  for (const told of watching) told();
 }
 
 /** One worker for every mascot on the page, started by the first of them. */
@@ -42,7 +44,7 @@ function theWorker(): Worker | null {
   try {
     worker = new Worker(new URL("./mascot.worker.ts", import.meta.url), { type: "module" });
   } catch {
-    broken = true;
+    giveUp();
     return null;
   }
   worker.onerror = giveUp;
@@ -61,11 +63,18 @@ function theWorker(): Worker | null {
   return worker;
 }
 
-/** Whether this browser can draw off the page. Without it the picture is all there is. */
+/** Whether this browser can draw off the page, and hasn't failed at it yet. */
 export const canDraw = () =>
+  !broken &&
   typeof Worker !== "undefined" &&
   typeof HTMLCanvasElement !== "undefined" &&
   "transferControlToOffscreen" in HTMLCanvasElement.prototype;
+
+/** Calls back when `canDraw` has turned out to be a no after all. */
+export function onCannotDraw(told: () => void): () => void {
+  watching.add(told);
+  return () => watching.delete(told);
+}
 
 /**
  * Whether he can come on this instant, which is a question only somebody who can't wait for him

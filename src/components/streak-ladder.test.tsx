@@ -80,7 +80,24 @@ describe("StreakLadder", () => {
     const three = screen.getByText("Three Days").closest("li")!;
     const thirty = screen.getByText("Thirty Days").closest("li")!;
     expect(within(three).getByText(/waiting/i)).toBeInTheDocument();
-    expect(within(thirty).getByText("30 days")).toBeInTheDocument();
+    expect(within(thirty).getByText("22 more days")).toBeInTheDocument();
+  });
+
+  it("says the day once, and how close the next reward is instead of how far it was", () => {
+    render(<StreakLadder streak={streak({ current: 2, kind: "guest", canClaim: false })} />);
+    expect(document.body.textContent.match(/Day 2/g)).toHaveLength(1);
+    const three = screen.getByText("Three Days").closest("li")!;
+    expect(within(three).getByText("Tomorrow")).toBeInTheDocument();
+    expect(three).not.toHaveTextContent(/3 days|still to go/);
+    expect(
+      screen.getByText("Open tomorrow's pack to earn a bonus secret. Sign in to claim it."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not promise the next rung over one that is waiting to be cashed", () => {
+    render(<StreakLadder streak={streak({ current: 6 })} claim={<button>Claim it</button>} />);
+    expect(screen.getByText(/three days is waiting/i)).toBeInTheDocument();
+    expect(screen.queryByText(/to earn a bonus secret/)).not.toBeInTheDocument();
   });
 
   it("marks a claimed rung as claimed rather than as merely reached", () => {

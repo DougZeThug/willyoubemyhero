@@ -52,7 +52,8 @@ a day with nothing to deal it says "No pack today" and leads nowhere.
 
 Somebody who has **never opened a pack** and has one waiting gets one ticket in place of all of
 that: "Who do you know in here?", two lines of names from the roster, and Open your first pack.
-"See all 18 players" under the names goes down to the roster itself. Signing in and the player code
+"See all 18 players" under the names goes down to the roster itself, which has a field over it to find
+somebody by name. Signing in and the player code
 are on it too, above the names. There is no showcase, title, search or sort until there is a card.
 The names on the ticket are to look at: a screen reader gets the full list once, on the roster.
 
@@ -73,15 +74,20 @@ up: the next one always starts whole.
 Sorting, folding and moving sections work as described in [the vault](../cards/the-vault.md), with
 these differences:
 
-- What you can see you can tap. A search opens every section and its headings stop folding, a
+- What you can see you can tap. All of an owned card is one button, its name, its level and the
+  space beside them as well as the art, for a finger and for a keyboard. The star is a button of
+  its own next to it. A name too long for its section's heading takes up to three lines. A search opens every section and its headings stop folding, a
   match in a folded one opens on the first tap, and clearing the search folds it again.
 - A search, a filter and the place on the page are still there after a card has been looked at,
   whether somebody comes back by the vault link or by the phone's Back, and the focus is on that
   card. What was typed is not in the address and is gone with a reload or another person.
 - Sections can only be moved while all of them are in sight. Under a search or a filter the switch
   is off and says why.
-- The sort goes for the sets too. Inside a set, Name is by name, Newest by the day you got the
-  card and Rarity by its level. Order and Draft pick are about the roster and leave a set by name.
+- The sort goes for the sets too. Inside a set, Name is by name, Newest by when you got the
+  card and Rarity by its level. A card that was traded to you today is the newest, whenever it was
+  first pulled. Another copy of a card you hold does not count as new: the day of the first one stands.
+  Cards that came in the same moment, as a guest's do on signing in, go by the days they were pulled.
+  Handing the older copy on can move it, because the one that is left did come later. Order and Draft pick are about the roster and leave a set by name.
   The order of the sections is yours and no sort moves it.
 - **Spares only** counts every set and not only the roster, favorites included. With no spares
   there is one message for the whole vault. A name that is not among them says "No spares match
@@ -133,6 +139,11 @@ The pack screen has no bars. It holds the pack, a way back to the vault and a so
    button is See my three cards. Somebody without a name can save the collection from here.
    Share pack is in [sharing](../cross-cutting/sharing.md).
 
+Coming back to a recap on a slow connection shows a blank receipt and "Loading your recap…", never a
+card being dealt. A pack left halfway says "Getting your cards…". If the recap can't be fetched it
+says that only the recap is missing and has Try again. Nothing is drawn or celebrated a second time.
+A set whose name has not come yet is left out until it has, and is never shown by its code name.
+
 A streak milestone and a finished set each get a screen of their own. A finished set never
 plays over a card that is still face down.
 
@@ -146,13 +157,19 @@ that has had a name before is offered its cards back and no new account.
 
 Somebody who came by **Ask for this card** is told "You're asking for AJ Dewalt" on Trade, on the
 code form and on the sign-in page, and Trade then opens with that card asked for. Nothing is sent.
+Beside each person to trade with it says "Has AJ Dewalt" once that person's spares have been read and
+he is among them, and "3 spares, no AJ Dewalt" if he is not. The names keep their order while the
+answers come in. That somebody has no spare is only said after a read that worked: one that failed says
+that it couldn't be checked, has Try again, and keeps the card that was asked for, also for the next
+person picked.
 It is asked once: after that, after an hour, after leaving for another part of the app or after
 signing out it is forgotten, and Trade is its ordinary self. The address never says which card. If
 the card turns out to be in that person's vault already, a line says so.
 
 The arrow at the top of the code form and of the sign-in page goes back to the screen it was opened
 from, and is named for it. Opened straight from its address, it goes to You. In the list of names
-only the one somebody has just chosen is ticked. That a name is already in use on another phone is
+only the one somebody has just chosen is ticked, and Claim works only with a name that is ticked:
+signing out with the form open clears the name and the code. That a name is already in use on another phone is
 a sentence under the list. Somebody with an account and no name is asked "What should friends call
 you?".
 
@@ -178,7 +195,7 @@ never a zero, here and at the top of the vault, and a read that failed has Try a
 it fans his cards and raises an eyebrow, once every five minutes at the most. Spares are
 counted from the cards themselves, so a guest sees them too. Under it are the streak, your
 showcase, medals for sets and milestones, the clubhouse (Market, Draft Combine, League,
-Awards), your player and account, and this phone's switches. "Switch player" and the line about a
+Awards; not there at all when none of them is), your player and account, and this phone's switches. "Switch player" and the line about a
 claimed code are for somebody on the roster. A friend who only saved a name is told that their
 cards are under that name, and that a code opens the collection of the player it was given to. While the
 roster has not been read, the line says neither.

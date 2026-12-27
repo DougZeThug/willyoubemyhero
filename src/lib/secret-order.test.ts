@@ -42,6 +42,34 @@ describe("the order inside an owned set", () => {
     }
   });
 
+  it("goes by when this collector got a card, and not by the card's own history", () => {
+    const got = (name: string, firstPulledOn: string, acquiredAt?: string) => ({
+      ...card(name, firstPulledOn, "common"),
+      acquiredAt,
+    });
+    const set = [
+      got("Pulled", "2026-12-10", "2026-12-10T12:00:00Z"),
+      got("Traded today", "2026-07-04", "2026-12-27T15:00:00Z"),
+      got("Bought this morning", "2026-09-01", "2026-12-27T08:00:00Z"),
+      // It has had another copy since, and stays where the first one put it.
+      { ...got("Duplicate", "2026-08-01", "2026-08-01T12:00:00Z"), count: 2 },
+      // From an answer that was kept on the phone before it said when.
+      got("No date", "2026-12-20"),
+    ];
+    const newest = ["Traded today", "Bought this morning", "No date", "Pulled", "Duplicate"];
+    expect(names(set, "newest", "")).toEqual(newest);
+    expect(names([...set].reverse(), "newest", "")).toEqual(newest);
+  });
+
+  it("puts a guest's cards that all came over in one go by their own days", () => {
+    const at = "2026-12-27T15:00:00Z";
+    const moved = [
+      { ...card("Abe", "2026-12-01", "common"), acquiredAt: at },
+      { ...card("Bea", "2026-12-03", "common"), acquiredAt: at },
+    ];
+    expect(names(moved, "newest", "")).toEqual(["Bea", "Abe"]);
+  });
+
   it("leaves the list it was given alone", () => {
     const before = [...HELD];
     for (const { key } of VAULT_SORTS) orderSecrets(HELD, key, "seed");

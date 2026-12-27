@@ -73,7 +73,7 @@ export function useStage({
       },
     }));
     const secret = (mySecrets ?? []).map((s) => ({
-      at: Date.parse(s.firstPulledOn),
+      at: Date.parse(s.acquiredAt ?? s.firstPulledOn),
       card: {
         id: secretFavouriteId(s.id),
         name: s.name,

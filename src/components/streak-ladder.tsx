@@ -4,7 +4,14 @@ import { LevelPips } from "@/components/level-pips";
 import { StreakFlame } from "@/components/streak-flame";
 import { formatDay } from "@/lib/format";
 import { secretTierStyle } from "@/lib/secret-rarity";
-import { STREAK_MILESTONES, nextMilestoneLine, streakLine } from "@/lib/streaks";
+import {
+  STREAK_MILESTONES,
+  nextMilestone,
+  nextMilestoneLine,
+  rungAway,
+  streakClaimNeeds,
+  streakState,
+} from "@/lib/streaks";
 import type { StreakHistoryEntry, StreakStatus } from "@/lib/streaks.functions";
 import { cn } from "@/lib/utils";
 
@@ -52,6 +59,7 @@ export function StreakLadder({
   // Earned, unclaimed, and no account to cash it against — which the server
   // works out from whether this actor has one at all (streaks.functions.ts:172).
   const blocked = claimable != null && !streak.canClaim;
+  const next = nextMilestone(streak.current);
 
   return (
     <div>
@@ -60,8 +68,15 @@ export function StreakLadder({
         <span className="text-badge font-semibold" style={{ color: AMBER }}>
           Day {streak.current}
         </span>
-        <span className="text-sm text-muted-foreground">{streakLine(streak)}</span>
+        <span className="text-sm text-muted-foreground">{streakState(streak)}</span>
       </div>
+      {/* Above the rungs, because it is the one of them there is something to do about. Not
+          over a reward that is waiting already, which has its own line and button below. */}
+      {!claimable && (
+        <p className="mt-1 text-pretty text-sm font-semibold">
+          {nextMilestoneLine(streak, streakClaimNeeds(streak))}
+        </p>
+      )}
 
       <ol className="mt-3 space-y-1">
         {STREAK_MILESTONES.map((m) => {
@@ -110,22 +125,28 @@ export function StreakLadder({
               </span>
               {/* The state in words, never the colour alone. "Claimed" beats
                   "reached" where both are true: it is the later fact. */}
-              <span className="shrink-0 text-meta text-muted-foreground">
-                {claimed ? "Claimed" : earned ? "Waiting" : `${m.days} days`}
-                <span className="sr-only">
-                  {claimed
-                    ? ` — ${m.label} claimed`
-                    : earned
-                      ? ` — ${m.label} reached and not yet claimed`
-                      : ` — ${m.label} still to go`}
-                </span>
+              <span
+                className={cn(
+                  "shrink-0 text-meta text-muted-foreground",
+                  m === next && "font-semibold",
+                )}
+                style={m === next ? { color: AMBER } : undefined}
+              >
+                {claimed ? "Claimed" : earned ? "Waiting" : rungAway(streak, m.days)}
+                {earned && (
+                  <span className="sr-only">
+                    {claimed
+                      ? ` — ${m.label} claimed`
+                      : ` — ${m.label} reached and not yet claimed`}
+                  </span>
+                )}
               </span>
             </li>
           );
         })}
       </ol>
 
-      {claimable ? (
+      {claimable && (
         <div className="mt-2">
           <p className="text-sm text-muted-foreground">{claimable.label} is waiting.</p>
           {/* A button rather than a word in the sentence: it is a thing to tap,
@@ -139,8 +160,6 @@ export function StreakLadder({
             </Link>
           )}
         </div>
-      ) : (
-        <p className="mt-2 text-sm text-muted-foreground">{nextMilestoneLine(streak)}</p>
       )}
 
       {history && <StreakHistory entries={history} loading={historyLoading} />}

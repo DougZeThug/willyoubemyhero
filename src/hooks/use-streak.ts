@@ -1,6 +1,8 @@
 import { useMemberQuery } from "./use-member-query";
 import { streakStatusKey } from "@/lib/query-keys";
 import { useServerFn } from "@tanstack/react-start";
+import { leagueDay } from "@/lib/league-day";
+import { asOf } from "@/lib/streaks";
 import { getStreakStatus, type StreakStatus } from "@/lib/streaks.functions";
 
 /**
@@ -22,5 +24,7 @@ export function useStreakStatus(actorId: string | null | undefined) {
     // previous person's streak out of the cache.
     enabled: !!actorId,
     staleTime: 60_000,
+    // The vault redraws as the day turns, for the pack, and this has to turn with it.
+    select: (streak) => asOf(streak, leagueDay()),
   });
 }

@@ -617,6 +617,22 @@ a.nf-ticket-main:active {
   display: block;
   min-width: 0;
 }
+.nf-tile {
+  isolation: isolate;
+}
+.nf-tile-link {
+  width: 100%;
+  cursor: pointer;
+  text-align: start;
+}
+/* Tiles in one row are as tall as the tallest, and what a shorter one has left over belongs to
+   its card too. Behind everything, so the card still feels the finger that leans it. */
+.nf-tile-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
 .nf-tile-cap {
   display: flex;
   align-items: baseline;
@@ -674,8 +690,7 @@ a.nf-ticket-main:active {
 .nf-grid[data-lone][data-view="compact"] {
   --lone: clamp(68px, 9svh, 84px);
 }
-.nf-grid[data-lone]:not([data-view="gallery"])
-  :is(.nf-tile-link, .nf-tile:not(:has(> .nf-tile-link))) {
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-link {
   display: grid;
   grid-template: 1fr auto auto auto 1fr / var(--lone) minmax(0, 1fr);
   column-gap: 16px;

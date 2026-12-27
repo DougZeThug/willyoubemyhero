@@ -194,7 +194,7 @@ describe("the streak strip", () => {
     const rungs = within(ladder).getAllByRole("listitem");
     expect(rungs).toHaveLength(STREAK_MILESTONES.length);
     expect(rungs[0]).toHaveTextContent(/reached/);
-    expect(rungs[2]).toHaveTextContent(/still to go/);
+    expect(rungs[2]).toHaveTextContent(/7 more days/);
   });
 
   it("names what the next rung pays", async () => {
@@ -206,7 +206,9 @@ describe("the streak strip", () => {
       }),
     });
     await userEvent.click(screen.getByRole("button", { name: /your streak/i }));
-    expect(await screen.findByText("Day 7 pays Rare or better.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Day 7 pays Rare or better. 3 more days to go."),
+    ).toBeInTheDocument();
   });
 
   it("tells a live run it is at risk", () => {

@@ -6,6 +6,7 @@ import {
   blockedItems,
   blockedKey,
   hasLastCopy,
+  isIntended,
   pickerItems,
   spareForIntent,
   stagedRoster,
@@ -232,5 +233,32 @@ describe("stepBlocker", () => {
 
   it("blocks nothing on review — by then everything it could ask for is there", () => {
     expect(stepBlocker("review", none)).toBeNull();
+  });
+});
+
+describe("isIntended", () => {
+  const gary = {
+    side: "want",
+    kind: "secret",
+    secretCardId: "sc-1",
+    name: "Gary The Grill",
+  } as const;
+
+  it("knows any copy of the card, and not another card of the same name", () => {
+    const staged = (over: Partial<SecretSpare>) =>
+      stagedSecret(secret({ name: gary.name, ...over }));
+    expect(isIntended(gary, staged({ cardId: "sc-1", pullId: "other" }))).toBe(true);
+    expect(isIntended(gary, staged({ cardId: "sc-2" }))).toBe(false);
+    // An answer from before spares said which card they are.
+    expect(isIntended(gary, staged({ cardId: undefined }))).toBe(true);
+    // Which is ours to know, and nothing the offer is sent with.
+    expect(staged({ cardId: "sc-1" }).payload).not.toHaveProperty("cardId");
+  });
+
+  it("knows a roster card by who is on it", () => {
+    const alice = { side: "want", kind: "roster", eventParticipantId: "ep-alice" } as const;
+    expect(isIntended(alice, stagedRoster(roster({ eventParticipantId: "ep-alice" })))).toBe(true);
+    expect(isIntended(alice, stagedRoster(roster({ eventParticipantId: "ep-bob" })))).toBe(false);
+    expect(isIntended(alice, stagedSecret(secret()))).toBe(false);
   });
 });

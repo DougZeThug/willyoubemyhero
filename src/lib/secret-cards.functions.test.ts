@@ -62,15 +62,22 @@ async function call<T = unknown>(name: keyof Mod, data: unknown, headers: Header
   return callServerFn<T>(mod[name] as Parameters<typeof callServerFn>[0], { data, headers });
 }
 
-const pull = (pulled_on = "2026-07-28", is_duplicate = false, secret_card_id = CARD_ID) => ({
-  secret_card_id,
-  pulled_on,
-  is_duplicate,
-});
+const pull = (
+  pulled_on = "2026-07-28",
+  is_duplicate = false,
+  secret_card_id = CARD_ID,
+  acquired_at = `${pulled_on}T12:00:00Z`,
+) => ({ secret_card_id, pulled_on, is_duplicate, acquired_at });
 
 describe("getMySecrets", () => {
   type Vault = {
-    cards: { id: string; ownerCount: number; count: number; firstPulledOn: string }[];
+    cards: {
+      id: string;
+      ownerCount: number;
+      count: number;
+      firstPulledOn: string;
+      acquiredAt: string;
+    }[];
     pulled: number;
   };
   const vault = (headers: Headers = asMe()) => call<Vault>("getMySecrets", undefined, headers);
@@ -156,6 +163,30 @@ describe("getMySecrets", () => {
     expect(res.cards[0].count).toBe(2);
     // The date shown on the back is when they first found it, not the dupe.
     expect(res.cards[0].firstPulledOn).toBe("2026-07-20");
+  });
+
+  it.each([
+    [
+      "a card pulled in July and traded in today came today, and was still pulled in July",
+      [pull("2026-07-04", false, CARD_ID, "2026-12-27T09:00:00Z")],
+      { firstPulledOn: "2026-07-04", acquiredAt: "2026-12-27T09:00:00Z" },
+    ],
+    [
+      "another copy does not make an old card new",
+      [pull("2026-12-27", true), pull("2026-08-01")],
+      { firstPulledOn: "2026-08-01", acquiredAt: "2026-08-01T12:00:00Z" },
+    ],
+    [
+      "nor does one with a longer history than the card it joins",
+      [pull("2026-11-01"), pull("2026-07-04", true, CARD_ID, "2026-12-27T09:00:00Z")],
+      { firstPulledOn: "2026-07-04", acquiredAt: "2026-11-01T12:00:00Z" },
+    ],
+  ])("%s", async (_, held, dates) => {
+    withDb({
+      "secret_card_pulls.select": { data: held },
+      "secret_cards.select": { data: [card(CARD_ID)] },
+    });
+    expect((await vault()).cards[0]).toMatchObject(dates);
   });
 
   it("keeps a retired card in the vault of whoever pulled it", async () => {

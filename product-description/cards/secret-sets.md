@@ -83,8 +83,10 @@ last. Empty groups are dropped, which is exactly what makes a set you own nothin
 from absent rather than empty.
 
 Until the set list lands, a shelf falls back to the four sets that shipped, so a
-newer set can briefly head itself with its raw identity before settling to its
-name.
+newer set can briefly head itself with its identity in words ("Cornhole Team
+Combo Cards") before settling to its name. Beside a card, and on the receipt, the
+set is left out while the list is first being read: that line is read out as it appears. If the
+list can't be read, or there is no signal to read it with, the identity in words stands there too.
 
 > Technical note: the set list is fetched by every device that opens the vault
 > and is not gated on holding anything, so the _names_ of the active sets travel
@@ -258,4 +260,5 @@ than by buttons. The shelf headings themselves are covered in
 - Assumption: no response reaching a member carries a secret set's size except a
   completion. Checked against every secret-facing server function at this commit.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; what a set is called while its name is unknown was
+read again at `e799764`.

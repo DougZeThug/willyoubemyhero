@@ -220,21 +220,80 @@ export function streakLine(streak: Streak): string | null {
     : `Day ${streak.current} — open today's pack to keep it alive.`;
 }
 
+/** How many more daily packs a rung takes, and whether the last of them is today's. */
+function away(streak: Streak, rung: number) {
+  const packs = rung - streak.current;
+  return { packs, last: packs > 1 ? null : streak.openedToday ? "tomorrow" : "today" } as const;
+}
+
 /**
- * "Day 7 pays Rare or better." — the rung above wherever they are standing.
+ * How far a rung is from here: "Tomorrow", "Today" or "5 more days".
+ *
+ * What is left and never the rung's own number, which is on its badge already. "3 days"
+ * beside a badge saying 3 told somebody one pack away that they had three to go.
+ */
+export function rungAway(streak: Streak, rung: number): string {
+  const { packs, last } = away(streak, rung);
+  if (!last) return `${packs} more days`;
+  return last === "today" ? "Today" : "Tomorrow";
+}
+
+/**
+ * How the run stands, for a place that prints the day beside it already.
+ *
+ * Short where the next pack is the one that pays: `nextMilestoneLine` says which pack that is
+ * then, and asking for it twice in a row is one time too many.
+ */
+export function streakState(streak: Streak): string {
+  const next = nextMilestone(streak.current);
+  const pays = next !== null && away(streak, next.days).last !== null;
+  if (streak.openedToday) return pays ? "Streak alive." : "Streak alive. Come back tomorrow.";
+  return pays ? "Keep it alive." : "Open today's pack to keep it alive.";
+}
+
+/**
+ * "Day 7 pays Rare or better. 4 more days to go." — the rung above wherever they are standing.
  *
  * The only place the ladder is visible BEFORE you are on it, and the whole reason
  * the floors are worth having: without this line a longer run looks like the same
  * card for more work, which is exactly the read that makes breaking a streak on
  * purpose sensible.
  *
+ * One pack short of it, it names the pack instead. And it says what claiming takes before the
+ * day it can be claimed, where that is more than a tap (`streakClaimNeeds`).
+ *
  * Null once every rung is behind them, on the same rule as streakLine: a promise
  * that does not exist is not worth a line of a phone screen.
  */
-export function nextMilestoneLine(streak: Streak): string | null {
+export function nextMilestoneLine(streak: Streak, needs: string | null = null): string | null {
   const next = nextMilestone(streak.current);
   if (!next) return null;
-  return next.tierFloor
-    ? `Day ${next.days} pays ${secretTierFloorLabel(next.tierFloor)}.`
-    : `Day ${next.days} pays a bonus secret.`;
+  const { packs, last } = away(streak, next.days);
+  const floor = next.tierFloor && secretTierFloorLabel(next.tierFloor);
+  const promise = last
+    ? `Open ${last}'s pack to earn a bonus secret${floor ? `, ${floor}` : ""}.`
+    : `Day ${next.days} pays ${floor ?? "a bonus secret"}. ${packs} more days to go.`;
+  return needs ? `${promise} ${needs}` : promise;
+}
+
+/**
+ * What stands between somebody and a reward they have earned, or null when only a tap does.
+ *
+ * A reward is paid to an account. A guest builds the run without one and keeps it when they
+ * sign in; a player here on a code is in already, so "sign in" would be the wrong thing to ask.
+ */
+export function streakClaimNeeds(who: { kind: "guest" | "member" | null; canClaim: boolean }) {
+  if (who.canClaim) return null;
+  return who.kind === "member" ? "Add an account to claim it." : "Sign in to claim it.";
+}
+
+/**
+ * The same answer, read on a later day than it was given.
+ *
+ * "Tomorrow" on a phone left open past midnight is today, and the ticket beside it already says
+ * there is a pack to open. Whether the run survives is not decided here: the server is asked
+ * again as soon as somebody looks.
+ */
+export function asOf<T extends Streak & { today: string }>(streak: T, day: string): T {
+  return streak.openedToday && day > streak.today ? { ...streak, openedToday: false } : streak;
 }
