@@ -10,7 +10,8 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { OfferButton } from "@/components/offer-button";
-import { DealWarning, TradeTable } from "@/components/trade-table";
+import { ListError } from "@/components/list-error";
+import { LastCopyWarning, TradeTable } from "@/components/trade-table";
 import type { HeldOf } from "@/hooks/use-held";
 import { ParticipantAvatar } from "@/components/participant-avatar";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
@@ -24,12 +25,13 @@ import {
   MAX_PER_SIDE,
   blockedItems,
   blockedKey,
-  hasLastCopy,
   isIntended,
   pickerItems,
+  settledSide,
   spareForIntent,
   stepBlocker,
   toggleStaged,
+  tradeableCount,
   type BuilderStep,
   type Staged,
 } from "@/lib/trade-staging";
@@ -49,6 +51,9 @@ type TradeBuilderProps = {
   /** The viewer — the first half of every tradeSparesKey read in here. */
   me: string;
   counterparties: BuilderCounterparty[];
+  /** Whether that list has been read. Nobody to trade with is a claim, and takes an answer. */
+  partners: "loading" | "failed" | "ready";
+  onRetryPartners: () => void;
   nameOf: (participantId: string) => string;
   lookup: RosterCardLookup;
   /** The event's universal back, shown instead of art you have not pulled. */
@@ -98,6 +103,8 @@ const STEP_TITLE: Record<BuilderStep, string> = {
 export function TradeBuilder({
   me,
   counterparties,
+  partners,
+  onRetryPartners,
   nameOf,
   lookup,
   backUrl,
@@ -311,6 +318,8 @@ export function TradeBuilder({
               player-named tiles under getByRole("button"). */}
           {step === "who" && (
             <WhoList
+              read={partners}
+              onRetry={onRetryPartners}
               me={me}
               counterparties={counterparties}
               theirId={theirId}
@@ -356,8 +365,8 @@ export function TradeBuilder({
 
           {step === "review" && (
             <Review
-              give={give}
-              want={want}
+              giving={settledSide(give, want, mySpares.data)}
+              getting={settledSide(want, give, theirSpares.data)}
               lookup={lookup}
               backUrl={backUrl}
               heldOf={heldOf}
@@ -437,6 +446,8 @@ export function TradeBuilder({
  * that say who somebody is and how much they have to trade.
  */
 function WhoList({
+  read,
+  onRetry,
   me,
   counterparties,
   theirId,
@@ -444,6 +455,8 @@ function WhoList({
   wantedName,
   onPick,
 }: {
+  read: TradeBuilderProps["partners"];
+  onRetry: () => void;
   me: string;
   counterparties: BuilderCounterparty[];
   theirId: string | null;
@@ -453,6 +466,14 @@ function WhoList({
   onPick: (id: string) => void;
 }) {
   if (counterparties.length === 0) {
+    if (read === "failed") return <ListError what="who can trade" onRetry={onRetry} />;
+    if (read === "loading") {
+      return (
+        <p role="status" className="text-muted-foreground">
+          Finding out who can trade…
+        </p>
+      );
+    }
     return (
       <p className="text-sm text-muted-foreground">
         Nobody else has claimed their player or signed in yet.
@@ -506,13 +527,15 @@ function WhoRow({
   onPick: () => void;
 }) {
   const spares = useTradeSpares(person.id, me);
-  const count = spares.data ? spares.data.roster.length + spares.data.secrets.length : null;
+  const count = spares.data ? tradeableCount(spares.data) : null;
   // Three states, not two: an unanswered read and a failed one both have no
   // count, and an ellipsis that never resolves is the worse of the two to show.
   const known = !spares.isError && count !== null;
   const has = known && wanted !== null && spareForIntent(wanted, spares.data) !== null;
-  const counted = `${count} ${count === 1 ? "spare" : "spares"}`;
-  const spareLine = spares.isError ? "spares unknown" : known ? counted : null;
+  const counted = count === 0 ? "nothing to trade" : `${count} to trade`;
+  // Asked again by the same tap that picks them: there is no other way to it from this list.
+  const unread = spares.isError && !spares.isFetching;
+  const spareLine = unread ? "couldn’t check, tap to try again" : known ? counted : null;
   const hasLine = has ? `Has ${wantedName}` : null;
   const lacksLine = known && wanted && !has && count > 0 ? `no ${wantedName}` : null;
 
@@ -522,9 +545,12 @@ function WhoRow({
       aria-pressed={selected}
       // Spelled out rather than left to the name and the count running together:
       // two stacked block elements concatenate with no space between them, so
-      // the row announced as "Bob Blitz5 spares".
+      // the row announced as "Bob Blitz5 to trade".
       aria-label={[person.name, hasLine, spareLine, lacksLine].filter(Boolean).join(", ")}
-      onClick={onPick}
+      onClick={() => {
+        if (unread) void spares.refetch();
+        if (!unread || !selected) onPick();
+      }}
       className={cn("nf-line", selected && "bg-mint/5")}
     >
       <ParticipantAvatar name={person.name} size={40} className="rounded-full" />
@@ -792,24 +818,20 @@ function SparePickerDrawer({
 
 /** The deal in one place, which is the thing the old compose panel never had. */
 function Review({
-  give,
-  want,
+  giving,
+  getting,
   lookup,
   backUrl,
   heldOf,
   theirName,
 }: {
-  give: Staged[];
-  want: Staged[];
+  giving: TradeItemView[];
+  getting: TradeItemView[];
   lookup: RosterCardLookup;
   backUrl: ImageUrlSet | null;
   heldOf: HeldOf;
   theirName: string;
 }) {
-  const [giving, getting] = [give, want].map((side) => side.map((s) => s.item)) as [
-    TradeItemView[],
-    TradeItemView[],
-  ];
   return (
     <div>
       {/* Above the cards rather than below them: on a phone, in a garden, this is
@@ -822,9 +844,7 @@ function Review({
       <div className="overflow-hidden rounded-xl">
         <TradeTable give={giving} get={getting} lookup={lookup} backUrl={backUrl} heldOf={heldOf} />
       </div>
-      {(hasLastCopy(give) || hasLastCopy(want)) && (
-        <DealWarning>One of these is somebody&apos;s last copy. It does not come back.</DealWarning>
-      )}
+      <LastCopyWarning give={giving} get={getting} theirName={theirName} />
     </div>
   );
 }

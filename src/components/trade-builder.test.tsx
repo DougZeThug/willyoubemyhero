@@ -1,7 +1,7 @@
 // Building an offer, with no router or server fn on purpose: `onSend` and `onClose` are props. The
 // QueryClient only serves the set-chip label; anything more is a dependency too many.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TradeBuilder } from "./trade-builder";
 import { rarityStyle } from "@/lib/card-rarity";
@@ -34,6 +34,7 @@ vi.mock("@/hooks/use-trades", async (importOriginal) => ({
   useTradeSpares: (participantId: string | null) => ({
     data: SPARES.failed || !participantId ? undefined : SPARES.current[participantId],
     isPending: false,
+    isFetching: false,
     isError: SPARES.failed,
     refetch: SPARES.refetch,
   }),
@@ -86,6 +87,8 @@ function renderBuilder(over: Partial<React.ComponentProps<typeof TradeBuilder>> 
       { id: THEM, name: "Bob Blitz" },
       { id: OTHER, name: "Carol Crush" },
     ],
+    partners: "ready",
+    onRetryPartners: vi.fn(),
     nameOf: (id) => NAMES[id] ?? "Someone",
     lookup: (id) => ({ name: NAMES[id] ?? "—", frontUrl: null, rarity: rarityStyle("base") }),
     backUrl: null,
@@ -139,13 +142,12 @@ beforeEach(() => {
     },
     [THEM]: {
       participantId: THEM,
-      // Five, so the four-a-side cap is actually reachable.
-      roster: ["a", "b", "c", "d", "e"].map((k, i) =>
-        roster({
-          copyId: `theirs-${k}`,
-          eventParticipantId: ["ep-bob", "ep-carol", "ep-dave", "ep-erin", "ep-alice"][i],
-        }),
-      ),
+      // Five, so the four-a-side cap is actually reachable. A card is only ever on this list
+      // beside the copy that has to stay, and the list has both.
+      roster: ["ep-bob", "ep-carol", "ep-dave", "ep-erin", "ep-alice"].flatMap((ep, i) => [
+        roster({ copyId: `theirs-${"abcde"[i]}`, eventParticipantId: ep }),
+        roster({ copyId: `kept-${"abcde"[i]}`, eventParticipantId: ep }),
+      ]),
       secrets: [],
       blocked: [],
       ownedRoster: [],
@@ -166,8 +168,11 @@ describe("who", () => {
   it("lists everyone reachable as a row that says how much they have", () => {
     // A wrapping row of identical pills told you nothing about who had what.
     renderBuilder();
-    expect(screen.getByRole("button", { name: "Bob Blitz, 5 spares" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Carol Crush, 0 spares" })).toBeInTheDocument();
+    // Ten copies to choose from, and five of them always stay with Bob.
+    expect(screen.getByRole("button", { name: "Bob Blitz, 5 to trade" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Carol Crush, nothing to trade" }),
+    ).toBeInTheDocument();
   });
 
   it("will not move on until somebody is picked, says why, and says which row is chosen out loud", async () => {
@@ -234,12 +239,13 @@ describe("give and get", () => {
     await userEvent.click(within(tray("You get")).getByRole("button", { name: /ask for/i }));
     const picker = screen.getByRole("dialog");
     for (const who of ["Bob Blitz", "Carol Crush", "Dave Dnf", "Erin Edge", "Alice Ace"]) {
-      await userEvent.click(within(picker).getByRole("button", { name: new RegExp(who) }));
+      const [first] = within(picker).getAllByRole("button", { name: new RegExp(who) });
+      await userEvent.click(first);
     }
     expect(toast).toHaveBeenCalledWith("4 cards a side is the limit");
     // And the fifth is not pressed, so the cap is a refusal rather than a toast
     // over a staged card.
-    expect(within(picker).getByRole("button", { name: /Alice Ace/ })).toHaveAttribute(
+    expect(within(picker).getAllByRole("button", { name: /Alice Ace/ })[0]).toHaveAttribute(
       "aria-pressed",
       "false",
     );
@@ -295,7 +301,30 @@ describe("when the spares cannot be read", () => {
     // token lands here rather than resolving a moment later.
     SPARES.failed = true;
     renderBuilder();
-    expect(screen.getByRole("button", { name: "Bob Blitz, spares unknown" })).toBeInTheDocument();
+    const row = screen.getByRole("button", { name: "Bob Blitz, couldn’t check, tap to try again" });
+    // Picks them and asks again, and a second tap only asks.
+    fireEvent.click(row);
+    fireEvent.click(row);
+    expect(SPARES.refetch).toHaveBeenCalledTimes(2);
+    expect(row).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("does not say nobody can trade before the list of who can has been read", async () => {
+    const { rerender, props } = renderBuilder({ counterparties: [], partners: "loading" });
+    expect(screen.getByText("Finding out who can trade…")).toBeInTheDocument();
+    rerender(<TradeBuilder {...props} partners="failed" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't read who can trade just now.");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(props.onRetryPartners).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/nobody else has claimed/i)).not.toBeInTheDocument();
+    rerender(<TradeBuilder {...props} partners="ready" />);
+    expect(screen.getByText(/nobody else has claimed/i)).toBeInTheDocument();
+  });
+
+  it("keeps a list it has while a newer one can't be had", () => {
+    renderBuilder({ partners: "failed" });
+    expect(screen.getByRole("button", { name: /^Bob Blitz/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("does not report a failed read as an empty collection, and offers a way back out of it", async () => {
@@ -354,6 +383,30 @@ describe("what cannot be traded", () => {
 });
 
 describe("review", () => {
+  it("warns about what the whole deal leaves behind, on both sides, and once", async () => {
+    // Both of my two Garys: neither is a last copy by itself.
+    SPARES.current[ME]!.secrets = [
+      secret({ pullId: "g1", cardId: "gary", tier: "epic" }),
+      secret({ pullId: "g2", cardId: "gary", tier: "rare" }),
+    ];
+    SPARES.current[THEM]!.secrets = [
+      secret({ pullId: "d1", cardId: "duke", name: "Duke", lastCopy: true }),
+    ];
+    renderBuilder();
+    await pickPartner();
+    await stage("give", /Gary The Grill.*Epic/);
+    await stage("want", /Duke/);
+    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.queryByText(/you will have no copy/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/bob blitz will have no copy/i)).toHaveTextContent(
+      "Bob Blitz will have no copy of Duke left.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await stage("give", /Gary The Grill.*Rare/);
+    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.getAllByText(/you will have no copy/i)).toHaveLength(1);
+  });
+
   it("reads the deal back as one line, says a last copy in words, and sends the RPC's payloads", async () => {
     const { props } = renderBuilder();
     await toReview(/Gary The Grill/);
@@ -362,7 +415,9 @@ describe("review", () => {
     // that the deal reads as one sentence rather than as two piles of cards.
     const summary = screen.getByText(/with Bob Blitz\./).closest("p");
     expect(summary).toHaveTextContent("Gary The Grill for 1 card, with Bob Blitz.");
-    expect(screen.getByText(/last copy\. it does not come back/i)).toBeInTheDocument();
+    expect(screen.getByText(/you will have no copy of/i)).toHaveTextContent(
+      "You will have no copy of Gary The Grill left.",
+    );
 
     await userEvent.click(screen.getByRole("button", { name: /send offer/i }));
     expect(props.onSend).toHaveBeenCalledOnce();
@@ -393,10 +448,10 @@ describe("review", () => {
 
 const ASK = { side: "want", kind: "roster", eventParticipantId: "ep-alice" } as const;
 
-/** What one person has to trade: these and nothing else. */
+/** What one person has to trade: these and nothing else, each beside the copy they keep. */
 const only = (...held: TradeSpares["roster"]): TradeSpares => ({
   participantId: THEM,
-  roster: held,
+  roster: held.flatMap((r) => [{ ...r, copyId: `kept-${r.copyId}`, edition: "gold" }, r]),
   secrets: [],
   blocked: [],
   ownedRoster: [],
@@ -438,8 +493,9 @@ describe("arriving from a card", () => {
     expect(
       screen.getByText("Couldn't check whether Bob Blitz has a spare Alice Ace."),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /try again/i }));
-    expect(SPARES.refetch).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    // Once by picking somebody whose cards could not be read, and once by the button.
+    expect(SPARES.refetch).toHaveBeenCalledTimes(2);
 
     SPARES.failed = false;
     SPARES.current[THEM] = only(roster({ copyId: "their-alice", viewerOwns: false }));
@@ -474,8 +530,8 @@ describe("arriving from a card", () => {
       );
       renderBuilder({ intent: ASK });
       expect(rows()).toEqual([
-        "Bob Blitz, 1 spare, no Alice Ace",
-        "Carol Crush, Has Alice Ace, 2 spares",
+        "Bob Blitz, 1 to trade, no Alice Ace",
+        "Carol Crush, Has Alice Ace, 2 to trade",
       ]);
     });
 
@@ -486,19 +542,20 @@ describe("arriving from a card", () => {
       expect(rows()).toEqual(["Bob Blitz", "Carol Crush"]);
       SPARES.current[OTHER] = only(roster({ viewerOwns: false }));
       rerender(<TradeBuilder {...props} />);
-      expect(rows()).toEqual(["Bob Blitz", "Carol Crush, Has Alice Ace, 1 spare"]);
+      expect(rows()).toEqual(["Bob Blitz", "Carol Crush, Has Alice Ace, 1 to trade"]);
     });
 
     it("claims nothing out of a read that failed", () => {
       SPARES.failed = true;
       renderBuilder({ intent: ASK });
-      expect(rows()).toEqual(["Bob Blitz, spares unknown", "Carol Crush, spares unknown"]);
+      const unread = "couldn’t check, tap to try again";
+      expect(rows()).toEqual([`Bob Blitz, ${unread}`, `Carol Crush, ${unread}`]);
     });
 
     it("stays out of it for somebody offering a card, or here for nothing in particular", () => {
       SPARES.current[THEM] = only(roster({ viewerOwns: false }));
       renderBuilder({ intent: { ...ASK, side: "give" } });
-      expect(rows()[0]).toBe("Bob Blitz, 1 spare");
+      expect(rows()[0]).toBe("Bob Blitz, 1 to trade");
     });
   });
 

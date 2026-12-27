@@ -741,6 +741,7 @@ const SCENES: Scene[] = [
             recipientId: PLAYERS[0].pid,
             createdAt: "2026-08-17T10:00:00Z",
             resolvedAt: null,
+            complete: true,
             proposerGives: [
               { kind: "roster", copyId: "00000000-0000-4000-8000-000000000052", eventParticipantId: PLAYERS[1].ep, edition: "gold" }, // prettier-ignore
             ],

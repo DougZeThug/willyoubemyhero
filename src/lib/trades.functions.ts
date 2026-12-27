@@ -4,7 +4,7 @@ import { requireMember } from "./require-auth.server";
 import { toSecretTier } from "./secret-rarity";
 import { toEdition } from "./card-edition";
 import { leagueDay } from "./league-day";
-import { TRADE_UNDO_WINDOW_SECONDS } from "./trades";
+import { offerKeys, sameDeal, TRADE_UNDO_WINDOW_SECONDS } from "./trades";
 import type {
   BlockedSpare,
   SecretSpare,
@@ -15,7 +15,7 @@ import type {
 } from "./trades";
 import type { SecretPullRow } from "./secret-cards-rows";
 import type {
-  AcceptTradeOfferResult,
+  AcceptTradeAnswer,
   CardCopyRow,
   CreateTradeOfferResult,
   ReopenTradeOfferResult,
@@ -30,6 +30,7 @@ import { activeEventId } from "./active-event.server";
 import { nudge } from "./send-nudge";
 import { secretFaces, viewerSecretCardIds } from "./secret-visibility.server";
 import { noStore } from "./no-store.server";
+import { readAllRows } from "./paged-read.server";
 
 /**
  * The Trading Post: moving a spare card from one member to another.
@@ -66,7 +67,8 @@ const itemSchema = z.discriminatedUnion("kind", [
 
 // Four a side, matching the RPC. Enforced in both places on purpose: this one
 // gives a person a sentence, and the RPC's is what actually holds.
-const sideSchema = z.array(itemSchema).min(1).max(4);
+const MAX_PER_SIDE = 4;
+const sideSchema = z.array(itemSchema).min(1).max(MAX_PER_SIDE);
 
 /**
  * Hydrate the secret half of a set of ledger rows into something renderable.
@@ -97,6 +99,9 @@ async function hydrateSecrets(
   const out = new Map<string, SecretSpare>();
   if (rows.length === 0) return out;
 
+  // A card that has no row of its own is left out rather than handed over under a stand-in
+  // name, and the caller says what a missing one means.
+  //
   // Names are public enough to judge an offer; the art is what stays hidden. Every
   // card referenced by rows the caller is already entitled to see is named, but
   // only the ones they actually hold (or all of them, when concealment is off)
@@ -104,11 +109,12 @@ async function hydrateSecrets(
   // letting a member read "Dragon, mythic" on a face-down tile.
   const faces = await secretFaces(
     rows.map((r) => r.secret_card_id),
-    { shown: (id) => !concealUnowned || viewerCardIds.has(id), nameUnshown: true },
+    { shown: (id) => !concealUnowned || viewerCardIds.has(id), nameUnshown: true, strict: true },
   );
 
   for (const row of rows) {
     const face = faces.get(row.secret_card_id)!;
+    if (!face.known) continue;
     const owns = viewerCardIds.has(row.secret_card_id);
     out.set(row.id, {
       pullId: row.id,
@@ -136,22 +142,23 @@ async function hydrateSecrets(
  * Only ever used to decide whether a card on the OTHER side of the table can show
  * its art: a card you already own is nothing to spoil, one you do not renders
  * face-down. Both queries are scoped to the caller's own rows, so this adds no
- * exposure of anybody else's collection.
+ * exposure of anybody else's collection. Throws when either cannot be read.
  */
 async function viewerHoldings(
   me: string,
 ): Promise<{ roster: ReadonlySet<string>; secrets: ReadonlySet<string> }> {
   const sb = await adminDb();
-  const [{ data: copies }, secrets] = await Promise.all([
+  const [{ data: copies, error }, secrets] = await Promise.all([
     sb
       .from("card_copies")
       .select("event_participant_id")
       .eq("participant_id", me)
       .returns<Pick<CardCopyRow, "event_participant_id">[]>(),
-    viewerSecretCardIds(me),
+    viewerSecretCardIds(me, { strict: true }),
   ]);
+  if (error) throw error;
   return {
-    roster: new Set((copies ?? []).map((r) => r.event_participant_id)),
+    roster: new Set(copies.map((r) => r.event_participant_id)),
     secrets,
   };
 }
@@ -261,6 +268,8 @@ export const getTradeSpares = createServerFn({ method: "GET" })
       // name and no art, not merely a flag asking the tile to hide them.
       !mine,
     );
+    // Every ledger row points at a card, so a card that did not come back is a short answer.
+    if (secrets.size < held.length) throw new Error("Could not read every card");
 
     // Every copy of a card they hold two or more of. All of them, not "the ones
     // beyond the first": the giver picks which copy to keep, so listing only the
@@ -324,76 +333,165 @@ export const getTradeSpares = createServerFn({ method: "GET" })
         .map(asSpare),
       secrets: held
         .map((r) => secrets.get(r.id)!)
-        .filter(Boolean)
         .map((sp) => (mine ? { ...sp, viewerOwns: true } : sp)),
       blocked,
     };
   });
 
-/** Turn offer rows plus their items into views, hydrating every secret in one pass. */
+/** The columns of an offer that a view is made from. */
+const OFFER_COLS =
+  "id, event_id, proposer_id, recipient_id, status, created_at, resolved_at, staked_count";
+
+/** The cards in a set of offers. Read by the offers' ids, never by anything a phone names. */
+async function readItems(offerIds: string[]): Promise<TradeOfferItemRow[]> {
+  const sb = await adminDb();
+  const { data, error } = await sb
+    .from("trade_offer_items")
+    .select("id, offer_id, giver_side, kind, card_copy_id, secret_pull_id")
+    .in("offer_id", offerIds)
+    .returns<TradeOfferItemRow[]>();
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * A read that may fail without taking the screen with it.
+ *
+ * Null is "nobody knows", and never "there is nothing": the offers that needed it say they could
+ * not be loaded, and the ones that didn't still open.
+ */
+async function orUnread<T>(what: string, read: Promise<T>): Promise<T | null> {
+  try {
+    return await read;
+  } catch (error) {
+    console.error(`[trades] ${what} failed`, error);
+    return null;
+  }
+}
+
+type OfferedCopy = Extract<TradeItemView, { kind: "roster" }>;
+
+/**
+ * Which card each copy is of, whose it is, and the finish on it. Read off the copy rather than
+ * stored on the item, so it cannot drift from the row that will actually move — the same reason
+ * accept_trade_offer resolves it this way.
+ */
+async function readCopies(ids: string[]): Promise<Map<string, Omit<OfferedCopy, "viewerOwns">>> {
+  if (ids.length === 0) return new Map();
+  const sb = await adminDb();
+  const { data: rows, error } = await sb
+    .from("card_copies")
+    .select("id, event_participant_id, edition")
+    .in("id", ids)
+    .returns<Pick<CardCopyRow, "id" | "event_participant_id" | "edition">[]>();
+  if (error) throw error;
+  // The name comes with it: an offer outlives its event, and the phone only knows who is in
+  // the one that is on.
+  const { data: players, error: namesError } = await sb
+    .from("event_participants")
+    .select("id, participant:participants!event_participants_participant_id_fkey(name)")
+    .in("id", [...new Set(rows.map((r) => r.event_participant_id))])
+    .returns<{ id: string; participant: { name: string } | null }[]>();
+  if (namesError) throw namesError;
+  const names = new Map(players.map((p) => [p.id, p.participant?.name]));
+  return new Map(
+    rows.flatMap((r) => {
+      const name = names.get(r.event_participant_id);
+      const copy = {
+        kind: "roster" as const,
+        copyId: r.id,
+        eventParticipantId: r.event_participant_id,
+        edition: toEdition(r.edition),
+      };
+      return name ? [[r.id, { ...copy, name }]] : [];
+    }),
+  );
+}
+
+type StakedPull = Pick<SecretPullRow, "id" | "participant_id" | "secret_card_id" | "tier">;
+
+async function readPulls(
+  ids: string[],
+  viewerCardIds: ReadonlySet<string>,
+): Promise<{ pulls: StakedPull[]; faces: Map<string, SecretSpare> }> {
+  if (ids.length === 0) return { pulls: [], faces: new Map() };
+  const sb = await adminDb();
+  const { data: pulls, error } = await sb
+    .from("secret_card_pulls")
+    .select("id, participant_id, secret_card_id, tier")
+    .in("id", ids)
+    .returns<StakedPull[]>();
+  if (error) throw error;
+  return { pulls, faces: await hydrateSecrets(pulls, undefined, viewerCardIds) };
+}
+
+/**
+ * How many copies of the prints on the table each of these people holds, keyed by `heldKey`.
+ *
+ * Only these people and only these prints, so it tells the two parties nothing they cannot see in
+ * each other's spares list. Every page of it: a list cut short at PostgREST's cap would call a
+ * spare somebody's last copy.
+ */
+async function readHeld(people: string[], pulls: StakedPull[]): Promise<Map<string, number>> {
+  const held = new Map<string, number>();
+  const cards = [...new Set(pulls.map((p) => p.secret_card_id))];
+  if (cards.length === 0 || people.length === 0) return held;
+  const sb = await adminDb();
+  const rows = await readAllRows((from, to) =>
+    sb
+      .from("secret_card_pulls")
+      .select("id, participant_id, secret_card_id")
+      .in("participant_id", people)
+      .in("secret_card_id", cards)
+      .order("id")
+      .range(from, to)
+      .returns<Pick<SecretPullRow, "id" | "participant_id" | "secret_card_id">[]>(),
+  );
+  for (const r of rows) {
+    const key = heldKey(r.participant_id, r.secret_card_id);
+    held.set(key, (held.get(key) ?? 0) + 1);
+  }
+  return held;
+}
+
+const heldKey = (participantId: string | null, cardId: string | undefined) =>
+  `${participantId}:${cardId}`;
+
+/**
+ * Turn offer rows plus their items into views, hydrating every card in one pass.
+ *
+ * A read that fails here fails the offers that needed it, not the inbox. What it may never do is
+ * leave a card out in silence: see `TradeOfferView.complete`.
+ */
 async function toOfferViews(
   offers: TradeOfferRow[],
   items: TradeOfferItemRow[],
   /** The reader, so a card they do not hold can be rendered face-down. */
   me: string,
 ): Promise<TradeOfferView[]> {
-  const viewer = await viewerHoldings(me);
-  const secretRows = items
-    .filter((i) => i.kind === "secret" && i.secret_pull_id)
-    .map((i) => i.secret_pull_id!);
-  const copyRows = items
-    .filter((i) => i.kind === "roster" && i.card_copy_id)
-    .map((i) => i.card_copy_id!);
+  const viewer = await orUnread("the reader's own cards", viewerHoldings(me));
+  const [copies, secrets] = await Promise.all([
+    orUnread("copies on the table", readCopies(items.flatMap((i) => i.card_copy_id ?? []))),
+    orUnread(
+      "prints on the table",
+      readPulls(
+        items.flatMap((i) => i.secret_pull_id ?? []),
+        viewer?.secrets ?? new Set(),
+      ),
+    ),
+  ]);
 
-  let hydrated = new Map<string, SecretSpare>();
-  let byCopy = new Map<string, Pick<CardCopyRow, "id" | "event_participant_id" | "edition">>();
-  const sb = await adminDb();
-
-  if (secretRows.length) {
-    const { data: pulls } = await sb
-      .from("secret_card_pulls")
-      .select("id, participant_id, secret_card_id, tier")
-      .in("id", secretRows)
-      .returns<Pick<SecretPullRow, "id" | "participant_id" | "secret_card_id" | "tier">[]>();
-    const staked = pulls ?? [];
-
-    // How many copies each staked row's OWNER holds of that card, so an offer can
-    // say "this is their last one" the same way the picker does. Scoped to the
-    // cards already on the table — it tells the two parties nothing they cannot
-    // already see in each other's spares list.
-    let owned: Pick<SecretPullRow, "participant_id" | "secret_card_id">[] = [];
-    if (staked.length) {
-      const { data } = await sb
-        .from("secret_card_pulls")
-        .select("participant_id, secret_card_id")
-        .in("secret_card_id", [...new Set(staked.map((r) => r.secret_card_id))])
-        .returns<Pick<SecretPullRow, "participant_id" | "secret_card_id">[]>();
-      owned = data ?? [];
-    }
-    const perOwnerCard = new Map<string, number>();
-    for (const r of owned) {
-      const key = `${r.participant_id}:${r.secret_card_id}`;
-      perOwnerCard.set(key, (perOwnerCard.get(key) ?? 0) + 1);
-    }
-    const lastCopyIds = new Set(
-      staked
-        .filter((r) => perOwnerCard.get(`${r.participant_id}:${r.secret_card_id}`) === 1)
-        .map((r) => r.id),
-    );
-
-    hydrated = await hydrateSecrets(staked, lastCopyIds, viewer.secrets);
-  }
-  if (copyRows.length) {
-    // Which card the copy is of, and the finish on it. Read off the copy rather
-    // than stored on the item, so it cannot drift from the row that will actually
-    // move — the same reason accept_trade_offer resolves it this way.
-    const { data: rows } = await sb
-      .from("card_copies")
-      .select("id, event_participant_id, edition")
-      .in("id", copyRows)
-      .returns<Pick<CardCopyRow, "id" | "event_participant_id" | "edition">[]>();
-    byCopy = new Map((rows ?? []).map((r) => [r.id, r]));
-  }
+  // Only what can still be answered needs to know what it would leave behind.
+  const pending = offers.filter((o) => o.status === "pending");
+  const waiting = new Set(pending.map((o) => o.id));
+  const staked = new Set(items.filter((i) => waiting.has(i.offer_id)).map((i) => i.secret_pull_id));
+  const held = await orUnread(
+    "how many are held",
+    readHeld(
+      [...new Set(pending.flatMap((o) => [o.proposer_id, o.recipient_id]))],
+      (secrets?.pulls ?? []).filter((p) => staked.has(p.id)),
+    ),
+  );
 
   /**
    * One item, plus whether this reader is the one it went TO.
@@ -429,44 +527,73 @@ async function toOfferViews(
    */
   function view(item: TradeOfferItemRow, received: boolean): TradeItemView | null {
     if (item.kind === "roster") {
-      const copy = item.card_copy_id ? byCopy.get(item.card_copy_id) : undefined;
+      const copy = copies?.get(item.card_copy_id ?? "");
       return copy
-        ? {
-            kind: "roster",
-            copyId: copy.id,
-            eventParticipantId: copy.event_participant_id,
-            edition: toEdition(copy.edition),
-            viewerOwns: received || viewer.roster.has(copy.event_participant_id),
-          }
+        ? { ...copy, viewerOwns: received || !!viewer?.roster.has(copy.eventParticipantId) }
         : null;
     }
-    const secret = item.secret_pull_id ? hydrated.get(item.secret_pull_id) : undefined;
-    // A card whose ledger row has since gone is dropped rather than rendered as a
-    // blank: the offer is still readable, it just has one fewer thing on it.
+    const secret = secrets?.faces.get(item.secret_pull_id ?? "");
     return secret ? { kind: "secret", ...secret, viewerOwns: received || secret.viewerOwns } : null;
   }
 
-  return offers.map((offer) => {
+  return offers.map((offer): TradeOfferView => {
     const mine = items.filter((i) => i.offer_id === offer.id);
     // Which side, if either, landed in the reader's collection when this settled.
     // Only `accepted` moved anything at all.
     const tookFrom: TradeOfferItemRow["giver_side"] | null =
       offer.status !== "accepted" ? null : offer.proposer_id === me ? "recipient" : "proposer";
-    return {
+    const side = (giver: TradeOfferItemRow["giver_side"]) =>
+      mine
+        .filter((i) => i.giver_side === giver)
+        .map((i) => view(i, tookFrom === giver))
+        .filter((v): v is TradeItemView => v !== null);
+    const gives = side("proposer");
+    const gets = side("recipient");
+
+    const head = {
       id: offer.id,
       status: offer.status,
       proposerId: offer.proposer_id,
       recipientId: offer.recipient_id,
       createdAt: offer.created_at,
       resolvedAt: offer.resolved_at,
-      proposerGives: mine
-        .filter((i) => i.giver_side === "proposer")
-        .map((i) => view(i, tookFrom === "proposer"))
-        .filter((v): v is TradeItemView => v !== null),
-      recipientGives: mine
-        .filter((i) => i.giver_side === "recipient")
-        .map((i) => view(i, tookFrom === "recipient"))
-        .filter((v): v is TradeItemView => v !== null),
+    };
+    const needs = (kind: TradeOfferItemRow["kind"]) => mine.some((i) => i.kind === kind);
+    const read =
+      viewer !== null &&
+      !(needs("roster") && copies === null) &&
+      !(needs("secret") && secrets === null);
+    // A card whose ledger row has since gone is dropped rather than rendered as a blank. That
+    // is history doing what history does, and it is fine only once nobody can say yes to it.
+    if (offer.status !== "pending") {
+      return { ...head, complete: read, proposerGives: gives, recipientGives: gets };
+    }
+
+    const complete =
+      read &&
+      !(needs("secret") && held === null) &&
+      gives.length > 0 &&
+      gets.length > 0 &&
+      gives.length + gets.length === mine.length &&
+      // Null only on an offer older than the column. Every row it still has is on the screen,
+      // and those rows are all that accept_trade_offer moves.
+      (offer.staked_count === null || offer.staked_count === mine.length);
+    if (!complete) return { ...head, complete, proposerGives: [], recipientGives: [] };
+
+    /** `lastCopy` on a deal: what this one leaves behind, and what comes back counts too. */
+    const settle = (list: TradeItemView[], other: TradeItemView[], owner: string) =>
+      list.map((item): TradeItemView => {
+        if (item.kind !== "secret") return item;
+        const same = (l: TradeItemView[]) =>
+          l.filter((i) => i.kind === "secret" && i.cardId === item.cardId).length;
+        const now = held?.get(heldKey(owner, item.cardId)) ?? 0;
+        return { ...item, lastCopy: now - same(list) + same(other) <= 0 };
+      });
+    return {
+      ...head,
+      complete,
+      proposerGives: settle(gives, gets, offer.proposer_id),
+      recipientGives: settle(gets, gives, offer.recipient_id),
     };
   });
 }
@@ -522,11 +649,10 @@ export const getMyTradeOffers = createServerFn({ method: "GET" }).handler(
     // the query. What it protects is the `.in(...)` below, which would otherwise
     // expand every offer anybody had ever made into a PostgREST URL that gets
     // longer every week.
-    const cols = "id, event_id, proposer_id, recipient_id, status, created_at, resolved_at";
     const live = (col: "proposer_id" | "recipient_id") =>
       sb
         .from("trade_offers")
-        .select(cols)
+        .select(OFFER_COLS)
         .eq(col, me)
         .eq("status", "pending")
         // Newest first. This used to fall out of one JS sort across both sides;
@@ -537,7 +663,7 @@ export const getMyTradeOffers = createServerFn({ method: "GET" }).handler(
     const settled = (col: "proposer_id" | "recipient_id") =>
       sb
         .from("trade_offers")
-        .select(cols)
+        .select(OFFER_COLS)
         .eq(col, me)
         .neq("status", "pending")
         // `nullsFirst` because DESC puts nulls at the TOP in Postgres. Every
@@ -589,16 +715,7 @@ export const getMyTradeOffers = createServerFn({ method: "GET" }).handler(
     const wanted = [...outboxRows, ...inboxRows, ...resolved];
     if (wanted.length === 0) return { inbox: [], outbox: [], recent: [], nudgeTopic };
 
-    const { data: items, error: itemError } = await sb
-      .from("trade_offer_items")
-      .select("id, offer_id, giver_side, kind, card_copy_id, secret_pull_id")
-      .in(
-        "offer_id",
-        wanted.map((o) => o.id),
-      )
-      .returns<TradeOfferItemRow[]>();
-    if (itemError) throw itemError;
-
+    const items = await readItems(wanted.map((o) => o.id));
     const views = await toOfferViews(wanted, items, me);
     const byId = new Map(views.map((v) => [v.id, v]));
     return {
@@ -654,43 +771,74 @@ export const createTradeOffer = createServerFn({ method: "POST" })
  * Take an offer. The whole swap happens inside `accept_trade_offer`, under a
  * deterministic participant lock order and a re-validation of every staked card.
  *
+ * WHAT THAT RE-VALIDATION CANNOT KNOW is what the person saw. It moves every card in the offer
+ * that is still held, and an inbox that lost one on the way to the phone asked about a smaller
+ * deal. So the yes comes with the deal it was given to (`offerKeys`), and is checked against
+ * the offer as it reads now. A card that will not read, or a list that differs, is no yes: the
+ * RPC is not called and the offer stays where it was.
+ *
+ * The gap between that check and the RPC is safe to leave. A pending offer's items are written
+ * once, burning, selling and re-rolling a staked card are refused, and the RPC re-reads under
+ * lock whatever is left.
+ *
  * `{ ok: false, reason }` is passed through rather than thrown: `resolved` means
  * somebody already answered this one and `voided` means a card had moved on, and
  * both are toasts rather than errors.
  */
 export const acceptTradeOffer = createServerFn({ method: "POST" })
-  .validator((d: unknown) => z.object({ offerId: zuuid() }).parse(d))
-  .handler(async ({ data }) => {
+  .validator((d: unknown) =>
+    z
+      .object({
+        offerId: zuuid(),
+        // Optional so that an app still open from before this rule gets the sentence below
+        // rather than a validation dump.
+        reviewed: z
+          .array(z.string().max(120))
+          .max(2 * MAX_PER_SIDE)
+          .optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<AcceptTradeAnswer> => {
     const me = await requireMember();
+    if (!data.reviewed) throw new Error("Reload the app, then look at this trade again.");
     const sb = await adminDb();
+
+    // Scoped to the token holder as its recipient, so an offer id on its own reads nothing.
+    const { data: offer, error: offerError } = await sb
+      .from("trade_offers")
+      .select(OFFER_COLS)
+      .eq("id", data.offerId)
+      .eq("recipient_id", me)
+      .maybeSingle<TradeOfferRow>();
+    if (offerError) throw new Error("Could not read that trade");
+    if (!offer) throw new Error("Not your offer");
+    if (offer.status !== "pending") {
+      return { ok: false, reason: offer.status === "voided" ? "voided" : "resolved" };
+    }
+
+    const items = await orUnread("the offer's cards", readItems([offer.id]));
+    const [now] = items ? await toOfferViews([offer], items, me) : [];
+    if (!now?.complete) return { ok: false, reason: "incomplete" };
+    if (!sameDeal(offerKeys(now), [...data.reviewed].sort())) {
+      return { ok: false, reason: "changed" };
+    }
 
     // `_recipient_id` is the token holder. The RPC raises if it is not the offer's
     // recipient, which is what stops anyone accepting an offer aimed at somebody
     // else — the offer id alone proves nothing.
     const { data: result, error } = await sb.rpc("accept_trade_offer", {
-      _offer_id: data.offerId,
+      _offer_id: offer.id,
       _recipient_id: me,
     });
     if (error) throw new Error(error.message);
 
-    const accepted = result as AcceptTradeOfferResult;
-    if (accepted.ok) {
-      // The proposer is the one id this handler never had: it takes an offer id
-      // and a token, and the RPC re-derives the rest. Read it back rather than
-      // trusting a payload, and only once the swap actually happened.
-      //
-      // Partly redundant and worth keeping anyway: accept also inserts into
-      // `trades`, which IS published, so a proposer sitting on /players/trade
-      // already hears about it through useTradeFeed. This is what reaches the
-      // proposer who is somewhere else in the app.
-      const { data: offer } = await sb
-        .from("trade_offers")
-        .select("proposer_id")
-        .eq("id", data.offerId)
-        .eq("recipient_id", me)
-        .maybeSingle<Pick<TradeOfferRow, "proposer_id">>();
-      if (offer) await nudge(offer.proposer_id);
-    }
+    const accepted = result as AcceptTradeAnswer;
+    // Partly redundant and worth keeping anyway: accept also inserts into
+    // `trades`, which IS published, so a proposer sitting on /players/trade
+    // already hears about it through useTradeFeed. This is what reaches the
+    // proposer who is somewhere else in the app.
+    if (accepted.ok) await nudge(offer.proposer_id);
     return accepted;
   });
 

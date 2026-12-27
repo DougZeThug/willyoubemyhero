@@ -178,15 +178,45 @@ export function isIntended(want: TradeIntent, { item, cardId }: Staged): boolean
 }
 
 /**
- * Whether anything on this side is its owner's only copy.
- *
- * Roster copies cannot be — `trade_leaves_a_copy` refuses them before they reach
- * a tray — so this is the secrets question, which is the one worth asking twice:
- * a secret you hold once is still tradeable, and Review is the last place to say
- * so before it goes.
+ * How many cards somebody could really hand over: every special print, and of a player's card
+ * all but the one that always stays behind. What the RPC would let go, rather than the number
+ * of tiles there are to choose from.
  */
-export function hasLastCopy(list: readonly Staged[]): boolean {
-  return list.some((s) => s.item.kind === "secret" && s.item.lastCopy);
+export function tradeableCount(spares: TradeSpares): number {
+  const cards = new Set(spares.roster.map((r) => r.eventParticipantId));
+  return spares.roster.length - cards.size + spares.secrets.length;
+}
+
+/**
+ * Which print a copy is of, as far as this person may know. A print they don't hold comes without
+ * its id, so its copies go by their name, and one marked as its owner's only copy by itself.
+ */
+const printOf = (s: { cardId?: string; pullId: string; name: string; lastCopy: boolean }) =>
+  s.cardId ?? (s.lastCopy ? s.pullId : `?${s.name}`);
+
+/**
+ * One side of the deal, with `lastCopy` saying what the whole of it would leave behind: what its
+ * owner holds, less what goes, plus what comes back.
+ *
+ * Exact for your own side. On theirs, two prints of one name that you have never held can't be
+ * told apart, and then this says nothing it isn't sure of. Their own phone does that sum on the
+ * server, before they answer.
+ */
+export function settledSide(
+  gives: readonly Staged[],
+  gets: readonly Staged[],
+  spares: TradeSpares | undefined,
+): TradeItemView[] {
+  const prints = (list: readonly Staged[]) =>
+    list.flatMap((s) => (s.item.kind === "secret" ? [printOf({ ...s.item, cardId: s.cardId })] : [])); // prettier-ignore
+  const [held, going, coming] = [(spares?.secrets ?? []).map(printOf), prints(gives), prints(gets)];
+  return gives.map((s) => {
+    if (s.item.kind !== "secret") return s.item;
+    const print = printOf({ ...s.item, cardId: s.cardId });
+    const count = (list: readonly string[]) => list.filter((p) => p === print).length;
+    const lastCopy = count(held) - count(going) + count(coming) <= 0;
+    return { ...s.item, cardId: s.cardId, lastCopy };
+  });
 }
 
 export type BuilderStep = "who" | "trays" | "review";

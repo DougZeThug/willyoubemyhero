@@ -3,7 +3,7 @@ import { ArrowLeftRight, TriangleAlert } from "lucide-react";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
 import type { HeldOf } from "@/hooks/use-held";
 import type { ImageUrlSet } from "@/lib/media";
-import type { TradeItemView } from "@/lib/trades";
+import { printsLost, type TradeItemView } from "@/lib/trades";
 
 const keyOf = (item: TradeItemView) => (item.kind === "secret" ? item.pullId : item.copyId);
 
@@ -92,7 +92,38 @@ export function TradeTable({
   );
 }
 
-/** Said once, in words, where a card would leave the vault for good. */
+/**
+ * Said once and in words, before anybody says yes: which prints a deal would leave somebody
+ * with none of. The same words over an offer being built and over one being answered.
+ */
+export function LastCopyWarning({
+  give,
+  get,
+  theirName,
+}: {
+  give: readonly TradeItemView[];
+  get: readonly TradeItemView[];
+  theirName: string;
+}) {
+  const [mine, theirs] = [printsLost(give), printsLost(get)];
+  if (mine.length + theirs.length === 0) return null;
+  return (
+    <DealWarning>
+      {mine.length > 0 && (
+        <span className="block">
+          You will have no copy of <b>{mine.join(" or ")}</b> left.
+        </span>
+      )}
+      {theirs.length > 0 && (
+        <span className="block">
+          {theirName} will have no copy of <b>{theirs.join(" or ")}</b> left.
+        </span>
+      )}
+    </DealWarning>
+  );
+}
+
+/** A consequence, in words, over the button that has it. */
 export function DealWarning({ children }: { children: ReactNode }) {
   return (
     <p className="nf-warning">

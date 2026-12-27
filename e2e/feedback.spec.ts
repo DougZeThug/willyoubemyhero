@@ -52,6 +52,7 @@ const INBOX_OFFER = {
   recipientId: ME.pid,
   createdAt: "2026-08-17T10:00:00Z",
   resolvedAt: null,
+  complete: true,
   proposerGives: [
     { kind: "roster", copyId: THEIR_COPY, eventParticipantId: THEM.ep, edition: "gold" },
   ],

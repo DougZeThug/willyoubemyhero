@@ -61,6 +61,7 @@ const INBOX_OFFER = {
   resolvedAt: null,
   // A specific copy each way, with the finish on it — which is what a trade
   // actually moves now.
+  complete: true,
   proposerGives: [
     { kind: "roster", copyId: THEIR_COPY, eventParticipantId: THEM.ep, edition: "gold" },
   ],
@@ -153,7 +154,7 @@ test.describe("trading post", () => {
     await expect(page.getByRole("button", { name: "Decline" })).toBeVisible();
   });
 
-  test("accepting sends the offer id and nothing else", async ({ page, server }) => {
+  test("accepting sends the offer id and the deal that was on the sheet, and no person", async ({ page, server }) => {
     await signIn(page);
     server.set("getMyTradeOffers", { inbox: [INBOX_OFFER], outbox: [], recent: [] });
     server.set("acceptTradeOffer", { ok: true, tradeId: "t1", completedCollections: [] });
@@ -181,10 +182,36 @@ test.describe("trading post", () => {
     await expect(page.getByText(/trade done/i)).toBeVisible();
     expect(posted).toHaveLength(1);
     // The recipient is taken from the verified token server-side. The payload
-    // carries the offer id alone — the member id travels in a header, and this is
-    // the assertion that keeps anybody from "helpfully" adding it to the body.
+    // carries the offer id and the copies that were looked at — the member id
+    // travels in a header, and this is the assertion that keeps anybody from
+    // "helpfully" adding it to the body.
     expect(posted[0]).toContain(OFFER_ID);
+    expect(posted[0]).toContain(`proposer:roster:${THEIR_COPY}:gold`);
+    expect(posted[0]).toContain(`recipient:roster:${MY_COPY}:standard`);
     expect(posted[0]).not.toContain(ME.pid);
+  });
+
+  test("offers no yes to a trade with a card missing, and all of it once that is read", async ({
+    page,
+    server,
+  }) => {
+    await signIn(page);
+    const unread = { ...INBOX_OFFER, complete: false, proposerGives: [], recipientGives: [] };
+    server.set("getMyTradeOffers", { inbox: [unread], outbox: [], recent: [] });
+    await page.goto("/players/trade");
+
+    const offer = page.getByRole("article");
+    await expect(offer.getByText(/couldn’t load every card in this trade/i)).toBeVisible();
+    await expect(offer.getByRole("button", { name: "Decline" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Review trade" })).toHaveCount(0);
+
+    server.set("getMyTradeOffers", { inbox: [INBOX_OFFER], outbox: [], recent: [] });
+    await offer.getByRole("button", { name: "Try again" }).click();
+    await expect(offer.getByRole("region", { name: "You get" })).toContainText(THEM.name);
+    await page.getByRole("button", { name: "Review trade" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Confirm trade" }).getByRole("region", { name: "You give" }),
+    ).toContainText(ME.name);
   });
 
   test("explains a voided accept rather than failing silently", async ({ page, server }) => {

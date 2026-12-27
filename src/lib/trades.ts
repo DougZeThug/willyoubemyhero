@@ -66,6 +66,11 @@ export type TradeItemView =
       kind: "roster";
       copyId: string;
       eventParticipantId: string;
+      /**
+       * Whose card it is, on anything that came inside an offer. An offer outlives the event it
+       * was made in, and the phone only knows the names of the one that is on.
+       */
+      name?: string;
       edition: Edition;
       /** See SecretSpare.viewerOwns — same rule, same reason. */
       viewerOwns?: boolean;
@@ -73,12 +78,17 @@ export type TradeItemView =
   | {
       kind: "secret";
       pullId: string;
+      /** See SecretSpare.cardId. Two cards can share a name, so this is what tells them apart. */
+      cardId?: string;
       name: string;
       artUrl: string | null;
       tier: SecretTier;
       /** The set it belongs to, so a card carries its shelf into the offer. */
       collection: string | null;
-      /** True when its owner holds no other copy of that card. */
+      /**
+       * In a list of spares: its owner holds no other copy of that card. On a deal, which is the
+       * question that counts there: once the whole deal is done its owner holds none.
+       */
       lastCopy: boolean;
       /** Whether the person reading this already holds a copy of the card. */
       viewerOwns?: boolean;
@@ -91,9 +101,44 @@ export type TradeOfferView = {
   recipientId: string;
   createdAt: string;
   resolvedAt: string | null;
+  /**
+   * Whether every card in it was read. On a pending offer anything less comes with both sides
+   * empty: half a deal looks like a whole one, and is the one thing nobody may say yes to. A
+   * settled one is history, and a card that has since been sold is allowed to be missing.
+   */
+  complete: boolean;
   proposerGives: TradeItemView[];
   recipientGives: TradeItemView[];
 };
+
+/** Said wherever an offer stands whose cards could not all be read. */
+export const OFFER_UNREAD = "We couldn’t load every card in this trade. Try again.";
+/** Said to somebody whose yes was to a deal that is not the one on the table any more. */
+export const OFFER_CHANGED = "This trade changed. Look at it again before you accept.";
+
+/**
+ * What exactly is on the table, as the list of facts somebody says yes to: which copy, at which
+ * finish or level, on which side, and whether it is the last one its owner has.
+ *
+ * The phone sends the list it showed and the server makes its own from a fresh read, with this
+ * same function, so a yes only ever counts for the deal that was looked at.
+ */
+export function offerKeys(offer: Pick<TradeOfferView, "proposerGives" | "recipientGives">) {
+  const side = (giver: string, items: readonly TradeItemView[]) =>
+    items.map((i) =>
+      i.kind === "roster"
+        ? `${giver}:roster:${i.copyId}:${i.edition}`
+        : `${giver}:secret:${i.pullId}:${i.tier}${i.lastCopy ? ":last" : ""}`,
+    );
+  return [
+    ...side("proposer", offer.proposerGives),
+    ...side("recipient", offer.recipientGives),
+  ].sort();
+}
+
+/** Whether two of those lists are the same deal. */
+export const sameDeal = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((key, i) => key === b[i]);
 
 /**
  * One tradeable COPY of a roster card.
@@ -257,10 +302,27 @@ export function offerPerspective(offer: TradeOfferView, me: string) {
 
 /** The card's own name with no tier or finish in front, for a sentence that has no room for them. */
 export function tradeItemBareName(
-  item: { kind: "secret"; name: string } | { kind: "roster"; eventParticipantId: string },
+  item:
+    | { kind: "secret"; name: string }
+    | { kind: "roster"; eventParticipantId: string; name?: string },
   rosterName: (eventParticipantId: string) => string,
 ): string {
-  return item.kind === "secret" ? item.name : rosterName(item.eventParticipantId);
+  return item.kind === "secret" ? item.name : (item.name ?? rosterName(item.eventParticipantId));
+}
+
+/**
+ * The prints a side of a deal leaves its owner without, each named once however many copies of
+ * it go. Two prints that share a name are two losses, and are said to be.
+ */
+export function printsLost(items: readonly TradeItemView[]): string[] {
+  const lost = new Map<string, Set<string>>();
+  for (const item of items) {
+    if (item.kind !== "secret" || !item.lastCopy) continue;
+    lost.set(item.name, (lost.get(item.name) ?? new Set()).add(item.cardId ?? item.name));
+  }
+  return [...lost].map(([name, cards]) =>
+    cards.size > 1 ? `${name} (${cards.size} prints)` : name,
+  );
 }
 
 /**
@@ -342,7 +404,7 @@ export function tradeItemName(
   rosterName: (eventParticipantId: string) => string,
 ): string {
   if (item.kind === "secret") return `${secretTierStyle(item.tier).label} ${item.name}`;
-  return `${editionStyle(toEdition(item.edition)).label} ${rosterName(item.eventParticipantId)}`;
+  return `${editionStyle(toEdition(item.edition)).label} ${tradeItemBareName(item, rosterName)}`;
 }
 
 /**
@@ -354,9 +416,9 @@ export function tradeItemName(
  * standing in a garden. Symmetrically matters: naming one side and counting the
  * other reads as though the two were different kinds of thing.
  *
- * An empty side is not hypothetical — an item whose card has since been deleted
- * is dropped on the way out of getMyTradeOffers, so a live offer can arrive with
- * one side bare. It gets a plain question rather than "Swap your nothing for".
+ * An empty side is an offer nobody can be asked about, and the sheet that asks never
+ * opens on one (`TradeOfferView.complete`). It still gets a plain question here rather
+ * than "Swap your nothing for".
  *
  * The possessive is always `'s`, including for a name ending in s. House style
  * over grammar: "Chris's" is what the rest of the app would say, and a special
