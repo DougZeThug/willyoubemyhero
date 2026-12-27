@@ -10,7 +10,7 @@ const TOAST_THEME = {
   "--normal-bg": "var(--popover)",
   "--normal-text": "var(--popover-foreground)",
   "--normal-border": "var(--border-strong)",
-  "--normal-bg-hover": "oklch(0.23 0.02 240)",
+  "--normal-bg-hover": "var(--raised)",
   "--normal-border-hover": "var(--border-strong)",
 } as CSSProperties;
 

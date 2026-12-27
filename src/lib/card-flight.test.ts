@@ -1,0 +1,142 @@
+// The card's flight out of its sleeve and back. The browser does the moving, so what is pinned is
+// what it is told: one card with the name, the right sleeve on the way home, and a plain change of
+// screen wherever a flight is not wanted.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { comeHome, flightBetween, FLIGHT_NAME, flyCard, nowShowing, takeOff } from "./card-flight";
+import { setMatchMedia } from "@/test/setup";
+
+const CARD = "/players/0b9f6a52-6f0e-4a3c-9d0a-1f2e3d4c5b6a";
+const OTHER = "/players/7c1d2e3f-0a1b-4c2d-8e3f-9a8b7c6d5e4f";
+
+type Box = { top: number; bottom: number };
+/** Sleeves on a shelf, each at a place on the glass that a test can move. */
+function shelf(places: Record<string, Box>) {
+  document.body.innerHTML = `<div data-shelf>${Object.keys(places)
+    .map((id) => `<div data-flight="${id}"></div>`)
+    .join("")}</div>`;
+  for (const [id, box] of Object.entries(places)) {
+    sleeve(id).getBoundingClientRect = () => box as DOMRect;
+  }
+}
+const sleeve = (id: string) => document.querySelector<HTMLElement>(`[data-flight="${id}"]`)!;
+const named = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-flight]")]
+    .filter((el) => el.style.viewTransitionName === FLIGHT_NAME)
+    .map((el) => el.dataset.flight);
+
+const seen: Box = { top: 100, bottom: 300 };
+const below: Box = { top: 5000, bottom: 5200 };
+const start = vi.fn();
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  // jsdom has neither.
+  vi.stubGlobal("CSS", { escape: (s: string) => s });
+  window.scrollBy = vi.fn();
+  window.scrollTo = vi.fn();
+  start.mockImplementation(({ update }: { update: () => void }) => {
+    update();
+    return { ready: Promise.resolve(), finished: Promise.resolve() };
+  });
+  Object.assign(document, { startViewTransition: start });
+});
+afterEach(() => {
+  vi.runAllTimers();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  delete (document as Partial<Document>).startViewTransition;
+  document.body.innerHTML = "";
+});
+
+describe("which changes of screen have a card in them", () => {
+  it.each([
+    ["a shelf to a card", "/players", CARD],
+    ["a card to its shelf", CARD, "/players"],
+  ])("flies from %s", (_, from, to) => {
+    expect(flightBetween(from, to)).toEqual(["nf-flight"]);
+  });
+
+  it.each([
+    ["the first screen of a visit", undefined, CARD],
+    ["one card to the next", CARD, OTHER],
+    ["the pack to the shelf", "/players/pack", "/players"],
+    ["the shelf to the market", "/players", "/players/shop"],
+  ])("cuts from %s", (_, from, to) => {
+    expect(flightBetween(from, to)).toBe(false);
+  });
+
+  it("cuts for somebody who asked for less motion, or whose browser cannot", () => {
+    setMatchMedia((q) => q.includes("reduce"));
+    expect(flightBetween("/players", CARD)).toBe(false);
+    setMatchMedia(() => false);
+    delete (document as Partial<Document>).startViewTransition;
+    expect(flightBetween("/players", CARD)).toBe(false);
+  });
+});
+
+describe("leaving and coming home", () => {
+  it("names only the sleeve the card is leaving", () => {
+    shelf({ a: seen, b: seen });
+    takeOff("a");
+    takeOff("b");
+    expect(named()).toEqual(["b"]);
+  });
+
+  it("does not fly a card from below the fold", () => {
+    shelf({ a: below });
+    takeOff("a");
+    expect(named()).toEqual([]);
+  });
+
+  it("goes back to its own sleeve, drawn for the picture, and lets both go afterwards", () => {
+    shelf({ a: seen, b: seen });
+    takeOff("a");
+    // The shelf is another page's by the time the card comes back to it.
+    shelf({ a: seen, b: seen });
+    comeHome();
+    expect(named()).toEqual(["a"]);
+    const drawn = document.querySelector<HTMLElement>("[data-shelf]")!;
+    expect(drawn.style.contentVisibility).toBe("visible");
+    vi.advanceTimersByTime(700);
+    expect(named()).toEqual([]);
+    expect(drawn.style.contentVisibility).toBe("");
+  });
+
+  it("goes back to the last card looked at, after a swipe through three of them", () => {
+    shelf({ a: seen, b: seen });
+    takeOff("a");
+    nowShowing("b");
+    shelf({ a: seen, b: seen });
+    comeHome();
+    expect(named()).toEqual(["b"]);
+  });
+
+  it("puts the sleeve back under the thumb that opened it", () => {
+    shelf({ a: { top: 400, bottom: 600 } });
+    takeOff("a");
+    shelf({ a: { top: 520, bottom: 720 } });
+    comeHome();
+    expect(window.scrollBy).toHaveBeenCalledWith({ top: 120, behavior: "instant" });
+  });
+});
+
+describe("a card opened in place", () => {
+  it("opens and shuts whether or not anything can fly", () => {
+    const update = vi.fn();
+    delete (document as Partial<Document>).startViewTransition;
+    flyCard("a", "open", update);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("hands the name from the sleeve to the viewer, and back again", () => {
+    shelf({ a: seen, b: seen });
+    let during: (string | undefined)[] = [];
+    flyCard("a", "open", () => (during = named()));
+    // Before the change the sleeve wears it. After, only the viewer may.
+    expect(during).toEqual(["a"]);
+    expect(named()).toEqual([]);
+    flyCard("b", "close", () => {});
+    expect(named()).toEqual(["b"]);
+  });
+});

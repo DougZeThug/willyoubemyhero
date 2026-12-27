@@ -25,23 +25,25 @@ import { TrophyCeremonyHost } from "@/components/trophy-ceremony-host";
 import { useIsPresenting } from "@/hooks/use-presentation";
 import { useIsOnline } from "@/hooks/use-online";
 import { hydrateCardSfxMuted, hydrateHapticsOff } from "@/lib/card-sfx";
+import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
+import { hydrateMotionOff } from "@/lib/motion-pref";
+import { isChromeless } from "@/lib/nav";
+import { cn } from "@/lib/utils";
+import { MascotPose } from "@/components/brand/brand-art";
 
 function NotFoundComponent() {
   return (
     <div className="card-bg flex min-h-dvh items-center justify-center px-page-x">
-      <div className="surface-panel w-full max-w-md rounded-xl border p-6 text-center">
-        <h1 className="font-display text-7xl font-black leading-none text-primary/70">404</h1>
-        <h2 className="mt-4 font-display text-section font-black uppercase tracking-wide">
-          Page not found
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
+      <div className="w-full max-w-md text-center">
+        <MascotPose pose="shrug" className="mx-auto w-36" />
+        <p className="nf-mark mt-3 text-muted-foreground">404</p>
+        <h1 className="nf-title mt-1">Nobody here</h1>
+        <p className="mt-3 text-muted-foreground">
+          The page you&apos;re looking for doesn&apos;t exist or has been moved.
         </p>
-        <div className="mt-6">
-          <Link to="/" className="neon-btn-sm">
-            Go home
-          </Link>
-        </div>
+        <Link to="/" className="nf-btn mt-6">
+          Go home
+        </Link>
       </div>
     </div>
   );
@@ -60,9 +62,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   return (
     <div className="card-bg flex min-h-dvh items-center justify-center px-page-x">
       <div className="surface-panel w-full max-w-md rounded-xl border p-6 text-center">
-        <h1 className="font-display text-section font-black uppercase tracking-wide">
-          This page didn&apos;t load
-        </h1>
+        <h1 className="nf-title text-[2rem]">This page didn&apos;t load</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
@@ -72,16 +72,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
               router.invalidate();
               reset();
             }}
-            className="neon-btn-sm"
+            className="nf-btn nf-btn-sm"
           >
             Try again
           </button>
           {/* A raw anchor, not a Link: this is the way out of a router tree that
               has already thrown, and a client-side navigation would stay in it. */}
-          <a
-            href="/"
-            className="inline-flex min-h-11 items-center justify-center rounded-[10px] border border-border-strong px-4 text-button font-semibold text-muted-foreground transition-colors hover:text-foreground"
-          >
+          <a href="/" className="nf-btn nf-btn-alt nf-btn-sm">
             Go home
           </a>
         </div>
@@ -105,28 +102,28 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "viewport",
         content: "width=device-width, initial-scale=1, viewport-fit=cover",
       },
-      // "Hero" stays in the title wherever it appears: it is what the app is
-      // called, and the smoke suite pins it on the root.
-      { title: "Will YOU Be My Hero? — The Vault" },
+      { title: "Nobody Famous — The Vault" },
       {
         name: "description",
         content:
           "A pack a day, secret pulls, trades, dust and trophies — and the combine board when game day comes back around.",
       },
-      { name: "author", content: "Will YOU Be My Hero?" },
-      { name: "theme-color", content: "#0a1420" },
-      { property: "og:title", content: "Will YOU Be My Hero? — The Vault" },
+      { name: "author", content: "Nobody Famous" },
+      { name: "theme-color", content: "#0a0b1b" },
+      { property: "og:title", content: "Nobody Famous — The Vault" },
       {
         property: "og:description",
         content:
           "A pack a day, secret pulls, trades, dust and trophies — and the combine board when game day comes back around.",
       },
       { property: "og:type", content: "website" },
-      // `summary`, not `summary_large_image`: a large card with no og:image
-      // renders as a big empty rectangle, and every link to this app went into
-      // a group chat looking like that. Switch it back the day a route sets an
-      // og:image worth the space.
-      { name: "twitter:card", content: "summary" },
+      // Absolute, because a group chat fetches this without ever knowing the page's
+      // origin. The brand's own picture and nobody's card: a preview is public.
+      { property: "og:image", content: "https://willyoubemyhero.com/brand/share.jpg" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: "Nobody Famous, a sealed pack on a violet stage" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
       {
@@ -134,12 +131,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap",
-      },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
+      // The two faces every first screen sets, fetched beside the stylesheet that names
+      // them rather than after it. The other two arrive when something asks.
+      ...["inter-latin-wght-normal", "barlow-condensed-latin-900-italic"].map((face) => ({
+        rel: "preload",
+        href: `/fonts/${face}.woff2`,
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous" as const,
+      })),
       {
         rel: "manifest",
         href: "https://progressier.app/exUpvbkPunrEKfGQew3K/progressier.json",
@@ -157,12 +158,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "@graph": [
             {
               "@type": "WebSite",
-              name: "Will YOU Be My Hero?",
+              name: "Nobody Famous",
               url: "https://willyoubemyhero.com/",
             },
             {
               "@type": "Organization",
-              name: "Will YOU Be My Hero? Draft Combine",
+              name: "Nobody Famous",
               url: "https://willyoubemyhero.com/",
             },
           ],
@@ -213,7 +214,9 @@ function RootComponent() {
       firstRoute.current = false;
       return;
     }
-    mainRef.current?.focus();
+    // preventScroll: <main> starts under the sticky header, so letting the browser bring
+    // it "into view" tucked every new page's title behind the bar.
+    mainRef.current?.focus({ preventScroll: true });
   }, [pathname]);
 
   // The saved mute preference has to be in module state before the first card
@@ -221,7 +224,12 @@ function RootComponent() {
   useEffect(() => {
     hydrateCardSfxMuted();
     hydrateHapticsOff();
+    hydrateMotionOff();
   }, []);
+
+  // "always" only when the app or the phone has said so; "user" would hear the phone and
+  // not the switch in the menu.
+  const quiet = usePrefersReducedMotion();
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -234,7 +242,7 @@ function RootComponent() {
           preference, and why the components that pass
           `initial={reduced ? false : ...}` are still doing work this cannot do
           for them. */}
-      <MotionConfig reducedMotion="user">
+      <MotionConfig reducedMotion={quiet ? "always" : "user"}>
         <AccountBridge />
         <PresentationProvider>
           {/* Inside the provider, not beside the Toaster: it uses PresentationMode
@@ -269,9 +277,13 @@ function RootComponent() {
               tabIndex={-1}
               // The one number for "how much room the bottom bar wants", shared
               // with the toaster and the offline banner so a change to the bar
-              // cannot move one of them and forget the others. md:pb-0 stays:
-              // above 768px the bar is gone and the clearance goes with it.
-              className="flex-1 pb-[var(--above-tab-bar)] focus:outline-none md:pb-0"
+              // cannot move one of them and forget the others. From `wide` up the bar
+              // is gone and the clearance goes with it, and a screen without the
+              // shell owes it nothing at all.
+              className={cn(
+                "flex-1 focus:outline-none",
+                !isChromeless(pathname) && "pb-[var(--above-tab-bar)] wide:pb-0",
+              )}
             >
               <Outlet />
             </main>
@@ -304,7 +316,7 @@ function ShellFeedback() {
   if (presenting) return null;
 
   // Both offsets, and the same value in each: sonner switches to `mobileOffset`
-  // below 600px while the tab bar it is clearing survives to 768px, so the
+  // below 600px while the tab bar it is clearing survives to 960px, so the
   // breakpoint that matters is inside the custom property rather than in sonner.
   const offset = { bottom: online ? "var(--above-tab-bar)" : "var(--above-offline-banner)" };
   return (

@@ -27,6 +27,10 @@ export const STORAGE_KEYS = {
   /** Stored as "off" rather than "on" so an unwritten key means the default: buzzing. */
   hapticsOff: "wwbh:haptics-off",
   tilt: "wwbh:tilt",
+  /** The app's own "Reduce motion" switch, beside the system's (motion-pref.ts). */
+  motionOff: "wwbh:motion-off",
+  /** The three cards on the vault's stage, per person and event (showcase.ts). */
+  showcase: "wwbh:showcase",
   packDealt: "wwbh:pack-dealt",
   packUnrecorded: "wwbh:pack-unrecorded",
   activeRun: "wwbh-active-run",
