@@ -312,9 +312,12 @@ function TradePage() {
           if (unplayed.length) setCompletions((q) => [...q, ...unplayed]);
         } else {
           cue("stamp");
+          // The messages leave while something has the whole screen, and come back after it.
+          // He doesn't: it is still the same trade.
+          const beenRef = { current: false };
           toast.success(
             <>
-              <Cameo bit="trade" />
+              <Cameo bit="trade" beenRef={beenRef} />
               Trade done
             </>,
           );

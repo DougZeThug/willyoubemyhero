@@ -84,6 +84,24 @@ describe("Performer", () => {
     expect(last().hands).toEqual([]);
   });
 
+  it("still puts it away when he is cut short a second time", () => {
+    him.play("tidy");
+    for (let ms = 0; ms <= 1200; ms += 16) him.tick(ms);
+    him.play("doubleBlink");
+    him.tick(1216);
+    him.tick(1216 + 60);
+    const [between] = last().hands;
+    him.play("blink");
+    him.tick(1292);
+    expect(last().hands[0]).toMatchObject({ x: between!.x, y: between!.y });
+    him.tick(1292 + 100);
+    const home = CLIPS.tidy.pose(0).hands[0]!;
+    const [away] = last().hands;
+    expect(Math.hypot(away!.x - home.x, away!.y - home.y)).toBeLessThan(60);
+    him.tick(1292 + 160);
+    expect(last().hands).toEqual([]);
+  });
+
   it("is drawn again as he stood when the canvas is given new dots", () => {
     him.redraw();
     expect(drawn).toHaveLength(0);

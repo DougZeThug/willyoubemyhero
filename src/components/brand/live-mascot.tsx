@@ -73,7 +73,7 @@ export function LivePose({
       onReady: () => {
         window.clearTimeout(timer);
         // He takes the picture's place on the frame he starts to move. He stands as it does to
-        // within half a dot, and half a dot is only seen on somebody who is keeping still.
+        // within a dot or so, and that is only seen on somebody who is keeping still.
         timer = window.setTimeout(() => {
           setShow("live");
           acted.current = true;

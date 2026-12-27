@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import type { ClipName, StageName } from "@/lib/mascot/stages";
 import { visit } from "@/lib/mascot/visit";
@@ -17,12 +17,20 @@ const BITS = {
  *
  * Positioned by its own class, on the edge he stands behind, so what it sits in never moves.
  */
-export function Cameo({ bit }: { bit: keyof typeof BITS }) {
+export function Cameo({
+  bit,
+  beenRef,
+}: {
+  bit: keyof typeof BITS;
+  /** Kept by the message he is on, where that can be taken off the page and put back. */
+  beenRef?: RefObject<boolean>;
+}) {
   const { stage, clip, place } = BITS[bit];
   const host = useRef<HTMLSpanElement>(null);
   const reduced = usePrefersReducedMotion();
   /** Motion turned off and on again is not another trade. */
-  const been = useRef(false);
+  const own = useRef(false);
+  const been = beenRef ?? own;
   useEffect(() => {
     if (reduced || been.current || !host.current) return;
     const sendOff = visit(host.current, stage, clip);
@@ -35,6 +43,6 @@ export function Cameo({ bit }: { bit: keyof typeof BITS }) {
       window.clearTimeout(seen);
       sendOff();
     };
-  }, [reduced, stage, clip]);
+  }, [reduced, stage, clip, been]);
   return <span ref={host} aria-hidden data-show="live" className={cn("nf-live nf-cameo", place)} />;
 }

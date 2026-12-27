@@ -718,40 +718,40 @@ const fan: Clip = {
       [2.28, 0, SOFT],
     ]);
     const lid = blinkAt(t, 0.72) + blinkAt(t, 2.28);
-    const head = standing(84, -40, 0.815, {
-      turn: 0.02 * nod - 0.035 * doubt,
+    const head = standing(116, -30, 0.795, {
+      turn: -0.014 + 0.02 * nod - 0.035 * doubt,
       stretch: 1 - 0.022 * nod,
-      faceX: 15 - 45 * you,
-      faceY: -36 + 40 * you + 16 * down,
-      hair: 0.05 * (nod - late),
+      faceX: -29 * you,
+      faceY: -40 + 44 * you + 16 * down,
+      hair: -0.015 + 0.05 * (nod - late),
     });
     head.y += 9 * nod;
     return {
       figure: true,
       head,
       crown: seated(head, {
-        scale: 1.1,
-        slide: 24,
-        lift: 18 * (nod - late) + 4,
-        turn: 0.13 + 0.03 * (nod - late),
+        scale: 1.11,
+        slide: 6,
+        lift: 18 * (nod - late) - 3,
+        turn: 0.085 + 0.03 * (nod - late),
       }),
       ...face(
         {
-          x: -15 * (1 - you),
-          y: -12 * (1 - you),
+          x: -32 * (1 - you),
+          y: -7 * (1 - you),
           lid: clamp01(0.52 + 0.48 * lid + 0.08 * down - 0.12 * you),
-          lidTilt: 0.13,
-          look: 0.92 * (1 - you) - 0.35 * down,
+          lidTilt: 0.11,
+          look: 0.72 * (1 - you) - 0.35 * down,
           lift: 0.75 * down,
           pupil: 0.62 + 0.38 * you,
           slice: you,
         },
         {
-          x: -20 * (1 - you),
-          y: -8 + 14 * you,
+          x: -26 * (1 - you),
+          y: 14 - 8 * you,
           lid: clamp01(0.39 + 0.61 * lid + 0.1 * down - 0.36 * doubt),
-          lidTilt: -0.66 * (1 - you),
-          look: 0.9 * (1 - you) - 0.35 * down,
+          lidTilt: -0.57 * (1 - you),
+          look: 0.8 * (1 - you) - 0.35 * down,
           lift: 0.75 * down,
           pupil: 0.62 + 0.38 * you,
           slice: you,
@@ -780,9 +780,9 @@ const fan: Clip = {
           y: 872 + 6 * Math.abs(apart),
           turn: -0.1 * apart,
           scale: 1,
-          shoulder: [338, 786],
-          arm: 214,
-          girth: 146,
+          shoulder: [300, 784],
+          arm: 130,
+          girth: 172,
           front: true,
           armFront: true,
         };

@@ -128,6 +128,15 @@ describe("MilestoneReveal", () => {
     expect(him()).toBeNull();
   });
 
+  it("does not hold the count for him on a phone on its side, where he has no room", async () => {
+    setMatchMedia((query) => query.includes("landscape"));
+    mascot.atHand.mockReturnValue(true);
+    const { container } = renderReveal();
+    expect(mascot.enter).not.toHaveBeenCalled();
+    await toCard();
+    expect(container.querySelector(".holo-scene")).not.toBeNull();
+  });
+
   it("fires the cannon once, however long it sits there", async () => {
     renderReveal();
     await toFace();

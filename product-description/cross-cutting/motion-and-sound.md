@@ -172,8 +172,11 @@ where a screen needs him sooner. Until he is here a card is shared, a trade is d
 is paid without him and without waiting: better nobody than somebody late.
 
 A trade that finishes one of your sets has the full ceremony instead of the message, so he does
-not nod at that one. A streak reward's count is up for about four tenths of a second longer when
-he is there for it.
+not nod at that one. He nods once: if the message is still up when you open something over the
+whole screen, it comes back afterwards and he does not. On the Trading Post he stands over the
+right of whatever is above the message for about two seconds, and a tap goes through him. A streak
+reward's count is up for about four tenths of a second longer when he is there for it. On a phone
+held sideways there is no room for him, so he stays away and the count is the usual length.
 
 Turning motion down while he is moving takes him off the screen, or puts his picture back.
 Turning it up again does not make him do the same thing twice.
@@ -181,7 +184,8 @@ Turning it up again does not make him do the same thing twice.
 The photographer makes a shutter click and a tick on the handset, on the flash. The share
 sheet waits for the flash where the picture was ready before it, which is half a second after
 the tap at the most. That goes for Share in a pack's sheet too, counted from when the sheet
-opened. He can still be on his way down as the share sheet comes up.
+opened. Leave a print out, or close that sheet, in that half second and nothing is sent. He can
+still be on his way down as the share sheet comes up.
 
 > Technical note: he is drawn, not filmed: outlines traced from the brand's own art, moved by
 > springs, on a canvas a worker draws. A page that is busy, and turning a card into a picture

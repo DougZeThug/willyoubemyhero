@@ -131,6 +131,26 @@ describe("where he can't be drawn", () => {
     expect(FakeWorker.made).toHaveLength(1);
   });
 
+  it("does not ask again on a device that has no way to draw on his canvas", () => {
+    const he = cues();
+    enter(host, "portrait", "blink", he);
+    worker().say({ type: "awake" });
+    worker().say({ id: worker().lead, type: "failed" });
+    expect(he.onFail).toHaveBeenCalledOnce();
+    expect(host.childElementCount).toBe(0);
+    expect(atHand()).toBe(false);
+    expect(enter(host, "portrait", "blink", cues())).toBeNull();
+  });
+
+  it("leaves the page as it was when the canvas can't be handed over", () => {
+    HTMLCanvasElement.prototype.transferControlToOffscreen = () => {
+      throw new Error("refused");
+    };
+    expect(enter(host, "portrait", "blink", cues())).toBeNull();
+    expect(host.childElementCount).toBe(0);
+    expect(atHand()).toBe(false);
+  });
+
   it("takes a browser that refuses the worker for one without", () => {
     vi.stubGlobal(
       "Worker",

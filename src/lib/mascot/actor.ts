@@ -54,7 +54,9 @@ function theWorker(): Worker | null {
     const cues = waiting.get(data.id);
     if (data.type === "ready") cues?.onReady();
     else if (data.type === "done") cues?.onDone?.(data.clip);
-    else cues?.onFail();
+    // A canvas that can't be drawn on won't be any better the next time, and whoever asks
+    // whether he is at hand would go on waiting for somebody who never shows.
+    else giveUp();
   };
   return worker;
 }
@@ -88,6 +90,13 @@ export function enter(
   if (!drawing) return null;
   const stage = STAGES[stageName];
   const canvas = document.createElement("canvas");
+  let offscreen: OffscreenCanvas;
+  try {
+    offscreen = canvas.transferControlToOffscreen();
+  } catch {
+    giveUp();
+    return null;
+  }
   canvas.className = "nf-live-canvas";
   // The picture under it is decoration, and says so with an empty alt. A canvas has none.
   canvas.setAttribute("aria-hidden", "true");
@@ -133,7 +142,6 @@ export function enter(
       cues.onFail();
     },
   });
-  const offscreen = canvas.transferControlToOffscreen();
   send({ id, type: "enter", canvas: offscreen, stage: stageName, opening, ...size }, [offscreen]);
   watch.observe(host);
   window.addEventListener("resize", resize);

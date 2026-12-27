@@ -158,6 +158,33 @@ describe("the photographer", () => {
   });
 });
 
+describe("what is changed while the photographer has his flash", () => {
+  let off = () => {};
+  beforeEach(() => (off = standBy(() => true)));
+  afterEach(() => off());
+
+  it("sends nothing when a print is left out or the sheet is shut", async () => {
+    const sheet = (up: boolean) => (
+      <SharePackSheet open={up} onClose={vi.fn()} cards={cards} eventYear={2026} progress={null} />
+    );
+    const { rerender } = render(sheet(true));
+    const flashed = () => act(() => new Promise((r) => setTimeout(r, FLASH_AT * 1000 + 250)));
+    await ready();
+    await userEvent.click(press("Share"));
+    await leaveOut("Pickles");
+    await flashed();
+    expect(card.shareFile).not.toHaveBeenCalled();
+
+    rerender(sheet(false));
+    rerender(sheet(true));
+    await ready();
+    await userEvent.click(press("Share"));
+    rerender(sheet(false));
+    await flashed();
+    expect(card.shareFile).not.toHaveBeenCalled();
+  });
+});
+
 describe("two prints with the same name", () => {
   const same = (id: string, set?: string) => ({ ...cards[2]!, id, name: "Pickles", set });
   const switches = () => screen.getAllByRole("switch").map((el) => el.getAttribute("aria-label"));

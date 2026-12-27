@@ -41,6 +41,12 @@ const FLARE_MS = 1100;
 const FLARE_WITH_HIM_MS = 1500;
 const COUNT_MS = 900;
 
+/** Where .nf-cameo-streak has no room for him, and the count is not to wait for nobody. */
+const SIDEWAYS = "(orientation: landscape) and (max-height: 540px)";
+const hasRoom = () =>
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- jsdom and old WebViews have no matchMedia
+  !(window.matchMedia?.(SIDEWAYS).matches ?? false);
+
 type Phase = "flare" | "card";
 
 export function MilestoneReveal({
@@ -77,7 +83,7 @@ export function MilestoneReveal({
   const reduced = usePrefersReducedMotion();
   const [phase, setPhase] = useState<Phase>("flare");
   // Settled once, as this opens: whether he comes decides how long the count is up for.
-  const [accompanied] = useState(() => !prefersReducedMotionNow() && atHand());
+  const [accompanied] = useState(() => !prefersReducedMotionNow() && hasRoom() && atHand());
   const rarity = secretFoil(card.foil, card.borderFx, card.tier);
   const days = useCountUp(phase === "flare" ? streak : null, COUNT_MS);
   // The card lands face-down and turns onto its ART. Afterwards a tap turns it to the

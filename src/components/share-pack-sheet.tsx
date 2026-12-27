@@ -69,12 +69,25 @@ export function SharePackSheet({
   // A second tap while the phone is still putting its sheet up is refused by the browser,
   // and that came out as "the share sheet didn't take it" over a sheet that had.
   const offering = useRef(false);
+  /** What may leave right now: the picture on the screen, and nothing once the sheet is shut. */
+  const onOffer = useRef<typeof picture>(null);
+  useEffect(() => {
+    onOffer.current = open ? picture : null;
+    return () => {
+      onOffer.current = null;
+    };
+  }, [open, picture]);
   async function share() {
     if (!picture || offering.current) return;
     offering.current = true;
     // Opened a second time the picture is here at once, and Share can be pressed before the
     // flash has gone. Half a second at the most, and nothing where he isn't coming.
     await flash.current;
+    // A print can have been left out, or the sheet shut, while he had his flash.
+    if (onOffer.current !== picture) {
+      offering.current = false;
+      return;
+    }
     const outcome = await shareFile(picture.file);
     offering.current = false;
     setSaid(outcome === "cancelled" ? null : outcome);
