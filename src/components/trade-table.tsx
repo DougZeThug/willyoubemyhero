@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { ArrowLeftRight, TriangleAlert } from "lucide-react";
+import { ArrowLeftRight, Eye, TriangleAlert } from "lucide-react";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
 import type { HeldOf } from "@/hooks/use-held";
 import type { ImageUrlSet } from "@/lib/media";
-import { printsLost, type TradeItemView } from "@/lib/trades";
+import { printsLost, tradeItemsLabel, type TradeItemView } from "@/lib/trades";
 
 const keyOf = (item: TradeItemView) => (item.kind === "secret" ? item.pullId : item.copyId);
 
@@ -120,6 +120,35 @@ export function LastCopyWarning({
         </span>
       )}
     </DealWarning>
+  );
+}
+
+/**
+ * Who gets to know, over the button that commits to it.
+ *
+ * In the words the feed will use, so nobody is left to wonder what of it is told: its line
+ * counts the roster cards, names every secret and says who the two of them were (`TradeFeedPanel`
+ * is where it is read, and `getTradeFeed` answers anybody).
+ */
+export function WhoSees({
+  give,
+  get,
+  until,
+}: {
+  /** The one who made the offer, and then the one who took it. That is the feed's order. */
+  give: readonly TradeItemView[];
+  get: readonly TradeItemView[];
+  /** What has to happen first, and who can see it up to then. */
+  until: string;
+}) {
+  return (
+    <p className="mt-3 flex items-start gap-2 text-sm text-muted-foreground">
+      <Eye aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {until} the trade feed shows the whole league both your names and “{tradeItemsLabel(give)}{" "}
+        for {tradeItemsLabel(get)}”.
+      </span>
+    </p>
   );
 }
 

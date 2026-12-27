@@ -137,6 +137,16 @@ describe("accepting", () => {
     );
   });
 
+  it("says who will see it once it is done, as the feed will put it", async () => {
+    // Everybody can read the feed, so nobody should find that out from it. The proposer's cards
+    // come first there, whichever side of the sheet they are on here.
+    renderPanel({ inbox: [offer({ recipientGives: [theirSecret(true)] })] });
+    const sheet = await reviewed();
+    expect(sheet.getByText(/trade feed/)).toHaveTextContent(
+      "Once you accept, the trade feed shows the whole league both your names and “1 card for Gary The Grill”.",
+    );
+  });
+
   it("goes through only on the second yes", async () => {
     const { props } = renderPanel();
     const sheet = await reviewed();

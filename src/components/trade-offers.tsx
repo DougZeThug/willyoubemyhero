@@ -3,7 +3,7 @@ import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { MascotPose } from "@/components/brand/brand-art";
 import { ListError } from "@/components/list-error";
-import { LastCopyWarning, TradeTable } from "@/components/trade-table";
+import { LastCopyWarning, TradeTable, WhoSees } from "@/components/trade-table";
 import { SheetBody } from "@/components/sheet-body";
 import type { HeldOf } from "@/hooks/use-held";
 import {
@@ -364,6 +364,8 @@ function ConfirmAcceptSheet({
                   get={view.iGet}
                   theirName={nameOf(view.theirId)}
                 />
+                {/* The proposer's half first, as the feed will have it. */}
+                <WhoSees give={view.iGet} get={view.iGive} until="Once you accept," />
                 <OfferButton
                   tone="primary"
                   className="mt-4"

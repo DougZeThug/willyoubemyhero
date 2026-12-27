@@ -435,6 +435,10 @@ describe("review", () => {
     expect(screen.getByText(/you will have no copy of/i)).toHaveTextContent(
       "You will have no copy of Gary The Grill left.",
     );
+    // And who gets to know, before it is sent: the two of them now, everybody afterwards.
+    expect(screen.getByText(/trade feed/)).toHaveTextContent(
+      "Only you and Bob Blitz can see this offer. If it is accepted, the trade feed shows the whole league both your names and “Gary The Grill for 1 card”.",
+    );
 
     await userEvent.click(screen.getByRole("button", { name: /send offer/i }));
     expect(props.onSend).toHaveBeenCalledOnce();

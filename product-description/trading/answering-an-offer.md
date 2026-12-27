@@ -94,7 +94,9 @@ Any of the three buttons. All three are guarded on two things at once — that y
 are the right person for that button, and that the offer is still pending — so
 they cannot be raced into doing something twice.
 
-**Accept** is the one that moves cards. What is settled at that instant:
+**Accept** is the one that moves cards. Over it the sheet says who gets to know: once you accept, the
+trade feed shows the whole league both your names and the deal, in the feed's own words. What is
+settled at that instant:
 
 - **The deal has to be the one you looked at.** The sheet sends along which copies it was showing, on
   which side and with which finish or level. If the server now reads anything else, no card moves
