@@ -112,6 +112,49 @@ export function streakMilestone(days: number): StreakMilestone | undefined {
   return STREAK_MILESTONES.find((m) => m.days === days);
 }
 
+export type StreakMilestoneStatus = {
+  days: number;
+  label: string;
+  blurb: string;
+  /** The worst this rung may roll, for the line that says so. Null on day 3. */
+  tierFloor: SecretTier | null;
+  earned: boolean;
+  claimed: boolean;
+};
+
+/**
+ * The rewards waiting on this run, in the order they are offered.
+ *
+ * Every screen reads this one list: the Vault's button, the ladder behind it, You and the
+ * pack receipt. Two of them used to choose for themselves, one from the bottom of the ladder
+ * and one from the top, so the line and the button under it could name different rewards.
+ *
+ * Highest first, so somebody collecting late gets the big one before the small ones. Except
+ * the rung that restarts the run, which is LAST however high it stands: cashing it ends the
+ * run every other reward is filed under, and whatever was still waiting went with it.
+ *
+ * `taken` is what this phone has already collected and the answer it holds has not heard of.
+ */
+export function waitingRewards<M extends { days: number; earned: boolean; claimed: boolean }>(
+  milestones: readonly M[],
+  taken?: ReadonlySet<number>,
+): M[] {
+  const resets = (m: M) => Number(m.days === STREAK_RESET_MILESTONE);
+  return milestones
+    .filter((m) => m.earned && !m.claimed && !taken?.has(m.days))
+    .sort((a, b) => resets(a) - resets(b) || b.days - a.days);
+}
+
+/** Said before the last reward is collected, and never first learned from the count after it. */
+export const STREAK_RESET_NOTE = "Collecting it starts your streak over at Day 1.";
+
+/** "Two Weeks is waiting, and 2 more after it." for the list above. Null for an empty one. */
+export function waitingLine(waiting: readonly { label: string }[]): string | null {
+  const [next, ...rest] = waiting;
+  if (!next) return null;
+  return `${next.label} is waiting${rest.length > 0 ? `, and ${rest.length} more after it` : ""}.`;
+}
+
 /** The next rung above this streak, or null once they are all behind you. */
 export function nextMilestone(streak: number): StreakMilestone | null {
   return STREAK_MILESTONES.find((m) => m.days > streak) ?? null;
@@ -205,6 +248,57 @@ export function walkStreak(days: readonly string[], today: string, since?: strin
   }
 
   return { current, startedOn, lastOpenedOn: last, openedToday: last === today };
+}
+
+/** A row of streak_milestone_claims, as far as the run is concerned. */
+export type PastClaim = { milestone: number; streak_started_on: string; claimed_on: string };
+
+/** The run somebody is standing on, and where each rung of it stands. */
+export function standing(
+  days: readonly string[],
+  claims: readonly PastClaim[],
+  today: string,
+): { streak: Streak; milestones: StreakMilestoneStatus[] } {
+  // The day the capstone was last cashed, which is where the walk restarts.
+  // Read before the walk rather than after it, because the walk depends on it:
+  // streak_runs does the same cut in SQL, and a screen that disagreed with the
+  // payout would offer a rung the server then refuses.
+  const resetOn =
+    claims
+      .filter((c) => c.milestone === STREAK_RESET_MILESTONE)
+      .map((c) => c.claimed_on)
+      .sort()
+      .at(-1) ?? null;
+  const streak = walkStreak(days, today, resetOn);
+  const { startedOn, lastOpenedOn } = streak;
+
+  // A claim counts against this run when its start date falls anywhere inside
+  // it — the same window claim_streak_milestone checks. Matching on the start
+  // date alone would re-arm a paid milestone the moment a guest history merged
+  // in and moved the run's first day backwards.
+  const claimed = new Set(
+    claims
+      .filter(
+        (c) =>
+          startedOn !== null &&
+          lastOpenedOn !== null &&
+          c.streak_started_on >= startedOn &&
+          c.streak_started_on <= lastOpenedOn,
+      )
+      .map((c) => c.milestone),
+  );
+
+  return {
+    streak,
+    milestones: STREAK_MILESTONES.map((m) => ({
+      days: m.days,
+      label: m.label,
+      blurb: m.blurb,
+      tierFloor: m.tierFloor,
+      earned: streak.current >= m.days,
+      claimed: claimed.has(m.days),
+    })),
+  };
 }
 
 /**

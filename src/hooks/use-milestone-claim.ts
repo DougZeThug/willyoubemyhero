@@ -2,10 +2,11 @@ import { mySecretsKey, packStatusKey, streakHistoryKey, streakStatusKey } from "
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { claimStreakMilestone, type StreakMilestoneStatus } from "@/lib/streaks.functions";
+import { claimStreakMilestone } from "@/lib/streaks.functions";
 import type { StreakStatus } from "@/lib/streaks.functions";
-import { streakMilestone } from "@/lib/streaks";
+import { STREAK_RESET_MILESTONE, streakMilestone, waitingRewards } from "@/lib/streaks";
 import { cardAudio } from "@/lib/card-sfx";
+import { leagueDay } from "@/lib/league-day";
 import type { SecretCardView } from "@/lib/secret-cards";
 import type { SecretTier } from "@/lib/secret-rarity";
 
@@ -20,6 +21,24 @@ export type MilestoneRevealState = {
   tierFloor: SecretTier | null;
   duplicate: boolean;
 };
+
+/** A claim that did not end in a card on this screen: which one, on which run, said when. */
+type ClaimFailure = { run: string | null; day: string; days: number; message: string };
+
+/**
+ * Whether a claim this phone never got the card for went through after all.
+ *
+ * The answer to a claim can be lost on the way back, and the reward is in the vault by then.
+ * The run says so once it is read again: the rung is marked claimed on the run it was asked
+ * for on. The one that restarts the run leaves no such mark, because that run is over. What
+ * shows it is a new run that began on the very day it was asked for, which a run that was
+ * simply missed cannot do.
+ */
+function wentThrough(failure: ClaimFailure, streak: StreakStatus): boolean {
+  if (streak.startedOn === failure.run)
+    return streak.milestones.some((m) => m.days === failure.days && m.claimed);
+  return failure.days === STREAK_RESET_MILESTONE && streak.startedOn === failure.day;
+}
 
 /**
  * Cashing a streak milestone, from wherever the person is standing.
@@ -61,11 +80,7 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
   const [claiming, setClaiming] = useState(false);
   // The refusal, and the rung it was said about — run and days, the same key
   // `claimedRef` uses. See `claimError` below.
-  const [claimFailure, setClaimFailure] = useState<{
-    run: string | null;
-    days: number;
-    message: string;
-  } | null>(null);
+  const [claimFailure, setClaimFailure] = useState<ClaimFailure | null>(null);
   const [milestoneReveal, setMilestoneReveal] = useState<MilestoneRevealState | null>(null);
 
   /** Everything a claim can have moved, for whichever actor spent it. */
@@ -112,11 +127,10 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
   // broken says nothing about the rung on the run standing today.
   const shown = claimedRef.current.get(run) ?? EMPTY_DAYS;
 
-  // The highest rung earned and not yet taken. Highest rather than lowest so a
-  // 14-day streak claiming late collects the big one first and the rest follow on
-  // the next taps, instead of making somebody work up the ladder.
-  const claimable: StreakMilestoneStatus | null =
-    streak?.milestones.filter((m) => m.earned && !m.claimed && !shown.has(m.days)).at(-1) ?? null;
+  // Everything still to collect, next one first. The order is `waitingRewards`' and nobody
+  // else's, so the button, the line over it and the ladder name the same reward.
+  const waiting = waitingRewards(streak?.milestones ?? [], shown);
+  const claimable = waiting[0] ?? null;
 
   // Only while the button still offers the rung the refusal was about. A
   // "claimed" refusal refetches the ladder, and on a long streak that moves the
@@ -128,10 +142,17 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
   // The run is half the key, as it is for `claimedRef`. A broken-and-rebuilt run
   // offers the same numbers again, and keyed on `days` alone the old run's
   // refusal came back under a rung on the new run that was genuinely claimable.
-  const claimError =
-    claimFailure && claimFailure.run === run && claimFailure.days === claimable?.days
-      ? claimFailure.message
-      : null;
+  //
+  // A claim that turns out to have gone through is the exception, and it names its
+  // reward: the button has moved on or gone, and a reward that disappeared without a
+  // word reads as one that was lost.
+  const claimError = !claimFailure
+    ? null
+    : streak && wentThrough(claimFailure, streak)
+      ? `${streakMilestone(claimFailure.days)?.label ?? "That reward"} was collected. The card is in your vault.`
+      : claimFailure.run === run && claimFailure.days === claimable?.days
+        ? claimFailure.message
+        : null;
 
   const claim = useCallback(
     async (days: number) => {
@@ -145,6 +166,7 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
       // The actor this request is being sent AS. Every write below is guarded on
       // it still being the one holding the phone when the answer lands.
       const mine = actor;
+      const day = leagueDay();
       try {
         const res = await claimFn({ data: { milestone: days } });
         if (actorRef.current !== mine) return;
@@ -152,28 +174,13 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
           // Every one of these is something to say on the button. `claimed` is
           // the one a person can actually hit by tapping twice on a flaky
           // connection, and it means the card is already theirs.
-          setClaimFailure({
-            run,
-            days,
-            message:
-              res.reason === "claimed"
-                ? "Already collected — it's in your vault."
-                : res.reason === "account_required"
-                  ? "Sign in first to keep it."
-                  : res.reason === "not_earned"
-                    ? "That streak isn't there yet."
-                    : "Nothing to give out right now. Try again in a bit.",
-          });
-          // "Already collected" means somebody — another device, or a first
-          // attempt whose response was lost — has banked the card. Everything
-          // this screen believes about the ladder and the collection is a
-          // response behind, so ask again rather than leaving the button
-          // offering a rung that is already spent.
-          //
-          // `unavailable` too, which is also the fallback for an answer that
-          // carried no reason at all: from here there is no telling whether that
-          // one spent the rung, and a refetch is the cheap half of the guess.
-          if (res.reason === "claimed" || res.reason === "unavailable") await invalidateActor(mine);
+          setClaimFailure({ run, day, days, message: refusal(res.reason) });
+          // A refusal means this screen offered something the server does not: the
+          // rung was banked by another phone or by a first try whose answer was lost,
+          // the run is over, the others have to come first. Everything it believes
+          // about the ladder is a response behind, so ask again rather than leaving
+          // the button on a rung it cannot have.
+          await invalidateActor(mine);
           return;
         }
         // Keyed on the run the SERVER recorded this claim against, falling back
@@ -216,7 +223,11 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
         await invalidateActor(mine);
       } catch {
         if (actorRef.current !== mine) return;
-        setClaimFailure({ run, days, message: "No signal. Tap to try again." });
+        setClaimFailure({ run, day, days, message: "No signal. Tap to try again." });
+        // The claim may have landed and only its answer been lost, so ask where the run
+        // stands. Not waited for: with no signal this would hold the button on "Opening…"
+        // for as long as the retries take, and a second tap is free.
+        void invalidateActor(mine);
       } finally {
         // Only the sender's own latch. Clearing it after the phone changed hands
         // would hand the next person a control the reset effect had just armed.
@@ -231,5 +242,22 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
 
   const dismiss = useCallback(() => setMilestoneReveal(null), []);
 
-  return { claimable, claiming, claimError, milestoneReveal, claim, dismiss };
+  return { waiting, claimable, claiming, claimError, milestoneReveal, claim, dismiss };
+}
+
+/** What the server's reason for not paying is called on the button. */
+function refusal(reason: string): string {
+  switch (reason) {
+    // The one somebody can hit by tapping twice on a flaky connection. The card is theirs.
+    case "claimed":
+      return "Already collected — it's in your vault.";
+    case "account_required":
+      return "Sign in first to keep it.";
+    case "not_earned":
+      return "That streak isn't there yet.";
+    case "earlier_waiting":
+      return "Collect your other rewards first. This one starts your streak over.";
+    default:
+      return "Nothing to give out right now. Try again in a bit.";
+  }
 }

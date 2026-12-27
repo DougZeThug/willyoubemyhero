@@ -868,4 +868,36 @@ test.describe("the vault's Today card", () => {
     // gone from.
     await expect(page.getByTestId("milestone-reveal")).toBeVisible({ timeout: 20_000 });
   });
+
+  test("offers the reward that starts the streak over after every other one", async ({
+    page,
+    server,
+  }) => {
+    await asMember(page);
+    server.set("getMyCardStats", BEEN_BEFORE);
+    server.set("getStreakStatus", {
+      kind: "member",
+      current: 60,
+      startedOn: "2026-05-30",
+      lastOpenedOn: "2026-07-28",
+      openedToday: true,
+      today: "2026-07-28",
+      canClaim: true,
+      milestones: [
+        { days: 7, label: "One Week", blurb: "", tierFloor: "rare", earned: true, claimed: false },
+        { days: 30, label: "Thirty Days", blurb: "", tierFloor: "legendary", earned: true, claimed: false }, // prettier-ignore
+        { days: 60, label: "Sixty Days", blurb: "", tierFloor: "mythic", earned: true, claimed: false }, // prettier-ignore
+      ],
+    });
+
+    await page.goto("/players");
+    await expect(page.getByRole("button", { name: "Claim Thirty Days" })).toBeVisible();
+    await expect(page.getByText("2 more after this one.")).toBeVisible();
+
+    // The ladder behind the streak offers the same one, and says why it is not the big one.
+    await page.getByRole("button", { name: /^day 60 of your streak/i }).click();
+    const ladder = page.getByRole("dialog", { name: "Your streak" });
+    await expect(ladder.getByRole("button", { name: "Claim Thirty Days" })).toBeVisible();
+    await expect(ladder.getByText(/collected last/i)).toBeVisible();
+  });
 });

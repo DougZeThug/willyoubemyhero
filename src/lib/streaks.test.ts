@@ -11,6 +11,8 @@ import {
   streakLine,
   streakState,
   streakMilestone,
+  waitingLine,
+  waitingRewards,
   walkStreak,
   type Streak,
 } from "./streaks";
@@ -24,7 +26,7 @@ function walkStreakOfLength(current: number): Streak {
 describe("STREAK_MILESTONES", () => {
   it("is ascending, unique and positive", () => {
     const days = STREAK_MILESTONES.map((m) => m.days);
-    // Ascending matters: the pack screen hands out `.at(-1)`, the best rung first.
+    // Ascending matters: the next rung is the first one above the streak.
     expect(days).toEqual([...days].sort((a, b) => a - b));
     expect(new Set(days).size).toBe(days.length);
     expect(days.every((d) => d > 0)).toBe(true);
@@ -64,6 +66,38 @@ describe("STREAK_MILESTONES", () => {
     expect(nextMilestone(30)?.days).toBe(60);
     expect(nextMilestone(60)).toBeNull();
     expect(nextMilestone(400)).toBeNull();
+  });
+});
+
+describe("waitingRewards", () => {
+  const ladder = (current: number, ...claimed: number[]) =>
+    STREAK_MILESTONES.map((m) => ({
+      days: m.days,
+      label: m.label,
+      earned: current >= m.days,
+      claimed: claimed.includes(m.days),
+    }));
+  const order = (...args: Parameters<typeof ladder>) =>
+    waitingRewards(ladder(...args)).map((m) => m.days);
+
+  it("offers the biggest first, and the one that restarts the run after every other", () => {
+    expect(order(8)).toEqual([7, 3]);
+    expect(order(60)).toEqual([30, 14, 7, 3, 60]);
+    expect(order(75, 3, 14)).toEqual([30, 7, 60]);
+    expect(order(60, 3, 7, 14, 30)).toEqual([60]);
+    expect(order(2)).toEqual([]);
+  });
+
+  it("leaves out what this phone has collected and the answer has not heard of", () => {
+    expect(waitingRewards(ladder(8), new Set([7])).map((m) => m.days)).toEqual([3]);
+  });
+
+  it("is put into words by the same order", () => {
+    expect(waitingLine(waitingRewards(ladder(60)))).toBe(
+      "Thirty Days is waiting, and 4 more after it.",
+    );
+    expect(waitingLine(waitingRewards(ladder(3)))).toBe("Three Days is waiting.");
+    expect(waitingLine([])).toBeNull();
   });
 });
 

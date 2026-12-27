@@ -187,7 +187,8 @@ describe("the streak strip", () => {
   it("opens the whole ladder from the stub, one tap from home", async () => {
     // Its absence was the biggest gap in the feature: people learned a rung
     // existed by landing on it.
-    renderCard({ streak: streak({ current: 7 }) });
+    const on7 = streak({ current: 7 });
+    renderCard({ streak: on7, waiting: on7.milestones.filter((m) => m.earned) });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /day 7 of your streak/i }));
     const ladder = await screen.findByRole("dialog", { name: "Your streak" });
@@ -245,19 +246,19 @@ describe("claiming a rung from home", () => {
   };
 
   it("offers the claim where the streak is, not two taps away on the pack", () => {
-    renderCard({ streak: streak(), claimable, canClaim: true });
+    renderCard({ streak: streak(), waiting: [claimable], canClaim: true });
     expect(screen.getByRole("button", { name: "Claim Three Days" })).toBeInTheDocument();
   });
 
   it("hands the rung back when it is pressed", async () => {
     const onClaim = vi.fn();
-    renderCard({ streak: streak(), claimable, canClaim: true, onClaim });
+    renderCard({ streak: streak(), waiting: [claimable], canClaim: true, onClaim });
     await userEvent.click(screen.getByRole("button", { name: "Claim Three Days" }));
     expect(onClaim).toHaveBeenCalledOnce();
   });
 
   it("says it is working rather than letting a second tap through", () => {
-    renderCard({ streak: streak(), claimable, canClaim: true, claiming: true });
+    renderCard({ streak: streak(), waiting: [claimable], canClaim: true, claiming: true });
     expect(screen.getByRole("button", { name: "Opening…" })).toBeDisabled();
   });
 
@@ -266,7 +267,7 @@ describe("claiming a rung from home", () => {
     // your shoulder.
     renderCard({
       streak: streak(),
-      claimable,
+      waiting: [claimable],
       canClaim: true,
       claimError: "Already collected — it's in your vault.",
     });
@@ -274,13 +275,13 @@ describe("claiming a rung from home", () => {
   });
 
   it("will not spend a claim with no connection behind it", () => {
-    renderCard({ streak: streak(), claimable, canClaim: true, offline: true });
+    renderCard({ streak: streak(), waiting: [claimable], canClaim: true, offline: true });
     expect(screen.getByRole("button", { name: /claim three days/i })).toBeDisabled();
   });
 
   it("asks a guest for an account, and says which reward is waiting", () => {
     // The gate lands at the payoff, which is the best moment to ask.
-    renderCard({ streak: streak({ canClaim: false }), claimable, canClaim: false });
+    renderCard({ streak: streak({ canClaim: false }), waiting: [claimable], canClaim: false });
     const link = screen.getByRole("link", { name: "Sign in to claim" });
     expect(link).toHaveAttribute("href", "/auth");
     expect(screen.getByText(/three days is waiting/i)).toBeInTheDocument();
@@ -289,15 +290,35 @@ describe("claiming a rung from home", () => {
 
   it("puts the same claim in the ladder, on the rung that is waiting", async () => {
     const onClaim = vi.fn();
-    renderCard({ streak: streak(), claimable, canClaim: true, onClaim });
+    renderCard({ streak: streak(), waiting: [claimable], canClaim: true, onClaim });
     await userEvent.click(screen.getByRole("button", { name: /your streak/i }));
     const ladder = await screen.findByRole("dialog", { name: "Your streak" });
     await userEvent.click(within(ladder).getByRole("button", { name: "Claim Three Days" }));
     expect(onClaim).toHaveBeenCalledOnce();
   });
 
+  it("says how many more are waiting behind the one on the button", () => {
+    const more = { ...claimable, days: 7, label: "One Week" };
+    renderCard({ streak: streak(), waiting: [more, claimable], canClaim: true });
+    expect(screen.getByRole("button", { name: "Claim One Week" })).toBeInTheDocument();
+    expect(screen.getByText("1 more after this one.")).toBeInTheDocument();
+  });
+
+  it("says the last reward starts the streak over before it is collected", () => {
+    const last = { ...claimable, days: 60, label: "Sixty Days" };
+    renderCard({ streak: streak({ current: 60 }), waiting: [last], canClaim: true });
+    expect(screen.getByText("Collecting it starts your streak over at Day 1.")).toBeInTheDocument();
+  });
+
+  it("still says a reward came through when there is no button left to say it under", () => {
+    const claimError = "Sixty Days was collected. The card is in your vault.";
+    renderCard({ streak: streak({ current: 1 }), waiting: [], canClaim: true, claimError });
+    expect(screen.getByText(claimError)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /claim/i })).not.toBeInTheDocument();
+  });
+
   it("offers no claim when there is nothing to claim", () => {
-    renderCard({ streak: streak({ current: 4 }), claimable: null });
+    renderCard({ streak: streak({ current: 4 }), waiting: [] });
     expect(screen.queryByRole("button", { name: /claim/i })).not.toBeInTheDocument();
   });
 });

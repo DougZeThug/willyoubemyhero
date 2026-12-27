@@ -1532,7 +1532,7 @@ function PlayersPage() {
                   now={packProgress.now}
                   streak={streak}
                   streakPending={streakPending}
-                  claimable={milestone.claimable}
+                  waiting={milestone.waiting}
                   canClaim={streak?.canClaim ?? false}
                   claiming={milestone.claiming}
                   claimError={milestone.claimError}

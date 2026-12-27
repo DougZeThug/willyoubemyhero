@@ -6,11 +6,16 @@ import { formatDay } from "@/lib/format";
 import { secretTierStyle } from "@/lib/secret-rarity";
 import {
   STREAK_MILESTONES,
+  STREAK_RESET_MILESTONE,
+  STREAK_RESET_NOTE,
   nextMilestone,
   nextMilestoneLine,
   rungAway,
   streakClaimNeeds,
   streakState,
+  waitingLine,
+  waitingRewards,
+  type StreakMilestoneStatus,
 } from "@/lib/streaks";
 import type { StreakHistoryEntry, StreakStatus } from "@/lib/streaks.functions";
 import { cn } from "@/lib/utils";
@@ -35,12 +40,19 @@ export function StreakLadder({
   streak,
   history,
   historyLoading = false,
+  waiting: offered,
   claim,
 }: {
   streak: StreakStatus | undefined;
   /** Left out where the ladder is a glance and not the record: no history is drawn. */
   history?: readonly StreakHistoryEntry[];
   historyLoading?: boolean;
+  /**
+   * What the control beside this offers, next one first. Left out where there is no control:
+   * the answer itself says it then. The two differ for the moment between a claim and the
+   * answer that knows about it, and this must not still call that reward waiting.
+   */
+  waiting?: readonly StreakMilestoneStatus[];
   /** The control that cashes the waiting rung, on the screen that has one. */
   claim?: ReactNode;
 }) {
@@ -55,10 +67,8 @@ export function StreakLadder({
     );
   }
 
-  const claimable = streak.milestones.find((m) => m.earned && !m.claimed) ?? null;
-  // Earned, unclaimed, and no account to cash it against — which the server
-  // works out from whether this actor has one at all (streaks.functions.ts:172).
-  const blocked = claimable != null && !streak.canClaim;
+  const waiting = offered ?? waitingRewards(streak.milestones);
+  const claimable = waiting[0] ?? null;
   const next = nextMilestone(streak.current);
 
   return (
@@ -82,7 +92,9 @@ export function StreakLadder({
         {STREAK_MILESTONES.map((m) => {
           const status = streak.milestones.find((s) => s.days === m.days);
           const earned = status?.earned ?? streak.current >= m.days;
-          const claimed = status?.claimed ?? false;
+          const waits = waiting.some((w) => w.days === m.days);
+          const note = waits ? rungNote(m.days, waiting, streak.canClaim) : null;
+          const claimed = status?.claimed || (status?.earned && !waits) || false;
           return (
             <li
               key={m.days}
@@ -110,18 +122,7 @@ export function StreakLadder({
               <span className="min-w-0 flex-1">
                 <span className="block text-badge font-semibold">{m.label}</span>
                 <span className="block text-meta text-muted-foreground">{m.blurb}</span>
-                {/* What "Waiting" is waiting for, on the rung itself. The reason
-                    is real and it was two sections up under ACCOUNT, which is not
-                    where somebody reading a rung is looking (§23 F12). Only on
-                    the rung that is actually next to be cashed, and only while it
-                    cannot be: one reason, once. It goes in this column rather
-                    than in the state word, which is shrink-0 and would squeeze
-                    the label rather than wrap. */}
-                {blocked && m.days === claimable.days && (
-                  <span className="block text-meta text-muted-foreground">
-                    An account is what claims it.
-                  </span>
-                )}
+                {note && <span className="block text-meta text-muted-foreground">{note}</span>}
               </span>
               {/* The state in words, never the colour alone. "Claimed" beats
                   "reached" where both are true: it is the later fact. */}
@@ -146,25 +147,51 @@ export function StreakLadder({
         })}
       </ol>
 
-      {claimable && (
-        <div className="mt-2">
-          <p className="text-sm text-muted-foreground">{claimable.label} is waiting.</p>
-          {/* A button rather than a word in the sentence: it is a thing to tap,
-              and an inline link is a 20px target on the one screen whose whole
-              point is that a setting can be found and used. */}
-          {claim ? (
-            <div className="mt-2 flex flex-wrap items-center gap-2">{claim}</div>
-          ) : (
+      {/* The control says what is waiting in its own words, so the line is only for the
+          screen that has none. */}
+      {claim ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">{claim}</div>
+      ) : (
+        claimable && (
+          <div className="mt-2">
+            <p className="text-sm text-muted-foreground">
+              {waitingLine(waiting)}
+              {claimable.days === STREAK_RESET_MILESTONE && ` ${STREAK_RESET_NOTE}`}
+            </p>
+            {/* A button rather than a word in the sentence: it is a thing to tap,
+                and an inline link is a 20px target on the one screen whose whole
+                point is that a setting can be found and used. */}
             <Link to="/players" className="nf-btn nf-btn-alt nf-btn-sm mt-2 inline-flex">
               Claim it on the vault
             </Link>
-          )}
-        </div>
+          </div>
+        )
       )}
 
       {history && <StreakHistory entries={history} loading={historyLoading} />}
     </div>
   );
+}
+
+/**
+ * What "Waiting" is waiting for, on the rung itself.
+ *
+ * The missing account is real, and it was two sections up under ACCOUNT, which is not where
+ * somebody reading a rung is looking (§23 F12). Only on the rung that is next to be cashed:
+ * one reason, once. And the biggest one says why it is not the one on the button.
+ *
+ * Under the label rather than in the state word, which is shrink-0 and would squeeze the
+ * label rather than wrap.
+ */
+function rungNote(
+  days: number,
+  waiting: readonly StreakMilestoneStatus[],
+  canClaim: boolean,
+): string | null {
+  if (days === waiting[0]?.days) return canClaim ? null : "An account is what claims it.";
+  return days === STREAK_RESET_MILESTONE
+    ? "Collected last, because it starts your streak over."
+    : null;
 }
 
 /**

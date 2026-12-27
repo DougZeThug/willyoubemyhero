@@ -1,8 +1,9 @@
 // Cashing a milestone, shared by home and pack so one ladder never pays twice. Kept: both latches,
-// highest rung first, and a reveal for whoever held the phone.
+// the order rewards are offered in, and a reveal for whoever held the phone.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "@/test/query";
+import { leagueDay } from "@/lib/league-day";
 import { STREAK_MILESTONES } from "@/lib/streaks";
 import type { StreakStatus } from "@/lib/streaks.functions";
 
@@ -110,6 +111,13 @@ describe("which rung is offered", () => {
       7,
     ],
     ["nothing on a run that has reached no rung", streak({ current: 2 }), null],
+    // Cashing 60 ends the run, and every reward still waiting on it went with it.
+    ["the reward that restarts the run LAST", streak({ current: 60 }), 30],
+    [
+      "that one once it is all that is left",
+      [3, 7, 14, 30].reduce(banked, streak({ current: 61 })),
+      60,
+    ],
   ] satisfies [string, StreakStatus | null, number | null][])("offers %s", (_, status, days) => {
     const { result } = mount("m:alice", status);
     expect(result.current.claimable?.days ?? null).toBe(days);
@@ -187,10 +195,32 @@ describe("claiming", () => {
     const { result, rerender } = await claimed(14, { ok: false, reason: "claimed" });
     expect(result.current.claimError).toMatch(/already collected/i);
 
-    // The refetch lands: 14 is banked, so 7 is what is on offer now.
+    // The refetch lands: 14 is banked, so 7 is what is on offer now. The line names the reward
+    // it is about, because the button beside it is for another one.
     rerender({ a: "m:alice", s: banked(streak({ current: 14 }), 14) });
     expect(result.current.claimable?.days).toBe(7);
-    expect(result.current.claimError).toBeNull();
+    expect(result.current.claimError).toBe("Two Weeks was collected. The card is in your vault.");
+  });
+
+  it("collects every reward once on a 60-day run, the one that restarts it last", async () => {
+    claimFn.mockImplementation(({ data }: { data: { milestone: number } }) =>
+      Promise.resolve(paid(data.milestone, RUN)),
+    );
+    let status = streak({ current: 60 });
+    const { result, rerender } = mount("m:alice", status);
+    const order: number[] = [];
+    while (result.current.claimable && order.length < 9) {
+      const { days } = result.current.claimable;
+      order.push(days);
+      await act(async () => {
+        await result.current.claim(days);
+      });
+      // The label and what the button collects move on together, before the ladder is read again.
+      expect(result.current.waiting.map((m) => m.days)).not.toContain(days);
+      status = banked(status, days);
+      rerender({ a: "m:alice", s: status });
+    }
+    expect(order).toEqual([30, 14, 7, 3, 60]);
   });
 
   it("does not carry a refusal onto the same rung of a rebuilt run", async () => {
@@ -204,31 +234,67 @@ describe("claiming", () => {
     expect(result.current.claimError).toBeNull();
   });
 
-  // Refusals show on the button, never as a toast an onlooker can read. `claimed` and `unavailable`
-  // (a lost answer, or none) leave the caches untrusted, so refetch; the others moved nothing.
+  // Refusals show on the button, never as a toast an onlooker can read. Each one means this
+  // screen offered what the server would not give, so it asks again where the run stands.
   it.each([
-    ["claimed", /already collected/i, true],
-    ["account_required", /sign in first/i, false],
-    ["not_earned", /isn't there yet/i, false],
-    ["unavailable", /nothing to give out/i, true],
-  ] satisfies [string, RegExp, boolean][])(
-    "says %s on the button, and re-reads the caches only if it means the screen is behind",
-    async (reason, message, behind) => {
-      const { result, invalidate } = await claimed(3, { ok: false, reason });
-      expect(result.current.claimError).toMatch(message);
-      expect(result.current.milestoneReveal).toBeNull();
-      if (behind) expect(asked(invalidate)).toEqual(expect.arrayContaining(EVERY_CACHE));
-      else expect(invalidate).not.toHaveBeenCalled();
-    },
-  );
+    ["claimed", /already collected/i],
+    ["account_required", /sign in first/i],
+    ["not_earned", /isn't there yet/i],
+    ["earlier_waiting", /your other rewards first/i],
+    ["unavailable", /nothing to give out/i],
+  ])("says %s on the button, and re-reads what it believed", async (reason, message) => {
+    const { result, invalidate } = await claimed(3, { ok: false, reason });
+    expect(result.current.claimError).toMatch(message);
+    expect(result.current.milestoneReveal).toBeNull();
+    expect(asked(invalidate)).toEqual(expect.arrayContaining(EVERY_CACHE));
+  });
 
-  it("says so when the tap never left the phone", async () => {
-    claimFn.mockRejectedValue(new Error("offline"));
-    const { result } = mount("m:alice", streak({ current: 3 }));
-    await act(async () => {
-      await result.current.claim(3);
+  describe("an answer that got lost on the way back", () => {
+    /** Alice, tapping the reward at the end of a `current`-day run with no signal. */
+    async function lost(status: StreakStatus, rung: number) {
+      claimFn.mockRejectedValue(new Error("offline"));
+      const mounted = mount("m:alice", status);
+      const invalidate = vi.spyOn(mounted.client, "invalidateQueries");
+      // Never answered, which is what asking again looks like with no signal.
+      invalidate.mockReturnValue(new Promise<void>(() => undefined));
+      await act(async () => {
+        await mounted.result.current.claim(rung);
+      });
+      return { ...mounted, invalidate };
+    }
+
+    it("offers the same reward again, and asks where the run stands without waiting for it", async () => {
+      const { result, invalidate } = await lost(streak({ current: 14 }), 14);
+      expect(result.current.claimError).toMatch(/no signal/i);
+      expect(result.current.claimable?.days).toBe(14);
+      expect(result.current.claiming).toBe(false);
+      expect(asked(invalidate)).toEqual(expect.arrayContaining(EVERY_CACHE));
     });
-    expect(result.current.claimError).toMatch(/no signal/i);
+
+    it("says it was collected once the run shows it, over the next reward", async () => {
+      const status = streak({ current: 14 });
+      const { result, rerender } = await lost(status, 14);
+      rerender({ a: "m:alice", s: banked(status, 14) });
+      expect(result.current.claimable?.days).toBe(7);
+      expect(result.current.claimError).toBe("Two Weeks was collected. The card is in your vault.");
+    });
+
+    const only60 = [3, 7, 14, 30].reduce(banked, streak({ current: 60 }));
+
+    it("says it of the one that restarts the run, whose button is gone with the run", async () => {
+      const { result, rerender } = await lost(only60, 60);
+      rerender({ a: "m:alice", s: streak({ current: 1, startedOn: leagueDay() }) });
+      expect(result.current.claimable).toBeNull();
+      expect(result.current.claimError).toBe(
+        "Sixty Days was collected. The card is in your vault.",
+      );
+    });
+
+    it("does not call it collected when the run simply ended", async () => {
+      const { result, rerender } = await lost(only60, 60);
+      rerender({ a: "m:alice", s: streak({ current: 1, startedOn: "2031-01-09" }) });
+      expect(result.current.claimError).toBeNull();
+    });
   });
 
   it("wakes the sound in the tap itself, for a reward that comes with a film", () => {

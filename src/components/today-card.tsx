@@ -15,11 +15,13 @@ import { PackCardBack } from "@/components/pack-card-back";
 import { PACK_FOIL_MINI } from "@/lib/brand";
 import type { ImageUrlSet } from "@/lib/media";
 import { nextPackLabel, type PackStep } from "@/lib/pack";
-import type { StreakStatus, StreakMilestoneStatus } from "@/lib/streaks.functions";
+import type { StreakMilestoneStatus } from "@/lib/streaks";
+import type { StreakStatus } from "@/lib/streaks.functions";
 import { cn } from "@/lib/utils";
 
 /** Stable identity, so a defaulted prop cannot re-render the strip every paint. */
 const EMPTY_NEW: readonly NewSinceItem[] = [];
+const NONE_WAITING: readonly StreakMilestoneStatus[] = [];
 
 /** Today's pack, as the vault sees it. `left` only means anything while torn. */
 type TodayCardPack = {
@@ -57,7 +59,7 @@ export function TodayCard({
   now,
   streak,
   streakPending = false,
-  claimable = null,
+  waiting = NONE_WAITING,
   canClaim = false,
   claiming = false,
   claimError = null,
@@ -98,7 +100,8 @@ export function TodayCard({
    * beside it under a thumb already on its way down.
    */
   streakPending?: boolean;
-  claimable?: StreakMilestoneStatus | null;
+  /** The rewards waiting, the next one first. */
+  waiting?: readonly StreakMilestoneStatus[];
   canClaim?: boolean;
   claiming?: boolean;
   claimError?: string | null;
@@ -127,9 +130,9 @@ export function TodayCard({
   const elsewhere = step?.kind === "spent" && step.elsewhere;
   const spent = done || none || elsewhere;
 
-  const claim = claimable && (
+  const claim = (waiting.length > 0 || claimError) && (
     <StreakClaim
-      claimable={claimable}
+      waiting={waiting}
       canClaim={canClaim}
       claiming={claiming}
       error={claimError}
@@ -256,7 +259,7 @@ export function TodayCard({
               <DrawerDescription>One pack a day, and what the run pays.</DrawerDescription>
             </DrawerHeader>
             <div className="overflow-y-auto px-5 pb-6">
-              <StreakLadder streak={streak} claim={claim} />
+              <StreakLadder streak={streak} waiting={waiting} claim={claim} />
             </div>
           </DrawerContent>
         </Drawer>

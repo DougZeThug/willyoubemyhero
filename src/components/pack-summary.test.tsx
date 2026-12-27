@@ -118,7 +118,7 @@ function renderSummary(over: Partial<React.ComponentProps<typeof PackSummary>> =
       onLook={() => {}}
       eventYear={2026}
       streak={null}
-      claimable={null}
+      waiting={[]}
       canClaim={false}
       claiming={false}
       claimError={null}
@@ -320,7 +320,7 @@ describe("the busy label", () => {
   it("dims 'Opening…' at 0.55, not 0.4", () => {
     const claimable = { days: 3, label: "Day 3", blurb: "", tierFloor: null, earned: true, claimed: false }; // prettier-ignore
     const streak = { current: 3, startedOn: "2026-09-02", lastOpenedOn: "2026-09-04", openedToday: true }; // prettier-ignore
-    renderSummary({ streak, claimable, canClaim: true, claiming: true });
+    renderSummary({ streak, waiting: [claimable], canClaim: true, claiming: true });
     const claim = screen.getByTestId("streak-claim");
     expect(claim).toHaveTextContent("Opening…");
     expect(claim).toBeDisabled();

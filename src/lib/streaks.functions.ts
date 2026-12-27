@@ -6,14 +6,16 @@ import { signSecretCard } from "./secret-cards.functions";
 import type { SecretCardRow, SecretPullRow, PackOpenRow } from "./secret-cards-rows";
 import type { ClaimStreakMilestoneResult, StreakClaimRow } from "./streaks-rows";
 import type { SecretCardView } from "./secret-cards";
-import type { SecretTier } from "./secret-rarity";
 import {
   STREAK_MILESTONES,
   STREAK_RESET_MILESTONE,
   isStreakMilestone,
+  standing,
   streakMilestone,
-  walkStreak,
+  waitingRewards,
+  type PastClaim,
   type Streak,
+  type StreakMilestoneStatus,
 } from "./streaks";
 
 import { leagueDay } from "./league-day";
@@ -35,16 +37,6 @@ import { noStore } from "./no-store.server";
  * The identity is never read from a payload in either direction. There is no
  * parameter for it, which is the same reason secret-cards.functions.ts has none.
  */
-
-export type StreakMilestoneStatus = {
-  days: number;
-  label: string;
-  blurb: string;
-  /** The worst this rung may roll, for the line that says so. Null on day 3. */
-  tierFloor: SecretTier | null;
-  earned: boolean;
-  claimed: boolean;
-};
 
 export type StreakStatus = Streak & {
   /** Null before either token has hydrated, which is a blank pill and not an error. */
@@ -75,6 +67,42 @@ const NO_STREAK: StreakStatus = {
 };
 
 /**
+ * The two reads behind a run: the days somebody opened a pack on, and what they have cashed.
+ *
+ * One read for the screen and for the check in front of the last reward below, so the two
+ * cannot disagree about what is still waiting.
+ */
+async function readRun(
+  sb: Awaited<ReturnType<typeof adminDb>>,
+  actor: NonNullable<ReturnType<typeof optionalActor>>,
+  today: string,
+) {
+  // One column per actor kind rather than an `.or()` filter: PostgREST would
+  // take the or, but it is not a thing the test double models, and a query
+  // whose only coverage is production is not covered.
+  const { data: opens, error } = await sb
+    .from("pack_opens")
+    .select("opened_on")
+    .eq(actorColumn(actor), actor.id)
+    .order("opened_on", { ascending: true })
+    .returns<Pick<PackOpenRow, "opened_on">[]>();
+  if (error) throw error;
+
+  const { data: claims, error: claimError } = await sb
+    .from("streak_milestone_claims")
+    .select("milestone, streak_started_on, claimed_on")
+    .eq(actorColumn(actor), actor.id)
+    .returns<PastClaim[]>();
+  if (claimError) throw claimError;
+
+  return standing(
+    opens.map((r) => r.opened_on),
+    claims,
+    today,
+  );
+}
+
+/**
  * How long this device's streak is, and what it has already cashed.
  *
  * `optionalActor` rather than `requireActor`, matching getSecretStatus: a device
@@ -90,40 +118,7 @@ export const getStreakStatus = createServerFn({ method: "GET" }).handler(
     if (!actor) return { ...NO_STREAK, today };
 
     const sb = await adminDb();
-    // One column per actor kind rather than an `.or()` filter: PostgREST would
-    // take the or, but it is not a thing the test double models, and a query
-    // whose only coverage is production is not covered.
-    const { data: opens, error } = await sb
-      .from("pack_opens")
-      .select("opened_on")
-      .eq(actorColumn(actor), actor.id)
-      .order("opened_on", { ascending: true })
-      .returns<Pick<PackOpenRow, "opened_on">[]>();
-    if (error) throw error;
-
-    const { data: claims, error: claimError } = await sb
-      .from("streak_milestone_claims")
-      .select("milestone, streak_started_on, claimed_on")
-      .eq(actorColumn(actor), actor.id)
-      .returns<{ milestone: number; streak_started_on: string; claimed_on: string }[]>();
-    if (claimError) throw claimError;
-
-    // The day the capstone was last cashed, which is where the walk restarts.
-    // Read before the walk rather than after it, because the walk depends on it:
-    // streak_runs does the same cut in SQL, and a screen that disagreed with the
-    // payout would offer a rung the server then refuses.
-    const resetOn =
-      claims
-        .filter((c) => c.milestone === STREAK_RESET_MILESTONE)
-        .map((c) => c.claimed_on)
-        .sort()
-        .at(-1) ?? null;
-
-    const streak = walkStreak(
-      opens.map((r) => r.opened_on),
-      today,
-      resetOn,
-    );
+    const { streak, milestones } = await readRun(sb, actor, today);
 
     // An existence check, deliberately not maybeSingle(): account_identities
     // indexes participant_id and guest_id NON-uniquely, so two accounts adopting
@@ -140,35 +135,12 @@ export const getStreakStatus = createServerFn({ method: "GET" }).handler(
       .limit(1);
     if (accountError) throw accountError;
 
-    // A claim counts against this run when its start date falls anywhere inside
-    // it — the same window claim_streak_milestone checks. Matching on the start
-    // date alone would re-arm a paid milestone the moment a guest history merged
-    // in and moved the run's first day backwards.
-    const claimed = new Set(
-      claims
-        .filter(
-          (c) =>
-            streak.startedOn !== null &&
-            streak.lastOpenedOn !== null &&
-            c.streak_started_on >= streak.startedOn &&
-            c.streak_started_on <= streak.lastOpenedOn,
-        )
-        .map((c) => c.milestone),
-    );
-
     return {
       ...streak,
       kind: actor.kind,
       today,
       canClaim: accounts.length > 0,
-      milestones: STREAK_MILESTONES.map((m) => ({
-        days: m.days,
-        label: m.label,
-        blurb: m.blurb,
-        tierFloor: m.tierFloor,
-        earned: streak.current >= m.days,
-        claimed: claimed.has(m.days),
-      })),
+      milestones,
     };
   },
 );
@@ -193,6 +165,17 @@ export const claimStreakMilestone = createServerFn({ method: "POST" })
     const actor = requireActor();
     noStore();
     const sb = await adminDb();
+
+    // The reward that restarts the run is the last one, and not only on the screen: a phone
+    // that has been open since before the others were earned, or is running last week's app,
+    // would otherwise spend them by asking for this one. Nothing is lost by the refusal, and
+    // everything this reads can only move in its favour before the claim below lands.
+    if (data.milestone === STREAK_RESET_MILESTONE) {
+      const { milestones } = await readRun(sb, actor, leagueDay());
+      if (waitingRewards(milestones).some((m) => m.days !== STREAK_RESET_MILESTONE)) {
+        return { ok: false as const, reason: "earlier_waiting" as const };
+      }
+    }
 
     // Stamped on the claim for flavour only, and resolved here rather than taken
     // from the payload. A streak out of season is fine.

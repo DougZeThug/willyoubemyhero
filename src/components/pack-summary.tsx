@@ -17,7 +17,7 @@ import { packHeadline, slotNews } from "@/lib/pull-news";
 import { secretTierFloorLabel, secretTierStyle } from "@/lib/secret-rarity";
 import type { StandSlot } from "@/lib/stand-view";
 import { nextMilestoneLine, streakClaimNeeds, streakState, type Streak } from "@/lib/streaks";
-import type { StreakMilestoneStatus } from "@/lib/streaks.functions";
+import type { StreakMilestoneStatus } from "@/lib/streaks";
 import { throughDoor } from "@/lib/way-out";
 
 /**
@@ -52,7 +52,7 @@ export function PackSummary({
   onLook,
   eventYear,
   streak,
-  claimable,
+  waiting,
   canClaim,
   claiming,
   claimError,
@@ -84,8 +84,8 @@ export function PackSummary({
   eventYear: number | null;
   /** Null until the streak query answers, which is a missing block and not a zero. */
   streak: Streak | null;
-  /** The highest rung earned and not yet cashed, or null when there is nothing to take. */
-  claimable: StreakMilestoneStatus | null;
+  /** The rewards waiting, the next one first. */
+  waiting: readonly StreakMilestoneStatus[];
   /** Whether this actor may cash it at all. False until they have an account. */
   canClaim: boolean;
   claiming: boolean;
@@ -188,7 +188,7 @@ export function PackSummary({
       {streak && streak.current > 0 && (
         <StreakSlip
           streak={streak}
-          claimable={claimable}
+          waiting={waiting}
           canClaim={canClaim}
           claiming={claiming}
           claimError={claimError}
@@ -239,7 +239,7 @@ export function PackSummary({
 /** What a run is worth so far, and the rung waiting to be cashed. */
 function StreakSlip({
   streak,
-  claimable,
+  waiting,
   canClaim,
   claiming,
   claimError,
@@ -248,8 +248,9 @@ function StreakSlip({
   offline,
 }: Pick<
   React.ComponentProps<typeof PackSummary>,
-  "claimable" | "canClaim" | "claiming" | "claimError" | "onClaim" | "guest"
+  "waiting" | "canClaim" | "claiming" | "claimError" | "onClaim" | "guest"
 > & { streak: Streak; offline: boolean }) {
+  const claimable = waiting[0];
   // The rung above wherever they are standing. Null once all five are behind
   // them, which is the one case with nothing left to promise.
   const nextRung = nextMilestoneLine(
@@ -276,9 +277,9 @@ function StreakSlip({
         </span>
       )}
 
-      {claimable ? (
+      {claimable || claimError ? (
         <StreakClaim
-          claimable={claimable}
+          waiting={waiting}
           canClaim={canClaim}
           claiming={claiming}
           error={claimError}
