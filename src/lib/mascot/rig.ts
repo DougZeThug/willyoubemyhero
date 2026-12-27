@@ -32,7 +32,17 @@ import {
   type PaperPose,
   type Pose,
 } from "./pose";
-import { blend, lay, parse, sample, through, type Ctx, type Outline, type Point } from "./shapes";
+import {
+  blend,
+  lay,
+  parse,
+  pointAt,
+  sample,
+  through,
+  type Ctx,
+  type Outline,
+  type Point,
+} from "./shapes";
 import { clamp01, ramp } from "./timing";
 
 /*
@@ -364,7 +374,7 @@ function drawMouth(ctx: Ctx, mouth: MouthPose): void {
   lay(ctx, [lips]);
   ctx.fill();
   // The crease rides on the corner of the mouth, wherever the mouth has taken it.
-  ctx.translate(lips[12], lips[13]);
+  ctx.translate(...pointAt(lips, 12));
   ctx.scale(cheek, cheek);
   ctx.translate(-667, -667);
   if (cheek > 0.02) {

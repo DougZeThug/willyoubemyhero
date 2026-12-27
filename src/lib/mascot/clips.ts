@@ -72,7 +72,7 @@ const blinkAt = (t: number, at: number) =>
     [at + 0.1, 0, DART],
   ]);
 
-const blinkPose = (t: number, times: readonly number[]): Pose => {
+const blinkPose = (t: number, times: readonly [number, ...number[]]): Pose => {
   const lid = times.reduce((sum, at) => sum + blinkAt(t, at), 0);
   const head = portrait({ stretch: 1 - 0.012 * lid });
   const nod = { lid, y: 5 * lid };
@@ -289,7 +289,7 @@ const celebrate: Clip = {
     const thrown = 0.2;
     const land = 0.94;
     const hops = [0.13, 0.02];
-    const [first, second] = landings(thrown, land, hops);
+    const [first = land, second = land] = landings(thrown, land, hops);
     const hit = knock(t, first, 1, { f: 3.4, z: 0.4 }) + knock(t, second, 0.3, { f: 4, z: 0.45 });
     const rise = track(t, 640, [
       [0, -86, { f: 2.7, z: 0.78 }],
