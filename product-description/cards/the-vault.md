@@ -103,6 +103,9 @@ the Showcase are left alone: only an answer that arrived whole may say that a ca
 Somebody who has never opened a pack has a ticket for their first one over the roster, with "See
 all 18 players" under it. It clears whatever was typed into the search, opens the roster and goes to
 it, so all of them are really there. Going back from a card still brings the search back as it was.
+The search is called "Find a roster player" because that is all it looks through. With no match it
+says "No roster match for “Dewlatt”. Packs also include teams, pets and friends.", and says exactly
+that whether or not a card nobody has found yet has the name.
 
 ### Leave without acting
 

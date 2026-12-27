@@ -1044,7 +1044,7 @@ describe("before there is a card", () => {
     render(<PlayersPage />);
     const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
     const names = () => [...shelf.querySelectorAll(".nf-tile-name")].map((el) => el.textContent);
-    const field = within(shelf).getByRole("searchbox", { name: "Find someone" });
+    const field = within(shelf).getByRole("searchbox", { name: "Find a roster player" });
     expect(names()).toEqual(["Abe", "Bea"]);
     await userEvent.type(field, "be");
     expect(names()).toEqual(["Abe", "Bea"]);
@@ -1057,7 +1057,7 @@ describe("before there is a card", () => {
     await userEvent.type(field, "trice");
     expect(names()).toEqual([]);
     expect(within(shelf).getByRole("status")).toHaveTextContent(
-      "Nobody here is called “beatrice”.",
+      "No roster match for “beatrice”. Packs also include teams, pets and friends.",
     );
     // The invitation above it has not gone anywhere, and the field still has what was typed.
     expect(screen.getByTestId("first-pack")).toBeInTheDocument();
@@ -1078,13 +1078,16 @@ describe("before there is a card", () => {
     Element.prototype.scrollIntoView = vi.fn();
     const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
     const names = () => [...shelf.querySelectorAll(".nf-tile-name")].map((el) => el.textContent);
-    await userEvent.type(within(shelf).getByRole("searchbox", { name: "Find someone" }), typed);
+    await userEvent.type(
+      within(shelf).getByRole("searchbox", { name: "Find a roster player" }),
+      typed,
+    );
     expect(names()).toHaveLength(found);
     if (shut) await userEvent.click(within(shelf).getByRole("button", { name: /^Roster/ }));
 
     await userEvent.click(screen.getByRole("button", { name: "See all 2 players" }));
     expect(names()).toEqual(["Abe", "Bea"]);
-    expect(within(shelf).getByRole("searchbox", { name: "Find someone" })).toHaveValue("");
+    expect(within(shelf).getByRole("searchbox", { name: "Find a roster player" })).toHaveValue("");
     await waitFor(() => expect(shelf).toContainElement(document.activeElement as HTMLElement));
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
@@ -1094,7 +1097,7 @@ describe("before there is a card", () => {
     useMySecrets.mockReturnValue({ data: { cards: PETS, pulled: 2 } });
     packProgress.current = { state: "done", left: 0, now: 0 };
     render(<PlayersPage />);
-    expect(screen.queryByRole("searchbox", { name: "Find someone" })).toBeNull();
+    expect(screen.queryByRole("searchbox", { name: "Find a roster player" })).toBeNull();
     expect(screen.getByRole("button", { name: "Search your vault" })).toBeInTheDocument();
   });
 

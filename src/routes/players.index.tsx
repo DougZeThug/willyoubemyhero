@@ -1360,8 +1360,8 @@ function PlayersPage() {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                aria-label="Find someone"
-                placeholder="Find someone"
+                aria-label="Find a roster player"
+                placeholder="Find a roster player"
                 autoComplete="off"
                 className="nf-field mb-4"
               />
@@ -1374,7 +1374,9 @@ function PlayersPage() {
                 {someone === ""
                   ? ""
                   : found.length === 0
-                    ? `Nobody here is called “${someone}”.`
+                    ? // The same words whether or not a hidden card has that name. Anything
+                      // more helpful here would be telling somebody that one does.
+                      `No roster match for “${someone}”. Packs also include teams, pets and friends.`
                     : `${found.length} ${found.length === 1 ? "player" : "players"} called “${someone}”.`}
               </p>
             </>
