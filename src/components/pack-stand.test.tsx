@@ -191,6 +191,16 @@ describe("while the deck is still landing", () => {
     }
   });
 
+  it("hides the card at once, and draws no second deck under the one flying in", () => {
+    const { container } = withLayout(() => renderStand({ enteringFrom: MEASURED }));
+    const held = container.querySelector(".invisible")!;
+    // Without this the faces keep their half-a-turn delay and the card shows through the flight.
+    expect(held.className).toContain("[&_.holo-face]:transition-none");
+    // The three cards in the air and the one on the stand: no resting deck until they are down.
+    const deck = container.querySelectorAll(".nf-pack-here > [aria-hidden]:not([data-testid])");
+    expect([...deck].filter((el) => el.tagName !== "CANVAS")).toHaveLength(0);
+  });
+
   it("has not told the route it has landed yet", () => {
     const { onEntered } = withLayout(() => renderStand({ enteringFrom: MEASURED }));
     // Motion never ticks here, which is the point: `onEntered` waits for the flight, not the mount.

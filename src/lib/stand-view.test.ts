@@ -187,10 +187,17 @@ describe("exitVariants", () => {
     (exitVariants(reduced).out as (x: number) => unknown)(x);
 
   it("leaves to wherever the finger left the card", () => {
-    expect(out(false, -120)).toEqual({ opacity: 0, x: -120, scale: 0.94 });
+    expect(out(false, -120)).toMatchObject({ opacity: 0, x: -120, scale: 0.94 });
   });
 
   it("stays put under reduced motion", () => {
-    expect(out(true, -120)).toEqual({ opacity: 0, x: 0, scale: 0.94 });
+    expect(out(true, -120)).toMatchObject({ opacity: 0, x: 0, scale: 0.94 });
+  });
+
+  it("is over quickly, because the next card waits for it", () => {
+    // A spring here left the stand empty for a third of a second after the card had faded.
+    const { transition } = out(false, -64) as { transition: { type?: string; duration: number } };
+    expect(transition.type).toBeUndefined();
+    expect(transition.duration).toBeLessThanOrEqual(0.2);
   });
 });

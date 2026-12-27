@@ -506,7 +506,9 @@ export function PackStand({
             derives its height from its width, so on a short phone a card as wide as the
             screen pushes its own button below the fold. */}
         <div ref={slotRef} className="nf-pack-here relative aspect-[5/7] w-(--pk-card)">
-          <DeckBehind count={behind} art={universalBack} slot={slot} />
+          {/* Not while the pack is still in the air: the flight draws these same cards, and a
+              second deck lying ready at full size under a small one coming in gives it away. */}
+          {!landing && <DeckBehind count={behind} art={universalBack} slot={slot} />}
           {!reduced && <RevealLight at={climb} turned={isRevealed} flipMs={flipMsFor(onSecret)} />}
 
           {/* `mode="wait"` serialises the two mounts, so the card leaving and the

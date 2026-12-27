@@ -65,6 +65,11 @@ function faceClassName(args: {
     // hit-tested, so neither a thumb nor Playwright can reach a
     // card that is still travelling.
     landing && "invisible",
+    // `.holo-face` holds back every change of visibility for half a turn, inherited ones
+    // too, which is right for a flip and wrong for the line above: a face-down card went on
+    // showing at full size under the small deck flying in, and then was missing from the
+    // stand for a fifth of a second after that deck had landed. Off until the card turns.
+    !isRevealed && "[&_.holo-face]:transition-none",
     // The edge lights with the light behind it, on any card and only once it is being
     // turned. At rest every back on the stand is the same back: a ring on a card nobody
     // has touched used to say which of the three was the secret.
