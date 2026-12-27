@@ -8,6 +8,8 @@ type Answer = {
   data?: { collections: { id: string; label: string; accent: null }[] };
   isPending: boolean;
   fetchStatus: "fetching" | "paused" | "idle";
+  failureCount: number;
+  errorUpdateCount: number;
 };
 const query = vi.hoisted(() => ({ current: {} as unknown }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => query.current }));
@@ -18,7 +20,13 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
 
 const COMBO = "cornhole-team-combo-cards";
 const answer = (over: Partial<Answer>) => {
-  query.current = { isPending: false, fetchStatus: "idle", ...over } satisfies Answer;
+  query.current = {
+    isPending: false,
+    fetchStatus: "idle",
+    failureCount: 0,
+    errorUpdateCount: 0,
+    ...over,
+  } satisfies Answer;
 };
 const name = (id: string | null | undefined) => renderHook(() => useSetName()).result.current(id);
 
@@ -40,6 +48,12 @@ describe("the name of a set", () => {
   it.each([
     ["the read failed", { isPending: false }],
     ["there is no signal to ask with", { isPending: true, fetchStatus: "paused" as const }],
+    // Pending both, while it tries again. Every card that is opened starts that over.
+    ["one try has failed", { isPending: true, fetchStatus: "fetching" as const, failureCount: 1 }],
+    [
+      "it is being asked again after a failure",
+      { isPending: true, fetchStatus: "fetching" as const, errorUpdateCount: 1 },
+    ],
     ["the set has been hidden", { data: { collections: [] } }],
   ])("is the id in words when %s, and never the id", (_, over) => {
     answer(over);

@@ -532,7 +532,7 @@ test.describe("the vault's secret shelf", () => {
     });
     await expect(page.getByRole("button", { name: "Pets 2 found" })).toBeVisible();
     await expect(shelf.getByText(SECRET_CARD.name).first()).toBeVisible();
-    await expect(shelf.getByLabel("2 copies")).toHaveText("×2");
+    await expect(shelf.getByRole("button", { name: /2 copies/ })).toContainText("×2");
 
     // A count of PEOPLE is allowed and is stated here deliberately, so the
     // distinction below is a rule rather than an accident.

@@ -5,6 +5,7 @@ import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { useRevealFilm, type FilmAnswer } from "@/hooks/use-reveal-film";
 import { celebrateSecret } from "@/lib/card-confetti";
 import { cue, playReveal } from "@/lib/card-sfx";
+import { preloadCard } from "@/lib/preload";
 import { FILM_TURN } from "@/lib/film-landing";
 import { prefersReducedMotionNow } from "@/lib/motion";
 import { secretLadder, type LightStep } from "@/lib/reveal-ladder";
@@ -13,6 +14,8 @@ import { FACE_LANDS_AT, FLIP_MS } from "@/lib/stand-view";
 
 /** How long a face has to have been up before a tap can mean that it was seen. */
 const SEEN_MS = 400;
+/** And how long an empty one, with its picture still on the way, before nobody waits for it. */
+const ART_WAIT_MS = 5_000;
 
 export type SecretTurn = {
   /** The card has been turned over. */
@@ -27,7 +30,7 @@ export type SecretTurn = {
   film: ReturnType<typeof useRevealFilm>;
   /** Straight to the turn, or to the film before it. Null once either has begun. */
   hurry: (() => void) | null;
-  /** The face has been up for a moment, so putting the card away loses nothing. */
+  /** The face, picture and all, has been up for a moment: putting the card away loses nothing. */
   seen: boolean;
 };
 
@@ -42,6 +45,7 @@ export type SecretTurn = {
  */
 export function useSecretRevealTurn({
   id,
+  art,
   tier,
   duplicate,
   rarity,
@@ -49,6 +53,8 @@ export function useSecretRevealTurn({
   enabled = true,
 }: {
   id: string;
+  /** The picture on its face, or null where it has none. */
+  art: string | null;
   tier: string;
   duplicate: boolean;
   rarity: Parameters<typeof celebrateSecret>[0];
@@ -96,11 +102,32 @@ export function useSecretRevealTurn({
     return () => clearTimeout(t);
   }, [enabled, revealed, reduced, hurried, ms, play]);
 
+  const [drawn, setDrawn] = useState<string | null>(null);
+  useEffect(() => {
+    let gone = false;
+    // Here or not coming: a broken picture holds nobody up either.
+    void preloadCard(art).then(() => !gone && setDrawn(art));
+    return () => void (gone = true);
+  }, [art]);
+  const arrived = drawn === art;
   useEffect(() => {
     if (!landed) return;
-    const t = setTimeout(() => setSeen(true), SEEN_MS);
+    const t = setTimeout(() => setSeen(true), arrived ? SEEN_MS : ART_WAIT_MS);
     return () => clearTimeout(t);
-  }, [landed]);
+  }, [landed, arrived]);
+
+  // Somebody who hurries can have the film up within the same double tap, and its skip under the
+  // second half of it.
+  const { up: filmUp, layer } = film;
+  const upSince = useRef(0);
+  useEffect(() => {
+    if (filmUp) upSince.current = performance.now();
+  }, [filmUp]);
+  const skip = layer?.onSkip;
+  const onSkip = useCallback(() => {
+    if (hurried && performance.now() - upSince.current < SEEN_MS) return;
+    skip?.();
+  }, [hurried, skip]);
 
   useEffect(() => {
     if (turned !== "by itself") return;
@@ -143,7 +170,7 @@ export function useSecretRevealTurn({
       onFlippedChange: revealed ? setFlipped : undefined,
       ...(filmed && flipped === null && FILM_TURN),
     },
-    film,
+    film: { ...film, layer: layer && { ...layer, onSkip } },
     hurry: revealed || hurried || film.up ? null : hurryUp,
     seen,
   };

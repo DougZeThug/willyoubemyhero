@@ -55,6 +55,7 @@ export function BoughtPullReveal({
   const reduced = usePrefersReducedMotion();
   const reveal = useSecretRevealTurn({
     id: card.id,
+    art: card.artUrl,
     tier: card.tier,
     duplicate,
     rarity,

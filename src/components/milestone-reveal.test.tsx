@@ -256,6 +256,52 @@ describe("MilestoneReveal", () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
+  describe("with its picture", () => {
+    const ART = { ...CARD, artUrl: "/ghost.webp" };
+    let arrive: () => void;
+    let fail: () => void;
+    beforeEach(() => {
+      const decoded = new Promise<void>((resolve, reject) => {
+        arrive = resolve;
+        fail = () => reject(new Error("no such picture"));
+      });
+      Object.defineProperty(HTMLImageElement.prototype, "decode", {
+        configurable: true,
+        value: () => decoded,
+      });
+    });
+    afterEach(() => void Reflect.deleteProperty(HTMLImageElement.prototype, "decode"));
+
+    it.each([
+      ["here", () => arrive()],
+      ["not coming", () => fail()],
+    ])("is not put away before that is %s", async (_, settle) => {
+      const { onDone } = renderReveal({ card: ART });
+      const done = screen.getByTestId("milestone-done");
+      fireEvent.click(done);
+      await toLanding();
+      await toSeen();
+      expect(done).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(done);
+      expect(onDone).not.toHaveBeenCalled();
+      await act(async () => settle());
+      await toSeen();
+      fireEvent.click(done);
+      expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    it("traps nobody behind one that never comes", async () => {
+      const { onDone } = renderReveal({ card: ART });
+      const done = screen.getByTestId("milestone-done");
+      fireEvent.click(done);
+      await tick(90);
+      await toLanding();
+      await tick(5000 + 60);
+      fireEvent.click(done);
+      expect(onDone).toHaveBeenCalledTimes(1);
+    }, 12_000);
+  });
+
   it("prints what the rung promised, above the card it bought", async () => {
     const { getByText } = renderReveal({ milestone: 60, streak: 60, tierFloor: "mythic" });
     expect(getByText("Mythic, guaranteed")).toBeTruthy();
@@ -313,9 +359,12 @@ describe("a first copy with an introduction", () => {
     const { onDone } = renderReveal({ film: FILM });
     await tick(300);
     fireEvent.click(done());
+    // The film is up by now, and the second half of a double tap is on the skip of it.
     await tick(90);
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     fireEvent.click(done());
     expect(done()).toHaveClass("invisible");
+    expect(engine.film.skip).not.toHaveBeenCalled();
     expect(film()).toBeInTheDocument();
     expect(face()).toBeNull();
     // Past the moment the climb would have ended by itself.

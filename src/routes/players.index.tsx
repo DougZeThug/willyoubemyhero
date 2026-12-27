@@ -1119,11 +1119,13 @@ function PlayersPage() {
         <button
           type="button"
           className="nf-tile-link group"
-          onClick={() =>
+          onClick={(e) => {
+            // Safari leaves a tapped button without it, and the viewer hands it back on closing.
+            e.currentTarget.focus({ preventScroll: true });
             flyCard(favourite, "open", () =>
               setOpenSecret({ cards: null, index: visibleSecrets.indexOf(s), id: s.id }),
-            )
-          }
+            );
+          }}
           // One sentence again: the art and the caption both say the name.
           aria-label={[s.name, caption, copies, packed].filter(Boolean).join(", ")}
         >

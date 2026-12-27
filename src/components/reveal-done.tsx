@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
  * It used to put it away at any time, and a tap on the way in closed the room on a card that
  * nobody had shown them: theirs, and unseen.
  *
- * In between it is there and does nothing. The second half of a double tap lands in that gap.
+ * In between it is there and does nothing. The second half of a double tap lands in that gap, or
+ * on the skip of a film that has come up over it, which is deaf for as long (secret-reveal-turn).
  */
 export function RevealDone({
   turn: { hurry, landed, seen, film },

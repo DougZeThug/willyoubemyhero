@@ -90,6 +90,7 @@ export function MilestoneReveal({
   // stats panel and back, exactly like the daily pull.
   const reveal = useSecretRevealTurn({
     id: card.id,
+    art: card.artUrl,
     tier: card.tier,
     duplicate,
     rarity,

@@ -181,8 +181,10 @@ its face.
 Until the card is face up the button reads "Show my card", and a tap on it goes straight there: the
 count, the climb and the turn are skipped and the card is lying face up. Only then does it become
 "Nice", a moment after the card has landed, so a second tap of the same thumb can't put away a card
-nobody has seen. While an introduction plays a tap ends the introduction. The same goes for a bonus
-secret bought in the Market.
+nobody has seen. On a slow connection it waits for the card's picture as well, but never longer than
+five seconds, and a picture that is missing holds nobody up. While an introduction plays a tap ends
+the introduction, except in the first moment of one that a tap brought on: that is the second half of
+a double tap. The same goes for a bonus secret bought in the Market.
 
 A duplicate still gets the reveal, because it was bought with a month of showing
 up, but it gets its own quieter chime and no confetti, and the button underneath

@@ -50,9 +50,11 @@ function useCollectionsQuery() {
  * Without a signal nothing is on its way, and the guess is what there is.
  */
 export function useSetName(): (collection: string | null | undefined) => string | null {
-  const { data, isPending, fetchStatus } = useCollectionsQuery();
+  const { data, isPending, fetchStatus, failureCount, errorUpdateCount } = useCollectionsQuery();
   const sets = data?.collections;
-  const asking = isPending && fetchStatus === "fetching";
+  // One try has failed is as good as an answer: asking again says pending again, and every card
+  // that is opened asks again.
+  const asking = isPending && fetchStatus === "fetching" && !failureCount && !errorUpdateCount;
   return (collection) => {
     if (!collection) return null;
     const live = sets?.some((set) => set.id === collection);
