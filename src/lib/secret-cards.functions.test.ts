@@ -74,6 +74,8 @@ const owners = (...cardIds: string[]) =>
   cardIds.map((secret_card_id, i) => ({
     id: `10000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
     secret_card_id,
+    participant_id: i % 2 ? `member-${i}` : null,
+    guest_id: i % 2 ? null : `guest-${i}`,
   }));
 
 describe("getMySecrets", () => {
@@ -178,7 +180,7 @@ describe("getMySecrets", () => {
 
     it("counts everyone once when somebody gets or gives up a card between two pages", async () => {
       const league = owners(...Array.from({ length: 1001 }, () => CARD_ID), OTHER_CARD, OTHER_CARD);
-      const early = { id: "00000000-0000-4000-8000-000000000001", secret_card_id: CARD_ID };
+      const early = { ...league[0], id: "00000000-0000-4000-8000-000000000001" };
       // Counting rows from the start, one more in the first page reads its last row twice, one
       // fewer skips the first row of the next, and two fewer leave the other card one owner.
       for (const now of [[early, ...league], league.slice(1), league.slice(2)]) {
@@ -186,6 +188,13 @@ describe("getMySecrets", () => {
         const counts = (await vault()).cards.map((c) => c.ownerCount);
         expect(counts).toEqual([1001, 2]);
       }
+    });
+
+    it("counts somebody once when a better copy takes over between two pages", async () => {
+      const [me, them] = owners(CARD_ID, OTHER_CARD);
+      const better = { ...me, id: "20000000-0000-4000-8000-000000000000" };
+      owning(both, [{ data: [me, them] }, { data: [them, better] }]);
+      expect((await vault()).cards.map((c) => c.ownerCount)).toEqual([1, 1]);
     });
 
     it("does not call a vault empty because the pass on this phone was refused", async () => {

@@ -178,8 +178,9 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
     // the top of this file exists to prevent.
     //
     // secret_card_pulls_owned_once and its guest twin together make at most one
-    // non-duplicate row per identity per card, so counting rows here IS counting
-    // people — guests among them, which is the point of them having identities.
+    // non-duplicate row per identity per card, guests among them, which is the point of
+    // them having identities. At any one moment, that is: a better copy takes the mark
+    // over, and between two pages both can turn up. So it is people that are counted.
     //
     // In pages: a league of collectors has more rows than one answer carries, and a
     // count off the first thousand says "only you" of cards half the league holds. By id,
@@ -190,16 +191,19 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
     readAllRowsById((after) =>
       db
         .from("secret_card_pulls")
-        .select("id, secret_card_id")
+        .select("id, secret_card_id, participant_id, guest_id")
         .in("secret_card_id", ownedIds)
         .eq("is_duplicate", false)
         .gt("id", after)
         .order("id"),
     ).then(
       (all) => {
-        const count = new Map<string, number>();
-        for (const p of all) count.set(p.secret_card_id, (count.get(p.secret_card_id) ?? 0) + 1);
-        return count;
+        const people = new Map<string, Set<string | null>>();
+        for (const p of all) {
+          const having = people.get(p.secret_card_id) ?? new Set();
+          people.set(p.secret_card_id, having.add(p.participant_id ?? p.guest_id));
+        }
+        return people;
       },
       (e: unknown) => {
         console.error("[vault] owner counts failed:", e);
@@ -237,7 +241,7 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
         // person who ever has — a statement about your card, which leaks nothing
         // about the cards you have not seen. Null when nobody could count: "only you"
         // is the one claim here that a missing answer must never make.
-        ownerCount: owners?.get(row.id) ?? null,
+        ownerCount: owners?.get(row.id)?.size ?? null,
       };
     }),
   );
