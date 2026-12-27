@@ -12,6 +12,7 @@ import {
   DEFAULT_PACK_IDS,
   LEAGUE_DAY,
   leagueDayAt,
+  packRecap,
   packResponse,
   rosterSlot,
   SECRET_CARD,
@@ -87,6 +88,9 @@ async function revealAll(page: Page) {
   await page.getByRole("button", { name: /reveal all/i }).click();
 }
 
+/** The recap's line for each card, stamps and all. */
+const packRecord = (page: Page) => page.getByRole("region", { name: "Pack record" });
+
 const deals = (server: ServerFnMock) => server.calls.filter((c) => c.includes("openPack")).length;
 
 test.describe("a secret in the pack", () => {
@@ -100,9 +104,9 @@ test.describe("a secret in the pack", () => {
     await tearPack(page);
     await revealAll(page);
 
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(SECRET_CARD.name).first()).toBeVisible();
-    await expect(page.getByText(/secret and all/i)).toBeVisible();
+    await expect(page.getByTestId("pack-tally")).toHaveText("3 new");
 
     // The row knows the shape of the pack — which slot was the secret — and the
     // roster ids alone are what `ids` still carries, for the claim and the
@@ -132,7 +136,7 @@ test.describe("a secret in the pack", () => {
     await page.goto("/players/pack");
     await tearPack(page);
     await revealAll(page);
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(/not on the roster/i)).toHaveCount(0);
     await expect(page.getByText(/today's pack\. next pack/i)).toBeVisible();
   });
@@ -146,10 +150,9 @@ test.describe("a secret in the pack", () => {
     await page.goto("/players/pack");
     await tearPack(page);
     await revealAll(page);
-    // The whole sequence, not just the secret's turn: the card's accessible
-    // name is on it face-down too, so waiting on the name alone reloads
-    // mid-peek and tests a resume of a half-turned pack instead.
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    // The whole sequence, not just the secret's turn: a reload in the middle of
+    // it tests a resume of a half-turned pack instead.
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
     const before = deals(server);
     expect(before).toBeGreaterThan(0);
 
@@ -159,7 +162,7 @@ test.describe("a secret in the pack", () => {
     // server answers the same pack. What must not happen is the reveal
     // resetting: every card is still turned, on the finished pack.
     await expect.poll(() => deals(server)).toBeGreaterThan(before);
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(SECRET_CARD.name).first()).toBeVisible();
   });
 
@@ -170,7 +173,7 @@ test.describe("a secret in the pack", () => {
     await page.goto("/players/pack");
     await tearPack(page);
 
-    const retry = page.getByRole("button", { name: /tap to try again/i });
+    const retry = page.getByTestId("pack-retry");
     await expect(retry).toBeVisible({ timeout: 20_000 });
 
     server.recover("openPack");
@@ -291,7 +294,7 @@ test.describe("a secret in the pack", () => {
     await expect.poll(async () => (await packRow(page))?.pendingCompletions).toBeUndefined();
   });
 
-  test("a duplicate reads as a wink, not a failure", async ({ page, server }) => {
+  test("a duplicate reads as a spare, not a failure", async ({ page, server }) => {
     await asMember(page);
     withSecret(server, {
       slot: { duplicate: true, tierBefore: "common" },
@@ -301,7 +304,10 @@ test.describe("a secret in the pack", () => {
     await tearPack(page);
     await revealAll(page);
 
-    await expect(page.getByText(/already yours/i).first()).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("pack-tally")).toHaveText("2 new · 1 spare");
+    const line = packRecord(page).getByRole("listitem").filter({ hasText: SECRET_CARD.name });
+    await expect(line.getByText("Spare", { exact: true })).toBeVisible();
   });
 
   test("stamps a first pull NEW, secret included", async ({ page, server }) => {
@@ -311,19 +317,19 @@ test.describe("a secret in the pack", () => {
     await tearPack(page);
     await revealAll(page);
 
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
     // Every card in the pack is a first here — the server says so on each slot.
-    await expect(page.getByRole("img", { name: "New card" }).filter({ visible: true })).toHaveCount(3); // prettier-ignore
-    await expect(page.getByRole("img", { name: /you now hold/i })).toHaveCount(0);
+    await expect(packRecord(page).getByText("New", { exact: true })).toHaveCount(3);
+    await expect(packRecord(page).getByText("Spare", { exact: true })).toHaveCount(0);
   });
 
-  test("counts a duplicate secret rather than just winking at it", async ({ page, server }) => {
+  test("counts a duplicate secret rather than just stamping it", async ({ page, server }) => {
     await asMember(page);
     withSecret(server, {
       slot: { duplicate: true, tierBefore: "common" },
       status: { secretsOwned: 9 },
     });
-    // The number beside the wink. The slot's own `duplicate` flag is the
+    // The number behind the stamp. The slot's own `duplicate` flag is the
     // predicate; this is where the count comes from, and the route invalidates
     // it on the deal so it answers with this copy already in it. Three rather
     // than two, deliberately: the route floors a duplicate's count at 2 while
@@ -337,16 +343,14 @@ test.describe("a secret in the pack", () => {
     await tearPack(page);
     await revealAll(page);
 
-    await expect(page.getByText(/already yours/i).first()).toBeVisible({ timeout: 30_000 });
-    await expect(
-      page.getByRole("img", { name: "You now hold 3 of this card" }).filter({ visible: true }),
-    ).toHaveCount(1);
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecord(page).getByTitle("Spare · 3 held")).toHaveCount(1);
   });
 
   test("names the rung a better copy climbed to", async ({ page, server }) => {
     // A duplicate that beats the copy you hold is neither a first nor just
-    // another one. The ribbon names the NEW rung, in its own metal — for a
-    // secret's level and a roster card's finish alike.
+    // another one. The stamp says so, and names the NEW rung — for a secret's
+    // level and a roster card's finish alike.
     await asMember(page);
     server.set(
       "openPack",
@@ -364,11 +368,10 @@ test.describe("a secret in the pack", () => {
     await tearPack(page);
     await revealAll(page);
 
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole("img", { name: /^Upgraded to Gold/ }).filter({ visible: true })).toHaveCount(1); // prettier-ignore
-    await expect(page.getByRole("img", { name: /^Upgraded to Rare/ }).filter({ visible: true })).toHaveCount(1); // prettier-ignore
-    // The upgraded secret keeps its level line rather than the wink.
-    await expect(page.getByText(/already yours/i)).toHaveCount(0);
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecord(page).getByTitle("Upgrade to Gold")).toHaveText("Upgrade");
+    await expect(packRecord(page).getByTitle("Upgrade to Rare")).toHaveText("Upgrade");
+    await expect(packRecord(page).getByText("Spare", { exact: true })).toHaveCount(0);
   });
 
   test("sells a duplicate straight off the summary, once it has asked", async ({
@@ -396,7 +399,7 @@ test.describe("a secret in the pack", () => {
     await page.goto("/players/pack");
     await tearPack(page);
     await revealAll(page);
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
 
     await page.getByRole("button", { name: "Sell for 15" }).click();
     const dialog = page.getByRole("alertdialog");
@@ -416,7 +419,7 @@ test.describe("a secret in the pack", () => {
     await tearPack(page);
 
     // Three identical backs. A secret used to fly out wearing the rainbow bezel;
-    // now the first the person hears of it is the stand going dark around it.
+    // now the first the person hears of it is the light behind the card.
     await expect(page.locator('[data-testid="opening-card"]')).toHaveCount(3);
     await expect(page.locator('[data-testid="opening-card"] .holo-prism-edge')).toHaveCount(0);
   });
@@ -430,7 +433,7 @@ test.describe("a secret in the pack", () => {
     await page.goto("/players/pack");
     await tearPack(page);
     await expect(page.getByText(/nothing to deal today/i)).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole("link", { name: /view collection/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: "See my Vault" })).toBeVisible();
   });
 
   /**
@@ -438,8 +441,8 @@ test.describe("a secret in the pack", () => {
    *
    * By hand rather than through "Reveal all", because the automatic run turns
    * cards without the taps and this is about what a thumb sees: the secret is
-   * an ordinary step in the sequence, and the card in its slot wears the ring,
-   * says what it is, and turns into itself.
+   * an ordinary step in the sequence, face down like any other, and turns into
+   * itself.
    */
   test("steps onto a secret in the middle of the pack like any other card", async ({
     page,
@@ -468,11 +471,13 @@ test.describe("a secret in the pack", () => {
     await turnCard(page);
     await swipeNext(page);
 
-    // The secret's step: an ordinary position in the heading, the ring on the
-    // card, and the one line that says what it is — before it is turned.
+    // The secret's step, in the words every card gets. What it is is the turn's news to
+    // break, so no ring, no name and no word for it is on the screen before that.
     await expect(step).toHaveText("2 / 3");
-    await expect(page.locator(".secret-seal")).toHaveCount(1);
-    await expect(page.getByText(/not on the roster/i).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Who's inside?" })).toBeVisible();
+    await expect(page.locator(".secret-seal")).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText(/secret/i);
+    await expect(page.getByRole("button", { name: /secret/i })).toHaveCount(0);
     await turnCard(page);
     await expect(page.getByText(SECRET_CARD.name).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.locator(".secret-seal")).toHaveCount(0);
@@ -482,7 +487,7 @@ test.describe("a secret in the pack", () => {
     await expect(step).toHaveText("3 / 3");
     await turnCard(page);
     await swipeNext(page);
-    await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 15_000 });
+    await expect(packRecap(page)).toBeVisible({ timeout: 15_000 });
     expect((await packRow(page))?.ids).toEqual(["ep-alice", "ep-bob"]);
   });
 });
@@ -518,20 +523,21 @@ test.describe("the vault's secret shelf", () => {
     });
     await page.goto("/players");
 
-    // The counter stack became one summary line under the Today card (§13).
-    // "across 1 set" is how many sets these came FROM — never how many exist.
-    await expect(page.getByText(/Secrets 3 across 1 set/)).toBeVisible();
-    await expect(page.getByText(SECRET_CARD.name).first()).toBeVisible();
-    await expect(page.getByText("Pulled ×2")).toBeVisible();
+    // A set says how many of it you have found, and never out of how many.
+    const shelf = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "Pets", exact: true }),
+    });
+    await expect(page.getByRole("button", { name: "Pets 2 found" })).toBeVisible();
+    await expect(shelf.getByText(SECRET_CARD.name).first()).toBeVisible();
+    await expect(shelf.getByLabel("2 copies")).toHaveText("×2");
 
     // A count of PEOPLE is allowed and is stated here deliberately, so the
     // distinction below is a rule rather than an accident.
-    await expect(page.getByText(/packed by 3/i)).toBeVisible();
+    await expect(shelf.getByText(/packed by 3/i)).toBeVisible();
 
     // The one marker the page is allowed, and only in this exact shape: ONE tile
     // at the end of an open set, whatever is left in it. Two of them would be a
     // count of what is missing; a number on it would be the set size outright.
-    await expect(page.getByText("More in this set")).toHaveCount(1);
     await expect(page.getByRole("img", { name: "Unknown cards remain" })).toHaveCount(1);
 
     // The load-bearing assertion: nowhere on this page is there a denominator, a
@@ -579,7 +585,7 @@ test.describe("the vault's secret shelf", () => {
     await page.goto("/players");
 
     await expect(page.getByRole("heading", { level: 2, name: "Complete" })).toBeVisible();
-    await expect(page.getByText("More in this set")).toHaveCount(0);
+    await expect(page.getByRole("img", { name: "Unknown cards remain" })).toHaveCount(0);
   });
 
   test("keeps the trophy case above the sets it is the answer to", async ({ page, server }) => {
@@ -643,8 +649,7 @@ test.describe("the vault's secret shelf", () => {
       resetsAt: `${LEAGUE_DAY}T04:00:00Z`,
     });
     await page.goto("/players");
-    // Scoped to the page: the nav's Pack tab wears the same cue, so an unscoped
-    // match finds two.
+    // Scoped to the page: the dock's pack wears the same cue.
     const hero = page.getByRole("main").getByRole("link", { name: /^open today's pack$/i });
     await expect(hero).toBeVisible();
     await expect(hero.getByTestId("pack-waiting-dot")).toBeVisible();
@@ -748,11 +753,10 @@ test.describe("the vault's Today card", () => {
     await seedPack(page, [0, 1, 2]);
     await page.goto("/players");
     await expect(page.getByText(/^next pack in \d+h$/i)).toBeVisible();
-    // And no pack control at all: the Pack tab is one tap away, so a second
-    // route to the same screen here would be the nav drawn twice.
-    await expect(
-      page.getByRole("main").getByRole("link", { name: /open today's pack/i }),
-    ).toHaveCount(0);
+    // Nothing left to open, so what the ticket leads to is what was in it.
+    const main = page.getByRole("main");
+    await expect(main.getByRole("link", { name: /open today's pack/i })).toHaveCount(0);
+    await expect(main.getByRole("link", { name: "View today's recap" })).toBeVisible();
   });
 
   test("draws the streak ladder and claims a rung without leaving home", async ({
@@ -785,7 +789,7 @@ test.describe("the vault's Today card", () => {
     });
 
     await page.goto("/players");
-    await expect(page.getByText("Day 3")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^day 3 of your streak/i })).toBeVisible();
     await page.getByRole("button", { name: "Claim Three Days" }).click();
     // The same ceremony the pack summary opens, from a surface the stand is long
     // gone from.

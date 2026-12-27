@@ -21,6 +21,7 @@ import {
   BUNDLE,
   expect,
   PLAYERS,
+  FOIL_MODULE,
   packResponse,
   rosterSlot,
   SECRET_CARD,
@@ -115,8 +116,8 @@ async function asSignedInGuest(page: Page) {
  */
 async function openSortSheet(page: Page) {
   await expect(async () => {
-    await page.getByRole("button", { name: "Sort and filter the roster" }).click();
-    await expect(page.getByText("Card size").first()).toBeVisible({ timeout: 1_500 });
+    await page.getByRole("button", { name: "Sort and filter", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Binder settings" })).toBeVisible({ timeout: 1_500 }); // prettier-ignore
   }).toPass({ timeout: 15_000 });
 }
 
@@ -183,6 +184,8 @@ type Scene = {
   ready?: (page: Page) => Promise<void>;
   /** Names from EXTRA_VIEWPORTS to capture in addition to the default set. */
   viewports?: string[];
+  /** The foil pack rather than the plain one the fixtures put in its place. Needs WebGL2. */
+  foil?: boolean;
   /** False for a guest: no member token. Defaults to true. */
   member?: boolean;
   /** Hold the commissioner's token as well, for the controls only they see. */
@@ -231,9 +234,8 @@ const halfTorn = async (page: Page) => {
 const toSummary = async (page: Page) => {
   await toStand(page);
   await page.getByRole("button", { name: /reveal all/i }).click();
-  await expect(page.getByText(/pack complete/i)).toBeVisible({ timeout: 30_000 });
-  // The fixed sound toggle sits at the bottom-left; if the summary scrolls, the
-  // last controls are under it only once scrolled to the end, so go there.
+  await expect(page.getByRole("heading", { name: "Today's pulls" })).toBeVisible({ timeout: 30_000 }); // prettier-ignore
+  // The record is below the fold on a phone, and it is what a capture is here to compare.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 };
 
@@ -308,7 +310,7 @@ const RICH_SECRETS = [
 ];
 const RICH_SPARES = spares(RICH_ROSTER, RICH_SECRETS);
 
-// Five re-rollable cards, so the Settle list has more than it shows by default.
+// Five re-rollable cards, which is more than a small phone's sheet holds.
 const MANY_ROSTER = [
   ...RICH_ROSTER,
   roster("00000000-0000-4000-8000-0000000000c4", "ep-dave", "bronze"),
@@ -331,50 +333,103 @@ const SHOP = {
   path: "/players/shop",
   viewports: ["320x568"],
   ready: async (page: Page) => {
-    await expect(page.getByRole("heading", { name: /^dust$/i })).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByRole("heading", { name: "Market", level: 1 })).toBeVisible({ timeout: 40_000 }); // prettier-ignore
   },
 };
 
-const shopRows = async (page: Page) => {
-  // Rows only exist once getTradeSpares has answered.
-  await expect(page.getByRole("button", { name: /^Burn \+/ }).first()).toBeVisible({ timeout: 40_000 }); // prettier-ignore
+/** Behind the counter: the dust desk, and one of its sheets if it is named. */
+const deskTo = async (page: Page, counter?: RegExp) => {
+  const row = page.getByRole("button", { name: counter ?? /^sell a secret/i });
+  // Hydration can lose an early click, so retry until the desk is really up.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Dust desk" }).click();
+    await expect(row).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 40_000 });
+  if (!counter) return;
+  await row.click();
+  // Lines only exist once getTradeSpares has answered.
+  await expect(page.getByRole("dialog").getByRole("listitem").first()).toBeVisible();
 };
 
 const LISTING_ITEM = (ep: string, edition: string) => ({ kind: "roster", eventParticipantId: ep, edition }); // prettier-ignore
 
+const LISTINGS = (server: ServerFnMock) => {
+  server.set("getMarketListings", {
+    listings: [
+      { id: "l-1", sellerId: "p-bob", price: 40, createdAt: "2026-08-30T00:00:00Z", item: LISTING_ITEM("ep-bob", "silver") }, // prettier-ignore
+      { id: "l-2", sellerId: "p-carol", price: 120, createdAt: "2026-08-30T00:00:00Z", item: LISTING_ITEM("ep-alice", "gold") }, // prettier-ignore
+    ],
+    nudgeTopic: null,
+  });
+  server.set("getMyStall", {
+    active: [
+      { id: "l-3", sellerId: "p-alice", price: 75, createdAt: "2026-08-30T00:00:00Z", item: LISTING_ITEM("ep-carol", "standard"), status: "active", buyerId: null, resolvedAt: null }, // prettier-ignore
+    ],
+    recent: [],
+  });
+};
+
 const SCENES: Scene[] = [
   { name: "vault" },
   {
+    // Something they can afford beside something they cannot, and their own stall behind it.
     ...SHOP,
     name: "shop",
     arrange: (server) => {
-      DUST_ON(server, 140);
+      // 60, not 10: 10 cannot afford the 40 listing either, and one of the two
+      // should read as buyable.
+      DUST_ON(server, 60);
       server.set("getTradeSpares", RICH_SPARES);
+      LISTINGS(server);
     },
     act: async (page) => {
-      await shopRows(page);
-      await expect(page.getByText("Gary The Grill")).toBeVisible();
-      const where = page.getByRole("heading", { name: /where dust comes from/i });
-      await where.scrollIntoViewIfNeeded();
-      await expect(where).toBeVisible();
+      await expect(page.getByRole("region", { name: "Cards for sale" }).getByRole("button")).toHaveCount(2, { timeout: 40_000 }); // prettier-ignore
     },
   },
   {
-    // Past the divider, so the balance chip is in its stuck position under the header.
+    // The look before a purchase: what it costs, and what is left after it.
     ...SHOP,
-    name: "shop-scrolled",
+    name: "shop-review",
+    arrange: (server) => {
+      DUST_ON(server, 60);
+      server.set("getTradeSpares", RICH_SPARES);
+      LISTINGS(server);
+    },
+    act: async (page) => {
+      await page.getByRole("region", { name: "Cards for sale" }).getByRole("button", { name: /bob blitz/i }).click(); // prettier-ignore
+      await expect(page.getByRole("dialog", { name: "Review purchase" })).toBeVisible();
+    },
+  },
+  {
+    ...SHOP,
+    name: "shop-stall",
+    arrange: (server) => {
+      DUST_ON(server, 60);
+      server.set("getTradeSpares", RICH_SPARES);
+      LISTINGS(server);
+    },
+    act: async (page) => {
+      const withdraw = page.getByRole("button", { name: "Withdraw" });
+      await expect(async () => {
+        await page.getByRole("button", { name: "My stall" }).click();
+        await expect(withdraw).toBeVisible({ timeout: 1_500 });
+      }).toPass({ timeout: 40_000 });
+    },
+  },
+  {
+    ...SHOP,
+    name: "shop-desk",
     arrange: (server) => {
       DUST_ON(server, 140);
       server.set("getTradeSpares", RICH_SPARES);
     },
     act: async (page) => {
-      await shopRows(page);
-      await page.getByRole("heading", { name: /^sell a secret$/i }).scrollIntoViewIfNeeded();
-      await page.evaluate(() => window.scrollBy(0, 120));
+      await deskTo(page);
+      await page.getByText(/where dust comes from/i).click();
     },
   },
   {
-    // Duplicate secrets grouped by name in the Sell list.
+    // Duplicate secrets grouped by name in the sell list.
     ...SHOP,
     name: "shop-dupes",
     arrange: (server) => {
@@ -382,13 +437,11 @@ const SCENES: Scene[] = [
       server.set("getTradeSpares", DUPE_SPARES);
     },
     act: async (page) => {
-      await shopRows(page);
-      await page.getByRole("heading", { name: /^sell a secret$/i }).scrollIntoViewIfNeeded();
-      await page.evaluate(() => window.scrollBy(0, 100));
+      await deskTo(page, /^sell a secret/i);
     },
   },
   {
-    // Short of dust with rows on screen: the re-roll hint and the dead buttons.
+    // Short of dust with rows on screen: the re-roll that cannot be paid for.
     ...SHOP,
     name: "shop-broke",
     arrange: (server) => {
@@ -396,19 +449,11 @@ const SCENES: Scene[] = [
       server.set("getTradeSpares", RICH_SPARES);
     },
     act: async (page) => {
-      await shopRows(page);
-      // The hint exists only after the change; the before tree has none, and it still
-      // has to be photographed — so anchor on the section heading, which both have.
-      const section = page.getByRole("heading", { name: /^settle a finish$/i });
-      await section.scrollIntoViewIfNeeded();
-      await page
-        .getByText(/more to re-roll/)
-        .waitFor({ timeout: 2_000 })
-        .catch(() => undefined);
+      await deskTo(page, /^re-roll a finish/i);
     },
   },
   {
-    // More cards than the Settle list shows by default: the cap and its button.
+    // More cards than fit on a sheet.
     ...SHOP,
     name: "shop-many",
     arrange: (server) => {
@@ -416,25 +461,7 @@ const SCENES: Scene[] = [
       server.set("getTradeSpares", MANY_SPARES);
     },
     act: async (page) => {
-      await shopRows(page);
-      await page.getByRole("heading", { name: /^settle a finish$/i }).scrollIntoViewIfNeeded();
-      await page.evaluate(() => window.scrollBy(0, 200));
-    },
-  },
-  {
-    // The same, opened: the before tree has no button and is already open.
-    ...SHOP,
-    name: "shop-many-open",
-    arrange: (server) => {
-      DUST_ON(server, 140);
-      server.set("getTradeSpares", MANY_SPARES);
-    },
-    act: async (page) => {
-      await shopRows(page);
-      const showAll = page.getByRole("button", { name: /^show all/i });
-      if (await showAll.isVisible().catch(() => false)) await showAll.click();
-      await page.getByRole("heading", { name: /^settle a finish$/i }).scrollIntoViewIfNeeded();
-      await page.evaluate(() => window.scrollBy(0, 200));
+      await deskTo(page, /^re-roll a finish/i);
     },
   },
   {
@@ -446,42 +473,10 @@ const SCENES: Scene[] = [
       server.set("millCardCopy", { ok: true, awarded: 40, balance: 180 });
     },
     act: async (page) => {
-      await shopRows(page);
-      await page
-        .getByRole("button", { name: /^Burn \+/ })
-        .first()
-        .click();
-      // "+40 dust" ends both the old toast and the one that names the card.
-      await expect(page.getByText(/\+40 dust$/)).toBeVisible();
-    },
-  },
-  {
-    ...SHOP,
-    name: "shop-market",
-    arrange: (server) => {
-      // 60, not 10: 10 cannot afford the 40 listing either, and one of the two
-      // should read as buyable.
-      DUST_ON(server, 60);
-      server.set("getTradeSpares", RICH_SPARES);
-      server.set("getMarketListings", {
-        listings: [
-          { id: "l-1", sellerId: "p-bob", price: 40, createdAt: "2026-08-30T00:00:00Z", item: LISTING_ITEM("ep-bob", "silver") }, // prettier-ignore
-          { id: "l-2", sellerId: "p-carol", price: 120, createdAt: "2026-08-30T00:00:00Z", item: LISTING_ITEM("ep-alice", "gold") }, // prettier-ignore
-        ],
-        nudgeTopic: null,
-      });
-      server.set("getMyStall", {
-        active: [
-          { id: "l-3", sellerId: "p-alice", price: 75, createdAt: "2026-08-30T00:00:00Z", item: LISTING_ITEM("ep-carol", "standard"), status: "active", buyerId: null, resolvedAt: null }, // prettier-ignore
-        ],
-        recent: [],
-      });
-    },
-    act: async (page) => {
-      await expect(page.getByRole("button", { name: /^(need 120|120 dust)$/i })).toBeDisabled({ timeout: 40_000 }); // prettier-ignore
-      await expect(page.getByRole("button", { name: /^Buy · 40$/ })).toBeEnabled();
-      await expect(page.getByRole("button", { name: /take down/i })).toBeVisible();
-      await page.getByRole("button", { name: /^(need 120|120 dust)$/i }).scrollIntoViewIfNeeded();
+      await deskTo(page, /^burn a spare/i);
+      await page.getByRole("dialog").getByRole("listitem").first().getByRole("button").click();
+      await page.getByRole("button", { name: /^burn for \d+ dust$/i }).click();
+      await expect(page.getByText(/^Burned .*\+40 dust$/)).toBeVisible();
     },
   },
   {
@@ -501,18 +496,10 @@ const SCENES: Scene[] = [
       DUST_ON(server, 140);
       server.fail("getTradeSpares", "capture: simulated outage");
     },
-    // spares has retry:false, so it errors at once and the sections fall to their
-    // empty line; that line is the concrete thing to wait on.
     act: async (page) => {
-      // Either wording, so the base tree (empty lines) and the branch (a read
-      // failure with Try again) are both photographed once settled.
-      for (const [empty, failed] of [
-        ["No spares yet.", /Couldn't read your spares/],
-        ["No secrets yet.", /Couldn't read your secrets/],
-        ["No cards yet.", /Couldn't read your cards/],
-      ] as const) {
-        await expect(page.getByText(empty).or(page.getByText(failed))).toBeVisible({ timeout: 40_000 }); // prettier-ignore
-      }
+      await deskTo(page);
+      await page.getByRole("button", { name: /^burn a spare/i }).click();
+      await expect(page.getByText(/Couldn't read your spares/)).toBeVisible({ timeout: 40_000 });
     },
   },
   {
@@ -523,23 +510,15 @@ const SCENES: Scene[] = [
       server.set("getTradeSpares", RICH_SPARES);
     },
     act: async (page) => {
-      await shopRows(page);
-      const list = page.getByRole("button", { name: "List a card" });
-      await expect(list).toBeEnabled();
-      // Hydration can lose an early click, so retry until the drawer is really up.
+      const list = page.getByRole("button", { name: "List a spare" }).first();
       await expect(async () => {
-        await list.click();
+        await page.getByRole("button", { name: "My stall" }).click();
+        await list.click({ timeout: 1_500 });
         await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_500 });
-      }).toPass({ timeout: 15_000 });
-      // The first tile in the grid; each tile is a button.
-      await page.getByRole("dialog").locator("ul button").first().click();
+      }).toPass({ timeout: 40_000 });
+      // The first card on the list; each line is a button.
+      await page.getByRole("dialog").getByRole("listitem").first().getByRole("button").click();
       await expect(page.locator("#market-price")).toBeVisible();
-      // Tolerant on purpose: the before tree never scrolls the form into view, and
-      // it still has to be photographed. Waiting for the scroll to land is what
-      // lets the after frame be the settled one.
-      await expect(page.locator("#market-price"))
-        .toBeInViewport({ timeout: 3_000 })
-        .catch(() => undefined);
     },
   },
   {
@@ -838,6 +817,7 @@ const SCENES: Scene[] = [
     ...PACK,
     name: "pack-foil",
     motion: true,
+    foil: true,
     arrange: (server: ServerFnMock) => {
       PACK.arrange(server);
       withBack(server);
@@ -849,6 +829,7 @@ const SCENES: Scene[] = [
     ...PACK,
     name: "pack-climb",
     motion: true,
+    foil: true,
     arrange: (server: ServerFnMock) => {
       server.set(
         "openPack",
@@ -870,11 +851,11 @@ const SCENES: Scene[] = [
   {
     ...PACK,
     name: "pack-stand",
-    // Turned, because Next only offers itself once the card is face-up.
+    // Turned, because the way on only offers itself once the card is face-up.
     act: async (page) => {
       await toStand(page);
       await turnCard(page);
-      await expect(page.getByRole("button", { name: /^next$/i })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Next card" })).toBeEnabled();
     },
   },
   { ...PACK, name: "pack-summary", act: toSummary },
@@ -978,6 +959,7 @@ test.describe("factory screenshots", () => {
           }),
         );
         const server = await stubServerFns(page);
+        if (scene.foil) await page.unroute(FOIL_MODULE);
         if (scene.member !== false) await asMember(page);
         if (scene.admin) {
           await page.addInitScript(

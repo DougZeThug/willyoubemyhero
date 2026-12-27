@@ -1,11 +1,10 @@
 // Control edges, measured off the rendered pixels.
 //
-// The companion to button-glow.spec.ts and the same argument: a class-name
+// The companion to button-face.spec.ts and the same argument: a class-name
 // assertion proves the markup and nothing about which rule paints. Here that gap
 // is the whole finding. Before the token split every edge in this app composited
-// to 1.25:1 against the ground (§23 F3), and two of the edges that were raised —
-// .neon-btn-quiet's and .tier-chip's — are written in CSS rather than in a
-// className, so nothing in src/**/*.test.tsx can see them at all.
+// to 1.25:1 against the ground (§23 F3), and the quiet button's is written in CSS
+// rather than in a className, so nothing in src/**/*.test.tsx can see it at all.
 //
 // The readback is a screenshot, not getComputedStyle. Chromium hands `oklch()`
 // straight back unresolved — the trap e2e/feedback.spec.ts:22-34 already carries
@@ -17,6 +16,32 @@ import { expect, test } from "./fixtures";
 import { tearPack } from "./fixtures";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { contrast, relativeLuminance, srgb8ToLinear, type LinearRgb } from "../src/lib/color";
+
+const MEMBER_KEY = "wwbh:member-token";
+
+async function asMember(page: Page) {
+  await page.addInitScript(
+    ([key, token]) => {
+      localStorage.setItem(key, token);
+      localStorage.setItem("wwbh:member-name", "Alice Ace");
+    },
+    [MEMBER_KEY, `m.p-alice.${Date.now() + 60 * 60_000}.signature`] as const,
+  );
+}
+
+/** A spare to trade away, which is what puts a quiet button beside a gold one. */
+const OWNS_TWO_OF_ALICE = {
+  cards: [
+    {
+      eventParticipantId: "ep-alice",
+      pullCount: 2,
+      edition: "gold",
+      firstPulledAt: "2026-07-28T10:00:00Z",
+    },
+  ],
+  packsOpened: 1,
+  firstPackOn: "2026-07-28",
+};
 
 /** WCAG 1.4.11, the boundary of a control against what is next to it. */
 const FLOOR = 3;
@@ -205,20 +230,23 @@ test.describe("control edges clear 3:1", () => {
     ).toBeGreaterThanOrEqual(FLOOR);
   });
 
-  test("on a tier chip, whose border is written in CSS rather than a class", async ({
+  test("on a quiet button, whose border is written in CSS rather than a class", async ({
     page,
+    server,
   }, testInfo) => {
     desktopOnly(testInfo);
-    await page.goto("/players/ep-alice");
+    await asMember(page);
+    server.set("getMyCardStats", OWNS_TWO_OF_ALICE);
+    await page.goto("/players/ep-alice?view=1");
 
-    // Not .is-active: that branch paints the tier colour and was never the
-    // finding. Not :disabled either — 1.4.11 exempts an inactive component, and
-    // the chips carry disabled:opacity-50, which halves the edge to about 1.6.
-    // The resting, pressable chip is the one that was 1.25:1.
-    const chip = page.locator("button.tier-chip:not(.is-active):not(:disabled)").first();
-    await expect(chip).toBeVisible();
-    const edge = await topEdgeContrast(page, chip);
-    expect(edge, `the resting tier chip reads ${edge.toFixed(2)}:1`).toBeGreaterThanOrEqual(FLOOR);
+    // Resting and pressable. Not a disabled one: 1.4.11 exempts an inactive component,
+    // and the fade it carries takes the edge down with it.
+    const quiet = page.getByRole("button", { name: "Trade a spare Alice Ace" });
+    await expect(quiet).toBeEnabled();
+    const edge = await topEdgeContrast(page, quiet);
+    expect(edge, `the resting quiet button reads ${edge.toFixed(2)}:1`).toBeGreaterThanOrEqual(
+      FLOOR,
+    );
   });
 
   test('the disabled "Reveal all" is still readable', async ({ page }, testInfo) => {

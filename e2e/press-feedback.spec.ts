@@ -33,9 +33,10 @@ const ME = PLAYERS[0];
 const MEMBER_KEY = "wwbh:member-token";
 
 /**
- * Everything a promoted hover in this app can move. `scale` is separate from
- * `transform` in Tailwind v4 — `hover:scale-[1.02]` compiles to `scale:1.02` —
- * and `textDecorationLine` is the only thing fifteen of the links change.
+ * Everything a press in this app can move. `scale` and `translate` are separate from
+ * `transform` in CSS — `hover:scale-[1.02]` compiles to `scale:1.02`, and every printed
+ * button travels on `translate` — and `textDecorationLine` is the only thing some of the
+ * links change.
  */
 const WATCHED = [
   "color",
@@ -46,6 +47,7 @@ const WATCHED = [
   "opacity",
   "transform",
   "scale",
+  "translate",
   "boxShadow",
   "filter",
 ] as const;
@@ -395,17 +397,16 @@ const SWEEPS: Sweep[] = [
       await expect(page.getByRole("button", { name: /sort and filter/i })).toBeVisible();
     },
     targets: (page) => ({
-      // vault-sort-sheet.tsx:178 — hover:bg-white/5 hover:text-foreground
+      // vault.css — the bar's round glyph buttons
       "sort & filter": page.getByRole("button", { name: /sort and filter/i }),
-      // vault-hero.tsx:91 — hover:underline, plus styles.css's brightness step,
-      // which is the only reason this one reads under a thumb at all.
+      // hover:underline, plus styles.css's brightness step, which is the only reason this
+      // one reads under a thumb at all.
       "claim your player": page.getByRole("link", { name: /claim your player/i }),
-      // site-nav.tsx:180 — the bar has no hover: to promote and carries its own
-      // active: fill. Scoped to the nav, because the desktop row is hidden here
-      // and a bare name match would find the wrong link on a wider viewport.
-      "vault tab": page.getByRole("navigation").getByRole("link", { name: /^vault$/i }),
-      // site-nav.tsx:264 — hover:text-primary
-      "profile icon": page.getByRole("link", { name: "You", exact: true }),
+      // The dock has no hover: to promote and carries its own active: press. Scoped to the
+      // nav, because a bare name match would find the wrong link on a wider viewport.
+      "trade tab": page.getByRole("navigation").getByRole("link", { name: /^trade$/i }),
+      menu: page.getByRole("button", { name: "Menu", exact: true }),
+      "shelf header": page.getByRole("button", { name: /^roster/i }),
     }),
   },
   {
@@ -420,15 +421,15 @@ const SWEEPS: Sweep[] = [
       await page.getByPlaceholder(/talk your talk/i).fill("pressed");
     },
     targets: (page) => ({
-      // players.$id.tsx:1101 — .tier-chip, the one hand-written hover in the app
-      // that used to latch. Compare rather than Flip: Flip's own label changes
-      // on press, which would read as feedback whether or not the CSS moved.
-      "compare chip": page.getByRole("button", { name: /^compare$/i }),
-      // players.$id.tsx:874 — the same class on the phone's overflow trigger
-      "more actions chip": page.getByRole("button", { name: "More actions" }).first(),
-      // card-social.tsx:359 — hover:bg-primary/20
+      // The way up to the card on its own, and the overflow beside it: .nf-icon-btn, a
+      // hand-written press.
+      "full screen": page.getByRole("button", { name: "View full screen" }),
+      "more actions": page.getByRole("button", { name: "More actions" }).first(),
+      // .nf-turn, under the card. Zoom rather than Stats: that one's label changes on
+      // press, which would read as feedback whether or not the CSS moved.
+      zoom: page.getByRole("button", { name: "Zoom in" }),
       post: page.getByRole("button", { name: "Post" }),
-      // roster-filmstrip.tsx:86 — hover:opacity-80, on an inactive cell only
+      // roster-filmstrip.tsx — hover:opacity-80, on an inactive cell only
       "filmstrip cell": page.getByRole("button", { name: `Show ${PLAYERS[1].name}` }),
     }),
   },
@@ -443,45 +444,30 @@ const SWEEPS: Sweep[] = [
     targets: (page) => {
       const viewer = page.getByTestId("card-viewer");
       return {
-        // card-viewer.tsx:387, :401, :438 — the three the audit named, plus the
-        // Close beside them, whose hover lives in ViewerButton at :505 and would
-        // otherwise be the one button in the row nobody checked.
+        // The three the audit named, plus the way back above them, which would otherwise
+        // be the one button in the row nobody checked.
         flip: viewer.getByRole("button", { name: "Flip", exact: true }),
         "more actions": viewer.getByRole("button", { name: "More actions", exact: true }),
-        details: viewer.getByRole("button", { name: /^details$/i }),
-        close: viewer.getByRole("button", { name: "Close", exact: true }),
+        details: viewer.getByRole("button", { name: /^details/i }),
+        back: viewer.getByRole("button", { name: "Vault", exact: true }),
       };
     },
   },
   {
     name: "the trading post",
     member: true,
-    arrange: (server) =>
-      server.set("getMyTradeOffers", {
-        inbox: [OFFER],
-        outbox: [
-          {
-            ...OFFER,
-            id: `${OFFER.id.slice(0, -1)}9`,
-            proposerId: ME.pid,
-            recipientId: PLAYERS[1].pid,
-          },
-        ],
-        recent: [],
-      }),
+    arrange: (server) => server.set("getMyTradeOffers", { inbox: [OFFER], outbox: [], recent: [] }),
     open: async (page) => {
       await page.goto("/players/trade");
       await expect(page.getByRole("heading", { name: "Trading Post" })).toBeVisible();
       // The heading is on the empty screen too, so it would let this measure an
       // inbox that had not arrived yet and report the buttons as missing.
-      await expect(page.getByRole("button", { name: "Accept" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Review trade" })).toBeVisible();
     },
     targets: (page) => ({
-      // trade-offers.tsx:122 and :160. Both sit beside a neon-btn that has had a
-      // press since long before this change; these are the quiet halves that did
-      // not.
+      review: page.getByRole("button", { name: "Review trade" }).first(),
       decline: page.getByRole("button", { name: "Decline" }).first(),
-      "take it back": page.getByRole("button", { name: /take it back/i }).first(),
+      "sent tab": page.getByRole("button", { name: /^sent/i }),
     }),
   },
 ];
@@ -518,13 +504,12 @@ test.describe("every named control answers a thumb", () => {
 });
 
 /**
- * The desktop section row is `hidden md:flex`, so it does not exist at 390px —
- * and a phone turned sideways is 844px wide with the thumb still the input. Same
- * argument smoke.spec.ts:623 makes for the tap-target floor, and the same reason
- * this row cannot be left to the sweeps above.
+ * The header's row of tabs only exists from 960px up, where a tablet on its side still has
+ * the thumb for an input. Same argument smoke.spec.ts makes for the tap-target floor, and
+ * the same reason this row cannot be left to the sweeps above.
  */
-test("the wide nav row presses on a landscape phone", async ({ page }) => {
-  await page.setViewportSize({ width: 844, height: 390 });
+test("the wide nav row presses on a tablet", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
   expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true);
 
   await page.goto("/players");
@@ -532,7 +517,7 @@ test("the wide nav row presses on a landscape phone", async ({ page }) => {
 
   const offenders: string[] = [];
   const row = page.getByRole("navigation", { name: "Sections" });
-  await pressAndRelease(row.getByRole("link", { name: /^pack$/i }), "sections: pack", offenders);
+  await pressAndRelease(row.getByRole("link", { name: /^packs/i }), "sections: packs", offenders);
 
-  expect(offenders, `The wide navigation row at 844px.\n${PRESS_HINT}`).toEqual([]);
+  expect(offenders, `The wide navigation row at 1024px.\n${PRESS_HINT}`).toEqual([]);
 });

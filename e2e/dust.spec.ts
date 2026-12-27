@@ -1,14 +1,13 @@
 // The dust economy's own screen, and the tab that comes and goes with it.
 //
 // The tab is the only part of this app's chrome that is conditional, so the two
-// states are worth pinning in both directions: a bar that keeps a Shop tab after
+// states are worth pinning in both directions: a bar that keeps a Market tab after
 // the commissioner switches dust off is a tab leading to "not yet", and a bar
 // that never grows one is a screen nobody can reach.
 //
-// And the one transaction with a dialog in front of it. Selling a secret has no
-// last-copy rule in SQL — any copy sells, which is the feature — so the confirm
-// is the only thing between a thumb and a vanished mythic, and a browser is the
-// only place a real `confirm()` can be exercised.
+// And the step in front of every one of them. Selling a secret has no last-copy rule
+// in SQL — any copy sells, which is the feature — so the terms on that step are the
+// only thing between a thumb and a vanished mythic.
 import { test, expect, BUNDLE, type ServerFnMock } from "./fixtures";
 import type { Page } from "@playwright/test";
 
@@ -27,29 +26,29 @@ function withDust(on: boolean) {
   return { ...BUNDLE.event, dust_enabled: on };
 }
 
-test.describe("the dust shop", () => {
+test.describe("the market's tab", () => {
   test("has no tab while the commissioner has dust switched off", async ({ page, server }) => {
     // The default fixture event carries no dust_enabled at all, which is the
     // state every other spec in this suite runs in.
     void server;
     await page.goto("/players");
     const nav = page.getByRole("navigation");
-    await expect(nav.getByRole("link", { name: /^shop$/i })).toHaveCount(0);
-    await expect(nav.getByRole("link")).toHaveCount(5);
+    await expect(nav.getByRole("link", { name: /^market$/i })).toHaveCount(0);
+    await expect(nav.getByRole("link")).toHaveCount(4);
   });
 
-  test("grows a tab that reaches the shop once dust is on", async ({ page, server }) => {
+  test("grows a tab that reaches the market once dust is on", async ({ page, server }) => {
     server.set("getActiveEvent", withDust(true));
     await page.goto("/players");
     const nav = page.getByRole("navigation");
-    await expect(nav.getByRole("link")).toHaveCount(6);
+    await expect(nav.getByRole("link")).toHaveCount(5);
 
-    await nav.getByRole("link", { name: /^shop$/i }).click();
+    await nav.getByRole("link", { name: /^market$/i }).click();
     await expect(page).toHaveURL(/\/players\/shop$/);
-    await expect(page.getByRole("heading", { name: /^dust$/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Market", level: 1 })).toBeVisible();
   });
 
-  test("the vault's dust chip goes to the same screen", async ({ page, server }) => {
+  test("the balance in the header goes to the same screen", async ({ page, server }) => {
     // The chip renders nothing until a balance is known, and a balance needs a
     // claimed member — so this needs both halves, not just the switch.
     await asMember(page);
@@ -57,7 +56,7 @@ test.describe("the dust shop", () => {
     server.set("getDustBalance", { balance: 140 });
     await page.goto("/players");
 
-    const chip = page.getByRole("main").getByRole("link", { name: /140 dust/i });
+    const chip = page.getByRole("banner").getByRole("link", { name: /140 dust/i });
     await expect(chip).toBeVisible();
     await chip.click();
     await expect(page).toHaveURL(/\/players\/shop$/);
@@ -65,7 +64,7 @@ test.describe("the dust shop", () => {
 
   test("the profile carries the balance and the same way through", async ({ page, server }) => {
     // The second place a balance is read out. It is gated on the switch AND on a
-    // claimed member for the same reason the vault's chip is: dust nobody can
+    // claimed member for the same reason the header's chip is: dust nobody can
     // hold, with nowhere to spend it, is a round trip for a chip that will not
     // render.
     await asMember(page);
@@ -83,8 +82,8 @@ test.describe("the dust shop", () => {
     await asMember(page);
     server.set("getDustBalance", { balance: 140 });
     await page.goto("/you");
-    await expect(page.getByRole("heading", { name: /^you$/i })).toBeVisible();
-    await expect(page.getByRole("main").getByText(/dust/i)).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Milestones" })).toBeVisible();
+    await expect(page.getByText(/dust/i)).toHaveCount(0);
   });
 
   test("still answers on a bookmarked URL after dust is switched off", async ({ page, server }) => {
@@ -92,7 +91,7 @@ test.describe("the dust shop", () => {
     // screen that worked yesterday reads as a broken app rather than a switch.
     void server;
     await page.goto("/players/shop");
-    await expect(page.getByRole("heading", { name: /^dust$/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Market", level: 1 })).toBeVisible();
     await expect(page.getByText(/has not switched dust on/i)).toBeVisible();
   });
 
@@ -148,50 +147,58 @@ test.describe("selling a secret", () => {
       balance: 120,
     });
     await page.goto("/players/shop");
+    await page.getByRole("button", { name: "Dust desk" }).click();
+  }
+
+  /** The counter, the copy, and the terms it would go on. */
+  async function openTerms(page: Page) {
+    await page.getByRole("button", { name: /^sell a secret/i }).click();
+    const counter = page.getByRole("dialog", { name: "Sell a secret" });
+    const row = counter.getByRole("button", { name: /gary the grill/i });
+    await expect(row).toContainText("+120");
+    await row.click();
+    await expect(counter.getByText("Dust balance")).toBeVisible();
+    return counter;
   }
 
   test("prices the copy by its own level and banks the dust", async ({ page, server }) => {
     await shopWithSecret(page, server);
 
-    const sell = page.getByRole("button", { name: /sell \+120/i });
-    await expect(sell).toBeVisible();
+    const terms = await openTerms(page);
     // The level rides beside the name, so a mythic is never mistaken for a common
     // at the moment somebody decides to part with it.
-    await expect(page.getByText("Gary The Grill")).toBeVisible();
-    await expect(page.getByText(/^legendary$/i).first()).toBeVisible();
+    await expect(terms.getByText("Gary The Grill")).toBeVisible();
+    await expect(terms.getByText(/^legendary$/i).first()).toBeVisible();
+    await expect(terms.getByText("0 → 120")).toBeVisible();
 
-    await sell.click();
+    await terms.getByRole("button", { name: "Sell for 120 dust" }).click();
     // The response carries the new balance and the panel writes it straight in,
-    // so the header moves without a refetch.
+    // so it moves without a refetch.
     await expect(page.getByText(/you have 120/i)).toBeVisible();
   });
 
-  test("asks before the last copy goes, and keeps it when you say no", async ({ page, server }) => {
+  test("says a last copy is one, and keeps it when you change your mind", async ({
+    page,
+    server,
+  }) => {
     await shopWithSecret(page, server, { lastCopy: true });
 
-    // Playwright auto-dismisses dialogs unless a handler says otherwise, so
-    // "dismiss" is the default — assert on the message rather than on the absence
-    // of one, or this passes for the wrong reason.
-    let asked = "";
-    page.on("dialog", (d) => {
-      asked = d.message();
-      void d.dismiss();
-    });
+    const terms = await openTerms(page);
+    await expect(terms.getByText(/it leaves your vault/i)).toBeVisible();
+    await terms.getByRole("button", { name: "Pick another" }).click();
+    await page.keyboard.press("Escape");
+    await expect(terms).toHaveCount(0);
 
-    await expect(page.getByText(/last copy/i)).toBeVisible();
-    await page.getByRole("button", { name: /sell \+120/i }).click();
-
-    await expect.poll(() => asked).toMatch(/only gary the grill/i);
-    // Dismissed, so nothing was sold and the balance never moved.
+    // Walked away from, so nothing was sold and the balance never moved.
     expect(server.calls.filter((c) => c.includes("sellSecretCard"))).toHaveLength(0);
     await expect(page.getByText(/you have 0/i)).toBeVisible();
   });
 
   test("goes through once the last copy is confirmed", async ({ page, server }) => {
     await shopWithSecret(page, server, { lastCopy: true });
-    page.on("dialog", (d) => void d.accept());
 
-    await page.getByRole("button", { name: /sell \+120/i }).click();
+    const terms = await openTerms(page);
+    await terms.getByRole("button", { name: "Sell for 120 dust" }).click();
 
     await expect(page.getByText(/you have 120/i)).toBeVisible();
   });
@@ -203,11 +210,11 @@ test.describe("selling a secret", () => {
     // The flat "a duplicate secret pays 25" line is gone — nothing is credited on
     // a pull any more — and what replaced it is a second column of five rungs.
     await shopWithSecret(page, server);
-    const where = page.locator("section", { hasText: /where dust comes from/i }).last();
+    const where = page.locator("details", { hasText: /where dust comes from/i });
     await expect(where).not.toContainText(/duplicate secret pays/i);
     // The rules that matter are on the page with no tap; the table is behind a disclosure.
     await expect(page.getByText(/you always keep one/i)).toBeVisible();
-    await expect(page.getByText(/includes your only copy/i)).toBeVisible();
+    await expect(page.getByText(/even your last/i)).toBeVisible();
     await expect(page.getByText(/it can go down/i)).toBeVisible();
     await where.getByText(/where dust comes from/i).click();
     for (const rung of ["Mythic", "Legendary", "Epic", "Rare", "Common"]) {
@@ -247,8 +254,25 @@ test.describe("the marketplace", () => {
     server,
   }) => {
     await shelf(page, server);
-    const market = page.locator("section", { hasText: /the market/i }).first();
-    await expect(market.getByRole("button", { name: /buy · 120/i })).toBeVisible();
+    const card = page
+      .getByRole("region", { name: "Cards for sale" })
+      .getByRole("button", { name: /alice ace/i });
+    await expect(card).toContainText("120 dust");
+    await expect(card).toContainText("From Bob Blitz");
+  });
+
+  test("shows the terms before it spends anything", async ({ page, server }) => {
+    // One tap used to be the whole purchase. Now the shelf's tap only opens the terms,
+    // and the yes is on them.
+    await shelf(page, server);
+    await page.getByRole("button", { name: /alice ace/i }).click();
+
+    const terms = page.getByRole("dialog", { name: "Review purchase" });
+    await expect(terms.getByText("500 → 380")).toBeVisible();
+    await expect(terms.getByRole("button", { name: "Buy for 120 dust" })).toBeEnabled();
+    // buyMarketListing is not in DEFAULT_RESPONSES, so calling it would fail the test on
+    // its own. Said out loud anyway.
+    expect(server.calls.filter((c) => c.includes("buyMarketListing"))).toHaveLength(0);
   });
 
   test("says the price rather than offering a button you cannot press", async ({
@@ -274,8 +298,13 @@ test.describe("the marketplace", () => {
     });
     await page.goto("/players/shop");
 
-    const market = page.locator("section", { hasText: /the market/i }).first();
-    await expect(market.getByRole("button", { name: /^need 120$/i })).toBeDisabled();
+    await page.getByRole("button", { name: /alice ace/i }).click();
+    const terms = page.getByRole("dialog", { name: "Review purchase" });
+    await expect(terms.getByText("You need 110 more dust for this one.")).toBeVisible();
+    await expect(terms.getByRole("button", { name: /^buy for/i })).toHaveCount(0);
+    // And where more of it is made, which is the only useful thing to offer instead.
+    await terms.getByRole("button", { name: "Earn dust" }).click();
+    await expect(page.getByRole("button", { name: /^sell a secret/i })).toBeVisible();
   });
 
   test("never names a secret the viewer has not pulled", async ({ page, server }) => {
@@ -287,7 +316,7 @@ test.describe("the marketplace", () => {
     await shelf(page, server, {
       item: { kind: "secret", name: "Secret card", artUrl: null, tier: "mythic", concealed: true },
     });
-    const market = page.locator("section", { hasText: /the market/i }).first();
+    const market = page.getByRole("region", { name: "Cards for sale" });
     await expect(market.getByText(/not yours yet/i)).toBeVisible();
     await expect(market).not.toContainText(/gary the grill/i);
   });
@@ -317,8 +346,9 @@ test.describe("the marketplace", () => {
       ],
     });
     await page.goto("/players/shop");
+    await page.getByRole("button", { name: "My stall" }).click();
 
-    const stall = page.locator("section", { hasText: /your stall/i }).first();
+    const stall = page.getByRole("region", { name: "Your stall" });
     await expect(stall.getByText(/^sold$/i)).toBeVisible();
   });
 
@@ -332,12 +362,9 @@ test.describe("the marketplace", () => {
     server.set("getActiveEvent", withDust(false));
     await page.goto("/players/shop");
     await expect(page.getByText(/has not switched dust on yet/i)).toBeVisible();
-    // By HEADING rather than by section text: the stall's own copy while dust is
-    // off says "the market is shut", so a hasText filter matches the very section
-    // it is meant to prove absent.
-    await expect(page.getByRole("heading", { name: /^the market$/i })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Cards for sale" })).toHaveCount(0);
     // And nothing on the shelf means nothing to rescue, so no stall either.
-    await expect(page.getByRole("heading", { name: /^your stall$/i })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Your stall" })).toHaveCount(0);
   });
 
   test("still lets a seller take a card back down after dust is switched off", async ({
@@ -368,10 +395,10 @@ test.describe("the marketplace", () => {
     });
     await page.goto("/players/shop");
 
-    await expect(page.getByRole("heading", { name: /^your stall$/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /take down/i })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Your stall" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Withdraw" })).toBeVisible();
     // The two things that would only answer `disabled` are gone.
-    await expect(page.getByRole("heading", { name: /^the market$/i })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /list a card/i })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Cards for sale" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /list a spare/i })).toHaveCount(0);
   });
 });

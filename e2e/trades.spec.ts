@@ -92,10 +92,14 @@ test.describe("trading post", () => {
     server.set("getMyTradeOffers", { inbox: [INBOX_OFFER], outbox: [], recent: [] });
     await page.goto("/players/trade");
 
-    await expect(page.getByRole("heading", { name: `${THEM.name} → You` })).toBeVisible();
-    // The one-line summary is what anyone standing in a garden actually reads.
-    await expect(page.getByText("1 card for 1 card")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Accept" })).toBeVisible();
+    // The other collector leads, and then the two piles, each saying whose it is.
+    const offer = page.getByRole("article");
+    await expect(
+      offer.getByRole("heading", { name: new RegExp(`${THEM.name}.*wants to trade`, "i") }),
+    ).toBeVisible();
+    await expect(offer.getByRole("region", { name: "You give" })).toContainText(ME.name);
+    await expect(offer.getByRole("region", { name: "You get" })).toContainText(THEM.name);
+    await expect(page.getByRole("button", { name: "Review trade" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Decline" })).toBeVisible();
   });
 
@@ -117,13 +121,12 @@ test.describe("trading post", () => {
     });
 
     await page.goto("/players/trade");
-    await page.getByRole("button", { name: "Accept" }).click();
-    // Accept asks first now: it moves two people's cards, and it used to do that
-    // on one tap. The button in the sheet is "Confirm" rather than a second
-    // "Accept", so the locator above stays unambiguous.
-    const sheet = page.getByRole("dialog");
+    await page.getByRole("button", { name: "Review trade" }).click();
+    // The offer's own button only opens the question: it moves two people's cards, and
+    // it used to do that on one tap.
+    const sheet = page.getByRole("dialog", { name: "Confirm trade" });
     await expect(sheet.getByText(/^Swap your /)).toBeVisible();
-    await sheet.getByRole("button", { name: /^confirm$/i }).click();
+    await sheet.getByRole("button", { name: "Accept trade" }).click();
 
     await expect(page.getByText(/trade done/i)).toBeVisible();
     expect(posted).toHaveLength(1);
@@ -140,11 +143,8 @@ test.describe("trading post", () => {
     server.set("acceptTradeOffer", { ok: false, reason: "voided" });
 
     await page.goto("/players/trade");
-    await page.getByRole("button", { name: "Accept" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: /^confirm$/i })
-      .click();
+    await page.getByRole("button", { name: "Review trade" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Accept trade" }).click();
     await expect(page.getByText(/already moved on/i)).toBeVisible();
   });
 
@@ -158,7 +158,11 @@ test.describe("trading post", () => {
     server.set("cancelTradeOffer", { ok: true });
 
     await page.goto("/players/trade");
-    await expect(page.getByRole("heading", { name: `You → ${THEM.name}` })).toBeVisible();
+    // Yours are on a tab of their own, and with nothing waiting on you the screen says so.
+    await page.getByRole("button", { name: /^sent/i }).click();
+    await expect(
+      page.getByRole("heading", { name: new RegExp(`${THEM.name}.*you sent this`, "i") }),
+    ).toBeVisible();
     await page.getByRole("button", { name: /take it back/i }).click();
     await expect(page.getByText(/offer pulled/i)).toBeVisible();
   });
@@ -426,10 +430,10 @@ test.describe("trading post", () => {
     server.set("getMyTradeOffers", { inbox: [INBOX_OFFER], outbox: [], recent: [] });
 
     await page.goto("/players/trade");
-    await page.getByRole("button", { name: "Accept" }).click();
+    await page.getByRole("button", { name: "Review trade" }).click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
-    await sheet.getByRole("button", { name: /^cancel$/i }).click();
+    await sheet.getByRole("button", { name: "Not yet" }).click();
 
     await expect(sheet).toBeHidden();
     // acceptTradeOffer is deliberately not in DEFAULT_RESPONSES, so calling it

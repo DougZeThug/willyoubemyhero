@@ -214,8 +214,8 @@ export const DEFAULT_RESPONSES: Responses = {
   getEventSocial: { reactions: [], comments: [] },
   getAwards: { awards: [], lockedAtRead: false },
   getEventCardUrls: {},
-  // No universal back by default, so the sealed pack renders its wax-foil
-  // fallback. Does not collide with getEventCardUrls above: the stub matcher is
+  // No universal back by default, so every face-down card wears the app's own one.
+  // Does not collide with getEventCardUrls above: the stub matcher is
   // a substring test and neither name contains the other.
   getEventCardBack: { url: null },
   getEventPhotoUrls: {},
@@ -361,6 +361,23 @@ export const DEFAULT_RESPONSES: Responses = {
 
 assertDistinctKeys(DEFAULT_RESPONSES);
 
+/**
+ * The pack's foil, left out of every test that does not ask for it.
+ *
+ * It is a cloth drawn on the GPU, and a CI runner has none: the software one gives a
+ * few frames a second, and nearly every test in this suite opens a pack on its way
+ * somewhere else. Without the module that draws it the app keeps the plain pack, as
+ * it does on any phone that cannot draw foil. The journey about the foil puts it back
+ * with `page.unroute(FOIL_MODULE)`.
+ */
+export const FOIL_MODULE = "**/src/lib/foil-pack.ts*";
+
+/** An answer rather than an abort: a module that failed to load is a console error. */
+const NO_FOIL = {
+  contentType: "text/javascript",
+  body: "export const createFoilStage = () => null;",
+};
+
 /** The sealed pack control on /players/pack. */
 export const sealedPack = (page: Page) => page.getByRole("button", { name: /tear the pack open/i });
 
@@ -383,6 +400,18 @@ export async function tearPack(page: Page) {
   await expect(page.getByTestId("collected-count")).not.toHaveText(/—/);
   await sealedPack(page).press("Enter");
 }
+
+/** The finished pack, once every card in it has been turned. */
+export const packRecap = (page: Page) => page.getByRole("heading", { name: "Today's pulls" });
+
+/**
+ * The stand's one button, once the card on it is face up.
+ *
+ * It says "Reveal card" until then, so its being there at all is the card having
+ * turned, and its being enabled is the face having landed.
+ */
+export const stepOn = (page: Page) =>
+  page.getByRole("button", { name: /^(next card|finish pack)$/i });
 
 /** The card currently on the reveal stand. */
 export const standCard = (page: Page) => page.locator('[role="button"][aria-pressed]').first();
@@ -441,19 +470,17 @@ export async function turnCard(page: Page) {
 
 /**
  * Step to the next card the way a thumb does: a fast leftward throw across the
- * revealed card. There is no Next button in the intended flow — the stand reads
- * the gesture with swipeDirection() from src/lib/zoom.ts, which wants >=48px of
- * mostly horizontal travel inside 700ms.
+ * revealed card. The stand has a button for it as well; this is the gesture,
+ * read with swipeDirection() from src/lib/zoom.ts, which wants >=48px of mostly
+ * horizontal travel inside 700ms.
  *
  * Thrown until it takes, because a throw can be dropped two different ways and
  * both are silent — the step just stays where it was and the assertion after it
  * waits out its whole timeout for a number that is never coming.
  *
- * The first way is the gate: pack-stand.tsx:468 ignores a throw when
- * `canAdvance` is false. That one needs no guessing, so it is waited out rather
- * than retried — the stand's own Next control (pack-stand.tsx:962, kept in the
- * tree for a keyboard and merely transparent when off) carries `canAdvance` as
- * `disabled`.
+ * The first way is the gate: pack-stand.tsx ignores a throw when `canAdvance` is
+ * false. That one needs no guessing, so it is waited out rather than retried: the
+ * stand's own button is disabled for at least as long.
  *
  * The second way is the clock, and it is why waiting on the gate alone was not
  * enough. swipeDirection rejects anything slower than 700ms (zoom.ts:79,83), and
@@ -472,7 +499,7 @@ export async function turnCard(page: Page) {
  */
 export async function swipeNext(page: Page) {
   const step = page.getByTestId("stand-step");
-  const next = page.getByRole("button", { name: /^next$/i });
+  const next = stepOn(page);
   // Null once the stand has handed the screen to the summary, which is a change
   // like any other and is how the last throw of a pack ends this loop. Read in
   // one call rather than count-then-read: the last throw unmounts the stand, and
@@ -578,6 +605,7 @@ export async function stubServerFns(
   const unmatched: string[] = [];
   let unmatchedAllowed = false;
 
+  await page.route(FOIL_MODULE, (route) => route.fulfill(NO_FOIL));
   await page.route("**/_serverFn/**", async (route: Route) => {
     const name = serverFnName(route.request().url());
     calls.push(name);

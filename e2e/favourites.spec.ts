@@ -62,8 +62,8 @@ test.describe("pinning cards to the top", () => {
 
     await pin.click();
 
-    // The load-bearing one: the star sits inside the <Link> that wraps the whole
-    // tile, so a click that reached it would open Alice's page instead.
+    // The load-bearing one: the star is drawn on the card, and the card is a link, so a
+    // click that reached it would open Alice's page instead.
     await expect(page).toHaveURL(/\/players\/?$/);
 
     await expect(aliceIn(favouritesShelf(page))).toBeVisible();
@@ -132,8 +132,8 @@ test.describe("sort & filter", () => {
     await page.getByRole("button", { name: /sort and filter/i }).click();
     await page.getByRole("button", { name: "Newest" }).click();
     await page.getByRole("button", { name: "Owned" }).click();
-    await page.getByRole("button", { name: "3 across" }).click();
     await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Compact" }).click();
 
     // Owned, so the twelve face-down slots are gone and only Alice is left.
     await expect(page.getByRole("img", { name: /not packed yet/ })).toHaveCount(0);
@@ -141,11 +141,12 @@ test.describe("sort & filter", () => {
 
     await page.reload();
     await expect(aliceIn(rosterShelf(page))).toBeVisible();
+    const compact = page.getByRole("button", { name: "Compact" });
+    await expect(compact).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: /sort and filter/i }).click();
     for (const [name, pressed] of [
       ["Newest", "true"],
       ["Owned", "true"],
-      ["3 across", "true"],
       ["Name", "false"],
     ] as const) {
       await expect(page.getByRole("button", { name })).toHaveAttribute("aria-pressed", pressed);
