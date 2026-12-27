@@ -68,6 +68,20 @@ export function stagedIds(
 }
 
 /**
+ * What stands there as far as anybody can tell: the staged cards, and in their old places
+ * the chosen ones that could not be looked up.
+ */
+export function pinnedIds(
+  staged: readonly string[],
+  chosen: readonly string[] | null,
+  unread: (id: string) => boolean,
+): readonly string[] {
+  if (!chosen) return staged;
+  const kept = chosen.filter((id) => staged.includes(id) || unread(id));
+  return kept.length === staged.length ? staged : kept;
+}
+
+/**
  * One card onto the stage, or off it.
  *
  * A full stage gives up its last spot, and says which card that was: it is the one thing

@@ -28,6 +28,8 @@ import { cardAudio, cue } from "@/lib/card-sfx";
 import { SetChip } from "@/components/set-chip";
 import { PresentationMode } from "@/components/presentation-mode";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
+import { useOverdue } from "@/hooks/use-overdue";
+import { spendId, spendLanded } from "@/lib/spend-id";
 import type { OwnedSecret } from "@/lib/secret-cards";
 import { memberIdentityOrNull } from "@/lib/identity";
 import type { ImageUrlSet } from "@/lib/media";
@@ -128,14 +130,13 @@ export function DustShopPanel({
   const [bought, setBought] = useState<{ card: OwnedSecret; duplicate: boolean } | null>(null);
   /** A completed set celebrates AFTER the card, never behind it. */
   const [trophyPending, setTrophyPending] = useState(false);
-  // One id per tap, held until that tap resolves. A lost response on a
-  // 150-dust purchase is the worst bug this feature could ship, and the RPC
-  // answers a repeat of the same id with the pull it already sold rather than a
-  // second one. A fresh tap mints a fresh id, so buying twice still works.
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  // One id per purchase, held until it lands: see spend-id.ts. Buying twice still works,
+  // because the next press after a pull that landed goes out under a new one.
+  const pullSpend = `pull:${participantId}`;
+  const rollSpend = (copyId: string) => `roll:${participantId}:${copyId}`;
 
   const buy = useMutation({
-    mutationFn: () => buyFn({ data: { requestId } }),
+    mutationFn: () => buyFn({ data: { requestId: spendId(pullSpend) } }),
     onSuccess: (res) => {
       if (!res.ok) {
         toast(BUY_REFUSALS[res.reason] ?? "Nothing left in the pool right now");
@@ -152,7 +153,7 @@ export function DustShopPanel({
       // shelf should not wait on a realtime event to notice.
       const completed = Boolean(res.pull.completedCollection);
       setTrophyPending(completed);
-      setRequestId(crypto.randomUUID());
+      spendLanded(pullSpend);
 
       // The purchase names the card it bought but not its face, so the shelf is
       // asked once, directly, and the answer is written into the cache the vault
@@ -270,15 +271,11 @@ export function DustShopPanel({
   );
 
   const rerollFn = useServerFn(rerollCopyEdition);
-  // One id per tap, same rule as the purchase: the RPC answers a repeat with the
+  // One id per roll, same rule as the purchase: the RPC answers a repeat with the
   // roll it already sold rather than charging twice for it.
-  const [rerollIds, setRerollIds] = useState<Record<string, string>>({});
   const reroll = useMutation({
-    mutationFn: ({ copyId }: RosterSpare) => {
-      const requestId = rerollIds[copyId] ?? crypto.randomUUID();
-      setRerollIds((prev) => ({ ...prev, [copyId]: requestId }));
-      return rerollFn({ data: { cardCopyId: copyId, requestId } });
-    },
+    mutationFn: ({ copyId }: RosterSpare) =>
+      rerollFn({ data: { cardCopyId: copyId, requestId: spendId(rollSpend(copyId)) } }),
     onSuccess: (res, copy) => {
       if (!res.ok) {
         toast(REROLL_REFUSALS[res.reason] ?? "Could not re-roll that one");
@@ -287,7 +284,7 @@ export function DustShopPanel({
       settleDustMutation(qc, ids, res.balance, { stats: true });
       // A fresh id, so the next tap on this card is a new gamble rather than a
       // replay of the one just paid for.
-      setRerollIds((prev) => ({ ...prev, [copy.copyId]: crypto.randomUUID() }));
+      spendLanded(rollSpend(copy.copyId));
       // Both ends, because it can go down — saying only the new one would read as
       // a win every time.
       setPicked(null);
@@ -305,9 +302,11 @@ export function DustShopPanel({
 
   const busy = buy.isPending || mill.isPending || sell.isPending || reroll.isPending;
 
+  const overdue = useOverdue(busy);
+
   function close() {
     // Not while something is in the air: closing then would hide whether it went through.
-    if (busy) return;
+    if (busy && !overdue) return;
     setCounter(null);
     setPicked(null);
     setRolled(null);

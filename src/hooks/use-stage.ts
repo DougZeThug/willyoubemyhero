@@ -3,15 +3,16 @@ import type { StageCard } from "@/components/showcase-stage";
 import type { MyCollection } from "@/hooks/use-my-collection";
 import type { ImageUrlSet } from "@/lib/media";
 import type { OwnedSecret } from "@/lib/secret-cards";
-import { stagedIds, useShowcase } from "@/lib/showcase";
-import { rosterFavouriteId, secretFavouriteId } from "@/lib/vault-favourites";
+import { pinnedIds, stagedIds, useShowcase } from "@/lib/showcase";
+import { isSecretFavourite, rosterFavouriteId, secretFavouriteId } from "@/lib/vault-favourites";
 
 /**
  * The cards on somebody's display, and everything they could put there.
  *
  * Built from the two collections and nothing else, so a card nobody here has packed has no
- * way onto the stage: not through a stored id, and not through a suggestion. The vault and
- * your own page both show it, and this is the one place that decides what it holds.
+ * way onto the stage: not through a stored id, and not through a suggestion. The vault, your
+ * own page and a card's own page all ask it, and this is the one place that decides what it
+ * holds.
  */
 export function useStage({
   actor,
@@ -32,12 +33,14 @@ export function useStage({
   roster: readonly { id: string; participant: { name: string } }[];
   faces: Record<string, { front?: ImageUrlSet | null } | undefined> | undefined;
   collected: MyCollection["collection"];
-  secrets: readonly OwnedSecret[];
+  /** The secrets query, whole: "none", "not yet" and "could not say" are three answers here. */
+  secrets: { data?: { cards: readonly OwnedSecret[] }; isLoading: boolean };
   /** Ids to stand there while nobody has chosen, before the newest cards do. */
   suggested?: readonly string[];
   onSecret: (card: OwnedSecret) => void;
 }) {
   const { chosen, save } = useShowcase(actor, eventId);
+  const mySecrets = secrets.data?.cards;
   /** Everything held, newest first. */
   const held = useMemo<StageCard[]>(() => {
     if (waiting) return [];
@@ -50,7 +53,7 @@ export function useStage({
         url: faces?.[p.id]?.front ?? null,
       },
     }));
-    const secret = secrets.map((s) => ({
+    const secret = (mySecrets ?? []).map((s) => ({
       at: Date.parse(s.firstPulledOn),
       card: {
         id: secretFavouriteId(s.id),
@@ -59,8 +62,11 @@ export function useStage({
         onOpen: () => onSecret(s),
       },
     }));
-    return [...secret, ...players].sort((a, b) => b.at - a.at).map((entry) => entry.card);
-  }, [waiting, roster, faces, collected, secrets, onSecret]);
+    // By id where two arrived together, so every page that asks suggests the same three.
+    return [...secret, ...players]
+      .sort((a, b) => b.at - a.at || a.card.id.localeCompare(b.card.id))
+      .map((entry) => entry.card);
+  }, [waiting, roster, faces, collected, mySecrets, onSecret]);
 
   const staged = useMemo(() => {
     const byId = new Map(held.map((card) => [card.id, card]));
@@ -71,5 +77,14 @@ export function useStage({
   }, [held, chosen, suggested]);
   const ids = useMemo(() => staged.map((card) => card.id), [staged]);
 
-  return { held, staged, ids, save };
+  /** What pinning one more card starts from, or null while that would lose somebody's pins. */
+  const settled = !waiting && !secrets.isLoading;
+  const pins = useMemo(() => {
+    if (!settled) return null;
+    // With the secrets unread nobody can say whether a pinned one is still here. It keeps its
+    // spot: starring one player's card must not quietly take the others down.
+    return pinnedIds(ids, chosen, (id) => !mySecrets && isSecretFavourite(id));
+  }, [settled, ids, chosen, mySecrets]);
+
+  return { held, staged, ids, pins, save };
 }

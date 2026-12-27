@@ -225,7 +225,8 @@ describe("a card held up", () => {
     const dialog = await screen.findByRole("dialog", { name: "Pickles" });
     expect(dialog).toHaveAccessibleDescription("Rare");
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Pickles" })).toBeNull());
+    // On its way, with the card still in it. The animation it leaves by never ends in jsdom.
+    expect(dialog).toHaveAttribute("data-state", "closed");
   });
 });
 

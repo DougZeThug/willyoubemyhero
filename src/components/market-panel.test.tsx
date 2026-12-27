@@ -18,7 +18,9 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { useState } from "react";
 import { createQueryWrapper } from "@/test/query";
+import { useIsPresenting } from "@/hooks/use-presentation";
 import { MarketPanel, type MarketPanelProps } from "./market-panel";
+import { PresentationProvider } from "./presentation-mode";
 
 const ME = "11111111-1111-4111-8111-111111111111";
 const ACTOR = `m:${ME}`;
@@ -62,7 +64,9 @@ vi.mock("sonner", () => ({ toast: vi.fn() }));
 
 // A card bought face down: which one it turned over, and nothing of the ceremony itself.
 vi.mock("./bought-pull-reveal", () => ({
-  BoughtPullReveal: ({ card }: { card: { name: string } }) => <p>turned over {card.name}</p>,
+  BoughtPullReveal: (props: { card: { name: string }; onDone: () => void }) => (
+    <button onClick={props.onDone}>turned over {props.card.name}</button>
+  ),
 }));
 vi.mock("@/lib/secret-cards.functions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/secret-cards.functions")>()),
@@ -74,6 +78,9 @@ type Invalidate = { mock: { calls: [{ queryKey: unknown }][] } };
 /** Every key the component asked to refresh, stringified so they compare by value. */
 const keys = (invalidate: Invalidate) =>
   invalidate.mock.calls.map((c) => JSON.stringify(c[0].queryKey));
+
+/** Whether a screen has taken the whole device, which is what holds a set's ceremony back. */
+const Taken = () => <p>{useIsPresenting() ? "screen taken" : "screen free"}</p>;
 
 /** The panel with its page around it: which half is showing, and the "List a spare" sheet. */
 function Panel(props: Partial<MarketPanelProps>) {
@@ -99,12 +106,17 @@ function Panel(props: Partial<MarketPanelProps>) {
 function renderPanel(props: Partial<MarketPanelProps> = {}) {
   const { wrapper: Wrapper, client } = createQueryWrapper();
   const invalidate = vi.spyOn(client, "invalidateQueries") as unknown as Invalidate;
-  const { container } = render(
+  const { container, unmount } = render(
     <Wrapper>
-      <Panel {...props} />
+      <PresentationProvider>
+        <main>
+          <Panel {...props} />
+        </main>
+        <Taken />
+      </PresentationProvider>
     </Wrapper>,
   );
-  return { client, invalidate, container };
+  return { client, invalidate, container, unmount };
 }
 
 const renderStall = (props: Partial<MarketPanelProps> = {}) =>
@@ -259,18 +271,39 @@ describe("buying", () => {
     expect(keys(invalidate)).not.toContain(JSON.stringify(collectionTrophiesKey()));
   });
 
-  it("sends one request id per tap, so a lost response cannot charge twice", async () => {
+  it("sends one request id per purchase, so a lost response cannot charge twice", async () => {
+    // The answer never arrives, and the buyer goes to look at another section to find out
+    // whether it went through. That takes the panel away and brings a new one back.
+    buyFn.mockRejectedValue(new Error("no signal"));
+    const { unmount } = renderPanel();
+    await buyIt();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Could not buy that just now"));
+    unmount();
+
+    buyFn.mockResolvedValue(boughtRoster);
+    const again = renderPanel();
+    await buyIt();
+    await waitFor(() => expect(buyFn).toHaveBeenCalledTimes(2));
+    const sent = () => buyFn.mock.calls.map((c) => c[0].data.requestId);
+    expect(sent()[0]).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
+    expect(sent()[1]).toBe(sent()[0]);
+
+    // That one landed. The next is a purchase of its own.
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Alice Ace is yours — 120 dust"));
+    again.unmount();
+    renderPanel();
+    await buyIt();
+    await waitFor(() => expect(buyFn).toHaveBeenCalledTimes(3));
+    expect(sent()[2]).not.toBe(sent()[0]);
+  });
+
+  it("puts the terms away when the card has gone to somebody else", async () => {
     buyFn.mockResolvedValue({ ok: false, reason: "resolved" });
     renderPanel();
-    const sheet = await buyIt();
-    const button = await sheet.findByRole("button", { name: /^buy for/i });
-    await userEvent.click(button);
-    await waitFor(() => expect(buyFn).toHaveBeenCalledTimes(2));
-
-    const [first, second] = buyFn.mock.calls.map((c) => c[0].data.requestId);
-    // The same tap retried is the same purchase. Only a SUCCESS rotates the id.
-    expect(first).toBe(second);
-    expect(first).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
+    await buyIt();
+    expect(toast).toHaveBeenCalledWith("Somebody got there first");
+    // Closed, and not gone: its way out is an animation, which never ends in jsdom.
+    expect(screen.getByRole("dialog", { hidden: true })).toHaveAttribute("data-state", "closed");
   });
 
   it("stays on the terms while the money is in the air, and takes no second tap", async () => {
@@ -286,7 +319,7 @@ describe("buying", () => {
       "open",
     );
 
-    settle({ ok: false, reason: "resolved" });
+    settle({ ok: false, reason: "insufficient" });
     expect(await sheet.findByRole("button", { name: "Buy for 120 dust" })).toBeEnabled();
   });
 
@@ -340,7 +373,9 @@ describe("a secret sold face down", () => {
   async function turnOver(before: object[] | null, after: object[]) {
     browseFn.mockResolvedValue({ listings: [hidden], nudgeTopic: null });
     buyFn.mockResolvedValue(boughtSecret);
-    mineFn.mockResolvedValue({ cards: after, pulled: after.length });
+    // No cards after: the vault has not answered yet.
+    if (after.length) mineFn.mockResolvedValue({ cards: after, pulled: after.length });
+    else mineFn.mockReturnValue(new Promise(() => undefined));
     const { client } = renderPanel();
     if (before) client.setQueryData(mySecretsKey(ACTOR), { cards: before, pulled: before.length });
     const sheet = await review();
@@ -350,7 +385,17 @@ describe("a secret sold face down", () => {
 
   it("turns over the one card that was not there before", async () => {
     await turnOver([owned("a", "Gary")], [owned("a", "Gary"), owned("b", "Pickles")]);
-    expect(await screen.findByText("turned over Pickles")).toBeInTheDocument();
+    // The screen is taken from the purchase until the card has been seen, so a set it
+    // finishes is not celebrated over a card still lying on its face.
+    const card = await screen.findByText("turned over Pickles");
+    expect(screen.getByText("screen taken")).toBeInTheDocument();
+    await userEvent.click(card);
+    expect(screen.getByText("screen free")).toBeInTheDocument();
+  });
+
+  it("has taken the screen before anybody knows which card it is", async () => {
+    await turnOver([owned("a", "Gary")], []);
+    expect(await screen.findByText("screen taken")).toBeInTheDocument();
   });
 
   it.each<[string, object[] | null, object[]]>([
@@ -363,6 +408,8 @@ describe("a secret sold face down", () => {
       expect(toast).toHaveBeenCalledWith("Bought for 120 dust — it is in your vault"),
     );
     expect(screen.queryByText(/turned over/)).toBeNull();
+    // And gives the screen back, or the dock would stay away for good.
+    expect(screen.getByText("screen free")).toBeInTheDocument();
   });
 });
 
@@ -435,7 +482,7 @@ describe("while the commissioner has dust switched off", () => {
     // Nothing up or settled: the route's own line already explains the screen.
     stallFn.mockResolvedValue({ active: [], recent: [] });
     const { container } = renderStall({ dustOn: false });
-    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    await waitFor(() => expect(container.querySelector("main")).toBeEmptyDOMElement());
   });
 
   it("keeps the Lately strip once the shelf is empty but a sale has settled", async () => {

@@ -23,6 +23,7 @@ import { CardStage } from "@/components/card-stage";
 import { LineButton, LineFact } from "@/components/line-row";
 import { LevelPips } from "@/components/level-pips";
 import { PresentationMode } from "@/components/presentation-mode";
+import type { DisplayPin } from "@/hooks/use-display-pin";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -140,7 +141,7 @@ export function CardViewer({
   /** Plays the card's introduction. Left out for a card with none, or a phone that cannot. */
   introduction?: Introduction;
   /** The vault's three-card stage: whether this one stands on it, and the tap for that. */
-  display?: { isOn: (id: string) => boolean; toggle: (id: string, name: string) => void };
+  display?: DisplayPin;
   /** Where closing goes. */
   backLabel?: string;
   /** What this person holds is not known yet, so a shut card is not one they lack. */
@@ -469,6 +470,7 @@ export function CardViewer({
                     <button
                       type="button"
                       aria-pressed={onDisplay}
+                      disabled={!display.ready}
                       onClick={() => display.toggle(favouriteId, card.name)}
                       className="nf-btn grow"
                     >

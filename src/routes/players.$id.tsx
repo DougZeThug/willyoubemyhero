@@ -58,10 +58,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useSecretActor } from "@/hooks/use-daily-secret";
+import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
 import { useDisplayPin } from "@/hooks/use-display-pin";
 import { FLIGHT_NAME, nowShowing } from "@/lib/card-flight";
-import { useShowcase } from "@/lib/showcase";
+import { useStage } from "@/hooks/use-stage";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { useMemberSession } from "@/lib/member-token";
 import { PackStats } from "@/components/pack-stats";
@@ -84,8 +84,9 @@ import { setTradeIntent } from "@/lib/trade-intent";
 
 // The card sits on a page that still has to scroll under a thumb.
 const PAGE_CARD: HoloGestures = { ...NO_FLICK, pageScroll: true };
-const NO_PINS: readonly string[] = [];
 const PAGE_CARD_GYRO: HoloGestures = { ...PAGE_CARD, gyro: true };
+/** The stage is not drawn on this page, so nothing on it is ever opened from here. */
+const nothing = () => undefined;
 
 export const Route = createFileRoute("/players/$id")({
   head: () => ({
@@ -147,8 +148,6 @@ function PlayerCardPage() {
 
   const sfx = useCardSfx();
   const favourites = useVaultFavourites();
-  const showcase = useShowcase(useSecretActor(), event?.id ?? null);
-  const display = useDisplayPin(showcase.chosen ?? NO_PINS, showcase.save);
   // Whether the viewer was opened from here, for where its way back says it goes.
   const [enlarged, setEnlarged] = useState(false);
 
@@ -211,6 +210,22 @@ function PlayerCardPage() {
   const rosterIds = useMemo(() => roster.map((p) => p.id), [roster]);
   const mine = useMyCollection(event?.id ?? null, rosterIds);
   const collection = mine.collection;
+
+  // What is on display, worked out just as the vault does it: "put on display" adds to the
+  // three cards somebody would see there, not to whatever ids happen to be stored.
+  const actor = useSecretActor();
+  const stage = useStage({
+    actor,
+    eventId: event?.id ?? null,
+    waiting: !mine.ready,
+    roster: useMemo(() => roster.filter((p) => collection[p.id]), [roster, collection]),
+    faces: undefined,
+    collected: collection,
+    secrets: useMySecrets(actor),
+    suggested: favourites.ids,
+    onSecret: nothing,
+  });
+  const display = useDisplayPin(stage.pins, stage.save);
 
   // Rarest card you hold. `rank` runs rarest-first, so the lowest wins.
   const bestPull = useMemo(() => {
@@ -818,6 +833,7 @@ function PlayerCardPage() {
                     <button
                       type="button"
                       aria-pressed={display.isOn(favouriteId)}
+                      disabled={!display.ready}
                       onClick={() => display.toggle(favouriteId, name)}
                       className="nf-btn grow"
                     >

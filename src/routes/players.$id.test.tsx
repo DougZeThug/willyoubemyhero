@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react";
 import { Route } from "./players.$id";
 import { setTiltWanted } from "@/lib/gyro";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { createQueryWrapper } from "@/test/query";
 import { resetIntroductions } from "@/test/introductions";
 import { EVENT_ID, makeBundle, makeParticipant, resetFixtureIds, uuid } from "@/test/fixtures";
@@ -88,6 +89,13 @@ vi.mock("@/hooks/use-photo-urls", () => ({
   useEventCardUrls: () => cardUrls,
   useEventCardBack: () => ({ data: undefined }),
   useEventPhotoUrls: () => ({ data: undefined }),
+}));
+const secrets = vi.hoisted(() => ({
+  current: { data: { cards: [] as object[] }, isLoading: false } as object,
+}));
+vi.mock("@/hooks/use-daily-secret", () => ({
+  useSecretActor: () => "m:me",
+  useMySecrets: () => secrets.current,
 }));
 vi.mock("@/hooks/use-card-pulls", () => ({ useCardPullCounts: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-collection-trophies", () => ({
@@ -297,5 +305,66 @@ describe("AC 14: the introduction on a player's page", () => {
     openAlice("bob");
     expect(chip()).toBeNull();
     expect(screen.getByRole("button", { name: "View full screen" })).toBeInTheDocument();
+  });
+});
+
+describe("putting this card on display", () => {
+  const stored = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.showcase) ?? "null");
+  /** Four cards held, Alice's open. Whatever was chosen before is under this event's key. */
+  function openAlice(chosen: string[] | null) {
+    const people = ["Alice", "Bob", "Carol", "Dave"].map((name, i) =>
+      makeParticipant({ running_order: i + 1, participant: { id: uuid(), name, nickname: null } }),
+    );
+    const id = (name: string) => `p:${people.find((p) => p.participant?.name === name)?.id}`;
+    bundleRef.current = makeBundle({ participants: people });
+    params.mockReturnValue({ id: people[0]?.id });
+    // Dave's came last, then Carol's, then Bob's, then Alice's.
+    const settled = collectionOnce(people.map((p) => p.id)).settled;
+    people.forEach((p, i) => (settled.collection[p.id].pulledAt = i));
+    useMyCollection.mockReturnValue(settled);
+    const pins = chosen && { [`m:me|${EVENT_ID}`]: chosen };
+    localStorage.setItem(STORAGE_KEYS.showcase, JSON.stringify({ v: 1, pins: pins ?? {} }));
+    window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEYS.showcase }));
+    render(<PlayerCardPage />, { wrapper: createQueryWrapper().wrapper });
+    return id;
+  }
+  const put = () => fireEvent.click(screen.getByRole("button", { name: "Put on display" }));
+  const up = () => stored().pins[`m:me|${EVENT_ID}`];
+
+  beforeEach(() => {
+    resetFixtureIds();
+    Element.prototype.scrollTo = vi.fn();
+    search.mockReturnValue({});
+    secrets.current = { data: { cards: [] }, isLoading: false };
+  });
+  afterEach(() => {
+    localStorage.clear();
+    window.dispatchEvent(new StorageEvent("storage", { key: null }));
+    delete (Element.prototype as Partial<Element>).scrollTo;
+  });
+
+  it("joins the cards the vault was suggesting, and does not replace them", () => {
+    const id = openAlice(null);
+    put();
+    expect(up()).toEqual([id("Dave"), id("Carol"), id("Alice")]);
+  });
+
+  it("takes the place of a card since traded away, not of one that is still here", () => {
+    const id = openAlice(["p:gone", "p:gone-too"]);
+    put();
+    expect(up()).toEqual([id("Alice")]);
+  });
+
+  it("leaves a secret on display where it is when the secrets could not be read", () => {
+    secrets.current = { data: undefined, isLoading: false };
+    const id = openAlice(["s:dog", "p:gone"]);
+    put();
+    expect(up()).toEqual(["s:dog", id("Alice")]);
+  });
+
+  it("waits for the secrets before it changes anything", () => {
+    secrets.current = { data: undefined, isLoading: true };
+    openAlice(null);
+    expect(screen.getByRole("button", { name: "Put on display" })).toBeDisabled();
   });
 });

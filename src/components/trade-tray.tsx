@@ -8,7 +8,6 @@ import { editionLabel } from "@/lib/card-edition";
 import { secretTierStyle } from "@/lib/secret-rarity";
 import type { TradeIntent } from "@/lib/trade-intent";
 import { pickerItems, type Staged } from "@/lib/trade-staging";
-import { plural } from "@/lib/format";
 import type { ImageUrlSet } from "@/lib/media";
 
 /** More than this and the tray is a second binder; the builder has them all. */
@@ -22,7 +21,10 @@ type Line = {
   intent: TradeIntent;
 };
 
-/** Copies of one card are one line: which of them travels is the builder's question. */
+/**
+ * Copies of one card are one line, and it names the copy the builder will put on the table.
+ * That is the plainest (`spareForIntent`), and the list runs from the best one down.
+ */
 function linesOf(items: readonly Staged[], cardIds: Map<string, string>, lookup: RosterCardLookup) {
   const lines = new Map<string, Line & { copies: number }>();
   for (const { item } of items) {
@@ -31,6 +33,7 @@ function linesOf(items: readonly Staged[], cardIds: Map<string, string>, lookup:
       const seen = lines.get(key);
       if (seen) {
         seen.copies += 1;
+        seen.detail = editionLabel(item.edition) ?? "";
         continue;
       }
       const card = lookup(item.eventParticipantId);
@@ -50,6 +53,7 @@ function linesOf(items: readonly Staged[], cardIds: Map<string, string>, lookup:
     const seen = lines.get(key);
     if (seen) {
       seen.copies += 1;
+      seen.detail = secretTierStyle(item.tier).label;
       continue;
     }
     lines.set(key, {
@@ -110,7 +114,8 @@ export function TradeTray({
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">{line.name}</span>
                 <span className="block text-meta text-muted-foreground">
-                  {plural(line.copies, line.detail === "Last copy" ? "copy" : "spare")}
+                  {/* Copies and not spares: of a player's card one always stays behind. */}
+                  {line.copies} {line.copies === 1 ? "copy" : "copies"}
                   {line.detail && ` · ${line.detail}`}
                 </span>
               </span>

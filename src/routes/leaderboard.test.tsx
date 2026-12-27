@@ -13,6 +13,7 @@ vi.mock("@/hooks/use-event-bundle", () => ({
   useEventBundle: (...args: unknown[]) => useEventBundle(...args),
 }));
 
+vi.mock("@/hooks/use-active-event", () => ({ useActiveEvent: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-photo-urls", () => ({
   useEventPhotoUrls: () => ({ data: {} }),
   useEventCardUrls: () => ({ data: {} }),

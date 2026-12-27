@@ -460,7 +460,7 @@ describe("CardViewer, what you can do with the card", () => {
   });
 
   it("puts a card on the vault's stage, and says when it stands there", async () => {
-    const display = { isOn: vi.fn(() => false), toggle: vi.fn() };
+    const display = { ready: true, isOn: vi.fn(() => false), toggle: vi.fn() };
     const { rerender, props } = renderViewer({ cards: [secret()], display });
     const button = screen.getByRole("button", { name: "Put on display" });
     expect(button).toHaveAttribute("aria-pressed", "false");
@@ -475,7 +475,7 @@ describe("CardViewer, what you can do with the card", () => {
   });
 
   it("neither pins nor displays a card nobody has packed", () => {
-    renderViewer({ cards: locked(), index: 0, display: { isOn: () => false, toggle: vi.fn() } });
+    renderViewer({ cards: locked(), index: 0, display: { ready: true, isOn: () => false, toggle: vi.fn() } }); // prettier-ignore
     expect(screen.queryByRole("button", { name: /pin|display/i })).toBeNull();
   });
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { MascotPose } from "@/components/brand/brand-art";
 import { DealWarning, TradeTable } from "@/components/trade-table";
+import { SheetBody } from "@/components/sheet-body";
 import type { HeldOf } from "@/hooks/use-held";
 import {
   Drawer,
@@ -267,39 +268,41 @@ function ConfirmAcceptSheet({
   return (
     <Drawer open={!!offer} onOpenChange={(open) => !open && onCancel()}>
       <DrawerContent className="max-h-[85dvh]">
-        <DrawerHeader>
-          <DrawerTitle>Confirm trade</DrawerTitle>
-          <DrawerDescription>{question} This exchange is final.</DrawerDescription>
-        </DrawerHeader>
-        <div className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-          {view && (
-            <TradeTable
-              give={view.iGive}
-              get={view.iGet}
-              lookup={lookup}
-              backUrl={backUrl}
-              heldOf={heldOf}
-              compact
-            />
-          )}
-          {leaving.map((name) => (
-            <DealWarning key={name}>
-              Last copy of <b>{name}</b>. You will not have this card any more.
-            </DealWarning>
-          ))}
-          <OfferButton
-            tone="primary"
-            className="mt-4"
-            disabled={busy}
-            offline={offline}
-            onClick={() => offer && onConfirm(offer.id)}
-          >
-            Accept trade
-          </OfferButton>
-          <OfferButton tone="dismiss" className="mt-1" onClick={onCancel}>
-            Not yet
-          </OfferButton>
-        </div>
+        <SheetBody open={!!offer}>
+          <DrawerHeader>
+            <DrawerTitle>Confirm trade</DrawerTitle>
+            <DrawerDescription>{question} This exchange is final.</DrawerDescription>
+          </DrawerHeader>
+          <div className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            {view && (
+              <TradeTable
+                give={view.iGive}
+                get={view.iGet}
+                lookup={lookup}
+                backUrl={backUrl}
+                heldOf={heldOf}
+                compact
+              />
+            )}
+            {leaving.map((name) => (
+              <DealWarning key={name}>
+                Last copy of <b>{name}</b>. You will not have this card any more.
+              </DealWarning>
+            ))}
+            <OfferButton
+              tone="primary"
+              className="mt-4"
+              disabled={busy}
+              offline={offline}
+              onClick={() => offer && onConfirm(offer.id)}
+            >
+              Accept trade
+            </OfferButton>
+            <OfferButton tone="dismiss" className="mt-1" onClick={onCancel}>
+              Not yet
+            </OfferButton>
+          </div>
+        </SheetBody>
       </DrawerContent>
     </Drawer>
   );

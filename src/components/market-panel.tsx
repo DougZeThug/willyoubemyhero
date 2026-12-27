@@ -24,6 +24,8 @@ import { settleDustMutation, useDustSpares } from "@/hooks/use-dust-cache";
 import { ListError } from "@/components/list-error";
 import { useMarketListings, useMyStall } from "@/hooks/use-market";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
+import { useOverdue } from "@/hooks/use-overdue";
+import { spendId, spendLanded } from "@/lib/spend-id";
 import type { HeldOf } from "@/hooks/use-held";
 import { editionLabel, editionStyle, toEdition } from "@/lib/card-edition";
 import { secretTierStyle } from "@/lib/secret-rarity";
@@ -186,24 +188,17 @@ export function MarketPanel({
   const [reading, setReading] = useState<MarketListing | null>(null);
   /** A secret bought unseen, held until it has been turned over. */
   const [bought, setBought] = useState<OwnedSecret | null>(null);
+  /** From that purchase until its card has been looked at. The screen is taken all along. */
+  const [turning, setTurning] = useState(false);
   const [pulling, setPulling] = useState<string | null>(null);
   const [staged, setStaged] = useState<Sellable | null>(null);
   const [price, setPrice] = useState("");
   /**
-   * One id per BUY tap, reused if that tap is retried and rotated on success.
-   * A lost response on a purchase is the worst bug this feature could ship, and
-   * the listing's own status cannot key it — a retry finds it already sold, to
-   * this very caller. Keyed per listing so two buys in a row are two purchases.
+   * One id per purchase, reused until it lands: see spend-id.ts. The listing's own status
+   * cannot key it — a retry finds it already sold, to this very caller. Per listing, so two
+   * buys in a row are two purchases.
    */
-  const [requestIds, setRequestIds] = useState<Record<string, string>>({});
-
-  function requestIdFor(listingId: string) {
-    const existing = requestIds[listingId];
-    if (existing) return existing;
-    const next = crypto.randomUUID();
-    setRequestIds((prev) => ({ ...prev, [listingId]: next }));
-    return next;
-  }
+  const buySpend = (listingId: string) => `buy:${participantId}:${listingId}`;
 
   /**
    * Everything a sale moves, on the buyer's phone.
@@ -225,23 +220,25 @@ export function MarketPanel({
 
   const buy = useMutation({
     mutationFn: (listing: MarketListing) =>
-      buyFn({ data: { listingId: listing.id, requestId: requestIdFor(listing.id) } }),
+      buyFn({ data: { listingId: listing.id, requestId: spendId(buySpend(listing.id)) } }),
     onSuccess: (res, listing) => {
       if (!res.ok) {
         toast(BUY_REFUSALS[res.reason] ?? "Could not buy that just now");
         // A refused buy still changed the world when the reason was `resolved` or
         // `voided` — the shelf is stale either way, so it is worth a refresh.
         void qc.invalidateQueries({ queryKey: marketListingsKey(participantId) });
+        // Nothing left to read the terms of.
+        if (res.reason === "resolved" || res.reason === "voided") setReading(null);
         return;
       }
       refreshAfterBuy(res.balance, res.completedCollection);
-      setRequestIds((prev) => {
-        const { [listing.id]: _spent, ...rest } = prev;
-        return rest;
-      });
+      spendLanded(buySpend(listing.id));
       setReading(null);
       cue("stamp");
       if (listing.item.kind === "secret" && listing.item.concealed) {
+        // Before the answers to the refresh come in: a set this card closes would otherwise
+        // be celebrated while the card itself is still face down.
+        setTurning(true);
         void turnOver(res.price);
         return;
       }
@@ -253,6 +250,7 @@ export function MarketPanel({
     },
     onError: () => toast("Could not buy that just now"),
   });
+  const overdue = useOverdue(buy.isPending);
 
   /**
    * Show the card that was bought face down.
@@ -272,6 +270,7 @@ export function MarketPanel({
       if (!card || others.length > 0) throw new Error("not exactly one new card");
       setBought(card);
     } catch {
+      setTurning(false);
       toast(`Bought for ${paid} dust — it is in your vault`);
     }
   }
@@ -557,10 +556,10 @@ export function MarketPanel({
       )}
 
       {/* Not while the purchase is in the air: closing it then would hide whether it
-          went through. */}
+          went through. Unless it hangs, see use-overdue.ts. */}
       <MarketSheet
         open={reading !== null}
-        onClose={() => !busy && setReading(null)}
+        onClose={() => (!busy || overdue) && setReading(null)}
         title="Review purchase"
         description={reading ? `From ${nameOf(reading.sellerId)}` : ""}
       >
@@ -667,13 +666,16 @@ export function MarketPanel({
       )}
 
       {/* While the reveal owns the screen the nav behind it goes inert. */}
-      {bought && <PresentationMode active />}
+      <PresentationMode active={turning} />
       {bought && (
         <BoughtPullReveal
           card={bought}
           duplicate={false}
           universalBack={backUrl}
-          onDone={() => setBought(null)}
+          onDone={() => {
+            setBought(null);
+            setTurning(false);
+          }}
         />
       )}
     </>

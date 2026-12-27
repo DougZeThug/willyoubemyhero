@@ -71,7 +71,7 @@ vi.mock("sonner", () => ({ toast: vi.fn() }));
 function renderShop(given: number | null = DUST_PRICES.bonusPull) {
   const { wrapper: Wrapper, client } = createQueryWrapper();
   const invalidate = vi.spyOn(client, "invalidateQueries") as unknown as Invalidate;
-  render(
+  const { unmount } = render(
     <Wrapper>
       <DustShopPanel
         balance={given ?? undefined}
@@ -83,7 +83,7 @@ function renderShop(given: number | null = DUST_PRICES.bonusPull) {
       />
     </Wrapper>,
   );
-  return { client, invalidate };
+  return { client, invalidate, unmount };
 }
 
 type Invalidate = { mock: { calls: [{ queryKey: unknown }][] } };
@@ -186,6 +186,26 @@ describe("buying a pull", () => {
   ])("%s", async (_, completedCollection, refreshed) => {
     const { invalidate } = await buy(bought({ completedCollection }));
     expect(keys(invalidate).includes(key(collectionTrophiesKey()))).toBe(refreshed);
+  });
+
+  it("asks for the same pull again after a lost answer, even from a panel opened since", async () => {
+    // 150 dust may be gone already. Whoever goes to look at the shelf and comes back to try
+    // again must be answered with the pull they paid for, and not sold a second one.
+    buyFn.mockRejectedValue(new Error("no signal"));
+    const first = renderShop();
+    await at("Bonus secret pull");
+    await tap(/buy for/i);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Could not buy that just now"));
+    first.unmount();
+
+    const again = await buy(bought({ cardId: "sc-new" }));
+    const sent = () => buyFn.mock.calls.map((c) => (c[0] as { data: { requestId: string } }).data.requestId); // prettier-ignore
+    expect(sent()[1]).toBe(sent()[0]);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Pull bought — check your secrets"));
+    again.unmount();
+
+    await buy(bought({ cardId: "sc-newer" }));
+    expect(sent()[2]).not.toBe(sent()[0]);
   });
 
   it("shows the card it bought with its introduction, whose sound the tap has woken", async () => {

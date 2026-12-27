@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useHeld } from "./use-held";
 import type { TradeItemView } from "@/lib/trades";
 
-const mine = vi.hoisted(() => ({ ready: true, cards: [] as unknown[] }));
+const mine = vi.hoisted(() => ({ known: true, cards: [] as unknown[] }));
 vi.mock("@/hooks/use-my-collection", () => ({
-  useMyCollection: () => ({ ready: mine.ready, collection: { "ep-alice": { count: 3 } } }),
+  // Ready all along: with the read failed, what the phone remembers is what it hands out.
+  useMyCollection: () => ({ ready: true, statsKnown: mine.known, collection: { "ep-alice": { count: 3 } } }), // prettier-ignore
 }));
 vi.mock("@/hooks/use-daily-secret", () => ({
   useSecretActor: () => "m:me",
@@ -20,7 +21,7 @@ const secret = (name: string, collection: string | null, viewerOwns?: boolean) =
 const held = () => renderHook(() => useHeld("e1", ["ep-alice"])).result.current;
 
 beforeEach(() => {
-  mine.ready = true;
+  mine.known = true;
   mine.cards = [
     { name: "Pickles", collection: "pets", count: 2 },
     { name: "Twin", collection: "pets", count: 1 },
@@ -34,8 +35,8 @@ describe("useHeld", () => {
     expect(held()(player("ep-bob"))).toBe(0);
   });
 
-  it("says nothing while the collection is still being read", () => {
-    mine.ready = false;
+  it("says nothing until the server has counted, whatever this phone remembers", () => {
+    mine.known = false;
     expect(held()(player("ep-alice"))).toBeNull();
   });
 

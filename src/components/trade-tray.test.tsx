@@ -11,7 +11,7 @@ const spares = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock("@/hooks/use-trades", () => ({ useTradeSpares: () => ({ data: spares.current }) }));
 
 const lookup = (id: string) => ({ name: id, frontUrl: null, rarity: rarityStyle("base") });
-const roster = (id: string, copyId: string) => ({ copyId, eventParticipantId: id, edition: "standard" }); // prettier-ignore
+const roster = (id: string, copyId: string, edition = "standard") => ({ copyId, eventParticipantId: id, edition }); // prettier-ignore
 const secret = (pullId: string, name: string, over: object = {}) => ({
   pullId,
   cardId: `card-${name}`,
@@ -34,10 +34,12 @@ const lines = () => screen.queryAllByRole("button").map((b) => b.getAttribute("a
 
 describe("TradeTray", () => {
   it("makes one line of three copies, and says how many", async () => {
-    have({ roster: [roster("Alice", "a1"), roster("Alice", "a2"), roster("Alice", "a3")] });
+    // Not "3 spares": one of a player's cards always stays behind. And the finish is the one
+    // that would travel, which is the plainest and never the gold.
+    have({ roster: [roster("Alice", "a1", "gold"), roster("Alice", "a2", "bronze"), roster("Alice", "a3", "silver")] }); // prettier-ignore
     const onPick = tray();
     expect(lines()).toEqual(["Offer Alice"]);
-    expect(screen.getByText(/^3 spares/)).toBeInTheDocument();
+    expect(screen.getByText("3 copies · Bronze")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Offer Alice" }));
     expect(onPick).toHaveBeenCalledWith({
       side: "give",

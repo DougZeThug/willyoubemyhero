@@ -2,7 +2,7 @@
 // is read back, whose it is, and what is met with the collection before anything is drawn.
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { cleanPins, parseShowcase, stagedIds, togglePin, useShowcase } from "./showcase";
+import { cleanPins, parseShowcase, pinnedIds, stagedIds, togglePin, useShowcase } from "./showcase";
 import { STORAGE_KEYS } from "./storage-keys";
 
 describe("what is read back", () => {
@@ -38,6 +38,21 @@ describe("what stands on the stage", () => {
 
   it("stays empty for somebody who emptied it", () => {
     expect(stagedIds([], held, ["a"])).toEqual([]);
+  });
+});
+
+describe("what pinning one more starts from", () => {
+  const none = () => false;
+  it.each([
+    ["the three suggested ones, for somebody who never chose", ["a", "b", "c"], null, none],
+    ["the ones still here, without the one traded away", ["a", "b"], ["gone", "a", "b"], none],
+  ])("is %s", (_, staged, chosen, unread) => {
+    expect(pinnedIds(staged, chosen, unread)).toEqual(staged);
+  });
+
+  it("keeps the place of one nobody could look up", () => {
+    const unread = (id: string) => id === "s:dog";
+    expect(pinnedIds(["a", "b"], ["a", "s:dog", "b"], unread)).toEqual(["a", "s:dog", "b"]);
   });
 });
 

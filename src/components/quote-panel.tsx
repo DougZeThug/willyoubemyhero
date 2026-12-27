@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { PrintImage } from "@/components/print-image";
+import { SheetBody } from "@/components/sheet-body";
 import {
   Drawer,
   DrawerContent,
@@ -46,11 +47,13 @@ export function MarketSheet({
   return (
     <Drawer open={open} onOpenChange={(next) => !next && onClose()}>
       <DrawerContent className="max-h-[85dvh]">
-        <DrawerHeader>
-          <DrawerTitle>{title}</DrawerTitle>
-          <DrawerDescription>{description}</DrawerDescription>
-        </DrawerHeader>
-        <div className="overflow-y-auto overscroll-contain px-5 pb-6">{children}</div>
+        <SheetBody open={open}>
+          <DrawerHeader>
+            <DrawerTitle>{title}</DrawerTitle>
+            <DrawerDescription>{description}</DrawerDescription>
+          </DrawerHeader>
+          <div className="overflow-y-auto overscroll-contain px-5 pb-6">{children}</div>
+        </SheetBody>
       </DrawerContent>
     </Drawer>
   );

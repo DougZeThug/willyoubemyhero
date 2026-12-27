@@ -63,9 +63,6 @@ export const Route = createFileRoute("/you")({
   component: YouPage,
 });
 
-/** One identity for "none yet", so the display is not rebuilt on every render. */
-const NO_SECRETS: OwnedSecret[] = [];
-
 function trophiesOf(
   data: { trophies?: Parameters<typeof trophiesFor>[0] } | undefined,
   member: { participantId: string } | null | undefined,
@@ -122,7 +119,6 @@ function YouPage() {
   const wasMember = useWasMember();
 
   const myTrophies = trophiesOf(allTrophies.data, member);
-  const ownedSecrets = secrets.data?.cards ?? NO_SECRETS;
   // The vault's second gate, which this screen was written without. A phone with
   // no member token has nothing to adjudicate the local card store against, so
   // `useMyCollection` settles off that store alone — and it is per-device, not
@@ -173,7 +169,7 @@ function YouPage() {
     roster: faceUp,
     faces: cards.data,
     collected: mine.collection,
-    secrets: ownedSecrets,
+    secrets,
     suggested: favouriteIds,
     onSecret: lookAtSecret,
   });

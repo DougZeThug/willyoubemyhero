@@ -26,16 +26,19 @@ export function useHeld(eventId: string | null, rosterIds: string[]): HeldOf {
     }
     return counts;
   }, [owned]);
-  const { ready, collection } = mine;
+  // The server's own count or none at all. With that read failed the collection falls back on
+  // what this phone remembers, which is good enough to draw a shelf and not to trade on: on a
+  // handset that goes round, it is the last person's.
+  const { statsKnown: known, collection } = mine;
   return useCallback(
     (item) => {
       if (item.kind === "roster") {
-        return ready ? (collection[item.eventParticipantId]?.count ?? 0) : null;
+        return known ? (collection[item.eventParticipantId]?.count ?? 0) : null;
       }
       if (item.viewerOwns === false) return 0;
       const held = bySecret.get(`${item.collection ?? ""}|${item.name}`);
       return held ?? null;
     },
-    [ready, collection, bySecret],
+    [known, collection, bySecret],
   );
 }

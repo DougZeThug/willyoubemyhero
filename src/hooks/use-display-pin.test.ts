@@ -8,7 +8,7 @@ const toast = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/lib/card-sfx", () => ({ cue: vi.fn() }));
 
-const pin = (current: string[]) => {
+const pin = (current: string[] | null) => {
   const save = vi.fn();
   const { result } = renderHook(() => useDisplayPin(current, save));
   return { save, ...result.current };
@@ -28,6 +28,14 @@ describe("useDisplayPin", () => {
     act(() => toggle("a", "Alice Ace"));
     expect(save).toHaveBeenLastCalledWith([]);
     expect(said()[0]).toBe("Alice Ace is off display");
+  });
+
+  it("changes nothing while nobody knows what is up there", () => {
+    const { save, toggle, ready } = pin(null);
+    expect(ready).toBe(false);
+    act(() => toggle("a", "Alice Ace"));
+    expect(save).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("owns up to the card a full display gives up, and can put it back", () => {

@@ -742,6 +742,7 @@ function PlayersPage() {
     held: heldCards,
     staged,
     ids: stagedNow,
+    pins,
     save: savePins,
   } = useStage({
     actor,
@@ -750,12 +751,12 @@ function PlayersPage() {
     roster: faceUp,
     faces: cards.data,
     collected,
-    secrets: ownedSecrets,
+    secrets,
     // Nobody has chosen yet: their favourites first, then whatever came last.
     suggested: favouriteIds,
     onSecret: openStaged,
   });
-  const display = useDisplayPin(stagedNow, savePins);
+  const display = useDisplayPin(pins, savePins);
 
   // Sent here from the display on your own page, to look at one secret.
   useEffect(() => {
