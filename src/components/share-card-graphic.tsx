@@ -2,6 +2,7 @@ import { forwardRef } from "react";
 import { formatTime, initialsOf } from "@/lib/format";
 import { urlFromSet } from "@/lib/media";
 import type { ImageUrlSet } from "@/lib/media";
+import { SHARE_INK, SHARE_MARK, SHARE_ROOM, SHARE_TITLE } from "@/lib/share-look";
 
 /**
  * 1080x1350 shareable graphic for a single player's trading card.
@@ -40,10 +41,7 @@ export const ShareCard = forwardRef<HTMLDivElement, { data: ShareCardData }>(fun
       style={{
         width: 1080,
         height: 1350,
-        background:
-          "radial-gradient(circle at 50% 18%, oklch(0.28 0.06 220) 0%, oklch(0.12 0.02 240) 55%, oklch(0.08 0.015 240) 100%)",
-        color: "white",
-        fontFamily: "'Barlow Condensed', system-ui, sans-serif",
+        ...SHARE_ROOM,
         padding: 64,
         display: "flex",
         flexDirection: "column",
@@ -57,17 +55,12 @@ export const ShareCard = forwardRef<HTMLDivElement, { data: ShareCardData }>(fun
           <div
             style={{
               fontSize: 20,
-              letterSpacing: "0.4em",
-              color: "#67e8f9",
-              fontWeight: 800,
-              textTransform: "uppercase",
+              ...SHARE_MARK,
             }}
           >
-            Will YOU Be My Hero?
+            Nobody Famous
           </div>
-          <div style={{ fontSize: 48, fontWeight: 900, textTransform: "uppercase", lineHeight: 1 }}>
-            Draft Combine {data.eventYear ?? ""}
-          </div>
+          <div style={{ fontSize: 48, ...SHARE_TITLE }}>Draft Combine {data.eventYear ?? ""}</div>
         </div>
         <div
           style={{
@@ -105,7 +98,7 @@ export const ShareCard = forwardRef<HTMLDivElement, { data: ShareCardData }>(fun
           boxShadow: data.frameColor
             ? `inset 0 0 0 12px ${data.frameColor}, 0 0 60px -20px ${data.frameColor}`
             : undefined,
-          background: "rgba(15,23,42,0.55)",
+          background: SHARE_INK.panel,
           overflow: "hidden",
           position: "relative",
         }}
@@ -125,14 +118,12 @@ export const ShareCard = forwardRef<HTMLDivElement, { data: ShareCardData }>(fun
       </div>
 
       <div>
-        <div style={{ fontSize: 76, fontWeight: 900, textTransform: "uppercase", lineHeight: 1 }}>
-          {data.name}
-        </div>
+        <div style={{ fontSize: 76, ...SHARE_TITLE }}>{data.name}</div>
         {data.fantasyTeam && (
           <div
             style={{
               fontSize: 28,
-              color: "#94a3b8",
+              color: SHARE_INK.muted,
               textTransform: "uppercase",
               marginTop: 6,
               letterSpacing: "0.1em",
@@ -145,7 +136,7 @@ export const ShareCard = forwardRef<HTMLDivElement, { data: ShareCardData }>(fun
           <div
             style={{
               fontSize: 26,
-              color: "#cbd5e1",
+              color: SHARE_INK.muted,
               fontStyle: "italic",
               marginTop: 12,
               lineHeight: 1.3,
@@ -167,7 +158,7 @@ export const ShareCard = forwardRef<HTMLDivElement, { data: ShareCardData }>(fun
         style={{
           fontSize: 18,
           letterSpacing: "0.3em",
-          color: "#64748b",
+          color: SHARE_INK.muted,
           textTransform: "uppercase",
           textAlign: "center",
           fontWeight: 700,
@@ -184,8 +175,8 @@ function ShareStat({ label, value }: { label: string; value: string }) {
     <div
       style={{
         borderRadius: 14,
-        background: "rgba(255,255,255,0.05)",
-        border: "1px solid rgba(255,255,255,0.08)",
+        background: SHARE_INK.panel,
+        border: `1px solid ${SHARE_INK.line}`,
         padding: "14px 10px",
         textAlign: "center",
       }}
@@ -193,15 +184,12 @@ function ShareStat({ label, value }: { label: string; value: string }) {
       <div
         style={{
           fontSize: 16,
-          letterSpacing: "0.3em",
-          color: "#67e8f9",
-          textTransform: "uppercase",
-          fontWeight: 800,
+          ...SHARE_MARK,
         }}
       >
         {label}
       </div>
-      <div style={{ fontSize: 42, fontWeight: 900, color: "#38bdf8", lineHeight: 1.1 }}>
+      <div style={{ fontSize: 42, fontWeight: 900, color: SHARE_INK.gold, lineHeight: 1.1 }}>
         {value}
       </div>
     </div>

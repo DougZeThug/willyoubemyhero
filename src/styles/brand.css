@@ -1,0 +1,227 @@
+/* ---- The shell ---------------------------------------------------------- */
+
+/* The dock: five signs and the day's pack, on a lit shelf. */
+.nf-dock {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 30;
+  background: linear-gradient(var(--surface), oklch(0.192 0.0397 279));
+  box-shadow:
+    0 -6px 24px oklch(0.115 0.0364 283 / 50%),
+    inset 0 1px 0 oklch(0.415 0.0586 279);
+}
+.nf-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-foreground);
+  font-weight: 650;
+  white-space: nowrap;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 140ms ease,
+    background-color 100ms ease;
+}
+.nf-tab[aria-current="page"] {
+  color: var(--gold);
+}
+.nf-tab-dock {
+  flex-direction: column;
+  gap: 3px;
+  height: 62px;
+  padding-top: 4px;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+/* The bar over the tab is the printer's mark for "you are here". Colour says it too, and
+   aria-current says it to everybody else. */
+.nf-tab-dock[aria-current="page"]::before,
+.nf-tab-wide[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  height: 3px;
+  background: var(--gold);
+}
+.nf-tab-dock[aria-current="page"]::before {
+  top: 0;
+  inset-inline: 29%;
+  border-radius: 0 0 5px 5px;
+}
+.nf-tab-wide {
+  gap: 7px;
+  height: 100%;
+  min-height: 44px;
+  padding-inline: 1rem;
+  font-size: 0.9375rem;
+}
+.nf-tab-wide > svg {
+  width: 23px;
+  height: 23px;
+}
+.nf-tab-wide[aria-current="page"]::before {
+  bottom: 0;
+  inset-inline: 12%;
+  border-radius: 5px 5px 0 0;
+}
+/* The day's pack stands proud of the shelf, so the middle of the bar is a thing to pick
+   up and not a fifth sign. */
+.nf-tab-pack {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-top: -27px;
+  border-radius: 50%;
+  rotate: 10deg;
+  background: var(--raised);
+  box-shadow:
+    0 0 0 4px oklch(0.192 0.0397 279),
+    inset 0 1px 0 oklch(0.601 0.0815 296);
+  transition: translate 180ms var(--ease-snap);
+}
+.nf-tab-pack img {
+  width: 30px;
+  height: auto;
+  filter: drop-shadow(-2px 2px 1px oklch(0.143 0.0427 278));
+}
+.nf-tab-dock:has(.nf-tab-pack) {
+  color: var(--paper);
+}
+.nf-tab-dock[aria-current="page"]:has(.nf-tab-pack) {
+  color: var(--gold);
+}
+.nf-tab-wide .nf-tab-pack {
+  width: 25px;
+  height: auto;
+  margin: 0;
+  background: none;
+  box-shadow: none;
+}
+.nf-tab-dot {
+  position: absolute;
+  top: 9px;
+  left: calc(50% + 8px);
+  width: 9px;
+  height: 9px;
+  border: 2px solid oklch(0.21 0.044 279);
+  border-radius: 50%;
+  background: var(--mint);
+}
+.nf-tab-dock .nf-tab-pack ~ .nf-tab-dot {
+  top: -22px;
+  left: calc(50% + 15px);
+}
+.nf-tab-wide .nf-tab-dot {
+  top: 26%;
+  left: auto;
+  right: 6px;
+}
+/* A fill under the thumb, never a second colour: gold already says "you are here". */
+.nf-tab:active {
+  background-color: oklch(1 0 0 / 5%);
+}
+.nf-tab:active .nf-tab-pack {
+  translate: 0 -3px;
+}
+@media (hover: hover) {
+  .nf-tab:hover {
+    color: var(--gold);
+  }
+  .nf-tab:hover .nf-tab-pack {
+    translate: 0 -3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-tab-pack {
+    transition: none;
+  }
+}
+
+/* ---- Fields --------------------------------------------------------------- */
+
+.nf-field {
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: oklch(0.163 0.0417 276);
+  color: var(--foreground);
+  /* 16px or iOS zooms the page to meet it. */
+  font-size: 1rem;
+}
+.nf-field::placeholder {
+  color: var(--muted-foreground);
+}
+.nf-field[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* ---- A card between two screens (card-flight.ts) --------------------------- */
+
+:root:active-view-transition-type(nf-flight) {
+  &::view-transition-group(nf-card) {
+    animation-duration: 360ms;
+    animation-timing-function: var(--ease-snap);
+    z-index: 2;
+  }
+  /* The same print at two sizes: held at full strength, so it never goes thin halfway. */
+  &::view-transition-old(nf-card),
+  &::view-transition-new(nf-card) {
+    height: 100%;
+    animation-duration: 180ms;
+  }
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation-duration: 200ms;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* ---- Lists ------------------------------------------------------------------ */
+
+.nf-line {
+  display: flex;
+  width: 100%;
+  min-height: 60px;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.nf-line-icon {
+  display: grid;
+  flex: none;
+  width: 22px;
+  place-items: center;
+  color: var(--violet);
+}
+.nf-line-icon > svg {
+  width: 20px;
+  height: 20px;
+}
+button.nf-line {
+  cursor: pointer;
+}
+button.nf-line:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+:is(a, button).nf-line:active {
+  background: oklch(0.98 0.01 290 / 4%);
+}
+@media (hover: hover) {
+  :is(a, button:not(:disabled)).nf-line:hover {
+    border-color: var(--violet);
+  }
+}

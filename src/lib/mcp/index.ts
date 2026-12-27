@@ -13,6 +13,6 @@ export default defineMcp({
   title: "Combine Champion",
   version: "0.1.0",
   instructions:
-    "Read-only tools for the Will YOU Be My Hero? draft combine. Use `get_active_event` for the current combine and its stations, `list_roster` for who is running, `get_leaderboard` for this year's official times, `get_all_time_records` for the fastest runs ever, and `list_awards` for superlatives. Times are milliseconds; each row also carries a formatted `time`.",
+    "Read-only tools for the Nobody Famous draft combine. Use `get_active_event` for the current combine and its stations, `list_roster` for who is running, `get_leaderboard` for this year's official times, `get_all_time_records` for the fastest runs ever, and `list_awards` for superlatives. Times are milliseconds; each row also carries a formatted `time`.",
   tools: [getActiveEvent, listRoster, getLeaderboard, getAllTimeRecords, listAwards],
 });

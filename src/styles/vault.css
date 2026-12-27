@@ -1,0 +1,962 @@
+/* ---- The stage: three cards, a plinth and the light behind them ---------- */
+
+.nf-stage {
+  position: relative;
+  isolation: isolate;
+  max-width: 540px;
+  margin-inline: auto;
+  /* Where a mouse is looking from, -1 to 1. Written by showcase-stage.tsx. */
+  --look: 0;
+}
+.nf-beams {
+  position: absolute;
+  inset: -1rem calc(-1 * var(--spacing-page-x)) -10px;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 96%, oklch(0.957 0.0812 98 / 46%), transparent 40%),
+    radial-gradient(ellipse at 24% 60%, oklch(0.484 0.182 291 / 56%), transparent 53%),
+    radial-gradient(ellipse at 84% 57%, oklch(0.535 0.107 235 / 53%), transparent 50%);
+  mask-image: linear-gradient(transparent, oklch(0 0 0) 20%, oklch(0 0 0) 86%, transparent);
+}
+.nf-beams::before,
+.nf-beams::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.nf-beams::before {
+  background: repeating-conic-gradient(
+    from 3deg at 50% 77%,
+    oklch(0.958 0.024 351 / 9%) 0deg 8deg,
+    transparent 8deg 19deg
+  );
+  mask-image: radial-gradient(ellipse at 50% 70%, oklch(0 0 0), transparent 80%);
+}
+/* The dots of a cheap print run, only where the light falls. */
+.nf-beams::after {
+  background: radial-gradient(oklch(0.899 0.0517 236 / 30%) 0.85px, transparent 1px) 0 0/5px 5px;
+  mask-image: linear-gradient(transparent, oklch(0 0 0) 80%);
+  opacity: 0.6;
+}
+.nf-fan {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(174px, 54vw, 286px);
+  perspective: 800px;
+}
+.nf-fan::before,
+.nf-fan::after {
+  content: "✦";
+  position: absolute;
+  top: 0;
+  left: 5%;
+  color: var(--paper);
+  font-size: 18px;
+  line-height: 1;
+  text-shadow: 0 0 12px oklch(0.891 0.0952 324);
+}
+.nf-fan::after {
+  top: 7%;
+  left: auto;
+  right: 7%;
+  font-size: 11px;
+}
+.nf-spot {
+  --r: 0deg;
+  --s: 1;
+  --x: 0%;
+  --y: 0%;
+  position: absolute;
+  height: 100%;
+  aspect-ratio: 5/7;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--ink);
+  cursor: pointer;
+  /* A card has an edge: cut stock, then the brown of the board under it. */
+  box-shadow:
+    0 0 0 1px oklch(0.896 0.0444 90 / 53%),
+    1px 2px 0 oklch(0.717 0.0618 72),
+    1px 4px 1px oklch(0.381 0.0285 25),
+    0 7px 21px oklch(0.123 0.0402 283 / 79%);
+  transform: translate(var(--x), var(--y)) rotateZ(var(--r)) rotateY(calc(9deg * var(--look)))
+    scale(var(--s));
+  transition: transform 230ms var(--ease-snap);
+}
+.nf-spot-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    oklch(0.957 0.0333 73 / 25%) 28%,
+    oklch(1 0 0 / 2%) 34%,
+    transparent 40% 60%,
+    oklch(1 0 0 / 7%) 70%,
+    transparent 75%
+  );
+  background-size: 150%;
+  background-position: calc(50% + var(--look) * 70%) 0;
+}
+.nf-fan[data-count="3"] .nf-spot-1 {
+  z-index: 2;
+}
+.nf-fan[data-count="3"] :is(.nf-spot-0, .nf-spot-2) {
+  --x: -64%;
+  --y: 3%;
+  --r: -11deg;
+  --s: 0.83;
+}
+.nf-fan[data-count="3"] .nf-spot-2 {
+  --x: 64%;
+  --r: 11deg;
+}
+.nf-fan[data-count="2"] .nf-spot-0 {
+  --x: -42%;
+  --r: -8deg;
+}
+.nf-fan[data-count="2"] .nf-spot-1 {
+  --x: 42%;
+  --r: 8deg;
+}
+.nf-fan .nf-spot:focus-visible {
+  z-index: 3;
+  --y: -4%;
+  --s: 1.04;
+  --r: 0deg;
+}
+.nf-fan .nf-spot:active {
+  --s: 0.97;
+}
+@media (hover: hover) {
+  .nf-fan .nf-spot:hover {
+    z-index: 3;
+    --y: -4%;
+    --s: 1.04;
+    --r: 0deg;
+  }
+}
+/* The stage is set in the order it is read: left, right, then the one in front. */
+@media (prefers-reduced-motion: no-preference) {
+  .nf-spot {
+    animation: nf-spot-in 420ms var(--ease-snap) backwards;
+  }
+  .nf-spot-2 {
+    animation-delay: 60ms;
+  }
+  .nf-fan[data-count="3"] .nf-spot-1 {
+    animation-delay: 110ms;
+  }
+}
+@keyframes nf-spot-in {
+  from {
+    opacity: 0;
+    translate: 0 22px;
+  }
+}
+.nf-plinth {
+  position: relative;
+  z-index: -1;
+  width: 99%;
+  height: 12px;
+  margin: -3px auto 0;
+  background: linear-gradient(
+    oklch(0.571 0.0216 26),
+    oklch(0.841 0.077 83) 45%,
+    oklch(0.961 0.0549 93) 50%,
+    oklch(0.34 0.0319 0) 65%,
+    oklch(0.209 0.0429 284) 94%
+  );
+  clip-path: polygon(4% 0, 96% 0, 100% 65%, 100% 100%, 0 100%, 0 65%);
+  mask-image: linear-gradient(90deg, transparent, oklch(0 0 0) 12% 88%, transparent);
+}
+.nf-stage-empty {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: 540px;
+  min-height: 9rem;
+  margin-inline: auto;
+}
+/* A stage whose cards are still being counted: the light is on and nobody is up yet. */
+.nf-stage-waiting {
+  height: calc(clamp(174px, 54vw, 286px) + 53px);
+}
+.nf-textlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 44px;
+  color: var(--mint);
+  font-weight: 700;
+  cursor: pointer;
+}
+.nf-textlink:active {
+  filter: brightness(1.25);
+}
+@media (hover: hover) {
+  .nf-textlink:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* ---- Choosing them -------------------------------------------------------- */
+
+.nf-pin,
+.nf-pin-empty {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 5/7;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 7px;
+}
+.nf-pin {
+  background: var(--ink);
+  cursor: pointer;
+  transition: scale 120ms var(--ease-out);
+}
+.nf-pin:active:not(:disabled) {
+  scale: 0.96;
+}
+.nf-pin-empty {
+  border: 1px dashed var(--border-strong);
+  color: var(--muted-foreground);
+}
+.nf-pin-x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--foreground);
+}
+
+/* ---- The daily pack, as a ticket ------------------------------------------ */
+
+.nf-ticket {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 78px;
+  margin: 22px auto 14px;
+  border-radius: 10px;
+  color: oklch(0.232 0.0488 303);
+  background: linear-gradient(
+    109deg,
+    oklch(0.764 0.149 73) 0%,
+    oklch(0.869 0.148 86) 19%,
+    oklch(0.911 0.12 91) 58%,
+    oklch(0.852 0.155 83) 80%,
+    oklch(0.875 0.147 87)
+  );
+  box-shadow:
+    inset 0 1px 0 oklch(0.961 0.0703 97),
+    0 3px 0 oklch(0.545 0.111 54),
+    0 6px 10px oklch(0.138 0.0616 277);
+}
+.nf-ticket::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(oklch(0.482 0.107 49 / 52%) 1px, transparent 1px) 0 0/4px 4px;
+  mask-image: linear-gradient(105deg, oklch(0 0 0), transparent 39%, transparent 69%, oklch(0 0 0));
+  opacity: 0.5;
+}
+.nf-ticket-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 8px 0;
+  border-radius: inherit;
+  transition: translate 90ms var(--ease-out);
+}
+a.nf-ticket-main:active {
+  translate: 0 2px;
+}
+.nf-ticket small {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.nf-ticket-pack {
+  position: relative;
+  align-self: stretch;
+  width: 23%;
+  flex: none;
+}
+/* The pack leans out of the ticket, over both edges of it. */
+.nf-ticket-pack img {
+  position: absolute;
+  top: -15px;
+  left: 12%;
+  /* Its own column less the lean: at full height the wrapper would reach the words. */
+  width: auto;
+  max-width: 82%;
+  object-fit: contain;
+  height: calc(100% + 30px);
+  rotate: -10deg;
+  filter: drop-shadow(1px 3px 2px oklch(0.28 0.0594 10 / 40%));
+  transition: rotate 260ms var(--ease-snap);
+}
+.nf-ticket-title {
+  display: block;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 1.75rem;
+  line-height: 0.96;
+  text-transform: uppercase;
+}
+.nf-ticket-go {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  background: oklch(0.233 0.0481 315);
+  color: var(--paper);
+}
+.nf-ticket-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid oklch(0.875 0.147 87);
+  border-radius: 50%;
+  background: oklch(0.496 0.0821 187);
+}
+/* The stub, with the holes a perforation leaves. */
+.nf-ticket-stub {
+  position: relative;
+  display: flex;
+  min-width: 23%;
+  border-left: 2px dashed oklch(0.502 0.1 57 / 47%);
+}
+.nf-ticket-stub::before,
+.nf-ticket-stub::after {
+  content: "";
+  position: absolute;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.nf-ticket-stub::before {
+  top: -6px;
+}
+.nf-ticket-stub::after {
+  bottom: -8px;
+}
+.nf-ticket-stub button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.nf-ticket-stub button:active {
+  filter: brightness(0.85);
+}
+.nf-ticket-stub svg {
+  color: oklch(0.521 0.139 43);
+  fill: oklch(0.69 0.156 52);
+  --flame-edge: oklch(0.69 0.156 52 / 53%);
+}
+.nf-ticket-stub small {
+  font-size: 0.75rem;
+}
+@media (hover: hover) {
+  .nf-ticket-main:hover .nf-ticket-pack img {
+    rotate: -4deg;
+  }
+}
+/* Spent: the ticket has been torn and what is left is a stub in the pocket. */
+.nf-ticket-spent {
+  min-height: 58px;
+  margin-block: 18px 14px;
+  color: var(--paper);
+  background: oklch(0.256 0.0564 276);
+  box-shadow: inset 0 1px 0 oklch(0.367 0.0748 282);
+}
+.nf-ticket-spent::before {
+  opacity: 0.12;
+}
+.nf-ticket-spent .nf-ticket-pack {
+  width: 48px;
+}
+.nf-ticket-spent .nf-ticket-pack img {
+  top: 6%;
+  left: 14px;
+  height: 88%;
+  border-radius: 3px;
+}
+.nf-ticket-spent .nf-ticket-title {
+  font-size: 1.25rem;
+}
+.nf-ticket-spent small {
+  color: var(--muted-foreground);
+}
+.nf-ticket-spent .nf-ticket-stub {
+  border-color: oklch(1 0 0 / 21%);
+}
+.nf-ticket-spent .nf-ticket-go {
+  background: var(--raised);
+}
+@media (max-width: 360px) {
+  .nf-ticket-title {
+    font-size: 1.4375rem;
+  }
+  .nf-ticket-main {
+    gap: 6px;
+    padding-right: 9px;
+  }
+  .nf-ticket-pack img {
+    left: 7%;
+  }
+}
+/* One line about one thing, under the ticket or in a list. */
+.nf-slip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  min-height: 52px;
+  margin-bottom: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+/* ---- The binder ------------------------------------------------------------ */
+
+.nf-segments {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: oklch(0.221 0.0466 278);
+}
+.nf-segments > button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 4px;
+  border-radius: 9px;
+  color: var(--muted-foreground);
+  font-size: clamp(0.75rem, 3.4vw, 0.875rem);
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.nf-segments > button[aria-pressed="true"],
+.nf-segments > button[aria-selected="true"] {
+  background: var(--paper);
+  color: oklch(0.223 0.048 282);
+}
+.nf-segments > button:active:not([aria-pressed="true"]) {
+  background: var(--raised);
+}
+@media (hover: hover) {
+  .nf-segments > button:hover:not([aria-pressed="true"], [aria-selected="true"]) {
+    color: var(--foreground);
+  }
+}
+/* A choice among a few. Paper when it is the one, so gold stays the action's. */
+.nf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9999px;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.nf-chip[aria-pressed="true"],
+.nf-chip-on {
+  border-color: var(--paper);
+  background: var(--paper);
+  color: oklch(0.223 0.048 282);
+}
+.nf-chip:active:not([aria-pressed="true"], .nf-chip-on) {
+  background: var(--raised);
+}
+@media (hover: hover) {
+  .nf-chip:hover:not([aria-pressed="true"], .nf-chip-on) {
+    color: var(--foreground);
+  }
+}
+
+.nf-shelf {
+  margin-bottom: 10px;
+}
+.nf-shelf-tab {
+  width: 7px;
+  height: 20px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--set-accent);
+}
+.nf-shelf-rule {
+  height: 1px;
+  min-width: 8px;
+  flex: 1;
+  background: linear-gradient(to right, var(--line), oklch(0.375 0.0586 277 / 30%));
+}
+.nf-shelf-body {
+  padding-block: 4px 14px;
+}
+.nf-grid {
+  display: grid;
+  align-items: start;
+  gap: 18px 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(44%, 172px), 1fr));
+}
+/* A binder page: clear sleeves over a printed sheet, bound on the left. */
+.nf-grid[data-view="binder"] {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(
+    110deg,
+    oklch(0.358 0.0499 284 / 26%),
+    oklch(0.73 0.144 283 / 5%) 32%,
+    oklch(0.847 0.074 280 / 9%)
+  );
+  box-shadow:
+    inset 0 1px 0 oklch(0.749 0.0695 278 / 19%),
+    inset 4px 0 0 oklch(0.209 0.0377 278);
+}
+.nf-shelf[data-themed] .nf-grid[data-view="binder"] {
+  border-color: color-mix(in oklab, var(--set-accent) 34%, var(--line));
+}
+.nf-grid[data-view="compact"] {
+  gap: 12px 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(30%, 108px), 1fr));
+}
+.nf-grid[data-view="gallery"] {
+  gap: 30px;
+  grid-template-columns: minmax(0, 420px);
+  justify-content: center;
+}
+.nf-sleeve {
+  position: relative;
+}
+/* The sleeve's own light, over the card and under nothing: it takes no tap. */
+.nf-grid[data-view="binder"] .nf-sleeve::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    oklch(0.917 0.0439 242 / 17%),
+    transparent 22%,
+    transparent 67%,
+    oklch(0.911 0.03 256 / 7%) 74%,
+    transparent 78%
+  );
+  box-shadow:
+    inset 0 1px 0 oklch(0.912 0.0436 283 / 40%),
+    inset 1px 0 0 oklch(0.952 0.0257 296 / 31%);
+}
+.nf-tile {
+  display: block;
+  min-width: 0;
+}
+.nf-tile-cap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 9px 2px 2px;
+}
+.nf-tile-name {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+.nf-tile-count {
+  flex: none;
+  color: var(--mint);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.nf-tile-meta {
+  margin-inline: 2px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 550;
+  line-height: 1.35;
+}
+.nf-grid[data-view="compact"] .nf-tile-cap {
+  margin-top: 6px;
+}
+.nf-grid[data-view="compact"] .nf-tile-name {
+  -webkit-line-clamp: 1;
+  font-size: 0.75rem;
+}
+/* Three across, the star would be a third of the card. Its tap area stays. */
+.nf-grid[data-view="compact"] .nf-star {
+  scale: 0.72;
+  transform-origin: top right;
+}
+.nf-grid[data-view="gallery"] .nf-tile-name {
+  font-size: 1.125rem;
+}
+/* Tiles past the fold are not laid out until they are near it: a full binder is well
+   over a hundred cards, each with its own foil. */
+@supports (content-visibility: auto) {
+  .nf-shelf-body {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 480px;
+  }
+}
+
+/* ---- Side by side ---------------------------------------------------------- */
+
+@media (min-width: 60rem) {
+  .nf-vault:not([data-solo]) {
+    display: grid;
+    grid-template-columns: minmax(330px, 36%) minmax(0, 1fr);
+    align-items: start;
+    gap: 5%;
+  }
+  .nf-vault:not([data-solo]) .nf-rail {
+    position: sticky;
+    top: calc(78px + 22px);
+  }
+  .nf-fan {
+    height: clamp(198px, 19.5vw, 265px);
+  }
+  .nf-stage-waiting {
+    height: calc(clamp(198px, 19.5vw, 265px) + 53px);
+  }
+  .nf-grid {
+    column-gap: 17px;
+  }
+  .nf-grid[data-view="binder"] {
+    padding: 14px;
+  }
+  .nf-rail .nf-ticket {
+    margin-top: 34px;
+  }
+}
+/* A short wide window cannot hold the whole rail, and a sticky rail taller than the
+   screen has a bottom nobody can reach. */
+@media (min-width: 60rem) and (max-height: 690px) {
+  .nf-vault:not([data-solo]) .nf-rail {
+    position: static;
+  }
+}
+@media (min-width: 600px) {
+  .nf-beams {
+    mask-image: radial-gradient(ellipse at 50% 60%, oklch(0 0 0) 34%, transparent 71%);
+  }
+}
+.nf-vault[data-solo] .nf-rail {
+  max-width: 540px;
+  margin-inline: auto;
+}
+.nf-vault[data-solo] .nf-fan {
+  height: clamp(210px, 66vw, 380px);
+}
+
+/* ---- Finished sets -------------------------------------------------------- */
+
+.nf-plaques {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+.nf-plaque {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 10px 14px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+}
+button.nf-plaque {
+  cursor: pointer;
+  transition: scale 120ms var(--ease-out);
+}
+button.nf-plaque:active {
+  scale: 0.98;
+}
+@media (hover: hover) {
+  button.nf-plaque:hover {
+    border-color: var(--gold);
+  }
+}
+/* Foil on card stock: the one thing in the vault that is finished. */
+.nf-rosette {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 50%;
+  color: oklch(0.217 0.0475 311);
+  background: conic-gradient(
+    from 210deg,
+    var(--gold),
+    oklch(0.957 0.0531 89) 18%,
+    var(--gold) 34%,
+    oklch(0.7 0.13 70) 55%,
+    var(--gold) 78%,
+    oklch(0.957 0.0531 89) 90%,
+    var(--gold)
+  );
+}
+
+/* ---- One card, up close ----------------------------------------------------- */
+
+.nf-inspect-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: 48px;
+}
+/* Three buttons are wider than the way back, so a small phone centres the number between
+   them instead of on the page, where it would sit under the star. */
+@media (max-width: 430px) {
+  .nf-inspect-top {
+    grid-template-columns: auto 1fr auto;
+    text-align: center;
+  }
+}
+.nf-inspect-top > :last-child {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.nf-backlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-left: -8px;
+  padding: 0 12px 0 8px;
+  justify-self: start;
+  border-radius: 10px;
+  color: var(--paper);
+  font-size: 1rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.nf-backlink:active {
+  color: var(--gold);
+  translate: -2px 0;
+}
+.nf-star-btn[aria-pressed="true"] svg {
+  color: var(--gold);
+  fill: var(--gold);
+}
+
+.nf-studio {
+  position: relative;
+  isolation: isolate;
+}
+.nf-studio-row {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+.nf-studio-card {
+  width: 100%;
+  /* The height decides, or a short phone puts the name below the fold. */
+  max-width: var(--card-w, min(76%, calc(52svh * 5 / 7)));
+}
+.nf-aura {
+  position: absolute;
+  inset: -7% calc(-1 * var(--spacing-page-x)) -4%;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse closest-side,
+    color-mix(in oklab, var(--tier) 46%, transparent),
+    transparent 108%
+  );
+  opacity: 0.72;
+  pointer-events: none;
+}
+/* Beams, from behind the card. */
+.nf-aura::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(
+    at 50% 58%,
+    transparent 0 11deg,
+    oklch(0.97 0.013 285 / 10%) 11deg 14deg
+  );
+  mask-image: radial-gradient(ellipse closest-side, oklch(0 0 0), transparent);
+}
+.nf-studio-prev,
+.nf-studio-next {
+  position: absolute;
+  top: calc(50% - 22px);
+  z-index: 1;
+  background: oklch(0.21 0.047 279 / 72%);
+}
+.nf-studio-prev {
+  left: -8px;
+}
+.nf-studio-next {
+  right: -8px;
+}
+.nf-turnbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.nf-turn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nf-turn:active:not(:disabled) {
+  color: var(--foreground);
+  translate: 0 1px;
+}
+.nf-turn:disabled {
+  opacity: 0.4;
+}
+@media (hover: hover) {
+  .nf-turn:hover:not(:disabled) {
+    color: var(--foreground);
+  }
+}
+
+.nf-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--gold);
+}
+.nf-facts > * + *::before {
+  content: "/";
+  margin-right: 14px;
+  color: var(--muted-foreground);
+}
+.nf-curator {
+  width: 100%;
+  max-width: 520px;
+  margin: 10px auto 0;
+}
+.nf-story {
+  max-width: 38ch;
+  margin-top: 8px;
+  color: oklch(0.91 0.031 288);
+}
+
+.nf-viewer {
+  position: relative;
+  z-index: 10;
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: max(0.375rem, env(safe-area-inset-top)) var(--spacing-page-x)
+    max(1rem, env(safe-area-inset-bottom));
+}
+/* What a phone needs besides the card: the bar, the tools, the name and the button. */
+.nf-viewer .nf-studio-card {
+  --card-w: clamp(12.5rem, calc((100svh - 17rem) * 5 / 7), min(84%, 24rem));
+}
+
+@media (min-width: 60rem), (orientation: landscape) and (max-height: 34rem) {
+  .nf-duo {
+    display: grid;
+    grid-template-columns: 51% minmax(0, 1fr);
+    gap: 6%;
+    align-items: center;
+  }
+  /* A long column beside it, or the card would stand in the middle of the splits. */
+  .nf-duo[data-sticky] {
+    align-items: start;
+  }
+  .nf-duo > .nf-curator {
+    margin: 0;
+  }
+  .nf-viewer .nf-duo {
+    max-width: 1130px;
+    min-height: calc(100% - 60px);
+    margin-inline: auto;
+  }
+  .nf-viewer .nf-studio-card {
+    --card-w: min(80%, calc((100svh - 9.5rem) * 5 / 7), 30rem);
+  }
+  .nf-studio-prev {
+    left: 0;
+  }
+  .nf-studio-next {
+    right: 0;
+  }
+}
+/* The page's own card stays in sight while the numbers beside it are read. */
+@media (min-width: 60rem) and (min-height: 43rem) {
+  .nf-duo[data-sticky] > .nf-studio {
+    position: sticky;
+    top: 6.5rem;
+  }
+}

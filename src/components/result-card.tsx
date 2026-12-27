@@ -13,6 +13,7 @@ import {
   shareResultLayout,
 } from "@/lib/share-result-layout";
 import type { ResultCardData } from "@/lib/result-card-data";
+import { SHARE_INK, SHARE_MARK, SHARE_ROOM, SHARE_TITLE } from "@/lib/share-look";
 
 export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(function ResultCard(
   { data },
@@ -33,8 +34,8 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
     gap: 12,
     padding: "0 20px",
     borderRadius: 12,
-    background: "rgba(255,255,255,0.05)",
-    border: "1px solid rgba(255,255,255,0.08)",
+    background: SHARE_INK.panel,
+    border: `1px solid ${SHARE_INK.line}`,
   };
   return (
     <div
@@ -42,10 +43,7 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
       style={{
         width: RESULT_W,
         height: RESULT_H,
-        background:
-          "radial-gradient(circle at 50% 20%, oklch(0.28 0.06 220) 0%, oklch(0.12 0.02 240) 55%, oklch(0.08 0.015 240) 100%)",
-        color: "white",
-        fontFamily: "'Barlow Condensed', system-ui, sans-serif",
+        ...SHARE_ROOM,
         padding: RESULT_PAD,
         display: "flex",
         flexDirection: "column",
@@ -67,17 +65,12 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
             style={{
               fontSize: 22,
               lineHeight: 1.2,
-              letterSpacing: "0.4em",
-              color: "#67e8f9",
-              fontWeight: 800,
-              textTransform: "uppercase",
+              ...SHARE_MARK,
             }}
           >
-            Will YOU Be My Hero?
+            Nobody Famous
           </div>
-          <div style={{ fontSize: 56, fontWeight: 900, textTransform: "uppercase", lineHeight: 1 }}>
-            Draft Combine {data.eventYear ?? ""}
-          </div>
+          <div style={{ fontSize: 56, ...SHARE_TITLE }}>Draft Combine {data.eventYear ?? ""}</div>
         </div>
         {data.rank != null && (
           <div
@@ -87,13 +80,12 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
               height: HEADER_H,
               flexShrink: 0,
               borderRadius: 999,
-              border: "3px solid #38bdf8",
-              boxShadow: "0 0 40px #38bdf8",
+              border: `3px solid ${SHARE_INK.gold}`,
               display: "grid",
               placeItems: "center",
               fontSize: 60,
               fontWeight: 900,
-              color: "#38bdf8",
+              color: SHARE_INK.gold,
             }}
           >
             #{data.rank}
@@ -110,12 +102,12 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
             height: HERO_H,
             borderRadius: 24,
             overflow: "hidden",
-            background: "linear-gradient(135deg,#0e7490,#155e75)",
+            background: "linear-gradient(135deg, oklch(0.42 0.18 295), oklch(0.24 0.1 293))",
             display: "grid",
             placeItems: "center",
             fontSize: 90,
             fontWeight: 900,
-            border: "4px solid rgba(56,189,248,0.5)",
+            border: `4px solid ${SHARE_INK.gold}`,
           }}
         >
           {photoUrl ? (
@@ -137,9 +129,7 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
           <div
             style={{
               fontSize: 84,
-              fontWeight: 900,
-              textTransform: "uppercase",
-              lineHeight: 1,
+              ...SHARE_TITLE,
               // Two lines and no more, so a long name cannot outgrow the 220px hero.
               // maxHeight rather than line-clamp, which the image exporter does not
               // reliably rasterise.
@@ -154,7 +144,7 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
               style={{
                 fontSize: 32,
                 lineHeight: 1.2,
-                color: "#94a3b8",
+                color: SHARE_INK.muted,
                 textTransform: "uppercase",
                 marginTop: 8,
                 whiteSpace: "nowrap",
@@ -171,8 +161,8 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
       <div
         style={{
           borderRadius: 24,
-          border: "1px solid rgba(56,189,248,0.35)",
-          background: "rgba(15,23,42,0.6)",
+          border: `1px solid ${SHARE_INK.line}`,
+          background: SHARE_INK.panel,
           padding: 40,
           textAlign: "center",
         }}
@@ -181,10 +171,7 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
           style={{
             fontSize: 22,
             lineHeight: 1.2,
-            letterSpacing: "0.4em",
-            color: "#67e8f9",
-            textTransform: "uppercase",
-            fontWeight: 800,
+            ...SHARE_MARK,
           }}
         >
           Official Time
@@ -194,16 +181,15 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
             fontFamily: "'Barlow Condensed', sans-serif",
             fontSize: 200,
             fontWeight: 900,
-            color: "#38bdf8",
+            color: SHARE_INK.gold,
             letterSpacing: "-0.02em",
             lineHeight: 1,
-            textShadow: "0 0 40px rgba(56,189,248,0.55)",
           }}
         >
           {formatTime(data.totalMs)}
         </div>
         {hasPenalty ? (
-          <div style={{ fontSize: 24, lineHeight: 1.2, color: "#fbbf24", marginTop: 8 }}>
+          <div style={{ fontSize: 24, lineHeight: 1.2, color: SHARE_INK.gold, marginTop: 8 }}>
             + {formatTime(data.penaltyMs)} penalty
           </div>
         ) : null}
@@ -215,10 +201,7 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
             style={{
               fontSize: 22,
               lineHeight: 1.2,
-              letterSpacing: "0.4em",
-              color: "#67e8f9",
-              textTransform: "uppercase",
-              fontWeight: 800,
+              ...SHARE_MARK,
               marginBottom: 16,
             }}
           >
@@ -254,7 +237,7 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
                   style={{
                     fontSize: layout.timePx,
                     lineHeight: 1.2,
-                    color: "#38bdf8",
+                    color: SHARE_INK.gold,
                     fontWeight: 800,
                     flexShrink: 0,
                   }}
@@ -264,7 +247,7 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
               </div>
             ))}
             {layout.hidden > 0 && (
-              <div style={{ ...cell, justifyContent: "center", color: "#94a3b8" }}>
+              <div style={{ ...cell, justifyContent: "center", color: SHARE_INK.muted }}>
                 <span
                   style={{
                     fontSize: layout.labelPx,
@@ -291,7 +274,7 @@ export const ResultCard = forwardRef<HTMLDivElement, { data: ResultCardData }>(f
           overflow: "hidden",
           textOverflow: "ellipsis",
           letterSpacing: "0.3em",
-          color: "#64748b",
+          color: SHARE_INK.muted,
           textTransform: "uppercase",
           textAlign: "center",
           fontWeight: 700,

@@ -6,6 +6,11 @@ import { describe, expect, it } from "vitest";
 // import.meta.url is not a file: URL and node:fs refuses it. Same note as
 // src/lib/color.test.ts, which reads the same sheet for the same reason.
 const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+/** The screens' own sheets, which carry hovers of their own. */
+const sheets = ["brand", "vault", "market", "profile", "pack"].map((name) => ({
+  name: `styles/${name}.css`,
+  css: readFileSync(resolve(process.cwd(), `src/styles/${name}.css`), "utf8"),
+}));
 
 /**
  * Walks the sheet once, tracking which blocks are open at every character, and
@@ -13,7 +18,7 @@ const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
  * hover.
  *
  * A regex cannot answer this — the guard and the rule it protects are separated
- * by a brace, and the two live hundreds of lines apart in `.neon-btn`'s case.
+ * by a brace, and the two live hundreds of lines apart in `.nf-btn`'s case.
  * What the e2e suite proves in a browser, this proves about the source, in a
  * second, for every rule at once rather than the handful a spec can click.
  */
@@ -69,21 +74,24 @@ describe("press feedback on a coarse pointer", () => {
 
   it("leaves no hand-written :hover able to latch on a touch screen", () => {
     // The failure this catches is not a missing effect, it is a stuck one: an
-    // ungated :hover stays on whatever was tapped last, and .tier-chip's stuck
-    // state was within a hair of the class that means "selected".
+    // ungated :hover stays on whatever was tapped last, which on a chip is within a hair of
+    // the class that means "selected".
     expect(
-      ungatedHovers(css),
+      [{ name: "styles.css", css }, ...sheets].flatMap((sheet) =>
+        ungatedHovers(sheet.css).map((rule) => `${sheet.name}: ${rule}`),
+      ),
       "These :hover rules are not inside an @media (hover: hover) query, so on a " +
         "phone they stick to the last control tapped. Gate them the way " +
-        ".neon-btn and .tier-chip are, and give the press its own :active rule.",
+        ".nf-btn is, and give the press its own :active rule.",
     ).toEqual([]);
   });
 
-  it("gives the tier chip a press state of its own, ungated", () => {
-    // Gating the hover without adding this would have left the chip with no
-    // touch feedback at all — a fix that reads as a regression on the screen it
-    // was made for.
-    expect(css).toMatch(/&:active:not\(:disabled\) \{[^}]*transform: translateY\(1px\);/);
+  it("gives the buttons a press state of their own, ungated", () => {
+    // Gating the hover without adding this would leave a phone with no touch feedback at
+    // all: a fix that reads as a regression on the screen it was made for.
+    const ungated = css.replace(/@media \(hover: hover\)[\s\S]*?\n {2}\}/g, "");
+    expect(ungated).toMatch(/\.nf-btn:active:not\(:disabled\) \{[^}]*translate: 0 2px;/);
+    expect(ungated).toMatch(/\.nf-icon-btn:active:not\(:disabled\) \{[^}]*translate: 0 1px;/);
   });
 
   it("takes iOS's own tap flash off the elements that own a press", () => {
@@ -193,7 +201,7 @@ describe("the page-height token reserves the header that is really there", () =>
   /** The sticky header element, from its opening tag to its close. */
   const header = /<motion\.header[\s\S]*?<\/motion\.header>/.exec(nav)?.[0] ?? "";
   const headerClass = /className="(sticky top-0[^"]*)"/.exec(header)?.[1] ?? "";
-  const rowClass = /className="(mx-auto flex max-w-6xl[^"]*)"/.exec(header)?.[1] ?? "";
+  const rowClass = /className="(mx-auto flex max-w-\[1270px\][^"]*)"/.exec(header)?.[1] ?? "";
 
   it("reads a header it can measure", () => {
     expect(headerClass, "site-nav's sticky header moved or was renamed").toContain("pt-safe");

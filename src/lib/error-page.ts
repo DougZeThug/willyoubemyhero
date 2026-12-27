@@ -19,21 +19,20 @@ export function renderErrorPage(): string {
     <meta charset="utf-8" />
     <title>This page didn't load</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- --bg as hex, because a meta tag cannot read a custom property and
-         browsers still want sRGB here. Deliberately not __root.tsx's #0a1420:
-         that is the app shell's chrome, and this document's ground is --bg. -->
-    <meta name="theme-color" content="#03080d" />
+    <!-- --ink as hex, because a meta tag cannot read a custom property and
+         browsers still want sRGB here. -->
+    <meta name="theme-color" content="#0a0b1b" />
     <style>
       :root { color-scheme: dark; }
-      body { font: 15px/1.5 system-ui, -apple-system, sans-serif; background: oklch(0.13 0.015 240); color: oklch(0.97 0.005 240); display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
-      .card { max-width: 28rem; width: 100%; text-align: center; padding: 1.5rem; background: oklch(0.17 0.02 240); border: 1px solid oklch(1 0 0 / 8%); border-radius: 12px; }
-      h1 { font-family: "Barlow Condensed", ui-sans-serif, system-ui, sans-serif; font-size: 1.375rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.02em; margin: 0 0 0.5rem; }
-      p { color: oklch(0.78 0.02 230); margin: 0 0 1.5rem; }
+      body { font: 15px/1.5 system-ui, -apple-system, sans-serif; background: oklch(0.158 0.0337 279); color: oklch(0.983 0.00947 299); display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
+      .card { max-width: 28rem; width: 100%; text-align: center; padding: 1.5rem; background: oklch(0.225 0.0464 278); border: 1px solid oklch(0.375 0.0586 277); border-radius: 12px; }
+      h1 { font-family: "Barlow Condensed", ui-sans-serif, system-ui, sans-serif; font-size: 2rem; line-height: 1; font-style: italic; font-weight: 900; text-transform: uppercase; letter-spacing: -0.015em; color: oklch(0.957 0.0531 89); margin: 0 0 0.5rem; }
+      p { color: oklch(0.798 0.0324 282); margin: 0 0 1.5rem; }
       .actions { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; }
-      a, button { min-height: 44px; padding: 0 1.125rem; font: inherit; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; }
-      .primary { border-radius: 9999px; border-color: oklch(0.82 0.14 210 / 55%); background: linear-gradient(180deg, oklch(0.22 0.03 235) 0%, oklch(0.16 0.025 240) 100%); color: oklch(0.82 0.14 210); }
-      .secondary { border-radius: 10px; border-color: oklch(1 0 0 / 15%); background: transparent; color: oklch(0.78 0.02 230); }
-      :focus-visible { outline: 2px solid oklch(0.98 0.01 240 / 85%); outline-offset: 2px; }
+      a, button { min-height: 44px; padding: 0 1.125rem; font: inherit; font-weight: 700; cursor: pointer; border-radius: 10px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; }
+      .primary { background: oklch(0.871 0.146 86); color: oklch(0.217 0.0475 311); box-shadow: inset 0 1.5px 0 oklch(0.962 0.0975 103), 0 3px 0 oklch(0.617 0.122 60); }
+      .secondary { border-color: oklch(1 0 0 / 35%); background: oklch(0.269 0.0518 279); color: inherit; }
+      :focus-visible { outline: 3px solid oklch(0.871 0.123 185); outline-offset: 2px; }
     </style>
   </head>
   <body>

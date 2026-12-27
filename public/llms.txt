@@ -1,4 +1,4 @@
-# Will YOU Be My Hero? — Draft Combine
+# Nobody Famous — Draft Combine
 
 > A phone-first app for a fantasy football draft combine: live timing, a leaderboard, trading cards, packs, trades and end-of-day awards.
 

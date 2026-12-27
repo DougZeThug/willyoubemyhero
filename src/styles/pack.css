@@ -1,0 +1,553 @@
+/* ---- The pack: one object in its own light, a way back, and nothing else -------------- */
+
+.nf-pack {
+  --pk-light: oklch(0.585 0.221 294);
+  /* Everything on the screen that is not the pack or the card, top to bottom. */
+  --pk-chrome: 21.5rem;
+  /* How wide the sealed pack is. It is half as tall again. */
+  --pk-unit: min(66vw, max(10rem, calc((100svh - var(--pk-chrome)) * 0.6)), 21rem);
+  /* How wide a card on the stand is. It is 5:7. */
+  --pk-card: min(20rem, 82vw, max(10rem, calc((100svh - var(--pk-chrome)) * 5 / 7)));
+  position: relative;
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+  overflow: clip;
+  padding: max(9px, env(safe-area-inset-top)) var(--spacing-page-x)
+    max(12px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse 60% 42% at 50% 49%, oklch(0.31 0.12 291 / 50%), transparent),
+    linear-gradient(165deg, oklch(0.21 0.045 285), oklch(0.165 0.045 283) 54%, var(--ink));
+}
+.nf-pack::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(oklch(0.72 0.14 282 / 20%) 0.85px, transparent 1px) 0 0/5px 5px;
+  mask-image: radial-gradient(ellipse at center, oklch(0 0 0), transparent 83%);
+}
+.nf-pack-top {
+  position: relative;
+  z-index: 30;
+  display: grid;
+  width: 100%;
+  max-width: 860px;
+  align-self: center;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.nf-pack-back {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding-right: 10px;
+  color: var(--paper);
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: opacity 200ms var(--ease-snap);
+}
+.nf-pack-back:active {
+  color: var(--gold);
+  translate: -2px 0;
+}
+/* The house lights go down for the rip and come up on the cards. Under the pack, never over
+   it, and a part of the room rather than of the pack, so it outlives both. */
+.nf-pack::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 90% 60% at 50% 46%,
+    oklch(0.1 0.03 285 / 45%),
+    oklch(0.06 0.02 285 / 88%)
+  );
+  opacity: 0;
+  transition: opacity 420ms var(--ease-snap);
+}
+.nf-pack[data-room="opening"]::after {
+  opacity: 1;
+}
+/* One card, over whatever screen it was earned on: a bought pull, a streak rung, a finished
+   set. A room of its own and not a pane of glass, so nothing behind competes with it. */
+.nf-pack[data-over] {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  overflow-y: auto;
+  outline: none;
+  animation: nf-room-in 260ms var(--ease-snap);
+}
+@keyframes nf-room-in {
+  from {
+    opacity: 0;
+  }
+}
+.nf-pack-main {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  width: 100%;
+  max-width: 690px;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-inline: auto;
+}
+
+/* Head, object, foot. One grid for the sealed pack and for the card on the stand, so the
+   thing being looked at does not move when one becomes the other. */
+.nf-pack-scene {
+  position: relative;
+  display: grid;
+  width: 100%;
+  grid-template:
+    "head" auto
+    "stage" auto
+    "foot" auto / minmax(0, 1fr);
+  justify-items: center;
+  row-gap: clamp(8px, 2.4svh, 22px);
+}
+.nf-pack-head {
+  z-index: 1;
+  grid-area: head;
+  display: grid;
+  width: 100%;
+  min-height: 84px;
+  align-content: end;
+  justify-items: center;
+  text-align: center;
+}
+.nf-pack-head :is(h1, h2) {
+  font-size: clamp(2.375rem, 12vw, 4rem);
+  text-shadow:
+    1px 2px 0 oklch(0.19 0.06 300),
+    2px 4px 0 oklch(0.42 0.13 310 / 42%);
+}
+.nf-pack-head[data-long] :is(h1, h2) {
+  font-size: clamp(1.75rem, 8vw, 2.75rem);
+}
+.nf-pack-here {
+  z-index: 1;
+  grid-area: stage;
+  align-self: center;
+  justify-self: center;
+}
+.nf-pack-foot,
+.nf-pack-skip {
+  grid-area: foot;
+}
+.nf-pack-foot {
+  z-index: 1;
+  display: grid;
+  width: min(100%, 390px);
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.nf-pack-note {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.nf-pack-skip {
+  position: relative;
+  z-index: 30;
+  align-self: start;
+  min-height: 48px;
+  padding-inline: 28px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: oklch(0.158 0.0337 279 / 70%);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.nf-pack-skip:active {
+  background: var(--raised);
+  translate: 0 1px;
+}
+
+/* The light. Behind everything, and under no finger. */
+.nf-pack-light {
+  position: relative;
+  z-index: 0;
+  grid-area: stage;
+  width: 100%;
+  height: 100%;
+  min-height: calc(var(--pk-unit) * 1.56);
+  pointer-events: none;
+}
+.nf-pack-halo {
+  position: absolute;
+  inset: -32% -24%;
+  background: radial-gradient(
+    ellipse closest-side,
+    color-mix(in oklab, var(--pk-light) 88%, transparent),
+    color-mix(in oklab, var(--pk-light) 52%, transparent) 50%,
+    transparent 97%
+  );
+  opacity: 0.8;
+  transition: opacity 420ms var(--ease-snap);
+}
+.nf-pack-halo::before,
+.nf-pack-halo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.nf-pack-halo::before {
+  background: repeating-conic-gradient(
+    from 6deg,
+    oklch(0.82 0.1 298 / 26%) 0deg,
+    transparent 5deg 9deg,
+    oklch(0.92 0.05 320 / 9%) 10deg,
+    oklch(0.9 0.06 312 / 10%) 15deg,
+    transparent 15deg 21deg
+  );
+  mask-image: radial-gradient(
+    ellipse closest-side,
+    oklch(0 0 0) 9%,
+    oklch(0 0 0 / 53%) 57%,
+    transparent 91%
+  );
+}
+.nf-pack-halo::after {
+  background: radial-gradient(circle, oklch(0.14 0.06 295 / 46%) 1.25px, transparent 1.45px) 0 0/6px
+    6px;
+  mask-image: radial-gradient(
+    ellipse closest-side,
+    transparent 27%,
+    oklch(0 0 0 / 93%) 53%,
+    transparent 74%
+  );
+}
+.nf-pack-dial {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--pk-unit) * 1.53);
+  aspect-ratio: 1;
+  border: 1px solid oklch(0.9 0.06 312 / 26%);
+  border-radius: 50%;
+  outline: 1px solid oklch(0.92 0.05 312 / 12%);
+  outline-offset: 8px;
+  transform: translate(-50%, -50%) rotate(4deg);
+}
+.nf-pack-dial::before {
+  content: "";
+  position: absolute;
+  inset: -17px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(oklch(0.91 0.1 84 / 35%) 0 0.5deg, transparent 0.6deg 5deg);
+  mask-image: radial-gradient(
+    closest-side,
+    transparent calc(100% - 5px),
+    oklch(0 0 0) calc(100% - 4px)
+  );
+}
+.nf-pack-light > i {
+  display: block;
+  aspect-ratio: 1/1.35;
+  background: currentColor;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+.nf-pack-light > i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+/* What it lies on. */
+.nf-pack-light::after {
+  content: "";
+  position: absolute;
+  bottom: -2%;
+  left: 50%;
+  width: var(--pk-unit);
+  height: 40px;
+  border-radius: 50%;
+  background: oklch(0.12 0.04 283 / 77%);
+  filter: blur(14px);
+  transform: translateX(-50%);
+}
+
+/* The seam, and where to take hold of it. */
+.nf-foil-shape {
+  mask: url("/brand/foil.webp") center/100% 100% no-repeat;
+}
+.nf-grip {
+  position: absolute;
+  z-index: 2;
+  inset: 10.2% -8% auto;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  translate: 0 -50%;
+  transition: opacity 90ms linear;
+}
+.nf-grip > i {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--gold);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 3px oklch(0.2 0.06 316),
+    0 3px 0 3px oklch(0.2 0.06 293);
+}
+.nf-grip svg {
+  width: 23px;
+  height: 23px;
+  stroke-width: 3;
+}
+.nf-grip > span {
+  height: 2px;
+  flex: 1;
+  background: repeating-linear-gradient(to right, var(--paper) 0 7px, transparent 7px 13px);
+  filter: drop-shadow(0 1px 1px oklch(0 0 0));
+}
+.nf-grip > b {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 0 0 3px oklch(0.19 0.07 290);
+}
+
+/* ---- The card on the stand ------------------------------------------------------------ */
+
+.nf-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding-block: 4px 10px;
+}
+.nf-dots > i {
+  width: 17px;
+  height: 4px;
+  background: oklch(0.4 0.05 288);
+  transform: skewX(-20deg);
+  transition:
+    width 200ms var(--ease-snap),
+    background-color 200ms var(--ease-snap);
+}
+.nf-dots > i[data-at="past"] {
+  background: var(--mint);
+}
+.nf-dots > i[data-at="here"] {
+  width: 33px;
+  background: var(--gold);
+}
+
+/* ---- The recap ------------------------------------------------------------------------ */
+
+.nf-roll {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 480px;
+  justify-content: center;
+  margin: 22px auto 26px;
+}
+.nf-roll::before {
+  content: "";
+  position: absolute;
+  inset: -25% -10%;
+  background: radial-gradient(ellipse closest-side, oklch(0.5 0.23 291 / 85%), transparent);
+  pointer-events: none;
+}
+.nf-roll-card {
+  --r: 0deg;
+  --x: 0%;
+  --y: 0%;
+  position: relative;
+  width: 33%;
+  aspect-ratio: 5/7;
+  cursor: pointer;
+  rotate: var(--r);
+  translate: var(--x) var(--y);
+  transition:
+    translate 180ms var(--ease-snap),
+    rotate 180ms var(--ease-snap),
+    scale 120ms var(--ease-snap);
+}
+.nf-roll[data-count="3"] .nf-roll-card:nth-child(1) {
+  --r: -8deg;
+  --x: 10%;
+  --y: 6%;
+}
+.nf-roll[data-count="3"] .nf-roll-card:nth-child(2) {
+  --y: -3%;
+  z-index: 1;
+}
+.nf-roll[data-count="3"] .nf-roll-card:nth-child(3) {
+  --r: 8deg;
+  --x: -10%;
+  --y: 6%;
+}
+.nf-roll-card:focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+}
+/* Pressed back into the fan it came out of. */
+.nf-roll-card:active {
+  scale: 0.97;
+}
+@media (hover: hover) {
+  .nf-roll-card:hover {
+    --y: -6%;
+    z-index: 2;
+  }
+}
+.nf-receipt {
+  position: relative;
+  width: 100%;
+  max-width: 568px;
+  margin: 0 auto 18px;
+  padding: 16px 17px 8px;
+  background: linear-gradient(
+    106deg,
+    oklch(0.957 0.0531 89),
+    oklch(0.943 0.05 85) 45%,
+    oklch(0.89 0.07 84)
+  );
+  color: var(--ink);
+  clip-path: polygon(0 0, 98% 0, 100% 10px, 100% 100%, 2% 100%, 0 calc(100% - 10px));
+}
+.nf-receipt-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 11px;
+  border-bottom: 1px dashed oklch(0.47 0.045 62);
+  font: 500 0.75rem var(--font-mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.nf-receipt li {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  gap: 10px;
+  padding-block: 5px;
+  border-bottom: 1px solid oklch(0.39 0.06 78 / 20%);
+}
+.nf-receipt li:last-child {
+  border-bottom: 0;
+}
+.nf-receipt-what {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.35;
+}
+.nf-receipt-name {
+  display: block;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nf-receipt-detail {
+  display: block;
+  color: oklch(0.4 0.035 80);
+  font: 500 0.6875rem/1.4 var(--font-mono);
+}
+.nf-receipt-stamp {
+  flex: none;
+  padding: 3px 6px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  color: oklch(0.34 0.12 294);
+  font: 500 0.6875rem var(--font-mono);
+  text-transform: uppercase;
+  transform: rotate(-4deg);
+}
+.nf-receipt-stamp[data-kind="new"] {
+  color: oklch(0.42 0.09 180);
+}
+.nf-receipt-stamp[data-kind="upgrade"] {
+  color: oklch(0.46 0.12 50);
+}
+.nf-receipt-act {
+  min-height: 44px;
+  flex: none;
+  padding-inline: 10px;
+  border-radius: 8px;
+  color: oklch(0.34 0.12 294);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+/* A finger on paper: the line darkens under it. */
+a.nf-receipt-what:active,
+.nf-receipt-act:active:not(:disabled) {
+  background: oklch(0.39 0.06 78 / 12%);
+}
+.nf-receipt-act:disabled {
+  opacity: 0.55;
+}
+
+/* ---- Small, tall, sideways ------------------------------------------------------------ */
+
+@media (max-height: 690px) {
+  .nf-pack {
+    --pk-chrome: 19rem;
+  }
+  .nf-pack-head {
+    min-height: 66px;
+  }
+  .nf-pack-head :is(h1, h2) {
+    font-size: clamp(2rem, 9.5vw, 2.5rem);
+  }
+  .nf-pack-scene {
+    row-gap: 6px;
+  }
+}
+/* A phone on its side: the object on the left, the words and the button beside it. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .nf-pack {
+    --pk-chrome: 5rem;
+    --pk-unit: min(38vw, calc((100svh - 6.5rem) * 0.64));
+    --pk-card: min(38vw, calc((100svh - 5.5rem) * 5 / 7));
+  }
+  .nf-pack-main {
+    max-width: 780px;
+  }
+  .nf-pack-scene {
+    grid-template:
+      "stage head" 1fr
+      "stage foot" 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 24px;
+  }
+  .nf-pack-light {
+    min-height: 0;
+  }
+  .nf-pack-foot {
+    align-self: start;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nf-pack-dial {
+    animation: nf-dial-turn 90s linear infinite;
+  }
+  @keyframes nf-dial-turn {
+    to {
+      transform: translate(-50%, -50%) rotate(364deg);
+    }
+  }
+}

@@ -1,0 +1,354 @@
+/* Your own page, and the event's score panels. */
+
+.nf-you {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 34px;
+  max-width: 540px;
+  margin-inline: auto;
+}
+
+/* ---- The pass ----------------------------------------------------------------- */
+
+.nf-pass {
+  position: relative;
+  overflow: hidden;
+  padding: 7px;
+  isolation: isolate;
+  border-radius: 14px;
+  background:
+    radial-gradient(oklch(0.719 0.108 66 / 13%) 1px, transparent 1px) 0 0/4px 4px,
+    var(--paper);
+  box-shadow:
+    0 4px oklch(0.706 0.102 62),
+    0 10px 16px oklch(0.143 0.05 281 / 55%);
+  color: oklch(0.226 0.064 298);
+}
+.nf-pass::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 2px solid;
+  border-radius: 10px;
+  pointer-events: none;
+}
+.nf-pass-stub {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border-radius: 5px 5px 0 0;
+  background: oklch(0.226 0.064 298);
+  color: var(--paper);
+  font: 500 0.75rem var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.nf-pass-id {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  min-height: 134px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  isolation: isolate;
+}
+/* The sunburst behind the host, fading out before it reaches the name. */
+.nf-pass-id::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 35%;
+  z-index: -1;
+  background: repeating-conic-gradient(
+    at 69% 60%,
+    oklch(0.841 0.158 82) 0 7deg,
+    oklch(0.895 0.126 90) 7deg 15deg
+  );
+  mask-image: linear-gradient(to right, transparent, oklch(0 0 0) 67%);
+}
+.nf-pass-id .nf-mark {
+  color: oklch(0.353 0.088 320);
+}
+.nf-pass-id h1 {
+  color: oklch(0.226 0.064 298);
+  font: italic 900 clamp(2.25rem, 11.5vw, 3.75rem) / 0.95 var(--font-display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-shadow: 2px 2px 0 oklch(0.838 0.161 79);
+  text-transform: uppercase;
+}
+.nf-pass-id > img {
+  width: clamp(92px, 27vw, 128px);
+  flex: none;
+}
+.nf-pass-code {
+  display: block;
+  width: 118px;
+  max-width: 100%;
+  height: 15px;
+  margin-top: 12px;
+  --bar: oklch(0.226 0.064 298);
+  background: repeating-linear-gradient(
+    to right,
+    var(--bar) 0 2px,
+    transparent 2px 4px,
+    var(--bar) 4px 9px,
+    transparent 9px 12px,
+    var(--bar) 12px 13px,
+    transparent 13px 15px
+  );
+}
+.nf-pass-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 10px 0 11px;
+  border-top: 2px dashed oklch(0.226 0.064 298 / 46%);
+  text-align: center;
+}
+.nf-pass-strip > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  padding: 0 4px;
+}
+.nf-pass-strip > div + div {
+  border-left: 1px solid oklch(0.226 0.064 298 / 38%);
+}
+.nf-pass-strip dt {
+  font: 500 0.75rem var(--font-mono);
+  text-transform: uppercase;
+}
+.nf-pass-strip dd {
+  font: 800 1.75rem / 1.15 var(--font-display);
+}
+
+/* ---- A thing worth opening ------------------------------------------------------ */
+
+.nf-feature {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  width: 100%;
+  min-height: 96px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+  padding: 10px 16px;
+  isolation: isolate;
+  border: 1px solid oklch(0.624 0.199 302 / 68%);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 81% 30%, oklch(0.596 0.206 295), transparent 27%),
+    linear-gradient(40deg, oklch(0.252 0.089 290), oklch(0.395 0.151 293));
+  color: var(--paper);
+  text-align: left;
+  cursor: pointer;
+}
+.nf-feature .nf-mark {
+  color: oklch(0.888 0.063 299);
+}
+.nf-feature > img {
+  width: 76px;
+  flex: none;
+  rotate: -7deg;
+  translate: 0 7px;
+  transition:
+    rotate 220ms var(--ease-snap),
+    translate 220ms var(--ease-snap);
+}
+.nf-feature:active {
+  translate: 0 1px;
+}
+@media (hover: hover) {
+  .nf-feature:hover > img {
+    rotate: 4deg;
+    translate: 0 -2px;
+  }
+}
+
+/* ---- Medals ---------------------------------------------------------------------- */
+
+.nf-medals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+  gap: 20px 8px;
+  margin-top: 14px;
+  font-size: 0.875rem;
+  text-align: center;
+}
+.nf-medal {
+  position: relative;
+  display: grid;
+  width: 62px;
+  height: 62px;
+  place-items: center;
+  margin: 8px auto 27px;
+  isolation: isolate;
+  color: var(--muted-foreground);
+}
+.nf-medal::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 3px solid oklch(0.508 0.056 278);
+  border-radius: 50%;
+  background: oklch(0.302 0.056 277);
+  box-shadow:
+    inset 0 0 0 3px oklch(0.217 0.046 283),
+    0 4px 0 oklch(0.164 0.026 283);
+}
+.nf-medal::after {
+  content: "";
+  position: absolute;
+  inset: 63% 20% -29%;
+  z-index: -2;
+  background: linear-gradient(90deg, oklch(0.363 0.055 278) 50%, oklch(0.349 0.055 278) 50%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 73%, 0 100%);
+}
+.nf-medal > svg {
+  width: 28px;
+  height: 28px;
+}
+.nf-medal[data-big] {
+  width: 124px;
+  height: 124px;
+  margin: 0 auto 58px;
+}
+.nf-medal[data-big] > svg {
+  width: 58px;
+  height: 58px;
+}
+.nf-medal-note {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+:is(.nf-medals > li[data-won] .nf-medal, .nf-medal[data-won]) {
+  color: oklch(0.257 0.066 342);
+}
+:is(.nf-medals > li[data-won] .nf-medal, .nf-medal[data-won])::before {
+  border-color: oklch(0.913 0.111 91);
+  background: linear-gradient(
+    135deg,
+    oklch(0.822 0.152 75) 20%,
+    oklch(0.96 0.066 92) 43%,
+    oklch(0.838 0.157 82) 44%,
+    oklch(0.898 0.131 90) 81%
+  );
+  box-shadow:
+    inset 0 0 0 2px oklch(0.546 0.116 53),
+    0 4px 0 oklch(0.584 0.105 53);
+}
+:is(.nf-medals > li[data-won] .nf-medal, .nf-medal[data-won])::after {
+  background: linear-gradient(90deg, oklch(0.661 0.186 295) 50%, oklch(0.506 0.189 298) 50%);
+}
+.nf-medals > li[data-won] .nf-medal-note {
+  color: var(--gold);
+}
+
+/* ---- The score panel --------------------------------------------------------------- */
+
+.nf-score {
+  padding: 18px;
+  border: 1px solid oklch(0.593 0.071 200);
+  border-radius: 13px;
+  background:
+    radial-gradient(oklch(0.904 0.114 193 / 7%) 0.9px, transparent 1px) 0 0/5px 5px,
+    linear-gradient(130deg, oklch(0.321 0.057 213), oklch(0.216 0.043 262));
+  box-shadow: 0 4px oklch(0.254 0.055 264);
+  color: var(--paper);
+}
+.nf-time {
+  font: 500 0.9375rem / 1.1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.nf-score .nf-time {
+  color: var(--gold);
+  font-size: clamp(1.6875rem, 8vw, 2.5rem);
+  letter-spacing: -0.055em;
+}
+
+@media (min-width: 60rem) {
+  .nf-you {
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 7%;
+  }
+  .nf-pass-id {
+    padding-inline: 26px;
+  }
+}
+
+/* ---- Game day ------------------------------------------------------------------------ */
+
+.nf-round {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--foreground);
+}
+.nf-round:active {
+  color: var(--gold);
+  translate: 0 1px;
+}
+@media (hover: hover) {
+  .nf-round:hover {
+    color: var(--gold);
+  }
+}
+.nf-chips {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+.nf-chips > a {
+  display: grid;
+  min-height: 44px;
+  flex: 1;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.nf-chips > a[aria-current="page"] {
+  border-color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .nf-chips > a:not([aria-current="page"]):hover {
+    border-color: var(--violet);
+    color: var(--foreground);
+  }
+}
+/* One finisher. The place and the time are the ends of the line and never give way. */
+.nf-run {
+  display: flex;
+  min-height: 62px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.nf-place {
+  flex: none;
+  min-width: 1.75rem;
+  color: var(--muted-foreground);
+  font: 500 0.8125rem var(--font-mono);
+}
+.nf-run[data-podium] .nf-place {
+  color: var(--gold);
+}
+.nf-page[data-narrow] {
+  max-width: calc(720px + 2 * var(--spacing-page-x));
+}
