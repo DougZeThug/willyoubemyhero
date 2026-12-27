@@ -2,7 +2,13 @@
 // one, and a milestone pays once per run whatever is tapped, lost or merged.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, count, isDenied, IDS, one, seedEvent, sql, together } from "./helpers";
-import { STREAK_MILESTONES, walkStreak } from "../../src/lib/streaks";
+import {
+  STREAK_MILESTONES,
+  standing,
+  waitingRewards,
+  walkStreak,
+  type PastClaim,
+} from "../../src/lib/streaks";
 import { secretTierRank } from "../../src/lib/secret-rarity";
 import { leagueDay, LEAGUE_TIME_ZONE } from "../../src/lib/league-day";
 
@@ -115,6 +121,40 @@ async function walked(cut?: string) {
     leagueDay(),
     cut,
   ).current;
+}
+
+/** The rewards the app would offer this person right now, off the rows Postgres holds. */
+async function offered({ participantId, guestId }: Who) {
+  const whose = participantId ? "participant_id = $1" : "guest_id = $1";
+  const id = [participantId ?? guestId];
+  const days = await sql<{ d: string }>(
+    `SELECT opened_on::text AS d FROM public.pack_opens WHERE ${whose}`,
+    id,
+  );
+  const claims = await sql<PastClaim>(
+    `SELECT milestone, streak_started_on::text, claimed_on::text
+       FROM public.streak_milestone_claims WHERE ${whose}`,
+    id,
+  );
+  const { streak, milestones } = standing(
+    days.map((r) => r.d),
+    claims,
+    leagueDay(),
+  );
+  return { day: streak.current, waiting: waitingRewards(milestones).map((m) => m.days) };
+}
+
+/** Take whatever the app offers next until it offers nothing, tapping every reward twice: the
+ * second tap is the retry of somebody whose first answer never came back. */
+async function collectAll(who: Who) {
+  const order: number[] = [];
+  for (;;) {
+    const [next] = (await offered(who)).waiting;
+    if (next === undefined || order.length > 9) return order;
+    expect((await claim(next, who)).ok).toBe(true);
+    expect((await claim(next, who)).ok).toBe(false);
+    order.push(next);
+  }
 }
 
 describe("grants", () => {
@@ -294,6 +334,69 @@ describe("claim_streak_milestone", () => {
     expect((await claim(7)).ok).toBe(true);
     expect(await claimRows()).toBe(2);
     expect(await pullRows()).toBe(2);
+  });
+});
+
+describe("every reward, in the order the app offers them", () => {
+  const alice = { participantId: IDS.alice };
+
+  it("reaches both on day 8, once each", async () => {
+    await ready(8);
+    expect(await collectAll(alice)).toEqual([7, 3]);
+    expect(await offered(alice)).toEqual({ day: 8, waiting: [] });
+    expect(await pullRows()).toBe(2);
+  });
+
+  it("reaches all five on day 60 once each, and only then starts the run over", async () => {
+    await ready(60);
+    expect((await offered(alice)).waiting).toEqual([30, 14, 7, 3, 60]);
+    expect(await collectAll(alice)).toEqual([30, 14, 7, 3, 60]);
+    expect(await offered(alice)).toEqual({ day: 1, waiting: [] });
+    expect(await claimRows()).toBe(5);
+    expect(await pullRows()).toBe(5);
+  });
+
+  it("leaves nothing behind when the last one is all that waits", async () => {
+    await ready(60);
+    for (const rung of [3, 7, 14, 30]) await paid(rung);
+    expect((await offered(alice)).waiting).toEqual([60]);
+    expect(await collectAll(alice)).toEqual([60]);
+  });
+
+  it("would lose the others if the last one went first, which is what the order is for", async () => {
+    await ready(60);
+    await paid(60);
+    expect(await offered(alice)).toEqual({ day: 1, waiting: [] });
+    expect((await claim(30)).reason).toBe("not_earned");
+  });
+
+  it("carries a guest's whole run over to the account they make late", async () => {
+    // Day 60 with nothing collected, because a guest without an account cannot collect.
+    await seedSecrets();
+    const guest = { guestId: GUEST };
+    await openDays(60, guest);
+    expect((await claim(30, guest)).reason).toBe("account_required");
+
+    await sql("SELECT public.claim_guest_packs($1, $2)", [IDS.alice, GUEST]);
+    await sql("SELECT public.claim_guest_streak_milestones($1, $2)", [IDS.alice, GUEST]);
+    await seedAccount(alice);
+    expect(await collectAll(alice)).toEqual([30, 14, 7, 3, 60]);
+    expect(await pullRows()).toBe(5);
+  });
+
+  it("does not pay again what the guest had collected before", async () => {
+    await seedSecrets();
+    const guest = { guestId: GUEST };
+    await seedAccount(guest);
+    await openDays(60, guest);
+    await paid(30, guest);
+    await paid(3, guest);
+
+    await sql("SELECT public.claim_guest_packs($1, $2)", [IDS.alice, GUEST]);
+    await sql("SELECT public.claim_guest_streak_milestones($1, $2)", [IDS.alice, GUEST]);
+    await seedAccount(alice);
+    expect(await collectAll(alice)).toEqual([14, 7, 60]);
+    expect(await claimRows()).toBe(5);
   });
 });
 

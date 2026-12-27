@@ -69,6 +69,15 @@ const pull = (
   acquired_at = `${pulled_on}T12:00:00Z`,
 ) => ({ secret_card_id, pulled_on, is_duplicate, acquired_at });
 
+/** The ledger's one row per person who has a card, in the order they are read. */
+const owners = (...cardIds: string[]) =>
+  cardIds.map((secret_card_id, i) => ({
+    id: `10000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    secret_card_id,
+    participant_id: i % 2 ? `member-${i}` : null,
+    guest_id: i % 2 ? null : `guest-${i}`,
+  }));
+
 describe("getMySecrets", () => {
   type Vault = {
     cards: {
@@ -108,10 +117,7 @@ describe("getMySecrets", () => {
     // The owner query's `.in(...)` is the leak guard; `ownerCount` counts people, never cards. Two
     // selects and a filter-blind mock, so the queue tells them apart.
     withDb({
-      "secret_card_pulls.select": [
-        { data: [pull()] },
-        { data: [{ secret_card_id: CARD_ID }, { secret_card_id: CARD_ID }] },
-      ],
+      "secret_card_pulls.select": [{ data: [pull()] }, { data: owners(CARD_ID, CARD_ID) }],
       "secret_cards.select": { data: [card(CARD_ID)] },
     });
     const res = await vault();
@@ -120,11 +126,85 @@ describe("getMySecrets", () => {
     expect(res.cards[0].ownerCount).toBe(2);
     expect(Object.keys(res).sort()).toEqual(["cards", "pulled"]);
     expect(JSON.stringify(res)).not.toMatch(/"(total|setSize|of)"/);
-    const owners = mock.callsFor("secret_card_pulls", "select")[1];
-    expect(owners.filters.find((f) => f.method === "in")?.args).toEqual([
+    const asked = mock.callsFor("secret_card_pulls", "select")[1];
+    expect(asked.filters.find((f) => f.method === "in")?.args).toEqual([
       "secret_card_id",
       [CARD_ID],
     ]);
+  });
+
+  describe("a read that did not come back whole", () => {
+    const down = { data: null, error: { message: "down" } };
+    /** Two prints owned, one of them twice, and the answers to the two reads behind them. */
+    const owning = (details: object, held: object | object[]) =>
+      withDb({
+        "secret_card_pulls.select": [
+          { data: [pull(), pull("2026-07-01", true), pull("2026-06-30", false, OTHER_CARD)] },
+          ...[held].flat(),
+        ],
+        "secret_cards.select": details,
+      } as SupabaseResponses);
+    const both = { data: [card(CARD_ID), card(OTHER_CARD)] };
+    const counted = { data: owners(CARD_ID, OTHER_CARD) };
+
+    // The app keeps the last collection it was sure of, and every pin with it, when this throws.
+    // An answer with the cards missing is taken for the truth, and the pins go with them.
+    it.each([
+      ["the cards could not be read", down],
+      ["one of the cards is not in the answer", { data: [card(CARD_ID)] }],
+      ["none of them are", { data: [] }],
+    ])("is an error and not a smaller vault when %s", async (_, details) => {
+      owning(details, counted);
+      await expect(vault()).rejects.toBeTruthy();
+    });
+
+    it("keeps every card and says nothing about other people when only they failed", async () => {
+      owning(both, down);
+      const res = await vault();
+      expect(res.cards.map((c) => [c.id, c.count, c.ownerCount])).toEqual([
+        [CARD_ID, 2, null],
+        [OTHER_CARD, 1, null],
+      ]);
+      expect(res.pulled).toBe(2);
+    });
+
+    it("counts past the first thousand rows, where every card used to look like yours alone", async () => {
+      const league = owners(
+        ...Array.from({ length: 1200 }, (_, i) => (i < 1100 ? CARD_ID : OTHER_CARD)),
+      );
+      // One answer carries a thousand rows, whatever was asked for.
+      owning(both, [{ data: league.slice(0, 1000) }, { data: league }]);
+      const counts = (await vault()).cards.map((c) => c.ownerCount);
+      expect(counts).toEqual([1100, 100]);
+    });
+
+    it("counts everyone once when somebody gets or gives up a card between two pages", async () => {
+      const league = owners(...Array.from({ length: 1001 }, () => CARD_ID), OTHER_CARD, OTHER_CARD);
+      const early = { ...league[0], id: "00000000-0000-4000-8000-000000000001" };
+      // Counting rows from the start, one more in the first page reads its last row twice, one
+      // fewer skips the first row of the next, and two fewer leave the other card one owner.
+      for (const now of [[early, ...league], league.slice(1), league.slice(2)]) {
+        owning(both, [{ data: league.slice(0, 1000) }, { data: now }]);
+        const counts = (await vault()).cards.map((c) => c.ownerCount);
+        expect(counts).toEqual([1001, 2]);
+      }
+    });
+
+    it("counts somebody once when a better copy takes over between two pages", async () => {
+      const [me, them] = owners(CARD_ID, OTHER_CARD);
+      const better = { ...me, id: "20000000-0000-4000-8000-000000000000" };
+      owning(both, [{ data: [me, them] }, { data: [them, better] }]);
+      expect((await vault()).cards.map((c) => c.ownerCount)).toEqual([1, 1]);
+    });
+
+    it("does not call a vault empty because the pass on this phone was refused", async () => {
+      withDb({ "secret_card_pulls.select": { data: [] } });
+      await expect(vault({ "x-member-token": `m.${ME}.1.bad` })).rejects.toThrow(/whose cards/i);
+      // Nor hands over the guest's vault that is still on the phone behind it.
+      const guestBehind = { ...asGuest(), "x-member-token": `m.${ME}.1.bad` };
+      await expect(vault(guestBehind)).rejects.toThrow(/whose cards/i);
+      await expect(vault({ ...asGuest(), ...asMe() })).resolves.toEqual({ cards: [], pulled: 0 });
+    });
   });
 
   it("returns, reads and signs only the cards this member pulled", async () => {

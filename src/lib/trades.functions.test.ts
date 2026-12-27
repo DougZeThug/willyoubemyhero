@@ -1,12 +1,22 @@
 // The Trading Post's handlers. Only one thing belongs here rather than in tests/db/trades.test.ts:
 // the actor is always the token holder, never the payload.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
+import {
+  createSupabaseMock,
+  type RecordedCall,
+  type SupabaseResponses,
+} from "@/test/supabase-mock";
 import { callServerFn, memberHeaders } from "@/test/server-fn";
 import { bucketWith, extraFiles } from "@/test/layer-bucket";
 import { signMemberToken } from "./session.server";
 import { leagueDay } from "./league-day";
-import { TRADE_UNDO_WINDOW_SECONDS, type TradeOfferView, type TradeSpares } from "./trades";
+import {
+  offerKeys,
+  printsLost,
+  TRADE_UNDO_WINDOW_SECONDS,
+  type TradeOfferView,
+  type TradeSpares,
+} from "./trades";
 
 let mock = createSupabaseMock();
 
@@ -41,9 +51,26 @@ const COPY_2 = "00000000-0000-4000-8000-000000000052";
 const COPY_3 = "00000000-0000-4000-8000-000000000053";
 
 const ACTIVE_EVENT = { "events.select": { data: { id: EVENT_ID } } };
+/** Every ledger row points at a card and every copy at a player, so a read that works names them. */
+const NAMED = {
+  "secret_cards.select": ({ filters }: RecordedCall) => ({
+    data: (filters.find((f) => f.method === "in")?.args[1] as string[]).map((id) => ({
+      id,
+      name: "Gary",
+      art_path: null,
+      collection: null,
+    })),
+  }),
+  "event_participants.select": {
+    data: [
+      { id: CARD_A, participant: { name: "Alice Ace" } },
+      { id: CARD_B, participant: { name: "Bob Blitz" } },
+    ],
+  },
+};
 
 function withDb(responses: SupabaseResponses = {}) {
-  mock = createSupabaseMock({ ...ACTIVE_EVENT, ...responses });
+  mock = createSupabaseMock({ ...ACTIVE_EVENT, ...NAMED, ...responses });
 }
 
 const asMe = () => memberHeaders(signMemberToken(ME).token);
@@ -236,13 +263,21 @@ describe("getTradeSpares", () => {
       [[PULL_ID, true]],
     ],
   ] satisfies [string, object[], [string, boolean][]][])("offers %s", async (_, rows, expected) => {
-    withDb({ ...pulls(...rows), "secret_cards.select": { data: [] } });
+    withDb(pulls(...rows));
     const res = await spares(ME);
     expect(
       mock.eqValue(mock.callsFor("secret_card_pulls", "select")[0], "is_duplicate"),
     ).toBeUndefined();
     expect(res.secrets.map((s) => [s.pullId, s.lastCopy])).toEqual(expected);
     expect(res.blocked).toEqual([]);
+  });
+
+  it.each([
+    ["the names could not be read", { "secret_cards.select": { error: { message: "down" } } }],
+    ["a card came back without its row", { "secret_cards.select": { data: [] } }],
+  ])("fails rather than list a card under a stand-in name, when %s", async (_, broken) => {
+    withDb({ ...pulls(pullRow(PULL_ID, SECRET_ID, "rare", false, OLD_DAY)), ...broken });
+    await expect(spares(ME)).rejects.toBeDefined();
   });
 
   it("still shows you every face on your own side of the table", async () => {
@@ -401,46 +436,311 @@ describe("createTradeOffer", () => {
   });
 });
 
+/**
+ * One pending offer as the tables hold it: Gary the print and a gold Alice, for a standard Bob.
+ * Each table answers by what was asked of it, so a test can take one answer away.
+ */
+const offerRow = {
+  id: OFFER_ID,
+  event_id: EVENT_ID,
+  proposer_id: THEM,
+  recipient_id: ME,
+  status: "pending",
+  created_at: "2026-08-17T10:00:00Z",
+  resolved_at: null as string | null,
+  staked_count: 3 as number | null,
+};
+type Staked = Record<"id" | "giver_side" | "kind", string> &
+  Record<"card_copy_id" | "secret_pull_id", string | null>;
+const staked = (
+  [
+    {
+      id: "i1",
+      giver_side: "proposer",
+      kind: "secret",
+      card_copy_id: null,
+      secret_pull_id: PULL_ID,
+    },
+    {
+      id: "i2",
+      giver_side: "proposer",
+      kind: "roster",
+      card_copy_id: COPY_1,
+      secret_pull_id: null,
+    },
+    {
+      id: "i3",
+      giver_side: "recipient",
+      kind: "roster",
+      card_copy_id: COPY_2,
+      secret_pull_id: null,
+    },
+  ] as Staked[]
+).map((i) => ({ ...i, offer_id: OFFER_ID }));
+const pulled = (id: string, participant_id: string, secret_card_id = SECRET_ID) => ({
+  id,
+  participant_id,
+  secret_card_id,
+  tier: "mythic",
+});
+
+const isIn = (call: RecordedCall, column: string) =>
+  call.filters.find((f) => f.method === "in" && f.args[0] === column)?.args[1] as string[];
+/** Which of the two reads of a ledger this is: the reader's own rows, or the ones on the table. */
+const ownRows = (call: RecordedCall) => mock.eqValue(call, "participant_id") === ME;
+
+type Table = {
+  offer?: Partial<typeof offerRow>;
+  items?: typeof staked;
+  /** What each read answers instead of working. */
+  break?: Partial<Record<"mine" | "copies" | "pulls" | "held" | "names" | "players", object>>;
+  /** Every print anybody holds, for the counts. */
+  prints?: ReturnType<typeof pulled>[];
+};
+
+function onTheTable({ offer, items = staked, break: broken = {}, prints }: Table = {}) {
+  const row = { ...offerRow, ...offer };
+  const all = prints ?? [pulled(PULL_ID, THEM)];
+  const copies = [
+    { id: COPY_1, event_participant_id: CARD_A, edition: "gold" },
+    { id: COPY_2, event_participant_id: CARD_B, edition: "standard" },
+  ];
+  withDb({
+    "trade_offers.select": (call) => {
+      if (call.terminal === "maybeSingle") return { data: row };
+      const mine = mock.eqValue(call, "recipient_id") === ME;
+      const live = mock.eqValue(call, "status") === "pending";
+      return { data: mine && live === (row.status === "pending") ? [row] : [] };
+    },
+    "trade_offer_items.select": { data: items },
+    "card_copies.select": (call) =>
+      ownRows(call)
+        ? (broken.mine ?? { data: [] })
+        : (broken.copies ?? {
+            data: copies.filter((c) => isIn(call, "id").includes(c.id)),
+          }),
+    "secret_card_pulls.select": (call) => {
+      if (ownRows(call)) return { data: all.filter((p) => p.participant_id === ME) };
+      if (isIn(call, "secret_card_id")) return broken.held ?? { data: all };
+      return broken.pulls ?? { data: all.filter((p) => isIn(call, "id").includes(p.id)) };
+    },
+    ...(broken.names && { "secret_cards.select": broken.names }),
+    ...(broken.players && { "event_participants.select": broken.players }),
+    "rpc.accept_trade_offer": { data: { ok: true, tradeId: "t1", completedCollections: [] } },
+  });
+}
+
+type Offers = {
+  inbox: TradeOfferView[];
+  outbox: TradeOfferView[];
+  recent: TradeOfferView[];
+  nudgeTopic: string | null;
+};
+const offers = () => call<Offers>("getMyTradeOffers");
+const boom = { error: { message: "the read failed" } };
+
+/** Every way one of its cards can fail to arrive, one at a time. */
+const WAYS_TO_LOSE_A_CARD: [string, Table][] = [
+  ["the prints could not be read", { break: { pulls: boom } }],
+  ["the copies could not be read", { break: { copies: boom } }],
+  ["the names of the prints could not be read", { break: { names: boom } }],
+  ["the names of the players could not be read", { break: { players: boom } }],
+  ["what the reader holds could not be read", { break: { mine: boom } }],
+  ["how many are held could not be counted", { break: { held: boom } }],
+  [
+    "a read that worked came back one copy short",
+    {
+      break: { copies: { data: [{ id: COPY_2, event_participant_id: CARD_B, edition: "gold" }] } },
+    },
+  ],
+  ["a read that worked came back without the print", { break: { pulls: { data: [] } } }],
+  ["a print came back with no card to name it", { break: { names: { data: [] } } }],
+  ["a copy came back with no player to name it", { break: { players: { data: [] } } }],
+  ["it holds fewer cards than were put in", { items: staked.slice(1) }],
+  ["one side is empty", { items: staked.slice(0, 2), offer: { staked_count: null } }],
+];
+
+describe("an offer with a card that did not arrive", () => {
+  beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
+
+  it("sends all of it when every read works", async () => {
+    onTheTable();
+    const [offer] = (await offers()).inbox;
+    expect(offer).toMatchObject({ complete: true });
+    expect([offer.proposerGives.length, offer.recipientGives.length]).toEqual([2, 1]);
+  });
+
+  it.each(WAYS_TO_LOSE_A_CARD)("shows none of a deal when %s", async (_, table) => {
+    onTheTable(table);
+    const [offer] = (await offers()).inbox;
+    expect(offer).toMatchObject({
+      status: "pending",
+      complete: false,
+      proposerGives: [],
+      recipientGives: [],
+    });
+  });
+
+  it.each(WAYS_TO_LOSE_A_CARD)("accepts nothing when %s", async (_, table) => {
+    // What the phone saw before it broke, whole. The server still has to be able to see it.
+    onTheTable();
+    const reviewed = offerKeys((await offers()).inbox[0]);
+    onTheTable(table);
+    expect(await call("acceptTradeOffer", { offerId: OFFER_ID, reviewed })).toEqual({
+      ok: false,
+      reason: "incomplete",
+    });
+    expect(mock.rpcCalls("accept_trade_offer")).toEqual([]);
+    expect(nudged()).toEqual([]);
+    // And it is still on the table.
+    expect(mock.callsFor("trade_offers", "update")).toEqual([]);
+  });
+
+  it("comes back whole, the same cards at the same finish and level, once the read works", async () => {
+    onTheTable();
+    const before = (await offers()).inbox[0];
+    onTheTable({ break: { copies: boom, pulls: boom } });
+    await offers();
+    onTheTable();
+    expect((await offers()).inbox[0]).toEqual(before);
+  });
+
+  it("does not take a whole offer down with it", async () => {
+    // A swap of players' cards needs nothing from the print ledger.
+    onTheTable({ items: staked.slice(1), offer: { staked_count: 2 }, break: { pulls: boom } });
+    expect((await offers()).inbox[0]).toMatchObject({ complete: true });
+  });
+
+  it("lets an old offer through that never counted its cards", async () => {
+    onTheTable({ offer: { staked_count: null } });
+    expect((await offers()).inbox[0]).toMatchObject({ complete: true });
+  });
+
+  it("leaves history alone: a settled trade may miss a card that has since been sold", async () => {
+    const offer = { status: "accepted", resolved_at: "2026-08-18T10:00:00Z" };
+    onTheTable({ offer, items: staked.slice(1) });
+    const [receipt] = (await offers()).recent;
+    expect(receipt).toMatchObject({ complete: true });
+    expect([receipt.proposerGives.length, receipt.recipientGives.length]).toEqual([1, 1]);
+    // But a read that failed is not a sale.
+    onTheTable({ offer, break: { copies: boom } });
+    expect((await offers()).recent[0]).toMatchObject({ complete: false });
+  });
+});
+
+describe("what a deal leaves somebody with none of", () => {
+  const PULL_2 = "00000000-0000-4000-8000-000000000032";
+  const MINE = "00000000-0000-4000-8000-000000000033";
+  const other = "00000000-0000-4000-8000-000000000042";
+  const give = (id: string, side: string, i = 1) => ({
+    ...staked[0],
+    id: `s${i}`,
+    giver_side: side,
+    secret_pull_id: id,
+  });
+  const lost = async (prints: ReturnType<typeof pulled>[], items: typeof staked) => {
+    onTheTable({ prints, items, offer: { staked_count: items.length } });
+    const [offer] = (await offers()).inbox;
+    expect(offer.complete).toBe(true);
+    return [printsLost(offer.proposerGives).length, printsLost(offer.recipientGives).length];
+  };
+
+  it("counts the whole deal: one of two is a spare, both of two is all of them", async () => {
+    const two = [pulled(PULL_ID, THEM), pulled(PULL_2, THEM)];
+    expect(await lost(two, [give(PULL_ID, "proposer"), staked[2]])).toEqual([0, 0]);
+    const both = [give(PULL_ID, "proposer"), give(PULL_2, "proposer", 2), staked[2]];
+    expect(await lost(two, both)).toEqual([1, 0]);
+  });
+
+  it("does not call a print gone that comes back in the same trade", async () => {
+    // My only Gary for their only Gary: two levels of one print, and nobody is left without.
+    const prints = [pulled(PULL_ID, THEM), pulled(MINE, ME)];
+    expect(await lost(prints, [give(PULL_ID, "proposer"), give(MINE, "recipient", 2)])).toEqual([0, 0]); // prettier-ignore
+    const different = [pulled(PULL_ID, THEM), pulled(MINE, ME, other)];
+    expect(await lost(different, [give(PULL_ID, "proposer"), give(MINE, "recipient", 2)])).toEqual([1, 1]); // prettier-ignore
+  });
+
+  it("asks only about the two people and the prints on the table", async () => {
+    onTheTable();
+    await offers();
+    const [count] = mock
+      .callsFor("secret_card_pulls", "select")
+      .filter((c) => isIn(c, "secret_card_id"));
+    expect(isIn(count, "secret_card_id")).toEqual([SECRET_ID]);
+    expect([...isIn(count, "participant_id")].sort()).toEqual([ME, THEM].sort());
+  });
+});
+
 describe("acceptTradeOffer", () => {
   const take = (data: unknown) => call("acceptTradeOffer", data);
+  const seen = async () => offerKeys((await offers()).inbox[0]);
 
-  it("accepts as the token holder, and nudges the proposer it has to read back", async () => {
-    // The RPC raises unless the caller is the recipient, and this line decides the caller. The
-    // proposer is never sent; the RPC re-derives it.
-    withDb({
-      "rpc.accept_trade_offer": { data: { ok: true, tradeId: "t1" } },
-      "trade_offers.select": { data: { proposer_id: THEM } },
-    });
-    await take({ offerId: OFFER_ID, recipientId: SOMEBODY_ELSE });
-    expect(mock.client.rpc).toHaveBeenCalledWith("accept_trade_offer", {
-      _offer_id: OFFER_ID,
-      _recipient_id: ME,
-    });
+  it("accepts as the token holder, and nudges the proposer it read for itself", async () => {
+    // The RPC raises unless the caller is the recipient, and this line decides the caller.
+    onTheTable();
+    const reviewed = await seen();
+    expect(await take({ offerId: OFFER_ID, reviewed, recipientId: SOMEBODY_ELSE })).toMatchObject({ ok: true }); // prettier-ignore
+    expect(mock.rpcCalls("accept_trade_offer")).toEqual([
+      { _offer_id: OFFER_ID, _recipient_id: ME },
+    ]);
     expect(nudged()).toEqual([THEM]);
     // Scoped to the caller for the same reason every other read here is: an
     // unscoped lookup by offer id alone would answer for somebody else's offer.
-    expect(mock.eqValue(mock.callsFor("trade_offers", "select")[0], "recipient_id")).toBe(ME);
+    const [read] = mock.callsFor("trade_offers", "select").filter((c) => c.terminal === "maybeSingle"); // prettier-ignore
+    expect(mock.eqValue(read, "recipient_id")).toBe(ME);
   });
 
-  it("nudges nobody when the offer cannot be read back after the swap", async () => {
-    withDb({ "rpc.accept_trade_offer": { data: { ok: true, tradeId: "t1" } } });
-    expect(await take({ offerId: OFFER_ID })).toEqual({ ok: true, tradeId: "t1" });
+  it("wants another look at a deal that is not the one that was looked at", async () => {
+    onTheTable();
+    const reviewed = await seen();
+    for (const other of [
+      reviewed.slice(1),
+      [],
+      [...reviewed.slice(1), `proposer:roster:${COPY_1}:platinum`],
+      reviewed.map((k) => k.replace(":last", "")),
+    ]) {
+      expect(await take({ offerId: OFFER_ID, reviewed: other })).toEqual({
+        ok: false,
+        reason: "changed",
+      });
+    }
+    expect(mock.rpcCalls("accept_trade_offer")).toEqual([]);
+    // The order they were sent in is nobody's business.
+    expect(await take({ offerId: OFFER_ID, reviewed: [...reviewed].reverse() })).toMatchObject({ ok: true }); // prettier-ignore
+  });
+
+  it("asks an app from before this rule to reload, and moves nothing", async () => {
+    onTheTable();
+    await expect(take({ offerId: OFFER_ID })).rejects.toThrow(/reload the app/i);
+    expect(mock.client.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["accepted", "resolved"],
+    ["declined", "resolved"],
+    ["cancelled", "resolved"],
+    ["voided", "voided"],
+  ])("says so when the offer was already %s", async (status, reason) => {
+    onTheTable({ offer: { status } });
+    expect(await take({ offerId: OFFER_ID, reviewed: [] })).toEqual({ ok: false, reason });
+    expect(mock.client.rpc).not.toHaveBeenCalled();
+  });
+
+  it("knows nothing about somebody else's offer", async () => {
+    withDb({ "trade_offers.select": { data: null } });
+    await expect(take({ offerId: OFFER_ID, reviewed: [] })).rejects.toThrow("Not your offer");
+    expect(mock.client.rpc).not.toHaveBeenCalled();
+  });
+
+  // The RPC looks again under lock, and a card can have gone in between.
+  it("passes its refusal through and nudges nobody", async () => {
+    onTheTable();
+    const reviewed = await seen();
+    mock.client.rpc.mockResolvedValue({ data: { ok: false, reason: "voided" }, error: null });
+    expect(await take({ offerId: OFFER_ID, reviewed })).toEqual({ ok: false, reason: "voided" });
+    mock.client.rpc.mockResolvedValue({ data: null, error: { message: "Offer has expired" } });
+    await expect(take({ offerId: OFFER_ID, reviewed })).rejects.toThrow("Offer has expired");
     expect(nudged()).toEqual([]);
-  });
-
-  // A refusal or a double-tap: the UI explains it, and nothing moved to nudge about.
-  it.each(["voided", "resolved"])(
-    "passes a soft %s refusal through and nudges nobody",
-    async (reason) => {
-      withDb({ "rpc.accept_trade_offer": { data: { ok: false, reason } } });
-      expect(await take({ offerId: OFFER_ID })).toEqual({ ok: false, reason });
-      expect(nudged()).toEqual([]);
-    },
-  );
-
-  it("throws when the RPC does", async () => {
-    withDb({ "rpc.accept_trade_offer": { error: { message: "Not your offer" } } });
-    await expect(take({ offerId: OFFER_ID })).rejects.toThrow("Not your offer");
   });
 });
 
@@ -510,23 +810,8 @@ describe("reopenTradeOffer", () => {
 });
 
 describe("getMyTradeOffers", () => {
-  const offers = () =>
-    call<{
-      inbox: TradeOfferView[];
-      outbox: TradeOfferView[];
-      recent: TradeOfferView[];
-      nudgeTopic: string | null;
-    }>("getMyTradeOffers");
-
-  const pendingIn = {
-    id: OFFER_ID,
-    event_id: EVENT_ID,
-    proposer_id: THEM,
-    recipient_id: ME,
-    status: "pending",
-    created_at: "2026-08-17T10:00:00Z",
-    resolved_at: null,
-  };
+  // From before offers counted their cards, so these can be about whatever they are about.
+  const pendingIn = { ...offerRow, staked_count: null };
   const pendingOut = { ...pendingIn, id: "o2", proposer_id: ME, recipient_id: THEM };
   // Made first and settled last, the pair the old created_at sort got backwards. Both carry a real
   // resolved_at.
@@ -629,10 +914,10 @@ describe("getMyTradeOffers", () => {
     expect(res.outbox.map((o) => o.id)).toEqual(["o2"]);
     expect(res.recent.map((o) => o.id)).toEqual(["o3"]);
     expect(res.inbox[0].proposerGives).toEqual([
-      { kind: "roster", copyId: COPY_1, eventParticipantId: CARD_A, edition: "gold", viewerOwns: false }, // prettier-ignore
+      { kind: "roster", copyId: COPY_1, eventParticipantId: CARD_A, name: "Alice Ace", edition: "gold", viewerOwns: false }, // prettier-ignore
     ]);
     expect(res.inbox[0].recipientGives).toEqual([
-      { kind: "roster", copyId: COPY_2, eventParticipantId: CARD_B, edition: "standard", viewerOwns: false }, // prettier-ignore
+      { kind: "roster", copyId: COPY_2, eventParticipantId: CARD_B, name: "Bob Blitz", edition: "standard", viewerOwns: false }, // prettier-ignore
     ]);
   });
 
@@ -664,7 +949,13 @@ describe("getMyTradeOffers", () => {
     expect(res.recent.map((o) => o.id)).toEqual([OFFER_ID]);
   });
 
-  const stakedSecret = { data: [item("i1", OFFER_ID, "proposer", PULL_ID, "secret")] };
+  /** For a card of the reader's, because an offer with one side bare is never drawn. */
+  const stakedSecret = {
+    data: [
+      item("i1", OFFER_ID, "proposer", PULL_ID, "secret"),
+      item("i2", OFFER_ID, "recipient", COPY_2),
+    ],
+  };
 
   it("shows a staked secret's face to the two people in the offer", async () => {
     // The scoped exception, and its scope: reachable only through an offer you
@@ -672,14 +963,16 @@ describe("getMyTradeOffers", () => {
     withDb({
       "trade_offers.select": offerReads([], [pendingIn]),
       "trade_offer_items.select": stakedSecret,
+      "card_copies.select": stakedCopies(COPY_B_STD),
       // The reader's copies, the staked rows, then every row for those cards to work out
-      // `lastCopy`.
+      // `lastCopy`, a page at a time until one is empty.
       "secret_card_pulls.select": [
         { data: [] },
         {
           data: [{ id: PULL_ID, participant_id: THEM, secret_card_id: SECRET_ID, tier: "mythic" }],
         },
         { data: [{ participant_id: THEM, secret_card_id: SECRET_ID }] },
+        { data: [] },
       ],
       "secret_cards.select": {
         data: [secretCard(SECRET_ID, "Gary the Grill", "secrets/offer-face/art.webp", "pets")],
@@ -709,10 +1002,12 @@ describe("getMyTradeOffers", () => {
     withDb({
       "trade_offers.select": offerReads([], [pendingIn]),
       "trade_offer_items.select": stakedSecret,
+      "card_copies.select": stakedCopies(COPY_B_STD),
       "secret_card_pulls.select": [
         { data: [{ secret_card_id: SECRET_ID }] },
         { data: [{ id: PULL_ID, participant_id: THEM, secret_card_id: SECRET_ID, tier: "rare" }] },
         { data: [{ participant_id: THEM, secret_card_id: SECRET_ID }] },
+        { data: [] },
       ],
       "secret_cards.select": { data: [secretCard(SECRET_ID, "Gary", path, "pets")] },
       ...bucketWith(...extraFiles(path)),
@@ -720,15 +1015,6 @@ describe("getMyTradeOffers", () => {
     const json = JSON.stringify(await offers());
     expect(json).toContain(`https://signed/${path}`);
     expect(json).not.toMatch(/\.(maps|backdrop|intro)\.webp/);
-  });
-
-  it("drops an item whose card has since gone rather than rendering a blank", async () => {
-    withDb({
-      "trade_offers.select": offerReads([], [pendingIn]),
-      "trade_offer_items.select": stakedSecret,
-      "secret_card_pulls.select": { data: [] },
-    });
-    expect((await offers()).inbox[0].proposerGives).toEqual([]);
   });
 
   it("keeps the face of a card an accepted swap put in your hands, once it has moved on", async () => {

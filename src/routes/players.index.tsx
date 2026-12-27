@@ -1519,7 +1519,12 @@ function PlayersPage() {
               <FirstPack
                 names={rows.map((p) => p.participant.name)}
                 guest={!member}
-                onSeeAll={() => openShelf(ROSTER_SECTION)}
+                // All of them, so a name typed into the search under it does not get to
+                // decide who that is.
+                onSeeAll={() => {
+                  setQuery("");
+                  openShelf(ROSTER_SECTION);
+                }}
               />
             ) : (
               <>
@@ -1532,7 +1537,7 @@ function PlayersPage() {
                   now={packProgress.now}
                   streak={streak}
                   streakPending={streakPending}
-                  claimable={milestone.claimable}
+                  waiting={milestone.waiting}
                   canClaim={streak?.canClaim ?? false}
                   claiming={milestone.claiming}
                   claimError={milestone.claimError}

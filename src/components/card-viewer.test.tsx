@@ -299,9 +299,25 @@ describe("CardViewer, a secret", () => {
     expect(document.body.textContent).not.toMatch(/\d+ \/ \d+ secrets/i);
   });
 
+  it("keeps the level and how many together, apart from the set's name", () => {
+    // They wrap as two parts, so the name can have a line of its own.
+    renderViewer({ cards: [secret({ copies: 2, collection: "pets" })], index: 0 });
+    const held = screen.getByLabelText("2 held");
+    const copy = held.parentElement!;
+    expect(copy).toHaveTextContent(/mythic.*×2/i);
+    expect(copy.previousElementSibling).toHaveTextContent(/pets/i);
+    expect(copy.nextElementSibling).toBeNull();
+  });
+
   it("tells the only finder they are the only finder", () => {
     renderViewer({ cards: [secret({ ownerCount: 1 })], index: 0 });
     expect(screen.getByText(/only one who has found this/i)).toBeInTheDocument();
+  });
+
+  it("claims nothing about who else has it while nobody has counted", () => {
+    renderViewer({ cards: [secret({ ownerCount: null })], index: 0 });
+    expect(screen.getByText(/this copy was pulled/i)).toBeInTheDocument();
+    expect(screen.queryByText(/only one|Packed by/i)).not.toBeInTheDocument();
   });
 });
 

@@ -72,6 +72,12 @@ export function createSupabaseMock(responses: SupabaseResponses = {}) {
         const [from, to] = range.args as [number, number];
         return { ...result, data: result.data.slice(from, to + 1) };
       }
+      // `.gt("id", …)` is how a read goes on after the last row it got, so it has to end too.
+      const after = call.filters.find((f) => f.method === "gt" && f.args[0] === "id");
+      if (after && Array.isArray(result.data)) {
+        const rows = result.data as { id: string }[];
+        return { ...result, data: rows.filter((r) => r.id > (after.args[1] as string)) };
+      }
       return result;
     }
 

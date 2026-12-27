@@ -37,6 +37,7 @@ const offer = (id: string): TradeOfferView => ({
   recipientId: ME,
   createdAt: "2026-08-24T10:00:00Z",
   resolvedAt: null,
+  complete: true,
   proposerGives: [],
   recipientGives: [],
 });

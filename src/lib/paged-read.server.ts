@@ -32,3 +32,28 @@ export async function readAllRows<T>(
     rows.push(...batch);
   }
 }
+
+/** Below every id there is, so the first page needs no question of its own. */
+const FIRST_ID = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * The same read for a table that is written to while it is being read.
+ *
+ * Offsets count rows, so one that arrives or goes in an earlier page moves every later one, and
+ * the next page repeats a row or skips one. Here a page is what comes after the last id read,
+ * and its neighbours can't move it. `page` must select `id`, take only ids above `after`, and
+ * order by it.
+ */
+export async function readAllRowsById<T extends { id: string }>(
+  page: (after: string) => PageResult<T>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let after = FIRST_ID; ;) {
+    const { data, error } = await page(after);
+    if (error) throw error;
+    const last = data?.at(-1);
+    if (!data || !last) return rows;
+    rows.push(...data);
+    after = last.id;
+  }
+}

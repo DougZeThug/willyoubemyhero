@@ -1,7 +1,7 @@
 import { errorMessage } from "@/lib/errors";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { optionalActor } from "./require-auth.server";
+import { knownActor } from "./require-auth.server";
 import { requireLeagueAdmin } from "./league-admin.server";
 import { artFile } from "./art-export";
 import {
@@ -29,6 +29,7 @@ import { sqlNull } from "./rpc-null";
 import { adminDb } from "./admin-db.server";
 import { activeEventId } from "./active-event.server";
 import { noStore } from "./no-store.server";
+import { readAllRowsById } from "./paged-read.server";
 
 /**
  * The daily secret card: a permanent league collection nobody can browse.
@@ -119,10 +120,10 @@ export async function signSecretCard(
  */
 export const getMySecrets = createServerFn({ method: "GET" }).handler(async () => {
   noStore();
-  // Mirrors getSecretStatus: a device with no identity yet (or one whose token
-  // has just expired) owns nothing — that is an empty vault, not an error. This
-  // used to throw and blank the screen on the very first paint of the vault.
-  const actor = optionalActor();
+  // A device with no identity yet owns nothing — that is an empty vault, not an
+  // error. This used to throw and blank the screen on the very first paint of the
+  // vault. One whose identity was refused is another matter: see `knownActor`.
+  const actor = knownActor();
   if (!actor) return { cards: [], pulled: 0 };
   const db = await adminDb();
 
@@ -169,7 +170,7 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
   if (owned.size === 0) return { cards: [], pulled: 0 };
 
   const ownedIds = [...owned.keys()];
-  const [{ data: rows }, { data: allPulls }] = await Promise.all([
+  const [{ data: rows, error: rowsError }, owners] = await Promise.all([
     db.from("secret_cards").select("*").in("id", ownedIds).returns<SecretCardRow[]>(),
     // The `.in(...)` is load-bearing, not an optimisation. Without it this reads
     // the whole ledger and the size of the set is sitting in a local variable one
@@ -177,25 +178,48 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
     // the top of this file exists to prevent.
     //
     // secret_card_pulls_owned_once and its guest twin together make at most one
-    // non-duplicate row per identity per card, so counting rows here IS counting
-    // people — guests among them, which is the point of them having identities.
-    db
-      .from("secret_card_pulls")
-      .select("secret_card_id")
-      .in("secret_card_id", ownedIds)
-      .eq("is_duplicate", false)
-      .returns<Pick<SecretPullRow, "secret_card_id">[]>(),
+    // non-duplicate row per identity per card, guests among them, which is the point of
+    // them having identities. At any one moment, that is: a better copy takes the mark
+    // over, and between two pages both can turn up. So it is people that are counted.
+    //
+    // In pages: a league of collectors has more rows than one answer carries, and a
+    // count off the first thousand says "only you" of cards half the league holds. By id,
+    // because somebody opens a pack or trades while they are read, and an owner that slips
+    // between two pages says "only you" as well.
+    // And on its own: these are a line under a card, so without them the vault is
+    // still the vault, and nothing is claimed about who else has what.
+    readAllRowsById((after) =>
+      db
+        .from("secret_card_pulls")
+        .select("id, secret_card_id, participant_id, guest_id")
+        .in("secret_card_id", ownedIds)
+        .eq("is_duplicate", false)
+        .gt("id", after)
+        .order("id"),
+    ).then(
+      (all) => {
+        const people = new Map<string, Set<string | null>>();
+        for (const p of all) {
+          const having = people.get(p.secret_card_id) ?? new Set();
+          people.set(p.secret_card_id, having.add(p.participant_id ?? p.guest_id));
+        }
+        return people;
+      },
+      (e: unknown) => {
+        console.error("[vault] owner counts failed:", e);
+        return null;
+      },
+    ),
   ]);
-
-  const owners = new Map<string, number>();
-  for (const p of allPulls ?? []) {
-    owners.set(p.secret_card_id, (owners.get(p.secret_card_id) ?? 0) + 1);
-  }
-
-  const held = (rows ?? []).flatMap((row) => {
+  // A vault missing a card reads as a card that is gone, and the display it was pinned to
+  // would be saved without it. Every pull points at a card row, which cannot be deleted while
+  // it does, so fewer rows than ids is a read that went wrong and not a smaller collection.
+  if (rowsError) throw rowsError;
+  const held = rows.flatMap((row) => {
     const mine = owned.get(row.id);
     return mine ? [{ row, mine }] : [];
   });
+  if (held.length < owned.size) throw new Error("Could not read every card");
   // The one member answer that may carry a film: everything in it is a card they own.
   const extrasOf = startFrontExtras(held.map(({ row }) => row.art_path));
   const cards = await Promise.all(
@@ -215,8 +239,9 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
         count: mine.count,
         // How many people have found this one. A count of 1 means you are the only
         // person who ever has — a statement about your card, which leaks nothing
-        // about the cards you have not seen.
-        ownerCount: owners.get(row.id) ?? 1,
+        // about the cards you have not seen. Null when nobody could count: "only you"
+        // is the one claim here that a missing answer must never make.
+        ownerCount: owners?.get(row.id)?.size ?? null,
       };
     }),
   );

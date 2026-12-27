@@ -83,6 +83,26 @@ export function optionalActor(): Actor | null {
 }
 
 /**
+ * The same, where "nobody" would be read as "owns nothing": throws when this device sent an
+ * identity that does not check out.
+ *
+ * A device with none yet is nobody, and nobody has an empty vault. One whose pass was refused
+ * is somebody we cannot place, and telling them their vault is empty takes down a display they
+ * pinned. The member's pass counts first, as it does on the phone: a guest token behind one
+ * that was refused would answer with another collection.
+ */
+export function knownActor(): Actor | null {
+  const actor = optionalActor();
+  const sent = getRequestHeader(TOKEN_HEADERS.member)
+    ? "member"
+    : getRequestHeader(TOKEN_HEADERS.guest)
+      ? "guest"
+      : null;
+  if (sent && actor?.kind !== sent) throw new Error("Could not tell whose cards these are");
+  return actor;
+}
+
+/**
  * Resolves to whoever is asking, or throws when the device holds no token at all.
  *
  * The default message is requireMember's: a device with no identity of either

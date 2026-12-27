@@ -13,10 +13,13 @@ import { secretFoil } from "@/lib/secret-cards";
 import { secretTierStyle } from "@/lib/secret-rarity";
 import { LevelPips } from "@/components/level-pips";
 import { SetChip } from "@/components/set-chip";
+import { OfferButton } from "@/components/offer-button";
 import {
+  OFFER_UNREAD,
   offerPerspective,
   offerStatusLabel,
   offerStatusTone,
+  tradeItemBareName,
   tradeItemName,
   tradeItemsLabel,
   type TradeItemView,
@@ -91,7 +94,7 @@ export function TradeItemTile({
   // pips. Kept as one narrowing here rather than repeated in the JSX below.
   const level = item.kind === "secret" ? item.tier : null;
   const tier = level == null ? null : secretTierStyle(level);
-  const name = item.kind === "roster" ? (roster?.name ?? "—") : item.name;
+  const name = tradeItemBareName(item, () => roster?.name ?? "—");
 
   // The finish on THIS copy, which is the thing a trade now actually moves — so
   // the tile has to show it or there is no way to tell two of your Alices apart.
@@ -278,6 +281,42 @@ function StatusChip({ offer }: { offer: TradeOfferView }) {
   );
 }
 
+/**
+ * An offer in one line.
+ *
+ * `tradeItemsLabel` COUNTS roster cards — under a row of tiles that is fine. On a folded
+ * receipt it is the only line there is, and a card-for-card swap would read "1 card for 1
+ * card", which is nothing. So a foldable one names them, through the same `tradeItemName` and
+ * the same one-a-side symmetry rule the confirm sheet uses: past one a side no sentence carries
+ * the names anyway, and naming one side while counting the other reads as though the two were
+ * different kinds of thing.
+ */
+function summaryOf(
+  { iGive, iGet }: Pick<ReturnType<typeof offerPerspective>, "iGive" | "iGet">,
+  named: boolean,
+  rosterName: (eventParticipantId: string) => string,
+): string {
+  const say =
+    named && iGive.length === 1 && iGet.length === 1
+      ? (items: TradeItemView[]) => tradeItemName(nth(items, 0), rosterName)
+      : tradeItemsLabel;
+  return `${say(iGive)} for ${say(iGet)}`;
+}
+
+export type Retry = { run: () => void; busy: boolean };
+
+/** In the place of the cards, and of the way to say yes to them. */
+export function OfferUnread({ retry, className }: { retry: Retry; className?: string }) {
+  return (
+    <div role="status" className={className}>
+      <p className="mb-3 text-warn">{OFFER_UNREAD}</p>
+      <OfferButton tone="retract" onClick={retry.run} disabled={retry.busy}>
+        Try again
+      </OfferButton>
+    </div>
+  );
+}
+
 type TradeOfferCardProps = {
   offer: TradeOfferView;
   /** The viewer's participant id, which decides which side reads as "you". */
@@ -290,6 +329,8 @@ type TradeOfferCardProps = {
   backUrl?: ImageUrlSet | string | null;
   /** For the before and after under each card of a live offer. */
   heldOf?: HeldOf;
+  /** Reads the offers again, for one whose cards could not all be loaded. */
+  retry: Retry;
   /**
    * Just sent from the builder, so it can be found in an outbox of four.
    *
@@ -320,9 +361,12 @@ export function TradeOfferCard({
   actions,
   backUrl = null,
   heldOf,
+  retry,
   highlighted = false,
-  collapsible = false,
+  collapsible: foldable = false,
 }: TradeOfferCardProps) {
+  // Nothing in it to open while its cards are missing.
+  const collapsible = foldable && offer.complete;
   const { iAmProposer, theirId, iGive, iGet } = offerPerspective(offer, me);
   const tone = offerStatusTone(offer.status);
   const pending = tone === "live";
@@ -332,20 +376,6 @@ export function TradeOfferCard({
 
   const theirName = nameOf(theirId);
   const settled = offer.resolvedAt ?? offer.createdAt;
-
-  // `tradeItemsLabel` COUNTS roster cards — it cannot resolve an
-  // event_participant_id, and does not have the resolver. Under a row of tiles
-  // that is fine. On a folded receipt it is the only line there is, and a
-  // card-for-card swap would read "1 card for 1 card", which is nothing. So a
-  // foldable one names them, through the same `tradeItemName` and the same
-  // one-a-side symmetry rule the confirm sheet uses: past one a side no sentence
-  // carries the names anyway, and naming one side while counting the other reads
-  // as though the two were different kinds of thing.
-  const namesFit = collapsible && iGive.length === 1 && iGet.length === 1;
-  const rosterName = (id: string) => lookup(id).name;
-  const summary = namesFit
-    ? `${tradeItemName(nth(iGive, 0), rosterName)} for ${tradeItemName(nth(iGet, 0), rosterName)}`
-    : `${tradeItemsLabel(iGive)} for ${tradeItemsLabel(iGet)}`;
 
   return (
     <article data-highlighted={highlighted ? "true" : undefined} className="nf-offer">
@@ -405,10 +435,12 @@ export function TradeOfferCard({
           pending ? "sr-only" : "pb-3 text-meta leading-relaxed",
         )}
       >
-        {summary}
+        {offer.complete && summaryOf({ iGive, iGet }, collapsible, (id: string) => lookup(id).name)}
       </p>
 
-      {pending ? (
+      {!offer.complete ? (
+        <OfferUnread retry={retry} className="px-4 pb-4" />
+      ) : pending ? (
         <TradeTable give={iGive} get={iGet} lookup={lookup} backUrl={backUrl} heldOf={heldOf} />
       ) : (
         !folded && (

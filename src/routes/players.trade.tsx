@@ -37,7 +37,7 @@ import { takeTradeIntent, type TradeIntent } from "@/lib/trade-intent";
 import { useTradeAsk } from "@/hooks/use-trade-ask";
 import type { Staged } from "@/lib/trade-staging";
 import { rarityMap, rarityStyle } from "@/lib/card-rarity";
-import { arrivalRarity } from "@/lib/trades";
+import { arrivalRarity, OFFER_CHANGED, OFFER_UNREAD } from "@/lib/trades";
 import { burst } from "@/lib/card-confetti";
 import type { RosterCardLookup } from "@/components/trade-offer-card";
 import { TradeBuilder } from "@/components/trade-builder";
@@ -92,6 +92,17 @@ type Tab = "inbox" | "sent" | "feed";
  * over before anybody acts on it, so it never reads as a state the offer is in.
  */
 const HIGHLIGHT_MS = 4000;
+
+/** With no signal a read waits without failing, and nobody should watch it do that. */
+function readState(q: {
+  isError: boolean;
+  isPending: boolean;
+  isFetching: boolean;
+  isPaused: boolean;
+}) {
+  if (q.isFetching && (q.isError || q.isPending)) return "loading";
+  return q.isError || (q.isPending && q.isPaused) ? "failed" : q.isPending ? "loading" : "ready";
+}
 
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function TradePage() {
@@ -270,10 +281,10 @@ function TradePage() {
     ]);
   }
 
-  async function accept(offerId: string) {
+  async function accept(offerId: string, reviewed: string[]) {
     setPending(offerId);
     try {
-      const res = await acceptFn({ data: { offerId } });
+      const res = await acceptFn({ data: { offerId, reviewed } });
       if (res.ok) {
         // MINE ONLY: a two-way swap can finish a set for the other person too and
         // the response names them both, but their ceremony is theirs — the realtime
@@ -341,6 +352,10 @@ function TradePage() {
         }
       } else if (res.reason === "voided") {
         toast.error("One of those cards has already moved on");
+      } else if (res.reason === "incomplete") {
+        toast.error(OFFER_UNREAD);
+      } else if (res.reason === "changed") {
+        toast(OFFER_CHANGED);
       } else {
         toast("That offer was already settled");
       }
@@ -515,6 +530,8 @@ function TradePage() {
           key={arrivals}
           me={me.participantId}
           counterparties={counterparties}
+          partners={readState(roster)}
+          onRetryPartners={() => void roster.refetch()}
           nameOf={nameOf}
           lookup={lookup}
           backUrl={backUrl}
@@ -556,6 +573,8 @@ function TradePage() {
                 inbox={inbox}
                 outbox={outbox}
                 recent={recent}
+                read={readState(offers)}
+                retry={{ run: () => void offers.refetch(), busy: offers.isFetching }}
                 nameOf={nameOf}
                 lookup={lookup}
                 backUrl={backUrl}

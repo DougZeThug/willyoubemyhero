@@ -946,10 +946,11 @@ function PackPage() {
 
   const streak = streakQuery.data ?? null;
   // Shared with the vault, which can now cash a rung from home — see
-  // use-milestone-claim.ts for why the latches and the highest-rung-first rule
-  // are what they are. This screen keeps the claim as well as home does: it is
-  // where the streak was just extended.
+  // use-milestone-claim.ts for why the latches are what they are, and
+  // `waitingRewards` for the order. This screen keeps the claim as well as home
+  // does: it is where the streak was just extended.
   const {
+    waiting: rewards,
     claimable,
     claiming,
     claimError,
@@ -1521,7 +1522,7 @@ function PackPage() {
             eventYear={event?.year ?? null}
             streak={streak}
             resetsAt={status.data?.resetsAt}
-            claimable={claimable}
+            waiting={rewards}
             canClaim={streak?.canClaim ?? false}
             claiming={claiming}
             claimError={claimError}

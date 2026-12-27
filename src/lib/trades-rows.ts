@@ -13,6 +13,8 @@ export type TradeOfferRow = {
   status: TradeOfferStatus;
   created_at: string;
   resolved_at: string | null;
+  /** How many cards went into it. Null on an offer made before the column existed. */
+  staked_count: number | null;
 };
 
 export type TradeOfferItemRow = {
@@ -102,6 +104,14 @@ export type AcceptTradeOfferResult =
       completedCollections: CompletedCollectionFor[];
     }
   | { ok: false; reason: "resolved" | "voided" };
+
+/**
+ * What `acceptTradeOffer` answers: the RPC's own answer, or one of two refusals given before it
+ * is asked. Neither touches the offer. `incomplete` is a card in it that could not be read,
+ * `changed` is an offer that is not the one this person looked at.
+ */
+export type AcceptTradeAnswer =
+  AcceptTradeOfferResult | { ok: false; reason: "incomplete" | "changed" };
 
 /**
  * What public.reopen_trade_offer returns.

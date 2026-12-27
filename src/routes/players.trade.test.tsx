@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppToaster } from "@/components/app-toaster";
 
 const answerWith = vi.hoisted(() => vi.fn());
+const REVIEWED = vi.hoisted(() => ["proposer:roster:c-1:gold", "recipient:roster:c-2:standard"]);
 const enter = vi.hoisted(() => vi.fn(() => ({ play: vi.fn(), leave: vi.fn() })));
 vi.mock("@/lib/mascot/actor", () => ({ canDraw: () => true, atHand: () => true, enter }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -36,8 +37,9 @@ vi.mock("@/hooks/use-photo-urls", () => ({
   useEventCardUrls: () => ({ data: undefined }),
   useEventCardBack: () => ({ data: undefined }),
 }));
+const offers = vi.hoisted(() => ({ current: {} as object }));
 vi.mock("@/hooks/use-trades", () => ({
-  useTradeOffers: () => ({ data: undefined }),
+  useTradeOffers: () => ({ data: undefined, ...offers.current }),
   useTradeFeed: () => ({ data: undefined, isPending: false, isError: false }),
 }));
 vi.mock("@/hooks/use-held", () => ({ useHeld: () => () => 0 }));
@@ -53,14 +55,20 @@ vi.mock("@/components/collection-complete", () => ({
   CollectionComplete: ({ label }: { label: string }) => <p>{label} complete</p>,
 }));
 vi.mock("@/components/trade-offers", () => ({
-  TradeOffersPanel: (on: { onAccept: (id: string) => void; onDecline: (id: string) => void }) => (
+  TradeOffersPanel: (on: {
+    read: string;
+    onAccept: (id: string, reviewed: string[]) => void;
+    onDecline: (id: string) => void;
+  }) => (
     <>
-      <button onClick={() => on.onAccept("offer-1")}>Accept</button>
+      <p>read: {on.read}</p>
+      <button onClick={() => on.onAccept("offer-1", REVIEWED)}>Accept</button>
       <button onClick={() => on.onDecline("offer-1")}>Decline</button>
     </>
   ),
 }));
 
+import { OFFER_CHANGED, OFFER_UNREAD } from "@/lib/trades";
 import { Route } from "./players.trade";
 
 const TradePage = (Route as unknown as { component: () => React.JSX.Element }).component;
@@ -119,9 +127,45 @@ describe("answering a trade", () => {
     expect(enter).not.toHaveBeenCalled();
   });
 
+  it("sends the deal that was looked at along with the yes", async () => {
+    await press("Accept", { ok: true, completedCollections: [] });
+    expect(answerWith).toHaveBeenCalledExactlyOnceWith({
+      data: { offerId: "offer-1", reviewed: REVIEWED },
+    });
+  });
+
+  it.each([
+    ["incomplete", OFFER_UNREAD],
+    ["changed", OFFER_CHANGED],
+    ["resolved", "That offer was already settled"],
+  ])("says why nothing moved when the answer is %s", async (reason, line) => {
+    await press("Accept", { ok: false, reason });
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    expect(screen.queryByText("Trade done")).toBeNull();
+    expect(enter).not.toHaveBeenCalled();
+  });
+
   it("has nobody nod at a no", async () => {
     await press("Decline", { ok: true });
     expect(await screen.findByText("Declined")).toBeInTheDocument();
     expect(enter).not.toHaveBeenCalled();
+  });
+});
+
+describe("what it knows of the offers", () => {
+  const state = { isError: false, isPending: false, isFetching: false, isPaused: false };
+  afterEach(() => void (offers.current = {}));
+
+  it.each([
+    ["ready", {}],
+    ["loading", { isPending: true, isFetching: true }],
+    ["failed", { isError: true }],
+    // Asked again, and with no signal at all: a read that waits doesn't fail by itself.
+    ["loading", { isError: true, isFetching: true }],
+    ["failed", { isPending: true, isPaused: true }],
+  ])("is %s for %o", (read, over) => {
+    offers.current = { ...state, ...over };
+    render(page());
+    expect(screen.getByText(`read: ${read}`)).toBeInTheDocument();
   });
 });

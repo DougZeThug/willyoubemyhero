@@ -237,6 +237,44 @@ describe("claimStreakMilestone", () => {
     },
   );
 
+  describe("the reward that restarts the run", () => {
+    const days = daysEndingToday(60);
+    const start = nth(days, 0).opened_on;
+    const taken = (...rungs: number[]) =>
+      rungs.map((milestone) => ({ milestone, streak_started_on: start, claimed_on: start }));
+    const onDay60 = (claims: object[]) =>
+      withDb({
+        "pack_opens.select": { data: days },
+        "streak_milestone_claims.select": { data: claims },
+        "rpc.claim_streak_milestone": paid(60, 60, start, "mythic"),
+        "secret_cards.select": { data: { id: CARD, name: "Ghost", art_path: null, back_path: null } }, // prettier-ignore
+      });
+
+    it("is refused while one other is still waiting, whatever the phone believes", async () => {
+      onDay60(taken(3, 7, 30));
+      expect(await claim(60)).toEqual({ ok: false, reason: "earlier_waiting" });
+      expect(mock.client.rpc).not.toHaveBeenCalled();
+    });
+
+    it("is paid once every other one is collected", async () => {
+      onDay60(taken(3, 7, 14, 30));
+      expect(await claim(60)).toMatchObject({ ok: true, milestone: 60 });
+    });
+
+    it("spends nothing when the run cannot be read", async () => {
+      onDay60(taken(3, 7, 14, 30));
+      withDb({ "pack_opens.select": { data: null, error: { message: "down" } } });
+      await expect(claim(60)).rejects.toBeTruthy();
+      expect(mock.client.rpc).not.toHaveBeenCalled();
+    });
+
+    it("holds back no other reward", async () => {
+      withDb({ "rpc.claim_streak_milestone": { data: { ok: false, reason: "claimed" } } });
+      await claim(30);
+      expect(mock.callsFor("pack_opens", "select")).toHaveLength(0);
+    });
+  });
+
   it("reports a paid claim whose card cannot be read back as already collected", async () => {
     // Not `unavailable`, which means an empty catalogue before payment: the rung is spent, only the
     // picture is missing.

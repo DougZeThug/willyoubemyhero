@@ -138,7 +138,9 @@ it.
 
 The card sheet keeps the same rule. It shows the level of your copy and that
 level's pull rate, the date you first pulled it, "Pulled ×3" if you hold spares,
-and how many _people_ have found the card — never how many cards there are. The
+and how many _people_ have found the card — never how many cards there are. That count is a read of
+its own. Where it did not arrive the sheet says nothing about other people, and least of all that you
+are the only one. The
 back prints the card's name, its flavour line, its level and odds, and either the
 date you pulled it or, on a card from a set you have finished, a "Set complete"
 mark in its place.
@@ -261,4 +263,4 @@ than by buttons. The shelf headings themselves are covered in
   completion. Checked against every secret-facing server function at this commit.
 
 Verified against willyoubemyhero commit `b46f330`; what a set is called while its name is unknown was
-read again at `e799764`.
+read again at `e799764`, and how many people have a card at `4bf1f05`.

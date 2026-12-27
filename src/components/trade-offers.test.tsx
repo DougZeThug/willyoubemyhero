@@ -5,8 +5,9 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TradeOffersPanel } from "./trade-offers";
 import { rarityStyle } from "@/lib/card-rarity";
-import type { TradeOfferView } from "@/lib/trades";
+import { OFFER_CHANGED, OFFER_UNREAD, offerKeys, type TradeOfferView } from "@/lib/trades";
 import { createQueryWrapper } from "@/test/query";
+import { finishSheetExit } from "@/test/sheet";
 
 // A provider for the set list the tiles read (shared, unasserted); Query components cannot render
 // bare.
@@ -17,6 +18,9 @@ vi.mock("./holo-card", () => ({
   FLIP_CURVE: "linear",
   FLIP_EDGE_AT: 0.384,
 }));
+
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast }));
 
 const ME = "p-me";
 const THEM = "p-them";
@@ -34,6 +38,7 @@ const offer = (over: Partial<TradeOfferView> = {}): TradeOfferView => ({
   recipientId: ME,
   createdAt: "2026-08-17T10:00:00Z",
   resolvedAt: null,
+  complete: true,
   // Bob's gold Bob for Alice's standard Alice — the audit's own example.
   proposerGives: [
     { kind: "roster", copyId: "c-theirs", eventParticipantId: "ep-bob", edition: "gold" },
@@ -63,6 +68,8 @@ function renderPanel(over: Partial<React.ComponentProps<typeof TradeOffersPanel>
     inbox: [offer()],
     outbox: [],
     recent: [],
+    read: "ready",
+    retry: { run: vi.fn(), busy: false },
     nameOf: (id) => NAMES[id] ?? "Someone",
     lookup: (id) => ({ name: NAMES[id] ?? "—", frontUrl: null, rarity: rarityStyle("base") }),
     backUrl: null,
@@ -125,14 +132,17 @@ describe("accepting", () => {
       inbox: [offer({ recipientGives: [{ ...theirSecret(true), lastCopy: true } as never] })],
     });
     const sheet = await reviewed();
-    expect(sheet.getByText(/you will not have this card any more/i)).toBeInTheDocument();
+    expect(sheet.getByText(/you will have no copy of/i)).toHaveTextContent(
+      "You will have no copy of Gary The Grill left.",
+    );
   });
 
   it("goes through only on the second yes", async () => {
     const { props } = renderPanel();
     const sheet = await reviewed();
     await userEvent.click(sheet.getByRole("button", { name: "Accept trade" }));
-    expect(props.onAccept).toHaveBeenCalledWith("offer-1");
+    // With the deal that was on the sheet, which is what the yes is to.
+    expect(props.onAccept).toHaveBeenCalledExactlyOnceWith("offer-1", offerKeys(offer()));
   });
 
   it("moves nothing when the question is dismissed", async () => {
@@ -149,6 +159,123 @@ describe("accepting", () => {
     const sheet = await reviewed();
     rerender(<TradeOffersPanel {...props} offline />);
     expect(sheet.getByRole("button", { name: "Accept trade" })).toBeDisabled();
+  });
+});
+
+describe("an offer whose cards did not all arrive", () => {
+  /** What the server sends then: that it is there, and nothing of what is in it. */
+  const unread = (over: Partial<TradeOfferView> = {}) =>
+    offer({ complete: false, proposerGives: [], recipientGives: [], ...over });
+
+  it("says so, asks again, and has no way to say yes to it", async () => {
+    const { props } = renderPanel({ inbox: [unread()] });
+    expect(screen.getByRole("status")).toHaveTextContent(OFFER_UNREAD);
+    expect(screen.queryByText(/nothing left on this side/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review trade" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(props.retry.run).toHaveBeenCalledOnce();
+    // Saying no takes nobody's cards, and is still there.
+    await userEvent.click(screen.getByRole("button", { name: "Decline" }));
+    expect(props.onDecline).toHaveBeenCalledWith("offer-1");
+  });
+
+  it("takes Accept off a question that was already open, and gives back the same deal", async () => {
+    const { rerender, props } = renderPanel();
+    const sheet = await reviewed();
+    rerender(<TradeOffersPanel {...props} inbox={[unread()]} />);
+    expect(sheet.queryByRole("button", { name: "Accept trade" })).not.toBeInTheDocument();
+    expect(sheet.getByRole("status")).toHaveTextContent(OFFER_UNREAD);
+    await userEvent.click(sheet.getByRole("button", { name: "Try again" }));
+    expect(props.retry.run).toHaveBeenCalledOnce();
+    expect(props.onAccept).not.toHaveBeenCalled();
+
+    rerender(<TradeOffersPanel {...props} />);
+    expect(sheet.getByLabelText("You get")).toHaveTextContent("Bob Blitz");
+    await userEvent.click(sheet.getByRole("button", { name: "Accept trade" }));
+    expect(props.onAccept).toHaveBeenCalledExactlyOnceWith("offer-1", offerKeys(offer()));
+  });
+
+  it("cannot be pressed for twice while it is being read", () => {
+    renderPanel({ inbox: [unread()], retry: { run: vi.fn(), busy: true } });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+  });
+
+  it("can be taken back by whoever sent it", async () => {
+    const mine = { proposerId: ME, recipientId: THEM };
+    const { props } = renderPanel({ show: "sent", outbox: [unread(mine)] });
+    expect(screen.getByRole("status")).toHaveTextContent(OFFER_UNREAD);
+    await userEvent.click(screen.getByRole("button", { name: "Take it back" }));
+    expect(props.onCancel).toHaveBeenCalledWith("offer-1");
+  });
+
+  it("does not turn a receipt into a trade of nothing for nothing", async () => {
+    const { props } = renderPanel({ show: "sent", recent: [unread({ status: "accepted" })] });
+    expect(screen.queryByText(/nothing for nothing/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(props.retry.run).toHaveBeenCalledOnce();
+  });
+
+  it("knows whose card it is when the event it was made in is over", () => {
+    const [card] = offer().proposerGives;
+    renderPanel({
+      inbox: [offer({ proposerGives: [{ ...card, name: "Zed Zero" } as typeof card] })],
+      lookup: () => ({ name: "—", frontUrl: null, rarity: rarityStyle("base") }),
+    });
+    expect(screen.getByLabelText("You get")).toHaveTextContent("Zed Zero");
+  });
+});
+
+describe("an offer that changes under an open question", () => {
+  it.each([
+    ["another copy", { copyId: "c-other" }],
+    ["another finish", { edition: "platinum" }],
+  ])("wants another look when it holds %s", async (_, over) => {
+    const { rerender, props } = renderPanel();
+    await reviewed();
+    const [card] = offer().proposerGives;
+    const now = offer({ proposerGives: [{ ...card, ...over } as typeof card] });
+    rerender(<TradeOffersPanel {...props} inbox={[now]} />);
+    finishSheetExit();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(toast).toHaveBeenCalledExactlyOnceWith(OFFER_CHANGED);
+    // The next yes is to the new one.
+    await userEvent.click((await reviewed()).getByRole("button", { name: "Accept trade" }));
+    expect(props.onAccept).toHaveBeenCalledExactlyOnceWith("offer-1", offerKeys(now));
+  });
+
+  it("goes with an offer that was taken back or answered", async () => {
+    const { rerender, props } = renderPanel();
+    await reviewed();
+    rerender(<TradeOffersPanel {...props} inbox={[]} />);
+    finishSheetExit();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(toast).toHaveBeenCalledExactlyOnceWith("That trade is not on the table any more.");
+  });
+
+  it("stays put through a refetch that brings back the same offer", async () => {
+    const { rerender, props } = renderPanel();
+    const sheet = await reviewed();
+    rerender(<TradeOffersPanel {...props} inbox={[offer()]} />);
+    expect(sheet.getByRole("button", { name: "Accept trade" })).toBeEnabled();
+    expect(toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("offers that could not be read", () => {
+  it.each(["inbox", "sent"] as const)("does not call the %s empty", async (show) => {
+    const { rerender, props } = renderPanel({ show, inbox: [], read: "loading" });
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your offers…");
+    rerender(<TradeOffersPanel {...props} read="failed" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't read your offers just now.");
+    expect(screen.queryByText(/nothing waiting|no offers out/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(props.retry.run).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the ones it has, and says a newer list can't be had", () => {
+    renderPanel({ read: "failed" });
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review trade" })).toBeInTheDocument();
   });
 });
 

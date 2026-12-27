@@ -168,7 +168,7 @@ export function pulledCards(
 ): ViewerCard[] {
   return turned.flatMap(({ slot, ep, rarity, edition, copies }) => {
     if (slot.kind === "secret") {
-      const card = { ...slot.card, firstPulledOn: day, count: copies ?? 1, ownerCount: 1 };
+      const card = { ...slot.card, firstPulledOn: day, count: copies ?? 1, ownerCount: null };
       return secretViewerCard(card, {
         eventBack,
         completed: !!slot.completedCollection,

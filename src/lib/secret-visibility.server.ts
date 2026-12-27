@@ -10,14 +10,25 @@ import type { SecretCardRow, SecretPullRow } from "./secret-cards-rows";
 /** What a card the viewer may not see is called, and what a retired one falls back to. */
 export const SECRET_PLACEHOLDER_NAME = "Secret card";
 
+/**
+ * What a read that failed is worth. A shelf reads it as "not yours": a card stays face-down,
+ * which is the safe way to be wrong, and somebody's own stall still opens. A trade can't: what
+ * could not be read there is a card nobody has been shown, so it passes `strict`.
+ */
+type Strictness = { strict?: boolean };
+
 /** Secret card ids the caller already holds a copy of. Their own rows only. */
-export async function viewerSecretCardIds(me: string): Promise<ReadonlySet<string>> {
+export async function viewerSecretCardIds(
+  me: string,
+  { strict = false }: Strictness = {},
+): Promise<ReadonlySet<string>> {
   const sb = await adminDb();
-  const { data } = await sb
+  const { data, error } = await sb
     .from("secret_card_pulls")
     .select("secret_card_id")
     .eq("participant_id", me)
     .returns<Pick<SecretPullRow, "secret_card_id">[]>();
+  if (strict && error) throw error;
   return new Set((data ?? []).map((r) => r.secret_card_id));
 }
 
@@ -27,6 +38,8 @@ export type SecretFace = {
   artUrl: string | null;
   /** The set, null unless the card is shown: a pile of unknowns is a step towards counting them. */
   collection: string | null;
+  /** Whether the card's row came back. Without it `name` is a stand-in and says nothing. */
+  known: boolean;
 };
 
 /**
@@ -44,7 +57,7 @@ export type SecretFace = {
  */
 export async function secretFaces(
   cardIds: Iterable<string>,
-  options: { shown: (cardId: string) => boolean; nameUnshown: boolean },
+  options: { shown: (cardId: string) => boolean; nameUnshown: boolean } & Strictness,
 ): Promise<Map<string, SecretFace>> {
   const ids = [...new Set(cardIds)];
   const out = new Map<string, SecretFace>();
@@ -52,13 +65,14 @@ export async function secretFaces(
 
   const fetchIds = options.nameUnshown ? ids : ids.filter(options.shown);
   const sb = await adminDb();
-  const { data: cards } = fetchIds.length
+  const { data: cards, error } = fetchIds.length
     ? await sb
         .from("secret_cards")
         .select("id, name, art_path, collection")
         .in("id", fetchIds)
         .returns<Pick<SecretCardRow, "id" | "name" | "art_path" | "collection">[]>()
-    : { data: [] as Pick<SecretCardRow, "id" | "name" | "art_path" | "collection">[] };
+    : { data: [] as Pick<SecretCardRow, "id" | "name" | "art_path" | "collection">[], error: null };
+  if (options.strict && error) throw error;
   const byId = new Map((cards ?? []).map((c) => [c.id, c]));
 
   await Promise.all(
@@ -71,6 +85,7 @@ export async function secretFaces(
         // thumb rather than large: these are tiles in a picker or on a shelf, not the reveal.
         artUrl: shown ? await signPath(card?.art_path ?? null, VARIANT_WIDTHS.thumb) : null,
         collection: shown ? (card?.collection ?? null) : null,
+        known: card !== undefined,
       });
     }),
   );

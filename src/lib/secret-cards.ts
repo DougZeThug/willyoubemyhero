@@ -90,8 +90,10 @@ export type OwnedSecret = SecretCardView & {
    * How many people have found this card. Deliberately on OwnedSecret and not on
    * SecretCardView: a count only ever appears on a card you already own, and
    * SecretCardView is what a secret slot renders mid-reveal.
+   *
+   * Null when nobody has counted, which a screen says nothing about: it is not a one.
    */
-  ownerCount: number;
+  ownerCount: number | null;
   /**
    * The card's introduction film, when it has one. Here and not on SecretCardView for the
    * same reason: a film names and shows its card, and only getMySecrets ever signs one.

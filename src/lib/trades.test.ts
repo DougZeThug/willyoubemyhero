@@ -209,6 +209,7 @@ describe("arrivalRarity", () => {
     recipientId: ME,
     createdAt: "2026-08-17T10:00:00Z",
     resolvedAt: "2026-08-17T10:05:00Z",
+    complete: true,
     proposerGives: [roster("ep-champ")],
     recipientGives: [roster("ep-dnf")],
     ...over,

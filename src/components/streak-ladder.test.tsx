@@ -96,7 +96,7 @@ describe("StreakLadder", () => {
 
   it("does not promise the next rung over one that is waiting to be cashed", () => {
     render(<StreakLadder streak={streak({ current: 6 })} claim={<button>Claim it</button>} />);
-    expect(screen.getByText(/three days is waiting/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Claim it" })).toBeInTheDocument();
     expect(screen.queryByText(/to earn a bonus secret/)).not.toBeInTheDocument();
   });
 
@@ -112,7 +112,7 @@ describe("StreakLadder", () => {
     // Deliberately read-only: claiming lives where the run was extended, and a
     // third button for a once-a-run action is a third way for it to half-happen.
     render(<StreakLadder streak={streak({ current: 8 })} history={[]} />);
-    expect(screen.getByText(/three days is waiting/i)).toBeInTheDocument();
+    expect(screen.getByText("One Week is waiting, and 1 more after it.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /claim it on the vault/i })).toHaveAttribute(
       "href",
       "/players",
@@ -123,15 +123,42 @@ describe("StreakLadder", () => {
     // §23 F12. "Waiting" with the reason two sections up under ACCOUNT is not a
     // reason anybody reading a rung can see.
     render(<StreakLadder streak={streak({ current: 8, canClaim: false })} history={[]} />);
-    const three = screen.getByText("Three Days").closest("li")!;
-    expect(within(three).getByText(/an account is what claims it/i)).toBeInTheDocument();
+    const week = screen.getByText("One Week").closest("li")!;
+    expect(within(week).getByText(/an account is what claims it/i)).toBeInTheDocument();
   });
 
   it("says it once, on the rung that is actually next", () => {
     render(<StreakLadder streak={streak({ current: 8, canClaim: false })} history={[]} />);
-    const week = screen.getByText("One Week").closest("li")!;
-    expect(within(week).queryByText(/an account/i)).not.toBeInTheDocument();
+    const three = screen.getByText("Three Days").closest("li")!;
+    expect(within(three).queryByText(/an account/i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/an account is what claims it/i)).toHaveLength(1);
+  });
+
+  it("says why the biggest reward is not the one on offer", () => {
+    render(<StreakLadder streak={streak({ current: 60 })} history={[]} />);
+    expect(screen.getByText("Thirty Days is waiting, and 4 more after it.")).toBeInTheDocument();
+    const sixty = screen.getByText("Sixty Days").closest("li")!;
+    expect(within(sixty).getByText(/collected last/i)).toBeInTheDocument();
+  });
+
+  it("says what the last one does before it is collected", () => {
+    const s = streak({ current: 60 });
+    s.milestones = s.milestones.map((m) => ({ ...m, claimed: m.days < 60 }));
+    render(<StreakLadder streak={s} history={[]} />);
+    expect(
+      screen.getByText("Sixty Days is waiting. Collecting it starts your streak over at Day 1."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/collected last/i)).not.toBeInTheDocument();
+  });
+
+  it("does not call a reward waiting that this phone just collected", () => {
+    // The answer behind the ladder has not heard of the claim yet; the control beside it has.
+    const s = streak({ current: 8 });
+    render(
+      <StreakLadder streak={s} waiting={s.milestones.filter((m) => m.days === 3)} claim="…" />,
+    );
+    const week = screen.getByText("One Week").closest("li")!;
+    expect(within(week).getByText("Claimed")).toBeInTheDocument();
   });
 
   it("keeps the reason off a rung somebody can already claim", () => {

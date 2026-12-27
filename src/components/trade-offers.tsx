@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
 import { MascotPose } from "@/components/brand/brand-art";
-import { DealWarning, TradeTable } from "@/components/trade-table";
+import { ListError } from "@/components/list-error";
+import { LastCopyWarning, TradeTable } from "@/components/trade-table";
 import { SheetBody } from "@/components/sheet-body";
 import type { HeldOf } from "@/hooks/use-held";
 import {
@@ -11,9 +13,21 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import { TradeOfferCard, type RosterCardLookup } from "@/components/trade-offer-card";
+import {
+  OfferUnread,
+  TradeOfferCard,
+  type Retry,
+  type RosterCardLookup,
+} from "@/components/trade-offer-card";
 import { SectionTitle } from "@/components/section-title";
-import { offerPerspective, tradeSwapPrompt, type TradeOfferView } from "@/lib/trades";
+import {
+  OFFER_CHANGED,
+  offerKeys,
+  offerPerspective,
+  sameDeal,
+  tradeSwapPrompt,
+  type TradeOfferView,
+} from "@/lib/trades";
 import type { ImageUrlSet } from "@/lib/media";
 import { prefersReducedMotionNow } from "@/lib/motion";
 import { OfferButton } from "@/components/offer-button";
@@ -26,6 +40,13 @@ type TradeOffersPanelProps = {
   inbox: TradeOfferView[];
   outbox: TradeOfferView[];
   recent: TradeOfferView[];
+  /**
+   * What the read of all three came back with. An empty list says "nobody wants your cards"
+   * only once somebody has looked: `loading` is no answer yet and `failed` is none at all, and
+   * a list that is already here stays while a newer one can't be had.
+   */
+  read: "loading" | "failed" | "ready";
+  retry: Retry;
   nameOf: (participantId: string) => string;
   lookup: RosterCardLookup;
   backUrl: ImageUrlSet | null;
@@ -34,8 +55,8 @@ type TradeOffersPanelProps = {
   /** The offer mid-request, so only its own buttons go quiet. */
   pending: string | null;
   offline: boolean;
-  /** Called only once the confirm sheet has been confirmed. */
-  onAccept: (offerId: string) => void;
+  /** Called only once the confirm sheet has been confirmed, with the deal it was showing. */
+  onAccept: (offerId: string, reviewed: string[]) => void;
   onDecline: (offerId: string) => void;
   onCancel: (offerId: string) => void;
   /** The offer just sent, rung for a few seconds so it can be found. */
@@ -43,6 +64,46 @@ type TradeOffersPanelProps = {
   /** How many people could actually answer an offer, for the empty state's hint. */
   reachableCount: number;
 };
+
+/**
+ * The offer Accept has been pressed on, waiting for a yes.
+ *
+ * Accept moves two people's cards and had no confirmation at all (§10 problem
+ * 5). Decline and Take it back stay one-tap: neither moves a card, and both
+ * already carry an Undo.
+ *
+ * It keeps which one and what was in it, rather than the offer itself. The sheet draws the offer
+ * as the inbox has it now, so one that was taken back, changed or lost a card while the question
+ * stood takes the question with it.
+ */
+function useQuestion(inbox: readonly TradeOfferView[]) {
+  const [on, setOn] = useState<{ id: string; reviewed: string[] } | null>(null);
+  const live = on ? inbox.find((o) => o.id === on.id) : undefined;
+  const changed = !!on && !!live?.complete && !sameDeal(offerKeys(live), on.reviewed);
+  const outdated = !!on && (!live || changed);
+  useEffect(() => {
+    if (!outdated) return;
+    setOn(null);
+    toast(changed ? OFFER_CHANGED : "That trade is not on the table any more.");
+  }, [outdated, changed]);
+  return {
+    asked: outdated ? null : (live ?? null),
+    reviewed: on?.reviewed ?? [],
+    ask: (offer: TradeOfferView) => setOn({ id: offer.id, reviewed: offerKeys(offer) }),
+    close: () => setOn(null),
+  };
+}
+
+/** Why there is no list yet, over whatever is known from before. */
+function ReadLine({ read, retry }: { read: "loading" | "failed" | "ready"; retry: Retry }) {
+  if (read === "failed") return <ListError what="your offers" onRetry={retry.run} />;
+  if (read === "ready") return null;
+  return (
+    <p role="status" className="my-6 text-center text-muted-foreground">
+      Loading your offers…
+    </p>
+  );
+}
 
 /**
  * Everything that is already an offer: waiting on you, out there, and settled.
@@ -57,6 +118,8 @@ export function TradeOffersPanel({
   inbox,
   outbox,
   recent,
+  read,
+  retry,
   nameOf,
   lookup,
   backUrl,
@@ -69,31 +132,16 @@ export function TradeOffersPanel({
   highlightId,
   reachableCount,
 }: TradeOffersPanelProps) {
-  /**
-   * The offer Accept has been pressed on, waiting for a yes.
-   *
-   * Accept moves two people's cards and had no confirmation at all (§10 problem
-   * 5). Decline and Take it back stay one-tap: neither moves a card, and both
-   * already carry an Undo.
-   */
-  const [confirming, setConfirming] = useState<TradeOfferView | null>(null);
+  const { asked, ask, close, reviewed } = useQuestion(inbox);
+  const known = read === "ready";
 
   return (
     <>
       {show === "inbox" && (
         <section aria-label="Waiting on you" className="mb-7">
+          <ReadLine read={read} retry={retry} />
           {inbox.length === 0 ? (
-            <div className="nf-blank">
-              <MascotPose pose="read" />
-              <h2 className="nf-heading">Nothing waiting</h2>
-              <p className="mt-2 text-muted-foreground">Nobody wants your cards. Yet.</p>
-              {reachableCount > 0 && (
-                <p className="mt-1 text-meta text-muted-foreground">
-                  {reachableCount} {reachableCount === 1 ? "player is" : "players are"} on their
-                  phones.
-                </p>
-              )}
-            </div>
+            known && <NothingWaiting reachableCount={reachableCount} />
           ) : (
             <OfferCarousel label="Offers waiting on you">
               {inbox.map((offer) => (
@@ -105,6 +153,7 @@ export function TradeOffersPanel({
                   lookup={lookup}
                   backUrl={backUrl}
                   heldOf={heldOf}
+                  retry={retry}
                   actions={
                     <>
                       <OfferButton
@@ -115,15 +164,17 @@ export function TradeOffersPanel({
                       >
                         Decline
                       </OfferButton>
-                      <OfferButton
-                        tone="primary"
-                        onClick={() => setConfirming(offer)}
-                        disabled={pending === offer.id}
-                        offline={offline}
-                      >
-                        Review trade
-                        <ArrowRight aria-hidden className="h-4 w-4" />
-                      </OfferButton>
+                      {offer.complete && (
+                        <OfferButton
+                          tone="primary"
+                          onClick={() => ask(offer)}
+                          disabled={pending === offer.id}
+                          offline={offline}
+                        >
+                          Review trade
+                          <ArrowRight aria-hidden className="h-4 w-4" />
+                        </OfferButton>
+                      )}
                     </>
                   }
                 />
@@ -133,7 +184,8 @@ export function TradeOffersPanel({
         </section>
       )}
 
-      {show === "sent" && outbox.length === 0 && (
+      {show === "sent" && <ReadLine read={read} retry={retry} />}
+      {show === "sent" && outbox.length === 0 && known && (
         <div className="nf-blank mb-7">
           <MascotPose pose="cards" />
           <h2 className="nf-heading">No offers out</h2>
@@ -157,6 +209,7 @@ export function TradeOffersPanel({
                 lookup={lookup}
                 backUrl={backUrl}
                 heldOf={heldOf}
+                retry={retry}
                 highlighted={offer.id === highlightId}
                 actions={
                   <OfferButton
@@ -191,6 +244,7 @@ export function TradeOffersPanel({
                 nameOf={nameOf}
                 lookup={lookup}
                 backUrl={backUrl}
+                retry={retry}
                 collapsible
               />
             ))}
@@ -199,21 +253,38 @@ export function TradeOffersPanel({
       )}
 
       <ConfirmAcceptSheet
-        offer={confirming}
+        offer={asked}
         me={me}
         nameOf={nameOf}
         lookup={lookup}
         backUrl={backUrl}
         heldOf={heldOf}
-        busy={!!confirming && pending === confirming.id}
+        retry={retry}
+        busy={!!asked && pending === asked.id}
         offline={offline}
-        onConfirm={(offerId) => {
-          setConfirming(null);
-          onAccept(offerId);
+        onConfirm={() => {
+          if (!asked) return;
+          close();
+          onAccept(asked.id, reviewed);
         }}
-        onCancel={() => setConfirming(null)}
+        onCancel={close}
       />
     </>
+  );
+}
+
+function NothingWaiting({ reachableCount }: { reachableCount: number }) {
+  return (
+    <div className="nf-blank">
+      <MascotPose pose="read" />
+      <h2 className="nf-heading">Nothing waiting</h2>
+      <p className="mt-2 text-muted-foreground">Nobody wants your cards. Yet.</p>
+      {reachableCount > 0 && (
+        <p className="mt-1 text-meta text-muted-foreground">
+          {reachableCount} {reachableCount === 1 ? "player is" : "players are"} on their phones.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -229,6 +300,7 @@ function ConfirmAcceptSheet({
   lookup,
   backUrl,
   heldOf,
+  retry,
   busy,
   offline,
   onConfirm,
@@ -240,6 +312,7 @@ function ConfirmAcceptSheet({
   lookup: RosterCardLookup;
   backUrl: ImageUrlSet | null;
   heldOf: HeldOf;
+  retry: Retry;
   busy: boolean;
   /**
    * Asked again here rather than trusted from the Accept behind this sheet: the
@@ -248,7 +321,7 @@ function ConfirmAcceptSheet({
    * screen that would throw a toast instead of going quiet.
    */
   offline: boolean;
-  onConfirm: (offerId: string) => void;
+  onConfirm: () => void;
   onCancel: () => void;
 }) {
   const view = offer ? offerPerspective(offer, me) : null;
@@ -261,44 +334,49 @@ function ConfirmAcceptSheet({
       })
     : "";
 
-  // Any secret can be handed over, the only one you hold included, and there is no undo.
-  const leaving = (view?.iGive ?? []).flatMap((item) =>
-    item.kind === "secret" && item.lastCopy ? [item.name] : [],
-  );
-
   return (
     <Drawer open={!!offer} onOpenChange={(open) => !open && onCancel()}>
       <DrawerContent className="max-h-[85dvh]">
         <SheetBody open={!!offer}>
           <DrawerHeader>
             <DrawerTitle>Confirm trade</DrawerTitle>
-            <DrawerDescription>{question} This exchange is final.</DrawerDescription>
+            <DrawerDescription>
+              {offer?.complete === false
+                ? "Nothing has moved."
+                : `${question} This exchange is final.`}
+            </DrawerDescription>
           </DrawerHeader>
           <div className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-            {view && (
-              <TradeTable
-                give={view.iGive}
-                get={view.iGet}
-                lookup={lookup}
-                backUrl={backUrl}
-                heldOf={heldOf}
-                compact
-              />
+            {view && offer?.complete ? (
+              <>
+                <TradeTable
+                  give={view.iGive}
+                  get={view.iGet}
+                  lookup={lookup}
+                  backUrl={backUrl}
+                  heldOf={heldOf}
+                  compact
+                />
+                {/* Any secret can be handed over, the only one you hold included, and there is
+                    no undo. */}
+                <LastCopyWarning
+                  give={view.iGive}
+                  get={view.iGet}
+                  theirName={nameOf(view.theirId)}
+                />
+                <OfferButton
+                  tone="primary"
+                  className="mt-4"
+                  disabled={busy}
+                  offline={offline}
+                  onClick={onConfirm}
+                >
+                  Accept trade
+                </OfferButton>
+              </>
+            ) : (
+              <OfferUnread retry={retry} />
             )}
-            {leaving.map((name) => (
-              <DealWarning key={name}>
-                Last copy of <b>{name}</b>. You will not have this card any more.
-              </DealWarning>
-            ))}
-            <OfferButton
-              tone="primary"
-              className="mt-4"
-              disabled={busy}
-              offline={offline}
-              onClick={() => offer && onConfirm(offer.id)}
-            >
-              Accept trade
-            </OfferButton>
             <OfferButton tone="dismiss" className="mt-1" onClick={onCancel}>
               Not yet
             </OfferButton>

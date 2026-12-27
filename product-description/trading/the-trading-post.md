@@ -215,9 +215,13 @@ whether the cards are open or shut.
 - **One offer.** The carousel collapses to a plain card with no dots. Two or more
   and the swiping starts.
 - **An offer that lost a card.** If one of the staked cards has been deleted
-  since, that side renders "Nothing left on this side." rather than a blank. The
-  offer is still readable and still answerable; accepting one whose side has
-  emptied out entirely marks it Expired rather than turning a swap into a gift.
+  since, or just can't be read, a pending offer shows none of its cards and no way to say yes:
+  "We couldn’t load every card in this trade. Try again." It can still be declined or taken back.
+  See [answering an offer](answering-an-offer.md#arrive).
+- **Offers that could not be read.** "Loading your offers…" while they are on their way, and "Couldn't
+  read your offers just now." with Try again when they failed. "Nobody wants your cards. Yet." and "No
+  offers out" are only said out of an answer. Offers that were already on the screen stay on it while a
+  newer list can't be had, and with no signal at all it says so at once instead of loading for ever.
 - **Out of season.** With no active combine there are no spares, no feed and
   nothing to compose from, even though the rules would happily allow two people
   to swap secrets. The screen is open and empty.
@@ -239,8 +243,7 @@ whether the cards are open or shut.
   receipt is not an exception: nothing moved, so the other side's cards stay
   face-down, named and levelled but not shown.
 - **A card you have since milled or sold.** Different, and worse: that half of
-  the receipt empties to "Nothing left on this side." and never comes back. The
-  same sentence the edge case above shows on a live offer, on a piece of
+  the receipt empties to "Nothing left on this side." and never comes back, on a piece of
   history that ought to be settled. Flagged as a defect rather than described
   as a feature.
 
@@ -271,4 +274,5 @@ whether the cards are open or shut.
 - Assumption: no screen other than this one and the vault's pill links to the
   Trading Post. Nothing else in the source does.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; offers that could not be read were read again at
+`4bf1f05`.
