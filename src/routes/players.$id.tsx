@@ -45,6 +45,7 @@ import { CardSocial } from "@/components/card-social";
 import { FieldComparison } from "@/components/field-comparison";
 import { RosterFilmstrip } from "@/components/roster-filmstrip";
 import { badgeFor } from "@/components/card-badge";
+import { CardLine } from "@/components/card-line";
 import { CardStage } from "@/components/card-stage";
 import { LineFact } from "@/components/line-row";
 import { useCardPullCounts } from "@/hooks/use-card-pulls";
@@ -824,15 +825,16 @@ function PlayerCardPage() {
 
             <section className="nf-curator" aria-label="About the player">
               <div className="flex flex-wrap items-baseline gap-x-3.5">
-                <div className="nf-mark nf-facts">
-                  <span>Roster No. {ep.running_order}</span>
-                  {badge && (
-                    <span style={{ color: badge.isEdition ? "var(--edn)" : "var(--tier)" }}>
-                      {badge.headline}
-                    </span>
-                  )}
-                  {!locked && <span aria-label={`${copies} held`}>×{copies}</span>}
-                </div>
+                <CardLine
+                  from={`Roster No. ${ep.running_order}`}
+                  copy={
+                    badge && {
+                      label: badge.headline,
+                      color: badge.isEdition ? "var(--edn)" : "var(--tier)",
+                    }
+                  }
+                  copies={locked ? null : copies}
+                />
                 {badge?.subLine && (
                   <p className="text-meta text-muted-foreground">{badge.subLine}</p>
                 )}

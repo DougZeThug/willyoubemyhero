@@ -7,7 +7,7 @@
 // reaches for first: Escape, the way back, or the phone's own back gesture.
 import { expect, test } from "./fixtures";
 import { SECRET_CARD } from "./fixtures";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const MEMBER_KEY = "wwbh:member-token";
 
@@ -49,6 +49,20 @@ const ART_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="112
 </svg>`;
 
 const viewer = (page: Page) => page.getByTestId("card-viewer");
+
+/** Where something ended up, once it has stopped moving. */
+async function box(el: Locator) {
+  await expect(el).toBeVisible();
+  let at = await el.boundingBox();
+  await expect
+    .poll(async () => {
+      const before = at;
+      at = await el.boundingBox();
+      return at !== null && before !== null && Math.abs(at.y - before.y) < 0.5;
+    })
+    .toBe(true);
+  return at!;
+}
 
 // The tile by its link, not by its text: one tile carries the name three times
 // over, and a text match resolves to all three.
@@ -263,6 +277,46 @@ test.describe("the full-screen card viewer", () => {
     await expect(viewer(page)).toBeHidden();
     await expect(page).toHaveURL(/\/players\/?$/);
   });
+
+  // An installed app on a phone this tall has the widest card there is room for, and the arrows
+  // stood on it. Under the card they share the row with the tools, and neither covers the other.
+  for (const [width, height] of [
+    [360, 780],
+    [393, 852],
+    [430, 932],
+  ] as const) {
+    test(`keeps the ways to the next card off the print at ${width}px`, async ({
+      page,
+      server,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await asMember(page);
+      server.set("getSecretCollections", {
+        collections: [{ id: "founders", slug: "founders", label: "Founders Cookout Commemorative Collection", size: null, accent: null }], // prettier-ignore
+      });
+      const card = { ...SECRET_CARD, collection: "founders", firstPulledOn: "2026-07-28", count: 2, ownerCount: 3 }; // prettier-ignore
+      server.set("getMySecrets", {
+        pulled: 2,
+        cards: [card, { ...card, id: "s-2", name: "Lady Ladle" }],
+      });
+      await page.goto("/players");
+      await page
+        .getByRole("button", { name: /^Gary The Grill/ })
+        .first()
+        .click();
+      const flip = await box(viewer(page).getByRole("button", { name: "Flip" }));
+      const print = await box(viewer(page).locator(".holo-face").first());
+      const arrows = viewer(page).locator(".nf-studio-prev, .nf-studio-next");
+      await expect(arrows).not.toHaveCount(0);
+      for (const arrow of await arrows.all()) {
+        const at = await box(arrow);
+        expect(Math.min(at.width, at.height)).toBeGreaterThanOrEqual(44);
+        expect(at.y).toBeGreaterThanOrEqual(print.y + print.height);
+        expect(Math.abs(at.y - flip.y)).toBeLessThan(2);
+        expect(at.x + at.width <= flip.x || at.x >= flip.x + flip.width).toBe(true);
+      }
+    });
+  }
 
   test("lights the card with WebGL once its art can be read", async ({ page, server }) => {
     // The one test with a real GPU context behind the light, or a software one:

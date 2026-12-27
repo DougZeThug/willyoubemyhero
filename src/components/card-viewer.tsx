@@ -18,6 +18,7 @@ import { HoloCard, NO_FLICK, NO_FLICK_GYRO } from "@/components/holo-card";
 import { LockedCard, LOCKED_RARITY } from "@/components/locked-card";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
 import { badgeFor } from "@/components/card-badge";
+import { CardLine } from "@/components/card-line";
 import { CardStage } from "@/components/card-stage";
 import { LineButton, LineFact } from "@/components/line-row";
 import { LevelPips } from "@/components/level-pips";
@@ -553,8 +554,10 @@ function IntroductionButton({ ref, play }: Introduction) {
   return (
     <button ref={ref} type="button" aria-label="Introduction" onClick={play} className="nf-turn">
       <Clapperboard aria-hidden className="h-[18px] w-[18px]" />
-      <span className="min-[400px]:hidden">Intro</span>
-      <span className="max-[399px]:hidden">Introduction</span>
+      {/* By the room in the row (`.nf-studio`) and the size of the text in it: the ways to the
+          cards beside this one may be standing at its ends. */}
+      <span className="@min-[23.5rem]:hidden">Intro</span>
+      <span className="hidden @min-[23.5rem]:inline">Introduction</span>
     </button>
   );
 }
@@ -566,15 +569,16 @@ function CardFacts({ card, locked }: { card: ViewerCard; locked: boolean }) {
     const badge = locked ? null : badgeFor(card.rarity, card.edition);
     return (
       <div className="flex flex-wrap items-baseline gap-x-3.5">
-        <div className="nf-mark nf-facts">
-          <span>Roster</span>
-          {badge && (
-            <span style={{ color: badge.isEdition ? "var(--edn)" : "var(--tier)" }}>
-              {badge.headline}
-            </span>
-          )}
-          {!locked && <span aria-label={`${card.copies} held`}>×{card.copies}</span>}
-        </div>
+        <CardLine
+          from="Roster"
+          copy={
+            badge && {
+              label: badge.headline,
+              color: badge.isEdition ? "var(--edn)" : "var(--tier)",
+            }
+          }
+          copies={locked ? null : card.copies}
+        />
         {/* Why it is that: "Station King" is only a flex if you know what it took. */}
         {badge?.subLine && <p className="text-meta text-muted-foreground">{badge.subLine}</p>}
       </div>
@@ -582,17 +586,15 @@ function CardFacts({ card, locked }: { card: ViewerCard; locked: boolean }) {
   }
   return (
     <>
-      <div className="nf-mark nf-facts">
-        {/* Which page of the binder this is, now that the card is on its own. Still no
-            size: a name is not a count. */}
-        {setName && <span>{setName}</span>}
-        {/* The level of this copy, in its own colour. The foil is the card's look and
-            says nothing about how lucky the pull was. */}
-        <span style={{ color: secretTierStyle(card.tier).accent }}>
-          {secretTierCaption(card.tier)}
-        </span>
-        <span aria-label={`${card.copies} held`}>×{card.copies}</span>
-      </div>
+      <CardLine
+        // Which page of the binder this is, now that the card is on its own. Still no
+        // size: a name is not a count.
+        from={setName}
+        // The level of this copy, in its own colour. The foil is the card's look and
+        // says nothing about how lucky the pull was.
+        copy={{ label: secretTierCaption(card.tier), color: secretTierStyle(card.tier).accent }}
+        copies={card.copies}
+      />
       <LevelPips tier={card.tier} className="mt-1.5" />
     </>
   );

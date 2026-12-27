@@ -1066,6 +1066,29 @@ describe("before there is a card", () => {
     expect(onward()).toHaveLength(2);
   });
 
+  // Nobody, one, and both of them, and the shelf shut again over what was typed.
+  it.each([
+    ["zed", 0, false],
+    ["bea", 1, false],
+    ["be", 2, false],
+    ["bea", 1, true],
+  ])("shows all of them after a search for “%s” that found %i", async (typed, found, shut) => {
+    guest();
+    render(<PlayersPage />);
+    Element.prototype.scrollIntoView = vi.fn();
+    const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    const names = () => [...shelf.querySelectorAll(".nf-tile-name")].map((el) => el.textContent);
+    await userEvent.type(within(shelf).getByRole("searchbox", { name: "Find someone" }), typed);
+    expect(names()).toHaveLength(found);
+    if (shut) await userEvent.click(within(shelf).getByRole("button", { name: /^Roster/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "See all 2 players" }));
+    expect(names()).toEqual(["Abe", "Bea"]);
+    expect(within(shelf).getByRole("searchbox", { name: "Find someone" })).toHaveValue("");
+    await waitFor(() => expect(shelf).toContainElement(document.activeElement as HTMLElement));
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
   it("has the binder's own search, and only that, for somebody with cards", () => {
     actor.current = "m:me";
     useMySecrets.mockReturnValue({ data: { cards: PETS, pulled: 2 } });

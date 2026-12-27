@@ -956,16 +956,33 @@ button.nf-plaque:active {
   }
 }
 
+/* Every part brings the slash in front of it, and the first one on a line has nothing to be
+   parted from: its slash is out in the margin, where it is cut off. */
 .nf-facts {
+  --part: calc(28px + 0.5em);
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 14px;
+  row-gap: 2px;
+  margin-left: calc(-1 * var(--part));
+  clip-path: inset(0 0 0 var(--part));
   color: var(--gold);
 }
-.nf-facts > * + *::before {
+.nf-facts > *,
+.nf-facts-copy > * + * {
+  position: relative;
+  padding-left: var(--part);
+}
+.nf-facts > *::before,
+.nf-facts-copy > * + *::before {
   content: "/";
-  margin-right: 14px;
+  position: absolute;
+  left: 14px;
   color: var(--muted-foreground);
+}
+/* What this copy is and how many there are stay together, whatever has to wrap. */
+.nf-facts-copy {
+  display: flex;
+  min-width: 0;
 }
 .nf-curator {
   width: 100%;
@@ -988,8 +1005,21 @@ button.nf-plaque:active {
     max(1rem, env(safe-area-inset-bottom));
 }
 /* What a phone needs besides the card: the bar, the tools, the name and the button. */
-.nf-viewer .nf-studio-card {
-  --card-w: clamp(12.5rem, calc((100svh - 17rem) * 5 / 7), min(86%, 24rem));
+.nf-viewer .nf-studio {
+  --card-w: clamp(12.5rem, calc((100svh - 17rem) * 5 / 7), min(86cqw, 24rem));
+  /* What is left beside the card for an arrow, and below zero once it would lie on the print.
+     Then the two of them go down to either end of the bar under it, which makes room for them:
+     the card is as big as it can be, and gives nothing up for a button. */
+  --beside: calc((100cqw - var(--card-w)) / 2 + var(--out) - 44px);
+  --out: 8px;
+  container-type: inline-size;
+}
+.nf-viewer :is(.nf-studio-prev, .nf-studio-next) {
+  top: max(50% - 22px, min(100% - 44px, var(--beside) * -99999));
+}
+.nf-viewer .nf-turnbar {
+  flex-wrap: wrap;
+  padding-inline: max(0px, -1 * var(--beside));
 }
 
 @media (min-width: 60rem), (orientation: landscape) and (max-height: 34rem) {
@@ -1011,8 +1041,9 @@ button.nf-plaque:active {
     min-height: calc(100% - 60px);
     margin-inline: auto;
   }
-  .nf-viewer .nf-studio-card {
-    --card-w: min(80%, calc((100svh - 9.5rem) * 5 / 7), 30rem);
+  .nf-viewer .nf-studio {
+    --card-w: min(80cqw, calc((100svh - 9.5rem) * 5 / 7), 30rem);
+    --out: 0px;
   }
   .nf-studio-prev {
     left: 0;
