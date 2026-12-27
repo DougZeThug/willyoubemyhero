@@ -51,7 +51,9 @@ export function SharePackSheet({
   const kept = cards.filter((card) => !leftOut.has(card.id));
   const { graphic, picture, drawing, failed, retry } = usePicture(
     open && kept.length > 0,
-    kept.map((card) => card.id).join(),
+    // All that is on it, not only which prints: after a reload the sheet can be open before
+    // the artwork and the roster count are here, and the picture stayed as it was without them.
+    JSON.stringify([kept, eventYear, progress]),
   );
   const canShare = open && canShareFile(new File([], FILE_NAME, { type: "image/png" }));
 

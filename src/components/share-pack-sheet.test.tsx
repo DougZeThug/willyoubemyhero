@@ -88,6 +88,25 @@ describe("the picture", () => {
     expect(press("Save image")).toBeDisabled();
   });
 
+  it("is drawn again when the artwork or the roster count arrives after it", async () => {
+    const props = { open: true, onClose: vi.fn(), cards, eventYear: 2026 };
+    const { rerender } = render(<SharePackSheet {...props} progress={null} />);
+    await ready();
+    const progress = { collected: 4, total: 18 };
+    rerender(<SharePackSheet {...props} progress={progress} />);
+    expect(press("Save image")).toBeDisabled();
+    await ready();
+    const withArt = cards.map((c) => ({ ...c, artUrl: "https://art.test/late" }));
+    rerender(<SharePackSheet {...props} cards={withArt} progress={progress} />);
+    expect(press("Save image")).toBeDisabled();
+    await ready();
+    expect(drawn).toHaveLength(3);
+    // The same things in a new array are the same picture.
+    rerender(<SharePackSheet {...props} cards={[...withArt]} progress={{ ...progress }} />);
+    expect(press("Save image")).toBeEnabled();
+    expect(drawn).toHaveLength(3);
+  });
+
   it("can be tried again when it would not draw", async () => {
     card.renderCardPng.mockRejectedValueOnce(new Error("no canvas"));
     open();
