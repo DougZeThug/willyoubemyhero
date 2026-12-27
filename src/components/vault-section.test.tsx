@@ -91,16 +91,19 @@ describe("VaultSection", () => {
   });
 
   it("wears the accent it is handed, and nothing when it is handed none", () => {
-    // The secret shelves carry SECRET_RARITY.accent, which is what says "not a
-    // roster card" now that they sit as peers of the roster.
+    // The set's colour is what says "not a roster card" now that the shelves sit as peers of
+    // the roster. A tab beside the name rather than the name itself: a dark set colour must
+    // never have to be read as type.
+    const shelf = (name: string) => screen.getByRole("heading", { name }).closest("section")!;
     const { unmount } = renderSection({ accent: "oklch(0.9 0.19 160)" });
-    expect(screen.getByRole("heading", { name: "Cornhole Collection" })).toHaveStyle({
-      color: "oklch(0.9 0.19 160)",
-    });
+    const themed = shelf("Cornhole Collection");
+    expect(themed.style.getPropertyValue("--set-accent")).toBe("oklch(0.9 0.19 160)");
+    expect(themed.querySelector(".nf-shelf-tab")).not.toBeNull();
     unmount();
 
     renderSection({ title: "Roster" });
-    expect(screen.getByRole("heading", { name: "Roster" }).style.color).toBe("");
+    expect(shelf("Roster").style.getPropertyValue("--set-accent")).toBe("");
+    expect(shelf("Roster").querySelector(".nf-shelf-tab")).toBeNull();
   });
 });
 

@@ -175,8 +175,7 @@ describe("when signed out", () => {
 });
 
 describe("the touch floor", () => {
-  // Height is measured in e2e. The classes matter: 16px stops iOS zoom, and the release must be
-  // `pointer-fine:`, not a width breakpoint (§23 F2).
+  // Height is measured in e2e, and the sheet pins the 16px that stops iOS zooming the page.
   it.each([
     ["the comment box", () => Promise.resolve(screen.getByRole("textbox"))],
     [
@@ -186,14 +185,9 @@ describe("the touch floor", () => {
         return screen.findByPlaceholderText("Your name");
       },
     ],
-  ])("keeps %s at 16px until the pointer is a mouse", async (_, find) => {
+  ])("makes %s one of the app's own fields", async (_, find) => {
     await renderSocial();
-    expect(await find()).toHaveClass(
-      "min-h-11",
-      "text-base",
-      "pointer-fine:min-h-0",
-      "pointer-fine:text-sm",
-    );
+    expect(await find()).toHaveClass("nf-field");
   });
 });
 

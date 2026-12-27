@@ -6,13 +6,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import {
-  VAULT_FILTERS,
-  VAULT_SORTS,
-  type VaultDensity,
-  type VaultFilter,
-  type VaultSort,
-} from "@/lib/vault-layout";
+import { VAULT_FILTERS, VAULT_SORTS, type VaultFilter, type VaultSort } from "@/lib/vault-layout";
 import { cn } from "@/lib/utils";
 
 /**
@@ -41,8 +35,6 @@ export function VaultSortSheet({
   onSort,
   filter,
   onFilter,
-  density,
-  onDensity,
   rearranging,
   onRearranging,
 }: {
@@ -52,8 +44,6 @@ export function VaultSortSheet({
   onSort: (sort: VaultSort) => void;
   filter: VaultFilter;
   onFilter: (filter: VaultFilter) => void;
-  density: VaultDensity;
-  onDensity: (density: VaultDensity) => void;
   rearranging: boolean;
   onRearranging: (on: boolean) => void;
 }) {
@@ -61,13 +51,11 @@ export function VaultSortSheet({
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent className="max-h-[85dvh]">
         <DrawerHeader>
-          <DrawerTitle className="text-sm font-semibold">Sort &amp; filter</DrawerTitle>
-          <DrawerDescription className="text-meta">
-            How your binder reads. Kept on this phone.
-          </DrawerDescription>
+          <DrawerTitle>Binder settings</DrawerTitle>
+          <DrawerDescription>How your binder reads. Kept on this phone.</DrawerDescription>
         </DrawerHeader>
 
-        <div className="overflow-y-auto px-4 pb-8">
+        <div className="overflow-y-auto px-5 pb-8">
           <Group label="Sort by">
             {VAULT_SORTS.map((s) => (
               <Choice
@@ -93,11 +81,6 @@ export function VaultSortSheet({
             ))}
           </Group>
 
-          <Group label="Card size">
-            <Choice label="2 across" on={density === 2} onPress={() => onDensity(2)} />
-            <Choice label="3 across" on={density === 3} onPress={() => onDensity(3)} />
-          </Group>
-
           <Group label="Shelves">
             <Choice
               label={rearranging ? "Done rearranging" : "Rearrange shelves"}
@@ -120,8 +103,8 @@ export function VaultSortSheet({
 
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="mb-4 last:mb-0">
-      <h3 className="mb-1 text-label font-semibold text-muted-foreground">{label}</h3>
+    <div className="mb-5 last:mb-0">
+      <h3 className="mb-2 font-bold tracking-tight">{label}</h3>
       <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
         {children}
       </div>
@@ -141,54 +124,25 @@ function Choice({
   icon?: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onPress}
-      className={cn(
-        "inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-label font-semibold transition-colors",
-        on
-          ? "bg-primary/15 text-primary"
-          : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
-      )}
-    >
+    <button type="button" aria-pressed={on} onClick={onPress} className="nf-chip">
       {icon}
       {label}
     </button>
   );
 }
 
-/** The one control the sheet is behind, on the Roster shelf's header. */
-export function VaultSortChip({
-  onOpen,
-  active,
-  compact = false,
-}: {
-  onOpen: () => void;
-  active: boolean;
-  /**
-   * Icon only. While shelves are being rearranged the arrows share the header
-   * row, and at 320px the full label squeezes the title to nothing. The chip
-   * itself must stay: it is the only way back to the sheet's "Done rearranging".
-   */
-  compact?: boolean;
-}) {
+/** The control the sheet is behind, on the binder's title page. */
+export function VaultSortChip({ onOpen, active }: { onOpen: () => void; active: boolean }) {
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label="Sort and filter the roster"
-      className={cn(
-        "ml-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-label font-semibold transition-colors",
-        // Lit while anything is off the default, so a filtered shelf never looks
-        // like a shelf that has lost cards.
-        active
-          ? "bg-primary/15 text-primary"
-          : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
-      )}
+      aria-label={active ? "Sort and filter, changed" : "Sort and filter"}
+      // Lit while anything is off the default, so a filtered shelf never looks like a
+      // shelf that has lost cards.
+      className={cn("nf-icon-btn", active && "text-mint")}
     >
-      <SlidersHorizontal aria-hidden className="h-3.5 w-3.5" />
-      <span className={compact ? "sr-only" : undefined}>Sort &amp; filter</span>
+      <SlidersHorizontal aria-hidden className="h-5 w-5" />
     </button>
   );
 }

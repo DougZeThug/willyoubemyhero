@@ -63,13 +63,13 @@ export function RosterFilmstrip({
   if (entries.length < 2) return null;
 
   return (
-    <div className="mt-6">
-      <div className="mb-2 text-label font-semibold text-muted-foreground">The set</div>
+    <div className="mt-8">
+      <h2 className="nf-heading mb-3 text-section">The set</h2>
       <div
         ref={scrollRef}
         // pan-x, not none: this strip wants the horizontal gesture and nothing
         // else, so a vertical drag still scrolls the page underneath it.
-        className="-mx-4 flex touch-pan-x snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-2"
+        className="-mx-2 flex touch-pan-x snap-x snap-mandatory gap-2.5 overflow-x-auto px-2 py-2"
       >
         {entries.map((entry) => {
           const active = entry.id === currentId;
@@ -87,7 +87,7 @@ export function RosterFilmstrip({
               style={
                 active
                   ? {
-                      boxShadow: `0 0 0 2px ${entry.rarity.accent}, 0 0 16px -4px ${entry.rarity.accent}`,
+                      boxShadow: `0 0 0 2px ${entry.rarity.accent}`,
                     }
                   : undefined
               }

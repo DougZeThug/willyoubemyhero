@@ -1,8 +1,8 @@
-// The top of the opening screen, once TodayCard took "what now": identity, dust, and the three
-// not-yet-signed-in prompts, each got wrong once already.
+// The binder's title line, and the three not-yet-signed-in prompts under it, each of which got
+// wrong once already.
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { VaultHero } from "./vault-hero";
+import { VaultHero, VaultNotices } from "./vault-hero";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, ...rest }: { children: React.ReactNode; to: string }) => (
@@ -12,52 +12,52 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-function renderHero(over: Partial<React.ComponentProps<typeof VaultHero>> = {}) {
-  return render(
-    <VaultHero dustOn={false} dustBalance={undefined} isMember wasMember={false} {...over} />,
-  );
-}
-
 describe("VaultHero", () => {
   it("keeps the heading the rest of the app navigates by", () => {
-    renderHero();
-    expect(screen.getByRole("heading", { name: /the vault/i })).toBeInTheDocument();
+    render(<VaultHero summary="11 / 13" />);
+    expect(screen.getByRole("heading", { level: 1, name: /my vault/i })).toBeInTheDocument();
+    expect(screen.getByText("11 / 13")).toBeInTheDocument();
   });
 
-  it("keeps the dust chip off until the commissioner switches the economy on", () => {
-    renderHero({ dustOn: false, dustBalance: 140 });
-    expect(screen.queryByText(/dust/i)).not.toBeInTheDocument();
+  it("puts the screen's own controls beside the title", () => {
+    render(<VaultHero summary={null} actions={<button>Search</button>} />);
+    expect(screen.getByRole("button", { name: "Search" })).toBeInTheDocument();
   });
 
-  it("shows the balance once the economy is live", () => {
-    renderHero({ dustOn: true, dustBalance: 140 });
-    expect(screen.getByText(/140 dust/i)).toBeInTheDocument();
+  it("counts nothing but the collection", () => {
+    // "N of M printed" was an admin concept, and the dust total stands in the header.
+    render(<VaultHero summary="11 / 13" />);
+    expect(screen.queryByText(/printed|packs? opened|secrets? pulled|dust/i)).toBeNull();
   });
+});
 
+function renderNotices(over: Partial<React.ComponentProps<typeof VaultNotices>> = {}) {
+  return render(<VaultNotices isMember wasMember={false} {...over} />);
+}
+
+describe("VaultNotices", () => {
   it("asks a guest to claim", () => {
-    renderHero({ isMember: false });
-    expect(screen.getByText(/claim your player/i)).toBeInTheDocument();
+    renderNotices({ isMember: false });
+    expect(screen.getByRole("link", { name: /claim your player/i })).toHaveAttribute(
+      "href",
+      "/claim",
+    );
   });
 
-  it("leaves a member alone", () => {
-    renderHero({ isMember: true });
-    expect(screen.queryByText(/claim your player/i)).not.toBeInTheDocument();
+  it("takes no room at all from a member", () => {
+    const { container } = renderNotices({ isMember: true });
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("tells a member on a new phone where their collection went", () => {
-    renderHero({ isMember: false, wasMember: true });
+    renderNotices({ isMember: false, wasMember: true });
     expect(screen.getByText(/on your name, not on this phone/i)).toBeInTheDocument();
-  });
-
-  it("says nothing about linking when the account is fine", () => {
-    renderHero({ syncError: null });
-    expect(screen.queryByText(/could not finish linking/i)).not.toBeInTheDocument();
   });
 
   it("says why the shelf is empty when linking failed", () => {
     // The message used to live only on /auth, so a deep link into the vault
     // showed an empty shelf and no reason for it.
-    renderHero({
+    renderNotices({
       syncError: "Your cards are safe, but this phone could not finish linking them.",
     });
     expect(screen.getByText(/could not finish linking them/i)).toBeInTheDocument();
@@ -65,29 +65,12 @@ describe("VaultHero", () => {
   });
 
   it("gives the sync-error retry link a thumb-sized target", () => {
-    // It sits in an 11px paragraph; bare text there was a few pixels tall.
-    renderHero({ syncError: "Could not link." });
+    renderNotices({ syncError: "Could not link." });
     const link = screen.getByRole("link", { name: /try again/i });
-    // A pseudo-element hit area, not min-h-11: that would stretch the 11px
+    // A pseudo-element hit area, not min-h-11: that would stretch the small
     // paragraph's line box to 44px and space its lines unevenly.
     expect(link.className).toContain("before:-inset-y-4");
     expect(link.className).not.toContain("min-h-11");
     expect(link.className).not.toContain("inline-flex");
-  });
-
-  it("counts nothing at all any more", () => {
-    // "N of M printed" was an admin concept; the counters moved to the summary line (§13).
-    renderHero();
-    expect(screen.queryByText(/printed/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/packs? opened/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/secrets? pulled/i)).not.toBeInTheDocument();
-  });
-
-  it("no longer draws the pack button or the flame", () => {
-    // Two copies of either would be the trap streak-flame.tsx's own test id
-    // warns about, and the e2e suite reaches the pack cue by role on this page.
-    renderHero();
-    expect(screen.queryByTestId("streak-flame")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /open today's pack/i })).not.toBeInTheDocument();
   });
 });

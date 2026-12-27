@@ -31,8 +31,8 @@ export function IntroductionChip({
   const film = card?.front?.intro;
   if (locked || !canPlay || !film) return null;
   return (
-    <button ref={chipRef} type="button" onClick={() => play(film)} className="neon-btn-sm">
-      <Clapperboard className="h-4 w-4" />
+    <button ref={chipRef} type="button" onClick={() => play(film)} className="nf-turn">
+      <Clapperboard aria-hidden className="h-[18px] w-[18px]" />
       Introduction
     </button>
   );
@@ -209,16 +209,16 @@ function ReplayButtons({
         <button
           type="button"
           onClick={onDone}
-          className="neon-btn-quiet animate-in fade-in fill-mode-backwards delay-700 duration-200"
+          className="nf-btn nf-btn-alt nf-btn-sm animate-in fade-in fill-mode-backwards delay-700 duration-200"
         >
           Cancel
         </button>
       ) : (
         <>
-          <button type="button" onClick={onAgain} className="neon-btn-quiet">
+          <button type="button" onClick={onAgain} className="nf-btn nf-btn-alt nf-btn-sm">
             {stage === "failed" ? "Try again" : "Play again"}
           </button>
-          <button type="button" onClick={onDone} className="neon-btn-sm">
+          <button type="button" onClick={onDone} className="nf-btn nf-btn-alt nf-btn-sm">
             Done
           </button>
         </>

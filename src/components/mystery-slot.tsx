@@ -1,3 +1,4 @@
+import { SealedBack } from "@/components/pack-card-back";
 import { LOCKED_RARITY } from "@/components/locked-card";
 import { urlFromSet, type ImageUrlSet } from "@/lib/media";
 
@@ -34,15 +35,8 @@ export function MysterySlot({ back }: { back: ImageUrlSet | null }) {
         className="relative aspect-[5/7] w-full overflow-hidden rounded-xl border border-dashed"
         style={{ borderColor: `color-mix(in oklab, ${LOCKED_RARITY.border} 45%, transparent)` }}
       >
-        {/* The event's back where there is one, and bare foil where there is
-            not — deliberately NOT PackCardBack's SealedBack, which is the branded
-            fallback and has "Will YOU Be My Hero? / Draft Combine" written across
-            the middle of it. Under the "?" those words fight for the same space
-            and neither wins. A slot has nothing to announce; it only has to read
-            as a card, face down.
-
-            The thumb rendition, like every other face-down slot in this grid: a
-            picture the eye reads as "shut" does not need 1200px. */}
+        {/* The thumb rendition, like every other face-down slot in this grid: a picture
+            the eye reads as "shut" does not need 1200px. */}
         {url ? (
           <img
             src={url}
@@ -53,7 +47,7 @@ export function MysterySlot({ back }: { back: ImageUrlSet | null }) {
             className="h-full w-full object-cover"
           />
         ) : (
-          <div className="wax-foil h-full w-full" aria-hidden />
+          <SealedBack small />
         )}
         {/* Heavy enough that whatever is under it reads as texture rather than as
             a picture: this slot is a space, not a card somebody is hiding. */}

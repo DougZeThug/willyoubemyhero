@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { initialsOf } from "@/lib/format";
 import { playFlip } from "@/lib/card-sfx";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
-import { CARD_GRID_SIZES, CARD_SIZES } from "@/lib/media";
+import { CARD_GRID_SIZES, CARD_SIZES, urlFromSet } from "@/lib/media";
 import { FLIP_MS } from "@/lib/stand-view";
 import { CardLight } from "@/components/card-light";
 import { useCardTilt, type TiltListener, type TiltVariant } from "@/hooks/use-card-tilt";
@@ -203,6 +203,9 @@ function HoloCardImpl({
   const imgSizes = eager ? CARD_SIZES : CARD_GRID_SIZES;
   const front = useSteppedImage(frontUrl, eager);
   const back = useSteppedImage(backUrl, eager);
+  // The size the shelf drew, which this phone already has. It stands in until the large one
+  // is decoded, so a card opened from a shelf is never a blank frame on the way.
+  const standIn = eager ? urlFromSet(frontUrl, "medium") : null;
   const frontSrc = front.src;
   const frontSrcSet = front.srcSet;
   const frontFailed = front.failed;
@@ -528,7 +531,13 @@ function HoloCardImpl({
                 className="h-full w-full object-cover"
                 // Buys back the small amount of punch the blend layers still
                 // cost, so the art lands closer to the source file.
-                style={{ filter: "saturate(1.06) contrast(1.04)" }}
+                style={{
+                  filter: "saturate(1.06) contrast(1.04)",
+                  background:
+                    standIn && standIn !== frontSrc
+                      ? `url(${JSON.stringify(standIn)}) center / cover`
+                      : undefined,
+                }}
                 draggable={false}
               />
             ) : (

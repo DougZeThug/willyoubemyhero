@@ -2,7 +2,7 @@
 // never answer "is the collection known yet?" or "does this phone hold dust?"
 // differently.
 import { urlFromSet, type ImageUrlSet } from "@/lib/media";
-import { summaryReady, vaultSummaryLine } from "@/lib/vault-summary";
+import { ownedLine, summaryReady } from "@/lib/vault-summary";
 
 export function idOf(event: { id?: string | null } | null | undefined) {
   return event?.id ?? null;
@@ -18,13 +18,13 @@ export function collectionSettled(mineReady: boolean, sync: { status: string }) 
   return mineReady && sync.status !== "syncing";
 }
 
-/** The vault's one-line summary, or null until the roster has answered. */
+/** The count beside the vault's title, or null until the roster has answered. */
 export function summaryLine(
   ready: boolean,
   roster: Parameters<typeof summaryReady>[1],
-  counts: Parameters<typeof vaultSummaryLine>[0],
+  held: Parameters<typeof ownedLine>[0],
 ) {
-  return summaryReady(ready, roster) ? vaultSummaryLine(counts) : null;
+  return summaryReady(ready, roster) ? ownedLine(held) : null;
 }
 
 /** The deck back to show on a secret, or null when the event has none. */

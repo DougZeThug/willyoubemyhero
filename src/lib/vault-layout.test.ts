@@ -23,6 +23,7 @@ const EMPTY_LAYOUT = {
   sort: "name" as const,
   filter: "all" as const,
   density: 2 as const,
+  view: "binder" as const,
 };
 
 const CORNHOLE = secretSectionId("cornhole");
@@ -160,12 +161,12 @@ describe("useVaultLayout", () => {
 
 describe("useVaultPrefs", () => {
   const prefs = () => renderHook(() => useVaultPrefs()).result;
-  const choices = ({ current: { sort, filter, density } }: ReturnType<typeof prefs>) => ({
+  const choices = ({ current: { sort, filter, view } }: ReturnType<typeof prefs>) => ({
     sort,
     filter,
-    density,
+    view,
   });
-  const DEFAULTS = { sort: "name", filter: "all", density: 2 };
+  const DEFAULTS = { sort: "name", filter: "all", view: "binder" };
 
   // prettier-ignore
   it.each([
@@ -173,7 +174,7 @@ describe("useVaultPrefs", () => {
     // Every device that has ever arranged a shelf has one of these. A sort of
     // `undefined` would leave the grid in no order at all.
     ["loads a layout written before these fields existed", { order: [], collapsed: [ROSTER_SECTION] }],
-    ["falls back to the default rather than trusting junk under the key", { order: [], collapsed: [], sort: "hottest", filter: 7, density: 9 }],
+    ["falls back to the default rather than trusting junk under the key", { order: [], collapsed: [], sort: "hottest", filter: 7, density: 9, view: "wall" }],
   ])("%s", (_, record) => {
     if (record) store(record);
     expect(choices(prefs())).toEqual(DEFAULTS);
@@ -183,8 +184,8 @@ describe("useVaultPrefs", () => {
     const result = prefs();
     act(() => result.current.setSort("newest"));
     act(() => result.current.setFilter("spares"));
-    act(() => result.current.setDensity(3));
-    const chosen = { sort: "newest", filter: "spares", density: 3 };
+    act(() => result.current.setView("gallery"));
+    const chosen = { sort: "newest", filter: "spares", view: "gallery" };
     expect(choices(result)).toEqual(chosen);
     expect(saved()).toMatchObject(chosen);
   });
@@ -202,8 +203,22 @@ describe("useVaultPrefs", () => {
 
   it("carries a choice across to another view of the same vault", () => {
     const [first, second] = [prefs(), prefs()];
-    act(() => first.current.setDensity(3));
-    expect(second.current.density).toBe(3);
+    act(() => first.current.setView("compact"));
+    expect(second.current.view).toBe("compact");
+  });
+
+  it("opens on the compact view for a phone that had chosen three across", () => {
+    // `density` is what the view was called before there were four of them.
+    store({ order: [], collapsed: [], density: 3 });
+    expect(prefs().current.view).toBe("compact");
+  });
+
+  it("leaves an older build the row count it would have stored", () => {
+    const result = prefs();
+    act(() => result.current.setView("compact"));
+    expect(saved().density).toBe(3);
+    act(() => result.current.setView("showcase"));
+    expect(saved().density).toBe(2);
   });
 });
 

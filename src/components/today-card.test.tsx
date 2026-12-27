@@ -1,7 +1,7 @@
 // The "what now" card: three pack states, an at-risk run and a claimable rung (§3, §11). Strings
 // match byte-for-byte where e2e matches them.
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TodayCard } from "./today-card";
 import { rarityStyle } from "@/lib/card-rarity";
@@ -25,6 +25,19 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
 }));
+
+beforeEach(() => {
+  // The ladder is a vaul Drawer, which claims the pointer on press; jsdom has no capture.
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+  HTMLElement.prototype.releasePointerCapture = vi.fn();
+});
+
+afterEach(() => {
+  delete (HTMLElement.prototype as Partial<HTMLElement>).hasPointerCapture;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).setPointerCapture;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).releasePointerCapture;
+});
 
 const NOW = Date.parse("2026-09-04T18:00:00Z");
 
@@ -104,17 +117,14 @@ describe("the pack, as a state", () => {
     expect(screen.getByText("Next pack in 6h")).toBeInTheDocument();
   });
 
-  it("draws no pack control at all once the pack is done", () => {
-    // Deliberately not a link. The Pack tab is one tap away, so a second route
-    // to the same screen here would be the nav drawn twice.
+  it("leads back to the recap once the pack is done, and never says Open", () => {
+    // The ticket stays a ticket: what it opens onto is the pack you already had.
     renderCard({ pack: { state: "done", left: 0 } });
-    expect(screen.queryByRole("link", { name: /pack/i })).not.toBeInTheDocument();
-  });
-
-  it("says the streak sentence beside the countdown, and only there", () => {
-    // It is the reason to come back tomorrow, said on the day you already have.
-    renderCard({ pack: { state: "done", left: 0 }, streak: streak() });
-    expect(screen.getByText(/day 4 — streak alive/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View today's recap" })).toHaveAttribute(
+      "href",
+      "/players/pack",
+    );
+    expect(screen.queryByRole("link", { name: /open/i })).not.toBeInTheDocument();
   });
 
   it("promises nothing while it is still reading the pack row", () => {
@@ -140,28 +150,40 @@ describe("the streak strip", () => {
     expect(screen.queryByTestId("streak-flame")).not.toBeInTheDocument();
   });
 
-  it("draws the whole ladder once a run exists", () => {
-    // Its absence was the biggest gap in the feature: people learned a rung
-    // existed by landing on it.
+  it("counts the run on the ticket's stub", () => {
     renderCard({ streak: streak({ current: 4 }) });
     expect(screen.getByTestId("streak-flame")).toBeInTheDocument();
-    expect(screen.getByText("Day 4")).toBeInTheDocument();
-    for (const m of STREAK_MILESTONES) {
-      expect(screen.getByText(String(m.days))).toBeInTheDocument();
-    }
+    expect(screen.getByText("4 days")).toBeInTheDocument();
   });
 
-  it("marks the rungs behind you and the ones still ahead", () => {
+  it("counts the first day in the singular", () => {
+    renderCard({ streak: streak({ current: 1 }) });
+    expect(screen.getByText("1 day")).toBeInTheDocument();
+  });
+
+  it("opens the whole ladder from the stub, one tap from home", async () => {
+    // Its absence was the biggest gap in the feature: people learned a rung
+    // existed by landing on it.
     renderCard({ streak: streak({ current: 7 }) });
-    expect(screen.getByText("3").textContent).toMatch(/reached/);
-    expect(screen.getByText("7").textContent).toMatch(/reached/);
-    expect(screen.getByText("14").textContent).toMatch(/still to go/);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /day 7 of your streak/i }));
+    const ladder = await screen.findByRole("dialog", { name: "Your streak" });
+    const rungs = within(ladder).getAllByRole("listitem");
+    expect(rungs).toHaveLength(STREAK_MILESTONES.length);
+    expect(rungs[0]).toHaveTextContent(/reached/);
+    expect(rungs[2]).toHaveTextContent(/still to go/);
   });
 
-  it("names what the next rung pays", () => {
+  it("names what the next rung pays", async () => {
     // The only place the ladder is visible BEFORE you are standing on it.
-    renderCard({ streak: streak({ current: 4 }) });
-    expect(screen.getByText("Day 7 pays Rare or better.")).toBeInTheDocument();
+    renderCard({
+      streak: streak({
+        current: 4,
+        milestones: streak().milestones.map((m) => ({ ...m, claimed: m.earned })),
+      }),
+    });
+    await userEvent.click(screen.getByRole("button", { name: /your streak/i }));
+    expect(await screen.findByText("Day 7 pays Rare or better.")).toBeInTheDocument();
   });
 
   it("tells a live run it is at risk", () => {
@@ -169,6 +191,7 @@ describe("the streak strip", () => {
     // asymmetry is the whole feature: it is one missed evening from gone.
     renderCard({ streak: streak({ current: 4, openedToday: false }) });
     expect(screen.getByText("Keep it alive")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /keep it alive/i })).toBeInTheDocument();
   });
 
   it("holds the strip's space while an answer is still coming", () => {
@@ -239,10 +262,18 @@ describe("claiming a rung from home", () => {
     expect(screen.queryByRole("button", { name: /claim/i })).not.toBeInTheDocument();
   });
 
-  it("goes back to the next-rung promise when there is nothing to claim", () => {
+  it("puts the same claim in the ladder, on the rung that is waiting", async () => {
+    const onClaim = vi.fn();
+    renderCard({ streak: streak(), claimable, canClaim: true, onClaim });
+    await userEvent.click(screen.getByRole("button", { name: /your streak/i }));
+    const ladder = await screen.findByRole("dialog", { name: "Your streak" });
+    await userEvent.click(within(ladder).getByRole("button", { name: "Claim Three Days" }));
+    expect(onClaim).toHaveBeenCalledOnce();
+  });
+
+  it("offers no claim when there is nothing to claim", () => {
     renderCard({ streak: streak({ current: 4 }), claimable: null });
     expect(screen.queryByRole("button", { name: /claim/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/day 7 pays/i)).toBeInTheDocument();
   });
 });
 

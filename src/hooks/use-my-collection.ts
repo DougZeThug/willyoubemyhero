@@ -3,7 +3,7 @@ import { usePackSignals } from "./use-pack-signals";
 import { myCardStatsKey } from "@/lib/query-keys";
 import { memberIdentity, memberIdentityOrNull } from "@/lib/identity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getMyCardStats } from "@/lib/card-pulls.functions";
 import { dupeCount } from "@/lib/card-pulls";
@@ -19,6 +19,34 @@ import { mergeCollection } from "@/lib/collection-merge";
 import { useMemberSession } from "@/lib/member-token";
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
+
+/**
+ * What this device last read, kept for the next screen.
+ *
+ * Every card screen reads the same two IndexedDB rows as it mounts, and until they answer it
+ * shows a shelf of blanks and every card face down. That is right once. On the way from a
+ * shelf to a card and back it is the card somebody is looking at turning into a stranger in
+ * mid-air. So a screen starts from the last answer and reads again regardless; nothing is
+ * ever deleted on the strength of this, because the delete below asks afresh.
+ *
+ * Held by the query client and not by the module, so it is one page load's and one test's.
+ */
+type DeviceRows = { local: Record<string, CollectedCard>; unrecorded: UnrecordedPulls | null };
+const lastRead = new WeakMap<QueryClient, Partial<DeviceRows>>();
+function remember(qc: QueryClient, rows: Partial<DeviceRows>) {
+  lastRead.set(qc, { ...lastRead.get(qc), ...rows });
+}
+
+/** The four states `useMyCollection` starts from: the last answer, or nothing asked yet. */
+function startingRows(qc: QueryClient) {
+  const warm = lastRead.get(qc) ?? {};
+  return {
+    local: warm.local ?? {},
+    localLoaded: warm.local !== undefined,
+    unrecorded: warm.unrecorded ?? null,
+    unrecordedLoaded: warm.unrecorded !== undefined,
+  };
+}
 
 /**
  * Whether a re-read found the same row as the last one.
@@ -106,8 +134,11 @@ export function useMyCollection(
   const member = useMemberSession();
   const participantId = member?.participantId ?? null;
 
-  const [local, setLocal] = useState<Record<string, CollectedCard>>({});
-  const [localLoaded, setLocalLoaded] = useState(false);
+  const qc = useQueryClient();
+  const [start] = useState(() => startingRows(qc));
+
+  const [local, setLocal] = useState<Record<string, CollectedCard>>(start.local);
+  const [localLoaded, setLocalLoaded] = useState(start.localLoaded);
   // Cards revealed on this screen, just now. Held apart from `local` because the
   // server has not been told about them yet, and a card the server has not
   // vouched for is exactly what the merge is built to delete — without this a
@@ -126,29 +157,31 @@ export function useMyCollection(
     let cancelled = false;
     void loadCollection().then((c) => {
       if (cancelled) return;
+      remember(qc, { local: c });
       setLocal(c);
       setLocalLoaded(true);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [qc]);
 
   // Pulls this device made that the server has not been told about, straight off
   // IndexedDB. Read here rather than handed in: every screen that shows a card
   // has to honour them, and the pack screen — the only thing that writes them —
   // is not mounted on any of the others.
-  const [unrecorded, setUnrecorded] = useState<UnrecordedPulls | null>(null);
-  const [unrecordedLoaded, setUnrecordedLoaded] = useState(false);
+  const [unrecorded, setUnrecorded] = useState<UnrecordedPulls | null>(start.unrecorded);
+  const [unrecordedLoaded, setUnrecordedLoaded] = useState(start.unrecordedLoaded);
   const mountedRef = useRef(false);
   const readUnrecorded = useCallback(
     () =>
       void loadUnrecorded().then((u) => {
+        remember(qc, { unrecorded: u });
         if (!mountedRef.current) return;
         setUnrecorded((prev) => (sameRow(prev, u) ? prev : u));
         setUnrecordedLoaded(true);
       }),
-    [],
+    [qc],
   );
   useEffect(() => {
     mountedRef.current = true;
@@ -180,7 +213,6 @@ export function useMyCollection(
   }, [unrecorded, participantId]);
 
   const fn = useServerFn(getMyCardStats);
-  const qc = useQueryClient();
   const stats = useMemberQuery({
     queryKey: myCardStatsKey(eventId, participantId),
     queryFn: () => fn({ data: { eventId: eventId! } }),
@@ -188,10 +220,9 @@ export function useMyCollection(
     staleTime: 60_000,
   });
 
-  // `useMemberSession` starts null and hydrates in an effect, so "no member" and
-  // "not looked yet" are the same value on the first render. `localLoaded` settles
-  // asynchronously and therefore strictly after that effect has run, which makes it
-  // the signal that the member session is now trustworthy.
+  // `useMemberSession` answers null for the server and for the hydration render, so there
+  // "no member" and "not looked yet" are the same value. `localLoaded` cannot be true that
+  // early: it waits on IndexedDB, or on an earlier screen of this page having read it.
   //
   // A member with no event id is the case that used to hang here forever: the
   // stats query is gated on one, so with no active-event id it never runs, never

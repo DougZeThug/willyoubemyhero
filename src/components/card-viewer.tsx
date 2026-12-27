@@ -1,25 +1,28 @@
 import { useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  ChevronUp,
+  ArrowLeft,
+  ArrowLeftRight,
   Clapperboard,
   GitCompareArrows,
-  Handshake,
+  History,
+  IdCard,
   MoreHorizontal,
   PackageOpen,
-  RotateCw,
+  Pin,
+  Rotate3d,
   Share2,
   Smartphone,
   Star,
-  X,
 } from "lucide-react";
 import { HoloCard, NO_FLICK, NO_FLICK_GYRO } from "@/components/holo-card";
 import { LockedCard, LOCKED_RARITY } from "@/components/locked-card";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
-import { CardRibbon } from "@/components/card-ribbon";
+import { badgeFor } from "@/components/card-badge";
+import { CardStage } from "@/components/card-stage";
+import { LineButton, LineFact } from "@/components/line-row";
 import { LevelPips } from "@/components/level-pips";
-import { SetChip } from "@/components/set-chip";
-import { PresentationMode, PresentationStage } from "@/components/presentation-mode";
+import { PresentationMode } from "@/components/presentation-mode";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,11 +33,14 @@ import { useCardGyro } from "@/hooks/use-card-gyro";
 import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
 import type { Edition } from "@/lib/card-edition";
 import { TierScope } from "@/components/tier-scope";
+import { FLIGHT_NAME } from "@/lib/card-flight";
+import { useSecretCollections } from "@/hooks/use-secret-collections";
 import { packedByLabel } from "@/lib/card-pulls";
 import { playFlip } from "@/lib/card-sfx";
 import { formatDay } from "@/lib/format";
 import type { ImageUrlSet } from "@/lib/media";
 import type { Rarity } from "@/lib/card-rarity";
+import { secretCollectionLabel } from "@/lib/secret-cards";
 import { secretTierCaption, secretTierStyle } from "@/lib/secret-rarity";
 import { rosterFavouriteId, secretFavouriteId, useVaultFavourites } from "@/lib/vault-favourites";
 import { stepIndex } from "@/lib/zoom";
@@ -111,13 +117,16 @@ export function CardViewer({
   onOffer,
   onAsk,
   introduction,
+  display,
+  backLabel = "Vault",
+  waiting = false,
   over,
 }: {
   cards: ViewerCard[];
   index: number;
   /** Where a swipe lands. Wrapping is done here; the caller just goes there. */
   onStep: (next: number) => void;
-  /** Close (the ✕), Escape, and a pull down all mean this. */
+  /** The way back, Escape, and a pull down all mean this. */
   onClose: () => void;
   /** Drop to the stats page. Omitted for a secret, which has no second step. */
   onDetails?: () => void;
@@ -130,6 +139,12 @@ export function CardViewer({
   onAsk?: () => void;
   /** Plays the card's introduction. Left out for a card with none, or a phone that cannot. */
   introduction?: Introduction;
+  /** The vault's three-card stage: whether this one stands on it, and the tap for that. */
+  display?: { isOn: (id: string) => boolean; toggle: (id: string, name: string) => void };
+  /** Where closing goes. */
+  backLabel?: string;
+  /** What this person holds is not known yet, so a shut card is not one they lack. */
+  waiting?: boolean;
   /**
    * Something that has the screen for now: the introduction playing. Drawn inside this
    * surface, so the viewer keeps its place, its dark room and the focus it has to give
@@ -252,16 +267,6 @@ export function CardViewer({
       onSelect: onShare,
     });
   }
-  // Never on a locked slot — there is nothing to pin about a card you have not
-  // seen, and no copy to draw on the shelf if you did.
-  if (!locked) {
-    menu.push({
-      key: "pin",
-      label: pinned ? "Pinned" : "Pin",
-      icon: <Star className="h-4 w-4" fill={pinned ? "currentColor" : "none"} aria-hidden />,
-      onSelect: () => favourites.toggle(favouriteId),
-    });
-  }
   // This tap is also the gesture iOS needs before it will hand over the sensor. A
   // locked card has no tilt to switch.
   if (!locked) {
@@ -283,28 +288,17 @@ export function CardViewer({
       onSelect: onCompare,
     });
   }
-  // Spares, not copies: handing over the only one you hold is a decision the
-  // trade screen makes you look at, not something to start from a menu.
-  if (onOffer && card.copies > 1) {
-    menu.push({
-      key: "offer",
-      label: "Offer this card",
-      icon: <Handshake className="h-4 w-4" />,
-      onSelect: onOffer,
-    });
-  }
-  if (onAsk && locked) {
-    menu.push({
-      key: "ask",
-      label: "Ask for this card",
-      icon: <Handshake className="h-4 w-4" />,
-      onSelect: onAsk,
-    });
-  }
+  const turn = (dir: -1 | 1) =>
+    cards.length > 1
+      ? {
+          label: `${dir === 1 ? "Next" : "Previous"}: ${cards[stepIndex(index, cards.length, dir)]?.name ?? ""}`,
+          go: () => go(dir),
+        }
+      : undefined;
+  const onDisplay = display?.isOn(favouriteId) ?? false;
 
   return (
-    // CardRibbon and the pips sit outside the details page's subtree here, so the
-    // viewer is a tier scope of its own.
+    // Outside the details page's subtree, so the viewer is a tier scope of its own.
     <TierScope
       ref={holdSurface}
       accent={tint.accent}
@@ -319,167 +313,204 @@ export function CardViewer({
       {/* The shell gets out of the way: nav faded and inert, toasts and the
           offline banner stood down. Released on unmount, by the component. */}
       <PresentationMode active />
-      {/* The dark room. A SIBLING of the card, never an ancestor — backdrop-filter
-          is a grouping property and would flatten the hero tilt into a cutout. */}
-      <PresentationStage active />
+      {/* Its own ground, and solid: the page underneath has the same name in the same
+          place, and through a dimmed glass the two were read together. */}
+      <div aria-hidden className="card-bg absolute inset-0" />
 
-      <div
-        inert={covered}
-        className="relative z-10 flex h-full flex-col items-center justify-center gap-3 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]"
-      >
-        {/*
-          Sized off the viewport's HEIGHT, the way the reveal stand is
-          (pack-stand.tsx). HoloCard derives its height from its width via
-          aspect-ratio, so a width-only cap puts a 358px card 500px tall on a
-          short phone and pushes the name and the controls off the bottom of a
-          layer that has nowhere to scroll to.
-
-          16rem is this viewer's chrome, not the stand's 19: the zoom row under
-          the card (3.25), the name and its badge (3.25), the control row (3.5),
-          the Details tab (3.25), the gaps between them (2.25) and the padding
-          above and below (1.5). Measured rather than estimated — 15 left a
-          375x667 phone with five pixels above the card and the Details tab
-          pressed against the bottom edge.
-
-          28rem rather than the stand's 320px cap, because "as big as the phone
-          allows" is the whole brief — on a phone the column's own width binds
-          first anyway, and the cap only ever decides anything on a desktop.
-        */}
-        <div className="w-full max-w-[min(28rem,calc((100svh-16rem)*5/7))]">
-          <ZoomPanFrame
-            onSwipe={go}
-            // Down to leave, up for more. The one gesture reader owns both, so
-            // there is no second layer contending for the same pointer.
-            onVerticalSwipe={(dir) => (dir === 1 ? onClose() : onDetails?.())}
-            onTap={() => {
-              if (!locked) toggleFlip();
-            }}
-            // Chevrons are implicit via the swipe (§6); the row keeps the zoom
-            // controls and the position, which is the whole of what it is for.
-            canNavigate={false}
-            position={cards.length > 1 ? `${index + 1} / ${cards.length}` : undefined}
-          >
-            {({ zoomed }) => (
-              <div data-testid="card-viewer-card">
-                {locked ? (
-                  <LockedCard back={card.backUrl} name={card.name} />
-                ) : (
-                  <HoloCard
-                    frontUrl={card.frontUrl}
-                    backUrl={card.backUrl}
-                    name={card.name}
-                    rarity={card.rarity}
-                    edition={card.kind === "roster" ? card.edition : undefined}
-                    tilt="hero"
-                    flipped={flipped}
-                    onFlippedChange={setFlipped}
-                    // While magnified the frame owns the pointer; a card leaning
-                    // under a pan would make the thing you are reading move. And under
-                    // a film it gives its light's WebGL context back, for the film's own.
-                    interactive={!zoomed && !covered}
-                    // The horizontal throw means "next card" here.
-                    gestures={gyro ? NO_FLICK_GYRO : NO_FLICK}
-                    backContent={card.back}
-                  />
-                )}
-              </div>
-            )}
-          </ZoomPanFrame>
-        </div>
-
-        <div className="flex w-full max-w-[28rem] flex-col items-center gap-1.5 text-center">
-          <h2 className="font-display w-full truncate text-viewer-name font-black uppercase leading-none">
-            {card.name}
-          </h2>
-          {locked ? (
-            <Link to="/players/pack" className="neon-btn-sm">
-              <PackageOpen className="h-4 w-4" />
-              Rip a pack to see this card
-            </Link>
-          ) : card.kind === "roster" ? (
-            <CardRibbon rarity={card.rarity} edition={card.edition} />
-          ) : (
-            <SecretLine card={card} />
-          )}
-        </div>
-
-        <div
-          className={
-            // Thirds are too narrow once there are four: on a 320px phone each control
-            // gets what its own word needs.
-            introduction
-              ? "flex w-full max-w-[28rem] items-center justify-between gap-2"
-              : "grid w-full max-w-[28rem] grid-cols-3 items-center"
-          }
-        >
-          <ViewerButton label="Close" onClick={onClose} className="justify-self-start">
-            <X className="h-5 w-5" />
-          </ViewerButton>
-          <button
-            type="button"
-            onClick={toggleFlip}
-            disabled={locked}
-            aria-pressed={flipped}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 justify-self-center rounded-md border border-border-strong bg-background/70 px-4 text-label font-semibold text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-30"
-          >
-            <RotateCw className="h-4 w-4" aria-hidden />
-            {flipped ? "Front" : "Flip"}
+      <div inert={covered} className="nf-viewer">
+        <div className="nf-inspect-top">
+          <button type="button" onClick={onClose} className="nf-backlink">
+            <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
+            {backLabel}
           </button>
-          {introduction && <IntroductionButton {...introduction} />}
-          {/* Not modal: the viewer already owns the screen, and a second layer
-              juggling the body's pointer-events over the top of it is how a menu
-              ends up leaving the page inert after it has closed. */}
-          <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
-            <DropdownMenuTrigger asChild>
+          <span className="nf-mark text-muted-foreground">
+            {cards.length > 1 ? `${index + 1} / ${cards.length}` : ""}
+          </span>
+          <div>
+            {/* Never on a locked slot: there is nothing to pin about a card you have not
+                seen, and no copy to draw on the shelf if you did. */}
+            {!locked && (
               <button
                 type="button"
-                aria-label="More actions"
-                disabled={menu.length === 0}
-                className="inline-flex h-11 w-11 items-center justify-center justify-self-end rounded-md border border-border-strong bg-background/70 text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-30"
+                aria-pressed={pinned}
+                aria-label={
+                  pinned ? `Unpin ${card.name} from the top` : `Pin ${card.name} to the top`
+                }
+                onClick={() => favourites.toggle(favouriteId)}
+                className="nf-icon-btn nf-star-btn"
               >
-                <MoreHorizontal className="h-5 w-5" />
+                <Star aria-hidden className="h-5 w-5" />
               </button>
-            </DropdownMenuTrigger>
-            {/* Portalled INTO the viewer, not onto the body. useModalSurface
-                cycles Tab within this surface and pulls focus back the moment it
-                lands outside it — which, with the menu on the body, meant Tab
-                over an open menu jumped to the Close button instead of reaching
-                Radix's own handler. */}
-            <DropdownMenuContent
-              container={surface}
-              align="end"
-              side="top"
-              className="min-w-[11rem]"
-            >
-              {menu.map((a) => (
-                <DropdownMenuItem
-                  key={a.key}
-                  onSelect={a.onSelect}
-                  disabled={a.disabled}
-                  role={a.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-                  aria-checked={a.checked}
-                  className="min-h-11 gap-2 text-label font-semibold"
-                >
-                  {a.icon}
-                  {a.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+            )}
+            {/* Not modal: the viewer already owns the screen, and a second layer
+                juggling the body's pointer-events over the top of it is how a menu
+                ends up leaving the page inert after it has closed. */}
+            {menu.length > 0 && (
+              <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" aria-label="More actions" className="nf-icon-btn">
+                    <MoreHorizontal aria-hidden className="h-5 w-5" />
+                  </button>
+                </DropdownMenuTrigger>
+                {/* Portalled INTO the viewer, not onto the body. useModalSurface
+                    cycles Tab within this surface and pulls focus back the moment it
+                    lands outside it — which, with the menu on the body, meant Tab
+                    over an open menu jumped to the first button instead of reaching
+                    Radix's own handler. */}
+                <DropdownMenuContent container={surface} align="end" className="min-w-[11rem]">
+                  {menu.map((a) => (
+                    <DropdownMenuItem
+                      key={a.key}
+                      onSelect={a.onSelect}
+                      disabled={a.disabled}
+                      role={a.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                      aria-checked={a.checked}
+                      className="min-h-11 gap-2 text-label font-semibold"
+                    >
+                      {a.icon}
+                      {a.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
         </div>
 
-        {/* The second step, and only ever a step down: the card is the thing and
-            the stats are what you go looking for. A flick up does the same. */}
-        {onDetails && (
-          <button
-            type="button"
-            onClick={onDetails}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-label font-semibold text-muted-foreground transition-colors hover:text-primary"
-          >
-            <ChevronUp className="h-4 w-4" aria-hidden />
-            Details
-          </button>
-        )}
+        <div className="nf-duo">
+          <CardStage prev={turn(-1)} next={turn(1)}>
+            <ZoomPanFrame
+              onSwipe={go}
+              // Down to leave, up for more. The one gesture reader owns both, so
+              // there is no second layer contending for the same pointer.
+              onVerticalSwipe={(dir) => (dir === 1 ? onClose() : onDetails?.())}
+              onTap={() => {
+                if (!locked) toggleFlip();
+              }}
+              tools={
+                <>
+                  <button
+                    type="button"
+                    onClick={toggleFlip}
+                    disabled={locked}
+                    aria-pressed={flipped}
+                    className="nf-turn"
+                  >
+                    <Rotate3d aria-hidden className="h-[18px] w-[18px]" />
+                    {flipped ? "Front" : "Flip"}
+                  </button>
+                  {introduction && <IntroductionButton {...introduction} />}
+                </>
+              }
+            >
+              {({ zoomed }) => (
+                // The end of the card's flight out of its sleeve (card-flight.ts).
+                <div data-testid="card-viewer-card" style={{ viewTransitionName: FLIGHT_NAME }}>
+                  {locked ? (
+                    <LockedCard back={card.backUrl} name={card.name} />
+                  ) : (
+                    <HoloCard
+                      frontUrl={card.frontUrl}
+                      backUrl={card.backUrl}
+                      name={card.name}
+                      rarity={card.rarity}
+                      edition={card.kind === "roster" ? card.edition : undefined}
+                      tilt="hero"
+                      flipped={flipped}
+                      onFlippedChange={setFlipped}
+                      // While magnified the frame owns the pointer; a card leaning
+                      // under a pan would make the thing you are reading move. And under
+                      // a film it gives its light's WebGL context back, for the film's own.
+                      interactive={!zoomed && !covered}
+                      // The horizontal throw means "next card" here.
+                      gestures={gyro ? NO_FLICK_GYRO : NO_FLICK}
+                      backContent={card.back}
+                    />
+                  )}
+                </div>
+              )}
+            </ZoomPanFrame>
+          </CardStage>
+
+          <section className="nf-curator" aria-label="About the card">
+            <CardFacts card={card} locked={locked} />
+            <h2 className="nf-title mt-1.5 text-[clamp(2rem,10vw,3.5rem)] text-balance [overflow-wrap:anywhere]">
+              {card.name}
+            </h2>
+            {locked && waiting ? (
+              <p role="status" className="nf-story">
+                Checking your binder…
+              </p>
+            ) : locked ? (
+              <>
+                <p className="nf-story">
+                  You have not found this card yet. The art stays under wraps until you do.
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Link to="/players/pack" className="nf-btn grow">
+                    <PackageOpen aria-hidden className="h-4 w-4" />
+                    Rip a pack to see this card
+                  </Link>
+                  {onAsk && (
+                    <button type="button" onClick={onAsk} className="nf-btn nf-btn-alt grow">
+                      <ArrowLeftRight aria-hidden className="h-4 w-4" />
+                      Ask for this card
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                {card.kind === "secret" && card.flavour && (
+                  <p className="nf-story">&ldquo;{card.flavour}&rdquo;</p>
+                )}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {display && (
+                    <button
+                      type="button"
+                      aria-pressed={onDisplay}
+                      onClick={() => display.toggle(favouriteId, card.name)}
+                      className="nf-btn grow"
+                    >
+                      <Pin
+                        aria-hidden
+                        className="h-4 w-4"
+                        fill={onDisplay ? "currentColor" : "none"}
+                      />
+                      {onDisplay ? "On display" : "Put on display"}
+                    </button>
+                  )}
+                  {/* Spares, not copies: handing over the only one you hold is a decision the
+                      trade screen makes you look at, not something to start from a button. */}
+                  {onOffer && card.copies > 1 && (
+                    <button
+                      type="button"
+                      onClick={onOffer}
+                      aria-label={`Trade a spare ${card.name}`}
+                      className="nf-btn nf-btn-alt"
+                    >
+                      <ArrowLeftRight aria-hidden className="h-4 w-4" />
+                      Trade
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+            <div className="mt-3">
+              {/* The second step, and only ever a step down: the card is the thing and
+                  the stats are what you go looking for. A flick up does the same. */}
+              {onDetails && (
+                <LineButton
+                  icon={<IdCard />}
+                  title="Details"
+                  detail="Times, splits and what people said"
+                  onClick={onDetails}
+                />
+              )}
+              {card.kind === "secret" && <SecretHistory card={card} />}
+            </div>
+          </section>
+        </div>
       </div>
       {over}
     </TierScope>
@@ -494,83 +525,66 @@ type Introduction = {
 
 function IntroductionButton({ ref, play }: Introduction) {
   return (
-    <button
-      ref={ref}
-      type="button"
-      aria-label="Introduction"
-      onClick={play}
-      className="inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border-strong bg-background/70 px-3 text-label font-semibold text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
-    >
-      <Clapperboard className="h-4 w-4" aria-hidden />
+    <button ref={ref} type="button" aria-label="Introduction" onClick={play} className="nf-turn">
+      <Clapperboard aria-hidden className="h-[18px] w-[18px]" />
       <span className="min-[400px]:hidden">Intro</span>
-      <span className="hidden min-[400px]:inline">Introduction</span>
+      <span className="max-[399px]:hidden">Introduction</span>
     </button>
   );
 }
 
-/**
- * Everything a secret says about itself, which is deliberately less than a roster
- * card says: the level of YOUR copy, when you found it, how many you hold, and
- * how many PEOPLE have found it. Never a denominator, never a set size.
- */
-function SecretLine({ card }: { card: Extract<ViewerCard, { kind: "secret" }> }) {
+/** Which shelf it is from, what this copy is, and how many you hold. */
+function CardFacts({ card, locked }: { card: ViewerCard; locked: boolean }) {
+  const sets = useSecretCollections();
+  if (card.kind === "roster") {
+    const badge = locked ? null : badgeFor(card.rarity, card.edition);
+    return (
+      <div className="flex flex-wrap items-baseline gap-x-3.5">
+        <div className="nf-mark nf-facts">
+          <span>Roster</span>
+          {badge && (
+            <span style={{ color: badge.isEdition ? "var(--edn)" : "var(--tier)" }}>
+              {badge.headline}
+            </span>
+          )}
+          {!locked && <span aria-label={`${card.copies} held`}>×{card.copies}</span>}
+        </div>
+        {/* Why it is that: "Station King" is only a flex if you know what it took. */}
+        {badge?.subLine && <p className="text-meta text-muted-foreground">{badge.subLine}</p>}
+      </div>
+    );
+  }
+  // As SetChip: a set an admin has hidden is not in the list, and still has a name.
+  const list = sets?.some((c) => c.id === card.collection) ? sets : undefined;
   return (
     <>
-      {card.flavour && (
-        <p className="text-sm italic text-muted-foreground">&ldquo;{card.flavour}&rdquo;</p>
-      )}
-      {/* The level of this copy, in its own colour, above the word — at this size
-          the pips are the thing that is actually read. The foil is the card's
-          look and says nothing about how lucky the pull was. */}
-      <LevelPips tier={card.tier} />
-      <span
-        className="font-display text-sm font-black uppercase tracking-[0.08em]"
-        style={{ color: secretTierStyle(card.tier).accent }}
-      >
-        {secretTierCaption(card.tier)}
-      </span>
-      {/* The set name, which the shelf used to be the only place to read. In here
-          the card is on its own, and "which page of the binder is this" was the
-          one thing it stopped being able to answer. Still no size — a name is not
-          a count. */}
-      <SetChip collection={card.collection} />
-      <span className="text-meta font-semibold text-muted-foreground">
-        Pulled {formatDay(card.firstPulledOn)}
-        {card.copies > 1 && (
-          <span style={{ color: card.rarity.accent }}> · Pulled ×{card.copies}</span>
-        )}
-      </span>
-      {packedByLabel(card.ownerCount) && (
-        <span className="text-meta font-semibold text-muted-foreground">
-          {card.ownerCount === 1
-            ? "You are the only one who has found this"
-            : packedByLabel(card.ownerCount)}
+      <div className="nf-mark nf-facts">
+        {/* Which page of the binder this is, now that the card is on its own. Still no
+            size: a name is not a count. */}
+        {card.collection && <span>{secretCollectionLabel(card.collection, list)}</span>}
+        {/* The level of this copy, in its own colour. The foil is the card's look and
+            says nothing about how lucky the pull was. */}
+        <span style={{ color: secretTierStyle(card.tier).accent }}>
+          {secretTierCaption(card.tier)}
         </span>
-      )}
+        <span aria-label={`${card.copies} held`}>×{card.copies}</span>
+      </div>
+      <LevelPips tier={card.tier} className="mt-1.5" />
     </>
   );
 }
 
-function ViewerButton({
-  label,
-  onClick,
-  className,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  className?: string;
-  children: ReactNode;
-}) {
+/**
+ * Everything else a secret says about itself, which is deliberately less than a roster
+ * card says: when you found it, and how many PEOPLE have. Never a denominator, never a
+ * set size.
+ */
+function SecretHistory({ card }: { card: Extract<ViewerCard, { kind: "secret" }> }) {
+  const found =
+    card.ownerCount === 1
+      ? "You are the only one who has found this"
+      : packedByLabel(card.ownerCount);
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className={`inline-flex h-11 w-11 items-center justify-center rounded-md border border-border-strong bg-background/70 text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary ${className ?? ""}`}
-    >
-      {children}
-    </button>
+    <LineFact icon={<History />} title={`Pulled ${formatDay(card.firstPulledOn)}`} detail={found} />
   );
 }

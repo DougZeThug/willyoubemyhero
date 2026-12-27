@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw } from "lucide-react";
+import { Minus, RotateCcw, ZoomIn } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCardZoom } from "@/hooks/use-card-zoom";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
@@ -22,11 +22,8 @@ export function ZoomPanFrame({
   onSwipe,
   onVerticalSwipe,
   onTap,
-  canNavigate = false,
   allowPageScroll = false,
-  prevLabel,
-  nextLabel,
-  position,
+  tools,
   hint,
   className,
 }: {
@@ -35,12 +32,10 @@ export function ZoomPanFrame({
   onSwipe?: (dir: -1 | 1) => void;
   /**
    * A throw up or down (-1 / 1), for a caller that has somewhere to send one.
-   * There is no button for it: the frame's own row is about zoom, and a chevron
-   * pointing at "dismiss" would be a control, not a gesture.
+   * There is no button for it here: the caller has its own way out and its own way on.
    */
   onVerticalSwipe?: (dir: -1 | 1) => void;
   onTap?: () => void;
-  canNavigate?: boolean;
   /**
    * The frame is on a scrolling page rather than in a full-screen viewer, so at
    * 1x the vertical axis belongs to the browser. Without this the card is a
@@ -49,10 +44,8 @@ export function ZoomPanFrame({
    * a pan of the magnified card.
    */
   allowPageScroll?: boolean;
-  prevLabel?: string;
-  nextLabel?: string;
-  /** e.g. "3 / 11". Shown between the arrows. */
-  position?: string;
+  /** What else can be done to the card, beside the zoom. Away while it is magnified. */
+  tools?: ReactNode;
   hint?: string;
   className?: string;
 }) {
@@ -65,7 +58,9 @@ export function ZoomPanFrame({
       <div
         ref={zoomer.frameRef}
         {...zoomer.handlers}
-        className="relative overflow-hidden rounded-xl"
+        // Clipped only while magnified. At rest a card that leans reaches past its own
+        // box, and a frame that cut it off would square its corners.
+        className={cn("relative rounded-xl", zoomed && "overflow-hidden")}
         // Claimed outright: a pinch that the browser turns into a page zoom is
         // gone for good, and touch-action is read once at gesture start. On a
         // scrolling page the 1x state gives the vertical axis back, or the card
@@ -83,42 +78,30 @@ export function ZoomPanFrame({
         </div>
       </div>
 
-      <div className="mt-2 flex items-center justify-center gap-1.5">
-        {canNavigate && (
-          <FrameButton label={prevLabel ?? "Previous card"} onClick={() => onSwipe?.(-1)}>
-            <ChevronLeft className="h-4 w-4" />
-          </FrameButton>
-        )}
-        <FrameButton label="Zoom out" onClick={() => zoomer.zoomBy(1 / 1.5)} disabled={!zoomed}>
-          <Minus className="h-4 w-4" />
-        </FrameButton>
-        {zoomed ? (
-          <FrameButton label="Reset zoom" onClick={zoomer.reset}>
-            <RotateCcw className="h-4 w-4" />
-          </FrameButton>
-        ) : (
-          position && (
-            <span className="min-w-14 text-center text-meta font-semibold tabular text-muted-foreground">
-              {position}
-            </span>
-          )
+      <div className="nf-turnbar">
+        {!zoomed && tools}
+        {zoomed && (
+          <>
+            <FrameButton label="Zoom out" onClick={() => zoomer.zoomBy(1 / 1.5)}>
+              <Minus aria-hidden className="h-[18px] w-[18px]" />
+            </FrameButton>
+            <FrameButton label="Reset zoom" onClick={zoomer.reset}>
+              <RotateCcw aria-hidden className="h-[18px] w-[18px]" />
+            </FrameButton>
+          </>
         )}
         <FrameButton
           label="Zoom in"
           onClick={() => zoomer.zoomBy(1.5)}
           disabled={!zoomer.canZoomIn}
         >
-          <Plus className="h-4 w-4" />
+          <ZoomIn aria-hidden className="h-[18px] w-[18px]" />
+          {!zoomed && <span className="max-[379px]:sr-only">Zoom</span>}
         </FrameButton>
-        {canNavigate && (
-          <FrameButton label={nextLabel ?? "Next card"} onClick={() => onSwipe?.(1)}>
-            <ChevronRight className="h-4 w-4" />
-          </FrameButton>
-        )}
       </div>
 
       {hint && !zoomed && (
-        <p className="mt-1 text-center text-meta text-muted-foreground">{hint}</p>
+        <p className="mt-0.5 text-center text-meta text-muted-foreground">{hint}</p>
       )}
     </div>
   );
@@ -142,7 +125,7 @@ function FrameButton({
       title={label}
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-border-strong bg-background/70 text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-30"
+      className="nf-turn"
     >
       {children}
     </button>

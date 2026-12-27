@@ -1,56 +1,23 @@
-// The vault's summary line, which must never say how big a secret set is. e2e checks the rendered
-// page; this runs the same regexes over every shape the line can take.
+// The figure beside the vault's title, which must never say how big a secret set is. e2e checks
+// the rendered page; this checks the words themselves.
 import { describe, expect, it } from "vitest";
-import { rosterKnown, summaryReady, vaultSummaryLine } from "./vault-summary";
+import { ownedLine, rosterKnown, summaryReady } from "./vault-summary";
 
-const base = { rosterHeld: 3, rosterSize: 13, secrets: 0, sets: 0, complete: 0 };
-
-describe("vaultSummaryLine", () => {
-  it("always states the roster as a fraction", () => {
-    // The one denominator this app has ever been allowed: thirteen people, and
-    // the whole league already knows all of them.
-    expect(vaultSummaryLine(base)).toBe("Roster 3 / 13");
+describe("ownedLine", () => {
+  it("counts the players and the secrets as one collection", () => {
+    // All cards carry equal weight: neither half is named, and neither comes first.
+    expect(ownedLine({ roster: 11, secrets: 19 })).toBe("30 owned");
   });
 
-  it("says nothing at all about secrets to somebody who has pulled none", () => {
-    // "0 secrets" would announce that a set exists, which is the one thing the
-    // feature withholds.
-    expect(vaultSummaryLine({ ...base, secrets: 0, sets: 0 })).not.toMatch(/secret/i);
+  it("counts nothing for somebody who has nothing", () => {
+    expect(ownedLine({ roster: 0, secrets: 0 })).toBe("0 owned");
   });
 
-  it("counts the secrets somebody holds and the sets they came from", () => {
-    expect(vaultSummaryLine({ ...base, secrets: 3, sets: 2 })).toBe(
-      "Roster 3 / 13 · Secrets 3 across 2 sets",
-    );
-  });
-
-  it("says one set rather than 1 sets", () => {
-    expect(vaultSummaryLine({ ...base, secrets: 1, sets: 1 })).toBe(
-      "Roster 3 / 13 · Secrets 1 across 1 set",
-    );
-  });
-
-  it("stays quiet about completion until there is some", () => {
-    expect(vaultSummaryLine({ ...base, complete: 0 })).not.toMatch(/complete/i);
-  });
-
-  it("counts finished sets, singular and plural", () => {
-    expect(vaultSummaryLine({ ...base, complete: 1 })).toBe("Roster 3 / 13 · 1 set complete");
-    expect(vaultSummaryLine({ ...base, complete: 2 })).toBe("Roster 3 / 13 · 2 sets complete");
-  });
-
-  it("reads as one line with everything on", () => {
-    expect(
-      vaultSummaryLine({ rosterHeld: 3, rosterSize: 13, secrets: 3, sets: 2, complete: 1 }),
-    ).toBe(
-      // prettier-ignore
-      "Roster 3 / 13 · Secrets 3 across 2 sets · 1 set complete",
-    );
-  });
-
-  it("counts an empty roster without dividing by it", () => {
-    // Out of season the bundle is empty, so the size is genuinely zero.
-    expect(vaultSummaryLine({ ...base, rosterHeld: 0, rosterSize: 0 })).toBe("Roster 0 / 0");
+  it("never says how many there are to own", () => {
+    // A total beside this one would have to count the secrets, and would say how many exist.
+    for (const secrets of [0, 1, 3, 12]) {
+      expect(ownedLine({ roster: 7, secrets })).toMatch(/^\d+ owned$/);
+    }
   });
 });
 
@@ -104,20 +71,4 @@ describe("summaryReady", () => {
     expect(summaryReady(true, { ...settled, loading: true })).toBe(false);
     expect(summaryReady(true, { ...settled, failedTables: ["event_participants"] })).toBe(false);
   });
-});
-
-describe("the size of a secret set", () => {
-  // e2e/secrets.spec.ts's regexes, run here over every shape, not just its one fixture.
-  const cases = [0, 1, 3, 12];
-  for (const secrets of cases) {
-    for (const sets of cases) {
-      for (const complete of cases) {
-        it(`never appears for ${secrets} secrets across ${sets} sets, ${complete} complete`, () => {
-          const line = vaultSummaryLine({ rosterHeld: 7, rosterSize: 13, secrets, sets, complete });
-          expect(line).not.toMatch(/of \d+ secrets/i);
-          expect(line).not.toMatch(/\d+ \/ \d+ secrets/i);
-        });
-      }
-    }
-  }
 });

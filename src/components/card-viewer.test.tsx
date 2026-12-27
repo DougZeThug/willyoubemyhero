@@ -144,17 +144,22 @@ describe("CardViewer, opening and closing", () => {
     opener.remove();
   });
 
-  it("closes on Escape, on the ✕, and on a pull down", async () => {
+  it("closes on Escape, on the way back, and on a pull down", async () => {
     const { props, unmount } = renderViewer();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(props.onClose).toHaveBeenCalledTimes(1);
 
-    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(screen.getByRole("button", { name: "Vault" }));
     expect(props.onClose).toHaveBeenCalledTimes(2);
 
     throwCard(0, 90);
     expect(props.onClose).toHaveBeenCalledTimes(3);
     unmount();
+  });
+
+  it("names the screen that closing goes back to", () => {
+    renderViewer({ backLabel: "Pack" });
+    expect(screen.getByRole("button", { name: "Pack" })).toBeInTheDocument();
   });
 
   it("locks the page behind it and gives the scroll back on the way out", () => {
@@ -164,11 +169,13 @@ describe("CardViewer, opening and closing", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
-  it("goes to the details page on a flick up, and only when there is one", () => {
+  it("goes to the details page on a flick up or a tap, and only when there is one", async () => {
     const onDetails = vi.fn();
     const { unmount } = renderViewer({ onDetails });
     throwCard(0, -90);
     expect(onDetails).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: /details/i }));
+    expect(onDetails).toHaveBeenCalledTimes(2);
     unmount();
 
     // A secret has no second step, so the same gesture does nothing at all.
@@ -196,6 +203,19 @@ describe("CardViewer, stepping through the list", () => {
     expect(props.onStep).toHaveBeenCalledWith(2);
     fireEvent.keyDown(document, { key: "ArrowLeft" });
     expect(props.onStep).toHaveBeenCalledWith(0);
+  });
+
+  it("has an arrow each way that names the card it goes to", async () => {
+    // For a mouse and for a switch: neither of them can throw a card.
+    const { props, unmount } = renderViewer({ index: 0 });
+    await userEvent.click(screen.getByRole("button", { name: "Next: Bob Blitz" }));
+    expect(props.onStep).toHaveBeenLastCalledWith(1);
+    await userEvent.click(screen.getByRole("button", { name: "Previous: Cara Crush" }));
+    expect(props.onStep).toHaveBeenLastCalledWith(2);
+    unmount();
+
+    renderViewer({ cards: [roster()], index: 0 });
+    expect(screen.queryByRole("button", { name: /^(next|previous):/i })).toBeNull();
   });
 
   it("says where you are in the list, and nothing when there is only one card", () => {
@@ -270,7 +290,8 @@ describe("CardViewer, a secret", () => {
   it("says the level, the day and the people, and never a set size", () => {
     renderViewer({ cards: [secret({ copies: 2 })], index: 0 });
     expect(screen.getByText(/mythic/i)).toBeInTheDocument();
-    expect(screen.getByText(/Pulled ×2/)).toBeInTheDocument();
+    expect(screen.getByLabelText("2 held")).toHaveTextContent("×2");
+    expect(screen.getByText("Pulled 28 Jul")).toBeInTheDocument();
     expect(screen.getByText(/Packed by 3/)).toBeInTheDocument();
     // The load-bearing negative: no denominator anywhere, ever.
     expect(document.body.textContent).not.toMatch(/of \d+ secrets/i);
@@ -293,6 +314,13 @@ describe("CardViewer, a locked card", () => {
     // The tier is the one thing a face-down slot must not give away.
     expect(document.body.textContent).not.toMatch(/DNF/i);
   });
+
+  it("does not call a card missing before it knows what you hold", () => {
+    renderViewer({ cards: [roster({ locked: true, copies: 0 })], index: 0, waiting: true });
+    expect(screen.getByRole("status")).toHaveTextContent(/checking your binder/i);
+    expect(screen.queryByText(/not found this card yet/i)).toBeNull();
+    expect(screen.queryByRole("link", { name: /rip a pack/i })).toBeNull();
+  });
 });
 
 describe("CardViewer, a card with an introduction", () => {
@@ -308,13 +336,13 @@ describe("CardViewer, a card with an introduction", () => {
 
     rerender(<CardViewer {...props} introduction={undefined} />);
     expect(screen.queryByRole("button", { name: "Introduction" })).toBeNull();
-    // And the row is the one every other card has.
-    expect(screen.getByRole("button", { name: "Close" }).parentElement).toHaveClass("grid-cols-3");
+    // And what is left is what every other card has.
+    expect(screen.getByRole("button", { name: "Flip" })).toBeInTheDocument();
   });
 
   it("stands still under whatever lies over it", () => {
     const { rerender, props } = renderViewer({ cards: [secret(), secret({ id: "two" })] });
-    const content = screen.getByTestId("card-viewer-card").closest(".relative.z-10.flex")!;
+    const content = screen.getByTestId("card-viewer-card").closest(".nf-viewer")!;
     expect(content).not.toHaveAttribute("inert");
     const loose = lit()?.outerHTML;
 
@@ -345,7 +373,6 @@ describe("CardViewer, the More menu", () => {
     const menu = await openMenu();
     expect(menu.getByRole("menuitem", { name: /share/i })).toBeInTheDocument();
     expect(menu.getByRole("menuitem", { name: /compare/i })).toBeInTheDocument();
-    expect(menu.getByRole("menuitem", { name: /^pin$/i })).toBeInTheDocument();
   });
 
   it("offers neither on a secret — no export, and nothing to line it up against", async () => {
@@ -353,41 +380,18 @@ describe("CardViewer, the More menu", () => {
     const menu = await openMenu();
     expect(menu.queryByRole("menuitem", { name: /share/i })).not.toBeInTheDocument();
     expect(menu.queryByRole("menuitem", { name: /compare/i })).not.toBeInTheDocument();
-    expect(menu.getByRole("menuitem", { name: /^pin$/i })).toBeInTheDocument();
   });
 
-  it("offers a card only when there is a spare of it", async () => {
-    const { unmount } = renderViewer({ onOffer: vi.fn() });
-    expect((await openMenu()).queryByRole("menuitem", { name: /offer this card/i })).toBe(null);
-    unmount();
-
-    renderViewer({ cards: [roster({ copies: 2 })], index: 0, onOffer: vi.fn() });
-    expect(
-      (await openMenu()).getByRole("menuitem", { name: /offer this card/i }),
-    ).toBeInTheDocument();
-  });
-
-  it("asks for a card only when it is one you have not packed", async () => {
-    const { unmount } = renderViewer({ onAsk: vi.fn() });
-    expect((await openMenu()).queryByRole("menuitem", { name: /ask for this card/i })).toBe(null);
-    unmount();
-
-    renderViewer({ cards: [roster({ locked: true, copies: 0 })], index: 0, onAsk: vi.fn() });
-    expect(
-      (await openMenu()).getByRole("menuitem", { name: /ask for this card/i }),
-    ).toBeInTheDocument();
-  });
-
-  it("neither pins nor shares a card nobody has packed", () => {
+  it("is not there at all for a card nobody has packed", () => {
+    // Every entry is gated on the card being one you hold, so there is nothing behind the
+    // trigger, and a button that opens on nothing is worse than none.
     renderViewer({
       cards: [roster({ locked: true, copies: 0 })],
       index: 0,
       onShare: vi.fn(),
       onCompare: vi.fn(),
     });
-    // Every entry is gated on the card being one you hold, so there is nothing
-    // behind the trigger and the trigger says so rather than opening on nothing.
-    expect(screen.getByRole("button", { name: "More actions" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   });
 
   it("will not start a second export over the first", async () => {
@@ -428,17 +432,59 @@ describe("CardViewer, the More menu", () => {
     await waitFor(() => expect(layer.style.transform).toContain("rotateY(22deg)"));
     act(() => setTiltWanted(false));
   });
+});
 
-  it("offers no Tilt on a locked card, which has nothing to lean", async () => {
-    renderViewer({ cards: [roster({ locked: true, copies: 0 })], onAsk: vi.fn() });
-    const menu = await openMenu();
-    expect(menu.getByRole("menuitem", { name: /ask for this card/i })).toBeInTheDocument();
-    expect(menu.queryByText("Tilt")).toBeNull();
+describe("CardViewer, what you can do with the card", () => {
+  const locked = () => [roster({ locked: true, copies: 0 })];
+
+  it("trades a card only when there is a spare of it", async () => {
+    const onOffer = vi.fn();
+    const { unmount } = renderViewer({ onOffer });
+    expect(screen.queryByRole("button", { name: /trade a spare/i })).toBeNull();
+    unmount();
+
+    renderViewer({ cards: [roster({ copies: 2 })], index: 0, onOffer });
+    await userEvent.click(screen.getByRole("button", { name: "Trade a spare Alice Ace" }));
+    expect(onOffer).toHaveBeenCalledOnce();
+  });
+
+  it("asks for a card only when it is one you have not packed", async () => {
+    const onAsk = vi.fn();
+    const { unmount } = renderViewer({ onAsk });
+    expect(screen.queryByRole("button", { name: /ask for this card/i })).toBeNull();
+    unmount();
+
+    renderViewer({ cards: locked(), index: 0, onAsk });
+    await userEvent.click(screen.getByRole("button", { name: "Ask for this card" }));
+    expect(onAsk).toHaveBeenCalledOnce();
+  });
+
+  it("puts a card on the vault's stage, and says when it stands there", async () => {
+    const display = { isOn: vi.fn(() => false), toggle: vi.fn() };
+    const { rerender, props } = renderViewer({ cards: [secret()], display });
+    const button = screen.getByRole("button", { name: "Put on display" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(button);
+    expect(display.toggle).toHaveBeenCalledWith("s:secret-gary", "Gary The Grill");
+
+    rerender(<CardViewer {...props} display={{ ...display, isOn: () => true }} />);
+    expect(screen.getByRole("button", { name: "On display" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("neither pins nor displays a card nobody has packed", () => {
+    renderViewer({ cards: locked(), index: 0, display: { isOn: () => false, toggle: vi.fn() } });
+    expect(screen.queryByRole("button", { name: /pin|display/i })).toBeNull();
   });
 
   it("pins the card, and says so", async () => {
     renderViewer();
-    await userEvent.click((await openMenu()).getByRole("menuitem", { name: /^pin$/i }));
-    expect((await openMenu()).getByRole("menuitem", { name: /pinned/i })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Pin Alice Ace to the top" }));
+    expect(screen.getByRole("button", { name: "Unpin Alice Ace from the top" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 });
