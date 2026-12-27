@@ -224,6 +224,19 @@ describe("the head in the masthead", () => {
     expect(actor.play).toHaveBeenCalledWith("greet");
   });
 
+  it("answers a second tap too when something took the screen while he was on his way", async () => {
+    const { rerender } = await settled();
+    tapHim();
+    act(() => cues().onDone?.("greet"));
+    act(() => setMotionOff(true));
+    act(() => setMotionOff(false));
+    actor.play.mockClear();
+    tapHim();
+    rerender(head(true));
+    act(() => cues().onReady());
+    expect(actor.play.mock.calls).toEqual([["doubleBlink"]]);
+  });
+
   it("does not stand between a tap and where the link goes", async () => {
     await settled();
     const click = vi.fn();

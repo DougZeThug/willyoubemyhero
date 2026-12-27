@@ -147,15 +147,18 @@ export function LiveMascot({
     let actor: Actor | null = null;
     let ready = false;
     let playing: ClipName | null = null;
+    /** Whether somebody tapped for what is playing, or he thought of it himself. */
+    let asked = false;
     let timer = 0;
 
     const wait = (ms: number) => {
       window.clearTimeout(timer);
       timer = window.setTimeout(act, ms);
     };
-    const play = (clip: ClipName) => {
+    const play = (clip: ClipName, byTap: boolean) => {
       window.clearTimeout(timer);
       playing = clip;
+      asked = byTap;
       if (ready) {
         actor?.play(clip);
         return;
@@ -166,7 +169,7 @@ export function LiveMascot({
           ready = true;
           setShow("live");
           // Something may have taken the screen since he was sent for. A tap is still answered.
-          if (playing === "greet" || !away.current) {
+          if (asked || !away.current) {
             if (playing) actor?.play(playing);
             return;
           }
@@ -185,7 +188,7 @@ export function LiveMascot({
         wait(betweenActs(Math.random()));
         return;
       }
-      play(idleAct(Math.random()));
+      play(idleAct(Math.random()), false);
     }
 
     tapped.current = () => {
@@ -193,7 +196,7 @@ export function LiveMascot({
       const now = performance.now();
       const again = now - greeted.current < GREETING_REST_MS;
       if (!again) greeted.current = now;
-      play(again ? "doubleBlink" : "greet");
+      play(again ? "doubleBlink" : "greet", true);
     };
     wait(FIRST_ACT_MS);
     return () => {
