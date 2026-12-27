@@ -10,14 +10,15 @@ two switches turn off, and the one rule that governs the whole area: **reduced m
 silences the ceremony, but it never skips a handover that is correctness rather
 than choreography.**
 
-There are two independent switches. The system's _reduced motion_ preference,
-which the app reads live and which silences everything. And a _sound_ toggle that
-belongs to the device, which mutes the audio and deliberately leaves the haptics
-alone.
+There are three independent switches, all in the menu and on You. _Reduce motion_
+silences everything, and does it as well when the phone itself asks for less motion: the
+app's switch can only take motion away, never put it back. _Sound_ mutes the audio and
+deliberately leaves the haptics alone. _Haptics_ stops the buzzing. Sound starts **off** and
+haptics start on, and each phone keeps its own choice.
 
 ## The simple case
 
-You drag the wrapper open. The foil crinkles as it parts, the rip runs on across
+With sound on, you drag the wrapper open. The foil crinkles as it parts, the rip runs on across
 it, the strip comes off, and the cards rise, fan out and square themselves into a
 deck on the stand while the empty wrapper crumples and falls. About three seconds
 of it, and every sound has its own small buzz. Where the browser cannot draw the
@@ -139,16 +140,15 @@ light wanders slowly while nobody is holding the card. It stops when the app is 
 the background, when the card is off screen and when the card is turned over.
 
 **The phone can do the leaning.** Tilt is one setting for the device, off until
-somebody turns it on, from a player card's settings, from the More menu over the
-full-screen card, or from You. On the reveal stand a card follows the phone once
+somebody turns it on, from the menu, from You or from the More menu over a card. On the reveal stand a card follows the phone once
 it has been turned and its stats are up, and only where Tilt is already on and
 still permitted: the stand never asks. A finger on the card always wins, and the
 phone takes the card back when it lifts.
 
 ### It settles
 
-The bars come back, the room comes up, and the screen is ordinary again. Nothing
-about motion or sound is written anywhere except the mute flag.
+The room comes up and the screen is ordinary again. Nothing about motion or sound is
+written anywhere except the switches, on this phone.
 
 ## What reduced motion turns off
 
@@ -209,8 +209,9 @@ finish. A finish the server has not answered with yet gets no shine, rather than
 a shine that might be wrong.
 
 **The card economy.** A finish above silver buys a shine and extra particles.
-Nothing else in the economy makes a sound; milling, selling and buying are silent
-by design.
+A deal done is a rubber stamp: an accepted trade, a purchase, a sale, a card burned and a
+vote cast. Picking a card up in the vault's arranger and putting it back each have a small
+sound of their own.
 
 **Motion and sound.** This document.
 
@@ -219,8 +220,7 @@ by design.
 
 **Sharing.** An exported image carries none of this.
 
-**The second device.** The mute preference does not travel. Reduced motion is a
-system setting on each device.
+**The second device.** None of the switches travel.
 
 **Accessibility.** Reduced motion is honoured everywhere, read live rather than
 once, and it silences audio and haptics as well as motion — which is generous,
@@ -231,11 +231,8 @@ genuinely inert rather than merely invisible.
 
 ## Edge cases
 
-- **The sound toggle is on one screen.** It lives in the settings chips on a
-  player card page, and on a phone it is behind that page's overflow menu. The
-  ceremony it exists to silence is on a different screen entirely, so somebody
-  in a garden has to leave the pack, open a card, find the overflow and come
-  back.
+- **Sound off also keeps an introduction silent.** The film still plays. The sound button
+  is on the pack screen itself, so it can be turned on without leaving the pack.
 - **Muting does not stop the buzzing.** Deliberate, and stated in the code.
 - **Reduced motion leaves no hold to sit through.** The hold is as long as the
   climb, and with no climb to watch the card turns on the tap.
@@ -255,9 +252,8 @@ genuinely inert rather than merely invisible.
   is the only environment that matters for it.
 - Whether the haptic patterns read as intended on Android and on iOS — the
   vibration API behaves differently on each — was not tested.
-- That the sound toggle exists on exactly one screen was read from the source; it
-  is raised as a likely gap rather than described as a design.
 - Assumption: no other component raises presentation mode. Only the pack and the
   trophy ceremony do at this commit.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; the switches and the market's sounds were
+read again at `4f076bc`.
