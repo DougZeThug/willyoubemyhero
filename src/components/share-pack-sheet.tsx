@@ -59,8 +59,9 @@ export function SharePackSheet({
   );
   // This picture is taken as the sheet opens and not on the press, so that is when he comes.
   // Once: leaving a print out draws it again, and he has gone by then.
+  const flash = useRef<Promise<void>>(undefined);
   useEffect(() => {
-    if (open) void callPaparazzi();
+    if (open) flash.current = callPaparazzi();
   }, [open]);
   const labels = labelsOf(cards);
   const canShare = open && canShareFile(new File([], FILE_NAME, { type: "image/png" }));
@@ -71,6 +72,9 @@ export function SharePackSheet({
   async function share() {
     if (!picture || offering.current) return;
     offering.current = true;
+    // Opened a second time the picture is here at once, and Share can be pressed before the
+    // flash has gone. Half a second at the most, and nothing where he isn't coming.
+    await flash.current;
     const outcome = await shareFile(picture.file);
     offering.current = false;
     setSaid(outcome === "cancelled" ? null : outcome);

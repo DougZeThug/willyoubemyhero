@@ -20,11 +20,22 @@ export const STAGES = {
   figure: { size: 1024, x: -110, y: -330, w: 1244, h: 1300, floor: 918 },
   reader: { size: 1024, x: -90, y: -130, w: 1204, h: 1300 },
   corner: { size: 1024, x: -90, y: -170, w: 1204, h: 1110, floor: 940 },
+  dealer: { size: 1024, x: -90, y: -130, w: 1204, h: 1240 },
 } as const satisfies Record<string, Stage>;
 export type StageName = keyof typeof STAGES;
 
 export type ClipName =
-  "blink" | "doubleBlink" | "tidy" | "greet" | "celebrate" | "shrug" | "peek" | "snap";
+  | "blink"
+  | "doubleBlink"
+  | "tidy"
+  | "greet"
+  | "celebrate"
+  | "shrug"
+  | "peek"
+  | "snap"
+  | "fan"
+  | "swap"
+  | "streak";
 
 /** Seconds into the paparazzi's visit that the flash goes, for the click that goes with it. */
 export const FLASH_AT = 0.33;

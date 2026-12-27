@@ -268,3 +268,30 @@ button.nf-line:disabled {
   font-size: clamp(150px, 42vw, 190px);
   pointer-events: none;
 }
+
+/* He turns up for one moment and is gone. Each place is the edge he comes up from behind: the
+   part of his picture below that edge hangs under it, and is never drawn. */
+.nf-cameo {
+  position: absolute;
+  width: 1em;
+  height: 1em;
+  pointer-events: none;
+}
+/* On the message. Its own corner has the button that closes it, so he takes the other. */
+.nf-cameo-trade {
+  right: 10px;
+  bottom: calc(100% - 0.082em);
+  font-size: clamp(116px, 34vw, 148px);
+}
+/* On the button under the box a card is about to be in. */
+.nf-cameo-streak {
+  bottom: calc(100% - 0.1035em);
+  left: calc(50% - 0.5em);
+  font-size: min(calc(var(--pk-card) * 0.78), 240px);
+}
+/* A phone on its side has the count straight above the button, which is where he would be. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .nf-cameo-streak {
+    display: none;
+  }
+}

@@ -15,6 +15,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { useEventBundle } from "@/hooks/use-event-bundle";
+import { Cameo } from "@/components/brand/cameo";
 import { CollectionComplete } from "@/components/collection-complete";
 import { PresentationMode } from "@/components/presentation-mode";
 import { alreadyCelebrated, markTrophiesCelebrated, trophyKey } from "@/lib/trophy-seen";
@@ -311,7 +312,12 @@ function TradePage() {
           if (unplayed.length) setCompletions((q) => [...q, ...unplayed]);
         } else {
           cue("stamp");
-          toast.success("Trade done");
+          toast.success(
+            <>
+              <Cameo bit="trade" />
+              Trade done
+            </>,
+          );
           // The same flourish a pack pull gets, at half strength: a swap is a
           // smaller moment than a hit, but it is still a card arriving.
           //

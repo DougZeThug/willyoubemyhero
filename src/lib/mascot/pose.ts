@@ -23,6 +23,9 @@ export interface EyePose {
   squeeze: number;
   /** The whole eye, for surprise and for a squash. */
   size: number;
+  /** The pupil, and the slice out of it. A small one with no slice is him being up to something. */
+  pupil: number;
+  slice: number;
   /** The brow line: how much of it there is, how high above the lid, how tilted. */
   brow: number;
   browLift: number;
@@ -65,7 +68,7 @@ export interface MouthPose {
   size: number;
 }
 
-export type Glove = "palm" | "fist" | "grip" | "shutter" | "cradle";
+export type Glove = "palm" | "fist" | "grip" | "shutter" | "cradle" | "hold";
 
 export interface HandPose {
   glove: Glove;
@@ -78,6 +81,8 @@ export interface HandPose {
   /** Where the arm leaves the body, how long it is, and which way it bends when it has slack. */
   shoulder: Point;
   arm: number;
+  /** As thick as a shoulder, for the pose that is drawn from closer up. */
+  girth?: number;
   bend: -1 | 1;
   /** Which side of the arm catches the light, 0 for neither, and which light it is. */
   rim: -1 | 0 | 1;
@@ -94,6 +99,8 @@ export interface BodyPose {
   /** Half the width at each end. */
   neckWidth: number;
   footWidth: number;
+  /** Lit down both sides. Not where his arms are in front of them. */
+  lit?: boolean;
 }
 
 export interface PaperPose {
@@ -104,6 +111,20 @@ export interface PaperPose {
   tip: number;
   /** The outer edges coming together. */
   fold: number;
+}
+
+export interface CardPose {
+  /** Its middle. */
+  x: number;
+  y: number;
+  turn: number;
+  scale: number;
+  /** Turned about its own height: 1 face on, 0 edge on, and the same card from -1. */
+  flip: number;
+  /** What is printed on it, so two of them can be told apart. */
+  print: "star" | "plain" | "crown";
+  /** 0 to 1 as a light passes over it, 0 or 1 when there is none. */
+  gleam: number;
 }
 
 export interface CameraPose {
@@ -124,6 +145,8 @@ export interface Pose {
   body?: BodyPose;
   hands: readonly HandPose[];
   paper?: PaperPose;
+  /** Back to front. */
+  cards?: readonly CardPose[];
   camera?: CameraPose;
   /** His full figures are drawn with a heavier line and a pinker light than his portrait. */
   figure: boolean;
@@ -142,6 +165,8 @@ export const EYE: EyePose = {
   lidBow: 0,
   squeeze: 0,
   size: 1,
+  pupil: 1,
+  slice: 1,
   brow: 0,
   browLift: 0,
   browTilt: 0,

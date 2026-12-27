@@ -535,6 +535,8 @@ function PackPage() {
       if (s && s.dayKey === dayKey && mine && s.cards && s.cards.length > 0) {
         revealedRef.current = s.revealed;
         setRevealed(s.revealed);
+        // Whatever this screen saw finished, it is only being put back now. Nothing to cheer at.
+        setFinishedHere(false);
         // Come back to the card you were on, not to the start.
         setCursor(s.cursor ?? s.revealed.length);
         carriedFromRef.current = s.carriedFrom ?? null;

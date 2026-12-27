@@ -113,7 +113,9 @@ half-completed swap to be had.
 Four endings, and each has its own sentence:
 
 - **It worked.** "Trade done", and a burst of confetti at about two-thirds the
-  strength a good pack pull earns. If the trade completed one of your secret
+  strength a good pack pull earns. The mascot comes up behind the message, has two
+  cards change hands and nods at it
+  ([when he can](../cross-cutting/motion-and-sound.md#while-it-runs)). If the trade completed one of your secret
   sets, that replaces the toast entirely with the full set-complete ceremony —
   and if it completed two, they play one after the other rather than one of them
   being silently dropped.

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setMotionOff } from "@/lib/motion-pref";
 import { setMatchMedia } from "@/test/setup";
 
 const stage = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ vi.mock("@/lib/mascot/actor", () => stage);
 const cue = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/card-sfx", () => ({ cue }));
 
+import { Cameo } from "./cameo";
 import { LiveMascot, LivePose } from "./live-mascot";
 import { Paparazzi } from "./paparazzi";
 import { callPaparazzi } from "@/lib/mascot/paparazzi";
@@ -33,7 +35,10 @@ beforeEach(() => {
   stage.atHand.mockReturnValue(true);
   stage.enter.mockReturnValue(actor);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  act(() => setMotionOff(false));
+  vi.useRealTimers();
+});
 
 describe("a pose that is acted out", () => {
   it("keeps the picture away until he comes up, then acts once and holds still", async () => {
@@ -84,6 +89,38 @@ describe("a pose that is acted out", () => {
     render(<LivePose pose="cheer" acts={acts} />);
     expect(shown()).toBe("picture");
     expect(stage.enter).not.toHaveBeenCalled();
+  });
+
+  it("does not do it again because motion was turned off and on", async () => {
+    render(<LivePose pose="cheer" />);
+    act(() => cues().onReady());
+    await wait(300);
+    act(() => setMotionOff(true));
+    expect(actor.leave).toHaveBeenCalledOnce();
+    expect(shown()).toBe("picture");
+    act(() => setMotionOff(false));
+    await wait(5000);
+    expect(shown()).toBe("picture");
+    expect(stage.enter).toHaveBeenCalledOnce();
+  });
+
+  it("fans his cards on the pass, and not again for the next few minutes", async () => {
+    const visit = async () => {
+      const before = stage.enter.mock.calls.length;
+      const { unmount } = render(<LivePose pose="cards" />);
+      if (stage.enter.mock.calls.length > before) act(() => cues().onReady());
+      await wait(1000);
+      unmount();
+    };
+    await visit();
+    expect(stage.enter.mock.calls[0].slice(1, 3)).toEqual(["dealer", "fan"]);
+    expect(actor.play.mock.calls).toEqual([["fan"]]);
+    await wait(60_000);
+    await visit();
+    expect(stage.enter).toHaveBeenCalledOnce();
+    await wait(5 * 60_000);
+    await visit();
+    expect(actor.play).toHaveBeenCalledTimes(2);
   });
 
   it("goes when the screen does", () => {
@@ -157,6 +194,29 @@ describe("the head in the masthead", () => {
     expect(actor.play).toHaveBeenLastCalledWith("greet");
   });
 
+  it("still only blinks at them after motion has been off and on", async () => {
+    await settled();
+    tapHim();
+    act(() => cues().onDone?.("greet"));
+    act(() => setMotionOff(true));
+    act(() => setMotionOff(false));
+    tapHim();
+    act(() => cues().onReady());
+    expect(actor.play).toHaveBeenLastCalledWith("doubleBlink");
+  });
+
+  it("keeps still when something took the screen while he was on his way", async () => {
+    const { rerender } = render(head());
+    await wait(2700);
+    rerender(head(true));
+    act(() => cues().onReady());
+    await wait(60_000);
+    expect(actor.play).not.toHaveBeenCalled();
+    rerender(head(false));
+    await wait(17_000);
+    expect(actor.play).toHaveBeenCalledOnce();
+  });
+
   it("answers a tap that comes before he does", () => {
     render(head());
     tapHim();
@@ -194,6 +254,13 @@ describe("the paparazzi", () => {
     expect(actor.leave).toHaveBeenCalledOnce();
   });
 
+  it("is off the screen the moment motion is turned down", () => {
+    render(<Paparazzi />);
+    void callPaparazzi();
+    act(() => setMotionOff(true));
+    expect(actor.leave).toHaveBeenCalledOnce();
+  });
+
   it("stays away, and holds nothing up, with motion turned down", async () => {
     setMatchMedia((q) => q.includes("reduce"));
     render(<Paparazzi />);
@@ -223,5 +290,41 @@ describe("the paparazzi", () => {
   it("can't be read out or touched", () => {
     render(<Paparazzi />);
     expect(document.querySelector(".nf-paparazzi")).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
+describe("a cameo", () => {
+  it.each([
+    ["trade", "corner", "swap"],
+    ["streak", "figure", "streak"],
+  ] as const)("comes up for a %s, does one thing, and is gone", (bit, where, clip) => {
+    render(<Cameo bit={bit} />);
+    expect(stage.enter.mock.calls[0].slice(1, 3)).toEqual([where, clip]);
+    expect(actor.play.mock.calls).toEqual([[clip]]);
+    act(() => cues().onDone?.(clip));
+    expect(actor.leave).toHaveBeenCalledOnce();
+    // And has nothing to say to anybody who isn't looking.
+    expect(document.querySelector(".nf-cameo")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it.each([
+    ["with motion turned down", () => setMatchMedia((q) => q.includes("reduce"))],
+    ["where he would have to be fetched first", () => stage.atHand.mockReturnValue(false)],
+  ])("is nobody at all %s", (_, arrange) => {
+    arrange();
+    const { container } = render(<Cameo bit="trade" />);
+    expect(stage.enter).not.toHaveBeenCalled();
+    expect(container.querySelector("img, canvas")).toBeNull();
+  });
+
+  it("leaves with what he came up on, and does not come back for motion", async () => {
+    const { unmount } = render(<Cameo bit="trade" />);
+    await wait(100);
+    act(() => setMotionOff(true));
+    expect(actor.leave).toHaveBeenCalledOnce();
+    act(() => setMotionOff(false));
+    await wait(100);
+    unmount();
+    expect(stage.enter).toHaveBeenCalledOnce();
   });
 });

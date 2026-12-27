@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { standBy } from "@/lib/mascot/paparazzi";
+import { FLASH_AT } from "@/lib/mascot/stages";
 import type { ShareOutcome } from "@/lib/share-card";
 import { SharePackSheet } from "./share-pack-sheet";
 
@@ -133,6 +134,26 @@ describe("the photographer", () => {
     await leaveOut("Pickles");
     await waitFor(() => expect(drawn).toHaveLength(2));
     expect(appear).toHaveBeenCalledOnce();
+    off();
+  });
+
+  it("has his flash before the phone's own sheet covers him, and is then waited for no more", async () => {
+    const off = standBy(() => true);
+    open();
+    const opened = performance.now();
+    let sent = 0;
+    card.shareFile.mockImplementation(() => {
+      sent = performance.now() - opened;
+      return Promise.resolve("shared");
+    });
+    await ready();
+    await userEvent.click(press("Share"));
+    await screen.findByText("Shared.");
+    expect(sent).toBeGreaterThan(FLASH_AT * 1000);
+    const again = performance.now();
+    await userEvent.click(press("Share"));
+    expect(card.shareFile).toHaveBeenCalledTimes(2);
+    expect(performance.now() - again).toBeLessThan(300);
     off();
   });
 });

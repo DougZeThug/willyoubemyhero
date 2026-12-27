@@ -1,5 +1,5 @@
 import { CLIPS } from "./clips";
-import type { Pose } from "./pose";
+import type { HandPose, Pose } from "./pose";
 import { drawMascot } from "./rig";
 import type { Ctx } from "./shapes";
 import type { ClipName, Stage } from "./stages";
@@ -23,6 +23,25 @@ function between<T>(a: T, b: T, share: number): T {
   return out;
 }
 
+/** The moment he was in when something else came up, and where each hand then goes back to. */
+interface Leaving {
+  pose: Pose;
+  home: HandPose[];
+}
+
+/**
+ * `next`, grown out of what he was doing. A hand it has no use for is not dropped in mid-air: it
+ * goes back out of sight, which is where every clip that needs one brings it from.
+ */
+function takenOver({ pose, home }: Leaving, next: Pose, share: number): Pose {
+  const spare = pose.hands.slice(next.hands.length).map((hand, i) => ({
+    ...(home[next.hands.length + i] ?? hand),
+    // In front of him until it is off his face, and behind him after that.
+    front: hand.front && share < 0.5,
+  }));
+  return between(pose, { ...next, hands: [...next.hands, ...spare] }, share);
+}
+
 /**
  * One mascot on one canvas: which clip he is in, and where in it.
  *
@@ -33,8 +52,7 @@ export class Performer {
   private clip: ClipName | null = null;
   private start: number | null = null;
   private last = 0;
-  /** The moment he was in when something else came up, to grow the next clip out of. */
-  private leaving: Pose | null = null;
+  private leaving: Leaving | null = null;
   private pose: Pose | null = null;
 
   constructor(
@@ -53,7 +71,13 @@ export class Performer {
   }
 
   play(clip: ClipName): void {
-    this.leaving = this.clip ? this.pose : null;
+    const { clip: before, pose, leaving } = this;
+    if (before && pose) {
+      const rest = CLIPS[before].pose(0).hands;
+      // Interrupted twice in a row, a hand can still be on its way out of the clip before last.
+      const home = pose.hands.map((hand, i) => rest[i] ?? leaving?.home[i] ?? hand);
+      this.leaving = { pose, home };
+    } else this.leaving = null;
     this.clip = clip;
     this.start = null;
   }
@@ -68,7 +92,7 @@ export class Performer {
     const t = Math.min((now - this.start) / 1000, clip.length);
     const pose = clip.pose(t);
     this.draw(
-      this.leaving && t < TAKEOVER ? between(this.leaving, pose, ramp(t, 0, TAKEOVER)) : pose,
+      this.leaving && t < TAKEOVER ? takenOver(this.leaving, pose, ramp(t, 0, TAKEOVER)) : pose,
     );
     if (t < clip.length) return true;
     this.clip = null;

@@ -161,7 +161,9 @@ summary stays live.
 Then the reveal takes the screen. The flame grows and a number counts up to the
 run's length over about a second, with the rung's promise printed under it —
 _Legendary or better_ — because under a card this rung guaranteed, the card's own
-base odds would be the odds of the thing that did not happen. Then the card
+base odds would be the odds of the thing that did not happen. The mascot jumps up
+while it counts and his crown leaves his head
+([when he can](../cross-cutting/motion-and-sound.md#while-it-runs)). Then the card
 arrives face-down, [light climbs behind it](opening-a-pack.md#the-climb) to its
 level, and it turns onto its art. The promise is the only thing on screen about
 its level until that light starts: the card, its glow and the room say nothing,

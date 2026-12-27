@@ -23,6 +23,8 @@ interface Act {
   entrance: boolean;
   /** From being ready to moving. */
   delayMs: number;
+  /** For a screen people come back to all day: how long until he does it again. */
+  restMs?: number;
 }
 
 const ACTS = {
@@ -31,7 +33,12 @@ const ACTS = {
   shrug: { stage: "figure", clip: "shrug", entrance: true, delayMs: 0 },
   // Long enough to have read that there is nothing here.
   read: { stage: "reader", clip: "peek", entrance: false, delayMs: 700 },
+  // Once the page has settled, and it is the name on the pass that has been read first.
+  cards: { stage: "dealer", clip: "fan", entrance: false, delayMs: 900, restMs: 5 * 60_000 },
 } as const satisfies Partial<Record<keyof typeof POSES, Act>>;
+
+/** When each act that has a rest was last on, wherever in the app that was. */
+const lastOn = new Map<ClipName, number>();
 
 /** A pose that is acted out once, when it arrives, and then holds still. */
 export function LivePose({
@@ -44,16 +51,19 @@ export function LivePose({
   acts?: boolean;
   className?: string;
 }) {
-  const { stage, clip, entrance, delayMs }: Act = ACTS[pose];
+  const { stage, clip, entrance, delayMs, restMs = 0 }: Act = ACTS[pose];
   const reduced = usePrefersReducedMotion();
   const host = useRef<HTMLSpanElement>(null);
   const [show, setShow] = useState<Show>("picture");
+  /** Motion turned off and on again is not another pack. */
+  const acted = useRef(false);
 
   // Before the first paint: a picture that is there for one frame and then climbs in from below
   // is the one thing this must not do.
   useLayoutEffect(() => {
     const spot = host.current;
-    if (!acts || reduced || !spot || !canDraw()) return;
+    if (!acts || reduced || acted.current || !spot || !canDraw()) return;
+    if (restMs && performance.now() - (lastOn.get(clip) ?? -Infinity) < restMs) return;
     let timer = 0;
     const picture = () => {
       window.clearTimeout(timer);
@@ -66,6 +76,8 @@ export function LivePose({
         // within half a dot, and half a dot is only seen on somebody who is keeping still.
         timer = window.setTimeout(() => {
           setShow("live");
+          acted.current = true;
+          lastOn.set(clip, performance.now());
           actor?.play(clip);
         }, delayMs);
       },
@@ -84,7 +96,7 @@ export function LivePose({
       picture();
       actor.leave();
     };
-  }, [acts, reduced, stage, clip, entrance, delayMs]);
+  }, [acts, reduced, stage, clip, entrance, delayMs, restMs]);
 
   return (
     <span ref={host} data-show={show} className={cn("nf-live w-[92px]", className)}>
@@ -122,6 +134,7 @@ export function LiveMascot({
   const host = useRef<HTMLSpanElement>(null);
   const tapped = useRef<() => void>(undefined);
   const away = useRef(offstage);
+  const greeted = useRef(-Infinity);
   const [show, setShow] = useState<Show>("picture");
 
   useEffect(() => {
@@ -134,7 +147,6 @@ export function LiveMascot({
     let actor: Actor | null = null;
     let ready = false;
     let playing: ClipName | null = null;
-    let greeted = -Infinity;
     let timer = 0;
 
     const wait = (ms: number) => {
@@ -153,7 +165,13 @@ export function LiveMascot({
         onReady: () => {
           ready = true;
           setShow("live");
-          if (playing) actor?.play(playing);
+          // Something may have taken the screen since he was sent for. A tap is still answered.
+          if (playing === "greet" || !away.current) {
+            if (playing) actor?.play(playing);
+            return;
+          }
+          playing = null;
+          wait(betweenActs(Math.random()));
         },
         onDone: () => {
           playing = null;
@@ -173,8 +191,8 @@ export function LiveMascot({
     tapped.current = () => {
       if (playing === "greet") return;
       const now = performance.now();
-      const again = now - greeted < GREETING_REST_MS;
-      if (!again) greeted = now;
+      const again = now - greeted.current < GREETING_REST_MS;
+      if (!again) greeted.current = now;
       play(again ? "doubleBlink" : "greet");
     };
     wait(FIRST_ACT_MS);

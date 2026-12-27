@@ -13,6 +13,8 @@ import {
   headFace,
   headLine,
   headRim,
+  holdFill,
+  holdLine,
   palmFill,
   palmLine,
   shutterFill,
@@ -23,6 +25,7 @@ import {
   widthFor,
   type BodyPose,
   type CameraPose,
+  type CardPose,
   type CrownPose,
   type EyePose,
   type Glove,
@@ -71,6 +74,8 @@ const NEWSPRINT = "oklch(0.888 0.043 229.5)";
 const LENS = "oklch(0.473 0.194 317.9)";
 const LENS_LIGHT = "oklch(0.608 0.201 319.1)";
 const GLINT = "oklch(0.993 0.012 96.4)";
+const CARD_VIOLET = "oklch(0.426 0.188 322.4)";
+const CARD_BLUE = "oklch(0.52 0.19 262)";
 
 const HEAD_LINE = parse(headLine);
 const HEAD_RIM = parse(headRim);
@@ -88,6 +93,7 @@ const GLOVES: Record<Glove, { line: Outline[]; fill: Outline[] }> = {
   grip: { line: parse(gripLine), fill: parse(gripFill) },
   shutter: { line: parse(shutterLine), fill: parse(shutterFill) },
   cradle: { line: parse(cradleLine), fill: parse(cradleFill) },
+  hold: { line: parse(holdLine), fill: parse(holdFill) },
 };
 
 function paint(ctx: Ctx, outlines: readonly Outline[], fill: string | CanvasGradient): void {
@@ -261,27 +267,12 @@ function drawEye(ctx: Ctx, art: EyeArt, eye: EyePose): void {
   const py = ry * (-0.15 * side + 0.5 * eye.lift);
   // Nothing to see it with once the lids are down, and it would cut the line they leave.
   const seen = (1 - ramp(eye.lid, 0.6, 0.9)) * (1 - ramp(eye.squeeze, 0.35, 0.8));
-  const small = mix(0.64, 1, Math.pow(clamp01(side), 1.4)) * seen;
+  const small = mix(0.64, 1, Math.pow(clamp01(side), 1.4)) * seen * eye.pupil;
   ctx.beginPath();
   ctx.ellipse(px, py, art.pupil[0] * small, art.pupil[1] * small, -0.41 * eye.look, 0, Math.PI * 2);
   ctx.fillStyle = INK;
   ctx.fill();
-  // The slice out of the pupil, pointing back into the white of the eye.
-  const cut = mix(1.62, 2.72, eye.look);
-  const tip: Point = [px - art.slice * eye.look, py - 8 * side];
-  ctx.beginPath();
-  ctx.moveTo(tip[0], tip[1]);
-  for (const a of [cut - 0.39, cut, cut + 0.39]) {
-    ctx.lineTo(tip[0] + Math.cos(a) * 105 * small, tip[1] + Math.sin(a) * 105 * small);
-  }
-  ctx.closePath();
-  ctx.save();
-  ctx.clip();
-  ctx.beginPath();
-  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fillStyle = CREAM;
-  ctx.fill();
-  ctx.restore();
+  if (eye.slice > 0.01) sliceInto(ctx, art, eye, [px, py], small);
 
   ctx.scale(rx, ry);
   ctx.fillStyle = INK;
@@ -289,6 +280,27 @@ function drawEye(ctx: Ctx, art: EyeArt, eye: EyePose): void {
   ctx.restore();
 
   if (eye.brow > 0.01) drawBrow(ctx, art, eye);
+  ctx.restore();
+}
+
+/** The slice out of the pupil, pointing back into the white of the eye. */
+function sliceInto(ctx: Ctx, art: EyeArt, eye: EyePose, [px, py]: Point, small: number): void {
+  const side = Math.abs(eye.look);
+  const cut = mix(1.62, 2.72, eye.look);
+  const wide = 0.39 * eye.slice;
+  const tip: Point = [px - art.slice * eye.look, py - 8 * side];
+  ctx.beginPath();
+  ctx.moveTo(tip[0], tip[1]);
+  for (const a of [cut - wide, cut, cut + wide]) {
+    ctx.lineTo(tip[0] + Math.cos(a) * 105 * small, tip[1] + Math.sin(a) * 105 * small);
+  }
+  ctx.closePath();
+  ctx.save();
+  ctx.clip();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, art.rx, art.ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = CREAM;
+  ctx.fill();
   ctx.restore();
 }
 
@@ -403,7 +415,7 @@ function drawCrown(ctx: Ctx, crown: CrownPose): void {
 
 /* --- body and arms ---------------------------------------------------- */
 
-function drawBody(ctx: Ctx, { neck, foot, neckWidth, footWidth }: BodyPose): void {
+function drawBody(ctx: Ctx, { neck, foot, neckWidth, footWidth, lit = true }: BodyPose): void {
   const edge = (side: -1 | 1, inset: number) => {
     const nx = neck[0] + side * (neckWidth - inset);
     const fx = foot[0] + side * (footWidth - inset);
@@ -432,6 +444,7 @@ function drawBody(ctx: Ctx, { neck, foot, neckWidth, footWidth }: BodyPose): voi
   ctx.lineTo(neck[0], neck[1]);
   ctx.closePath();
   ctx.fill();
+  if (!lit) return;
   ctx.lineWidth = 19;
   ctx.lineCap = "butt";
   for (const side of [-1, 1] as const) {
@@ -478,10 +491,15 @@ function drawArm(ctx: Ctx, hand: HandPose): void {
     ctx,
     line.map((p) => [p.x, p.y]),
   );
-  ctx.lineWidth = ARM;
+  const girth = hand.girth ?? ARM;
+  ctx.lineWidth = girth;
   ctx.strokeStyle = INK;
   ctx.stroke();
   if (hand.rim === 0) return;
+  if (girth > ARM) {
+    lightAlong(ctx, line, hand, girth / 2 - 13);
+    return;
+  }
   const inset = hand.rim * (ARM / 2 - 13);
   through(
     ctx,
@@ -490,6 +508,22 @@ function drawArm(ctx: Ctx, hand: HandPose): void {
   ctx.lineWidth = 9;
   ctx.strokeStyle = FIGURE[hand.light];
   ctx.stroke();
+}
+
+/** The light down a thick arm: as wide as on his body, and running out before it gets to the hand. */
+function lightAlong(ctx: Ctx, line: ReturnType<typeof sample>, hand: HandPose, edge: number): void {
+  const last = line.length - 1;
+  const at = (depth: (share: number) => number): Point[] =>
+    line.map((p, i) => {
+      const inset = hand.rim * (edge - depth(i / last));
+      return [p.x + p.nx * inset, p.y + p.ny * inset];
+    });
+  ctx.beginPath();
+  for (const [x, y] of at(() => 0)) ctx.lineTo(x, y);
+  for (const [x, y] of at((share) => 21 * (1 - ramp(share, 0.45, 1))).reverse()) ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.fillStyle = FIGURE[hand.light];
+  ctx.fill();
 }
 
 function drawGlove(ctx: Ctx, hand: HandPose): void {
@@ -607,6 +641,90 @@ function box(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): v
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
+}
+
+/** Half the size of a card's cream edge, and of the colour inside it. */
+const CARD = { w: 93, h: 126, inset: 21 } as const;
+const PRINTS = {
+  star: CARD_VIOLET,
+  plain: CARD_VIOLET,
+  crown: CARD_BLUE,
+} as const;
+
+function drawCard(ctx: Ctx, card: CardPose): void {
+  const { w, h, inset } = CARD;
+  ctx.save();
+  ctx.translate(card.x, card.y);
+  ctx.rotate(card.turn);
+  // Never quite edge on: a card is a thin thing, not nothing.
+  ctx.scale(card.scale * Math.max(0.05, Math.abs(card.flip)), card.scale);
+  ctx.fillStyle = INK;
+  box(ctx, -w - 14, -h - 14, (w + 14) * 2, (h + 14) * 2, 26);
+  ctx.fill();
+  ctx.fillStyle = CREAM;
+  box(ctx, -w, -h, w * 2, h * 2, 14);
+  ctx.fill();
+  ctx.fillStyle = INK;
+  box(ctx, -w + inset - 8, -h + inset - 8, (w - inset + 8) * 2, (h - inset + 8) * 2, 8);
+  ctx.fill();
+  ctx.fillStyle = PRINTS[card.print];
+  box(ctx, -w + inset, -h + inset, (w - inset) * 2, (h - inset) * 2, 4);
+  ctx.fill();
+  if (card.print === "star") glint(ctx, 1 + 0.16 * Math.sin(Math.PI * clamp01(card.gleam)));
+  if (card.print === "crown") smallCrown(ctx);
+  if (card.gleam > 0 && card.gleam < 1) sweep(ctx, card.gleam);
+  ctx.restore();
+}
+
+/** The four pointed star on his own cards. */
+function glint(ctx: Ctx, size: number): void {
+  ctx.save();
+  ctx.scale(size, size);
+  ctx.beginPath();
+  ctx.moveTo(0, -84);
+  ctx.quadraticCurveTo(2, 4, 57, 0);
+  ctx.quadraticCurveTo(2, -4, 0, 84);
+  ctx.quadraticCurveTo(-2, -4, -57, 0);
+  ctx.quadraticCurveTo(-2, 4, 0, -84);
+  ctx.closePath();
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 15;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.fillStyle = CREAM;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** His crown, stamped flat. */
+function smallCrown(ctx: Ctx): void {
+  const [outline] = CROWN;
+  if (!outline) return;
+  ctx.save();
+  ctx.translate(0, 34);
+  ctx.scale(0.3, 0.3);
+  lay(ctx, outline[0]);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 44;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.fillStyle = CREAM;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** A band of light going over the face of a card. */
+function sweep(ctx: Ctx, t: number): void {
+  const { w, h } = CARD;
+  ctx.save();
+  box(ctx, -w, -h, w * 2, h * 2, 14);
+  ctx.clip();
+  ctx.translate(mix(-w - 90, w + 90, t), 0);
+  ctx.transform(1, 0, -0.45, 1, 0, 0);
+  ctx.fillStyle = "oklch(0.993 0.012 96.4 / 55%)";
+  ctx.fillRect(-26, -h, 34, h * 2);
+  ctx.fillRect(18, -h, 12, h * 2);
+  ctx.restore();
 }
 
 function disc(ctx: Ctx, x: number, y: number, r: number, fill: string): void {
@@ -759,6 +877,7 @@ export function drawMascot(ctx: Ctx, pose: Pose): void {
   drawCrown(ctx, pose.crown);
   for (const hand of pose.hands) if (hand.armFront) drawArm(ctx, hand);
   if (pose.paper) drawPaper(ctx, pose.paper);
+  for (const card of pose.cards ?? []) drawCard(ctx, card);
   if (pose.camera) drawCamera(ctx, pose.camera);
   for (const hand of pose.hands) if (hand.front) drawGlove(ctx, hand);
 }

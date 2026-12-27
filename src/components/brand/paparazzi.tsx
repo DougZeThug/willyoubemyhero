@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
+import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { cue } from "@/lib/card-sfx";
-import { atHand, enter, type Actor } from "@/lib/mascot/actor";
+import { atHand } from "@/lib/mascot/actor";
 import { standBy } from "@/lib/mascot/paparazzi";
+import { visit } from "@/lib/mascot/visit";
 import { prefersReducedMotionNow } from "@/lib/motion";
 
 /** When the photographer is sent for, on a screen where nothing else has needed him by then. */
@@ -16,27 +18,15 @@ const STANDBY_MS = 4000;
  */
 export function Paparazzi() {
   const corner = useRef<HTMLDivElement>(null);
+  const reduced = usePrefersReducedMotion();
   useEffect(() => {
-    let actor: Actor | null = null;
-    const gone = () => {
-      actor?.leave();
-      actor = null;
-    };
+    let sendOff: (() => void) | null = null;
     const off = standBy(() => {
-      // Not if he has to be fetched first: he would come up seconds after the picture he is
-      // taking had been sent, and somebody would have waited for a flash that never went.
-      if (!corner.current || prefersReducedMotionNow() || !atHand()) return false;
+      if (!corner.current) return false;
       // Two cards shared in a row: he starts again rather than standing there twice.
-      gone();
-      actor = enter(corner.current, "corner", "snap", {
-        onReady: () => undefined,
-        onDone: gone,
-        onFail: gone,
-      });
-      if (!actor) return false;
-      // Told before he has answered. Making the picture is about to keep this thread busy, and
-      // the worker takes its messages in order whatever this thread is doing.
-      actor.play("snap");
+      sendOff?.();
+      sendOff = visit(corner.current, "corner", "snap");
+      if (!sendOff) return false;
       cue("shutter");
       return true;
     });
@@ -46,8 +36,9 @@ export function Paparazzi() {
     return () => {
       window.clearTimeout(early);
       off();
-      gone();
+      sendOff?.();
     };
-  }, []);
+    // Motion turned down while he is up takes him, and his flash, off the screen.
+  }, [reduced]);
   return <div ref={corner} aria-hidden data-show="live" className="nf-live nf-paparazzi" />;
 }

@@ -2,6 +2,8 @@ import {
   EYE,
   SMILE,
   seated,
+  type CardPose,
+  type CrownPose,
   type EyePose,
   type HandPose,
   type HeadPose,
@@ -563,10 +565,10 @@ function mix(a: number, b: number, t: number) {
 const snap: Clip = {
   length: 0.92,
   pose: (t) => {
-    const rise = track(t, 860, [
-      [0, 0, { f: 3.5, z: 0.72 }],
+    const rise = track(t, 970, [
+      [0, 0, { f: 3.6, z: 0.72 }],
       [0.6, -26, { f: 5, z: 0.9 }],
-      [0.68, 900, { f: 3.1, z: 1 }],
+      [0.68, 990, { f: 3.1, z: 1 }],
     ]);
     const kick =
       knock(t, FLASH_AT, 1, { f: 4.6, z: 0.45 }) + knock(t, 0.12, -0.35, { f: 4, z: 0.6 });
@@ -656,6 +658,340 @@ const snap: Clip = {
   },
 };
 
+/** Where the cards in his hand would meet, a hand's length below them, and how far apart they are. */
+const FAN: Point = [489, 1040];
+const FAN_REACH = 324;
+const FAN_STEP = 0.36;
+
+/** One card of a hand, `lean` steps round from the middle. */
+function dealt(lean: number, over: Partial<CardPose> = {}): CardPose {
+  const turn = FAN_STEP * lean;
+  // The outer ones stick out a little, or their corners would show under his thumbs.
+  const reach = FAN_REACH + 26 * Math.max(0, Math.abs(lean) - 1);
+  return {
+    x: FAN[0] + reach * Math.sin(turn),
+    y: FAN[1] - reach * Math.cos(turn),
+    turn,
+    scale: 1,
+    flip: 1,
+    print: "star",
+    gleam: 0,
+    ...over,
+  };
+}
+
+/** The collector: squares up his cards, throws them open, and lifts an eyebrow at you. */
+const fan: Clip = {
+  length: 3.3,
+  pose: (t) => {
+    const open = (late: number) =>
+      track(t, 1, [
+        [0.1 + late, 0.05, MOVE],
+        [0.66 + late, 2, { f: 3, z: 0.52 }],
+        [2.24 + late, 1, SOFT],
+      ]);
+    const left = open(0);
+    const right = open(0.05);
+    // What is behind the two that show: they only come out from there when the hand is thrown open.
+    const near = (wide: number) => (wide < 1 ? wide : 1 + 0.06 * (wide - 1));
+    const wide = (left + right) / 2 - 1;
+    const down = track(t, 0, [
+      [0.04, 1, DART],
+      [0.7, 0, DART],
+    ]);
+    const you = track(t, 0, [
+      [0.78, 1, DART],
+      [2.32, 0, DART],
+    ]);
+    const doubt = track(t, 0, [
+      [0.98, 1, { f: 4, z: 0.62 }],
+      [2.2, 0, MOVE],
+    ]);
+    const nod = track(t, 0, [
+      [0.06, 1, MOVE],
+      [0.64, -0.7, { f: 3, z: 0.6 }],
+      [2.24, 0, SOFT],
+    ]);
+    const late = track(t, 0, [
+      [0.1, 1, SOFT],
+      [0.7, -0.7, { f: 2.3, z: 0.42 }],
+      [2.28, 0, SOFT],
+    ]);
+    const lid = blinkAt(t, 0.72) + blinkAt(t, 2.28);
+    const head = standing(84, -40, 0.815, {
+      turn: 0.02 * nod - 0.035 * doubt,
+      stretch: 1 - 0.022 * nod,
+      faceX: 15 - 45 * you,
+      faceY: -36 + 40 * you + 16 * down,
+      hair: 0.05 * (nod - late),
+    });
+    head.y += 9 * nod;
+    return {
+      figure: true,
+      head,
+      crown: seated(head, {
+        scale: 1.1,
+        slide: 24,
+        lift: 18 * (nod - late) + 4,
+        turn: 0.13 + 0.03 * (nod - late),
+      }),
+      ...face(
+        {
+          x: -15 * (1 - you),
+          y: -12 * (1 - you),
+          lid: clamp01(0.52 + 0.48 * lid + 0.08 * down - 0.12 * you),
+          lidTilt: 0.13,
+          look: 0.92 * (1 - you) - 0.35 * down,
+          lift: 0.75 * down,
+          pupil: 0.62 + 0.38 * you,
+          slice: you,
+        },
+        {
+          x: -20 * (1 - you),
+          y: -8 + 14 * you,
+          lid: clamp01(0.39 + 0.61 * lid + 0.1 * down - 0.36 * doubt),
+          lidTilt: -0.66 * (1 - you),
+          look: 0.9 * (1 - you) - 0.35 * down,
+          lift: 0.75 * down,
+          pupil: 0.62 + 0.38 * you,
+          slice: you,
+          size: 1 + 0.05 * doubt,
+          brow: clamp01(doubt),
+          browLift: 20 * doubt,
+          browTilt: 0.16 * doubt,
+        },
+        { cheek: 1 + 0.2 * doubt },
+      ),
+      cards: [
+        dealt(-left, { print: "crown" }),
+        dealt(right, { print: "crown" }),
+        dealt(-near(left), { print: "plain" }),
+        dealt(near(right), { print: "plain" }),
+        dealt(0, {
+          y: FAN[1] - FAN_REACH - 6 * wide,
+          gleam: clamp01((t - 0.92) / 0.62),
+        }),
+      ],
+      hands: pair(489, (side) => {
+        const apart = (side ? right : left) - 1;
+        return {
+          glove: "hold",
+          x: 262 - 20 * apart,
+          y: 872 + 6 * Math.abs(apart),
+          turn: -0.1 * apart,
+          scale: 1,
+          shoulder: [338, 786],
+          arm: 214,
+          girth: 146,
+          front: true,
+          armFront: true,
+        };
+        // These arms hang down, so what is outside is on their other side.
+      }).map((hand) => ({ ...hand, bend: hand.mirror ? -1 : 1, rim: hand.mirror ? -1 : 1 })),
+      body: {
+        neck: [489, head.y - 40],
+        foot: [489, 912],
+        neckWidth: 130,
+        footWidth: 190,
+        lit: false,
+      },
+      cheer: 0,
+    };
+  },
+};
+
+/** A deal: one card over his head, one under his chin, both caught, and a nod. */
+const swap: Clip = {
+  length: 2.6,
+  pose: (t) => {
+    const thrown = 0.56;
+    const caught = 1.14;
+    const rise = track(t, 900, [
+      [0, 0, { f: 2.9, z: 0.72 }],
+      [2.16, 940, { f: 2.7, z: 1 }],
+    ]);
+    const share = clamp01((t - thrown) / (caught - thrown));
+    // Down to get ready, up to let go, and down again under what they catch.
+    const heave = track(t, 0, [
+      [0.3, 46, MOVE],
+      [0.48, -64, { f: 4.4, z: 0.7 }],
+      [0.74, 0, SOFT],
+    ]);
+    const weight = knock(t, caught, 38, { f: 3, z: 0.42 });
+    const nods = swell(t, 1.32, 1.7) + 0.6 * swell(t, 1.68, 2.02) - 0.3 * swell(t, 1.18, 1.4);
+    const pleased = track(t, 0, [[1.26, 1, SNAP]]);
+    const watching = track(t, 0, [
+      [0.5, 1, DART],
+      [1.12, 0, DART],
+    ]);
+    // His eyes stay on the one in the air, and end up on what he got.
+    const across = watching * (2 * share - 1);
+    const lid = blinkAt(t, 0.22);
+    const head = standing(512 - 352, 120, 0.7, {
+      stretch: 1 - 0.05 * nods - 0.0007 * weight + track(t, 0.1, [[0.1, 0, BOUNCE]]),
+      faceX: 22 * across,
+      faceY: 50 * nods - 34 * watching,
+      turn: 0.045 * across,
+      hair: track(t, 0.2, [[0.08, 0, LOOSE]]) - 0.07 * nods + 0.0012 * weight,
+    });
+    head.y += rise + 24 * nods + 0.35 * weight;
+    const eyes: Partial<EyePose> = {
+      look: 0.9 * across,
+      lift: -0.9 * watching,
+      lid,
+      squeeze: clamp01(pleased),
+      size: 1 + 0.05 * watching,
+    };
+    const held = (side: 0 | 1): Point => [
+      side ? 1024 - 150 : 150,
+      826 + rise + heave + weight * (side ? 1 : 0.8),
+    ];
+    /** From one hand to the other, rising `height` on the way. */
+    const flight = (from: 0 | 1, height: number, over: (share: number) => Partial<CardPose>) => {
+      const a = held(from);
+      const b = held(from ? 0 : 1);
+      const inward = (side: 0 | 1) => (side ? -84 : 84);
+      const lean = from ? 0.16 : -0.16;
+      const card: CardPose = {
+        x: mix(a[0] + inward(from), b[0] + inward(from ? 0 : 1), share),
+        y: mix(a[1], b[1], share) - 142 - 4 * height * share * (1 - share),
+        turn: mix(lean, -lean, share),
+        scale: 0.94,
+        flip: 1,
+        print: from ? "crown" : "star",
+        gleam: 0,
+      };
+      return { ...card, ...over(share) };
+    };
+    return {
+      figure: true,
+      head,
+      crown: seated(head, {
+        ...WORN,
+        lift: 22 * swell(t, 1.46, 1.76) + track(t, 50, [[0.1, 0, LOOSE]]) + 0.3 * weight,
+        turn: WORN.turn + 0.05 * nods,
+      }),
+      ...face(eyes, eyes, { smile: 1, cheek: 1 + 0.25 * pleased }),
+      cards: [
+        flight(1, -34, (s) => ({ flip: Math.cos(Math.PI * 2 * s) })),
+        flight(0, 610, (s) => ({ turn: mix(-0.16, 0.16, s) + Math.PI * 2 * s })),
+      ],
+      hands: pair(512, (side) => {
+        const [x, y] = held(side);
+        return {
+          glove: "hold",
+          x: side ? 1024 - x : x,
+          y,
+          turn: 0.003 * heave - 0.06,
+          scale: 0.94,
+          shoulder: [420, 806 + rise],
+          arm: 336,
+          front: true,
+          armFront: false,
+        };
+      }),
+      body: {
+        neck: [head.x, head.y - 26],
+        foot: [512, 960 + Math.max(0, rise)],
+        neckWidth: 80,
+        footWidth: 146,
+      },
+      cheer: 0,
+    };
+  },
+};
+
+/** The crown turned by `angle` about its own middle rather than its rim. */
+function tumbled(crown: CrownPose, angle: number): CrownPose {
+  const reach = 104 * crown.scale;
+  const turn = crown.turn + angle;
+  return {
+    ...crown,
+    x: crown.x + reach * (Math.sin(crown.turn) - Math.sin(turn)),
+    y: crown.y - reach * (Math.cos(crown.turn) - Math.cos(turn)),
+    turn,
+  };
+}
+
+/** Another day on the run: up, the crown off his head and once round, and back on it. */
+const streak: Clip = {
+  length: 1.6,
+  pose: (t) => {
+    const thrown = 0.2;
+    const land = 0.86;
+    const hops = [0.09];
+    const hit = knock(t, land, 1, { f: 3.6, z: 0.42 });
+    const rise = track(t, 800, [
+      [0, -70, { f: 3.2, z: 0.76 }],
+      [0.34, 0, { f: 3, z: 0.55 }],
+      [1.2, 900, { f: 3, z: 1 }],
+    ]);
+    const late = track(t, 800, [
+      [0.03, -70, { f: 2.5, z: 0.6 }],
+      [0.38, 0, { f: 2.4, z: 0.42 }],
+      [1.23, 900, { f: 3, z: 1 }],
+    ]);
+    const up = track(t, 0, [
+      [0.18, 1, DART],
+      [0.8, 0, DART],
+    ]);
+    const joy = track(t, 0, [[0.84, 1, SNAP]]);
+    const head = standing(146, 140, 0.72, {
+      stretch: 1 + track(t, 0.1, [[0.14, 0, BOUNCE]]) - 0.075 * hit,
+      turn: -0.05 * up + 0.03 * joy,
+      faceX: 24 * up,
+      faceY: -34 * up,
+      hair: (late - rise) * 0.0011 - 0.05 * hit,
+    });
+    head.y += rise + 12 * hit;
+    const seat = seated(head, WORN);
+    const air = toss(t, thrown, land, 236, hops);
+    return {
+      figure: true,
+      head,
+      crown: {
+        ...tumbled({ ...seat, y: seat.y - air }, Math.PI * 2 * ramp(t, thrown, land - 0.02)),
+        open: clamp01(air / 40),
+        stretch: 1 - 0.1 * hit,
+      },
+      ...face(
+        { look: 0.5 * up, lift: -0.9 * up, squeeze: clamp01(joy), size: 1 + 0.06 * up },
+        { look: 0.5 * up, lift: -0.9 * up, squeeze: clamp01(joy), size: 1 + 0.06 * up },
+        { smile: 0, laugh: joy, oh: clamp01(1 - joy), cheek: 0 },
+      ),
+      hands: pair(486, (side) => {
+        const wait = side * 0.04;
+        const lift = track(t, 300, [
+          [0.08 + wait, -30, { f: 3, z: 0.6 }],
+          [0.4 + wait, 0, SOFT],
+        ]);
+        const pump = track(t, 0, [
+          [0.72 + wait, 1, MOVE],
+          [0.88 + wait, 0, BOUNCE],
+        ]);
+        return {
+          glove: "fist",
+          x: (side ? 110 : 160) + 0.3 * lift + 8 * pump,
+          y: 566 + rise * 0.74 + lift + 44 * pump,
+          turn: 0.0016 * lift - 0.07 * pump,
+          scale: 1,
+          shoulder: [376, 806 + rise * 0.6],
+          arm: 330,
+          front: side === 0,
+          armFront: false,
+        };
+      }),
+      body: {
+        neck: [head.x + 10, head.y - 24],
+        foot: [510, 930 + Math.max(0, rise)],
+        neckWidth: 92,
+        footWidth: 172,
+      },
+      cheer: clamp01((t - 0.82) / 0.6),
+    };
+  },
+};
+
 export const CLIPS: Record<ClipName, Clip> = {
   blink,
   doubleBlink,
@@ -665,4 +1001,7 @@ export const CLIPS: Record<ClipName, Clip> = {
   shrug,
   peek,
   snap,
+  fan,
+  swap,
+  streak,
 };

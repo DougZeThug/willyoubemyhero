@@ -174,7 +174,8 @@ yes, trying again can never charge twice. If the answer takes longer than six se
 sheet can be closed.
 
 **You** opens on your collector pass with three counts. A count that is not known yet is a dash and
-never a zero, here and at the top of the vault, and a read that failed has Try again. Spares are
+never a zero, here and at the top of the vault, and a read that failed has Try again. The mascot on
+it fans his cards and raises an eyebrow, once every five minutes at the most. Spares are
 counted from the cards themselves, so a guest sees them too. Under it are the streak, your
 showcase, medals for sets and milestones, the clubhouse (Market, Draft Combine, League,
 Awards), your player and account, and this phone's switches. "Switch player" and the line about a

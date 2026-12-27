@@ -429,6 +429,25 @@ describe("the mascot over the recap", () => {
     expect(cheers()).toBe(1);
   });
 
+  it("does not cheer again when the finished pack is put back on the screen", async () => {
+    const pack = [roster("ep-1"), roster("ep-2")];
+    const { rerender } = await onTheStand(pack, { revealed: [0], cursor: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    for (let at = 0; at < 20_000 && step() !== null; at += 50) await pass(50);
+    await pass(100);
+    expect(cheers()).toBe(1);
+    // Claiming a name in another tab carries the pack over, which reads it back in here.
+    const row = (await loadPackState()) as PackState;
+    loadPackState.mockResolvedValue({ ...row, identity: "m:you", revealed: [0, 1], cursor: 2 });
+    phone.holder = "m:you";
+    openPack.mockClear();
+    rerender(<PackPage />);
+    await pass(500);
+    expect(openPack).toHaveBeenCalled();
+    expect(screen.getByTestId("pack-tally")).toBeInTheDocument();
+    expect(cheers()).toBe(1);
+  });
+
   it("does not cheer again at somebody who comes back to it", async () => {
     await onTheStand([roster("ep-1"), roster("ep-2")], { revealed: [0, 1], cursor: 2 }, null);
     expect(screen.getByTestId("pack-tally")).toBeInTheDocument();

@@ -27,6 +27,13 @@ vi.mock("@/lib/card-sfx", () => ({
   playSecretRiser: vi.fn(),
 }));
 
+const mascot = vi.hoisted(() => ({
+  canDraw: () => true,
+  atHand: vi.fn(() => false),
+  enter: vi.fn(() => ({ play: vi.fn(), leave: vi.fn() })),
+}));
+vi.mock("@/lib/mascot/actor", () => mascot);
+
 import { celebrateSecret } from "@/lib/card-confetti";
 import { cue, playLadderStep, playReveal, playSecretRiser } from "@/lib/card-sfx";
 
@@ -76,6 +83,7 @@ function renderReveal(over: Partial<React.ComponentProps<typeof MilestoneReveal>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mascot.atHand.mockReturnValue(false);
 });
 
 afterEach(() => {
@@ -104,6 +112,20 @@ describe("MilestoneReveal", () => {
     expect(celebrateSecret).not.toHaveBeenCalled();
     await toLanding();
     expect(celebrateSecret).toHaveBeenCalledTimes(1);
+  });
+
+  it("has the mascot up while the days are counted, and gone before the card", async () => {
+    mascot.atHand.mockReturnValue(true);
+    const { container } = renderReveal();
+    const him = () => container.querySelector(".nf-pack-foot .nf-cameo");
+    expect(him()).not.toBeNull();
+    expect(mascot.enter).toHaveBeenCalledExactlyOnceWith(him(), "figure", "streak", expect.anything()); // prettier-ignore
+    await toCard();
+    // His crown is still coming down, so the card waits for him.
+    expect(container.querySelector(".holo-scene")).toBeNull();
+    await tick(420);
+    expect(container.querySelector(".holo-scene")).not.toBeNull();
+    expect(him()).toBeNull();
   });
 
   it("fires the cannon once, however long it sits there", async () => {
