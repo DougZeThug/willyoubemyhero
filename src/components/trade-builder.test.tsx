@@ -89,6 +89,7 @@ function renderBuilder(over: Partial<React.ComponentProps<typeof TradeBuilder>> 
     nameOf: (id) => NAMES[id] ?? "Someone",
     lookup: (id) => ({ name: NAMES[id] ?? "—", frontUrl: null, rarity: rarityStyle("base") }),
     backUrl: null,
+    heldOf: () => 2,
     outOfSeason: false,
     offline: false,
     sending: false,

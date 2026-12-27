@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Inbox, Send } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { MascotPose } from "@/components/brand/brand-art";
+import { DealWarning, TradeTable } from "@/components/trade-table";
+import type { HeldOf } from "@/hooks/use-held";
 import {
   Drawer,
   DrawerContent,
@@ -14,6 +17,8 @@ import type { ImageUrlSet } from "@/lib/media";
 import { OfferButton } from "@/components/offer-button";
 
 type TradeOffersPanelProps = {
+  /** Which half: what is waiting on you, or what you are waiting on. */
+  show: "inbox" | "sent";
   /** The viewer's participant id, which decides which side of each offer reads as "you". */
   me: string;
   inbox: TradeOfferView[];
@@ -22,6 +27,8 @@ type TradeOffersPanelProps = {
   nameOf: (participantId: string) => string;
   lookup: RosterCardLookup;
   backUrl: ImageUrlSet | null;
+  /** How many of a card the viewer holds, for the before and after. */
+  heldOf: HeldOf;
   /** The offer mid-request, so only its own buttons go quiet. */
   pending: string | null;
   offline: boolean;
@@ -43,6 +50,7 @@ type TradeOffersPanelProps = {
  * two are separate screens now, and this is the one the tab bar opens on.
  */
 export function TradeOffersPanel({
+  show,
   me,
   inbox,
   outbox,
@@ -50,6 +58,7 @@ export function TradeOffersPanel({
   nameOf,
   lookup,
   backUrl,
+  heldOf,
   pending,
   offline,
   onAccept,
@@ -69,75 +78,70 @@ export function TradeOffersPanel({
 
   return (
     <>
-      <section className="mb-7">
-        <SectionTitle
-          icon={<Inbox className="h-4 w-4" />}
-          label="Waiting on you"
-          count={inbox.length}
-        />
-        {inbox.length === 0 ? (
-          <div className="surface-panel rounded-xl border p-4">
-            <p className="text-sm text-muted-foreground">Nobody wants your cards. Yet.</p>
-            {/* No button here. This panel used to carry its own, named
-                differently from the route's sticky one so a screen reader could
-                tell the two apart — but the two are the same action about 600px
-                apart on a screen whose entire content is this empty state (§23
-                F13), and the sticky one is `fixed` to the bottom of the viewport,
-                so it is already up without scrolling. The way forward §10 asked
-                for is the one that never scrolls away; this is the line that says
-                who could answer it. */}
-            {reachableCount > 0 && (
-              <p className="mt-2 text-meta text-muted-foreground">
-                {reachableCount} {reachableCount === 1 ? "player is" : "players are"} on their
-                phones.
-              </p>
-            )}
-          </div>
-        ) : (
-          <OfferCarousel label="Offers waiting on you">
-            {inbox.map((offer) => (
-              <TradeOfferCard
-                key={offer.id}
-                offer={offer}
-                me={me}
-                nameOf={nameOf}
-                lookup={lookup}
-                backUrl={backUrl}
-                actions={
-                  <>
-                    <OfferButton
-                      tone="primary"
-                      inline
-                      onClick={() => setConfirming(offer)}
-                      disabled={pending === offer.id}
-                      offline={offline}
-                    >
-                      Accept
-                    </OfferButton>
-                    <OfferButton
-                      tone="decline"
-                      inline
-                      onClick={() => onDecline(offer.id)}
-                      disabled={pending === offer.id}
-                      offline={offline}
-                    >
-                      Decline
-                    </OfferButton>
-                  </>
-                }
-              />
-            ))}
-          </OfferCarousel>
-        )}
-      </section>
+      {show === "inbox" && (
+        <section aria-label="Waiting on you" className="mb-7">
+          {inbox.length === 0 ? (
+            <div className="nf-blank">
+              <MascotPose pose="read" />
+              <h2 className="nf-heading">Nothing waiting</h2>
+              <p className="mt-2 text-muted-foreground">Nobody wants your cards. Yet.</p>
+              {reachableCount > 0 && (
+                <p className="mt-1 text-meta text-muted-foreground">
+                  {reachableCount} {reachableCount === 1 ? "player is" : "players are"} on their
+                  phones.
+                </p>
+              )}
+            </div>
+          ) : (
+            <OfferCarousel label="Offers waiting on you">
+              {inbox.map((offer) => (
+                <TradeOfferCard
+                  key={offer.id}
+                  offer={offer}
+                  me={me}
+                  nameOf={nameOf}
+                  lookup={lookup}
+                  backUrl={backUrl}
+                  heldOf={heldOf}
+                  actions={
+                    <>
+                      <OfferButton
+                        tone="decline"
+                        onClick={() => onDecline(offer.id)}
+                        disabled={pending === offer.id}
+                        offline={offline}
+                      >
+                        Decline
+                      </OfferButton>
+                      <OfferButton
+                        tone="primary"
+                        onClick={() => setConfirming(offer)}
+                        disabled={pending === offer.id}
+                        offline={offline}
+                      >
+                        Review trade
+                        <ArrowRight aria-hidden className="h-4 w-4" />
+                      </OfferButton>
+                    </>
+                  }
+                />
+              ))}
+            </OfferCarousel>
+          )}
+        </section>
+      )}
 
-      {outbox.length > 0 && (
-        <section className="mb-7">
-          <SectionTitle
-            icon={<Send className="h-4 w-4" />}
-            label="Out there"
-            count={outbox.length}
-          />
+      {show === "sent" && outbox.length === 0 && (
+        <div className="nf-blank mb-7">
+          <MascotPose pose="cards" />
+          <h2 className="nf-heading">No offers out</h2>
+          <p className="mt-2 text-muted-foreground">
+            What you send waits here until somebody answers.
+          </p>
+        </div>
+      )}
+      {show === "sent" && outbox.length > 0 && (
+        <section aria-label="Out there" className="mb-7">
           <OfferCarousel
             label="Offers you have sent"
             initialIndex={outbox.findIndex((o) => o.id === highlightId)}
@@ -150,11 +154,11 @@ export function TradeOffersPanel({
                 nameOf={nameOf}
                 lookup={lookup}
                 backUrl={backUrl}
+                heldOf={heldOf}
                 highlighted={offer.id === highlightId}
                 actions={
                   <OfferButton
                     tone="retract"
-                    inline
                     onClick={() => onCancel(offer.id)}
                     disabled={pending === offer.id}
                     offline={offline}
@@ -168,7 +172,7 @@ export function TradeOffersPanel({
         </section>
       )}
 
-      {recent.length > 0 && (
+      {show === "sent" && recent.length > 0 && (
         <section className="mb-6">
           <SectionTitle label="Recently settled" />
           {/* Folded, newest settlement first. Ten open receipts is five screens of
@@ -197,6 +201,8 @@ export function TradeOffersPanel({
         me={me}
         nameOf={nameOf}
         lookup={lookup}
+        backUrl={backUrl}
+        heldOf={heldOf}
         busy={!!confirming && pending === confirming.id}
         offline={offline}
         onConfirm={(offerId) => {
@@ -212,16 +218,15 @@ export function TradeOffersPanel({
 /**
  * The yes/no on the one control that moves somebody else's cards too.
  *
- * The button is called "Confirm" rather than "Accept" quite deliberately: a
- * second control named Accept would make `getByRole("button", { name: "Accept" })`
- * ambiguous, and that locator is how both the e2e suite and a screen reader's
- * rotor reach the offer card behind this sheet.
+ * The deal again, on the same felt, because the sheet covers the one it is asking about.
  */
 function ConfirmAcceptSheet({
   offer,
   me,
   nameOf,
   lookup,
+  backUrl,
+  heldOf,
   busy,
   offline,
   onConfirm,
@@ -231,6 +236,8 @@ function ConfirmAcceptSheet({
   me: string;
   nameOf: (participantId: string) => string;
   lookup: RosterCardLookup;
+  backUrl: ImageUrlSet | null;
+  heldOf: HeldOf;
   busy: boolean;
   /**
    * Asked again here rather than trusted from the Accept behind this sheet: the
@@ -252,26 +259,45 @@ function ConfirmAcceptSheet({
       })
     : "";
 
+  // Any secret can be handed over, the only one you hold included, and there is no undo.
+  const leaving = (view?.iGive ?? []).flatMap((item) =>
+    item.kind === "secret" && item.lastCopy ? [item.name] : [],
+  );
+
   return (
     <Drawer open={!!offer} onOpenChange={(open) => !open && onCancel()}>
       <DrawerContent className="max-h-[85dvh]">
         <DrawerHeader>
-          <DrawerTitle className="font-display text-base font-bold">{question}</DrawerTitle>
-          <DrawerDescription className="text-meta">
-            Both collections change the moment you confirm. There is no undo on this one.
-          </DrawerDescription>
+          <DrawerTitle>Confirm trade</DrawerTitle>
+          <DrawerDescription>{question} This exchange is final.</DrawerDescription>
         </DrawerHeader>
-        <div className="flex flex-col gap-2 px-4 pb-8">
+        <div className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          {view && (
+            <TradeTable
+              give={view.iGive}
+              get={view.iGet}
+              lookup={lookup}
+              backUrl={backUrl}
+              heldOf={heldOf}
+              compact
+            />
+          )}
+          {leaving.map((name) => (
+            <DealWarning key={name}>
+              Last copy of <b>{name}</b>. You will not have this card any more.
+            </DealWarning>
+          ))}
           <OfferButton
             tone="primary"
+            className="mt-4"
             disabled={busy}
             offline={offline}
             onClick={() => offer && onConfirm(offer.id)}
           >
-            Confirm
+            Accept trade
           </OfferButton>
-          <OfferButton tone="dismiss" onClick={onCancel}>
-            Cancel
+          <OfferButton tone="dismiss" className="mt-1" onClick={onCancel}>
+            Not yet
           </OfferButton>
         </div>
       </DrawerContent>
@@ -323,7 +349,7 @@ function OfferCarousel({
         ref={scroller}
         role="group"
         aria-label={label}
-        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="-mx-page-x flex snap-x snap-mandatory gap-3 overflow-x-auto px-page-x pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onScroll={(e) => {
           const el = e.currentTarget;
           setActive(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
@@ -338,7 +364,7 @@ function OfferCarousel({
       <p
         role="status"
         aria-live="polite"
-        className="mt-1 text-center text-label font-semibold text-muted-foreground"
+        className="nf-mark mt-1.5 text-center text-muted-foreground"
       >
         {Math.min(active + 1, children.length)} of {children.length}
       </p>

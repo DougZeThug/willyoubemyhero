@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowLeftRight, Plus, TriangleAlert, X } from "lucide-react";
+import { ArrowLeft, Check, Plus, Send, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
 import {
@@ -10,6 +10,8 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { OfferButton } from "@/components/offer-button";
+import { DealWarning, TradeTable } from "@/components/trade-table";
+import type { HeldOf } from "@/hooks/use-held";
 import { ParticipantAvatar } from "@/components/participant-avatar";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
 import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
@@ -30,8 +32,15 @@ import {
   type BuilderStep,
   type Staged,
 } from "@/lib/trade-staging";
-import { BLOCKED_LABEL, tradeItemBareName, tradeItemsLabel, type TradeSpares } from "@/lib/trades";
+import {
+  BLOCKED_LABEL,
+  tradeItemBareName,
+  tradeItemsLabel,
+  type TradeItemView,
+  type TradeSpares,
+} from "@/lib/trades";
 import { cn, nth } from "@/lib/utils";
+import { cue } from "@/lib/card-sfx";
 
 type BuilderCounterparty = { id: string; name: string };
 
@@ -43,6 +52,8 @@ type TradeBuilderProps = {
   lookup: RosterCardLookup;
   /** The event's universal back, shown instead of art you have not pulled. */
   backUrl: ImageUrlSet | null;
+  /** How many of a card the viewer holds, for the last look before it is sent. */
+  heldOf: HeldOf;
   /** No active event: an empty tray is the season, not a bug. */
   outOfSeason: boolean;
   offline: boolean;
@@ -89,6 +100,7 @@ export function TradeBuilder({
   nameOf,
   lookup,
   backUrl,
+  heldOf,
   outOfSeason,
   offline,
   sending,
@@ -205,6 +217,7 @@ export function TradeBuilder({
       toast(`${MAX_PER_SIDE} cards a side is the limit`);
       return;
     }
+    cue(next.length > list.length ? "cardPick" : "cardPut");
     set(next);
   }
 
@@ -231,33 +244,27 @@ export function TradeBuilder({
       // straight through the flow.
       className="card-bg fixed inset-0 z-50 flex flex-col pt-safe px-safe outline-none"
     >
-      <header className="flex items-center justify-between gap-2 border-b border-primary/20 px-2 py-2">
-        <button
-          type="button"
-          onClick={back}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-label font-semibold text-muted-foreground hover:text-primary"
-        >
-          <ArrowLeft className="h-4 w-4" />
+      <header className="flex items-center justify-between gap-2 border-b border-line px-page-x py-2">
+        <button type="button" onClick={back} className="nf-backlink">
+          <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
           {step === "who" ? "Cancel" : "Back"}
         </button>
         {/* Where in the flow this is, without a progress bar nobody would read.
             The step's question is a heading in the column below instead: at 390
             a centred title between two controls truncates to "Who are you tra…". */}
-        <span className="shrink-0 pr-2 text-label font-semibold text-muted-foreground">
+        <span className="nf-mark shrink-0 text-mint">
           {BUILDER_STEPS.indexOf(step) + 1} of {BUILDER_STEPS.length}
         </span>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      <div className="flex-1 overflow-y-auto overscroll-contain px-page-x py-5">
         <div className="mx-auto max-w-3xl">
-          <h2 className="mb-4 font-display text-2xl font-black uppercase leading-none tracking-wide text-foreground">
-            {STEP_TITLE[step]}
-          </h2>
+          <h2 className="nf-title mb-4 text-[clamp(1.875rem,8vw,2.75rem)]">{STEP_TITLE[step]}</h2>
           {intentLine && (
             // Announced, not just drawn: somebody arrives here mid-thought from
             // a card they were looking at, and the screen has to pick that
             // thought back up.
-            <p role="status" className="mb-3 text-sm text-primary">
+            <p role="status" className="mb-3 text-mint">
               {intentLine}
             </p>
           )}
@@ -282,7 +289,7 @@ export function TradeBuilder({
           )}
 
           {step === "trays" && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Tray
                 label="You give"
                 staged={give}
@@ -321,22 +328,23 @@ export function TradeBuilder({
               want={want}
               lookup={lookup}
               backUrl={backUrl}
+              heldOf={heldOf}
               theirName={theirName}
             />
           )}
         </div>
       </div>
 
-      <footer className="border-t border-primary/20 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
+      <footer className="border-t border-line bg-ink px-page-x pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
         <div className="mx-auto max-w-3xl">
           {step === "review" ? (
             <button
               type="button"
               onClick={send}
               disabled={sending || offline || !!stepBlocker("trays", { theirId, give, want })}
-              className="neon-btn-lg neon-btn-hero w-full disabled:opacity-40"
+              className="nf-btn nf-btn-lg w-full"
             >
-              <ArrowLeftRight className="h-4 w-4" />
+              <Send aria-hidden className="h-4 w-4" />
               Send offer
             </button>
           ) : (
@@ -344,7 +352,7 @@ export function TradeBuilder({
               type="button"
               onClick={() => setStep(nth(BUILDER_STEPS, BUILDER_STEPS.indexOf(step) + 1))}
               disabled={!!blocker}
-              className="neon-btn-lg w-full disabled:opacity-40"
+              className="nf-btn nf-btn-lg w-full"
             >
               {step === "who" ? "Next" : "Review"}
             </button>
@@ -415,7 +423,7 @@ function WhoList({
     );
   }
   return (
-    <ul role="group" aria-label="Who to trade with" className="space-y-1.5">
+    <ul role="group" aria-label="Who to trade with">
       {counterparties.map((p) => (
         <li key={p.id}>
           <WhoRow person={p} me={me} selected={p.id === theirId} onPick={() => onPick(p.id)} />
@@ -464,21 +472,14 @@ function WhoRow({
       // the row announced as "Bob Blitz5 spares".
       aria-label={spareLine ? `${person.name}, ${spareLine}` : person.name}
       onClick={onPick}
-      className={cn(
-        "flex min-h-14 w-full items-center gap-3 rounded-xl border px-3 text-left transition-colors",
-        // Selection is a 2px ring, not a bloom (§15).
-        selected
-          ? "border-primary/60 bg-primary/10 ring-2 ring-primary/50"
-          : "border-border-strong bg-white/5 hover:border-primary",
-      )}
+      className={cn("nf-line", selected && "bg-mint/5")}
     >
-      <ParticipantAvatar name={person.name} size={40} />
+      <ParticipantAvatar name={person.name} size={40} className="rounded-full" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-display text-sm font-black uppercase tracking-wide">
-          {person.name}
-        </span>
+        <span className="block truncate font-bold">{person.name}</span>
         <span className="block text-meta text-muted-foreground">{spareLine ?? "…"}</span>
       </span>
+      {selected && <Check aria-hidden className="h-5 w-5 text-mint" strokeWidth={3} />}
     </button>
   );
 }
@@ -532,16 +533,16 @@ function Tray({
       0;
 
   return (
-    <section aria-label={label} className="surface-panel rounded-xl border p-3">
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h3 className="text-badge font-semibold text-primary">{label}</h3>
-        <span className="text-label font-bold tabular text-muted-foreground">
+    <section aria-label={label} className="nf-staging">
+      <div className="mb-3 flex items-baseline justify-between gap-2">
+        <h3 className="nf-mark text-paper">{label}</h3>
+        <span className="nf-mark tabular">
           {staged.length} / {MAX_PER_SIDE}
         </span>
       </div>
 
       {staged.length > 0 && (
-        <ul className="mb-3 grid grid-cols-2 gap-2">
+        <ul className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2">
           <AnimatePresence initial={false}>
             {staged.map((s) => (
               <motion.li
@@ -562,7 +563,7 @@ function Tray({
                   type="button"
                   onClick={() => onRemove(s)}
                   aria-label={`Remove ${tradeItemBareName(s.item, (id) => lookup(id).name)}`}
-                  className="mt-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-destructive"
+                  className="nf-icon-btn mt-1.5"
                 >
                   <X className="h-4 w-4" aria-hidden />
                 </button>
@@ -598,11 +599,7 @@ function Tray({
           {outOfSeason ? "Trading opens with the next combine." : "No spares to trade."}
         </p>
       ) : (
-        <button
-          type="button"
-          onClick={onAdd}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-dashed border-primary/40 px-4 text-label font-semibold text-primary transition-colors hover:bg-primary/10"
-        >
+        <button type="button" onClick={onAdd} className="nf-addcard">
           <Plus className="h-4 w-4" aria-hidden />
           {addLabel}
         </button>
@@ -650,20 +647,20 @@ function SparePickerDrawer({
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent className="max-h-[85dvh]">
         <DrawerHeader>
-          <DrawerTitle className="text-sm font-semibold">{title}</DrawerTitle>
+          <DrawerTitle>{title}</DrawerTitle>
           {/* The cap where the choosing happens, not only on the tray behind. */}
-          <DrawerDescription className="text-meta">
+          <DrawerDescription>
             {staged.length} / {MAX_PER_SIDE} chosen
           </DrawerDescription>
         </DrawerHeader>
 
-        <div className="overflow-y-auto px-4 pb-8">
+        <div className="overflow-y-auto px-5 pb-6">
           {loading ? (
             <p className="text-meta text-muted-foreground">Counting spares…</p>
           ) : failed ? (
             <div role="status">
               <p className="text-meta text-warn">Couldn&apos;t count the spares.</p>
-              <button type="button" onClick={onRetry} className="neon-btn-sm mt-2 w-full">
+              <button type="button" onClick={onRetry} className="nf-btn nf-btn-alt mt-2 w-full">
                 Try again
               </button>
             </div>
@@ -700,9 +697,7 @@ function SparePickerDrawer({
               screen rather than reading as data loss. */}
           {blocked.length > 0 && (
             <>
-              <h4 className="mt-4 text-label font-semibold text-muted-foreground">
-                Can&apos;t be traded
-              </h4>
+              <h4 className="nf-mark mt-6 text-muted-foreground">Can&apos;t be traded</h4>
               <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] justify-items-center gap-3">
                 {blocked.map((b) => (
                   <li key={blockedKey(b)}>
@@ -722,8 +717,8 @@ function SparePickerDrawer({
         {/* Outside the scroller, so a long list cannot bury the way out of it.
             The grab handle and a drag down close this too, but neither is
             something a first-time reader knows is there. */}
-        <div className="border-t border-white/10 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
-          <button type="button" onClick={() => onOpenChange(false)} className="neon-btn-sm w-full">
+        <div className="border-t border-line px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
+          <button type="button" onClick={() => onOpenChange(false)} className="nf-btn w-full">
             Done
           </button>
         </div>
@@ -738,71 +733,35 @@ function Review({
   want,
   lookup,
   backUrl,
+  heldOf,
   theirName,
 }: {
   give: Staged[];
   want: Staged[];
   lookup: RosterCardLookup;
   backUrl: ImageUrlSet | null;
+  heldOf: HeldOf;
   theirName: string;
 }) {
+  const [giving, getting] = [give, want].map((side) => side.map((s) => s.item)) as [
+    TradeItemView[],
+    TradeItemView[],
+  ];
   return (
     <div>
-      {/* 16px, and above the cards rather than below them: on a phone, in a
-          garden, this is usually the only part anyone reads. */}
-      <p className="mb-4 text-base text-foreground">
-        <span className="font-semibold text-primary">
-          {tradeItemsLabel(give.map((s) => s.item))}
-        </span>{" "}
-        <span className="text-muted-foreground">for</span>{" "}
-        <span className="font-semibold text-primary">
-          {tradeItemsLabel(want.map((s) => s.item))}
-        </span>
+      {/* Above the cards rather than below them: on a phone, in a garden, this is
+          usually the only part anyone reads. */}
+      <p className="mb-4">
+        <b>{tradeItemsLabel(giving)}</b> <span className="text-muted-foreground">for</span>{" "}
+        <b>{tradeItemsLabel(getting)}</b>
         <span className="text-muted-foreground">, with {theirName}.</span>
       </p>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ReviewSide label="You give" staged={give} lookup={lookup} backUrl={backUrl} />
-        <ReviewSide label="You get" staged={want} lookup={lookup} backUrl={backUrl} conceal />
+      <div className="overflow-hidden rounded-xl">
+        <TradeTable give={giving} get={getting} lookup={lookup} backUrl={backUrl} heldOf={heldOf} />
       </div>
-
       {(hasLastCopy(give) || hasLastCopy(want)) && (
-        <p className="mt-4 flex items-start gap-1.5 text-sm font-semibold text-warn">
-          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          One of these is somebody&apos;s last copy. It does not come back.
-        </p>
+        <DealWarning>One of these is somebody&apos;s last copy. It does not come back.</DealWarning>
       )}
     </div>
-  );
-}
-
-function ReviewSide({
-  label,
-  staged,
-  lookup,
-  backUrl,
-  conceal = false,
-}: {
-  label: string;
-  staged: Staged[];
-  lookup: RosterCardLookup;
-  backUrl: ImageUrlSet | null;
-  conceal?: boolean;
-}) {
-  return (
-    <section aria-label={label} className="surface-panel rounded-xl border p-3">
-      <h3 className="mb-2 text-label font-semibold text-muted-foreground">{label}</h3>
-      <div className="flex flex-wrap gap-2">
-        {staged.map((s) => (
-          <TradeItemTile
-            key={s.key}
-            item={s.item}
-            lookup={lookup}
-            concealed={conceal && s.item.viewerOwns === false}
-            backUrl={backUrl}
-          />
-        ))}
-      </div>
-    </section>
   );
 }

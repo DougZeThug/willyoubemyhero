@@ -19,7 +19,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowLeftRight } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { CollectionComplete } from "@/components/collection-complete";
 import { PresentationMode } from "@/components/presentation-mode";
@@ -48,9 +48,12 @@ import { TradeBuilder } from "@/components/trade-builder";
 import { TradeFeedPanel } from "@/components/trade-feed";
 import { TradeOffersPanel } from "@/components/trade-offers";
 import { CollectorSignup } from "@/components/collector-signup";
-import { cn } from "@/lib/utils";
+import { PageTabs } from "@/components/page-tabs";
+import { TradeTray } from "@/components/trade-tray";
+import { useHeld } from "@/hooks/use-held";
 import { FeedDegradedBanner } from "@/components/feed-state";
 import { isOnlineNow, OFFLINE_MESSAGE, useIsOnline } from "@/hooks/use-online";
+import { cue } from "@/lib/card-sfx";
 
 export const Route = createFileRoute("/players/trade")({
   /**
@@ -71,7 +74,7 @@ export const Route = createFileRoute("/players/trade")({
   }),
   head: () => ({
     meta: [
-      { title: "Trading Post — Will YOU Be My Hero? Draft Combine" },
+      { title: "Trading Post — Nobody Famous" },
       {
         name: "description",
         content: "Swap your spare cards with the rest of the league. Offer, haggle, accept.",
@@ -83,7 +86,7 @@ export const Route = createFileRoute("/players/trade")({
   component: TradePage,
 });
 
-type Tab = "offers" | "feed";
+type Tab = "inbox" | "sent" | "feed";
 
 /**
  * How long the offer you just sent stays ringed in the outbox.
@@ -129,7 +132,7 @@ function TradePage() {
     markTradeOffersSeen(offers.data.inbox.map((o) => o.id));
   }, [offers.data]);
 
-  const [tab, setTab] = useState<Tab>("offers");
+  const [tab, setTab] = useState<Tab>("inbox");
   const [pending, setPending] = useState<string | null>(null);
   /** The offer just sent, so the outbox can say which one it is. */
   const [highlightId, setHighlightId] = useTransientId(HIGHLIGHT_MS);
@@ -199,6 +202,9 @@ function TradePage() {
     () => (roster.data ?? []).filter((p) => p.reachable && p.id !== myId),
     [roster.data, myId],
   );
+
+  const rosterIds = useMemo(() => (bundle?.participants ?? []).map((p) => p.id), [bundle]);
+  const heldOf = useHeld(event?.id ?? null, rosterIds);
 
   const builderOpen = make === 1;
 
@@ -307,6 +313,7 @@ function TradePage() {
           // ceremonies that are still waiting to play.
           if (unplayed.length) setCompletions((q) => [...q, ...unplayed]);
         } else {
+          cue("stamp");
           toast.success("Trade done");
           // The same flourish a pack pull gets, at half strength: a swap is a
           // smaller moment than a hit, but it is still a card arriving.
@@ -425,8 +432,9 @@ function TradePage() {
           want: offer.want.map((s) => s.payload),
         },
       });
+      cue("stamp");
       toast.success(`Offer sent to ${nameOf(offer.recipientId)}`);
-      setTab("offers");
+      setTab("sent");
       setHighlightId(res.offerId);
       // Replace rather than history.back(): back out of a SENT offer must not be
       // able to reopen a builder holding cards that have already moved.
@@ -462,18 +470,18 @@ function TradePage() {
   if (!me) {
     return (
       <div className="card-bg min-h-[var(--page-min-h)]">
-        <div className="mx-auto max-w-3xl px-page-x py-6">
+        <div className="nf-page">
           <Header />
           {/* Signed in but nobody yet: they are not on the roster, so a paper
               code will never arrive. Name themselves and they can trade. */}
           {user && <CollectorSignup />}
           {!anonymous && !user && (
-            <div className="flex flex-wrap items-center gap-x-1.5 rounded-lg border border-primary/30 bg-primary/5 px-4 py-1 text-sm">
+            <div className="nf-slip gap-x-1.5">
               {/* The only thing to press in this panel, so it is a control
                   rather than a word in a sentence that happens to be blue. */}
               <Link
                 to="/claim"
-                className="inline-flex min-h-11 items-center font-bold text-primary underline"
+                className="inline-flex min-h-11 items-center font-bold text-primary underline active:opacity-70"
               >
                 Claim your player
               </Link>
@@ -519,6 +527,7 @@ function TradePage() {
           nameOf={nameOf}
           lookup={lookup}
           backUrl={backUrl}
+          heldOf={heldOf}
           outOfSeason={!event}
           offline={offline}
           sending={pending === "compose"}
@@ -528,125 +537,85 @@ function TradePage() {
         />
       )}
 
-      <div className="mx-auto max-w-3xl px-page-x pb-32 pt-6">
-        <Header />
+      <div className="nf-page">
+        <Header onOffer={openBuilder} />
         {/* The same banner five other screens show. This one watches the event
           channel too and said nothing when it went down — a frozen screen
           with no signal is the exact failure the health states exist for. */}
-        {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mb-4" />}
+        {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mt-3" />}
 
-        {/* aria-pressed buttons rather than a tablist, and that is not a
-            shortcut: `role="tab"` makes the controls invisible to
-            getByRole("button"), which is how the e2e suite reaches every
-            selectable thing in this app. */}
-        <div role="group" aria-label="Trading Post sections" className="mb-5 flex gap-1.5">
-          <TabButton on={tab === "offers"} onPress={() => setTab("offers")} count={inbox.length}>
-            Offers
-          </TabButton>
-          <TabButton on={tab === "feed"} onPress={() => setTab("feed")}>
-            Feed
-          </TabButton>
-        </div>
+        <div className="nf-cols">
+          <div className="min-w-0">
+            <PageTabs
+              label="Trading Post sections"
+              tab={tab}
+              onTab={setTab}
+              tabs={[
+                { key: "inbox", label: "Inbox", count: inbox.length },
+                { key: "sent", label: "Sent", count: outbox.length },
+                { key: "feed", label: "Feed" },
+              ]}
+            />
 
-        {tab === "offers" ? (
-          <TradeOffersPanel
-            me={me.participantId}
-            inbox={inbox}
-            outbox={outbox}
-            recent={recent}
-            nameOf={nameOf}
-            lookup={lookup}
-            backUrl={backUrl}
-            pending={pending}
-            offline={offline}
-            onAccept={accept}
-            onDecline={(id) => void resolve(id, "decline")}
-            onCancel={(id) => void resolve(id, "cancel")}
-            highlightId={highlightId}
-            reachableCount={counterparties.length}
-          />
-        ) : (
-          <TradeFeedPanel
-            entries={feed.data ?? []}
-            nameOf={nameOf}
-            loading={feed.isPending}
-            failed={feed.isError}
-          />
-        )}
-      </div>
-
-      {/* Above the tab bar and always there, so starting a trade never means
-          scrolling past everything you have not answered (§10 problem 1).
-          `z-20` keeps it under the nav's z-30: a CTA that paints over a tab is
-          worse than one that scrolls under it. */}
-      {!builderOpen && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 px-page-x pb-[calc(var(--tab-bar-h)+0.5rem)] md:pb-4">
-          <div className="pointer-events-auto mx-auto max-w-3xl">
-            <button type="button" onClick={openBuilder} className="neon-btn-lg w-full">
-              <ArrowLeftRight className="h-4 w-4" />
-              Make an offer
-            </button>
+            {tab !== "feed" ? (
+              <TradeOffersPanel
+                show={tab}
+                heldOf={heldOf}
+                me={me.participantId}
+                inbox={inbox}
+                outbox={outbox}
+                recent={recent}
+                nameOf={nameOf}
+                lookup={lookup}
+                backUrl={backUrl}
+                pending={pending}
+                offline={offline}
+                onAccept={accept}
+                onDecline={(id) => void resolve(id, "decline")}
+                onCancel={(id) => void resolve(id, "cancel")}
+                highlightId={highlightId}
+                reachableCount={counterparties.length}
+              />
+            ) : (
+              <TradeFeedPanel
+                entries={feed.data ?? []}
+                nameOf={nameOf}
+                loading={feed.isPending}
+                failed={feed.isError}
+              />
+            )}
           </div>
+          {/* What there is to trade with, one tap from being on the table. */}
+          <TradeTray
+            me={me.participantId}
+            lookup={lookup}
+            outOfSeason={!event}
+            onPick={(picked) => {
+              setIntent(picked);
+              openBuilder();
+            }}
+          />
         </div>
-      )}
+      </div>
     </div>
   );
 }
 
-function TabButton({
-  on,
-  onPress,
-  count,
-  children,
-}: {
-  on: boolean;
-  onPress: () => void;
-  count?: number;
-  children: React.ReactNode;
-}) {
+function Header({ onOffer }: { onOffer?: () => void }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onPress}
-      className={cn(
-        "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg text-badge font-semibold transition-colors",
-        on
-          ? "bg-primary/15 text-primary ring-2 ring-primary/50"
-          : "border border-border-strong text-muted-foreground hover:text-foreground",
+    <header className="nf-page-head">
+      <h1 className="nf-title">Trading Post</h1>
+      {onOffer && (
+        <button
+          type="button"
+          onClick={onOffer}
+          aria-label="Make an offer"
+          className="nf-btn nf-btn-outline nf-btn-sm shrink-0"
+        >
+          <Plus aria-hidden className="h-4 w-4" />
+          Offer
+        </button>
       )}
-    >
-      {children}
-      {/* Only when there is something waiting: a "0" beside Offers reads as a
-          score rather than as a count of things to answer. */}
-      {!!count && (
-        <span className="rounded-full bg-primary px-1.5 font-display text-meta font-black tabular text-background">
-          {count}
-        </span>
-      )}
-    </button>
-  );
-}
-
-function Header() {
-  return (
-    <div className="mb-5 border-b border-primary/20 pb-4">
-      <Link
-        to="/players"
-        className="-ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-label font-semibold text-muted-foreground hover:text-primary"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        The Vault
-      </Link>
-      {/* Flat, like every other page title. The two-tone fill was the only
-          gradient text in the app, and it made the heading the brightest thing
-          on a screen whose point is the offer waiting on you — the eye went to
-          the word rather than to Accept. */}
-      <h1 className="mt-2 font-display text-4xl font-black uppercase leading-none">Trading Post</h1>
-      <p className="mt-2 text-meta text-muted-foreground">
-        Player cards: spares only, you always keep one. Secrets: anything you hold, even your last
-        copy. The finish travels with the card.
-      </p>
-    </div>
+    </header>
   );
 }
