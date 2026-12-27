@@ -202,6 +202,22 @@ describe("more than one offer", () => {
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
   });
 
+  it("starts again at the first when a declined one comes back", async () => {
+    const two = [offer(), offer({ id: "offer-2" })];
+    const { props, rerender } = renderPanel({ inbox: two });
+    const strip = screen.getByRole("group", { name: "Offers waiting on you" });
+    strip.scrollTo = vi.fn() as never;
+    await userEvent.click(screen.getByRole("button", { name: "Next offer" }));
+    expect(screen.getByRole("status")).toHaveTextContent("2 of 2");
+    rerender(<TradeOffersPanel {...props} inbox={two.slice(0, 1)} />);
+    rerender(<TradeOffersPanel {...props} inbox={two} />);
+    expect(screen.getByRole("status")).toHaveTextContent("1 of 2");
+    expect(screen.getByRole("button", { name: "Next offer" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
   /** jsdom lays nothing out: three offers of 300 with a gap of 12, as a phone has them. */
   function threeOffers() {
     renderPanel({ inbox: [offer(), offer({ id: "offer-2" }), offer({ id: "offer-3" })] });

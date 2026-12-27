@@ -99,7 +99,7 @@ export const Route = createFileRoute("/players/$id")({
   head: () => ({
     meta: [
       { title: "Player Card — Nobody Famous" },
-      { name: "description", content: "Full player trading card for the draft combine." },
+      { name: "description", content: "A player's full trading card." },
       { property: "og:title", content: "Nobody Famous — Player Card" },
       { property: "og:description", content: "Tilt it, flip it, send it to the group chat." },
     ],

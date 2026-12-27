@@ -57,6 +57,26 @@ describe("useModalSurface", () => {
     expect(document.activeElement).toBe(screen.getByTestId("in-0"));
   });
 
+  it("looks after the opener of the surface it took over from", () => {
+    // jsdom focuses inside `inert`, so the page behind is played by a disabled button.
+    const page = (up: "a" | "b" | null) => (
+      <>
+        <button data-testid="opener" disabled={up !== null}>
+          open
+        </button>
+        {up && <Surface key={up} />}
+      </>
+    );
+    const { rerender } = render(page(null));
+    screen.getByTestId("opener").focus();
+    const opener = screen.getByTestId("opener");
+    rerender(page("a"));
+    rerender(page("b"));
+    expect(document.activeElement).toBe(screen.getByTestId("surface"));
+    rerender(page(null));
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("holds focus on a surface with nothing to cycle between", () => {
     render(<Surface buttons={0} />);
     fireEvent.keyDown(document, { key: "Tab" });

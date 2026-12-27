@@ -351,6 +351,9 @@ function OfferCarousel({
   }, [start]);
 
   const at = Math.min(active, children.length - 1);
+  // The strip goes when one offer is left, and a new one starts at its beginning: a declined
+  // offer that came back found the first on the screen under "2 of 2".
+  if (children.length === 1 && active !== 0) setActive(0);
   const go = (to: number) => {
     const el = scroller.current;
     if (!el || to < 0 || to >= children.length) return;

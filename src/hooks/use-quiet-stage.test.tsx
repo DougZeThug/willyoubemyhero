@@ -90,10 +90,14 @@ describe("the quiet stage's place in the history", () => {
   });
 
   it("clears an entry left over from a reload instead of standing up nothing", async () => {
-    const history = await openVault(undefined, { quietStage: true });
+    const history = await openVault(["/", "/players?sort=name", "/players?sort=name"], {
+      quietStage: true,
+    });
     await waitFor(() => expect(history.location.state.quietStage).toBeUndefined());
     expect(screen.getByText("vault")).toBeInTheDocument();
-    expect(history.length).toBe(2);
+    // Over it and not on top of it: the next Back is home, not the same vault again.
+    act(() => history.back());
+    await screen.findByText("home");
   });
 
   it("does the same for Forward", async () => {

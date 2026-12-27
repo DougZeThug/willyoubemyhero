@@ -642,6 +642,8 @@ function PackPage() {
    */
   const hold = ((): PackHold | null => {
     if (!online) return { says: "No signal. Your pack will wait for you." };
+    // Between combines, which is an answer and not a wait.
+    if (!event && !eventLoading) return { says: "No pack to open right now." };
     const retry = guestSession.failed
       ? guestSession.retry
       : status.isError

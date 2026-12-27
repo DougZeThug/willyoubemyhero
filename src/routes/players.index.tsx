@@ -250,15 +250,15 @@ function PlayersPage() {
   // How this device reads the binder. Read here rather than beside the shelf
   // arrangement below, because the sort is what builds the grid the arrangement
   // is then computed from — see useVaultPrefs.
-  const { sort, filter, view, setSort, setFilter, setView } = useVaultPrefs();
+  const { sort, filter, view: storedView, setSort, setFilter, setView } = useVaultPrefs();
   // Not a preference: a search is a question you ask once, so it is never stored.
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const wanted = searching ? query.trim().toLowerCase() : "";
   /** Nothing asked of the binder, so every shelf in it is whole. */
   const whole = filter === "all" && wanted === "";
-  const showcase = useShowcaseView(view, setView);
-  const alone = view === "showcase";
+  const showcase = useShowcaseView(storedView, setView);
+  const { alone, view } = showcase;
   const matches = useCallback(
     (name: string) => wanted === "" || name.toLowerCase().includes(wanted),
     [wanted],
@@ -1548,6 +1548,7 @@ function PlayersPage() {
                     canMoveDown={i < order.length - 1}
                     onMove={(delta) => move(id, delta)}
                     rearranging={rearranging}
+                    heldOpen={wanted !== ""}
                   >
                     {section.kind === "roster" ? (
                       renderRosterBody()

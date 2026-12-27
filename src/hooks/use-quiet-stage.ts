@@ -38,15 +38,18 @@ export function useQuietStage() {
   useEffect(() => {
     if (up) {
       wasUp.current = true;
-      // A reload, or Forward: the entry outlived the card it was for.
-      if (standing.current === null)
-        void navigate({ to: ".", search: true, state: {}, replace: true, resetScroll: false });
+      // A reload, or Forward: the entry outlived the card it was for. Back over it, since the
+      // page it was opened from is the entry before, and a second one of those is a Back that
+      // does nothing.
+      if (standing.current !== null) return;
+      if (router.history.canGoBack()) router.history.back();
+      else void navigate({ to: ".", search: true, state: {}, replace: true, resetScroll: false });
       return;
     }
     // Its entry has gone, by whichever way back.
     if (wasUp.current) goHome();
     wasUp.current = false;
-  }, [up, navigate, goHome]);
+  }, [up, router, navigate, goHome]);
 
   const show = useCallback(
     (ids: readonly string[], id: string) => {

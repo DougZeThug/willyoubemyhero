@@ -19,6 +19,12 @@ import { nth } from "@/lib/utils";
  * @returns The ref to put on the surface element, which must be focusable
  *   (`tabIndex={-1}` on a div, or a button).
  */
+/**
+ * An opener that could not be given its focus back, because one surface went straight into
+ * the next and the page behind both was still inert. The next one looks after it.
+ */
+let owed: HTMLElement | null = null;
+
 export function useModalSurface<T extends HTMLElement>(active = true) {
   const surfaceRef = useRef<T>(null);
   // Captured before the surface takes focus, so "the opener" is whatever the
@@ -30,12 +36,18 @@ export function useModalSurface<T extends HTMLElement>(active = true) {
     openerRef.current = null;
     // Still in the document: an opener the reveal itself replaced — a pack that
     // has been opened, a shop row that has sold — cannot be focused back.
-    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    if (!(opener instanceof HTMLElement) || !opener.isConnected) return;
+    opener.focus();
+    if (document.activeElement === opener) return;
+    owed = opener;
+    // A surface that follows takes it in the same breath. A later one has its own opener.
+    queueMicrotask(() => (owed = null));
   }, []);
 
   useEffect(() => {
     if (!active) return;
-    openerRef.current = document.activeElement;
+    openerRef.current = owed ?? document.activeElement;
+    owed = null;
     surfaceRef.current?.focus();
     return restore;
   }, [active, restore]);

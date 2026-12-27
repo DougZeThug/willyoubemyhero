@@ -55,9 +55,14 @@ export function SharePackSheet({
   );
   const canShare = open && canShareFile(new File([], FILE_NAME, { type: "image/png" }));
 
+  // A second tap while the phone is still putting its sheet up is refused by the browser,
+  // and that came out as "the share sheet didn't take it" over a sheet that had.
+  const offering = useRef(false);
   async function share() {
-    if (!picture) return;
+    if (!picture || offering.current) return;
+    offering.current = true;
     const outcome = await shareFile(picture.file);
+    offering.current = false;
     setSaid(outcome === "cancelled" ? null : outcome);
   }
 

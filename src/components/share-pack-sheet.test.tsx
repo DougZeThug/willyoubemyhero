@@ -1,7 +1,7 @@
 // What leaves the phone, and what it takes to make it leave. The picture is drawn for real only
 // in a browser; here it is a file, and the question is which prints were on it when it was made.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ShareOutcome } from "@/lib/share-card";
 import { SharePackSheet } from "./share-pack-sheet";
@@ -111,6 +111,18 @@ describe("the button that sends it", () => {
     await userEvent.click(press("Share"));
     expect(await screen.findByText("Shared.")).toBeInTheDocument();
     expect(card.saveFile).not.toHaveBeenCalled();
+  });
+
+  it("asks the phone once, however often it is tapped", async () => {
+    let answer!: (outcome: "cancelled") => void;
+    card.shareFile.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    open();
+    await ready();
+    await userEvent.dblClick(press("Share"));
+    expect(card.shareFile).toHaveBeenCalledTimes(1);
+    await act(async () => answer("cancelled"));
+    await userEvent.click(press("Share"));
+    expect(card.shareFile).toHaveBeenCalledTimes(2);
   });
 
   it("does nothing at all when somebody changes their mind", async () => {

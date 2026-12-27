@@ -51,11 +51,12 @@ until there is a card.
 
 Then the cards, in one of four views: **Binder** is two to a row on a phone, **Gallery** one
 large print at a time, **Compact** three to a row, and **Showcase** the stage alone. Going to
-Showcase sets a search aside and coming back returns it. Sorting, folding and moving sections
-work as described in [the vault](../cards/the-vault.md), with three differences:
+Showcase sets a search aside and coming back returns it. The Showcase is not remembered: the app
+opens on the binder, where today's pack is. Sorting, folding and moving sections work as described
+in [the vault](../cards/the-vault.md), with three differences:
 
-- What you can see you can tap. A match in a folded section opens on the first tap, and
-  clearing the search folds the section again.
+- What you can see you can tap. A search opens every section and its headings stop folding, a
+  match in a folded one opens on the first tap, and clearing the search folds it again.
 - **Spares only** counts every set and not only the roster, favorites included. With no spares
   there is one message for the whole vault.
 - A card's page steps through the cards in the order the vault was showing, and counts them the

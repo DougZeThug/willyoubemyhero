@@ -34,7 +34,7 @@ function useIsMember() {
 
 const openPack = vi.hoisted(() => vi.fn());
 /** What the server has said about today. Nothing yet, until a test says otherwise. */
-const pack = vi.hoisted(() => ({ status: { data: undefined } as object }));
+const pack = vi.hoisted(() => ({ status: { data: undefined } as object, on: true }));
 const loadPackState = vi.hoisted(() => vi.fn());
 const clearMemberToken = vi.hoisted(() => vi.fn(() => who.dropMember()));
 
@@ -100,8 +100,8 @@ vi.mock("@/lib/card-collection", async (importOriginal) => {
 
 vi.mock("@/hooks/use-event-bundle", () => ({
   useEventBundle: () => ({
-    event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
-    bundle: makeBundle(),
+    event: pack.on ? { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true } : null,
+    bundle: pack.on ? makeBundle() : undefined,
     loading: false,
     error: null,
     failedTables: [] as string[],
@@ -144,6 +144,7 @@ vi.mock("@/hooks/use-card-pulls", () => ({ useCardPullCounts: () => ({ data: und
 beforeEach(async () => {
   who.reset();
   pack.status = { data: undefined };
+  pack.on = true;
   clearMemberToken.mockClear();
   openPack.mockReset().mockRejectedValue(new Error("Claim your player first."));
   // Today's pack, dealt to the member. The resume path finds it on mount and asks
@@ -223,6 +224,17 @@ describe("the pack screen's recovery and hint chrome", () => {
     signal.mockReturnValue(true);
     act(() => void window.dispatchEvent(new Event("online")));
     expect(screen.getByRole("button", { name: "Tear open" })).toBeEnabled();
+  });
+});
+
+describe("between combines", () => {
+  it("says there is no pack rather than getting one for ever", async () => {
+    loadPackState.mockReset().mockResolvedValue(null);
+    pack.status = { data: { secretsOwned: 0 } };
+    pack.on = false;
+    render(<PackPage />);
+    expect(await screen.findByText("No pack to open right now.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Getting your pack…" })).toBeNull();
   });
 });
 

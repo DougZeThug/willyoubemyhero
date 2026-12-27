@@ -651,6 +651,16 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     expect(screen.queryByTestId("card-viewer")).toBeNull();
   });
 
+  it("does not roll a shelf up or down behind a search", async () => {
+    render(<PlayersPage />);
+    await search("gazebo");
+    // Nothing would move, and the shelf would be found shut once the search was gone.
+    expect(screen.getByRole("button", { name: /pets/i })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: /pets/i }));
+    await userEvent.clear(screen.getByRole("searchbox"));
+    expect(screen.getByRole("button", { name: /^The Gazebo/ })).toBeInTheDocument();
+  });
+
   it("closes a card for good when its shelf goes, rather than keeping it for later", async () => {
     const view = render(<PlayersPage />);
     await userEvent.click(screen.getByRole("button", { name: /^The Gazebo/ }));
