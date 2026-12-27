@@ -94,10 +94,11 @@ player on the roster also gets a one-time name prompt above the header: until
 they name themselves their pulls are filed against the handset and nobody can
 trade with them.
 
-Secrets that could not be read are never an empty collection. If the read fails, or comes back
-with the details of fewer cards than you hold, the page says "Couldn't read your secrets just now."
-with Try again where the shelves would be, keeps what it already had on screen, and leaves your pins
-and the Showcase alone. Only an answer that arrived whole may say that a card is gone.
+Secrets that could not be read are never an empty collection, and an answer with the details of
+fewer cards than you hold counts as one that failed. With nothing read yet, the page says "Couldn't
+read your secrets just now." with Try again where the shelves would be. When a later refresh fails,
+the shelves you already see stay as they are, with no message and no button. Either way your pins and
+the Showcase are left alone: only an answer that arrived whole may say that a card is gone.
 
 Somebody who has never opened a pack has a ticket for their first one over the roster, with "See
 all 18 players" under it. It clears whatever was typed into the search, opens the roster and goes to

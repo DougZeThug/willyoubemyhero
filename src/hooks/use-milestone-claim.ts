@@ -30,11 +30,12 @@ export type MilestoneRevealState = {
 /**
  * A claim that did not end in a card on this screen: which one, on which run, said when, and
  * whether that run still stood on that day. A screen left open past midnight can offer a reward
- * of a run that is over.
+ * of a run that is over. `lost` is a claim, this one or the try before it, that nobody answered.
  */
 type ClaimFailure = {
   run: string | null;
   standing: boolean;
+  lost: boolean;
   day: string;
   days: number;
   message: string;
@@ -48,12 +49,19 @@ type ClaimFailure = {
  * for on. The one that restarts the run leaves no such mark, because that run is over. What
  * shows it is a new run that began on the very day it was asked for, while the old one still
  * stood: a pack opened that day would have been one more day of it.
+ *
+ * After a refusal that only holds for a member. A guest's whole history can move to an account
+ * on another phone, and the next pack here then begins a new run with the reward still waiting
+ * over there.
  */
 function wentThrough(failure: ClaimFailure, streak: StreakStatus): boolean {
   if (streak.startedOn === failure.run)
     return streak.milestones.some((m) => m.days === failure.days && m.claimed);
   return (
-    failure.days === STREAK_RESET_MILESTONE && failure.standing && streak.startedOn === failure.day
+    failure.days === STREAK_RESET_MILESTONE &&
+    failure.standing &&
+    (failure.lost || streak.kind === "member") &&
+    streak.startedOn === failure.day
   );
 }
 
@@ -186,7 +194,12 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
       const mine = actor;
       const day = leagueDay();
       const standing = lastOpened !== null && lastOpened >= previousDay(day);
-      const asked = { run, standing, day, days };
+      const lost =
+        claimFailure !== null &&
+        claimFailure.lost &&
+        claimFailure.run === run &&
+        claimFailure.days === days;
+      const asked = { run, standing, lost, day, days };
       try {
         const res = await claimFn({ data: { milestone: days } });
         if (actorRef.current !== mine) return;
@@ -243,7 +256,7 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
         await invalidateActor(mine);
       } catch {
         if (actorRef.current !== mine) return;
-        setClaimFailure({ ...asked, message: "No signal. Tap to try again." });
+        setClaimFailure({ ...asked, lost: true, message: "No signal. Tap to try again." });
         // The claim may have landed and only its answer been lost, so ask where the run
         // stands. Not waited for: with no signal this would hold the button on "Opening…"
         // for as long as the retries take, and a second tap is free.
@@ -257,7 +270,7 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
         }
       }
     },
-    [claimFn, invalidateActor, actor, run, lastOpened],
+    [claimFn, invalidateActor, actor, run, lastOpened, claimFailure],
   );
 
   const dismiss = useCallback(() => setMilestoneReveal(null), []);

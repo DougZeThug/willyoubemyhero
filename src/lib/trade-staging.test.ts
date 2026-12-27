@@ -7,6 +7,7 @@ import {
   blockedKey,
   isIntended,
   pickerItems,
+  restaged,
   settledSide,
   spareForIntent,
   stagedRoster,
@@ -252,6 +253,29 @@ describe("settledSide", () => {
     expect(lost(two, [], two)).toEqual(["Gary The Grill"]);
     const only = unknown("c", true);
     expect(lost([only], [], [...two, only])).toEqual(["Gary The Grill"]);
+  });
+
+  it("knows a print by its id once another trade has brought this person one", () => {
+    // Bob has two Garys. One was picked while Gary was only a name, and the answer after that
+    // says which print he is.
+    const before = [secret({ pullId: "b1", viewerOwns: false }), secret({ pullId: "b2" })];
+    const now = spares({
+      secrets: before.map((s) => ({ ...s, cardId: "gary", viewerOwns: true })),
+    });
+    const picked = [stagedSecret(before[0])];
+    expect(printsLost(settledSide(restaged(picked, now), [], now))).toEqual([]);
+    expect(restaged(picked, now)).toEqual([stagedSecret(now.secrets[0])]);
+    // And the other way round, when the one this person had has gone.
+    const theirs = spares({ secrets: before });
+    expect(printsLost(settledSide(restaged(restaged(picked, now), theirs), [], theirs))).toEqual(
+      [],
+    );
+  });
+
+  it("keeps a picked copy as it was while there is no answer, or none that names it", () => {
+    const picked = [stagedSecret(secret()), stagedRoster(roster())];
+    expect(restaged(picked, undefined)).toEqual(picked);
+    expect(restaged(picked, spares())).toEqual(picked);
   });
 
   it("leaves a player's card alone, because one of those always stays", () => {

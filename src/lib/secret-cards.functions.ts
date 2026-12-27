@@ -29,7 +29,7 @@ import { sqlNull } from "./rpc-null";
 import { adminDb } from "./admin-db.server";
 import { activeEventId } from "./active-event.server";
 import { noStore } from "./no-store.server";
-import { readAllRows } from "./paged-read.server";
+import { readAllRowsById } from "./paged-read.server";
 
 /**
  * The daily secret card: a permanent league collection nobody can browse.
@@ -182,18 +182,19 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
     // people — guests among them, which is the point of them having identities.
     //
     // In pages: a league of collectors has more rows than one answer carries, and a
-    // count off the first thousand says "only you" of cards half the league holds.
+    // count off the first thousand says "only you" of cards half the league holds. By id,
+    // because somebody opens a pack or trades while they are read, and an owner that slips
+    // between two pages says "only you" as well.
     // And on its own: these are a line under a card, so without them the vault is
     // still the vault, and nothing is claimed about who else has what.
-    readAllRows<Pick<SecretPullRow, "secret_card_id">>((from, to) =>
+    readAllRowsById((after) =>
       db
         .from("secret_card_pulls")
-        .select("secret_card_id")
+        .select("id, secret_card_id")
         .in("secret_card_id", ownedIds)
         .eq("is_duplicate", false)
-        .order("id")
-        .range(from, to)
-        .returns<Pick<SecretPullRow, "secret_card_id">[]>(),
+        .gt("id", after)
+        .order("id"),
     ).then(
       (all) => {
         const count = new Map<string, number>();

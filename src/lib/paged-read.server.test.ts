@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readAllRows } from "./paged-read.server";
+import { readAllRows, readAllRowsById } from "./paged-read.server";
 
 /** A table of `total` rows that answers `.range(from, to)` the way PostgREST does. */
 function table(total: number) {
@@ -63,5 +63,42 @@ describe("readAllRows", () => {
       return { data: Array.from({ length: to - from + 1 }, (_, i) => from + i), error: null };
     };
     await expect(readAllRows(failing)).rejects.toMatchObject({ message: "page 2 failed" });
+  });
+});
+
+describe("readAllRowsById", () => {
+  const row = (n: number) => ({ id: `10000000-0000-4000-8000-${String(n).padStart(12, "0")}` });
+
+  /** A table that answers at most `cap` rows after an id, and changes after its first page. */
+  function changing(before: { id: string }[], after: { id: string }[], cap = 1_000) {
+    const asked: string[] = [];
+    const page = async (from: string) => {
+      const rows = asked.push(from) === 1 ? before : after;
+      return { data: rows.filter((r) => r.id > from).slice(0, cap), error: null };
+    };
+    return { page, asked };
+  }
+
+  it("goes on after the last row it got, whatever the server's cap, until there are none", async () => {
+    const rows = Array.from({ length: 1_200 }, (_, i) => row(i));
+    const { page, asked } = changing(rows, rows, 500);
+    expect(await readAllRowsById(page)).toEqual(rows);
+    expect(asked.slice(1)).toEqual([row(499).id, row(999).id, row(1_199).id]);
+  });
+
+  it("repeats nobody and skips nobody when an earlier row comes or goes in between", async () => {
+    const rows = Array.from({ length: 6 }, (_, i) => row(i + 1));
+    for (const now of [[row(0), ...rows], rows.slice(2)]) {
+      expect(await readAllRowsById(changing(rows, now, 3).page)).toEqual(rows);
+    }
+  });
+
+  it("throws on a failed page instead of returning what was read so far", async () => {
+    let calls = 0;
+    const failing = async () =>
+      ++calls === 1
+        ? { data: [row(1)], error: null }
+        : { data: null, error: { message: "page 2 failed" } };
+    await expect(readAllRowsById(failing)).rejects.toMatchObject({ message: "page 2 failed" });
   });
 });

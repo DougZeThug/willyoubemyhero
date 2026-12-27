@@ -188,6 +188,19 @@ export function tradeableCount(spares: TradeSpares): number {
 }
 
 /**
+ * What is on the table, as the newest answer describes it.
+ *
+ * Another trade can land while this one is being built, and a print this person had never held
+ * then has an id in the spares that the copy picked before it doesn't. One print under two names
+ * is counted as two. A copy that is no longer among the spares stays as it was picked: whether
+ * it can still go is for sending to say.
+ */
+export function restaged(list: readonly Staged[], spares: TradeSpares | undefined): Staged[] {
+  const now = new Map(pickerItems(spares, () => 0).map((s) => [s.key, s]));
+  return list.map((s) => now.get(s.key) ?? s);
+}
+
+/**
  * Which print a copy is of, as far as this person may know. A print they don't hold comes without
  * its id, so its copies go by their name, and one marked as its owner's only copy by itself.
  */

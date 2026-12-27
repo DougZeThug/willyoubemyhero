@@ -27,6 +27,7 @@ import {
   blockedKey,
   isIntended,
   pickerItems,
+  restaged,
   settledSide,
   spareForIntent,
   stepBlocker,
@@ -118,8 +119,8 @@ export function TradeBuilder({
 }: TradeBuilderProps) {
   const [step, setStep] = useState<BuilderStep>("who");
   const [theirId, setTheirId] = useState<string | null>(null);
-  const [give, setGive] = useState<Staged[]>([]);
-  const [want, setWant] = useState<Staged[]>([]);
+  const [givePicks, setGive] = useState<Staged[]>([]);
+  const [wantPicks, setWant] = useState<Staged[]>([]);
   /** Which tray's picker is open. Also what Escape defers to. */
   const [picking, setPicking] = useState<"give" | "want" | null>(null);
   /**
@@ -139,6 +140,9 @@ export function TradeBuilder({
 
   const mySpares = useTradeSpares(me, me);
   const theirSpares = useTradeSpares(theirId, me);
+  // Everything below reads the two sides from here, and never the copies as they were picked.
+  const give = useMemo(() => restaged(givePicks, mySpares.data), [givePicks, mySpares.data]);
+  const want = useMemo(() => restaged(wantPicks, theirSpares.data), [wantPicks, theirSpares.data]);
 
   // False while the picker is up: useModalSurface pulls focus back to this
   // surface on Tab, and vaul portals its content to document.body — outside it.

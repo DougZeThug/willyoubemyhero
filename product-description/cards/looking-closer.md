@@ -85,12 +85,13 @@ secret crawl gently on their own; the other tiers sit still until touched. Any
 resting animation is dropped the moment a finger takes over, and never runs at
 thumbnail size or under reduced motion.
 
-Opened full screen out of the vault, a card has a previous and a next one, and so has every other
-card of its kind on the page. Where there is room beside the card the two arrows stand there. Where
-there is not, as on most phones, they stand in the row of buttons under it, with Flip and Zoom: never
-on the card, which stays as big as it is. Each is a full 44 pixels in both places, and the arrow keys
-do the same. Under the name is the set and, together, the level or finish and how many you hold. When
-they don't fit beside the set's name they take a line of their own, and no line begins with a slash.
+Opened full screen out of the vault, a card has a previous and a next one as soon as there are two of
+its kind on the page. A card that is the only one of its kind has no arrows. Where there is room
+beside the card the two arrows stand there. Where there is not, as on most phones, they stand in the
+row of buttons under it, with Flip and Zoom: never on the card, which stays as big as it is. Each is
+a full 44 pixels in both places, and the arrow keys do the same. Above the name is the set and,
+together, the level or finish and how many you hold. When they don't fit beside the set's name they
+take a line of their own, and no line begins with a slash.
 
 ### Leave without acting
 

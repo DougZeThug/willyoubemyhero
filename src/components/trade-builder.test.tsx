@@ -407,6 +407,23 @@ describe("review", () => {
     expect(screen.getAllByText(/you will have no copy/i)).toHaveLength(1);
   });
 
+  it("still knows a copy picked before another trade said which print it is", async () => {
+    // Bob keeps his other Gary. By name there would be two prints on the table, and none left.
+    const theirs = ["t1", "t2"].map((pullId) => secret({ pullId, lastCopy: false, viewerOwns: false })); // prettier-ignore
+    SPARES.current[THEM]!.secrets = theirs;
+    const { rerender, props } = renderBuilder();
+    await pickPartner();
+    await stage("give", /Gary The Grill/);
+    await stage("want", /Gary The Grill/);
+    SPARES.current[THEM] = {
+      ...SPARES.current[THEM]!,
+      secrets: theirs.map((s) => ({ ...s, cardId: "gary", viewerOwns: true })),
+    };
+    rerender(<TradeBuilder {...props} />);
+    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.queryByText(/bob blitz will have no copy/i)).not.toBeInTheDocument();
+  });
+
   it("reads the deal back as one line, says a last copy in words, and sends the RPC's payloads", async () => {
     const { props } = renderBuilder();
     await toReview(/Gary The Grill/);

@@ -76,9 +76,13 @@ function mount(actor: string | null, status: StreakStatus | null) {
 }
 
 /** Alice, on a run of `current` days, tapping `rung` and getting `answer` back. */
-async function claimed(current: number, answer: object, rung = current) {
+async function claimed(
+  current: number,
+  answer: object,
+  rung = current,
+  status = streak({ current }),
+) {
   claimFn.mockResolvedValue(answer);
-  const status = streak({ current });
   const mounted = mount("m:alice", status);
   const invalidate = vi.spyOn(mounted.client, "invalidateQueries");
   await act(async () => {
@@ -284,9 +288,12 @@ describe("claiming", () => {
       streak({ current: 60, lastOpenedOn: previousDay(leagueDay()) }),
     );
 
+    /** What the run reads as after the reward that restarts it, and after any first pack. */
+    const fresh = { current: 1, startedOn: leagueDay() };
+
     it("says it of the one that restarts the run, whose button is gone with the run", async () => {
       const { result, rerender } = await lost(only60, 60);
-      rerender({ a: "m:alice", s: streak({ current: 1, startedOn: leagueDay() }) });
+      rerender({ a: "m:alice", s: streak(fresh) });
       expect(result.current.claimable).toBeNull();
       expect(result.current.claimError).toBe(
         "Sixty Days was collected. The card is in your vault.",
@@ -297,8 +304,35 @@ describe("claiming", () => {
       // Left open past midnight: the screen still offers it, and a pack opened the same day
       // begins a new run just as the reward would have.
       const { result, rerender } = await lost({ ...only60, lastOpenedOn: "2026-09-04" }, 60);
-      rerender({ a: "m:alice", s: streak({ current: 1, startedOn: leagueDay() }) });
+      rerender({ a: "m:alice", s: streak(fresh) });
       expect(result.current.claimError).toBeNull();
+    });
+
+    it("still says so when the second tap is refused, because the first one landed", async () => {
+      const guest = { ...only60, kind: "guest" as const };
+      const { result, rerender } = await lost(guest, 60);
+      claimFn.mockResolvedValue({ ok: false, reason: "not_earned" });
+      await act(async () => void result.current.claim(60));
+      rerender({ a: "m:alice", s: streak({ ...fresh, kind: "guest" }) });
+      expect(result.current.claimError).toMatch(/^Sixty Days was collected/);
+    });
+
+    it("does not take a refused claim for a collected one once a guest's cards have moved", async () => {
+      // Another phone moved them to an account, the reward still waiting there. This one is
+      // told no, and the next pack on it begins a run of its own.
+      const { result, rerender } = await claimed(60, { ok: false, reason: "not_earned" }, 60, {
+        ...only60,
+        kind: "guest",
+      });
+      rerender({ a: "m:alice", s: streak({ ...fresh, kind: "guest" }) });
+      expect(result.current.claimError).toBeNull();
+    });
+
+    it("tells a member their other phone collected it", async () => {
+      const refused = { ok: false, reason: "not_earned" };
+      const { result, rerender } = await claimed(60, refused, 60, only60);
+      rerender({ a: "m:alice", s: streak(fresh) });
+      expect(result.current.claimError).toMatch(/^Sixty Days was collected/);
     });
 
     it("does not call it collected when the run simply ended", async () => {
