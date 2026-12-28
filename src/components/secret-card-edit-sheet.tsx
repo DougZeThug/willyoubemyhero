@@ -9,7 +9,12 @@ import {
   uploadSecretCardArt,
 } from "@/lib/secret-cards.functions";
 import { encodeUploadImage, snapshotFile } from "@/lib/image-encode";
-import { secretCollectionLabel, type SecretCollection } from "@/lib/secret-cards";
+import {
+  MAX_CARD_TEXT,
+  peopleFrom,
+  secretCollectionLabel,
+  type SecretCollection,
+} from "@/lib/secret-cards";
 import { BorderFxPicker, FoilPicker } from "@/components/secret-look-picker";
 import { SecretArtThumb, type SecretCardAdminRow } from "@/components/secret-card-tile";
 import { MAX_FLAVOUR } from "@/components/secret-upload-drafts";
@@ -24,6 +29,7 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 type Look = { foil?: string; borderFx?: string; collection?: string | null };
 
@@ -75,6 +81,9 @@ function EditBody({
   const deleteFn = useServerFn(deleteSecretCard);
   const [name, setName] = useState(card.name);
   const [flavour, setFlavour] = useState(card.flavour ?? "");
+  const namesBefore = (card.people ?? []).join(", ");
+  const [names, setNames] = useState(namesBefore);
+  const [text, setText] = useState(card.cardText ?? "");
   const activeIds = new Set(pickerSets.map((c) => c.id));
 
   const refetch = () => qc.invalidateQueries({ queryKey: secretCardsKey() });
@@ -82,7 +91,17 @@ function EditBody({
   function saveEdit() {
     void run("Save failed", async () => {
       const ok = await save(
-        updateFn({ data: { id: card.id, name: name.trim(), flavour: flavour.trim() || null } }),
+        updateFn({
+          data: {
+            id: card.id,
+            name: name.trim(),
+            flavour: flavour.trim() || null,
+            // Only what was changed: a database that has no place for these yet would refuse
+            // the whole save for their sake.
+            ...(names !== namesBefore && { people: peopleFrom(names) }),
+            ...(text !== (card.cardText ?? "") && { cardText: text.trim() || null }),
+          },
+        }),
         { loading: "Saving card…", success: "Card updated", failure: "Save failed" },
       );
       if (ok) onClose();
@@ -175,6 +194,39 @@ function EditBody({
             onChange={(e) => setFlavour(e.target.value)}
           />
         </label>
+
+        {card.people === null ? (
+          <p className="text-sm text-muted-foreground">
+            The names on a card and what it says can be filled in here once the database has room
+            for them. That takes one script, run once in the SQL editor.
+          </p>
+        ) : (
+          <>
+            <label className="block">
+              <span className="text-label text-muted-foreground">People on the card</span>
+              <Input
+                className="mt-1"
+                value={names}
+                placeholder="Dana, Kit"
+                onChange={(e) => setNames(e.target.value)}
+              />
+              <span className="mt-1 block text-sm text-muted-foreground">
+                As they are printed, with a comma between them. Whoever has the card can find it by
+                them.
+              </span>
+            </label>
+            <label className="block">
+              <span className="text-label text-muted-foreground">What the card says</span>
+              <Textarea
+                className="mt-1 text-base"
+                rows={5}
+                value={text}
+                maxLength={MAX_CARD_TEXT}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </label>
+          </>
+        )}
 
         <label className="block">
           <span className="text-label text-muted-foreground">Set</span>

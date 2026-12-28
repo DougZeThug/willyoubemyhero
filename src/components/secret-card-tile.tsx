@@ -21,6 +21,10 @@ export type SecretCardAdminRow = {
   hasDepth: boolean | null;
   /** The same for its introduction. */
   hasIntro: boolean | null;
+  /** The names printed on it. Null while the database has nowhere to keep them. */
+  people: string[] | null;
+  /** What it says, typed out. */
+  cardText: string | null;
   ownerCount: number;
 };
 

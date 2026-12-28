@@ -133,6 +133,49 @@ describe("getMySecrets", () => {
     ]);
   });
 
+  it("says who is on a card and what it says, and only of the ones they hold", async () => {
+    const written = { people: ["Dana", "KJ"], card_text: "We throw shade." };
+    withDb({
+      "secret_card_pulls.select": [{ data: [pull()] }, { data: owners(CARD_ID) }],
+      // Another card in the answer is one the query did not ask for, and it stays here.
+      "secret_cards.select": {
+        data: [card(CARD_ID, written), card(OTHER_CARD, { people: ["Sam"], card_text: "Shh." })],
+      },
+    });
+    const res = await vault();
+    expect(res.cards).toHaveLength(1);
+    expect(res.cards[0]).toMatchObject({ people: ["Dana", "KJ"], cardText: "We throw shade." });
+    expect(JSON.stringify(res)).not.toMatch(/Sam|Shh/);
+    const [asked] = mock.callsFor("secret_cards", "select");
+    expect(asked.filters.find((f) => f.method === "in")?.args).toEqual(["id", [CARD_ID]]);
+  });
+
+  it("has no way for either of them into any other answer", async () => {
+    // What a pack, a reward and a trade are built from.
+    const { signSecretCard } = await import("./secret-cards.functions");
+    const row = {
+      ...card(CARD_ID),
+      collection: null,
+      people: ["Dana"],
+      card_text: "We throw shade.",
+    };
+    expect(JSON.stringify(await signSecretCard(row, "common"))).not.toMatch(/Dana|shade/);
+  });
+
+  it.each([
+    ["before the columns are there", {}],
+    ["when nobody wrote anything down", { people: [], card_text: null }],
+  ])("leaves both lines out %s, for a guest as well", async (_when, over) => {
+    withDb({
+      "secret_card_pulls.select": [{ data: [pull()] }, { data: owners(CARD_ID) }],
+      "secret_cards.select": { data: [card(CARD_ID, over)] },
+    });
+    const [mine] = (await vault(asGuest())).cards;
+    expect(mine).not.toHaveProperty("people");
+    expect(mine).not.toHaveProperty("cardText");
+    expect(mine).not.toHaveProperty("card_text");
+  });
+
   describe("a read that did not come back whole", () => {
     const down = { data: null, error: { message: "down" } };
     /** Two prints owned, one of them twice, and the answers to the two reads behind them. */
@@ -673,6 +716,12 @@ describe("the admin catalogue", () => {
       { foil: "aurora", borderFx: "pulse" },
       { foil: "aurora", border_fx: "pulse" },
     ],
+    [
+      "saves who is on a card and what it says, tidied",
+      { people: [" Dana ", "KJ"], cardText: " We throw shade. " },
+      { people: ["Dana", "KJ"], card_text: "We throw shade." },
+    ],
+    ["takes both away again", { people: [], cardText: null }, { people: [], card_text: null }],
   ])("%s", async (_, patch, written) => {
     withDb({ "secret_cards.update": { data: { id: CARD_ID } } });
     await update(patch);
@@ -682,6 +731,9 @@ describe("the admin catalogue", () => {
   it.each([
     ["foil", { foil: "nope" }],
     ["border animation", { borderFx: "wobble" }],
+    ["crowd on one card", { people: Array.from({ length: 13 }, (_, i) => `Nr ${i}`) }],
+    ["person without a name", { people: ["Dana", " "] }],
+    ["novel on a card", { cardText: "x".repeat(2001) }],
   ])("rejects an unknown %s instead of writing it", async (_what, look) => {
     // The columns carry no CHECK, so the validator is the entire enforcement
     // layer between a request and a string secretFoil would silently swallow.

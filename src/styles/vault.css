@@ -658,6 +658,13 @@ a.nf-ticket-main:active {
   font-size: 0.75rem;
   font-weight: 500;
 }
+/* Who is on it: the second thing anybody says about a card, after its name. */
+.nf-tile-people {
+  margin: 0 2px 2px;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
 .nf-tile-meta {
   margin-inline: 2px;
   color: var(--muted-foreground);
@@ -692,7 +699,7 @@ a.nf-ticket-main:active {
 }
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-link {
   display: grid;
-  grid-template: 1fr auto auto auto 1fr / var(--lone) minmax(0, 1fr);
+  grid-template: 1fr auto auto auto auto 1fr / var(--lone) minmax(0, 1fr);
   column-gap: 16px;
 }
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-sleeve {
@@ -714,11 +721,14 @@ a.nf-ticket-main:active {
 .nf-grid[data-lone][data-view="compact"] .nf-tile-name {
   font-size: 0.875rem;
 }
-.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-pips {
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-people {
   grid-area: 3 / 2;
 }
-.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-meta {
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-pips {
   grid-area: 4 / 2;
+}
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-meta {
+  grid-area: 5 / 2;
   margin-top: 4px;
 }
 /* Only the last line runs into the star, also with large text. */

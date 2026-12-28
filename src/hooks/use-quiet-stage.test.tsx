@@ -136,6 +136,26 @@ describe("the quiet stage's place in the history", () => {
     expect(flown).not.toHaveBeenCalled();
   });
 
+  it("stands a line of cards up without a flight, and without a word about which", async () => {
+    const history = await openVault();
+    act(() => quiet.lineUp([SECRET, "p:one"]));
+    await screen.findByText(`up ${SECRET}`);
+    await waitFor(() => expect(history.length).toBe(3));
+    expect(written(history)).not.toContain("a-card-with-no-address");
+    act(() => quiet.step("p:one"));
+    act(() => history.back());
+    await screen.findByText("vault");
+    // A flight home ends with the page scrolled to that sleeve, and this began at a button.
+    expect(flown).not.toHaveBeenCalled();
+  });
+
+  it("has nothing to stand up in an empty line", async () => {
+    const history = await openVault();
+    act(() => quiet.lineUp([]));
+    expect(screen.getByText("vault")).toBeInTheDocument();
+    expect(history.length).toBe(2);
+  });
+
   it("flies the next single card again after a Showcase", async () => {
     await openVault();
     act(() => quiet.present());

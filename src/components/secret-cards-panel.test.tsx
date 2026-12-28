@@ -235,3 +235,59 @@ describe("the files that go with a card", () => {
     expect(screen.getByRole("button", { name: "Add files" })).toBeEnabled();
   });
 });
+
+describe("who is on a card, and what it says", () => {
+  const listing = (over: object) =>
+    listSecretCards.mockResolvedValue({
+      cards: [{ ...card("a", "Alpha", 100), ...over }],
+      participants: [],
+      collections: [{ id: "set-wild", label: "Wildcards", accent: null }],
+      claimedMembers: 13,
+      exhausted: false,
+    });
+  const edit = async () => {
+    await openPanel();
+    await userEvent.click(screen.getByRole("button", { name: "Edit Alpha" }));
+  };
+  const save = () => userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  it("saves the names one by one, and the words as they were typed", async () => {
+    listing({ people: ["Dana"], cardText: null });
+    updateSecretCard.mockResolvedValue({ ok: true });
+    await edit();
+    const people = screen.getByRole("textbox", { name: /^People on the card/ });
+    expect(people).toHaveValue("Dana");
+    await userEvent.type(people, ", KJ ,");
+    await userEvent.type(screen.getByLabelText("What the card says"), "We throw shade.");
+    await save();
+    await waitFor(() => expect(updateSecretCard).toHaveBeenCalled());
+    expect(updateSecretCard.mock.calls[0]![0].data).toEqual({
+      id: "a",
+      name: "Alpha",
+      flavour: null,
+      people: ["Dana", "KJ"],
+      cardText: "We throw shade.",
+    });
+  });
+
+  it("sends neither along when neither was touched", async () => {
+    listing({ people: ["Dana"], cardText: "We throw shade." });
+    updateSecretCard.mockResolvedValue({ ok: true });
+    await edit();
+    await userEvent.type(screen.getByLabelText("Name"), " Two");
+    await save();
+    await waitFor(() => expect(updateSecretCard).toHaveBeenCalled());
+    expect(updateSecretCard.mock.calls[0]![0].data).toEqual({
+      id: "a",
+      name: "Alpha Two",
+      flavour: null,
+    });
+  });
+
+  it("says what is missing while the database has nowhere to keep them", async () => {
+    listing({ people: null, cardText: null });
+    await edit();
+    expect(screen.queryByRole("textbox", { name: /^People on the card/ })).toBeNull();
+    expect(screen.getByText(/run once in the SQL editor/)).toBeInTheDocument();
+  });
+});

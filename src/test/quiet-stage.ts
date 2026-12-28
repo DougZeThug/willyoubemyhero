@@ -13,6 +13,7 @@ export function useQuietStage(): ReturnType<typeof real> {
     open,
     show: (ids, id) => setOpen({ ids, id, showcase: false }),
     present: () => setOpen({ ids: [], id: "", showcase: true }),
+    lineUp: (ids) => setOpen({ ids, id: ids[0]!, showcase: false }),
     step: (id) => setOpen((now) => now && { ...now, id }),
     close: () => setOpen(null),
     leave: () => setOpen(null),

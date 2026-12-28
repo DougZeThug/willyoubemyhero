@@ -107,6 +107,27 @@ The search is called "Find a roster player" because that is all it looks through
 says "No roster match for “Dewlatt”. Packs also include teams, pets and friends.", and says exactly
 that whether or not a card nobody has found yet has the name.
 
+Everybody else has a field called "Find a card or a person". It looks through the name of every card
+they hold, the people who are on it, and the public roster. Points, apostrophes, accents and capitals
+do not matter. Any part of a card's name will do, and a person's name counts from the start of a word,
+so two letters that are somebody's whole name do not bring up everybody who has them in the middle.
+
+- What they hold comes first and the roster last, wherever its owner keeps it, and on the roster what
+  they hold before what they have not. Their own order is back when the field is empty.
+- A card that is theirs says "In your Vault" and who is on it, in every view. One they have not got
+  says "Missing from your Vault".
+- Under the field is "2 yours · 1 missing", and "Show these 2 cards". That stands up what they hold,
+  one after the other and in the order on the screen, and nothing else. Back is the same search at the
+  same place.
+- Two cards with a Dana on them are two results. Nobody has said that it is the same Dana, so the app
+  does not either: each card says who is on it.
+- A filter still counts. A search with "Spares only" on says so, and offers to search all cards.
+- When the cards could not be read there is no count, because half of the answer would be a wrong one.
+
+The people on a card are the ones [an admin wrote down](../admin/secret-card-sets.md), and they come
+with the card: whoever does not hold it never gets them, and somebody who trades their only copy away
+stops finding it by them. A card nobody wrote anything down for is still found by its name.
+
 ### Leave without acting
 
 Nothing is written to the server while you only look at it. Recent acquisitions
@@ -295,4 +316,4 @@ search or a filter the switch is off and says why.
   thing that happens is a pack being dealt.
 
 Verified against willyoubemyhero commit `b46f330`; secrets that could not be read and the way to the
-whole roster were read again at `4bf1f05`, and the words of the first search on 2026-12-28.
+whole roster were read again at `4bf1f05`, and both searches on 2026-12-28.

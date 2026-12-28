@@ -37,8 +37,14 @@ order you arranged them, with the unsorted pile last. Open one and a "Whole set"
 row sits at the top: pick a foil there and every card in the set wears it in one
 write. Each card underneath carries its own foil strip, border strip, pull weight,
 set picker and a "Grant to…" control. The pencil opens a sheet with room to type:
-replace the art, fix the name, rewrite the joke, and — at the bottom, in red —
-"Remove from the set".
+replace the art, fix the name, rewrite the joke, say who is on the card and what it says,
+and — at the bottom, in red — "Remove from the set".
+
+**People on the card** takes the names as they are printed, with a comma between them: up to twelve,
+and a short name stays short. **What the card says** is the small print typed out, up to 2,000
+characters. Only whoever holds the card gets either. They find it in the vault by its people and read
+the text on the open card. Both need two columns that a script adds to the database once. Until it has
+run the sheet says so in their place, and everything else works.
 
 Between the drop box and the sets is a short row for the two things a card can have besides
 its art. **Depth** is the effect where a card's subject stands out in front of its scene (see
@@ -327,4 +333,5 @@ losing the vocabulary people argue about each other's cards with.
   secret-facing handler at this commit; the admin catalogue and the completed-set
   field are the only two places a total exists at all.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; the people on a card and what it says were added on
+2026-12-28.

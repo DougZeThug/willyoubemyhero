@@ -99,7 +99,35 @@ export type OwnedSecret = SecretCardView & {
    * same reason: a film names and shows its card, and only getMySecrets ever signs one.
    */
   intro?: string;
+  /**
+   * The names printed on it, in their printed order, when an editor has written them down. Here
+   * and not on SecretCardView, like the film: they say who is on a card, so they only ever come
+   * with one that is owned.
+   */
+  people?: string[];
+  /** What the card says, typed out, for whoever cannot read it off the picture. */
+  cardText?: string;
 };
+
+/** The limits the database holds these to as well. */
+export const MAX_CARD_PEOPLE = 12;
+export const MAX_CARD_PERSON = 60;
+export const MAX_CARD_TEXT = 2000;
+
+/** The names out of a field they were typed into, with commas between them. */
+export function peopleFrom(typed: string): string[] {
+  return typed
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+/** "Dana & Kit", "Dana, Kit & Sam": the people on a card, as a line under its name. */
+export function peopleLine(people: readonly string[] | undefined): string | null {
+  if (!people?.length) return null;
+  const last = people[people.length - 1];
+  return people.length === 1 ? last! : `${people.slice(0, -1).join(", ")} & ${last}`;
+}
 
 /**
  * What "newest" goes by: when this collector got the card, and failing that its own day.

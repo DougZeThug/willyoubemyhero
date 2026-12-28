@@ -43,6 +43,7 @@ import { FirstPack } from "@/components/first-pack";
 import { VaultEmpty } from "@/components/vault-empty";
 import { isFirstVisit } from "@/lib/first-visit";
 import { setTradeIntent } from "@/lib/trade-intent";
+import { VaultResults } from "@/components/vault-results";
 import { VaultSection } from "@/components/vault-section";
 import { VaultHero, VaultNotices } from "@/components/vault-hero";
 import { VaultViewSwitch } from "@/components/vault-view-switch";
@@ -64,6 +65,7 @@ import { LevelPips } from "@/components/level-pips";
 import {
   groupBySecretCollection,
   introOf,
+  peopleLine,
   secretFoil,
   SECRET_RARITY,
   VAULT_UNSORTED_LABEL,
@@ -105,6 +107,7 @@ import { useAccountSyncState } from "@/lib/account-sync-state";
 import { useMilestoneClaim } from "@/hooks/use-milestone-claim";
 import { useIsOnline } from "@/hooks/use-online";
 import { packWaiting as packStillSealed } from "@/lib/pack";
+import { vaultSearch } from "@/lib/vault-search";
 import { ownedLine, rosterKnown } from "@/lib/vault-summary";
 import {
   acquisitionWindow,
@@ -197,6 +200,9 @@ function useViewerIntroduction(card: ViewerCard | undefined, mine: readonly Owne
  * "Missing" can only ever be a roster card: who is on the roster is public, and what else
  * there is to find is the one thing this app never says.
  */
+/** Said of a card in a search, where one they have can stand beside one they have not. */
+const IN_VAULT = "In your Vault";
+
 function passesFilter(filter: VaultFilter, copies: number): boolean {
   switch (filter) {
     case "owned":
@@ -281,13 +287,11 @@ function PlayersPage() {
   useEffect(() => {
     keepPlace(actor, { searching, query, searchId, shuffleSeed });
   }, [actor, searching, query, searchId, shuffleSeed]);
-  const wanted = searching ? query.trim().toLowerCase() : "";
+  const asking = searching ? query : "";
+  const wanted = asking.trim();
   /** Nothing asked of the binder, so every shelf in it is whole. */
   const whole = filter === "all" && wanted === "";
-  const matches = useCallback(
-    (name: string) => wanted === "" || name.toLowerCase().includes(wanted),
-    [wanted],
-  );
+  const matches = useMemo(() => vaultSearch(asking) ?? (() => true), [asking]);
   const secrets = useMySecrets(actor);
   // The sets, purely for their names, their colours and their order — this says
   // nothing about what is inside one, so the vault's silence about unpulled cards
@@ -479,7 +483,7 @@ function PlayersPage() {
     [filter, matches, isLocked, collected],
   );
   const secretAnswers = useCallback(
-    (card: OwnedSecret) => matches(card.name) && passesFilter(filter, card.count),
+    (card: OwnedSecret) => matches(card.name, card.people) && passesFilter(filter, card.count),
     [filter, matches],
   );
 
@@ -598,10 +602,15 @@ function PlayersPage() {
     () => rows.filter((p) => !pinnedIds.has(rosterFavouriteId(p.id))),
     [rows, pinnedIds],
   );
-  const rosterRows = useMemo(
-    () => unpinnedRows.filter(rosterAnswers),
-    [unpinnedRows, rosterAnswers],
-  );
+  const rosterRows = useMemo(() => {
+    const answering = unpinnedRows.filter(rosterAnswers);
+    if (wanted === "") return answering;
+    // What they have before what they have not, and otherwise as it was sorted.
+    return [
+      ...answering.filter((p) => !isLocked(p.id)),
+      ...answering.filter((p) => isLocked(p.id)),
+    ];
+  }, [unpinnedRows, rosterAnswers, wanted, isLocked]);
   const shownFavourites = useMemo(
     () =>
       favourites.filter((f) =>
@@ -717,7 +726,19 @@ function PlayersPage() {
   );
 
   const presentIds = useMemo(() => sections.map((x) => x.id), [sections]);
-  const { order, collapsed, toggle, move } = useVaultLayout(presentIds);
+  const { order: arranged, collapsed, toggle, move } = useVaultLayout(presentIds);
+  /**
+   * The shelves as they stand on the screen. A search puts the roster last, wherever its owner
+   * keeps it: it is the one shelf that can answer with a card they do not have, and that never
+   * stands over one they do. Not stored, and gone with the search.
+   */
+  const order = useMemo(
+    () =>
+      wanted === ""
+        ? arranged
+        : [...arranged].sort((a, b) => Number(a === ROSTER_SECTION) - Number(b === ROSTER_SECTION)),
+    [arranged, wanted],
+  );
   const sectionsById = useMemo(() => new Map(sections.map((x) => [x.id, x])), [sections]);
   /**
    * Whether a shelf is open on the screen. A search opens all of them, and everything that
@@ -802,6 +823,20 @@ function PlayersPage() {
       }),
     [order, sectionsById, shelfOpen, rosterRows],
   );
+  /** What the search found, both kinds of card together: theirs as they stand here, and a count. */
+  const answers = useMemo(() => {
+    const mine = order.flatMap((id) => {
+      const section = sectionsById.get(id);
+      if (section?.kind === "favourites") return section.items.map((f) => f.key);
+      if (section?.kind === "secrets") return section.items.map((s) => secretFavouriteId(s.id));
+      if (section?.kind !== "roster") return [];
+      return rosterRows.filter((p) => !isLocked(p.id)).map((p) => rosterFavouriteId(p.id));
+    });
+    return { mine, missing: rosterRows.filter((p) => isLocked(p.id)).length };
+  }, [order, sectionsById, rosterRows, isLocked]);
+  // Only once both halves are in. "1 missing" over a read that is still out, or never came, is
+  // a claim about a card that may well be theirs.
+  const answered = wanted !== "" && held !== null && !rosterFailed && (!actor || !!secrets.data);
 
   const [editingStage, setEditingStage] = useState(false);
   const faceUp = useMemo(() => rows.filter((p) => !isLocked(p.id)), [rows, isLocked]);
@@ -866,9 +901,8 @@ function PlayersPage() {
   // For somebody who has not opened a pack, and is deciding by who is in it. There is no search
   // of the binder yet, because there is nothing in the binder.
   const someone = invited ? query.trim() : "";
-  const found = someone
-    ? rosterRows.filter((p) => p.participant.name.toLowerCase().includes(someone.toLowerCase()))
-    : rosterRows;
+  const looking = vaultSearch(someone);
+  const found = looking ? rosterRows.filter((p) => looking(p.participant.name)) : rosterRows;
 
   // Sent here from the display on your own page, to look at one secret.
   useEffect(() => {
@@ -1118,6 +1152,7 @@ function PlayersPage() {
     const caption = secretTierLabel(s.tier);
     const copies = s.count > 1 ? `${s.count} copies` : null;
     const held = heldByLabel(s.ownerCount);
+    const people = peopleLine(s.people);
     return (
       <div key={s.id} className="nf-tile relative">
         {/* The caption and what is left over open the card as well as the art does. Beside a
@@ -1133,7 +1168,9 @@ function PlayersPage() {
             );
           }}
           // One sentence again: the art and the caption both say the name.
-          aria-label={[s.name, caption, copies, held].filter(Boolean).join(", ")}
+          aria-label={[s.name, people, wanted && IN_VAULT, caption, copies, held]
+            .filter(Boolean)
+            .join(", ")}
         >
           <div className="nf-sleeve" data-flight={favourite}>
             <HoloCard
@@ -1149,11 +1186,16 @@ function PlayersPage() {
             <span className="nf-tile-name group-hover:text-primary">{s.name}</span>
             {copies && <span className="nf-tile-count">×{s.count}</span>}
           </div>
+          {/* In every view once somebody searches: it can be the whole reason this card is here. */}
+          {people && (lone || view !== "compact" || wanted) && (
+            <div className="nf-tile-people">{people}</div>
+          )}
           {/* The level of your copy, in its own colour, with the pips above the word:
               at this size they are the thing that is actually read. */}
           <LevelPips tier={s.tier} className="nf-tile-pips mx-0.5 mt-0.5" />
-          {(lone || view !== "compact") && (
+          {(lone || view !== "compact" || wanted) && (
             <div className="nf-tile-meta">
+              {wanted && <div className="text-mint">{IN_VAULT}</div>}
               {/* Wraps outright rather than clamping like the name above it: this line is
                   one of five fixed captions, so a second line is the worst it can cost. */}
               <div style={{ color: secretTierStyle(s.tier).accent }}>{caption}</div>
@@ -1260,8 +1302,9 @@ function PlayersPage() {
               )
             )}
           </div>
-          {(lone || view !== "compact") && (
+          {(lone || view !== "compact" || wanted) && (
             <div className="nf-tile-meta" aria-hidden={locked || undefined}>
+              {wanted && !locked && <div className="text-mint">{IN_VAULT}</div>}
               {/* On a special finish this is the metal, in its own colour — see cardBadge.
                   Wraps rather than truncates: "Missing from your Vault" is the line that says
                   the tile is a card you have not got. Whose vault is in the words, because
@@ -1593,15 +1636,22 @@ function PlayersPage() {
                   <VaultViewSwitch view={view} onView={setView} onShowcase={quiet.present} />
                 </div>
                 {searching && (
-                  <input
-                    type="search"
-                    autoFocus={asked}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    aria-label="Find a card by name"
-                    placeholder="Find a card by name"
-                    className="nf-field mt-3"
-                  />
+                  <>
+                    <input
+                      type="search"
+                      autoFocus={asked}
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      aria-label="Find a card or a person"
+                      placeholder="Find a card or a person"
+                      className="nf-field mt-3"
+                    />
+                    <VaultResults
+                      mine={answered ? answers.mine.length : 0}
+                      missing={answered ? answers.missing : 0}
+                      onShow={() => quiet.lineUp(answers.mine)}
+                    />
+                  </>
                 )}
                 {filter !== "all" && (
                   <button

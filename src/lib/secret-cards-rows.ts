@@ -12,6 +12,12 @@ export type SecretCardRow = {
   back_path: string | null;
   active: boolean;
   weight: number;
+  /**
+   * The names printed on it, and what else it says. Both absent until the migration that adds
+   * them has been run by hand in production, which can be days after the code is live.
+   */
+  people?: string[] | null;
+  card_text?: string | null;
   created_at: string;
   updated_at: string;
 };

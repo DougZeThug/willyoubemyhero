@@ -319,6 +319,26 @@ describe("CardViewer, a secret", () => {
     expect(document.body.textContent).not.toMatch(/\d+ \/ \d+ secrets/i);
   });
 
+  it("says who is on a card under its name, and what it says when somebody asks", async () => {
+    const cards = [
+      secret({ people: ["Dana", "KJ", "Sam"], cardText: "We throw shade.\nIntermediate" }),
+      secret({ id: "s2", name: "The Gazebo" }),
+    ];
+    const { rerender, props } = renderViewer({ cards, index: 0 });
+    const facts = screen.getByRole("heading", { name: "Gary The Grill" }).nextElementSibling!;
+    expect(facts.firstElementChild).toHaveTextContent("Dana, KJ & Sam");
+    const words = screen.getByText("What the card says").closest("details")!;
+    expect(words).not.toHaveAttribute("open");
+    await userEvent.click(screen.getByText("What the card says"));
+    expect(words).toHaveAttribute("open");
+    expect(words).toHaveTextContent("We throw shade. Intermediate");
+
+    // A card nobody has written anything down for has no empty line and no empty drawer.
+    rerender(<CardViewer {...props} index={1} />);
+    expect(screen.queryByText("What the card says")).toBeNull();
+    expect(screen.queryByText(/Dana/)).toBeNull();
+  });
+
   it("counts one holder without calling anybody the only one", () => {
     renderViewer({ cards: [secret({ ownerCount: 1 })], index: 0 });
     expect(printDetails()).toHaveTextContent("1 current holder");

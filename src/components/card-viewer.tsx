@@ -21,7 +21,13 @@ import { CardStage } from "@/components/card-stage";
 import { LineButton } from "@/components/line-row";
 import { LevelPips } from "@/components/level-pips";
 import { PresentationMode } from "@/components/presentation-mode";
-import { PrintDetails, rosterPrintFacts, secretPrintFacts } from "@/components/print-details";
+import {
+  CardWords,
+  PrintDetails,
+  rosterPrintFacts,
+  secretPrintFacts,
+} from "@/components/print-details";
+import { peopleLine } from "@/lib/secret-cards";
 import { ShowcaseSpot } from "@/components/showcase-spot";
 import type { DisplayPin } from "@/hooks/use-display-pin";
 import {
@@ -92,6 +98,9 @@ export type ViewerCard =
       pulledOn?: string | null;
       /** How many PEOPLE have found this, or null uncounted. Never how many cards exist. */
       ownerCount: number | null;
+      /** Who is on it and what it says, when somebody has written that down. */
+      people?: readonly string[];
+      cardText?: string;
       frontUrl: ImageUrlSet | string | null;
       backUrl: ImageUrlSet | null;
       back: ReactNode;
@@ -523,6 +532,7 @@ export function CardViewer({
                   onClick={onDetails}
                 />
               )}
+              {card.kind === "secret" && card.cardText && <CardWords text={card.cardText} />}
               {/* Shut on a slot nobody has opened: what the copy is would give the card away. */}
               {!locked && (
                 <PrintDetails
@@ -577,8 +587,10 @@ function CardFacts({ card, locked }: { card: ViewerCard; locked: boolean }) {
       </div>
     );
   }
+  const people = peopleLine(card.people);
   return (
     <div className="mt-1.5">
+      {people && <p className="mb-1.5 text-base font-bold">{people}</p>}
       <CardLine
         // Which page of the binder this is, now that the card is on its own. Still no
         // size: a name is not a count.

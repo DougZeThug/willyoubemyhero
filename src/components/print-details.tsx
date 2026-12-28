@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronDown, ScrollText } from "lucide-react";
+import { BookOpenText, ChevronDown, ScrollText } from "lucide-react";
 import { LevelPips } from "@/components/level-pips";
 import { heldByLabel } from "@/lib/card-pulls";
 import { editionBaseChance, editionStyle, type Edition } from "@/lib/card-edition";
@@ -17,14 +17,7 @@ export type PrintFact = { term: string; value: ReactNode; note?: string };
  */
 export function PrintDetails({ facts }: { facts: readonly (PrintFact | null)[] }) {
   return (
-    <details className="nf-print">
-      <summary className="nf-line">
-        <span aria-hidden className="nf-line-icon">
-          <ScrollText />
-        </span>
-        <span className="min-w-0 flex-1 font-bold leading-tight">Print details</span>
-        <ChevronDown aria-hidden className="nf-print-mark h-4 w-4 text-muted-foreground" />
-      </summary>
+    <Fold icon={<ScrollText />} title="Print details">
       <dl>
         {facts.map(
           (fact) =>
@@ -39,6 +32,33 @@ export function PrintDetails({ facts }: { facts: readonly (PrintFact | null)[] }
             ),
         )}
       </dl>
+    </Fold>
+  );
+}
+
+/**
+ * The words on the picture, as words: they grow with the phone's text, wrap, and can be read
+ * out. Half of what is funny about a card is set in type too small to hold up to anybody.
+ */
+export function CardWords({ text }: { text: string }) {
+  return (
+    <Fold icon={<BookOpenText />} title="What the card says">
+      <p className="whitespace-pre-line pb-4 pl-[36px] leading-relaxed">{text}</p>
+    </Fold>
+  );
+}
+
+function Fold({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <details className="nf-print">
+      <summary className="nf-line">
+        <span aria-hidden className="nf-line-icon">
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1 font-bold leading-tight">{title}</span>
+        <ChevronDown aria-hidden className="nf-print-mark h-4 w-4 text-muted-foreground" />
+      </summary>
+      {children}
     </details>
   );
 }

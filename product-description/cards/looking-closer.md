@@ -96,6 +96,11 @@ When the two don't fit side by side the level takes a line of its own, and no li
 slash. A card in the Showcase says "In your Showcase" with a Remove beside it. Any other has the
 button that puts it there.
 
+A secret says who is on it in a line of its own under the name, when an admin has written that down,
+and then **What the card says** stands over Print details: the stats, the lines and the scouting
+report as text that grows with the phone's own and can be read out. Both are only there on a card you
+hold.
+
 **Print details** is shut until it is pressed. It has the level or finish with its base chance, and
 how many copies you hold. A secret also has the day the (oldest) one was pulled and how many
 collectors hold the card now. A roster card has no day, and its holders are only on the card's own
