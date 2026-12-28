@@ -18,6 +18,7 @@ const roster = (over: Partial<StandSlot> = {}): StandSlot => ({
   edition: "standard",
   outcome: { kind: "spare" } as never,
   copies: 3,
+  now: null,
   sellValue: null,
   ep: person("ep-1", "Alice"),
   ...over,

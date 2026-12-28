@@ -523,6 +523,25 @@ button.nf-receipt-what:not(:disabled) {
   color: oklch(0.4 0.035 80);
   font: 500 0.6875rem/1.4 var(--font-mono);
 }
+/* Where a copy is today, in the room its price had: "No longer in your Vault" is two lines of it,
+   and the name beside it must not move when one takes the other's place. */
+.nf-receipt-now {
+  display: flex;
+  width: 6.25rem;
+  min-height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: right;
+}
+.nf-receipt-retry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px dashed oklch(0.47 0.045 62);
+  font-size: 0.8125rem;
+}
 /* A line that is not printed yet. Still, because nothing is being dealt. */
 .nf-receipt-blank {
   display: block;

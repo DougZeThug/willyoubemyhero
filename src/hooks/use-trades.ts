@@ -64,13 +64,15 @@ export function useTradeOffers(participantId: string | null | undefined) {
 export function useTradeSpares(
   participantId: string | null | undefined,
   viewerId: string | null | undefined,
+  /** How long an answer is as good as a new one. */
+  staleTime = 30_000,
 ) {
   const fn = useServerFn(getTradeSpares);
   return useMemberQuery({
     queryKey: tradeSparesKey(viewerId, participantId),
     queryFn: () => fn({ data: { participantId: participantId! } }),
     enabled: !!participantId,
-    staleTime: 30_000,
+    staleTime,
   });
 }
 

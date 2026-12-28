@@ -30,6 +30,7 @@ export function SellSpareDialog({
   name,
   value,
   copiesLeft,
+  standing,
   onConfirm,
 }: {
   open: boolean;
@@ -38,11 +39,15 @@ export function SellSpareDialog({
   value: number;
   /** Copies still held once this one goes, or null when nobody can say. */
   copiesLeft: number | null;
+  /** Why it cannot go any more, when that came in while the question was up. */
+  standing: string | null;
   /** Resolves to null on success, or the line to show on a refusal. */
   onConfirm: () => Promise<string | null>;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Not on top of a sale that is in the air: what it did is the answer to come.
+  const closed = standing !== null && !pending;
 
   async function confirm() {
     if (pending) return;
@@ -70,12 +75,15 @@ export function SellSpareDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Sell {name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            +{value} dust.{" "}
-            {copiesLeft == null
-              ? "It leaves your vault."
-              : copiesLeft === 0
-                ? "It's your only copy — it leaves your vault."
-                : `You'll still have ${copiesLeft}.`}
+            {closed
+              ? `Nothing was sold. ${standing}.`
+              : `+${value} dust. ${
+                  copiesLeft == null
+                    ? "It leaves your vault."
+                    : copiesLeft === 0
+                      ? "It's your only copy — it leaves your vault."
+                      : `You'll still have ${copiesLeft}.`
+                }`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error && (
@@ -84,10 +92,12 @@ export function SellSpareDialog({
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Keep it</AlertDialogCancel>
-          <Button onClick={() => void confirm()} disabled={pending}>
-            {pending ? "Selling…" : `Sell for ${value}`}
-          </Button>
+          <AlertDialogCancel disabled={pending}>{closed ? "Close" : "Keep it"}</AlertDialogCancel>
+          {!closed && (
+            <Button onClick={() => void confirm()} disabled={pending}>
+              {pending ? "Selling…" : `Sell for ${value}`}
+            </Button>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

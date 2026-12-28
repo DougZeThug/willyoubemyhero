@@ -206,6 +206,8 @@ function PackPage() {
    * on a day that has already been opened.
    */
   const [slots, setSlots] = useState<PackSlot[] | null>(null);
+  /** The league day of that pack, and when it reached this screen. */
+  const [dealt, setDealt] = useState<{ day: string | null; at: number }>({ day: null, at: 0 });
   const [stateLoaded, setStateLoaded] = useState(false);
   const [revealed, setRevealed] = useState<number[]>([]);
   /** Which slot is holding while the light behind it climbs, or null for none. */
@@ -262,7 +264,9 @@ function PackPage() {
   const mySecrets = useMySecrets(actor);
   // What the vault holds of each roster card right now, for the sell dialog. Not
   // `mine.collection`: its count has a floor pinned to the deal's at every reveal.
-  const mySpares = useTradeSpares(me?.participantId, me?.participantId);
+  // Asked again on every visit: a second phone may have traded one of them away, and nothing
+  // tells this screen.
+  const mySpares = useTradeSpares(me?.participantId, me?.participantId, 0);
 
   /**
    * The request in flight, or the one that failed and is waiting on a retry.
@@ -905,6 +909,7 @@ function PackPage() {
           if (keys.length > 0) markTrophiesCelebrated(keys);
         }
         setSlots(res.cards);
+        setDealt({ day: sentOn, at: Date.now() });
         setOpenState("idle");
         await Promise.all([
           qc.invalidateQueries({ queryKey: packStatusKey(sentAs) }),
@@ -1018,7 +1023,14 @@ function PackPage() {
           fetching: mySecrets.isFetching,
           errored: mySecrets.isError,
         },
-        mySpares: { data: mySparesData, fetching: mySpares.isFetching, errored: mySpares.isError },
+        mySpares: {
+          // One from before the pack was on this screen may not know of it yet.
+          data: mySpares.dataUpdatedAt < dealt.at ? undefined : mySparesData,
+          fetching: mySpares.isFetching,
+          errored: mySpares.isError,
+        },
+        member: !!me?.participantId,
+        day: dealt.day,
         sold,
         pricing,
       }),
@@ -1031,8 +1043,11 @@ function PackPage() {
       mySecrets.isFetching,
       mySecrets.isError,
       mySparesData,
+      mySpares.dataUpdatedAt,
       mySpares.isFetching,
       mySpares.isError,
+      me?.participantId,
+      dealt,
       pricing,
       sold,
     ],
@@ -1598,7 +1613,7 @@ function PackPage() {
                 ? async (i) => {
                     const stand = standSlots[i];
                     if (!stand) return "Couldn't sell it — try again";
-                    const res = await sellSlot(stand.slot, stand.edition);
+                    const res = await sellSlot(stand.slot, stand.edition, dealt.day);
                     if (!res.ok) return res.message;
                     // A roster sale counted what was left itself; a secret's comes from
                     // the live secrets holding quoted on the button.
@@ -1615,6 +1630,7 @@ function PackPage() {
                 : undefined
             }
             sold={soldAwards}
+            onRetry={() => void mySpares.refetch()}
           />
         )}
       </div>

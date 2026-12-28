@@ -8,6 +8,7 @@ import { heldByLabel } from "@/lib/card-pulls";
 import { EASE_OUT } from "@/lib/motion";
 import { formatFullDay, plural } from "@/lib/format";
 import { copiesAfterSale, type PackIssue } from "@/lib/pack";
+import { NOW_SAYS } from "@/lib/pack-now";
 import { slotDetail, slotName, slotNews } from "@/lib/pull-news";
 import type { StandSlot } from "@/lib/stand-view";
 
@@ -17,8 +18,10 @@ const STAMP = { new: "New", upgrade: "Upgrade", duplicate: "Spare" } as const;
  * What came out of the pack, a line to a card.
  *
  * What each card was at the moment it was pulled, which a sale or a trade later the same day
- * does not undo. The set is on every line because the same face can be printed in more than
- * one of them, and a print from one set never counts towards another.
+ * does not undo. What can be done with it is about today, and stands at the end of the line: a
+ * price only for a copy that is still here and free to go, and a word about any other. The set
+ * is on every line because the same face can be printed in more than one of them, and a print
+ * from one set never counts towards another.
  */
 export function PackReceipt({
   slots,
@@ -29,6 +32,7 @@ export function PackReceipt({
   onLook,
   onSell,
   sold,
+  onRetry,
   offline,
 }: {
   slots: StandSlot[];
@@ -41,15 +45,20 @@ export function PackReceipt({
   onLook: (id: string) => void;
   onSell?: (index: number) => Promise<string | null>;
   sold?: Record<number, number>;
+  /** Ask again what they still hold, after a read that failed. */
+  onRetry?: () => void;
   offline: boolean;
 }) {
-  // The slot whose "Sell for" was tapped, while its question is open.
-  const [selling, setSelling] = useState<number | null>(null);
-  const target = selling == null ? null : slots[selling];
+  // The slot whose "Sell for" was tapped, while its question is open, at the price it said.
+  const [selling, setSelling] = useState<{ slot: number; value: number } | null>(null);
+  const target = selling && slots[selling.slot];
   const setName = useSetName();
   // The one count this pack could have moved. Under a pack of secrets it read as a verdict
   // on them: three new prints, and "0 / 18" at the foot of the receipt.
   const moved = slots.some(({ slot }, i) => slot.kind === "roster" && revealed.includes(i));
+  /** Whether a line had a price on it. Of any other, only that it has left is news. */
+  const priced = ({ sellValue }: StandSlot) => sellValue !== null && onSell !== undefined;
+  const unread = slots.some((s, i) => revealed.includes(i) && priced(s) && s.now === "unread");
   return (
     <>
       <section className="nf-receipt" aria-label="Pack record">
@@ -61,7 +70,7 @@ export function PackReceipt({
         </div>
         <ul>
           {slots.map((stand, i) => {
-            const { slot, sellValue } = stand;
+            const { slot, sellValue, now } = stand;
             const turned = revealed.includes(i);
             const news = turned ? slotNews(stand) : null;
             const soldFor = sold?.[i];
@@ -102,16 +111,21 @@ export function PackReceipt({
                     )}
                     {soldFor != null ? (
                       <span className="nf-receipt-detail">Sold · +{soldFor}</span>
-                    ) : sellValue && onSell && (slot.kind !== "secret" || slot.pullId) ? (
-                      <button
-                        type="button"
-                        onClick={() => setSelling(i)}
-                        disabled={offline}
-                        {...offlineReason(offline)}
-                        className="nf-receipt-act"
-                      >
-                        Sell for {sellValue}
-                      </button>
+                    ) : now === "held" || now === "confirming" ? (
+                      priced(stand) && (
+                        <button
+                          type="button"
+                          onClick={() => setSelling({ slot: i, value: sellValue ?? 0 })}
+                          // Its place and its words, and no way to press it until they are true.
+                          disabled={offline || now === "confirming"}
+                          {...offlineReason(offline)}
+                          className="nf-receipt-act"
+                        >
+                          Sell for {sellValue}
+                        </button>
+                      )
+                    ) : now === "gone" || (now && priced(stand)) ? (
+                      <span className="nf-receipt-detail nf-receipt-now">{NOW_SAYS[now]}</span>
                     ) : null}
                   </>
                 )}
@@ -119,6 +133,20 @@ export function PackReceipt({
             );
           })}
         </ul>
+        {unread && onRetry && (
+          <div className="nf-receipt-retry">
+            <p role="status">Couldn’t check which of these you still have.</p>
+            <button
+              type="button"
+              onClick={onRetry}
+              disabled={offline}
+              {...offlineReason(offline)}
+              className="nf-receipt-act"
+            >
+              Try again
+            </button>
+          </div>
+        )}
         {moved && progress && (
           <div className="nf-receipt-head mb-2 border-t border-b-0 pt-2.5 pb-0">
             <span>Roster progress</span>
@@ -131,17 +159,23 @@ export function PackReceipt({
 
       {/* One dialog for the receipt, pointed at whichever line was tapped, and keyed on it so a
           refusal said about one card is not shown on the next. */}
-      {onSell && selling != null && target?.sellValue && (
+      {onSell && selling && target && (
         <SellSpareDialog
-          key={selling}
+          key={selling.slot}
           open
           onOpenChange={(next) => {
             if (!next) setSelling(null);
           }}
           name={slotName(target)}
-          value={target.sellValue}
+          value={selling.value}
           copiesLeft={copiesAfterSale(target)}
-          onConfirm={() => onSell(selling)}
+          // The other phone can take it away under the question.
+          standing={
+            target.now === "held" || target.now === "confirming" || target.now === null
+              ? null
+              : NOW_SAYS[target.now]
+          }
+          onConfirm={() => onSell(selling.slot)}
         />
       )}
     </>

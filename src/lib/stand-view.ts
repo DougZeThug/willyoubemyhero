@@ -9,6 +9,7 @@ import type { Edition } from "@/lib/card-edition";
 import { FILM_LANDS_MS, FILM_TURN } from "@/lib/film-landing";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
 import type { PackSlot } from "@/lib/pack";
+import type { CopyNow } from "@/lib/pack-now";
 import { upgradeLabel, type PackOutcome } from "@/lib/pack-outcome";
 
 export type StandParticipant = {
@@ -36,20 +37,20 @@ export type StandSlot = {
   edition: Edition | null;
   outcome: PackOutcome;
   /**
-   * Copies held once this one lands, or null when nobody can say. What the ribbon
-   * prints: a fact about THIS pull, which a later sale or trade does not undo, so a
-   * duplicate is never shown as a first.
+   * Copies held once this one lands, or null when nobody can say. A fact about THIS
+   * pull, which a later sale or trade does not undo, so a duplicate is never shown as
+   * a first. Never said to be held now: that is the next one.
    */
   copies: number | null;
   /**
-   * Copies held right now, or null when that is not known (or not worth asking, as
-   * for a roster card, whose recorded count is the one to use). What the sell
-   * dialog quotes as "you'll still have" and the receipt records — facts about
-   * the vault, which is where a sale and a trade move the number. Absent, `copies`
-   * is quoted instead; null stays unknown.
+   * Copies held right now, or null when that is not known. What the stand and the
+   * receipt call "held", and the sell dialog quotes as "you'll still have". Absent
+   * where the phone's own count is all there is, and then `copies` is the answer.
    */
   held?: number | null;
-  /** What a spare copy would fetch, or null for nothing to say. */
+  /** Where the very copy in this slot is today, or null for a slot that names none. */
+  now: CopyNow | null;
+  /** What it would fetch as the spare it was, or null for nothing to say. Whether it can go is `now`. */
   sellValue: number | null;
   /** The roster row behind a roster slot. Null on a secret. */
   ep: StandParticipant | null;
@@ -147,15 +148,16 @@ export function resolveStand(current?: StandSlot) {
   const outcome = current?.outcome ?? "duplicate";
   const isDupe = outcome === "duplicate";
   /**
-   * The number the ribbon prints for whatever is on the mark.
+   * The numbers the ribbon goes by for whatever is on the mark.
    *
    * Null rather than 1 when the route has not answered: a stand that assumed
    * would stamp NEW on a card it knows nothing about, which is the one mistake
    * this ribbon must never make.
    */
   const standCopies = current?.copies ?? null;
+  const standHeld = current?.held;
   const climbed = current && outcome === "upgrade" ? upgradeLabel(current.slot) : null;
-  return { onSecret, ep, secret, rarity, edition, name, outcome, isDupe, standCopies, climbed };
+  return { onSecret, ep, secret, rarity, edition, name, outcome, isDupe, standCopies, standHeld, climbed }; // prettier-ignore
 }
 
 /** How long a card takes to leave the stand. Short, because the next one waits for it. */

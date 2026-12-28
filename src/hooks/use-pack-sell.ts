@@ -1,4 +1,10 @@
-import { dustBalanceKey, invalidateCardsMoved, packStatusKey } from "@/lib/query-keys";
+import {
+  dustBalanceKey,
+  invalidateCardsMoved,
+  invalidateSpares,
+  mySecretsKey,
+  packStatusKey,
+} from "@/lib/query-keys";
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -6,6 +12,7 @@ import { millCardCopy, sellSecretCard } from "@/lib/dust.functions";
 import { getTradeSpares } from "@/lib/trades.functions";
 import type { DustFailure } from "@/lib/dust-rows";
 import type { PackSlot } from "@/lib/pack";
+import { dealtCopy } from "@/lib/pack-now";
 import type { Edition } from "@/lib/card-edition";
 
 /**
@@ -47,8 +54,10 @@ const REROLLED = "Its finish has changed — sell it from the Shop";
  *   card and the number the button quoted.
  * - A roster slot carries no copy id (open_pack mints through record_card_pulls
  *   and keeps only the finish), so this asks for the member's copies at the moment
- *   of the tap and burns the one marked `pulledToday` — the one this pack minted,
- *   and there is only ever one per card per day. Not "any copy at this finish":
+ *   of the tap and burns the one pulled on the pack's own day — the one this pack
+ *   minted, and there is only ever one per card per day. The pack's day and not
+ *   "today": the receipt of one opened at 11:58 is still up at midnight, and a copy
+ *   dealt since is another one. Nor "any copy at this finish":
  *   the sold-receipts live in the route's state and a reload loses them, so a
  *   replayed slot would otherwise burn an older copy for every reload and
  *   confirm. Gone, it answers "already gone"; re-rolled since, it refuses too,
@@ -79,13 +88,24 @@ export function usePackSell(
   );
 
   return useCallback(
-    async (slot: PackSlot, edition: Edition | null): Promise<PackSellResult> => {
+    async (
+      slot: PackSlot,
+      edition: Edition | null,
+      /** The league day the pack was dealt on. */
+      day: string | null,
+    ): Promise<PackSellResult> => {
       if (!participantId) return { ok: false, message: FALLBACK };
+      /** The receipt still offered it, so what it goes by is out of date. */
+      const refuse = (message: string): PackSellResult => {
+        void invalidateSpares(qc, participantId);
+        void qc.invalidateQueries({ queryKey: mySecretsKey(actor) });
+        return { ok: false, message };
+      };
       try {
         if (slot.kind === "secret") {
           if (!slot.pullId) return { ok: false, message: FALLBACK };
           const res = await sellFn({ data: { secretPullId: slot.pullId } });
-          if (!res.ok) return { ok: false, message: REFUSALS[res.reason] ?? FALLBACK };
+          if (!res.ok) return refuse(REFUSALS[res.reason] ?? FALLBACK);
           settle(res.balance);
           return { ok: true, awarded: res.awarded };
         }
@@ -96,15 +116,11 @@ export function usePackSell(
         // so the day's pull vanishes from it the moment it is the member's only copy
         // and "Already gone" would be said of a card that is still in the vault. Found
         // here, a lone copy goes on to the RPC, which answers `last_copy` itself.
-        const copy = spares.ownedRoster.find(
-          (c) => c.eventParticipantId === slot.id && c.pulledToday,
-        );
-        if (!copy) return { ok: false, message: REFUSALS.not_yours ?? FALLBACK };
-        if (copy.edition !== edition || copy.assertedBy !== "server") {
-          return { ok: false, message: REROLLED };
-        }
+        const copy = dealtCopy(spares.ownedRoster, slot, day);
+        if (!copy) return refuse(REFUSALS.not_yours ?? FALLBACK);
+        if (copy.edition !== edition || copy.assertedBy !== "server") return refuse(REROLLED);
         const res = await millFn({ data: { cardCopyId: copy.copyId } });
-        if (!res.ok) return { ok: false, message: REFUSALS[res.reason] ?? FALLBACK };
+        if (!res.ok) return refuse(REFUSALS[res.reason] ?? FALLBACK);
         settle(res.balance);
         const held = spares.ownedRoster.filter((c) => c.eventParticipantId === slot.id).length;
         return { ok: true, awarded: res.awarded, remaining: Math.max(0, held - 1) };
@@ -112,6 +128,6 @@ export function usePackSell(
         return { ok: false, message: FALLBACK };
       }
     },
-    [participantId, sellFn, sparesFn, millFn, settle],
+    [qc, actor, participantId, sellFn, sparesFn, millFn, settle],
   );
 }

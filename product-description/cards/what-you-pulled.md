@@ -48,11 +48,31 @@ subtitle admits a secret was in the pack only once it has been turned.
 **Selling a spare.** For a member with dust switched on, "Sell for N" under a
 spare is a button. Tapping it asks first — "Sell Pickles?", the dust it pays and
 how many copies you keep — with "Keep it" and "Sell for N". Yes sells the copy
-the pack just dealt: a secret by the very row it minted, a roster card by a copy
-at the finish the line priced. The line then reads "Sold · +N" and the ribbon
-drops by one. A refusal stays in the dialog as one line beside the button —
-"Already gone — it left your vault" when a replayed pack still shows a card that
-was sold or traded earlier today. Offline, the button is disabled.
+the pack just dealt: a secret by the very row it minted, a roster card by the copy
+pulled on the pack's own day. The line then reads "Sold · +N". A refusal stays in
+the dialog as one line beside the button, and the receipt looks again at what you
+hold. Offline, the button is disabled.
+
+**Opened again later.** The pack can be looked at all day, and the receipt goes on
+saying what each card was when it came out: its level, its finish, its stamp. What
+stands at the end of a line is about today, and about that very copy. Another copy
+of the same card, at the same level or a better one, never takes its place.
+
+| Where the copy is now                        | What the line says                                        |
+| -------------------------------------------- | --------------------------------------------------------- |
+| Yours, and free to go                        | "Sell for N"                                              |
+| Not in your vault any more, however it left  | "No longer in your Vault"                                 |
+| In an offer that is waiting, whoever made it | "In a pending offer"                                      |
+| On your stall                                | "Up for sale"                                             |
+| Re-rolled to another finish                  | "Its finish has changed"                                  |
+| The only copy left of a player card          | "Your last copy"                                          |
+| Not answered yet                             | "Checking…", in the room the price has                    |
+| Could not be read                            | "Can't check right now", and one "Try again" for the pack |
+
+Only a card that had a price gets one of these, except that a card which has left
+says so whatever it was. "Spare · 2 held" is only said when two are held now;
+otherwise the same line reads "Spare when opened". If the card goes while the
+question is up, the question becomes "Nothing was sold" with the reason.
 
 **The collection counter.** Hidden for the whole reveal and shown here. A running
 total during the reveal would turn each card into an increment.
@@ -201,4 +221,5 @@ is noted below as something a screen reader user would not learn about.
   streak and milestone blocks fill in late by design, and nothing else was found
   that could leave the screen empty.
 
-Verified against willyoubemyhero commit `752d4fb`.
+Verified against willyoubemyhero commit `752d4fb`; selling and "Opened again later" were read again with
+the eighth audit, and checked in a browser with made-up cards.

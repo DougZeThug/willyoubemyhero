@@ -3,6 +3,7 @@ import { rarityStyle, type rarityMap } from "@/lib/card-rarity";
 import { toEdition } from "@/lib/card-edition";
 import { MILL_BY_EDITION, secretSellValue } from "@/lib/dust";
 import { rosterHeldNow, secretHeldNow, type PackSlot } from "@/lib/pack";
+import { copyNow, type HeldCopies } from "@/lib/pack-now";
 import { copiesAfter, slotOutcome, type LocalBefore } from "@/lib/pack-outcome";
 import { secretFoil } from "@/lib/secret-cards";
 
@@ -12,6 +13,20 @@ export type SoldSlot = { awarded: number; copies: number | null };
 /** A holdings query, reduced to what the "held now" answer depends on. */
 type Holding<T> = { data: T; fetching: boolean; errored: boolean };
 
+type Vault = { member: boolean; day: string | null; mySpares: HeldCopies };
+
+/** Where the copy of one slot is. Sold from this screen, it is the receipt that says so. */
+const standing = (slot: PackSlot, sold: boolean, { member, day, mySpares }: Vault) =>
+  member && !sold ? copyNow(slot, day, mySpares) : null;
+
+/** A guest's collection is on this phone and nowhere else, so the count at the deal is the count. */
+const heldRoster = (slot: PackSlot, sold: boolean, { member, mySpares }: Vault) => {
+  if (!member) return undefined;
+  if (sold) return null;
+  const { data: spares, fetching, errored } = mySpares;
+  return rosterHeldNow({ spares, slotId: slot.id, fetching, errored });
+};
+
 /**
  * Every slot, resolved for the stand and the summary.
  *
@@ -19,7 +34,8 @@ type Holding<T> = { data: T; fetching: boolean; errored: boolean };
  * bundle, the finish from the deal, the outcome from what was held before,
  * the count for the ribbon, and what a spare is worth — the last two gated
  * exactly as they always were: duplicates only, members only, silent while
- * the commissioner has dust switched off (`pricing`).
+ * the commissioner has dust switched off (`pricing`). Whether that very copy can
+ * still be sold is `now`, and is asked of the vault and never of the deal.
  */
 export function buildStandSlots(input: {
   slots: PackSlot[] | null;
@@ -27,12 +43,17 @@ export function buildStandSlots(input: {
   rarities: ReturnType<typeof rarityMap>;
   localBefore: Record<string, LocalBefore>;
   mySecrets: Holding<readonly { id: string; count: number }[] | undefined>;
-  mySpares: Holding<Parameters<typeof rosterHeldNow>[0]["spares"]>;
+  mySpares: HeldCopies;
+  /** A guest holds no copies the server could look for. What they hold is on the phone. */
+  member: boolean;
+  /** The league day this pack was dealt on. */
+  day: string | null;
   sold: Record<number, SoldSlot>;
   pricing: boolean;
 }): StandSlot[] {
-  const { slots, participants, rarities, localBefore, mySecrets, mySpares, sold, pricing } = input;
+  const { slots, participants, rarities, localBefore, mySecrets, sold, pricing } = input;
   return (slots ?? []).map((slot, i) => {
+    const now = standing(slot, i in sold, input);
     if (slot.kind === "secret") {
       const outcome = slotOutcome(slot);
       // The ribbon's count is about THIS pull, so it never falls below two for a
@@ -63,6 +84,7 @@ export function buildStandSlots(input: {
         outcome,
         copies,
         held,
+        now,
         sellValue:
           pricing && slot.duplicate && !(i in sold) ? secretSellValue(slot.card.tier) : null,
         ep: null,
@@ -75,14 +97,7 @@ export function buildStandSlots(input: {
     // quotes: a trade since the deal (the other phone accepting an offer) moves it.
     // Sold from this screen, the receipt is the count the sale itself read.
     const copies = sold[i] ? sold[i].copies : copiesAfter(slot, local);
-    const held = sold[i]
-      ? null
-      : rosterHeldNow({
-          spares: mySpares.data,
-          slotId: slot.id,
-          fetching: mySpares.fetching,
-          errored: mySpares.errored,
-        });
+    const held = heldRoster(slot, i in sold, input);
     // `MILL_BY_EDITION` rather than `millValue`, and that is safe rather than
     // optimistic: the finish is the one Postgres minted. A finish it did not
     // decide is null, and null prices nothing — no number is better than a
@@ -98,6 +113,7 @@ export function buildStandSlots(input: {
       outcome,
       copies,
       held,
+      now,
       sellValue,
       ep: participants.find((p) => p.id === slot.id) ?? null,
     };

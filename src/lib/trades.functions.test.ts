@@ -207,6 +207,41 @@ describe("getTradeSpares", () => {
     expect(theirs.roster.some((r) => "pulledToday" in r)).toBe(false);
   });
 
+  it("says which of your copies are spoken for, and nobody else's", async () => {
+    const db = {
+      ...holding(
+        copyRow(COPY_1, CARD_A, "gold", "server", { source: "pull", acquired_on: OLD_DAY }),
+        copyRow(COPY_2, CARD_A, "gold", "server"),
+        copyRow(COPY_3, CARD_A, "gold", "server"),
+      ),
+      "trade_offers.select": [{ data: [{ id: OFFER_ID }] }, { data: [] }],
+      "trade_offer_items.select": { data: [{ card_copy_id: COPY_1, secret_pull_id: null }] },
+      "market_listings.select": { data: [{ card_copy_id: COPY_2, secret_pull_id: null }] },
+    };
+    withDb(db);
+    const mine = (await spares(ME)).ownedRoster;
+    expect(mine.map((r) => r.committed)).toEqual(["offer", "market", undefined]);
+    expect(mine.map((r) => r.pulledOn)).toEqual([OLD_DAY, undefined, undefined]);
+    // Only what is still open counts, on either side of it, and only this member's.
+    const asked = mock.callsFor("trade_offers", "select");
+    expect(asked.map((c) => mock.eqValue(c, "status"))).toEqual(["pending", "pending"]);
+    expect(mock.eqValue(asked[0], "proposer_id")).toBe(ME);
+    expect(mock.eqValue(asked[1], "recipient_id")).toBe(ME);
+    const [listed] = mock.callsFor("market_listings", "select");
+    expect(mock.eqValue(listed, "status")).toBe("active");
+    expect(mock.eqValue(listed, "seller_id")).toBe(ME);
+
+    withDb(db);
+    const theirs = await spares(THEM);
+    expect(theirs.roster.some((r) => "committed" in r || "pulledOn" in r)).toBe(false);
+    expect(mock.callsFor("trade_offers", "select")).toEqual([]);
+  });
+
+  it("fails rather than leave out that a copy is spoken for", async () => {
+    withDb({ ...holding(copyRow(COPY_1, CARD_A, "gold")), "market_listings.select": { error: { message: "down" } } }); // prettier-ignore
+    await expect(spares(ME)).rejects.toMatchObject({ message: "down" });
+  });
+
   it("asks about the participant in the payload, not the one holding the token", async () => {
     // The one id these handlers legitimately take from a request: you cannot
     // compose an offer without seeing what the other person has spare.

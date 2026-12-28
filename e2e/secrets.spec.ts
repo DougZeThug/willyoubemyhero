@@ -42,6 +42,10 @@ async function asMember(page: Page, participantId = "p-alice") {
   );
 }
 
+/** A copy the vault holds, and what a member's own list says when these are all of them. */
+const spareOf = (cardId: string, pullId: string, tier = "common") => ({ pullId, cardId, name: "", artUrl: null, tier, lastCopy: false, collection: null, viewerOwns: true }); // prettier-ignore
+const holding = (...secrets: ReturnType<typeof spareOf>[]) => ({ participantId: "p-alice", ownedRoster: [], roster: [], secrets, blocked: [] }); // prettier-ignore
+
 /** Deal a pack with the secret in the middle slot. */
 function withSecret(
   server: ServerFnMock,
@@ -392,6 +396,7 @@ test.describe("a secret in the pack", () => {
       pulled: 1,
       cards: [{ ...SECRET_CARD, firstPulledOn: LEAGUE_DAY, count: 2, ownerCount: 1 }],
     });
+    server.set("getTradeSpares", holding(spareOf(SECRET_CARD.id, "pull-today")));
     server.set("sellSecretCard", {
       ok: true,
       awarded: 15,
@@ -413,6 +418,59 @@ test.describe("a secret in the pack", () => {
     await expect(dialog).toBeHidden();
     await expect(page.getByText("Sold · +15")).toBeVisible();
     expect(server.calls.filter((c) => c.includes("sellSecretCard"))).toHaveLength(1);
+  });
+
+  test("prices only what is still theirs when a finished pack is opened again", async ({
+    page,
+    server,
+  }) => {
+    // Three spares when it was opened. By now the second phone has traded two of them away, and
+    // what is left of each is another copy at another level.
+    await asMember(page);
+    server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: true });
+    server.set("getDustBalance", { balance: 0 });
+    const ids = ["sec-a", "sec-b", "sec-c"];
+    const names = ["Bean Ashby", "Dana Brook", "Kit Cobble"];
+    withSecret(server);
+    server.set(
+      "openPack",
+      packResponse(
+        ids.map((id, i) => {
+          const card = { ...SECRET_CARD, id, name: names[i]! };
+          return { ...secretSlot({ duplicate: true, tierBefore: "rare", card }), id, pullId: `pull-${id}` }; // prettier-ignore
+        }),
+      ),
+    );
+    server.set("getMySecrets", {
+      pulled: 6,
+      cards: ids.map((id, i) => ({ ...SECRET_CARD, id, name: names[i]!, tier: "rare", firstPulledOn: LEAGUE_DAY, count: 2, ownerCount: 1 })), // prettier-ignore
+    });
+    const older = ids.map((id) => spareOf(id, `older-${id}`, "rare"));
+    server.set("getTradeSpares", holding(...older, ...ids.map((id) => spareOf(id, `pull-${id}`))));
+    await page.goto("/players/pack");
+    await tearPack(page);
+    await revealAll(page);
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
+    const prices = packRecord(page).getByRole("button", { name: "Sell for 15" });
+    await expect(prices).toHaveCount(3);
+
+    server.set("getTradeSpares", holding(...older, spareOf("sec-a", "pull-sec-a")));
+    await page.reload();
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
+    await expect(prices).toHaveCount(1);
+    await expect(packRecord(page).getByText("No longer in your Vault")).toHaveCount(2);
+    // What they were is still what they were.
+    await expect(packRecord(page).getByText("Spare", { exact: true })).toHaveCount(3);
+    await expect(packRecord(page).getByText(/Common/)).toHaveCount(3);
+
+    // And a read that fails takes the prices away without saying that anything has gone.
+    server.fail("getTradeSpares", "down");
+    await page.reload();
+    await expect(packRecord(page).getByText("Can’t check right now")).toHaveCount(3);
+    await expect(prices).toHaveCount(0);
+    server.recover("getTradeSpares");
+    await packRecord(page).getByRole("button", { name: "Try again" }).click();
+    await expect(prices).toHaveCount(1);
   });
 
   test("the fan gives nothing away, whatever the pack holds", async ({ page, server }) => {

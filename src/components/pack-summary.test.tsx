@@ -68,6 +68,7 @@ function roster(
     edition: slot?.edition === undefined ? "standard" : slot.edition,
     outcome: "new",
     copies: 1,
+    now: null,
     sellValue: null,
     ep,
     ...rest,
@@ -93,6 +94,7 @@ function secret(
     edition: null,
     outcome: "new",
     copies: 1,
+    now: null,
     sellValue: null,
     ep: null,
     ...rest,
@@ -104,8 +106,8 @@ const THREE = [roster(0), roster(1), roster(2)];
 /** The pack with `first` dealt in the first slot and plain new cards after it. */
 const leading = (first: StandSlot) => [first, roster(1), roster(2)];
 
-function renderSummary(over: Partial<React.ComponentProps<typeof PackSummary>> = {}) {
-  return render(
+function summary(over: Partial<React.ComponentProps<typeof PackSummary>> = {}) {
+  return (
     <PackSummary
       slots={THREE}
       cards={undefined}
@@ -124,9 +126,10 @@ function renderSummary(over: Partial<React.ComponentProps<typeof PackSummary>> =
       claimError={null}
       onClaim={() => {}}
       {...over}
-    />,
+    />
   );
 }
+const renderSummary = (over: Parameters<typeof summary>[0] = {}) => render(summary(over));
 
 /** One card's line on the receipt. */
 const line = (i: number) =>
@@ -350,14 +353,14 @@ describe("what a spare is worth", () => {
     screen.queryAllByText(/^Sell for \d+$/).filter((el) => !el.closest(".sr-only"));
 
   it("prices a spare roster copy", () => {
-    renderSummary({ slots: leading(roster(0, { outcome: "duplicate", copies: 2, sellValue: 40 })), onSell: vi.fn() }); // prettier-ignore
+    renderSummary({ slots: leading(roster(0, { outcome: "duplicate", copies: 2, now: "held", sellValue: 40 })), onSell: vi.fn() }); // prettier-ignore
     expect(worth()).toHaveLength(1);
     expect(worth()[0]).toHaveTextContent("Sell for 40");
   });
 
   it("prices a duplicate secret", () => {
     renderSummary({
-      slots: [secret({ outcome: "duplicate", copies: 2, sellValue: 30, slot: { duplicate: true, pullId: "pull-1" } })], // prettier-ignore
+      slots: [secret({ outcome: "duplicate", copies: 2, now: "held", sellValue: 30, slot: { duplicate: true, pullId: "pull-1" } })], // prettier-ignore
       onSell: vi.fn(),
     });
     expect(worth()[0]).toHaveTextContent("Sell for 30");
@@ -372,7 +375,7 @@ describe("what a spare is worth", () => {
 });
 
 describe("selling from the summary", () => {
-  const spare = () => roster(0, { outcome: "duplicate", copies: 2, sellValue: 40 });
+  const spare = () => roster(0, { outcome: "duplicate", copies: 2, now: "held", sellValue: 40 });
 
   it("names no sum nobody can collect", () => {
     renderSummary({ slots: leading(spare()) });
@@ -403,7 +406,7 @@ describe("selling from the summary", () => {
     ],
     ["does not guess at what is left while the live holding is unknown", null, "+40 dust."],
   ] satisfies [string, number | null, string][])("%s", async (_, held, quote) => {
-    const dealt = roster(0, { outcome: "duplicate", copies: 3, held, sellValue: 40 });
+    const dealt = roster(0, { outcome: "duplicate", copies: 3, held, now: "held", sellValue: 40 });
     renderSummary({ slots: leading(dealt), onSell: vi.fn(() => Promise.resolve(null)) });
 
     await userEvent.click(screen.getByRole("button", { name: "Sell for 40" }));
@@ -442,8 +445,73 @@ describe("selling from the summary", () => {
     });
     expect(screen.queryByRole("button", { name: "Sell for 30" })).toBeNull();
     unmount();
-    renderSummary({ slots: [secret({ ...dupe, slot: { duplicate: true, pullId: "pull-1" } })], onSell }); // prettier-ignore
+    renderSummary({ slots: [secret({ ...dupe, now: "held", slot: { duplicate: true, pullId: "pull-1" } })], onSell }); // prettier-ignore
     expect(screen.getByRole("button", { name: "Sell for 30" })).toBeInTheDocument();
+  });
+
+  // A receipt is looked at again all day. What each card was stays; what can be done with it is
+  // about the very copy that was dealt, today.
+  const opened = (now: StandSlot["now"], held: number | null = 1) =>
+    secret({ outcome: "duplicate", copies: 2, held, now, sellValue: 30, slot: { duplicate: true, pullId: "p" } }); // prettier-ignore
+
+  it("puts one price on a pack of three spares two of which have left", () => {
+    renderSummary({ slots: [opened("held", 2), opened("gone"), opened("gone")], onSell: vi.fn() });
+    expect(stamps()).toEqual(["Spare", "Spare", "Spare"]);
+    expect(screen.getAllByRole("button", { name: /^Sell for/ })).toHaveLength(1);
+    expect(within(line(0)).getByText("Spare")).toHaveAttribute("title", "Spare · 2 held");
+    for (const i of [1, 2]) {
+      expect(within(line(i)).getByText("No longer in your Vault")).toBeInTheDocument();
+      expect(within(line(i)).getByText("Spare")).toHaveAttribute("title", "Spare when opened");
+    }
+  });
+
+  it.each([
+    ["offer", "In a pending offer"],
+    ["market", "Up for sale"],
+    ["changed", "Its finish has changed"],
+    ["last", "Your last copy"],
+    ["checking", "Checking…"],
+  ] as const)("says why a copy that is %s has no price", (now, says) => {
+    renderSummary({ slots: leading(opened(now)), onSell: vi.fn() });
+    expect(within(line(0)).getByText(says)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Sell for/ })).toBeNull();
+  });
+
+  it("keeps the price in its place while the vault is asked again, and out of reach", () => {
+    renderSummary({ slots: leading(opened("confirming", null)), onSell: vi.fn() });
+    expect(screen.getByRole("button", { name: "Sell for 30" })).toBeDisabled();
+  });
+
+  it("offers to ask again when nobody could say, once for the whole pack", async () => {
+    const onRetry = vi.fn();
+    renderSummary({ slots: [opened("unread", null), opened("unread", null), roster(2)], onSell: vi.fn(), onRetry }); // prettier-ignore
+    expect(screen.getAllByText("Can’t check right now")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that a first copy has left, and stops calling it one in the vault", () => {
+    renderSummary({ slots: leading(roster(0, { now: "gone" })), onSell: vi.fn() });
+    expect(within(line(0)).getByText("No longer in your Vault")).toBeInTheDocument();
+    expect(tallied()).toMatch(/^3 new prints from today's pack/);
+  });
+
+  it("is silent about a card there was never anything to say about", () => {
+    renderSummary({ slots: leading(roster(0, { now: "market" })), onSell: vi.fn() });
+    expect(within(line(0)).queryByText("Up for sale")).toBeNull();
+  });
+
+  it("takes the question back when the other phone has traded the card away under it", async () => {
+    const onSell = vi.fn(async () => null);
+    const { rerender } = renderSummary({ slots: leading(opened("held", 2)), onSell });
+    await userEvent.click(screen.getByRole("button", { name: "Sell for 30" }));
+    const dialog = await screen.findByRole("alertdialog");
+    rerender(summary({ slots: leading(opened("gone")), onSell }));
+    expect(dialog).toHaveTextContent("Nothing was sold. No longer in your Vault.");
+    expect(within(dialog).queryByRole("button", { name: /^Sell for/ })).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(onSell).not.toHaveBeenCalled();
   });
 
   it("says what a sold card fetched instead of offering it again", () => {

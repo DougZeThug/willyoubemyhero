@@ -10,10 +10,20 @@ describe("what a pull was", () => {
     ["another one", "duplicate", 3, null, { kind: "duplicate", text: "Spare · 3 held" }],
     ["a better one", "upgrade", 2, { label: "Gold" }, { kind: "upgrade", text: "Upgrade to Gold" }],
     // Once one of the two is sold there is one left, and it is still not the first.
-    ["a spare that was sold", "duplicate", 1, null, { kind: "duplicate", text: "Spare" }],
+    ["a spare that was sold", "duplicate", 1, null, { kind: "duplicate", text: "Spare when opened" }], // prettier-ignore
     ["a card nobody could count", "duplicate", null, null, null],
   ] as const)("calls %s what it is", (_, outcome, copies, climbed, news) => {
     expect(pullNews({ outcome, copies, climbed })).toEqual(news);
+  });
+
+  it.each([
+    [3, "Spare · 3 held"],
+    [1, "Spare when opened"],
+    [0, "Spare when opened"],
+    // Nobody can say yet, or could not: the pack knows what it was and not what is held.
+    [null, "Spare when opened"],
+  ])("only calls copies held that are, whatever the pack said (%s)", (held, text) => {
+    expect(pullNews({ outcome: "duplicate", copies: 2, held, climbed: null })?.text).toBe(text);
   });
 
   it("names the finish when there is one, and the tier when there is not", () => {

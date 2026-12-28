@@ -1,7 +1,7 @@
 import {
   cardPullCountsKey,
   collectionTrophiesKey,
-  dustSparesKey,
+  invalidateSpares,
   marketListingsKey,
   mySecretsKey,
   myStallKey,
@@ -300,7 +300,8 @@ export function MarketPanel({
         return;
       }
       void qc.invalidateQueries({ queryKey: myStallKey(participantId) });
-      void qc.invalidateQueries({ queryKey: dustSparesKey(participantId) });
+      // Both lists: each copy on them says whether it is up for sale.
+      void invalidateSpares(qc, participantId);
       closeListing();
       cue("stamp");
       toast(`Up for ${res.price} dust`);
@@ -312,7 +313,7 @@ export function MarketPanel({
     mutationFn: (listingId: string) => cancelFn({ data: { listingId } }),
     onSuccess: (res) => {
       void qc.invalidateQueries({ queryKey: myStallKey(participantId) });
-      void qc.invalidateQueries({ queryKey: dustSparesKey(participantId) });
+      void invalidateSpares(qc, participantId);
       if (!res.ok) {
         toast(res.reason === "resolved" ? "Somebody already bought that one" : "Could not pull it");
         return;
