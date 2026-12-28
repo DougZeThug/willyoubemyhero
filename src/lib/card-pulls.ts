@@ -7,6 +7,7 @@
 // claimed members quietly announces how many of the group have signed in. It also
 // means no response anywhere in this app carries a total, which is what keeps the
 // secret set's size protected by construction rather than by care.
+import { formatDay } from "./format";
 
 /** `event_participants.id` → how many people hold it. */
 export type CardPullCounts = Record<string, number>;
@@ -60,6 +61,12 @@ export type MyCardStats = {
 export function packsOpenedLabel(count: number | undefined): string | null {
   if (!count || count <= 0) return null;
   return count === 1 ? "1 pack opened" : `${count} packs opened`;
+}
+
+/** The same with the day it began, the one moment of a collector's own the app has on record. */
+export function packsSoFar(count: number, firstOn: string | null): string | null {
+  const opened = packsOpenedLabel(count);
+  return opened && firstOn ? `${opened} · your first on ${formatDay(firstOn)}` : opened;
 }
 
 /**
