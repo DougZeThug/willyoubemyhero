@@ -14,7 +14,9 @@ import { finishSheetExit } from "@/test/sheet";
 const { wrapper } = createQueryWrapper();
 
 vi.mock("./holo-card", () => ({
-  HoloCard: ({ name }: { name: string }) => <div>{name}</div>,
+  HoloCard: ({ name, frontUrl }: { name: string; frontUrl: string | null }) => (
+    <div data-front={frontUrl ?? undefined}>{name}</div>
+  ),
   FLIP_CURVE: "linear",
   FLIP_EDGE_AT: 0.384,
 }));
@@ -487,11 +489,21 @@ describe("a settled offer", () => {
     expect(sides[0].cards).toContain("Bob Blitz");
   });
 
+  const withArt = (mine: boolean) => {
+    const card = { ...theirSecret(mine), artUrl: "https://example.test/gary-art.webp" };
+    return settled("declined", { proposerGives: [card as never] });
+  };
+
   it("keeps a card that never reached you face down", async () => {
-    const { sides } = await openReceipt(settled("declined", { proposerGives: [theirSecret(false)] })); // prettier-ignore
+    const { sides } = await openReceipt(withArt(false));
     expect(sides[0].cards).toContain("Gary The Grill");
-    expect(document.querySelector("img[src*=art]")).toBeNull();
+    expect(document.body.innerHTML).not.toContain("gary-art");
     expect(screen.queryByText("Pets")).not.toBeInTheDocument();
+  });
+
+  it("shows the art of one you do have, which is how the test above would notice it", async () => {
+    await openReceipt(withArt(true));
+    expect(document.body.innerHTML).toContain("gary-art");
   });
 
   it("still names a card you got and have sold since", async () => {
