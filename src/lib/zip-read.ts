@@ -20,7 +20,9 @@ const viewOf = async (blob: Blob) => new DataView(await blob.arrayBuffer());
 
 function findEnd(tail: DataView): number {
   for (let at = tail.byteLength - END_SIZE; at >= 0; at -= 1) {
-    if (tail.getUint32(at, true) === END_MARK) return at;
+    if (tail.getUint32(at, true) !== END_MARK) continue;
+    // The comment can hold the same four bytes. Only the real record's comment ends with the zip.
+    if (at + END_SIZE + tail.getUint16(at + 20, true) === tail.byteLength) return at;
   }
   throw new Error("That is not a zip this app can read.");
 }

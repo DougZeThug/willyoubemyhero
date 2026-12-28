@@ -178,6 +178,20 @@ describe("a batch that does not all get through", () => {
     expect(fns.uploadSecretCardLayers).not.toHaveBeenCalled();
   });
 
+  it("takes the half that was missing from a second drop, and keeps what was typed", async () => {
+    mount();
+    await drop(await zipOf(`${GARY}.webp`, `${GARY}-maps.webp`));
+    const name = await screen.findByLabelText("Name for Gary the Grill.webp");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Gary");
+    await drop(await zipOf(`${GARY}.webp`, `${GARY}-backdrop.webp`));
+    expect(await screen.findByText("With its depth")).toBeVisible();
+    await userEvent.click(await addButton(1));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("1 added to the set"));
+    expect(sent()[0]!.cards[0]!.name).toBe("Gary");
+    expect(fns.uploadSecretCardLayers).toHaveBeenCalledOnce();
+  });
+
   it("adds nothing to a card whose art was replaced since", async () => {
     fns.createSecretCards.mockResolvedValue({
       results: [{ ok: true, id: "x", name: "Gary", version: null, already: true, hasArt: true }],

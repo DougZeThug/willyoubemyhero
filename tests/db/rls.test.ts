@@ -297,6 +297,18 @@ describe("server-only tables", () => {
       [IDS.alice],
     ],
     [
+      "the date of the next launch",
+      "public.card_launch",
+      `INSERT INTO public.card_launch (goes_live_at) VALUES ($1::timestamptz)`,
+      ["2099-01-01 05:01:00+00"],
+    ],
+    [
+      "the day with a special pack",
+      "public.special_packs",
+      `INSERT INTO public.special_packs (day, card_count) VALUES ($1::date, 5)`,
+      ["2099-01-01"],
+    ],
+    [
       "a cast ballot, before the reveal",
       "public.award_votes",
       `INSERT INTO public.award_votes (event_id, category, voter_participant_id, target_participant_id)

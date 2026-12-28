@@ -251,6 +251,15 @@ describe("a pack that was torn and refused", () => {
     expect(openPack).toHaveBeenCalledTimes(1);
   });
 
+  it("is there to look at when another phone opened it first", async () => {
+    pack.status = says({ dealable: false, opensAt: `${leagueDay()}T17:01:00Z` });
+    const page = render(<PackPage />);
+    expect(await screen.findByRole("heading", { name: /^Opens at/ })).toBeVisible();
+    pack.status = says({ openedToday: true });
+    page.rerender(<PackPage />);
+    expect(await screen.findByRole("heading", { name: "Already opened" })).toBeVisible();
+  });
+
   // Sealed again without a word, it would be torn and refused in circles.
   it("says so when the status still promised one", async () => {
     pack.status = says({});

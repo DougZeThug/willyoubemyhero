@@ -54,11 +54,11 @@ import { readAllRowsById } from "./paged-read.server";
  */
 
 /** Storage path for a card's art. Never the name, never a slug — see below. */
-function artPath(cardId: string, ext: string) {
+function artPath(cardId: string, ext: string, version: number) {
   // A signed URL carries its path in plaintext, so `secrets/07-the-dog.webp`
   // would hand anyone who pulled one card both the joke and the size of the set.
   // The bucket grants SELECT to service_role only, so it cannot be listed either.
-  return `secrets/${cardId}/art-${Date.now()}.${ext}`;
+  return `secrets/${cardId}/art-${version}.${ext}`;
 }
 
 function toView(
@@ -648,13 +648,16 @@ type AddedCard =
     }
   | { name: string; ok: false; error: string };
 
-/** How long after its row a card's own first art can land. Later art is a replacement. */
-const FIRST_ART_MS = 2 * 60_000;
+/**
+ * The version of the art a card is added with: the moment of its row. Art that replaces it is
+ * named after its own moment, so this alone says whether a card still has the art it came with.
+ */
+const firstVersion = (row: SecretCardRow) => Date.parse(row.created_at);
 
 /** The answer for a card that is in the set with art, sent again. */
 function alreadyThere(row: SecretCardRow & { art_path: string }): AddedCard {
   const { version } = artFile(row.art_path);
-  const original = Number(version) - Date.parse(row.created_at) < FIRST_ART_MS;
+  const original = Number(version) === firstVersion(row);
   return {
     name: row.name,
     ok: true,
@@ -690,14 +693,8 @@ async function addCard(input: z.infer<typeof newCard>, waits: boolean): Promise<
       .eq("id", input.id)
       .maybeSingle<SecretCardRow>();
     row = found.data;
+    // Without art, the earlier try broke off halfway and this one finishes it.
     if (row?.art_path) return alreadyThere({ ...row, art_path: row.art_path });
-    // The earlier try broke off before the art. A card begins with its first art, and
-    // `alreadyThere` measures from that beginning.
-    await db
-      .from("secret_cards")
-      .update({ created_at: new Date().toISOString() })
-      .eq("id", input.id)
-      .is("art_path", null);
   }
   if (!row) return { name, ok: false, error: "That card could not be read back." };
   const { id } = row;
@@ -711,8 +708,7 @@ async function addCard(input: z.infer<typeof newCard>, waits: boolean): Promise<
   }
   if (!input.dataUrl) return { name, ok: true, id, hasArt: false, version: null, already: false };
   try {
-    const path = await storeArt(id, input.dataUrl);
-    return { name, ok: true, id, hasArt: true, version: artFile(path).version, already: false };
+    return await storeFirstArt(row, input.dataUrl);
   } catch (e) {
     // The row survives without art. It is invisible to the pull until the
     // admin retries the upload, which is the safe direction to fail.
@@ -746,10 +742,49 @@ export const createSecretCards = createServerFn({ method: "POST" })
     return { ok: true as const, results };
   });
 
-/** Upload the bytes, then point the row at them. Shared by create and re-upload. */
-async function storeArt(cardId: string, dataUrl: string) {
+async function uploadArt(cardId: string, dataUrl: string, version: number) {
   const { contentType, ext, bytes } = decodeImageDataUrl(dataUrl);
-  const path = artPath(cardId, ext);
+  const path = artPath(cardId, ext, version);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { error } = await supabaseAdmin.storage
+    .from("participant-photos")
+    .upload(path, bytes, { contentType, upsert: true });
+  if (error) throw error;
+  return path;
+}
+
+/**
+ * The art a new card comes with, for as long as it has none.
+ *
+ * A try that seemed lost can still be running when the next one is made. Whichever comes second
+ * leaves the card alone, or it would take the depth and the film away with the art it replaced.
+ */
+async function storeFirstArt(row: SecretCardRow, dataUrl: string): Promise<AddedCard> {
+  const { id, name } = row;
+  const path = await uploadArt(id, dataUrl, firstVersion(row));
+  const db = await adminDb();
+  const { data: updated, error } = await db
+    .from("secret_cards")
+    .update({ art_path: path })
+    .eq("id", id)
+    .is("art_path", null)
+    .select("id");
+  if (error) throw error;
+  if (updated.length > 0) {
+    return { name, ok: true, id, hasArt: true, version: artFile(path).version, already: false };
+  }
+  const { data: now } = await db
+    .from("secret_cards")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle<SecretCardRow>();
+  if (now?.art_path !== path) await removePaths(db, [path]);
+  if (!now?.art_path) throw new Error("That card was removed meanwhile.");
+  return alreadyThere({ ...now, art_path: now.art_path });
+}
+
+/** Give a card other art: upload the bytes, then point the row at them. */
+async function storeArt(cardId: string, dataUrl: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db = await adminDb();
 
@@ -759,10 +794,7 @@ async function storeArt(cardId: string, dataUrl: string) {
     .eq("id", cardId)
     .maybeSingle<Pick<SecretCardRow, "art_path">>();
 
-  const { error: upErr } = await supabaseAdmin.storage
-    .from("participant-photos")
-    .upload(path, bytes, { contentType, upsert: true });
-  if (upErr) throw upErr;
+  const path = await uploadArt(cardId, dataUrl, Date.now());
 
   const { error: dbErr } = await db
     .from("secret_cards")

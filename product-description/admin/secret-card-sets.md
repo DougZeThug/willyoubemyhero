@@ -147,8 +147,9 @@ The panel has an unusual number of first writes, because most of its controls sa
 the moment you touch them rather than behind a Save button.
 
 - **"Add N to the set."** Each image is downscaled and re-encoded in your browser
-  first — 1600px on the long edge, WebP where the browser can — and the batch goes
-  as one request of up to forty cards, each card's row inserted before its art.
+  first — 1600px on the long edge, WebP where the browser can — and goes as a
+  request of its own, the card's row inserted before its art. A card that fails
+  costs only itself: it stays staged, and the next tap sends it again.
 - **A foil or a border chip.** Picking one _is_ the intent, so it saves on
   change. Arrow keys walk the strip and fire a save per step; the saves are
   chained per card so the row settles on the last key you pressed rather than on
@@ -358,5 +359,5 @@ losing the vocabulary people argue about each other's cards with.
   secret-facing handler at this commit; the admin catalogue and the completed-set
   field are the only two places a total exists at all.
 
-Verified against willyoubemyhero commit `b46f330`; the people on a card and what it says were added on
-2026-12-28.
+Verified against willyoubemyhero commit `b46f330`; the people on a card and what it says, and the
+sections on Card Launch and on zips, were added on 2026-12-28 from pull request 259.

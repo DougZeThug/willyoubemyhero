@@ -965,10 +965,10 @@ const SCENES: Scene[] = [
       const row = (id: string, name: string, collection: string, hasIntro: boolean) => ({ ...SECRET_CARD, id, name, collection, active: true, weight: 100, hasArt: true, artUrl: ART_URL, hasDepth: true, hasIntro, waiting: true, ownerCount: 0 }); // prettier-ignore
       server.set("getCardLaunch", {
         ready: true,
-        goesLiveAt: "2027-01-01T05:01:00Z",
+        goesLiveAt: "2999-01-01T05:01:00Z",
         backUrl: BACK_URL,
         packs: [
-          { day: "2027-01-01", cardCount: 5, promisedSet: "party", sets: ["party", "pets"], title: "Happy New Year" }, // prettier-ignore
+          { day: "2999-01-01", cardCount: 5, promisedSet: "party", sets: ["party", "pets"], title: "Happy New Year" }, // prettier-ignore
         ],
       });
       server.set("listSecretCards", {

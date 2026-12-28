@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -68,6 +68,7 @@ function PackDay({
       <p className="mt-1 text-meta leading-snug text-muted-foreground">
         {name && `At least one from ${name} (${plural(promised, "card")} there now). `}
         The rest from {plural(pack.sets.length, "set")} with {plural(all, "card")} between them.
+        {all < pack.cardCount && " That does not fill a pack, so other cards join in."}
       </p>
       {name && promised === 0 && (
         <p className="mt-1 text-meta font-semibold leading-snug text-warn">
@@ -233,6 +234,7 @@ function headline({ ready }: CardLaunch, goesLiveAt: string | null): string {
  * The button is for doing it by hand, earlier.
  */
 export function CardLaunchPanel() {
+  const qc = useQueryClient();
   const launch = useCardLaunch();
   const listFn = useServerFn(listSecretCards);
   // The same key and options as SecretCardsPanel, which is on the same page: one request.
@@ -246,6 +248,14 @@ export function CardLaunchPanel() {
   const waiting = cards.filter((c) => c.waiting);
   const artless = waiting.filter((c) => !c.hasArt).length;
   const plan = launch.data;
+  // The launch has just been, on a page that was left open: the list still has every card waiting.
+  const planned = useRef(false);
+  useEffect(() => {
+    if (planned.current && plan && !plan.goesLiveAt) {
+      void qc.invalidateQueries({ queryKey: secretCardsKey() });
+    }
+    planned.current = !!plan?.goesLiveAt;
+  }, [qc, plan]);
   const goesLiveAt = plan && !isOut(plan.goesLiveAt) ? plan.goesLiveAt : null;
 
   return (

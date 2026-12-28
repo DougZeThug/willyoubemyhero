@@ -650,8 +650,18 @@ function PackPage() {
   const packSize = todays?.packSize ?? PACK_SIZE;
   const opensAt = todays?.opensAt;
   const head = sealedHead(today, todays);
+  // Midnight has been here, and the server is just being asked about it. Torn now, the new day's
+  // cards would be kept as yesterday's and sealed again halfway through.
+  const turning = status.isFetching && !!serverDay && serverDay < leagueDay();
   const canTear =
-    !torn && !nothingIn && !!identity && !!actor && !!status.data && !!bundle && collectionLoaded;
+    !torn &&
+    !nothingIn &&
+    !turning &&
+    !!identity &&
+    !!actor &&
+    !!status.data &&
+    !!bundle &&
+    collectionLoaded;
   /**
    * Why it cannot, once that is more than a matter of time.
    *

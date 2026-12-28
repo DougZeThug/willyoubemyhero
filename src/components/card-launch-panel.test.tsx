@@ -1,7 +1,7 @@
 // The launch switch in Admin. What it says before anything is planned matters as much as the
 // switch: it is the only place that shows a promise that cannot be kept.
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { createQueryWrapper } from "@/test/query";
@@ -96,6 +96,21 @@ describe("what is planned", () => {
   });
 });
 
+describe("the launch itself, on a page that was left open", () => {
+  afterEach(() => vi.useRealTimers());
+  it("says by itself that the cards are out", async () => {
+    const at = Date.parse("2999-01-01T05:01:00Z");
+    vi.useFakeTimers({ now: at - 60_000, shouldAdvanceTime: true });
+    mount(plan(), [card("a")]);
+    expect(await screen.findByText(/^1 card is waiting/)).toBeVisible();
+    fns.getCardLaunch.mockResolvedValue(plan({ goesLiveAt: null }));
+    expect(fns.listSecretCards).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(62_000));
+    await waitFor(() => expect(fns.listSecretCards).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/is waiting/)).toBeNull();
+  });
+});
+
 describe("the special pack", () => {
   it("counts what it will be dealt from", async () => {
     mount(plan({ packs: [PARTY] }), [
@@ -108,6 +123,11 @@ describe("the special pack", () => {
     ]);
     expect(await screen.findByText("January 1: 5 cards in every pack")).toBeVisible();
     expect(await screen.findByText(/At least one from Garden Party \(1 card there now\)\. The rest from 2 sets with 3 cards/)).toBeVisible(); // prettier-ignore
+  });
+
+  it("says so when its sets do not fill a pack", async () => {
+    mount(plan({ packs: [PARTY] }), [card("a")]);
+    expect(await screen.findByText(/That does not fill a pack, so other cards join in/)).toBeVisible(); // prettier-ignore
   });
 
   it("warns while the promised set is empty", async () => {

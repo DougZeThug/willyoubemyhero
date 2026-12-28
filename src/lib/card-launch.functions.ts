@@ -89,13 +89,18 @@ const NO_BACK = {
 async function replaceWaitingBack(back: Record<keyof typeof NO_BACK, string | null>) {
   const db = await launchDb();
   const before = await readLaunch();
-  const { data: rows, error } = await db
+  const update = db
     .from("card_launch")
     .update(back)
     // Not one whose time has come: the next phone to look puts that in place, and an upload
     // that slipped in between would never be shown by anything.
-    .gt("goes_live_at", new Date().toISOString())
-    .select("back_path");
+    .gt("goes_live_at", new Date().toISOString());
+  // Only the back that was just read. One that went live in between is the back in use now, and
+  // deleting its files would leave every card without one.
+  const waiting = before?.back_path;
+  const { data: rows, error } = await (
+    waiting ? update.eq("back_path", waiting) : update.is("back_path", null)
+  ).select("back_path");
   if (error) throw error;
   if (rows.length === 0) return false;
   await removePaths(await adminDb(), [

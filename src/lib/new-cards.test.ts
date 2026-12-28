@@ -80,8 +80,17 @@ describe("openZip", () => {
 
   it("says so when it is no zip, or packed some other way", async () => {
     await expect(openZip(new Blob(["not a zip at all, only words"]))).rejects.toThrow(/not a zip/);
+    const cut = packedZip([{ path: "Bean.webp", body: "x" }]);
+    await expect(openZip(cut.slice(0, cut.size - 1))).rejects.toThrow(/not a zip/);
     const odd = packedZip([{ path: "Bean.webp", body: "x", method: 14 }]);
     await expect(openZip(odd)).rejects.toThrow(/cannot read/);
+  });
+});
+
+describe("a zip whose comment looks like the end of one", () => {
+  it("still has its files read", async () => {
+    const zip = packedZip([{ path: "Bean.webp", body: "x" }], `PK\u0005\u0006${"\0".repeat(26)}`);
+    expect((await openZip(zip)).map((e) => e.path)).toEqual(["Bean.webp"]);
   });
 });
 
@@ -101,7 +110,11 @@ describe("unpack", () => {
 });
 
 describe("sortNewCards", () => {
-  const at = (folder: string | null, name: string) => ({ folder, file: file(name) });
+  const at = (folder: string | null, name: string, place = folder ?? "") => ({
+    folder,
+    file: file(name),
+    place,
+  });
 
   it("puts depth and film with the face of the same name", () => {
     const { cards, rest } = sortNewCards([
@@ -129,8 +142,20 @@ describe("sortNewCards", () => {
       at("Cornhole", "KJ-introduction.webp"),
       at("Pets", "kj-maps.webp"),
     ]);
-    expect(cards).toEqual([{ folder: "Pets", file: cards[0]!.file }]);
+    expect(cards).toEqual([{ folder: "Pets", place: "Pets", file: cards[0]!.file }]);
     expect(rest.map((f) => f.name)).toEqual(["KJ-introduction.webp", "kj-maps.webp"]);
+  });
+
+  it("tells two folders of the same name apart, in one zip or in two", async () => {
+    const one = await asZip(["a/Pets/KJ.webp", "a/Pets/KJ-introduction.webp", "b/Pets/KJ.webp"]);
+    const two = await asZip(["a/Pets/KJ.webp", "a/Pets/KJ-maps.webp"]);
+    const { cards, rest } = sortNewCards(await unpack([one, two]));
+    expect(rest).toEqual([]);
+    expect(cards.map((c) => [c.folder, !!c.film, !!c.maps])).toEqual([
+      ["Pets", true, false],
+      ["Pets", false, false],
+      ["Pets", false, true],
+    ]);
   });
 
   it("keeps the first of two files that claim the same place", () => {

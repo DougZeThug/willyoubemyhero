@@ -145,12 +145,22 @@ export function SecretUploadDrafts({
         sorted.cards.flatMap((c) => (c.folder && !setNamed(c.folder) ? [c.folder] : [])),
       );
       for (const folder of unknown) toast.error(`There is no set called ${folder}`);
-      // The same picture twice is one card, and its preview would be left behind.
       setDrafts((prev) => {
-        const ids = new Set(prev.map((d) => d.id));
-        const fresh = next.filter((d) => !ids.has(d.id) && ids.add(d.id));
-        for (const d of next) if (!fresh.includes(d)) URL.revokeObjectURL(d.previewUrl);
-        return [...prev, ...fresh];
+        const all = [...prev];
+        for (const d of next) {
+          const at = all.findIndex((x) => x.id === d.id);
+          const staged = all[at];
+          if (!staged) {
+            all.push(d);
+            continue;
+          }
+          // The same picture twice is one card, as it was typed. What came with it this time counts:
+          // that is how somebody brings the half of the depth that was missing.
+          const { maps = staged.maps, backdrop = staged.backdrop, film = staged.film } = d;
+          all[at] = { ...staged, maps, backdrop, film };
+          URL.revokeObjectURL(d.previewUrl);
+        }
+        return all;
       });
     });
   }

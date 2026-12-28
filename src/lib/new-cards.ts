@@ -3,7 +3,8 @@
 // letter. A depth file on the wrong card looks broken, and a film there gives away a secret.
 import { openZip } from "./zip-read";
 
-export type PickedFile = { file: File; folder: string | null };
+/** `place` is where it lay, zip and all: two folders can have the same name. */
+export type PickedFile = { file: File; folder: string | null; place: string };
 
 export type NewCard = PickedFile & { maps?: File; backdrop?: File; film?: File };
 
@@ -15,9 +16,9 @@ const isZip = (file: File) => /\.zip$/i.test(file.name) || file.type === "applic
 /** The files themselves, with every zip replaced by what is in it. */
 export async function unpack(files: File[]): Promise<PickedFile[]> {
   const out: PickedFile[] = [];
-  for (const file of files) {
+  for (const [nth, file] of files.entries()) {
     if (!isZip(file)) {
-      out.push({ file, folder: null });
+      out.push({ file, folder: null, place: "" });
       continue;
     }
     for (const { path, read } of await openZip(file)) {
@@ -26,7 +27,8 @@ export async function unpack(files: File[]): Promise<PickedFile[]> {
       // Read here and not when the card is saved: on Android the zip can be gone by then.
       const bytes = await (await read()).arrayBuffer();
       const type = /\.webp$/i.test(name) ? "image/webp" : "";
-      out.push({ file: new File([bytes], name, { type }), folder: parts.pop() ?? null });
+      const place = [nth, ...parts].join("/");
+      out.push({ file: new File([bytes], name, { type }), folder: parts.pop() ?? null, place });
     }
   }
   return out;
@@ -39,20 +41,20 @@ const stemOf = (name: string) => name.replace(/\.[a-z0-9]+$/i, "");
  * belongs to a card that exists already, and there is another box for those.
  */
 export function sortNewCards(picked: PickedFile[]): { cards: NewCard[]; rest: File[] } {
-  const keyOf = (folder: string | null, stem: string) => `${folder ?? ""}/${stem}`;
+  const keyOf = (place: string, stem: string) => `${place}/${stem}`;
   const cards: NewCard[] = [];
   const faces = new Map<string, NewCard>();
   const extras: { card: string; kind: (typeof KIND)[keyof typeof KIND]; file: File }[] = [];
-  for (const { file, folder } of picked) {
+  for (const { file, folder, place } of picked) {
     const [, stem = "", word = ""] = EXTRA.exec(file.name) ?? [];
     if (stem) {
       const kind = KIND[word.toLowerCase() as keyof typeof KIND];
-      extras.push({ card: keyOf(folder, stem), kind, file });
+      extras.push({ card: keyOf(place, stem), kind, file });
       continue;
     }
-    const card: NewCard = { file, folder };
+    const card: NewCard = { file, folder, place };
     cards.push(card);
-    faces.set(keyOf(folder, stemOf(file.name)), card);
+    faces.set(keyOf(place, stemOf(file.name)), card);
   }
   const rest: File[] = [];
   for (const { card, kind, file } of extras) {

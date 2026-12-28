@@ -38,6 +38,17 @@ describe("usePackStatus", () => {
     expect(getPackStatus).toHaveBeenCalledTimes(2);
   });
 
+  // Five minutes behind, it would come back for the pack at 12:06.
+  it("is not late on a phone whose clock runs behind", async () => {
+    vi.setSystemTime(Date.parse("2027-01-01T04:55:00Z"));
+    getPackStatus.mockResolvedValueOnce(shut).mockResolvedValue(open);
+    const { wrapper } = createQueryWrapper();
+    const { result } = renderHook(() => usePackStatus("m:me"), { wrapper });
+    await pass(0);
+    await pass(61_000);
+    expect(result.current.data).toEqual(open);
+  });
+
   // A clock that runs ahead asks too early and gets the same no again.
   it("keeps asking, once a second, while the server still says no", async () => {
     vi.setSystemTime(Date.parse("2027-01-01T05:01:30Z"));

@@ -673,9 +673,10 @@ describe("the admin catalogue", () => {
       return results[0];
     };
     const taken = { error: { code: "23505", message: "duplicate key" } };
+    const stored = { "secret_cards.update": { data: [{ id: CARD_ID }] } };
 
     it("takes the id the phone worked out, and says which art the card has now", async () => {
-      withDb({ "secret_cards.insert": { data: card(CARD_ID, { art_path: null }) } });
+      withDb({ "secret_cards.insert": { data: card(CARD_ID, { art_path: null }) }, ...stored });
       const added = await add();
       expect(mock.callsFor("secret_cards", "insert")[0].payload).toMatchObject({ id: CARD_ID });
       expect(added).toMatchObject({ ok: true, id: CARD_ID, already: false, hasArt: true });
@@ -684,7 +685,7 @@ describe("the admin catalogue", () => {
     });
 
     it("changes nothing about a card that came through before, and still says its art", async () => {
-      const first = Date.parse("2026-07-01T00:00:05Z");
+      const first = Date.parse("2026-07-01T00:00:00Z");
       withDb({
         "secret_cards.insert": taken,
         "secret_cards.select": {
@@ -698,7 +699,8 @@ describe("the admin catalogue", () => {
 
     // Its depth and film were cut from the art that was sent. On other art they look broken.
     it("names no version once the card has been given other art", async () => {
-      const later = Date.parse("2026-07-03T00:00:00Z");
+      // However soon after: a minute is enough to see that the wrong picture went up.
+      const later = Date.parse("2026-07-01T00:01:00Z");
       withDb({
         "secret_cards.insert": taken,
         "secret_cards.select": {
@@ -712,19 +714,35 @@ describe("the admin catalogue", () => {
       withDb({
         "secret_cards.insert": taken,
         "secret_cards.select": { data: card(CARD_ID, { art_path: null }) },
+        ...stored,
       });
       expect(await add()).toMatchObject({ ok: true, already: false, hasArt: true });
-      expect(mock.storageBucket.upload).toHaveBeenCalledTimes(1);
-      // From its first art on, however long ago the first try was. Its film can come days later,
+      // Known as its first art, however long ago the first try was. Its film can come days later,
       // and would be turned away as if the art had been replaced.
-      const [begins] = mock.callsFor("secret_cards", "update");
-      const { created_at } = begins.payload as { created_at: string };
-      expect(Date.now() - Date.parse(created_at)).toBeLessThan(60_000);
+      const [path] = mock.storageBucket.upload.mock.calls[0];
+      expect(path).toBe(`secrets/${CARD_ID}/art-${Date.parse("2026-07-01T00:00:00Z")}.webp`);
+    });
+
+    // The first try was only slow, and its depth may be there already.
+    it("leaves alone a card that got its art while this try was running", async () => {
+      const other = `secrets/${CARD_ID}/art-1782900000000.webp`;
+      withDb({
+        "secret_cards.insert": taken,
+        "secret_cards.select": [
+          { data: card(CARD_ID, { art_path: null }) },
+          { data: card(CARD_ID, { art_path: other }) },
+        ],
+        "secret_cards.update": { data: [] },
+      });
+      expect(await add()).toMatchObject({ ok: true, already: true, version: null });
+      const [mine] = mock.storageBucket.upload.mock.calls[0];
+      expect(mock.storageBucket.remove.mock.calls).toEqual([[[mine]]]);
     });
 
     it("adds a card that waits", async () => {
       withDb({
         "secret_cards.insert": { data: card(CARD_ID, { art_path: null, goes_live_at: LATER }) },
+        ...stored,
       });
       expect(await add({}, true)).toMatchObject({ ok: true, hasArt: true });
       expect(mock.callsFor("secret_cards", "delete")).toEqual([]);

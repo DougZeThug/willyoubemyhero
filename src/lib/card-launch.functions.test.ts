@@ -183,6 +183,21 @@ describe("the card back that waits", () => {
     ]);
   });
 
+  // It went live between the look and the change, so its files are the ones on every card.
+  it.each([
+    ["the one that was there", back("first"), ["eq", "back_path", "cards/first-large.webp"]],
+    ["none, when there was none", noBack, ["is", "back_path", null]],
+  ])("only ever changes %s", async (_, before, [method, ...args]) => {
+    withDb({
+      "card_launch.select": { data: { goes_live_at: LATER, ...before } },
+      "card_launch.update": { data: [] },
+    });
+    await call("deleteLaunchCardBack");
+    const [update] = mock.callsFor("card_launch", "update");
+    expect(update.filters).toContainEqual({ method, args });
+    expect(removed()).toEqual([]);
+  });
+
   // A file nothing points at would stay in storage for good.
   it("is refused with no launch to wait for, and leaves no files behind", async () => {
     withDb({
@@ -234,7 +249,7 @@ describe("readUniversalBack", () => {
 
   it("puts the waiting one in place at the first look after the launch, and cleans up", async () => {
     withDb({
-      "events.select": [inUse("old"), inUse("new")],
+      "events.select": inUse("new"),
       "card_launch.select": { data: { goes_live_at: BEEN, ...back("new") } },
       "rpc.take_launch_card_back": { data: ["cards/old.webp"] },
     });
@@ -242,9 +257,19 @@ describe("readUniversalBack", () => {
     expect(removed()).toEqual(["cards/old.webp"]);
   });
 
+  // The other way round it could hold on to the old one, whose files that somebody just deleted.
+  it("reads the back only after it knows whether another one is due", async () => {
+    withDb({
+      "events.select": inUse("new"),
+      "card_launch.select": { data: { goes_live_at: BEEN, ...noBack } },
+    });
+    await read();
+    expect(mock.calls.map((c) => c.table)).toEqual(["card_launch", "events"]);
+  });
+
   it("deletes nothing when somebody else got there first", async () => {
     withDb({
-      "events.select": [inUse("old"), inUse("new")],
+      "events.select": inUse("new"),
       "card_launch.select": { data: { goes_live_at: BEEN, ...back("new") } },
       "rpc.take_launch_card_back": { data: null },
     });

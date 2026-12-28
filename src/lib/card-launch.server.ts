@@ -29,8 +29,8 @@ export async function readLaunch(): Promise<CardLaunchRow | null> {
  *
  * On a read, because nothing runs at 12:01 AM by itself. Whoever looks first does the swap, in
  * one statement that only the first of them can win, and the events row it writes is what tells
- * every phone that is already open. The two reads go together, so a day without a launch
- * costs nobody a wait.
+ * every phone that is already open. The launch is read first: the other way round, a phone that
+ * looked while another one did the swap would answer with the old back, whose files are gone.
  */
 export async function readUniversalBack(eventId: string) {
   const db = await adminDb();
@@ -40,8 +40,8 @@ export async function readUniversalBack(eventId: string) {
       .select("card_back_path, card_back_path_thumb, card_back_path_medium")
       .eq("id", eventId)
       .maybeSingle();
-  const [now, launch] = await Promise.all([read(), readLaunch()]);
-  if (!launch?.back_path || !launch.goes_live_at || !isOut(launch.goes_live_at)) return now;
+  const launch = await readLaunch();
+  if (!launch?.back_path || !launch.goes_live_at || !isOut(launch.goes_live_at)) return read();
 
   const { data } = await (await launchDb()).rpc("take_launch_card_back");
   const replaced = data as string[] | null;

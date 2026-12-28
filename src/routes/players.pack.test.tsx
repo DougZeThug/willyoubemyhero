@@ -272,6 +272,18 @@ describe("midnight, on a page that was left open", () => {
     expect(await title()).toHaveTextContent("The last one of the year");
   });
 
+  // The new day's cards would be kept as yesterday's, and sealed again halfway through.
+  it("does not let go of a pack while it asks which day it is", async () => {
+    at(60);
+    answer({ day: "2026-12-31" });
+    packStatus.current = { ...packStatus.current, isFetching: true };
+    const page = render(<PackPage />);
+    expect(await screen.findByRole("button", { name: "Getting your pack…" })).toBeDisabled();
+    answer({ day: "2027-01-01" });
+    page.rerender(<PackPage />);
+    expect(await screen.findByRole("button", { name: "Tear open" })).toBeEnabled();
+  });
+
   it("goes by the server on a phone whose clock is behind", async () => {
     at(-600);
     answer({ day: "2027-01-01", title: "Happy New Year" });
