@@ -60,6 +60,16 @@ describe("vaultSearch", () => {
     expect(finds("dana moss", "Loose Change", ["Dana", "KJ"])).toBe(false);
   });
 
+  it("reads the & on a print and the word somebody types for it as one", () => {
+    for (const query of ["salt & pepper", "salt and pepper", "salt and", "Salt pepper"]) {
+      expect(finds(query, "Kit Moss", ["Salt & Pepper"])).toBe(true);
+      expect(finds(query, "Salt & Pepper")).toBe(true);
+      expect(finds(query, "Salt and Pepper")).toBe(true);
+    }
+    expect(finds("and", "Team One", ["Andy"])).toBe(true);
+    expect(finds("and", "Team One", ["Salt & Pepper"])).toBe(false);
+  });
+
   it("goes by the name alone where nobody has written down who is on it", () => {
     expect(finds("dana", "Bean D.Bag")).toBe(false);
     expect(finds("bean", "Bean D.Bag")).toBe(true);

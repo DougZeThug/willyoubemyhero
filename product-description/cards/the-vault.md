@@ -112,7 +112,7 @@ that whether or not a card nobody has found yet has the name.
 
 Everybody else has a field called "Find a card or a person". It looks through the name of every card
 they hold, the people who are on it, its team when that was written down, and the public roster. Points, apostrophes, accents and capitals
-do not matter. Any part of a card's name will do, and a person's name counts from the start of a word,
+do not matter, and an "&" on a print is the same as a typed "and". Any part of a card's name will do, and a person's name counts from the start of a word,
 so two letters that are somebody's whole name do not bring up everybody who has them in the middle.
 
 - What they hold comes first and the roster last, wherever its owner keeps it, and on the roster what

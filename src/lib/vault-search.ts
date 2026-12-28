@@ -19,8 +19,18 @@ const PUNCTUATION = /[^\p{L}\p{N}\s]+/gu;
 /** "D.J." as "dj": how somebody types a name who leaves the points out. */
 const closed = (text: string) => plain(text).replace(PUNCTUATION, "").trim().replace(/\s+/g, " ");
 
-/** "D.J." as "d", "j": every place a word can be said to begin. */
-const words = (text: string) => plain(text).replace(PUNCTUATION, " ").split(/\s+/).filter(Boolean);
+/**
+ * "D.J." as "d", "j": every place a word can be said to begin.
+ *
+ * An "and" between two of them is left out, on the card and in the question alike: it is printed
+ * as "&" and typed as a word. One that comes first stays, or "and" would stop finding Andy.
+ */
+const words = (text: string) =>
+  plain(text)
+    .replace(PUNCTUATION, " ")
+    .trim()
+    .split(/\s+/)
+    .filter((word, i) => word !== "" && !(i > 0 && word === "and"));
 
 /** Whether the words from some point on, run together, begin with `run`. */
 const beginsWithin = (spoken: readonly string[], run: string) =>
