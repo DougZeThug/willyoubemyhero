@@ -99,6 +99,14 @@ async function shiftDays(days: number, participantId = IDS.alice) {
   );
 }
 
+/** And what was collected on them with it. */
+const shiftClaims = (days: number) =>
+  sql(
+    `UPDATE public.streak_milestone_claims
+        SET streak_started_on = streak_started_on - $1::int, claimed_on = claimed_on - $1::int`,
+    [days],
+  );
+
 const claimRows = () => count("FROM public.streak_milestone_claims");
 const pullRows = () => count("FROM public.secret_card_pulls");
 const pullRow = (id: string) =>
@@ -282,10 +290,7 @@ describe("claim_streak_milestone", () => {
 
     // Move the claim with the days, or the new run reoccupies the same dates and proves nothing.
     await shiftDays(60);
-    await sql(
-      `UPDATE public.streak_milestone_claims
-          SET streak_started_on = streak_started_on - 60, claimed_on = claimed_on - 60`,
-    );
+    await shiftClaims(60);
     await openDays(3);
     expect((await claim(3)).ok).toBe(true);
     expect(await claimRows()).toBe(2);
@@ -340,6 +345,12 @@ describe("claim_streak_milestone", () => {
 describe("every reward, in the order the app offers them", () => {
   const alice = { participantId: IDS.alice };
 
+  /** Everything the guest has goes over to Alice, in the order the merge RPCs do it. */
+  async function moveOver() {
+    await sql("SELECT public.claim_guest_packs($1, $2)", [IDS.alice, GUEST]);
+    await sql("SELECT public.claim_guest_streak_milestones($1, $2)", [IDS.alice, GUEST]);
+  }
+
   it("reaches both on day 8, once each", async () => {
     await ready(8);
     expect(await collectAll(alice)).toEqual([7, 3]);
@@ -377,8 +388,7 @@ describe("every reward, in the order the app offers them", () => {
     await openDays(60, guest);
     expect((await claim(30, guest)).reason).toBe("account_required");
 
-    await sql("SELECT public.claim_guest_packs($1, $2)", [IDS.alice, GUEST]);
-    await sql("SELECT public.claim_guest_streak_milestones($1, $2)", [IDS.alice, GUEST]);
+    await moveOver();
     await seedAccount(alice);
     expect(await collectAll(alice)).toEqual([30, 14, 7, 3, 60]);
     expect(await pullRows()).toBe(5);
@@ -392,11 +402,59 @@ describe("every reward, in the order the app offers them", () => {
     await paid(30, guest);
     await paid(3, guest);
 
-    await sql("SELECT public.claim_guest_packs($1, $2)", [IDS.alice, GUEST]);
-    await sql("SELECT public.claim_guest_streak_milestones($1, $2)", [IDS.alice, GUEST]);
+    await moveOver();
     await seedAccount(alice);
     expect(await collectAll(alice)).toEqual([14, 7, 60]);
     expect(await claimRows()).toBe(5);
+  });
+
+  it("pays the days two phones shared once, whichever phone collected them", async () => {
+    await ready(10);
+    expect(await collectAll(alice)).toEqual([7, 3]);
+    await openDays(45, { guestId: GUEST });
+    expect((await offered({ guestId: GUEST })).waiting).toEqual([30, 14, 7, 3]);
+
+    await moveOver();
+    expect(await offered(alice)).toEqual({ day: 45, waiting: [30, 14] });
+  });
+
+  it("keeps to that when the account's own day 60 fell inside the guest's run", async () => {
+    // Five days ago the account collected all five. The guest's run was going the whole time, so
+    // every reward it shows as waiting was paid to the same person for the same days already.
+    await ready(60);
+    expect(await collectAll(alice)).toEqual([30, 14, 7, 3, 60]);
+    await shiftDays(5);
+    await shiftClaims(5);
+    await openDays(5);
+    await openDays(45, { guestId: GUEST });
+    expect((await offered({ guestId: GUEST })).waiting).toEqual([30, 14, 7, 3]);
+
+    await moveOver();
+    // The run since the payout, as one person on one phone would have had it.
+    expect(await offered(alice)).toEqual({ day: 6, waiting: [3] });
+    expect(await collectAll(alice)).toEqual([3]);
+    const paidPerRung = await sql<{ milestone: number; n: number }>(
+      `SELECT milestone, count(*)::int AS n FROM public.streak_milestone_claims
+        GROUP BY milestone ORDER BY milestone`,
+    );
+    expect(paidPerRung.map((r) => [r.milestone, r.n])).toEqual([
+      [3, 2],
+      [7, 1],
+      [14, 1],
+      [30, 1],
+      [60, 1],
+    ]);
+  });
+
+  it("carries on from the account's day 60 when the guest's run reaches far enough past it", async () => {
+    await ready(60);
+    await collectAll(alice);
+    await shiftDays(40);
+    await shiftClaims(40);
+    await openDays(62, { guestId: GUEST });
+
+    await moveOver();
+    expect(await offered(alice)).toEqual({ day: 41, waiting: [30, 14, 7, 3] });
   });
 });
 
