@@ -200,7 +200,7 @@ function YouPage() {
   };
   const cards = useEventCardUrls(idOf(event));
   const cardBack = useEventCardBack(idOf(event));
-  const quiet = useQuietStage();
+  const quiet = useQuietStage(actor);
   const { loading: accountLoading } = useAuthUser();
   const faceUp = useMemo(
     () => (bundle?.participants ?? []).filter((p) => mine.collection[p.id]),

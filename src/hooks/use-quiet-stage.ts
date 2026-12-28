@@ -43,10 +43,10 @@ let kept: { keys: readonly string[]; open: QuietOpen } | null = null;
  *
  * `ids` are the vault's favourite ids, which is what the sleeves are named after.
  *
- * `owner` is for a page whose cards have somewhere deeper to go: with it, the way back from
- * there finds the stage as it was left. Undefined for a page that has no such thing.
+ * `owner` is whoever is using the phone. The way back from a page deeper finds the stage as it was
+ * left, for them and for nobody else.
  */
-export function useQuietStage(owner?: string | null) {
+export function useQuietStage(owner: string | null) {
   const router = useRouter();
   const navigate = useNavigate();
   const up = useRouterState({ select: (s) => s.location.state.quietStage === true });
@@ -79,7 +79,7 @@ export function useQuietStage(owner?: string | null) {
   }, []);
 
   useEffect(() => {
-    if (!open || !up || owner === undefined) return;
+    if (!open || !up) return;
     const before = kept?.open.owner === owner ? kept.keys : [];
     kept = { keys: before.includes(key) ? before : [...before, key], open };
   }, [open, up, key, owner]);

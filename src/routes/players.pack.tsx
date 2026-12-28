@@ -255,8 +255,8 @@ function PackPage() {
   // member already has one.
   const guestSession = useEnsureGuestSession(true);
   const online = useIsOnline();
-  const quiet = useQuietStage();
   const actor = useSecretActor();
+  const quiet = useQuietStage(actor);
   const streakQuery = useStreakStatus(actor);
   const status = usePackStatus(actor);
   const mySecrets = useMySecrets(actor);
