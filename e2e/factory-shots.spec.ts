@@ -1007,7 +1007,7 @@ const SCENES: Scene[] = [
     arrange: (server: ServerFnMock) =>
       server.set("getPackStatus", { ...SPECIAL_STATUS, dealable: false, held: true }),
     ready: async (page) => {
-      await expect(page.getByRole("heading", { name: /^(Almost time|Nothing to rip yet)$/ })).toBeVisible({ timeout: 40_000 }); // prettier-ignore
+      await expect(page.getByRole("heading", { name: /^(Today's pack is delayed|Almost time|Nothing to rip yet)$/ })).toBeVisible({ timeout: 40_000 }); // prettier-ignore
     },
   },
   {

@@ -216,11 +216,19 @@ export function packHeld(status: PackStatus | null | undefined): boolean {
   return !!status && !status.openedToday && (!!status.held || !!status.opensAt);
 }
 
-/** When a pack that is not open yet will be, in the words every screen has for it. */
-export function earlyLine(opensAt: string | null): string {
+/**
+ * What stands over a pack that is not open yet, in the words every screen has for it.
+ *
+ * "Almost" and "early" are only for one with a time. Shut until somebody adds the card it
+ * promises, it can be minutes or the whole day, and nobody may be told that it is close.
+ */
+export function heldHead(opensAt: string | null): { title: string; line: string } {
   return opensAt
-    ? `Today's pack opens at ${leagueTime(opensAt)}.`
-    : "Today's pack is not ready yet. Nothing is used up, and it opens by itself.";
+    ? { title: "Almost time", line: `Today's pack opens at ${leagueTime(opensAt)}.` }
+    : {
+        title: "Today's pack is delayed",
+        line: "Your draw is safe. We'll keep checking here.",
+      };
 }
 
 /**
@@ -270,7 +278,7 @@ export function sealedHead(
       line: "The same cards come out again. Nothing new is drawn.",
     };
   }
-  if (step.kind === "early") return { title: "Almost time", line: earlyLine(step.opensAt) };
+  if (step.kind === "early") return heldHead(step.opensAt);
   if (step.kind === "none") {
     return {
       title: "Nothing to rip yet",

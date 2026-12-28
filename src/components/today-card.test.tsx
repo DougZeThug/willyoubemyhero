@@ -133,11 +133,12 @@ describe("the pack, as a state", () => {
     expect(screen.queryByText("No pack today")).toBeNull();
   });
 
-  it("calls a pack nobody can time yet almost ready, not missing", () => {
+  it("calls a pack nobody can time delayed, and neither close nor missing", () => {
     renderCard({ step: { kind: "early", opensAt: null } });
     expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.getByText("Almost time")).toBeInTheDocument();
-    expect(screen.getByText(/is not ready yet\. Nothing is used up/)).toBeInTheDocument();
+    expect(screen.getByText("Today's pack is delayed")).toBeInTheDocument();
+    expect(screen.getByText("Your draw is safe. We'll keep checking here.")).toBeInTheDocument();
+    expect(screen.queryByText(/almost|opens at|soon/i)).toBeNull();
   });
 
   it("still leads to a pack that is open, whatever the server says of today", () => {

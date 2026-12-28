@@ -26,9 +26,10 @@ describe("a pack with nothing to deal", () => {
     expect(screen.queryByText("Nothing to deal today")).toBeNull();
   });
 
-  it("says the same when nobody can say until when", () => {
+  it("calls it delayed when nobody can say until when, and nobody early", () => {
     show({ early: true });
-    expect(screen.getByText("Not ready yet")).toBeInTheDocument();
-    expect(screen.getByText(/still sealed/)).toBeInTheDocument();
+    expect(screen.getByText("Today's pack is delayed")).toBeInTheDocument();
+    expect(screen.getByText("Your draw is safe. We'll keep checking here.")).toBeInTheDocument();
+    expect(screen.queryByText(/early/i)).toBeNull();
   });
 });

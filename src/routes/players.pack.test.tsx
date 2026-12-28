@@ -231,8 +231,9 @@ describe("what stands over a pack nobody has torn on this phone", () => {
     refetch.mockClear();
     answer({ dealable: false, held: true, packSize: 5, title: "Happy New Year" });
     render(<PackPage />);
-    expect(await title()).toHaveTextContent("Almost time");
-    expect(screen.getByText(/is not ready yet\. Nothing is used up/)).toBeInTheDocument();
+    expect(await title()).toHaveTextContent("Today's pack is delayed");
+    expect(screen.getByText("Your draw is safe. We'll keep checking here.")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/almost|opens at|not long/i);
     expect(document.body).not.toHaveTextContent("Happy New Year");
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalledOnce();
@@ -241,13 +242,13 @@ describe("what stands over a pack nobody has torn on this phone", () => {
   // A new card back and introductions can come out in the same second, and their own timers are
   // up to three hours.
   it.each([
-    ["at a set time", { opensAt: `${leagueDay()}T17:01:00Z` }],
-    ["when somebody adds its card", { held: true, opensAt: null }],
-  ])("asks for the art again once the pack is ready, %s", async (_, wait) => {
+    ["at a set time", { opensAt: `${leagueDay()}T17:01:00Z` }, "Almost time"],
+    ["when somebody adds its card", { held: true, opensAt: null }, "Today's pack is delayed"],
+  ])("asks for the art again once the pack is ready, %s", async (_, wait, held) => {
     qc.invalidateQueries.mockClear();
     answer({ dealable: false, ...wait });
     const page = render(<PackPage />);
-    expect(await title()).toHaveTextContent("Almost time");
+    expect(await title()).toHaveTextContent(held);
     expect(artAsked()).toEqual([0, 0]);
     answer({});
     page.rerender(<PackPage />);

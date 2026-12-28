@@ -692,7 +692,7 @@ function PackPage() {
     if (nothingIn) {
       return {
         says: early
-          ? "This page keeps looking for you."
+          ? "It checks once a minute."
           : "Nothing is in the packs right now. Look again tomorrow.",
         retry: () => void status.refetch(),
       };

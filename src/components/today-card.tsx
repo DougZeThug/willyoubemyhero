@@ -13,7 +13,7 @@ import {
 import { PackCardBack } from "@/components/pack-card-back";
 import { PACK_FOIL_MINI } from "@/lib/brand";
 import type { ImageUrlSet } from "@/lib/media";
-import { earlyLine, nextPackLabel, type PackStep } from "@/lib/pack";
+import { heldHead, nextPackLabel, type PackStep } from "@/lib/pack";
 import type { StreakMilestoneStatus } from "@/lib/streaks";
 import type { StreakStatus } from "@/lib/streaks.functions";
 import { cn } from "@/lib/utils";
@@ -118,7 +118,7 @@ export function TodayCard({
   // is the whole at-risk question. Not while nobody can open one: there is nothing to do yet.
   const atRisk = running && !streak.openedToday && step?.kind !== "early";
   const done = pack.state === "done";
-  const early = step?.kind === "early" ? step : null;
+  const early = step?.kind === "early" ? heldHead(step.opensAt) : null;
   const none = (step?.kind === "none" || !!early) && pack.state === "sealed";
   const elsewhere = step?.kind === "spent" && step.elsewhere;
   const spent = done || none || elsewhere;
@@ -151,11 +151,9 @@ export function TodayCard({
           ) : none ? (
             <p className="nf-ticket-main pl-4">
               <span className="nf-ticket-says">
-                <b className="nf-ticket-title">{early ? "Almost time" : "No pack today"}</b>
+                <b className="nf-ticket-title">{early?.title ?? "No pack today"}</b>
                 <small className="block">
-                  {early
-                    ? earlyLine(early.opensAt)
-                    : "Nothing is in the packs right now. Look again tomorrow."}
+                  {early?.line ?? "Nothing is in the packs right now. Look again tomorrow."}
                 </small>
               </span>
             </p>
