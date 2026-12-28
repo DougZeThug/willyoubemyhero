@@ -1210,15 +1210,23 @@ function PlayersPage() {
               {foundBy && <div>{foundBy}</div>}
             </div>
           )}
-          {/* The level of your copy, in its own colour, with the pips above the word:
-              at this size they are the thing that is actually read. */}
-          <LevelPips tier={s.tier} className="nf-tile-pips mx-0.5 mt-0.5" />
-          {(lone || view !== "compact" || wanted) && (
+          {/* The level of your copy, in its own colour. The pips are the thing that is actually
+              read at this size, and the word stands beside them and not under: two lines for one
+              fact pushed the word behind the pack on the dock. */}
+          {!(lone || view !== "compact" || wanted) ? (
+            <LevelPips tier={s.tier} className="mx-0.5 mt-0.5" />
+          ) : (
             <div className="nf-tile-meta">
               {wanted && <div className="text-mint">{IN_VAULT}</div>}
               {/* Wraps outright rather than clamping like the name above it: this line is
                   one of five fixed captions, so a second line is the worst it can cost. */}
-              <div style={{ color: secretTierStyle(s.tier).accent }}>{caption}</div>
+              <div
+                className="flex flex-wrap items-center gap-x-1.5"
+                style={{ color: secretTierStyle(s.tier).accent }}
+              >
+                <LevelPips tier={s.tier} />
+                {caption}
+              </div>
               {held && <div>{held}</div>}
               {/* Only off its own shelf: a favourite leaves its set's shelf for the pinned
                   one and would otherwise arrive with nothing left saying where it is from. */}

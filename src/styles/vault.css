@@ -12,6 +12,26 @@
   .nf-rail :is(.nf-stage, .nf-stage-waiting) {
     --fan: min((100cqi - 16px) / 1.66, max(116px, 18.4svh), 286px);
   }
+  /* The air over the fan is where its middle card may stand, and the air under the plinth is
+     the guest line's own. */
+  .nf-rail .nf-fan {
+    margin-top: -8px;
+  }
+  .nf-rail .nf-stage {
+    margin-bottom: -6px;
+  }
+  .nf-rail .nf-stage-waiting::before {
+    height: calc(var(--fan) + 39px);
+  }
+}
+/* Where two prints side by side fit above the bar, so do the words under them, up to the pack
+   that stands proud of it: the fan gives up what they are short. 434px is everything on the page
+   but the fan and the prints, and 70vw is a print. On a shorter phone the bar cuts through the
+   prints whatever the fan does, and it keeps its size. */
+@media (max-width: 26.99rem) and (min-height: 800px) {
+  .nf-rail :is(.nf-stage, .nf-stage-waiting) {
+    --fan: min((100cqi - 16px) / 1.66, 18.4svh, max(128px, 100svh - 434px - 70vw));
+  }
 }
 .nf-stage {
   position: relative;
@@ -818,7 +838,7 @@ a.nf-ticket-main:active {
 }
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-link {
   display: grid;
-  grid-template: 1fr auto auto auto auto 1fr / var(--lone) minmax(0, 1fr);
+  grid-template: 1fr auto auto auto 1fr / var(--lone) minmax(0, 1fr);
   column-gap: 16px;
 }
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-sleeve {
@@ -842,12 +862,8 @@ a.nf-ticket-main:active {
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-people {
   grid-area: 3 / 2;
 }
-.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-pips {
-  display: flex;
-  grid-area: 4 / 2;
-}
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-meta {
-  grid-area: 5 / 2;
+  grid-area: 4 / 2;
   margin-top: 4px;
 }
 /* Only the last line runs into the star. */

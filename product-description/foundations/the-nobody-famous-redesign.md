@@ -73,8 +73,11 @@ Save at the end of it. In a browser that stores nothing it says that instead, an
 because signing in would need the same storage.
 
 On a phone all of that is short enough for the first section and its first print to stand whole above
-the bar, at 393 by 852 and ordinary text. With larger text, a notch or a home bar the page is as long
-as it has to be. On a wide screen the display is as large as before.
+the bar, at 393 by 852 and ordinary text. Two prints side by side stand there with the words under
+them, clear of the pack in the middle of the bar, on a day whose pack is open: on phones from 800 high
+the display gives up as much as they are short, a seventh at the most. With larger text, a notch or a
+home bar the page is as long as it has to be. The page fades out just over the bar, as high as the pack
+stands, so no line is ever half read behind it. On a wide screen the display is as large as before.
 
 Somebody who has **never opened a pack** and has one waiting gets one ticket in place of all of
 that: "Who do you know in here?", two lines of names from the roster, and Open your first pack.
