@@ -1515,6 +1515,7 @@ function PlayersPage() {
         quiet={quiet}
         cards={lineUp}
         read={stageRead}
+        onRetry={rereadCards}
         // Here for both kinds, and on the stage's own place in the history: a player's page is
         // one step further, and Back from that one is this card again as well.
         details={(viewer) => {

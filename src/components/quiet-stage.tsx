@@ -27,7 +27,7 @@ import { favouriteIdOf } from "@/components/viewer-cards";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
 import { useCardGyro } from "@/hooks/use-card-gyro";
 import { useFocusBack } from "@/hooks/use-focus-back";
-import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
+import { useBodyScrollLock, useEscape, useModalSurface } from "@/hooks/use-modal-surface";
 import type { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useCardLabels, useSetName } from "@/hooks/use-secret-collections";
 import { playFlip } from "@/lib/card-sfx";
@@ -554,36 +554,24 @@ function heirOf(ids: readonly string[], gone: string, cards: readonly ViewerCard
   return others.find((id) => left.has(id));
 }
 
+type Read = "waiting" | "failed" | "known";
+
 /**
- * The stage a page opens over itself: whichever of `cards` its history entry is standing up.
+ * Which of `cards` the history entry is standing up, and who takes over when that one has gone.
  *
- * `cards` is everything that can be swiped to from there, in the order it was on the page. The
- * details lie over it with the same cards in the same order, and Back from them is the stage
- * again: somebody halfway through showing a team has not finished because they read one card.
+ * Gone is only what a whole answer says: with some of the cards still on their way, or a read that
+ * broke, one that is missing may well be theirs.
  */
-export function QuietDisplay({
-  quiet,
-  cards,
-  read = "known",
-  details,
-  onDetails,
-}: {
-  quiet: ReturnType<typeof useQuietStage>;
-  cards: readonly ViewerCard[];
-  /** Whether `cards` is all of them. Not yet, on the way back from another page. */
-  read?: "waiting" | "failed" | "known";
-  /** The viewer to open over the stage. */
-  details?: (viewer: StageDetails) => ReactNode;
-  /** Or another page to go to, from a page that cannot open one. */
-  onDetails?: (card: ViewerCard) => void;
-}) {
-  const { open: standing, step, close, closeDetails } = quiet;
+function useStanding(
+  { open: standing, step, close, closeDetails }: ReturnType<typeof useQuietStage>,
+  cards: readonly ViewerCard[],
+  read: Read,
+) {
   // The Showcase is a stage of its own: see showcase-display.tsx.
   const open = standing?.showcase ? null : standing;
-  const waiting = open !== null && read === "waiting" && cards.length < open.ids.length;
   const index = open ? cards.findIndex((card) => favouriteIdOf(card) === open.id) : -1;
   // Traded away from another phone while it stood here, or while somebody read its details.
-  const gone = open !== null && !waiting && index < 0 ? open.id : null;
+  const gone = open !== null && read === "known" && index < 0 ? open.id : null;
   const heir = open && gone ? heirOf(open.ids, gone, cards) : undefined;
   /** The card that took over, for as long as it is the one that is up. */
   const [tookOver, setTookOver] = useState<string | null>(null);
@@ -595,14 +583,47 @@ export function QuietDisplay({
     step(heir);
     closeDetails();
   }, [gone, heir, step, close, closeDetails]);
-  if (waiting) return <StageWaiting onClose={close} />;
-  const card = cards[index];
-  if (!open || !card) return null;
   const onStep = (next: number) => {
     const to = cards[next];
     setTookOver(null);
     if (to) step(favouriteIdOf(to));
   };
+  const lacks =
+    open !== null &&
+    ((read === "waiting" && cards.length < open.ids.length) || (read === "failed" && index < 0));
+  return { open, index, card: cards[index], onStep, lacks, replaced: tookOver === open?.id };
+}
+
+/**
+ * The stage a page opens over itself: whichever of `cards` its history entry is standing up.
+ *
+ * `cards` is everything that can be swiped to from there, in the order it was on the page. The
+ * details lie over it with the same cards in the same order, and Back from them is the stage
+ * again: somebody halfway through showing a team has not finished because they read one card.
+ */
+export function QuietDisplay({
+  quiet,
+  cards,
+  read = "known",
+  onRetry,
+  details,
+  onDetails,
+}: {
+  quiet: ReturnType<typeof useQuietStage>;
+  cards: readonly ViewerCard[];
+  /** Whether `cards` is all of them. Not yet, on the way back from another page. */
+  read?: Read;
+  /** For a read that failed. */
+  onRetry?: () => void;
+  /** The viewer to open over the stage. */
+  details?: (viewer: StageDetails) => ReactNode;
+  /** Or another page to go to, from a page that cannot open one. */
+  onDetails?: (card: ViewerCard) => void;
+}) {
+  const { close, closeDetails } = quiet;
+  const { open, index, card, onStep, lacks, replaced } = useStanding(quiet, cards, read);
+  if (lacks) return <StageWaiting failed={read === "failed"} onRetry={onRetry} onClose={close} />;
+  if (!open || !card) return null;
   if (quiet.details && details) {
     return details({ cards: [...cards], index, onStep, onClose: closeDetails, fromStage: true });
   }
@@ -613,14 +634,23 @@ export function QuietDisplay({
       onStep={onStep}
       onClose={close}
       line={open.line}
-      said={tookOver === open.id ? "The card that was up has left your Vault." : undefined}
+      said={replaced ? "The card that was up has left your Vault." : undefined}
       onDetails={details ? quiet.openDetails : onDetails && (() => onDetails(card))}
     />
   );
 }
 
-/** Back from another page, and what was on the stage is still being read. */
-function StageWaiting({ onClose }: { onClose: () => void }) {
+/** Back from another page, and what was on the stage is still being read, or could not be. */
+function StageWaiting({
+  failed,
+  onRetry,
+  onClose,
+}: {
+  failed: boolean;
+  onRetry?: () => void;
+  onClose: () => void;
+}) {
+  useEscape(onClose);
   return (
     <Surface card={null} label="Your cards" showcase={false} cleared={null}>
       <PresentationMode active />
@@ -628,9 +658,16 @@ function StageWaiting({ onClose }: { onClose: () => void }) {
       <div className="nf-quiet-top nf-quiet-bar">
         <BackButton onClick={onClose} />
       </div>
-      <p role="status" className="relative text-muted-foreground">
-        Getting your cards out…
-      </p>
+      <div className="nf-quiet-empty">
+        <p role="status" className="text-muted-foreground">
+          {failed ? "Couldn't get your cards out" : "Getting your cards out…"}
+        </p>
+        {failed && onRetry && (
+          <button type="button" onClick={onRetry} className="nf-btn mt-5 w-full">
+            Try again
+          </button>
+        )}
+      </div>
     </Surface>
   );
 }

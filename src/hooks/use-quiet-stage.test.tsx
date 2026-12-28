@@ -9,7 +9,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useQuietStage } from "./use-quiet-stage";
 
@@ -24,10 +24,14 @@ vi.mock("@/lib/card-flight", () => ({
 const SECRET = "s:a-card-with-no-address";
 let quiet: ReturnType<typeof useQuietStage>;
 
+let signIn: (as: string) => void;
+
 function Vault() {
-  const stage = useQuietStage("m:me");
+  const [me, setMe] = useState("m:me");
+  const stage = useQuietStage(me);
   useLayoutEffect(() => {
     quiet = stage;
+    signIn = setMe;
   });
   if (stage.open && stage.details) return <p>details {stage.open.id}</p>;
   if (stage.open?.showcase) return <p>showcase {stage.open.id || "featured"}</p>;
@@ -207,6 +211,28 @@ describe("the quiet stage's place in the history", () => {
     await waitFor(() => expect(history.location.state.quietStage).toBeUndefined());
     expect(screen.getByText("vault")).toBeInTheDocument();
   });
+
+  it.each([false, true])(
+    "comes down when somebody else is signed in from another tab (over its details: %s)",
+    async (deep) => {
+      const history = await openVault();
+      act(() => quiet.show(["p:one"], "p:one", "The lawyers"));
+      await waitFor(() => expect(history.location.state.quietStage).toBe(true));
+      if (deep) {
+        act(() => quiet.openDetails());
+        await screen.findByText("details p:one");
+      }
+      act(() => signIn("m:dana"));
+      await screen.findByText("vault");
+      await waitFor(() => expect(history.location.state.quietStage).toBeUndefined());
+      // Nor does it wait anywhere for them.
+      act(() => history.forward());
+      await waitFor(() => expect(history.location.state.quietStage).toBeUndefined());
+      expect(quiet.open).toBeNull();
+      act(() => history.back());
+      await screen.findByText("home");
+    },
+  );
 
   it("clears the details' entry as well as the stage's after a reload", async () => {
     const entries = ["/", "/players?sort=name", "/players?sort=name", "/players?sort=name"];

@@ -12,6 +12,8 @@ declare module "@tanstack/react-router" {
 }
 
 type QuietOpen = {
+  /** Whose cards they are: see `owner` of the hook. */
+  owner?: string | null;
   /** What can be swiped to, as it stood when the stage went up. Empty for the Showcase. */
   ids: readonly string[];
   /** The one standing there. Empty for a Showcase nobody has turned yet: its featured print. */
@@ -27,9 +29,9 @@ type QuietOpen = {
  * The stage as it stood when its page was left for one deeper, so that Back finds the same
  * card up. In memory and never in the history entry, for the reason below: a reload forgets it.
  *
- * `keys` are the entries it stood on, and `owner` whose cards they are.
+ * `keys` are the entries it stood on.
  */
-let kept: { owner: string | null; keys: readonly string[]; open: QuietOpen } | null = null;
+let kept: { keys: readonly string[]; open: QuietOpen } | null = null;
 
 /**
  * The quiet stage's place in the history, so the phone's own Back puts the card away.
@@ -53,9 +55,12 @@ export function useQuietStage(owner?: string | null) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   /** The page it stands over. */
   const [page] = useState(path);
-  const [open, setOpen] = useState<QuietOpen | null>(() =>
-    up && kept && kept.owner === owner && kept.keys.includes(key) ? kept.open : null,
+  const [raised, setOpen] = useState<QuietOpen | null>(() =>
+    up && kept && kept.open.owner === owner && kept.keys.includes(key) ? kept.open : null,
   );
+  // Somebody else is signed in by now, from another tab. The line-up and its title were not theirs.
+  const stale = raised !== null && raised.owner !== owner;
+  const open = stale ? null : raised;
   // Ahead of the state above: a flight changes the screen a frame late, and the entry can
   // land in between.
   const standing = useRef<string | null>(open?.id ?? null);
@@ -75,8 +80,8 @@ export function useQuietStage(owner?: string | null) {
 
   useEffect(() => {
     if (!open || !up || owner === undefined) return;
-    const before = kept?.owner === owner ? kept.keys : [];
-    kept = { owner, keys: before.includes(key) ? before : [...before, key], open };
+    const before = kept?.open.owner === owner ? kept.keys : [];
+    kept = { keys: before.includes(key) ? before : [...before, key], open };
   }, [open, up, key, owner]);
 
   useEffect(() => {
@@ -107,10 +112,10 @@ export function useQuietStage(owner?: string | null) {
       kept = null;
       standing.current = id;
       still.current = false;
-      flyCard(id, "open", () => setOpen({ ids, id, showcase: false, line }));
+      flyCard(id, "open", () => setOpen({ owner, ids, id, showcase: false, line }));
       void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
     },
-    [navigate],
+    [navigate, owner],
   );
 
   /**
@@ -121,9 +126,9 @@ export function useQuietStage(owner?: string | null) {
     kept = null;
     standing.current = "";
     still.current = true;
-    setOpen({ ids: [], id: "", showcase: true, still: true });
+    setOpen({ owner, ids: [], id: "", showcase: true, still: true });
     void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
-  }, [navigate]);
+  }, [navigate, owner]);
 
   /**
    * These cards and no others, from a button. Nothing flies, and that matters on the way back
@@ -137,10 +142,10 @@ export function useQuietStage(owner?: string | null) {
       kept = null;
       standing.current = first;
       still.current = true;
-      setOpen({ ids, id: first, showcase: false, still: true });
+      setOpen({ owner, ids, id: first, showcase: false, still: true });
       void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
     },
-    [navigate],
+    [navigate, owner],
   );
 
   const step = useCallback((id: string) => {
@@ -156,6 +161,9 @@ export function useQuietStage(owner?: string | null) {
     if (quietStage) router.history.go(quietDetails ? -2 : -1);
     else goHome();
   }, [router, goHome]);
+  useEffect(() => {
+    if (stale) close();
+  }, [stale, close]);
 
   /** The card that is up, to read about. The same cards in the same order lie under it. */
   const openDetails = useCallback(() => {

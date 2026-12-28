@@ -309,6 +309,30 @@ describe("over a page", () => {
     expect(stage.step).not.toHaveBeenCalled();
   });
 
+  it("goes away with Escape while they are still being read", () => {
+    const stage = quiet("s:pickles");
+    render(<QuietDisplay quiet={stage} cards={[]} read="waiting" />, { wrapper });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(stage.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not take a read that failed for a card that has gone", () => {
+    const stage = quiet("s:pickles");
+    const onRetry = vi.fn();
+    const show = (cards: ViewerCard[], read: "failed" | "known") => (
+      <QuietDisplay quiet={stage} cards={cards} read={read} onRetry={onRetry} />
+    );
+    const { rerender } = render(show([alice], "failed"), { wrapper });
+    expect(screen.getByRole("status")).toHaveTextContent("Couldn't get your cards out");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(stage.step).not.toHaveBeenCalled();
+    expect(stage.close).not.toHaveBeenCalled();
+    rerender(show([alice, pickles], "known"));
+    expect(dialog()).toHaveAccessibleName("Pickles");
+    expect(screen.queryByText(/has left your Vault/)).toBeNull();
+  });
+
   it("is not there while nothing is up", () => {
     const stage = quiet(null);
     render(<QuietDisplay quiet={stage} cards={[alice]} />, { wrapper });

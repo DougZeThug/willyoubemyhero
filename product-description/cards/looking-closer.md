@@ -144,6 +144,12 @@ comes back. Under "This phone" on You and in the menu Erase takes every note of 
 phone, with an Undo. Notes kept under other names there are counted on a line of their own, and
 **Erase everyone's** asks before it takes them.
 
+Coming back to the held-up card from a page further on, it is there again as it was left. While the
+cards are still being read it says "Getting your cards out…", and when they would not come "Couldn't
+get your cards out" with **Try again**: a read that failed is never taken for a card that has left the
+vault. Back and Escape put it away from either. If somebody else has signed in on the phone meanwhile,
+from another tab, it goes away by itself.
+
 ### Leave without acting
 
 Nothing is recorded. Tilting, zooming, flipping and reading Print details write nothing, tell
