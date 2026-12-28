@@ -1,4 +1,5 @@
-import { ArrowUpDown, SlidersHorizontal } from "lucide-react";
+import type { Ref } from "react";
+import { ArrowUpDown } from "lucide-react";
 import {
   Drawer,
   DrawerContent,
@@ -7,7 +8,6 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { VAULT_FILTERS, VAULT_SORTS, type VaultFilter, type VaultSort } from "@/lib/vault-layout";
-import { cn } from "@/lib/utils";
 
 /**
  * Everything that used to sit above the first card.
@@ -153,18 +153,29 @@ function Choice({
   );
 }
 
-/** The control the sheet is behind, on the binder's title page. */
-export function VaultSortChip({ onOpen, active }: { onOpen: () => void; active: boolean }) {
+/** The control the sheet is behind, on the binder's title line. */
+export function VaultSortTool({
+  onOpen,
+  active,
+  ref,
+}: {
+  onOpen: () => void;
+  active: boolean;
+  ref?: Ref<HTMLButtonElement>;
+}) {
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onOpen}
+      aria-haspopup="dialog"
       aria-label={active ? "Sort and filter, changed" : "Sort and filter"}
-      // Lit while anything is off the default, so a filtered shelf never looks like a
-      // shelf that has lost cards.
-      className={cn("nf-icon-btn", active && "text-mint")}
+      className="nf-tool"
     >
-      <SlidersHorizontal aria-hidden className="h-5 w-5" />
+      Sort
+      {/* Marked while anything is off the default, so a filtered shelf never looks like a
+          shelf that has lost cards. A mark and not a colour alone. */}
+      {active && <i aria-hidden className="nf-tool-mark" />}
     </button>
   );
 }

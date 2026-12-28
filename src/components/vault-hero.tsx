@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { UserRoundCheck, UserRoundPlus } from "lucide-react";
+import { UserRoundCheck } from "lucide-react";
+import { storageWorks } from "@/lib/device-store";
 import { throughDoor } from "@/lib/way-out";
 
 /**
@@ -19,27 +20,42 @@ export function VaultHero({
   /**
    * How many cards you hold, never out of how many. Null until the collection has
    * answered; it sits beside the title, so its arrival moves nothing.
+   *
+   * On a phone it is only read out. The line belongs to the three things that can be done
+   * there, and the same count is on the pass, on You.
    */
   summary: string | null;
-  /** Search and the reading settings. */
+  /** Find, View and Sort. */
   actions?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <header className="mb-3">
-      <div className="flex min-h-11 items-center justify-between gap-3">
+    <header className="mb-1 wide:mb-3">
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3">
-          <h1 className="nf-title text-[clamp(2.25rem,10vw,2.875rem)]">My Vault</h1>
-          <p className="nf-mark text-muted-foreground">{summary}</p>
+          <h1 className="nf-title [--title-size:clamp(2.25rem,10vw,2.875rem)]">My Vault</h1>
+          <p className="nf-mark text-muted-foreground max-wide:sr-only">{summary}</p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+        <div className="-mr-2 flex">{actions}</div>
       </div>
       {children}
     </header>
   );
 }
 
-/** The three things that only matter to somebody who has not finished signing in. */
+/**
+ * Whether this browser keeps anything at all, for a guest, whose cards are nowhere else.
+ *
+ * Asked by writing, because a browser that blocks storage still has the object and throws only
+ * when something is put in it. Null until asked: the server has no storage to ask about.
+ */
+function useKeepsCards(): boolean | null {
+  const [keeps, setKeeps] = useState<boolean | null>(null);
+  useEffect(() => setKeeps(storageWorks()), []);
+  return keeps;
+}
+
+/** The things that only matter to somebody who has not finished signing in. */
 export function VaultNotices({
   isMember,
   signedIn = false,
@@ -57,30 +73,24 @@ export function VaultNotices({
    */
   syncError?: string | null;
 }) {
+  const keeps = useKeepsCards();
   const unnamed = !isMember && !signedIn;
   if (!unnamed && !syncError) return null;
   return (
-    <div className="mb-5">
-      {unnamed && (
+    <div className="mb-1.5">
+      {unnamed && !wasMember && <GuestLine keeps={keeps} />}
+      {unnamed && wasMember && (
         <Link
           to="/claim"
           state={throughDoor}
           search={{ next: "/players" }}
           className="nf-slip hover:text-primary"
         >
-          {wasMember ? (
-            <UserRoundCheck aria-hidden className="h-[18px] w-[18px] shrink-0 text-violet" />
-          ) : (
-            <UserRoundPlus aria-hidden className="h-[18px] w-[18px] shrink-0 text-violet" />
-          )}
+          <UserRoundCheck aria-hidden className="h-[18px] w-[18px] shrink-0 text-violet" />
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold">
-              {wasMember ? "Get your cards back" : "Save your collection"}
-            </span>
+            <span className="block font-semibold">Get your cards back</span>
             <span className="block text-label text-muted-foreground">
-              {wasMember
-                ? "Your cards are under your name, not on this phone. Sign in or use your player code."
-                : "With an account or a player code, your cards follow you to any phone."}
+              Your cards are under your name, not on this phone. Sign in or use your player code.
             </span>
           </span>
         </Link>
@@ -101,5 +111,36 @@ export function VaultNotices({
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * Where a guest's cards are, and the one thing to do about it.
+ *
+ * A line and not a box: it is true on every visit until they sign in, and a box said it louder
+ * than the cards it was about.
+ */
+function GuestLine({ keeps }: { keeps: boolean | null }) {
+  // No way on from here: signing in needs the same storage, and would fail a screen later.
+  if (keeps === false) {
+    return (
+      <p role="status" className="nf-guest-line">
+        Guest · Not saved. This browser blocks storage, so your cards may not be here next time.
+        Open the app in another browser to keep them.
+      </p>
+    );
+  }
+  return (
+    <Link
+      to="/claim"
+      state={throughDoor}
+      search={{ next: "/players" }}
+      className="nf-guest-line hover:text-primary"
+    >
+      <span>Guest · Saved on this device only</span>
+      <b>
+        Save <span className="sr-only">your collection</span>
+      </b>
+    </Link>
   );
 }

@@ -68,12 +68,14 @@ export function VaultSection({
       >
         {/* The move buttons are siblings of the trigger, never inside it: nested,
             every tap to reorder would also roll the shelf up or down. */}
-        <div className="flex items-center">
+        <div className="@container flex items-center">
           <CollapsibleTrigger
             disabled={rearranging || heldOpen}
-            className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left active:opacity-70 disabled:cursor-default"
+            className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left active:opacity-70 disabled:cursor-default @max-[14rem]:flex-wrap"
           >
-            <h2 className="nf-heading flex min-w-0 items-center gap-2">
+            {/* A line of its own once the type is large, or the count beside it leaves the name
+                a column it can only break inside its words to fit. */}
+            <h2 className="nf-heading flex min-w-0 items-center gap-2 @max-[14rem]:w-full">
               {/* The set's colour as a tab on the divider. The name stays paper, so a
                   dark set colour never has to be read as type. */}
               {accent && <span aria-hidden className="nf-shelf-tab" />}

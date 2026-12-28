@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import { TierScope } from "@/components/tier-scope";
 import { favouriteIdOf } from "@/components/viewer-cards";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
 import { useCardGyro } from "@/hooks/use-card-gyro";
+import { useFocusBack } from "@/hooks/use-focus-back";
 import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
 import type { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useCardLabels, useSetName } from "@/hooks/use-secret-collections";
@@ -116,20 +117,6 @@ export function QuietStage({
       {showcase?.editor(surface)}
     </Surface>
   );
-}
-
-/**
- * Back to the button that put a sheet over the stage, once the sheet is gone. The sheet cannot
- * do it: the button was inert by the time the sheet looked at where the focus had been.
- */
-function useFocusBack(covered: boolean) {
-  const button = useRef<HTMLButtonElement>(null);
-  const was = useRef(covered);
-  useEffect(() => {
-    if (was.current && !covered) button.current?.focus({ preventScroll: true });
-    was.current = covered;
-  }, [covered]);
-  return button;
 }
 
 /** Escape puts it away and the arrows turn to the next one, while nothing lies over it. */

@@ -33,8 +33,9 @@
   gap: 3px;
   height: 62px;
   padding-top: 4px;
-  font-size: 0.75rem;
-  line-height: 1rem;
+  /* As large as somebody set it, until five of them no longer fit side by side. */
+  font-size: min(0.75rem, 5vw);
+  line-height: 1.34;
 }
 /* The bar over the tab is the printer's mark for "you are here". Colour says it too, and
    aria-current says it to everybody else. */

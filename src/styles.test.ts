@@ -211,8 +211,12 @@ describe("the page-height token reserves the header that is really there", () =>
   /** py-N, both sides. */
   const rowPadPx = Number(/\bpy-([\d.]+)\b/.exec(rowClass)?.[1] ?? 0) * STEP_PX * 2;
   /** The tallest floor any child of the row sets — what the row cannot shrink past. */
-  const rowFloorPx =
-    Math.max(0, ...[...header.matchAll(/\bmin-h-(\d+)\b/g)].map((m) => Number(m[1]))) * STEP_PX;
+  const rowFloorPx = Math.max(
+    0,
+    ...[...header.matchAll(/\bmin-h-(?:(\d+)\b|\[(\d+)px\])/g)].map(([, steps, px]) =>
+      px ? Number(px) : Number(steps) * STEP_PX,
+    ),
+  );
   const borderPx = /\bborder-b\b/.test(headerClass) ? 1 : 0;
   const headerPx = rowPadPx + rowFloorPx + borderPx;
 

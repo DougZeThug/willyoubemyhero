@@ -26,12 +26,18 @@ one table per area: what the old text calls a thing, and what a person sees now.
 
 ## The vault
 
-At the top is the **showcase**: three cards you put on display, standing in the light. They
-are chosen with "Add to Showcase" on a card or with Edit on the stage. They are kept on this
-phone, for whoever is using it, and nobody else sees them. A card you no longer hold leaves
-the stage by itself. A fourth takes the place of the third, and a message offers Undo. With
-nothing chosen the stage shows your favorites, then your newest cards. This is apart from
-[favorites](../cards/favourites.md), the star, which still pins a card to the top of the vault.
+At the top is the **daily pack** as a ticket, with the streak on its stub. Once the pack is
+open it is one quiet line, "View recap", with how long until the next one. "Finish pack" takes its
+place when a pack is half open. On a day with nothing to deal it says "No pack today" and leads
+nowhere.
+
+Under it is the **showcase**: three cards you put on display, standing in the light. They are chosen
+with "Add to Showcase" on a card or with Edit beside the title. **Show**, next to it, holds the
+whole display up. They are kept on this phone, for whoever is using it, and nobody else sees them. A
+card you no longer hold leaves the stage by itself. A fourth takes the place of the third, and a
+message offers Undo. With nothing chosen the stage shows your favorites, then your newest cards.
+This is apart from [favorites](../cards/favourites.md), the star, which still pins a card to the top
+of the vault.
 
 The sheet behind Edit marks the card that opens the showcase as **Featured**: the middle one of
 three, the first of two. The mark moves with the order. A card the phone cannot read just now
@@ -46,9 +52,15 @@ Escape, or a throw downwards puts the card away and leaves the vault exactly whe
 same stage opens from the showcase on You and from every card and line of a pack's recap.
 Details leads to the card's page. No address and no history entry says which card was up.
 
-Under it is the **daily pack** as a ticket, with the streak on its stub. Once the pack is
-open it shrinks to one line. "Finish your pack" takes its place when a pack is half open. On
-a day with nothing to deal it says "No pack today" and leads nowhere.
+Under the display comes what is only there sometimes: a streak reward to collect, an offer that is
+waiting, and what arrived since last time. They are heard of late, so they are below the cards and
+never push one away from a thumb. A guest has one line there, "Guest · Saved on this device only", and
+Save at the end of it. In a browser that stores nothing it says that instead, and offers no Save,
+because signing in would need the same storage.
+
+On a phone all of that is short enough for the first section and its first print to stand whole above
+the bar, at 393 by 852 and ordinary text. With larger text, a notch or a home bar the page is as long
+as it has to be. On a wide screen the display is as large as before.
 
 Somebody who has **never opened a pack** and has one waiting gets one ticket in place of all of
 that: "Who do you know in here?", two lines of names from the roster, and Open your first pack.
@@ -57,16 +69,21 @@ somebody by name. Signing in and the player code
 are on it too, above the names. There is no showcase, title, search or sort until there is a card.
 The names on the ticket are to look at: a screen reader gets the full list once, on the roster.
 
-Then the cards, in one of three views: **Binder** is two to a row on a phone, **Gallery** one
-large print at a time, **Compact** three to a row. A section with one card in it, and nothing
-beside it, puts the name, the level, the count and the star next to the print instead of under
-it, so the first cards of three different sets fit on one screen or nearly. A second card, or the
-"More in this set" slot a member sees, and it is a page like any other. Gallery never does this. Beside them, **Showcase** opens the display on
-the quiet stage: one print as large as the screen lets it be, starting with the one at the front,
-and the others small under it. The arrows, a swipe or a tap on a small one turns to the next, a tap
-on the card clears everything but the card, and Edit chooses what stands there. The bars of the app
-are gone while it is up. It lies over the vault, so Back finds the search, the place and the view
-as they were. With nothing on display it says so and has a way back.
+Then **My Vault**, with **Find**, **View** and **Sort** on its line. On a phone the line has no count
+(a screen reader still gets it): how many cards somebody has is on their pass, on You.
+
+View has three ways to lay the cards out: **Binder** is two to a row on a phone, **Gallery** one
+large print at a time, **Compact** three to a row. A section with one card in it, and nothing beside
+it, puts the name, the level, the count and the star next to the print instead of under it, so the
+first cards of three different sets fit on one screen or nearly. A second card, or the "More in this
+set" slot a member sees, and it is a page like any other. Gallery never does this. Under them,
+**Showcase** opens the display on the quiet stage, as Show does, and is there in Compact and during
+a search too, when the display is put away: one print as large as the screen lets it be, starting
+with the one at the front, and the others small under it. The arrows, a swipe or a tap on a small
+one turns to the next, a tap on the card clears everything but the card, and Edit chooses what
+stands there. The bars of the app are gone while it is up. It lies over the vault, so Back finds the
+search, the place and the view as they were, and the focus on the button that opened it. With
+nothing on display it says so and has a way back.
 
 Zooming in on the quiet stage, in the full-screen card or on a card's page is for the card that is
 up: the next one always starts whole.

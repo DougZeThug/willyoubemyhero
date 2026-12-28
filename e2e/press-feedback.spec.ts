@@ -402,7 +402,7 @@ const SWEEPS: Sweep[] = [
       await expect(page.getByRole("button", { name: /sort and filter/i })).toBeVisible();
     },
     targets: (page) => ({
-      // vault.css — the bar's round glyph buttons
+      // vault.css — the words at the end of the title line
       "sort & filter": page.getByRole("button", { name: /sort and filter/i }),
       // vault.css — a link's brightness step, which is the only reason one reads under a
       // thumb at all.

@@ -128,6 +128,18 @@ export function writeStored(key: string, value: string) {
   }
 }
 
+/** Whether anything written here is kept. A blocked store throws on the write, not before it. */
+export function storageWorks(): boolean {
+  const probe = "wwbh:probe";
+  try {
+    window.localStorage.setItem(probe, "1");
+    window.localStorage.removeItem(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * `localStorage.setItem` that lets a blocked store throw. For tokens: a sign-in
  * that cannot be kept must fail loudly, not look like it worked and leave the

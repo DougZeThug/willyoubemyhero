@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, Medal, Search, X } from "lucide-react";
+import { Check, Medal, X } from "lucide-react";
 import { toast } from "sonner";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
@@ -37,6 +37,7 @@ import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
 import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import { displayCards, secretViewerCard } from "@/components/viewer-cards";
 import { QuietDisplay } from "@/components/quiet-stage";
+import { useFocusBack } from "@/hooks/use-focus-back";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useAuthUser } from "@/hooks/use-account";
 import { FirstPack } from "@/components/first-pack";
@@ -46,7 +47,7 @@ import { setTradeIntent } from "@/lib/trade-intent";
 import { VaultResults } from "@/components/vault-results";
 import { VaultSection } from "@/components/vault-section";
 import { VaultHero, VaultNotices } from "@/components/vault-hero";
-import { VaultViewSwitch } from "@/components/vault-view-switch";
+import { VaultViewSheet } from "@/components/vault-view-sheet";
 import { MascotPose } from "@/components/brand/brand-art";
 import { ShowcaseDisplay } from "@/components/showcase-display";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
@@ -56,8 +57,8 @@ import { keepPlace, placeHere } from "@/lib/binder-place";
 import { takeSecretIntent } from "@/lib/secret-intent";
 import { useStage } from "@/hooks/use-stage";
 import { TodayCard } from "@/components/today-card";
-import type { NewSinceItem } from "@/components/new-since-strip";
-import { VaultSortChip, VaultSortSheet } from "@/components/vault-sort-sheet";
+import { NewSinceStrip, type NewSinceItem } from "@/components/new-since-strip";
+import { VaultSortSheet, VaultSortTool } from "@/components/vault-sort-sheet";
 import { MilestoneReveal } from "@/components/milestone-reveal";
 import { PresentationMode } from "@/components/presentation-mode";
 import { FavouriteButton } from "@/components/favourite-button";
@@ -264,6 +265,7 @@ function PlayersPage() {
   const [place] = useState(() => placeHere(actor));
   const [shuffleSeed, setShuffleSeed] = useState(() => place?.shuffleSeed ?? newSeed());
   const [sortSheetOpen, setSortSheetOpen] = useState(false);
+  const [viewSheetOpen, setViewSheetOpen] = useState(false);
   // How this device reads the binder. Read here rather than beside the shelf
   // arrangement below, because the sort is what builds the grid the arrangement
   // is then computed from — see useVaultPrefs.
@@ -862,6 +864,12 @@ function PlayersPage() {
   });
   const display = useDisplayPin(pins, savePins);
   const quiet = useQuietStage();
+  /** The Showcase has a way in on the fan as well, and that one keeps its own place. */
+  const [shownFromView, setShownFromView] = useState(false);
+  const viewButton = useFocusBack(
+    viewSheetOpen || (shownFromView && quiet.open?.showcase === true),
+  );
+  const sortButton = useFocusBack(sortSheetOpen);
   const onShowcase = quiet.open?.showcase ?? false;
   const onDisplay = (ids: readonly string[]) =>
     displayCards(ids, {
@@ -1103,8 +1111,8 @@ function PlayersPage() {
         <span className="nf-rosette" aria-hidden>
           <Medal className="h-7 w-7" />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-bold">{t.label}</span>
+        <span className="min-w-[min(8rem,100%)] flex-1">
+          <span className="block font-bold break-words">{t.label}</span>
           <span className="nf-mark block text-paper">{trophySizeLabel(t.size)}</span>
           {/* Backfilled trophies carry the day this table came into existence, not the
               day the set was finished — nothing in the schema records when a given
@@ -1515,7 +1523,7 @@ function PlayersPage() {
         }}
       />
       <div
-        className="mx-auto max-w-[1270px] px-page-x pb-8 pt-4 wide:pt-7"
+        className="mx-auto max-w-[1270px] px-page-x pb-8 pt-3 wide:pt-7"
         inert={openSecretIndex !== null || quiet.open !== null}
       >
         {/* The same banner five other screens show. This one watches the event
@@ -1545,21 +1553,6 @@ function PlayersPage() {
         <CollectorSignupGate className="mb-5" />
         <div className="nf-vault">
           <aside className="nf-rail min-w-0" aria-label="Your display and today's pack">
-            {/* A search is for finding one card, and Compact is for seeing all of them, so
-                neither has the cards standing over it. And nobody who holds nothing is asked
-                to arrange it. */}
-            {shelfWaiting
-              ? !searching && view !== "compact" && <div className="nf-stage-waiting" />
-              : !searching &&
-                view !== "compact" &&
-                heldCards.length > 0 && (
-                  <ShowcaseStage
-                    cards={staged}
-                    late={stageMissing}
-                    onOpen={(id) => quiet.show(stagedNow, id)}
-                    onEdit={stageEditor.start ? () => setEditingStage(true) : undefined}
-                  />
-                )}
             {invited ? (
               <FirstPack
                 names={rows.map((p) => p.participant.name)}
@@ -1591,16 +1584,38 @@ function PlayersPage() {
                     if (milestone.claimable) void milestone.claim(milestone.claimable.days);
                   }}
                   tradeUnread={tradeUnread}
-                  newCards={newCards}
-                  onOpenNewCard={openNewCard}
-                  onDismissNew={dismissNew}
-                />
+                >
+                  {/* A search is for finding one card, and Compact is for seeing all of them, so
+                      neither has the cards standing over it. And nobody who holds nothing is asked
+                      to arrange it. */}
+                  {searching || view === "compact" ? null : shelfWaiting ? (
+                    <div className="nf-stage-waiting" />
+                  ) : (
+                    heldCards.length > 0 && (
+                      <ShowcaseStage
+                        cards={staged}
+                        late={stageMissing}
+                        onOpen={(id) => quiet.show(stagedNow, id)}
+                        onShow={() => {
+                          setShownFromView(false);
+                          quiet.present();
+                        }}
+                        onEdit={stageEditor.start ? () => setEditingStage(true) : undefined}
+                      />
+                    )
+                  )}
+                </TodayCard>
                 <VaultNotices
                   isMember={!!member}
                   signedIn={!!account.user}
                   wasMember={wasMember}
                   syncError={sync.status === "error" ? sync.message : null}
                 />
+                {/* THE ONE THING HERE THAT ARRIVES LATE AND PUSHES. A strip of cards is empty on
+                    almost every load, and holding ~150px open for it would cost every visit to save
+                    one shift on the few with news. It is last, below every control up here, so what
+                    it moves is never under a thumb already reaching for one of them. */}
+                <NewSinceStrip items={newCards} onOpen={openNewCard} onDismiss={dismissNew} />
               </>
             )}
           </aside>
@@ -1613,8 +1628,8 @@ function PlayersPage() {
                   <>
                     <button
                       type="button"
-                      className="nf-icon-btn"
-                      aria-label={searching ? "End the search" : "Search your vault"}
+                      className="nf-tool"
+                      aria-label={searching ? "Close the search" : "Find in your vault"}
                       aria-expanded={searching}
                       onClick={() => {
                         setAsked(true);
@@ -1623,18 +1638,25 @@ function PlayersPage() {
                         setQuery("");
                       }}
                     >
-                      {searching ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
+                      {searching ? "Close" : "Find"}
                     </button>
-                    <VaultSortChip
+                    <button
+                      ref={viewButton}
+                      type="button"
+                      className="nf-tool"
+                      aria-haspopup="dialog"
+                      onClick={() => setViewSheetOpen(true)}
+                    >
+                      View
+                    </button>
+                    <VaultSortTool
+                      ref={sortButton}
                       onOpen={() => setSortSheetOpen(true)}
                       active={sort !== "name" || filter !== "all"}
                     />
                   </>
                 }
               >
-                <div className="mt-3">
-                  <VaultViewSwitch view={view} onView={setView} onShowcase={quiet.present} />
-                </div>
                 {searching && (
                   <>
                     <input
@@ -1797,6 +1819,20 @@ function PlayersPage() {
             )}
           </div>
         </div>
+        {/* Gone with the Showcase up, and not on its way out under it: until it is, everything
+            but the sheet is hidden from a screen reader, and that would be the Showcase. */}
+        {!quiet.open && (
+          <VaultViewSheet
+            open={viewSheetOpen}
+            onOpenChange={setViewSheetOpen}
+            view={view}
+            onView={setView}
+            onShowcase={() => {
+              setShownFromView(true);
+              quiet.present();
+            }}
+          />
+        )}
         <VaultSortSheet
           open={sortSheetOpen}
           onOpenChange={setSortSheetOpen}

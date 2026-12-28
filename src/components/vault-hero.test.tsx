@@ -1,5 +1,5 @@
-// The binder's title line, and the three not-yet-signed-in prompts under it, each of which got
-// wrong once already.
+// The binder's title line, and the not-yet-signed-in prompts over it, each of which got wrong
+// once already.
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { VaultHero, VaultNotices } from "./vault-hero";
@@ -36,11 +36,23 @@ function renderNotices(over: Partial<React.ComponentProps<typeof VaultNotices>> 
 }
 
 describe("VaultNotices", () => {
-  it("offers a guest a way to keep their cards that fits a friend as well as a player", () => {
+  it("tells a guest where their cards are, with the way to keep them", () => {
     renderNotices({ isMember: false });
     const link = screen.getByRole("link", { name: /save your collection/i });
     expect(link).toHaveAttribute("href", "/claim");
-    expect(link).toHaveTextContent(/an account or a player code/i);
+    expect(link).toHaveTextContent("Guest · Saved on this device only");
+  });
+
+  it("doesn't call them saved where the browser keeps nothing, or offer to save them", () => {
+    // Signing in needs the same storage, so that way on would fail a screen later.
+    const blocked = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    renderNotices({ isMember: false });
+    expect(screen.getByRole("status")).toHaveTextContent(/not saved/i);
+    expect(screen.queryByText(/saved on this device/i)).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    blocked.mockRestore();
   });
 
   it("leaves somebody signed in without a name to the box that asks for one", () => {

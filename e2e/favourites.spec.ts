@@ -4,7 +4,7 @@
 // browser proves is the wiring — that the star does not follow the link it sits
 // on, that a pinned card moves shelves rather than appearing on two, and that the
 // choice survives a reload.
-import { expect, test } from "./fixtures";
+import { expect, SECRET_CARD, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 const MEMBER_KEY = "wwbh:member-token";
@@ -135,7 +135,9 @@ test.describe("sort & filter", () => {
     await page.getByRole("button", { name: "Newest" }).click();
     await page.getByRole("button", { name: "Owned" }).click();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Compact" }).click();
+    const view = page.getByRole("button", { name: "View", exact: true });
+    await view.click();
+    await page.getByRole("button", { name: /^Compact/ }).click();
 
     // Owned, so the twelve face-down slots are gone and only Alice is left.
     await expect(page.getByRole("link", { name: /missing from your Vault/ })).toHaveCount(0);
@@ -143,8 +145,10 @@ test.describe("sort & filter", () => {
 
     await page.reload();
     await expect(aliceIn(rosterShelf(page))).toBeVisible();
-    const compact = page.getByRole("button", { name: "Compact" });
+    await view.click();
+    const compact = page.getByRole("button", { name: /^Compact/ });
     await expect(compact).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /sort and filter/i }).click();
     for (const [name, pressed] of [
       ["Newest", "true"],
@@ -183,6 +187,48 @@ test.describe("sort & filter", () => {
     // Never on a face-down slot: there is no copy to count, and a pip there
     // would say the slot is yours.
     await expect(rosterShelf(page).getByText(/^×\d+$/)).toHaveCount(1);
+  });
+
+  test("has the first print whole on the first screen, for a guest with one pack", async ({
+    page,
+    server,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "mobile",
+      "A fold is a phone measurement, and the desktop project stands them side by side.",
+    );
+    // The screen the page is composed for. Ticket, display, the way to keep them, and then a
+    // print on its shelf with nothing cut off it.
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.addInitScript(
+      (token) => localStorage.setItem("wwbh:guest-token", token),
+      `g.11111111-1111-4111-8111-111111111111.${Date.now() + 86_400_000}.sig`,
+    );
+    server.set("getMySecrets", {
+      cards: [{ ...SECRET_CARD, collection: "combo", count: 1 }],
+      pulled: 1,
+    });
+    server.set("getSecretCollections", {
+      collections: [
+        {
+          id: "combo",
+          slug: "combo",
+          label: "Cornhole Team Combo Cards",
+          size: null,
+          accent: null,
+        },
+      ],
+    });
+    await page.goto("/players");
+    await expect(page.getByRole("link", { name: /save your collection/i })).toBeVisible();
+    const print = page.getByRole("button", { name: /^Gary The Grill/ }).locator(".nf-sleeve");
+    const bar = page.getByRole("navigation", { name: "Primary" });
+    await expect
+      .poll(async () => {
+        const [card, nav] = [await print.boundingBox(), await bar.boundingBox()];
+        return nav!.y - (card!.y + card!.height);
+      })
+      .toBeGreaterThan(0);
   });
 
   test("starts the binder inside the first screen at 390", async ({ page }, testInfo) => {

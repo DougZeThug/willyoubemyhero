@@ -55,7 +55,7 @@ export function DustChip({
         base,
         // A real 44px target: this sits next to a heading in a garden, held in
         // one hand, and the pill itself is only 28px tall.
-        "min-h-11 transition-colors hover:text-primary",
+        "min-h-[44px] transition-colors hover:text-primary",
         className,
       )}
     >
