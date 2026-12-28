@@ -55,6 +55,31 @@ somewhere else, and "Add files" takes the whole pile back at once, both kinds to
 Beside the buttons it says how far you have got: "Depth on 3 of 12 cards · Introductions on
 1".
 
+### Adding cards for a launch
+
+New cards can go up days early. **Card Launch**, the first panel of the event tools, says when they
+come out, how many are waiting and what each of them has with it. Until that moment a waiting card is
+in no pack, no bonus and no grant, and nobody but the commissioner can see that it exists. Then they
+come out by themselves, all in the same second: nothing has to be open and nobody has to press
+anything. The line under the drop box says which of the two a new card will do, **wait** or go into
+packs at once, and the server holds to what it said: if it cannot keep a card waiting, it does not add
+it.
+
+- **The time** is New York's, whatever the phone's is. Moving it moves every waiting card. A time that
+  has been is refused.
+- **Put them into packs now** is the switch by hand. It asks first, because a card somebody has pulled
+  cannot be taken back.
+- **A new card back** can wait too. The one in use stays until then.
+- **A day with a pack of its own** is listed here with what it will really be dealt from: how many
+  cards the promised set holds now, and a warning while it holds none.
+
+The drop box also takes a **zip**. A folder in it is a set, by the name the set has here, and files
+that start with a card's name go with it: `Gary the Grill.webp`, `Gary the Grill-maps.webp` and
+`Gary the Grill-backdrop.webp` for its depth, `Gary the Grill-introduction.webp` for its film. They go
+up one card at a time, and a card that fails stays staged so that "Add" can try it again. Dropping the
+same files twice never makes a card twice: the ones that are there are counted and left alone, and a
+film or depth that was missing is added.
+
 ## The interaction, event by event
 
 ```mermaid

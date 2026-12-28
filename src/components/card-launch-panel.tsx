@@ -32,13 +32,13 @@ import { listSecretCards } from "@/lib/secret-cards.functions";
 
 type SetNames = { id: string; label: string }[];
 
-/** "92 cards are waiting: 92 with depth, 5 with an introduction." */
+/** "92 cards are waiting: 92 with depth, 5 with an introduction. …" */
 function waitingText(cards: SecretCardAdminRow[]): string {
-  if (cards.length === 0) return "No cards are waiting yet.";
+  if (cards.length === 0) return "No cards are waiting yet. Every new one will.";
   const deep = cards.filter((c) => c.hasDepth).length;
   const films = cards.filter((c) => c.hasIntro).length;
   const verb = cards.length === 1 ? "is" : "are";
-  return `${plural(cards.length, "card")} ${verb} waiting: ${deep} with depth, ${films} with an introduction.`;
+  return `${plural(cards.length, "card")} ${verb} waiting: ${deep} with depth, ${films} with an introduction. They go into packs by themselves.`;
 }
 
 /**
@@ -264,7 +264,7 @@ export function CardLaunchPanel({ eventId }: { eventId: string }) {
           <p className="text-sm font-semibold text-foreground">{headline(plan, goesLiveAt)}</p>
           {goesLiveAt && (
             <p className="mt-1 text-meta leading-snug text-muted-foreground">
-              {waitingText(waiting)} They go into packs by themselves.
+              {waitingText(waiting)}
             </p>
           )}
           {artless > 0 && (
