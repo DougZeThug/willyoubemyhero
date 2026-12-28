@@ -298,6 +298,21 @@ describe("once there is one", () => {
     expect(slip()).toHaveTextContent("Snores");
   });
 
+  it("stays away after Art only, until its owner asks for it again", async () => {
+    await keepOne();
+    hold();
+    await press("Show note");
+    expect(slip()).toHaveTextContent("Snores");
+    await press("Art only");
+    fireEvent.click(screen.getByRole("button", { name: /Show controls$/ }));
+    expect(slip()).toBeNull();
+    expect(glass()).not.toContain("Snores");
+    await press("Show note");
+    expect(slip()).toHaveTextContent("Snores");
+    // It is kept as it was: this is about what is on the glass.
+    expect(stored()).toContain("Snores");
+  });
+
   it("is erased only after being asked, and then it is off the phone", async () => {
     await keepOne();
     view();

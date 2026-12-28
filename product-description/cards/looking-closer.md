@@ -128,7 +128,9 @@ sheet says that too, with Try again. The Showcase does the same with a display o
 Held up on the quiet stage the card starts without its note. **Show note** in the bar at the top brings
 it out on a strip of paper under that one card, and Hide note puts it away. The next card, and the next
 time the card is held up, start without it again. Until it is asked for it is not on the page in any
-form, a screen reader's included. Clearing the buttons with a tap leaves it as it was.
+form, a screen reader's included. Clearing the buttons with a tap leaves it as it was. Art only puts it
+away: the tap that brings the buttons back does not bring the note, and Show note does. That is about
+what is on the glass and no lock, because whoever holds the phone can press Show note.
 
 It is a note and not a signature: nobody is named, and the app does not say who wrote it. It belongs
 to the card and not to one copy of it, because the vault knows how many of a card somebody holds and

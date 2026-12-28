@@ -67,7 +67,7 @@ Tapping a card on the stage holds it up on a **quiet stage**: the whole print, t
 set under it, and nothing about the account. The day it was pulled is there only when it is held
 up from the pack it came in: a card that came in a trade carries somebody else's day. A tap on the card clears
 the buttons too, for a phone that is being turned round, and another brings them back. **Art only**
-takes the title, the set and an open note off as well, until the next tap. On a short phone, or with
+takes the title and the set off as well until the next tap, and an open note until Show note. On a short phone, or with
 large text, the print stays at least 58% of the screen's width up to 200 pixels, and what is written under it scrolls:
 a throw upwards on the print goes there and one downwards comes back. Back,
 Escape, or a throw downwards puts the card away and leaves the vault exactly where it was. The

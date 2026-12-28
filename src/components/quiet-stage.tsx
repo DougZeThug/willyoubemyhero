@@ -137,7 +137,12 @@ export function QuietStage({
           onClose={onClose}
           covered={covered}
           tap={{ label: cleared ? "Show controls" : "Hide controls", run: toggleBare }}
-          onArtOnly={() => setCleared("art")}
+          onArtOnly={() => {
+            // Asked for the print and nothing else. The tap that brings the buttons back is
+            // often somebody else's, and what the owner wrote is not theirs to bring back.
+            note.putAway();
+            setCleared("art");
+          }}
           strip={!!showcase}
           line={line}
           noted={note.shown}
@@ -160,6 +165,7 @@ export function QuietStage({
 /**
  * Whether the card standing there has its note out.
  *
+ * Art only puts it away for good, and a plain clearing of the buttons only for as long as that lasts.
  * Reset while rendering, like the flip below, so no card is ever painted with the note its owner
  * brought out for another one, and none has it still out when they come back to it.
  */
@@ -169,6 +175,7 @@ function useNoteOut(card: string | null) {
   return {
     shown: note.card === card && note.shown,
     toggle: () => setNote({ card, shown: !note.shown }),
+    putAway: () => setNote({ card, shown: false }),
   };
 }
 
