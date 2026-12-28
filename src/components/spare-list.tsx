@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { CardSearch, useBackAt, WORTH_SEARCHING } from "@/components/card-search";
+import { CardSearch, useBackAt, worthSearching } from "@/components/card-search";
 import { LevelPips } from "@/components/level-pips";
 import { CardThumb } from "@/components/quote-panel";
 import type { KnownAs } from "@/hooks/use-known-as";
@@ -173,7 +173,7 @@ export function SpareList<Copy extends SpareCopy>({
 
   return (
     <div ref={list}>
-      {all.length >= WORTH_SEARCHING && (
+      {worthSearching(all.length, look.query) && (
         <CardSearch
           query={look.query}
           onQuery={(query) => onLook({ ...look, query, at: null })}

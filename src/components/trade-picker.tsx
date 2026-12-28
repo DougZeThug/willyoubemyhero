@@ -6,7 +6,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import { CardSearch, WORTH_SEARCHING } from "@/components/card-search";
+import { CardSearch, worthSearching } from "@/components/card-search";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
 import type { KnownAs } from "@/hooks/use-known-as";
 import type { ImageUrlSet } from "@/lib/media";
@@ -140,7 +140,7 @@ export function TradePicker(props: TradePickerProps) {
   // A card's copies next to each other, the card with the best of them first.
   const titles = useMemo(() => stagedTitles(spares, rosterRank), [spares, rosterRank]);
   const blocked = blockedItems(spares);
-  const many = titles.length + blocked.length >= WORTH_SEARCHING;
+  const many = worthSearching(titles.length + blocked.length, look.query);
   const finds = vaultSearch(look.query);
   const view = narrowed(titles, blocked, {
     mine,

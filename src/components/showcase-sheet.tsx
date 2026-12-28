@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState, type RefObject } from "react";
 import { ArrowLeft, Plus, X } from "lucide-react";
-import { CardSearch, WORTH_SEARCHING } from "@/components/card-search";
+import { CardSearch, worthSearching } from "@/components/card-search";
 import { PrintImage } from "@/components/print-image";
 import { ReadFailed } from "@/components/read-failed";
 import type { StageCard } from "@/components/showcase-stage";
@@ -37,7 +37,7 @@ export function ShowcaseSheet(props: {
   container?: HTMLElement | null;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
-  const many = props.stage.held.length >= WORTH_SEARCHING;
+  const many = worthSearching(props.stage.held.length, "");
   return (
     <Drawer
       open={props.open}
@@ -351,7 +351,7 @@ function Candidates({
   const setName = useSetName();
   const setOf = (card: StageCard) =>
     card.collection === undefined ? "Roster" : setName(card.collection);
-  const searchable = held.length >= WORTH_SEARCHING;
+  const searchable = worthSearching(held.length, query);
   const finds = searchable ? vaultSearch(query) : null;
   const matches = finds
     ? held.filter((card) => finds(card.name, [...(card.known ?? []), setOf(card) ?? ""]))

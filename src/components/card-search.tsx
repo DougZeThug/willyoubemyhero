@@ -3,7 +3,14 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Fewer cards than this are read faster than a field is typed in or a list is narrowed. */
-export const WORTH_SEARCHING = 7;
+const WORTH_SEARCHING = 7;
+
+/**
+ * Whether a list gets the field. It keeps one that has something in it, however short the list
+ * has become: a word nobody can see or take out would go on hiding the rest.
+ */
+export const worthSearching = (cards: number, query: string) =>
+  cards >= WORTH_SEARCHING || query !== "";
 
 /**
  * The field over a list of cards inside a sheet. It stays put while the list goes by under it, so
