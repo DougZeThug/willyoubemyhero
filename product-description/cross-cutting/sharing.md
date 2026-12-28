@@ -35,20 +35,18 @@ _inside_ that frame, exactly as the card wears it — a special finish takes the
 headline badge and the tier drops to the line under it, following the same rule
 as everywhere else. Where there is no art, the player's initials fill the frame.
 
-**A pack.** The roster cards across one row, then "One More Card" — or "Secret
-Cards" when there are several — and the secrets, bigger than the roster cards,
-on their own row below. A secret that is alone in the picture stands under the
-name of its set instead. Two prints of the same name are told apart by their set
-beside the switches. A "Roster progress" counter closes it, only when a roster
+**A pack.** Its cards in the order they came out, three to a line, one as big as the
+other whether it is a player or a secret. The switches under it and the words a screen
+reader gets for the picture have them in the same order. Two prints of the same name are
+told apart by their set beside the switches. A "Roster progress" counter closes it, only when a roster
 card is on the picture and the number is known. On top it has the day of the
 pack, and its name where the day had one: never the year of the combine. The widths are solved
 against the canvas rather than chosen, because the canvas is fixed and clips
 what does not fit.
 
-> Technical note: sized for three cards and then given a bigger secret
-> underneath, the pack image overflowed by about 170 pixels and cut the counter
-> off the bottom of exactly the packs worth sharing. The layout now gives the
-> roster row up whatever the secret takes.
+> Technical note: the players used to stand in a row on top and the secrets, bigger, in one
+> underneath. A pack that came as a secret, a player and a secret was then in one order on the
+> picture and in another beside the switches.
 
 **A result.** The athlete, the official time, the penalty time, the rank and
 every split.
@@ -200,8 +198,7 @@ through the page linearly.
 
 ## Edge cases
 
-- **A pack with no secret** renders three cards and no fourth row, and the roster
-  three are printed larger to fill the space.
+- **A pack with a print left out** prints the ones that stay larger, up to a point.
 - **A card with no art** prints the player's initials rather than an empty frame.
 - **A quote or a name that wraps** was budgeted for: the layout reserves two
   lines under each card so a long name cannot push the footer off the bottom.

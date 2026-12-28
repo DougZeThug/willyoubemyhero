@@ -121,8 +121,8 @@ export function PackSummary({
     return kind === "new" || kind === "upgrade";
   });
 
-  // In dealt order, exactly as the row below, and only what has been turned. A secret is
-  // marked so the graphic can frame it, and names nothing about which secret it is beyond the
+  // In dealt order, exactly as the row below, and only what has been turned. The picture, its
+  // switches and its description all go by this one list. A secret names nothing beyond the
   // name the person has already seen.
   const turnedSlots = slots.filter((_, i) => revealed.includes(i));
   const shareCards: SharePackCard[] = turnedSlots.map(({ slot, rarity, ep }) =>
