@@ -254,6 +254,18 @@ describe("CardViewer, turning the card over", () => {
     expect(screen.getByRole("button", { name: "Flip" })).toBeInTheDocument();
   });
 
+  it("lands the same card at its other level face up too, and out of the close-up", async () => {
+    const levels = [secret(), secret({ tier: "common" })];
+    const { rerender } = renderViewer({ cards: levels, index: 0 });
+    await userEvent.click(screen.getByRole("button", { name: "Flip" }));
+    await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByRole("button", { name: "Zoom out" })).toBeInTheDocument();
+
+    rerender(<CardViewer cards={levels} index={1} onStep={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Zoom out" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Flip" })).toBeInTheDocument();
+  });
+
   it("does not flip on the tap a throw interrupted", async () => {
     vi.useFakeTimers();
     const onDetails = vi.fn();

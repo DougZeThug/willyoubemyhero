@@ -160,6 +160,10 @@ export function ViewerFace({
   );
 }
 
+/** Which print is up. A secret at another level is another one: a line-up can hold both. */
+const printOf = (card: ViewerCard) =>
+  card.kind === "secret" ? `${card.id} ${card.tier}` : card.id;
+
 /**
  * The card, as big as the phone allows, before anything else.
  *
@@ -265,9 +269,10 @@ export function CardViewer({
 
   // A new card always lands face up, however the last one was left.
   // Reset during render when the card changes, so the new one never paints flipped.
-  const [flippedFor, setFlippedFor] = useState(card?.id);
-  if (flippedFor !== card?.id) {
-    setFlippedFor(card?.id);
+  const print = card && printOf(card);
+  const [flippedFor, setFlippedFor] = useState(print);
+  if (flippedFor !== print) {
+    setFlippedFor(print);
     setFlipped(false);
   }
 
@@ -461,7 +466,7 @@ export function CardViewer({
         <div className="nf-duo">
           <CardStage prev={turn(-1)} next={turn(1)}>
             <ZoomPanFrame
-              subject={card.id}
+              subject={printOf(card)}
               onSwipe={go}
               // Down to leave, up for more. The one gesture reader owns both, so
               // there is no second layer contending for the same pointer.
