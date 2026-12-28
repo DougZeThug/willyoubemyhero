@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pin } from "lucide-react";
 import type { DisplayPin } from "@/hooks/use-display-pin";
 
@@ -23,13 +23,14 @@ export function ShowcaseSpot({
   // Pressing either one puts the other in its place. The focus goes along, or a keyboard and a
   // screen reader are thrown back to the top of the page by their own press.
   const button = useRef<HTMLButtonElement>(null);
-  const pressed = useRef(false);
+  // Goes by the press and not by `on`: a card can also come and go because it was traded, and
+  // that is nobody's reason to move the focus.
+  const [presses, setPresses] = useState(0);
   useEffect(() => {
-    if (pressed.current) button.current?.focus({ preventScroll: true });
-    pressed.current = false;
-  }, [on]);
+    if (presses > 0) button.current?.focus({ preventScroll: true });
+  }, [presses]);
   const press = () => {
-    pressed.current = true;
+    setPresses((n) => n + 1);
     display.toggle(id, name);
   };
 

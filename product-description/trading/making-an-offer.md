@@ -223,7 +223,7 @@ limit is announced before it is hit.
   confirmation dialog: visible, not in the way. The person who answers reads the same words
   ([answering an offer](answering-an-offer.md#edge-cases)).
 - **Who gets to know.** The review says it before anything is sent: only the two of you can see the
-  offer, and once it is accepted the trade feed shows the whole league both names and the deal. It
+  offer, and once it is accepted the whole league can see both names and the deal in the trade feed. It
   quotes the deal as [the feed](the-trade-feed.md) will put it.
 - **Today's secret.** The copy that came out of today's pack cannot be staked
   until tomorrow. It is that day's slot, and trading it away would hand its owner

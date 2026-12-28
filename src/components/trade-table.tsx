@@ -128,7 +128,8 @@ export function LastCopyWarning({
  *
  * In the words the feed will use, so nobody is left to wonder what of it is told: its line
  * counts the roster cards, names every secret and says who the two of them were (`TradeFeedPanel`
- * is where it is read, and `getTradeFeed` answers anybody).
+ * is where it is read, and `getTradeFeed` answers anybody). "Its event's", because an offer left
+ * over from an earlier combine is filed under that one, and not in the feed on the screen now.
  */
 export function WhoSees({
   give,
@@ -145,8 +146,8 @@ export function WhoSees({
     <p className="mt-3 flex items-start gap-2 text-sm text-muted-foreground">
       <Eye aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        {until} the trade feed shows the whole league both your names and “{tradeItemsLabel(give)}{" "}
-        for {tradeItemsLabel(get)}”.
+        {until} the trade is public: the whole league can see both your names and “
+        {tradeItemsLabel(give)} for {tradeItemsLabel(get)}” in its event’s trade feed.
       </span>
     </p>
   );

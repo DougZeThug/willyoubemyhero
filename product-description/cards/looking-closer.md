@@ -96,22 +96,28 @@ When the two don't fit side by side the level takes a line of its own, and no li
 slash. A card in the Showcase says "In your Showcase" with a Remove beside it. Any other has the
 button that puts it there.
 
-**Print details** is shut until it is pressed. It has how many copies you hold, the day the (oldest)
-one was pulled, how many collectors hold the card now, and the level or finish with its base chance.
-That chance is always explained: it is the chance of the level on a standard roll, a reward with a
-guaranteed level has better odds, and it is not the chance of drawing this card. A number nobody
-could read is left out. One holder is "1 current holder", and nobody is ever told they are the only one.
+**Print details** is shut until it is pressed. It has the level or finish with its base chance, and
+how many copies you hold. A secret also has the day the (oldest) one was pulled and how many
+collectors hold the card now. A roster card has no day, and its holders are only on the card's own
+page: full screen the line is left out. The chance is always explained. It is the chance of that level
+or finish on a standard roll, and not the chance of drawing this card, and under a secret's it says that
+a reward with a guaranteed level has better odds. A number nobody could read is left out. One holder is
+"1 current holder", and nobody is ever told they are the only one.
 
 ### Leave without acting
 
-Nothing is recorded. Tilting, zooming and flipping a card write nothing, tell
+Nothing is recorded. Tilting, zooming, flipping and reading Print details write nothing, tell
 nobody and are gone the moment you leave the screen. There is no "last viewed
-face" and no zoom that survives a reload.
+face" and no zoom that survives a reload. Only Add to Showcase and Remove keep anything.
 
 ### The tap that starts something
 
-The only thing on this page that commits anything is **Tilt** — and only on a
-phone that gates motion access.
+**Add to Showcase** and **Remove** change the display at once and keep it on this device. A message
+says which, with an Undo that puts the display back as it stood, and nothing is sent anywhere. A phone
+that will not store anything keeps the change until the app is closed.
+
+Of the ways to handle a card only **Tilt** asks for something, and only on a phone that gates motion
+access.
 
 Tapping Tilt asks the browser for permission to read the device's orientation.
 That prompt has to come from a tap, which is exactly why the control is a chip
@@ -167,6 +173,9 @@ the screen resets everything.
 | The device (phone · desktop · reduced motion · presentation mode) | On a mouse, hover alone tilts and there is no permission prompt anywhere. On a phone the card must be touched, and a thumb's travel is amplified because a thumb wiggles a centimetre where a mouse sweeps the whole card. Reduced motion switches off the tilt, the resting crawl, the foil bloom and the turn's animation — a card still changes face, instantly. | Reduced motion is a live subscription: flipping the OS setting while a card is on screen takes effect immediately, and does not itself count as the card turning over. |
 
 ## Cancel and interrupt
+
+This is about handling a card. What Add to Showcase or Remove changed is already kept by the time any
+of these happens, and stays.
 
 | Event                                       | Before anything is stored                                                                                                                                                                  | After                                                     |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
@@ -274,4 +283,4 @@ from assistive technology — they are decoration and nothing else.
   outdoors, which is where this app is used.
 
 Verified against willyoubemyhero commit `b46f330`; the arrows and the line under the card were read
-again at `4bf1f05`.
+again at `4bf1f05`, and Print details and the Showcase line on 2026-12-28.

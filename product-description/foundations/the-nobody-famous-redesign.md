@@ -102,7 +102,8 @@ A tapped card flies out of its sleeve to its own page, and back into the same sl
 ## A card's page and the full-screen card
 
 The card stands on a lit stage. The name is first and the set and finish are one line under it. Copies,
-pull rate and holders are under Print details. The buttons are Add to Showcase, Trade (only with a
+pull rate and holders are under Print details (a roster card has its holders on its page, not full
+screen). The buttons are Add to Showcase, Trade (only with a
 spare) and Share, and a card that is already there says "In your Showcase" with a Remove. Times and splits, comments and the set come after.
 
 **A card you have not packed** never promises that a pack holds it. It says "Missing from your

@@ -437,7 +437,7 @@ describe("review", () => {
     );
     // And who gets to know, before it is sent: the two of them now, everybody afterwards.
     expect(screen.getByText(/trade feed/)).toHaveTextContent(
-      "Only you and Bob Blitz can see this offer. If it is accepted, the trade feed shows the whole league both your names and “Gary The Grill for 1 card”.",
+      "Only you and Bob Blitz can see this offer. If it is accepted, the trade is public: the whole league can see both your names and “Gary The Grill for 1 card” in its event’s trade feed.",
     );
 
     await userEvent.click(screen.getByRole("button", { name: /send offer/i }));

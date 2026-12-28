@@ -148,9 +148,9 @@ the refetch lands, a beat after the toast that told you it worked.
 
 **The card economy.** The feed is the only public trace that a card moved between
 two people. It deliberately does not say which copy or what finish, so it cannot
-be used to track who holds the good print of anything. The public "held by"
-count that appears on a card's back is unaffected by trading altogether — a giver
-always keeps a copy — so nothing in the feed contradicts anything on a card.
+be used to track who holds the good print of anything. The number of people who hold a
+roster card goes up by one when somebody gets their first copy of it in a trade, and stays
+as it was when they had one already: a giver always keeps a copy, so it never goes down.
 
 **Motion and sound.** None. A line appears; nothing animates and nothing chimes.
 

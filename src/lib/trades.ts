@@ -354,7 +354,11 @@ export const TRADE_UNDO_WINDOW_SECONDS = 60;
  */
 export function tradeSummaryParts(items: readonly TradeSummaryItem[]): string[] {
   const roster = items.filter((i) => i.kind === "roster").length;
-  const named = items.flatMap((i) => (i.kind === "secret" && i.name ? [i.name] : []));
+  // By name, because the two places that print this get their items in different orders: the
+  // review as they were picked, the feed as the database filed them.
+  const named = items
+    .flatMap((i) => (i.kind === "secret" && i.name ? [i.name] : []))
+    .sort((a, b) => a.localeCompare(b));
   const nameless = items.length - roster - named.length;
   const parts: string[] = [];
   if (roster > 0) parts.push(`${roster} card${roster === 1 ? "" : "s"}`);

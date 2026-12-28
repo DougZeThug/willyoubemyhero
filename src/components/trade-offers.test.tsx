@@ -143,7 +143,7 @@ describe("accepting", () => {
     renderPanel({ inbox: [offer({ recipientGives: [theirSecret(true)] })] });
     const sheet = await reviewed();
     expect(sheet.getByText(/trade feed/)).toHaveTextContent(
-      "Once you accept, the trade feed shows the whole league both your names and “1 card for Gary The Grill”.",
+      "Once you accept, the trade is public: the whole league can see both your names and “1 card for Gary The Grill” in its event’s trade feed.",
     );
   });
 

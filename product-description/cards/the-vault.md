@@ -295,4 +295,4 @@ search or a filter the switch is off and says why.
   thing that happens is a pack being dealt.
 
 Verified against willyoubemyhero commit `b46f330`; secrets that could not be read and the way to the
-whole roster were read again at `4bf1f05`.
+whole roster were read again at `4bf1f05`, and the words of the first search on 2026-12-28.

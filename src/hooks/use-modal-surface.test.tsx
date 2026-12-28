@@ -44,6 +44,26 @@ describe("useModalSurface", () => {
     expect(document.activeElement).toBe(screen.getByTestId("in-0"));
   });
 
+  it("counts a closed disclosure as somewhere Tab can go", () => {
+    // Without it Tab wrapped from the last button, and the details after it could not be reached.
+    function WithDetails() {
+      const ref = useModalSurface<HTMLDivElement>(true);
+      return (
+        <div ref={ref} tabIndex={-1}>
+          <button>first</button>
+          <details>
+            <summary>Print details</summary>
+          </details>
+        </div>
+      );
+    }
+    render(<WithDetails />);
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(screen.getByText("Print details")).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(screen.getByText("first")).toHaveFocus();
+  });
+
   it("wraps Shift+Tab from the surface to the last control", () => {
     render(<Surface />);
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });

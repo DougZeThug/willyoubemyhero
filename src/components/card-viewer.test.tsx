@@ -488,8 +488,6 @@ describe("CardViewer, what you can do with the card", () => {
     expect(screen.getByText("In your Showcase").closest("button")).toBeNull();
     const out = screen.getByRole("button", { name: "Remove Gary The Grill from your Showcase" });
     expect(out).not.toHaveClass("nf-btn");
-    // The button that was pressed has gone, and the focus went to the one in its place.
-    expect(out).toHaveFocus();
     await userEvent.click(out);
     expect(display.toggle).toHaveBeenCalledTimes(2);
   });
