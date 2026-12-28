@@ -204,6 +204,20 @@ export type PackStep =
   /** The server has said there is nothing to deal, or not before `opensAt`. */
   | { kind: "none"; opensAt?: string | null };
 
+/**
+ * What the server said, if it still holds for `today`.
+ *
+ * Not an answer from before midnight, which is about yesterday's pack. One that is ahead does
+ * hold: the server's day turns first on a phone whose clock is behind, and in the moment before
+ * this phone has noticed midnight at all.
+ */
+export function todaysStatus(
+  status: PackStatus | null | undefined,
+  today: string,
+): PackStatus | null {
+  return status && (status.day === null || status.day >= today) ? status : null;
+}
+
 export function packStep(args: {
   progress: { state: TodayPack["state"] | "loading"; left: number };
   status: PackStatus | null | undefined;
@@ -216,8 +230,7 @@ export function packStep(args: {
   if (progress.state === "loading") return { kind: "checking" };
   if (progress.state === "torn") return { kind: "finish", left: progress.left };
   if (progress.state === "done") return { kind: "spent", elsewhere: false };
-  // An answer from before midnight is about yesterday's pack.
-  const now = status && (status.day === null || status.day === today) ? status : null;
+  const now = todaysStatus(status, today);
   // Sealed here and nobody can say more: a phone that has never opened a pack, or one with no
   // signal. The pack screen asks again as it opens, and has words for both.
   if (!now) return { kind: asking ? "checking" : "open" };

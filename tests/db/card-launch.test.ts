@@ -9,6 +9,7 @@ import {
   count,
   isDenied,
   IDS,
+  newClient,
   one,
   rpc,
   seedEvent,
@@ -246,6 +247,61 @@ describe("planning the launch", () => {
     await atLaunch(1);
     await plan("2099-02-01 00:00");
     expect(await waiting(held)).toBe(false);
+  });
+});
+
+describe("an upload at the very moment the plan changes", () => {
+  const LATER = "2099-02-02 00:01";
+  const insert = "INSERT INTO public.secret_cards (name, art_path) VALUES ('Racer', 'x') RETURNING id"; // prettier-ignore
+  const time = () =>
+    one<string>(
+      `SELECT (goes_live_at AT TIME ZONE 'America/New_York')::text AS r
+         FROM public.secret_cards WHERE name = 'Racer'`,
+    );
+  /** Run `first` and leave it open while `second` starts, then let the first one through. */
+  async function race(first: string, second: string) {
+    const [a, b] = await Promise.all([newClient(), newClient()]);
+    try {
+      await a.query("BEGIN");
+      await a.query(first);
+      const waits = b.query(second);
+      // Long enough for the second to be waiting on the first, which is what is being tried.
+      await new Promise((done) => setTimeout(done, 150));
+      await a.query("COMMIT");
+      await waits;
+    } finally {
+      await Promise.all([a.end(), b.end()]);
+    }
+  }
+
+  // Its old time would let it out on its own, weeks before the rest.
+  it.each([
+    ["was on its way", insert, `SELECT public.set_card_launch('${LATER}')`],
+    ["came just after", `SELECT public.set_card_launch('${LATER}')`, insert],
+  ])("gives a card that %s the new time", async (_, first, second) => {
+    await plan();
+    await race(first, second);
+    expect(await time()).toBe(`${LATER}:00`);
+  });
+
+  it("does not leave a card behind when the switch is thrown", async () => {
+    await plan();
+    await race("SELECT public.launch_cards_now()", insert);
+    expect(await time()).toBeNull();
+  });
+
+  it("does not hold up anybody who is opening a pack", async () => {
+    await addCard("Out already");
+    await plan();
+    const a = await newClient();
+    try {
+      await a.query("BEGIN");
+      await a.query(`SELECT public.set_card_launch('${LATER}')`);
+      const pack = await one("SELECT public.open_pack($1, null, $2) AS r", [IDS.alice, IDS.event]);
+      expect(pack).not.toBeNull();
+    } finally {
+      await a.end();
+    }
   });
 });
 

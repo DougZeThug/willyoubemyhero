@@ -186,6 +186,32 @@ describe("while its cards are still waiting", () => {
     expect((await open())?.cards).toHaveLength(5);
   });
 
+  // Dealt now it would hold none of the promised set, and the day would be spent.
+  it("waits for the promised set, whatever else of the day is out", async () => {
+    await special();
+    await hold(LATER, "party");
+    expect(await open()).toBeNull();
+    expect(await count("FROM public.pack_opens")).toBe(0);
+    await hold("now()", "party");
+    expect(await setsOf(await open())).toContain("party");
+  });
+
+  it("waits for it as well when the day's sets do not name it", async () => {
+    await special();
+    await sql("UPDATE public.special_packs SET sets = '{artA,artB}'");
+    await hold(LATER, "party");
+    expect(await open()).toBeNull();
+  });
+
+  it("does not wait for a promised set that is empty", async () => {
+    await special();
+    await sql("DELETE FROM public.secret_cards WHERE collection = 'party'");
+    expect((await open())?.cards).toHaveLength(5);
+    await sql("DELETE FROM public.pack_opens");
+    await hold(LATER);
+    expect(await open()).toBeNull();
+  });
+
   it("does not wait for cards that come out another day", async () => {
     await special();
     await hold("now() + interval '3 days'");
@@ -202,6 +228,10 @@ describe("while its cards are still waiting", () => {
       one<string[]>("SELECT array_agg(day::text ORDER BY day) AS r FROM public.special_packs");
     expect(await days()).toEqual(["2098-05-05", "2099-02-03"]);
     await rpc("launch_cards_now", []);
+    expect(await days()).toEqual(["2098-05-05", "2099-02-03"]);
+    // Onto a day that has a pack of its own already: that one stays, and the time still moves.
+    await rpc("set_card_launch", ["2099-02-03 09:00"]);
+    expect(await rpc("set_card_launch", ["2098-05-05 09:00"])).toMatchObject({ ok: true });
     expect(await days()).toEqual(["2098-05-05", "2099-02-03"]);
   });
 });

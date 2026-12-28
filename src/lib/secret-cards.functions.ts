@@ -691,6 +691,13 @@ async function addCard(input: z.infer<typeof newCard>, waits: boolean): Promise<
       .maybeSingle<SecretCardRow>();
     row = found.data;
     if (row?.art_path) return alreadyThere({ ...row, art_path: row.art_path });
+    // The earlier try broke off before the art. A card begins with its first art, and
+    // `alreadyThere` measures from that beginning.
+    await db
+      .from("secret_cards")
+      .update({ created_at: new Date().toISOString() })
+      .eq("id", input.id)
+      .is("art_path", null);
   }
   if (!row) return { name, ok: false, error: "That card could not be read back." };
   const { id } = row;

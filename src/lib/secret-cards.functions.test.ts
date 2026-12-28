@@ -715,6 +715,11 @@ describe("the admin catalogue", () => {
       });
       expect(await add()).toMatchObject({ ok: true, already: false, hasArt: true });
       expect(mock.storageBucket.upload).toHaveBeenCalledTimes(1);
+      // From its first art on, however long ago the first try was. Its film can come days later,
+      // and would be turned away as if the art had been replaced.
+      const [begins] = mock.callsFor("secret_cards", "update");
+      const { created_at } = begins.payload as { created_at: string };
+      expect(Date.now() - Date.parse(created_at)).toBeLessThan(60_000);
     });
 
     it("adds a card that waits", async () => {

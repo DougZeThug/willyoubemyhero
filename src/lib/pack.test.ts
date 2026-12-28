@@ -15,6 +15,7 @@ import {
   sealedHead,
   TEAR,
   tearProgress,
+  todaysStatus,
   todayPackState,
   type PackStatus,
 } from "./pack";
@@ -399,6 +400,28 @@ describe("what today's pack is good for, on every button that points at it", () 
   ] as const)("when %s", (_, progress, answer, asking, step) => {
     // prettier-ignore
     expect(packStep({ progress, status: answer, asking, today: TODAY })).toEqual(step);
+  });
+});
+
+describe("todaysStatus", () => {
+  const says = (day: string | null) => ({
+    claimed: day !== null,
+    day,
+    openedToday: false,
+    dealable: true,
+    secretsOwned: 0,
+    resetsAt: null,
+  });
+  it.each([
+    ["today's", "2027-01-01", true],
+    ["one from before midnight", "2026-12-31", false],
+    // Torn two seconds after midnight, before this phone's own day has turned: what the server
+    // says about the new day is what the screen has to say.
+    ["one the phone has not caught up with", "2027-01-02", true],
+    ["one about nobody", null, true],
+  ])("takes %s answer: %s", (_, day, holds) => {
+    const status = says(day);
+    expect(todaysStatus(status, "2027-01-01")).toBe(holds ? status : null);
   });
 });
 

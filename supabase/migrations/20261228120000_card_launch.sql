@@ -33,7 +33,9 @@ CREATE TABLE IF NOT EXISTS public.special_packs (
   sets         text[] NOT NULL DEFAULT '{}'::text[],
   title        text,
   line         text,
-  CONSTRAINT special_packs_card_count CHECK (card_count BETWEEN 1 AND 10)
+  -- Six is as many player cards as one person can be given in a day (mint_card_copies), and a pack
+  -- whose sets run out is filled up with those.
+  CONSTRAINT special_packs_card_count CHECK (card_count BETWEEN 1 AND 6)
 );
 
 COMMENT ON TABLE public.special_packs IS 'Days whose pack is not the ordinary one: how many cards, the set everybody gets one from, the sets the rest come from, and what the pack screen says. Server-only until the day itself.';
@@ -76,17 +78,23 @@ CREATE OR REPLACE FUNCTION public.set_card_launch(_new_york_time timestamp) RETU
     AS $$
 DECLARE
   _at     timestamptz := _new_york_time AT TIME ZONE 'America/New_York';
-  _before timestamptz := public.next_card_launch();
+  _before timestamptz;
 BEGIN
   IF _at IS NULL OR _at <= now() THEN
     RETURN jsonb_build_object('ok', false, 'reason', 'past');
   END IF;
+  -- Uploads wait until this is through. One that had already read the old time would keep it, and
+  -- come out on its own while the rest still wait. Opening packs is not held up.
+  LOCK TABLE public.secret_cards IN SHARE ROW EXCLUSIVE MODE;
+  _before := public.next_card_launch();
   INSERT INTO public.card_launch (goes_live_at) VALUES (_at)
   ON CONFLICT (id) DO UPDATE SET goes_live_at = _at;
   UPDATE public.secret_cards SET goes_live_at = _at WHERE goes_live_at > now();
   -- The pack made for the launch goes with it, or it would be dealt from cards still waiting.
+  -- Unless that day has one of its own, which stays.
   UPDATE public.special_packs SET day = _new_york_time::date
-   WHERE day = (_before AT TIME ZONE 'America/New_York')::date;
+   WHERE day = (_before AT TIME ZONE 'America/New_York')::date
+     AND NOT EXISTS (SELECT 1 FROM public.special_packs WHERE day = _new_york_time::date);
   RETURN jsonb_build_object('ok', true, 'goesLiveAt', _at);
 END;
 $$;
@@ -99,7 +107,8 @@ CREATE OR REPLACE FUNCTION public.launch_cards_now() RETURNS jsonb
 DECLARE
   _cards int;
 BEGIN
-  -- The plan first: a card added from here on is out straight away.
+  -- No upload in between, for the reason given above.
+  LOCK TABLE public.secret_cards IN SHARE ROW EXCLUSIVE MODE;
   UPDATE public.card_launch SET goes_live_at = now() WHERE goes_live_at > now();
   UPDATE public.secret_cards SET goes_live_at = now() WHERE goes_live_at > now();
   GET DIAGNOSTICS _cards = ROW_COUNT;
@@ -140,19 +149,24 @@ END;
 $$;
 
 -- When a special pack's cards come out, if that is still ahead and still that day. NULL means the
--- pack is ready. One of its cards being out is enough: a second launch later the same day must not
--- shut a pack people have been opening since midnight.
+-- pack is ready. It waits for the promised set, or for the day's other sets while that one is empty.
+-- One card being out is enough: a second launch later the same day must not shut a pack people have
+-- been opening since midnight.
 CREATE OR REPLACE FUNCTION public.pack_held_until(_day date) RETURNS timestamptz
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     SET "TimeZone" TO 'America/New_York'
     AS $$
-  SELECT min(c.goes_live_at)
-    FROM public.special_packs s
-    JOIN public.secret_cards c ON c.collection = ANY (s.sets)
-   WHERE s.day = _day AND c.active AND c.art_path IS NOT NULL AND c.weight > 0
-  HAVING NOT bool_or(public.card_is_out(c.goes_live_at))
-     AND min(c.goes_live_at) < (_day + 1)::timestamptz;
+  WITH today AS (
+    SELECT c.goes_live_at, COALESCE(c.collection = s.promised_set, false) AS promised
+      FROM public.special_packs s
+      JOIN public.secret_cards c
+        ON c.collection = s.promised_set OR c.collection = ANY (s.sets)
+     WHERE s.day = _day AND c.active AND c.art_path IS NOT NULL AND c.weight > 0
+       AND (c.goes_live_at IS NULL OR c.goes_live_at < (_day + 1)::timestamptz))
+  SELECT min(goes_live_at) FROM today
+   WHERE promised OR NOT EXISTS (SELECT 1 FROM today WHERE promised)
+  HAVING NOT bool_or(public.card_is_out(goes_live_at));
 $$;
 
 REVOKE ALL ON FUNCTION public.next_card_launch() FROM PUBLIC, anon, authenticated;

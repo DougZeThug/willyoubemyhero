@@ -63,6 +63,7 @@ import {
   packStep,
   packWaiting,
   sealedHead,
+  todaysStatus,
   type PackRosterSlot,
   type PackSlot,
 } from "@/lib/pack";
@@ -590,6 +591,7 @@ function PackPage() {
     },
   });
 
+  const serverDay = status.data?.day;
   // A tab left open past midnight used to sit on yesterday's pack forever.
   // Polled rather than scheduled, because a phone suspends timers the moment the
   // screen goes dark.
@@ -600,34 +602,23 @@ function PackPage() {
       // pulling the pack out from under the opening ceremony, which is three
       // cards in the air rather than one on a stand.
       if (revealingRef.current || openingRef.current) return;
-      const next = leagueDay();
-      setDayKey((prev) => {
-        if (prev === next) return prev;
-        // The server's own view of the day, refreshed with it.
+      const phone = leagueDay();
+      // The server's day is the one a pack is keyed on, so it counts from the moment it is known,
+      // also on a phone whose clock is wrong. This phone's own midnight is only the reason to ask
+      // again. Turning the day on its say-so put yesterday's pack back up until the answer came.
+      if (serverDay && serverDay < phone) {
         void qc.invalidateQueries({ queryKey: packStatusKey(actor) });
-        return next;
-      });
+      }
+      setDayKey(serverDay ?? phone);
     }
+    check();
     const id = setInterval(check, DAY_TICK_MS);
     document.addEventListener("visibilitychange", check);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [qc, actor]);
-
-  /**
-   * The server's day beats this phone's, while nothing is on the stand.
-   *
-   * They agree everywhere except on a phone whose clock is wrong, and there the
-   * server's answer is the one the pack will actually be keyed on. Only while
-   * sealed: moving the day under a dealt pack would re-seal it.
-   */
-  useEffect(() => {
-    const day = status.data?.day;
-    if (!day || slots != null || openRequest != null) return;
-    setDayKey((prev) => (prev === day ? prev : day));
-  }, [status.data?.day, slots, openRequest]);
+  }, [qc, actor, serverDay]);
 
   const torn = slots != null || openRequest != null;
   const reduced = usePrefersReducedMotion();
@@ -655,7 +646,7 @@ function PackPage() {
   });
   const nothingIn = !torn && today.kind === "none";
   // Yesterday's answer can still be in hand just after midnight, and a special day is one day.
-  const todays = status.data?.day === dayKey ? status.data : null;
+  const todays = todaysStatus(status.data, dayKey);
   const packSize = todays?.packSize ?? PACK_SIZE;
   const head = sealedHead(today, todays);
   const canTear =

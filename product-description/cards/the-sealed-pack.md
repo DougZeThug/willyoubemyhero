@@ -189,9 +189,10 @@ The pack's day is the league's — New York's midnight, the same clock everythin
 else daily in the app runs on. It used to be the device's, and anybody up between
 the two clocks watched the secret re-arm while the three cards did not. The
 screen checks for the day turning by polling rather than by scheduling, because
-a phone suspends timers the moment its screen goes dark, and it trusts the
-server's own answer about the day over the phone's clock while the wrapper is
-sealed.
+a phone suspends timers the moment its screen goes dark. The day itself is the
+server's as soon as that is known, whatever the phone's clock says: the phone's own
+midnight only makes the screen ask again, once a minute until the server has turned
+the day as well.
 
 It never re-seals a pack under somebody's thumb. Eating a card mid-reveal is a
 far worse bug than a stale tab, and the same goes for pulling the pack out from

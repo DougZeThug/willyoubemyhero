@@ -1,7 +1,7 @@
 // The pack screen must tell `useMyCollection` when no event is coming; the read-failed flag stays
 // false out of season, so the counter sat dashed. Pinned at the call site.
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import PackPage from "./players.pack";
@@ -26,13 +26,14 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
   return { ...actual, useServerFn: (fn: unknown) => fn };
 });
 
+const qc = vi.hoisted(() => ({
+  setQueryData: vi.fn(),
+  invalidateQueries: vi.fn(),
+  getQueryData: vi.fn(),
+}));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: undefined }),
-  useQueryClient: () => ({
-    setQueryData: vi.fn(),
-    invalidateQueries: vi.fn(),
-    getQueryData: vi.fn(),
-  }),
+  useQueryClient: () => qc,
 }));
 
 vi.mock("@/hooks/use-event-bundle", () => ({ useEventBundle: () => useEventBundle() }));
@@ -145,30 +146,30 @@ describe("the pack screen's reconcile unblock", () => {
   });
 });
 
-describe("what stands over a pack nobody has torn on this phone", () => {
-  const refetch = vi.fn();
-  const answer = (over: Partial<PackStatus>) => {
-    const data: PackStatus = {
-      claimed: true,
-      day: leagueDay(),
-      openedToday: false,
-      dealable: true,
-      secretsOwned: 0,
-      resetsAt: null,
-      ...over,
-    };
-    packStatus.current = { data, refetch };
-    useEventBundle.mockReturnValue(
-      bundle({
-        event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
-        bundle: makeBundle(),
-      }),
-    );
+const refetch = vi.fn();
+const answer = (over: Partial<PackStatus>) => {
+  const data: PackStatus = {
+    claimed: true,
+    day: leagueDay(),
+    openedToday: false,
+    dealable: true,
+    secretsOwned: 0,
+    resetsAt: null,
+    ...over,
   };
+  packStatus.current = { data, refetch };
+  useEventBundle.mockReturnValue(
+    bundle({
+      event: { id: EVENT_ID, name: "Draft Combine", year: 2026, active: true },
+      bundle: makeBundle(),
+    }),
+  );
+};
 
-  /** Once the phone's own row has been read, which is a tick after the page is up. */
-  const title = () => screen.findByRole("heading", { level: 1 });
+/** Once the phone's own row has been read, which is a tick after the page is up. */
+const title = () => screen.findByRole("heading", { level: 1 });
 
+describe("what stands over a pack nobody has torn on this phone", () => {
   it("invites a tear while there is something in it", async () => {
     answer({});
     render(<PackPage />);
@@ -213,5 +214,56 @@ describe("what stands over a pack nobody has torn on this phone", () => {
     // What it is made of stays a surprise, and it opens by itself.
     expect(document.body).not.toHaveTextContent("Happy New Year");
     expect(screen.queryByRole("button", { name: /rip|open|tear|try again/i })).toBeNull();
+  });
+});
+
+describe("midnight, on a page that was left open", () => {
+  const MIDNIGHT = Date.parse("2027-01-01T05:00:00Z"); // in New York
+  const at = (seconds: number) =>
+    vi.useFakeTimers({
+      now: MIDNIGHT + seconds * 1000,
+      toFake: ["Date", "setInterval", "clearInterval"],
+    });
+  const minutes = (n: number) => act(async () => void vi.advanceTimersByTime(n * 60_000));
+  const asked = () => qc.invalidateQueries.mock.calls.length;
+
+  beforeEach(() => qc.invalidateQueries.mockClear());
+  afterEach(() => vi.useRealTimers());
+
+  it("asks the server, and shows the new day's pack the moment it answers", async () => {
+    at(-30);
+    answer({ day: "2026-12-31" });
+    const page = render(<PackPage />);
+    expect(await title()).toHaveTextContent("Ready to rip?");
+    expect(asked()).toBe(0);
+    await minutes(1);
+    expect(asked()).toBe(1);
+    answer({ day: "2027-01-01", packSize: 5, title: "Happy New Year" });
+    page.rerender(<PackPage />);
+    expect(await title()).toHaveTextContent("Happy New Year");
+    await minutes(3);
+    expect(asked()).toBe(1);
+  });
+
+  // It is still yesterday on the server, and that is the pack a tear would open.
+  it("keeps asking on a phone whose clock is ahead", async () => {
+    at(60);
+    answer({ day: "2026-12-31", title: "The last one of the year" });
+    render(<PackPage />);
+    expect(await title()).toHaveTextContent("The last one of the year");
+    const before = asked();
+    await minutes(2);
+    expect(asked()).toBe(before + 2);
+    expect(await title()).toHaveTextContent("The last one of the year");
+  });
+
+  it("goes by the server on a phone whose clock is behind", async () => {
+    at(-600);
+    answer({ day: "2027-01-01", title: "Happy New Year" });
+    render(<PackPage />);
+    expect(await title()).toHaveTextContent("Happy New Year");
+    await minutes(2);
+    expect(await title()).toHaveTextContent("Happy New Year");
+    expect(asked()).toBe(0);
   });
 });
