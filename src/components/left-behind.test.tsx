@@ -280,6 +280,29 @@ describe("after it", () => {
     });
   });
 
+  it("leaves it alone when they try a refused copy again as well", async () => {
+    const theirs = { "p:dana": { text: "Snores" }, "p:kj": { text: "Cheats" } };
+    put({ "g:1": theirs });
+    claimed();
+    offer();
+    const sheet = await open();
+    const no = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("no room", "QuotaExceededError");
+    });
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 2 of 2" }));
+    no.mockRestore();
+    localStorage.setItem(
+      STORAGE_KEYS.guestClaims,
+      JSON.stringify({ v: 1, claims: { "g:1": { to: "m:me", copied: ["p:dana"] } } }),
+    );
+    now({ "g:1": theirs, "m:me": { "p:dana": { text: "Snores, and denies it" } } });
+    await userEvent.click(sheet.getByRole("button", { name: "Try again" }));
+    expect(notes()["m:me"]).toEqual({
+      "p:dana": { text: "Snores, and denies it" },
+      "p:kj": { text: "Cheats" },
+    });
+  });
+
   it("counts an emptied Showcase with a title as one of their own", async () => {
     put(
       {},

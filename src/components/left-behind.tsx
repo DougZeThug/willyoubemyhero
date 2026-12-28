@@ -89,6 +89,8 @@ function Offer({
   otherwise,
 }: Offered & { guest: string; actor: string; otherwise: ReactNode }) {
   const things = useThings(guest, actor, eventId);
+  const copied = useCopied(guest);
+  const stage = showcaseOwner(guest, eventId);
   const [open, setOpen] = useState(false);
   // The sheet stays while it is open, also once everything in it has been copied.
   if (things.length === 0 && !open) return otherwise;
@@ -121,16 +123,16 @@ function Offer({
             name={name}
             held={held}
             onCopy={(keys) => {
-              const notes = copyNotes(guest, actor, keys);
-              const stage =
-                !keys.includes("display") ||
-                copyDisplay(showcaseOwner(guest, eventId), showcaseOwner(actor, eventId));
-              if (!notes || !stage) return false;
-              const shown = showcaseOwner(guest, eventId);
-              noteCopied(
-                guest,
-                keys.map((key) => (key === "display" ? shown : key)),
-              );
+              // One that was copied in another tab while the sheet was up is theirs by now, with
+              // whatever they have done to it there.
+              const left = keys
+                .map((key) => (key === "display" ? stage : key))
+                .filter((key) => !copied.includes(key));
+              const notesKept = copyNotes(guest, actor, left);
+              const stageKept =
+                !left.includes(stage) || copyDisplay(stage, showcaseOwner(actor, eventId));
+              if (!notesKept || !stageKept) return false;
+              noteCopied(guest, left);
               return true;
             }}
             onLeave={() => leaveWithGuest(guest)}
@@ -178,8 +180,9 @@ function Review({
   const refused = trouble === "copy";
   const copy = () => {
     // They said yes to what they saw. In another tab one of these can have changed since, or they
-    // wrote one of their own there, and that is not what the tick was about.
-    const offered = (key: string) => now.some((thing) => thing.key === key);
+    // wrote one of their own there, and that is not what the tick was about. One that is not in
+    // the list any more is no reason to ask: it was copied there, is the same under both names or
+    // has gone from the guest, and the copy knows what to do with each.
     const moved = things.filter((was) => {
       const is = now.find((thing) => thing.key === was.key);
       return is && !same(is, was);
@@ -188,16 +191,11 @@ function Review({
       const asked = moved.map((was) => was.key);
       setThings(now);
       setTicked([
-        ...ticked.filter((key) => !asked.includes(key) && offered(key)),
+        ...ticked.filter((key) => !asked.includes(key) && now.some((thing) => thing.key === key)),
         ...tickedAtFirst(now).filter((key) => asked.includes(key)),
       ]);
       setTrouble("changed");
-      return;
-    }
-    // One that is not in the list any more needs nothing: it was copied in the other tab, or the
-    // guest's is gone, and what they have by now stays. After a refusal it is the other way round:
-    // the screen has the copies already, so none is listed, and all of them are still to be saved.
-    if (onCopy(refused ? ticked : ticked.filter(offered))) onClose();
+    } else if (onCopy(ticked)) onClose();
     else setTrouble("copy");
   };
   const labelOf = useCardLabels(held);
