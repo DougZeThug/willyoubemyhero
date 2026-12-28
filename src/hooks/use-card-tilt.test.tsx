@@ -104,6 +104,9 @@ describe("leaning with the phone", () => {
 
   it("stays with the finger that landed last when the other one lifts", () => {
     const { scene } = mount();
+    // jsdom knows one pointer, the mouse at id 1, and refuses to capture any other. A real second
+    // finger is live by the time its pointerdown arrives, so here the capture is let through.
+    scene.setPointerCapture = vi.fn();
     fireEvent.pointerDown(scene, at(50, 70));
     fireEvent.pointerDown(scene, { ...at(80, 70), pointerId: 2 });
     fireEvent.pointerUp(scene, at(50, 70));
