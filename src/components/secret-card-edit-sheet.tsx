@@ -228,8 +228,9 @@ function EditBody({
                   onChange={(e) => setAliases(e.target.value)}
                 />
                 <span className="mt-1 block text-sm text-muted-foreground">
-                  The team on it, or a full name you have checked. A first name on a card does not
-                  say whose it is. Only somebody who has the card can find it by these.
+                  The team on it, another way a name is spelled, or a full name you have checked. A
+                  first name on a card does not say whose it is. Only somebody who has the card can
+                  find it by these.
                 </span>
               </label>
             )}

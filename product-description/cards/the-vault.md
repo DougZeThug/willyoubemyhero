@@ -114,6 +114,9 @@ Everybody else has a field called "Find a card or a person". It looks through th
 they hold, the people who are on it, its team when that was written down, and the public roster. Points, apostrophes, accents and capitals
 do not matter, and an "&" on a print is the same as a typed "and". Any part of a card's name will do, and a person's name counts from the start of a word,
 so two letters that are somebody's whole name do not bring up everybody who has them in the middle.
+"AJ", "A.J." and "A J" are one name, on the print and in the field, alone or beside another one.
+A name that is printed one way and spelled another is found by both once the other spelling stands
+under "Also found by" on the card in Admin. The print keeps its own lettering.
 
 - What they hold comes first and the roster last, wherever its owner keeps it, and on the roster what
   they hold before what they have not. Their own order is back when the field is empty.
