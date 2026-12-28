@@ -16,21 +16,18 @@ const plain = (text: string) =>
 
 const PUNCTUATION = /[^\p{L}\p{N}\s]+/gu;
 
+/**
+ * An "and" between two words is left out, on the card and in the question alike: it is printed as
+ * "&" and typed as a word. One that comes first stays, or "and" would stop finding Andy.
+ */
+const withoutAnd = (list: string[]) => list.filter((word, i) => i === 0 || word !== "and");
+
 /** "D.J." as "dj": how somebody types a name who leaves the points out. */
 const closed = (text: string) => plain(text).replace(PUNCTUATION, "").trim().replace(/\s+/g, " ");
 
-/**
- * "D.J." as "d", "j": every place a word can be said to begin.
- *
- * An "and" between two of them is left out, on the card and in the question alike: it is printed
- * as "&" and typed as a word. One that comes first stays, or "and" would stop finding Andy.
- */
+/** "D.J." as "d", "j": every place a word can be said to begin. */
 const words = (text: string) =>
-  plain(text)
-    .replace(PUNCTUATION, " ")
-    .trim()
-    .split(/\s+/)
-    .filter((word, i) => word !== "" && !(i > 0 && word === "and"));
+  withoutAnd(plain(text).replace(PUNCTUATION, " ").trim().split(/\s+/)).filter(Boolean);
 
 /** Whether the words from some point on, run together, begin with `run`. */
 const beginsWithin = (spoken: readonly string[], run: string) =>
@@ -53,9 +50,11 @@ export function vaultSearch(query: string): Answers | null {
   if (asked.length === 0) return (name) => name.toLowerCase().includes(raw);
 
   const part = closed(query);
+  const joined = (text: string) => withoutAnd(closed(text).split(" ")).join(" ");
   const run = asked.join("");
   return (name, known = []) => {
-    if (closed(name).includes(part) || beginsWithin(words(name), run)) return true;
+    if (closed(name).includes(part) || joined(name).includes(joined(query))) return true;
+    if (beginsWithin(words(name), run)) return true;
     const spoken = known.map(words);
     if (spoken.some((one) => beginsWithin(one, run))) return true;
     // "aj ryan", "toss aj": each word begins one that is on the card, in whatever order. Only

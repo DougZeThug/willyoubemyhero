@@ -66,6 +66,13 @@ describe("vaultSearch", () => {
       expect(finds(query, "Salt & Pepper")).toBe(true);
       expect(finds(query, "Salt and Pepper")).toBe(true);
     }
+    // From the middle of a word only in a card's own name.
+    for (const title of ["Salt & Pepper", "Salt and Pepper"]) {
+      expect(finds("alt and pep", title)).toBe(true);
+      expect(finds("alt & pep", title)).toBe(true);
+    }
+    expect(finds("nd bo", "Andy and Bo")).toBe(true);
+    expect(finds("alt and pep", "Kit Moss", ["Salt & Pepper"])).toBe(false);
     expect(finds("and", "Team One", ["Andy"])).toBe(true);
     expect(finds("and", "Team One", ["Salt & Pepper"])).toBe(false);
   });
