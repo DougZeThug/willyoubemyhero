@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ArrowLeft, Plus, X } from "lucide-react";
 import { CardSearch, worthSearching } from "@/components/card-search";
 import { PrintImage } from "@/components/print-image";
@@ -38,10 +38,21 @@ export function ShowcaseSheet(props: {
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const many = worthSearching(props.stage.held.length, "");
+  const { open, onOpenChange } = props;
+  const { owner } = props.stage;
+  /** Whose sheet it is, from when it opens until it is all the way down again. */
+  const [its, setIts] = useState({ open: false, owner });
+  if (its.open !== open) setIts({ open, owner: open ? owner : its.owner });
+  // Somebody else is signed in by now, from another tab. The draft was not theirs, and their own
+  // display may not have been read yet: a sheet over that would save an empty one.
+  const stale = its.owner !== owner;
+  useEffect(() => {
+    if (open && stale) onOpenChange(false);
+  }, [open, stale, onOpenChange]);
   return (
     <Drawer
-      open={props.open}
-      onOpenChange={props.onOpenChange}
+      open={open && !stale}
+      onOpenChange={onOpenChange}
       shouldScaleBackground={false}
       container={props.container}
       // Vaul leaves the focus where it was unless told, which over a stage is on a button that
@@ -58,9 +69,8 @@ export function ShowcaseSheet(props: {
           title.current?.focus({ preventScroll: true });
         }}
       >
-        {/* Mounted with the sheet, so an abandoned draft is gone the next time it opens. And with its
-            owner: one person's draft is not the next one's to save. */}
-        <Editor key={props.stage.owner} {...props} title={title} />
+        {/* Mounted with the sheet, so an abandoned draft is gone the next time it opens. */}
+        {!stale && <Editor {...props} title={title} />}
       </DrawerContent>
     </Drawer>
   );

@@ -442,12 +442,21 @@ describe("the sheet the display is chosen on", () => {
     expect(up().getAllByRole("button")).toHaveLength(3);
   });
 
-  it("starts over for the next person instead of saving this one's draft as theirs", async () => {
-    const { sheet, rerender } = await open({});
+  it("goes away for the next person, and starts over once their display is known", async () => {
+    const { sheet, rerender, onSave } = await open({});
     await userEvent.click(sheet.getByRole("button", { name: /^Take Bob off/ }));
     expect(sheet.getByRole("button", { name: /^Put Bob/ })).toBeInTheDocument();
-    rerender(<Screen stage={editor({ owner: "m:dana@e1" })} />);
-    expect(sheet.getByRole("button", { name: /^Take Bob off/ })).toBeInTheDocument();
+    // Nobody knows yet what is on theirs, and there was a Save under an empty list here.
+    rerender(<Screen stage={editor({ owner: "m:dana@e1", held: [], start: null })} onSave={onSave} />); // prettier-ignore
+    const down = () => expect(stage().getByRole("dialog", { hidden: true })).toHaveAttribute("data-state", "closed"); // prettier-ignore
+    down();
+    expect(screen.queryByRole("button", { name: /^Save display/, hidden: true })).toBeNull();
+    // It is not up again by itself either, once theirs is there.
+    rerender(<Screen stage={editor({ owner: "m:dana@e1" })} onSave={onSave} />);
+    down();
+    await userEvent.click(stage().getByRole("button", { name: "Edit", hidden: true }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Save display/ }));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(["p:a", "p:b", "p:c"], "");
   });
 
   it("lets go of a late card that turns out to have been traded away", async () => {
