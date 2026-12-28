@@ -36,6 +36,8 @@ with "Add to Showcase" on a card or with Edit beside the title. **Show**, next t
 whole display up. They are kept on this phone, for whoever is using it, and nobody else sees them. A
 card you no longer hold leaves the stage by itself. A fourth takes the place of the third, and a
 message offers Undo. With nothing chosen the stage shows your favorites, then your newest cards.
+When the pack just opened is all there is, its cards stand in the order of the receipt. A pack never
+changes a display somebody has chosen.
 This is apart from [favorites](../cards/favourites.md), the star, which still pins a card to the top
 of the vault.
 
@@ -114,7 +116,8 @@ these differences:
   same way. Opened from a link it uses the running order. The number printed on the card is
   "Roster No. 13" and is not the position.
 
-A tapped card flies out of its sleeve to its own page, and back into the same sleeve.
+A tapped card flies out of its sleeve to its own page, and back into the same sleeve: about a quarter
+of a second out, and a little less on the way home. With reduced motion the screens simply change.
 
 ## A card's page and the full-screen card
 

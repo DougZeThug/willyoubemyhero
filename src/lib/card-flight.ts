@@ -12,6 +12,8 @@ import { prefersReducedMotionNow } from "./motion";
 export const FLIGHT_NAME = "nf-card";
 /** The transition's type, so the page behind can hold still while the card moves. */
 const FLIGHT_TYPE = "nf-flight";
+/** Worn as well on the way back, which is the shorter trip: they have seen the card. */
+const HOME_TYPE = "nf-home";
 
 /** Which card left last, so the shelf can put it back where it came from. */
 let away: string | null = null;
@@ -134,7 +136,7 @@ export function flyCard(id: string, direction: "open" | "close", update: () => v
   }
   if (direction === "open") takeOff(id);
   const transition = document.startViewTransition({
-    types: [FLIGHT_TYPE],
+    types: direction === "open" ? [FLIGHT_TYPE] : [FLIGHT_TYPE, HOME_TYPE],
     update: () => {
       flushSync(update);
       if (direction === "open") {
@@ -171,5 +173,6 @@ export function flightBetween(from: string | undefined, to: string): string[] | 
   if (from === undefined || !canFly()) return false;
   const out = SHELVES.has(from) && CARD_PAGE.test(to);
   const back = CARD_PAGE.test(from) && SHELVES.has(to);
-  return out || back ? [FLIGHT_TYPE] : false;
+  if (back) return [FLIGHT_TYPE, HOME_TYPE];
+  return out ? [FLIGHT_TYPE] : false;
 }

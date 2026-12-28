@@ -164,8 +164,11 @@
 /* ---- A card between two screens (card-flight.ts) --------------------------- */
 
 :root:active-view-transition-type(nf-flight) {
+  /* The lift, and further down the shorter way home. The page behind is settled by the time
+     the card is, so nothing is still fading under it. */
+  --flight: 240ms;
   &::view-transition-group(nf-card) {
-    animation-duration: 360ms;
+    animation-duration: var(--flight);
     animation-timing-function: var(--ease-snap);
     z-index: 2;
   }
@@ -173,12 +176,15 @@
   &::view-transition-old(nf-card),
   &::view-transition-new(nf-card) {
     height: 100%;
-    animation-duration: 180ms;
+    animation-duration: calc(var(--flight) * 0.6);
   }
   &::view-transition-old(root),
   &::view-transition-new(root) {
-    animation-duration: 200ms;
+    animation-duration: calc(var(--flight) * 0.8);
   }
+}
+:root:active-view-transition-type(nf-home) {
+  --flight: 180ms;
 }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),

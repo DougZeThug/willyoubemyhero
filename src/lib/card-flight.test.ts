@@ -56,10 +56,11 @@ afterEach(() => {
 
 describe("which changes of screen have a card in them", () => {
   it.each([
-    ["a shelf to a card", "/players", CARD],
-    ["a card to its shelf", CARD, "/players"],
-  ])("flies from %s", (_, from, to) => {
-    expect(flightBetween(from, to)).toEqual(["nf-flight"]);
+    ["a shelf to a card", "/players", CARD, ["nf-flight"]],
+    // The second name is what makes the way home the shorter one (brand.css).
+    ["a card to its shelf", CARD, "/players", ["nf-flight", "nf-home"]],
+  ])("flies from %s", (_, from, to, types) => {
+    expect(flightBetween(from, to)).toEqual(types);
   });
 
   it.each([
@@ -184,5 +185,9 @@ describe("a card opened in place", () => {
     expect(named()).toEqual([]);
     flyCard("b", "close", () => {});
     expect(named()).toEqual(["b"]);
+    expect(start.mock.calls.map(([{ types }]) => types)).toEqual([
+      ["nf-flight"],
+      ["nf-flight", "nf-home"],
+    ]);
   });
 });
