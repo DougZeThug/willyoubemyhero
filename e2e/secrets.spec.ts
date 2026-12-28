@@ -712,7 +712,8 @@ test.describe("the vault's secret shelf", () => {
     // The shelves arrive one request at a time, so the order is only read once both are up.
     await expect(headings.filter({ hasText: /^Secrets$/ })).toBeVisible();
     const order = await headings.allTextContents();
-    const sets = order.findIndex((text) => text.startsWith("1 complete set"));
+    // Not at the start: the ticket's emblem has the set's initials while no card of it is here.
+    const sets = order.findIndex((text) => text.includes("1 complete set"));
     expect(sets).toBeGreaterThanOrEqual(0);
     expect(sets).toBeLessThan(order.indexOf("Secrets"));
     // And the roster last, so the sets you are collecting lead the page.
