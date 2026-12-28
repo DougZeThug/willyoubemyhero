@@ -152,8 +152,9 @@ face" and no zoom that survives a reload. Only Add to Showcase, Remove and a kep
 **Add to Showcase** and **Remove** change the display at once and keep it on this device. With three
 cards up already, Add asks "Which card comes off?" first, and the new card takes the very place of the
 one that is picked. What was done is said where the button was, with an Undo that puts the display back
-as it stood, order and featured card included, until you turn to another card. Nothing is sent anywhere. A phone
-that will not store anything keeps the change until the app is closed.
+as it stood, order and featured card included, until you turn to another card. Nothing is sent
+anywhere. A phone that will not store anything keeps the change until the app is closed, and says so
+beside a Try again, after an Undo too.
 
 Of the ways to handle a card only **Tilt** asks for something, and only on a phone that gates motion
 access.

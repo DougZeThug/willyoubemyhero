@@ -23,6 +23,9 @@ type Change = {
   saved: boolean;
 };
 
+const IN = "In your Showcase";
+const OUT = "Out of your Showcase";
+
 const same = (a: readonly string[], b: readonly string[]) => a.join() === b.join();
 
 /**
@@ -81,17 +84,20 @@ export function ShowcaseSpot({
     setPresses((n) => n + 1);
   };
   const undo = (to: Change) => {
-    display.set(to.before, to.before.includes(id) ? "cardPick" : "cardPut");
-    setChange(null);
+    const back = to.before.includes(id);
+    const saved = display.set(to.before, back ? "cardPick" : "cardPut");
+    // Undone on this page only, that is one more thing the phone did not save, and it says so with
+    // the same way to try again. A reload would bring back what they have just taken back.
+    setChange(saved ? null : { before: to.after, after: to.before, says: back ? IN : OUT, saved });
     setPresses((n) => n + 1);
   };
   const add = () => {
     if (now.length >= SHOWCASE_SPOTS) onAsking(true);
-    else put([...now, id], "cardPick", "In your Showcase");
+    else put([...now, id], "cardPick", IN);
   };
   const remove = () => {
     const rest = now.filter((pin) => pin !== id);
-    put(rest, "cardPut", "Out of your Showcase");
+    put(rest, "cardPut", OUT);
   };
 
   return (
@@ -104,7 +110,7 @@ export function ShowcaseSpot({
             fill={now.includes(id) ? "currentColor" : "none"}
           />
           <span role={done ? "status" : undefined} className="min-w-0 flex-1">
-            {done ? done.says : "In your Showcase"}
+            {done ? done.says : IN}
             {done && !done.saved && ". This phone didn't save it, and a reload loses it."}
           </span>
           {done && !done.saved && (
@@ -166,6 +172,9 @@ export function ShowcaseSpot({
             name={name}
             onPick={(out, label) => {
               onAsking(false);
+              // Another tab answered it while the question was up. A second go would put the card
+              // there twice, and the display would be one short.
+              if (now.includes(id) || !now.includes(out)) return;
               put(
                 now.map((pin) => (pin === out ? id : pin)),
                 "cardPick",

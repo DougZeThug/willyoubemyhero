@@ -30,6 +30,7 @@ function Page({
   return (
     <>
       <button onClick={() => setIds(["b", "d"])}>another tab</button>
+      <button onClick={() => setIds(["a", "d", "c"])}>another tab, this card</button>
       <p data-testid="up">{shown.join("")}</p>
       <ShowcaseSpot
         id="d"
@@ -109,7 +110,35 @@ describe("on a phone that would not save it", () => {
   });
 });
 
+describe("an Undo the phone would not save", () => {
+  it("says so as well, and can be tried again", async () => {
+    let room = true;
+    stand("ab", { saves: () => room });
+    await press("Add to Showcase");
+    room = false;
+    await press("Undo");
+    expect(now()).toBe("ab");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Out of your Showcase. This phone didn't save it, and a reload loses it.",
+    );
+    room = true;
+    await press("Try again");
+    expect(now()).toBe("ab");
+    expect(screen.getByRole("status")).toHaveTextContent(/^Out of your Showcase$/);
+  });
+});
+
 describe("with three up already", () => {
+  it("takes nothing off when another tab has put the card up meanwhile", async () => {
+    stand("abc");
+    await press("Add to Showcase");
+    await question();
+    fireEvent.click(screen.getByText("another tab, this card"));
+    await press("Take Alice off");
+    expect(now()).toBe("adc");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("asks first, with the three and their title, and changes nothing until it is told", async () => {
     stand("abc", { line: "The lawyers" });
     await press("Add to Showcase");
