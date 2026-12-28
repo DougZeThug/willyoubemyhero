@@ -109,11 +109,17 @@ or finish on a standard roll, and not the chance of drawing this card, and under
 a reward with a guaranteed level has better odds. A number nobody could read is left out. One holder is
 "1 current holder", and nobody is ever told they are the only one.
 
-**Edition note** is the last line. A friend types up to 60 characters there or draws with a finger, or
-the card's owner puts down a memory. Undo takes back the last line of a drawing. After Done the sheet
-asks "Keep this one?", for whoever the phone belongs to, and only Keep it keeps it. From then on it
-stands on a strip of paper under the card whenever the card is held up on the quiet stage. The line opens
-the note again, to write another or to erase it, and erasing asks first.
+**Leave a note** stands with the button for the Showcase, over the details. It opens the sheet for an
+edition note: a friend types up to 60 characters there or draws with a finger, or the card's owner puts
+down a memory. Undo takes back the last line of a drawing. After Done the sheet asks "Keep this one?",
+for whoever the phone belongs to, and only Keep it keeps it. From then on the button says **View note**,
+without a word of what is in it, and opens the note again, to write another or to erase it. Erasing asks
+first.
+
+Held up on the quiet stage the card starts without its note. **Show note** in the bar at the top brings
+it out on a strip of paper under that one card, and Hide note puts it away. The next card, and the next
+time the card is held up, start without it again. Until it is asked for it is not on the page in any
+form, a screen reader's included. Clearing the buttons with a tap leaves it as it was.
 
 It is a note and not a signature: nobody is named, and the app does not say who wrote it. It belongs
 to the card and not to one copy of it, because the vault knows how many of a card somebody holds and

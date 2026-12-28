@@ -28,7 +28,7 @@ import {
   secretPrintFacts,
 } from "@/components/print-details";
 import { peopleLine } from "@/lib/secret-cards";
-import { EditionNoteLine } from "@/components/edition-note";
+import { EditionNoteButton } from "@/components/edition-note";
 import { ShowcaseSpot } from "@/components/showcase-spot";
 import type { DisplayPin } from "@/hooks/use-display-pin";
 import {
@@ -521,6 +521,13 @@ export function CardViewer({
                       Trade
                     </button>
                   )}
+                  <EditionNoteButton
+                    id={favouriteId}
+                    name={card.name}
+                    open={noting}
+                    onOpenChange={setNoting}
+                    container={surface}
+                  />
                 </div>
               </>
             )}
@@ -540,15 +547,6 @@ export function CardViewer({
               {!locked && (
                 <PrintDetails
                   facts={card.kind === "secret" ? secretPrintFacts(card) : rosterPrintFacts(card)}
-                />
-              )}
-              {!locked && (
-                <EditionNoteLine
-                  id={favouriteId}
-                  name={card.name}
-                  open={noting}
-                  onOpenChange={setNoting}
-                  container={surface}
                 />
               )}
             </div>

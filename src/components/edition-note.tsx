@@ -1,6 +1,5 @@
 import { useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { PenLine, Undo2 } from "lucide-react";
-import { LineButton } from "@/components/line-row";
 import {
   Drawer,
   DrawerContent,
@@ -44,19 +43,44 @@ function Ink({ strokes }: { strokes: readonly Stroke[] }) {
   return strokes.map((stroke, i) => <path key={i} d={strokePath(stroke)} />);
 }
 
-/** The slip under a card that is being held up, and nothing at all for a card without one. */
+/** The slip under a card that is being held up. Drawn only once its owner has asked for it. */
 export function CardNote({ id }: { id: string }) {
   const { note } = useEditionNote(useSecretActor(), id);
   return note && <NoteSlip note={note} />;
 }
 
 /**
- * The line on a card's own screen that a note is written from.
+ * Whether a held-up card has its note out, and nothing at all for a card without one.
+ *
+ * It says that there is a note and never a word of it: the person looking at the screen by now
+ * may be the one it is about.
+ */
+export function NoteToggle({
+  id,
+  shown,
+  onToggle,
+}: {
+  id: string;
+  shown: boolean;
+  onToggle: () => void;
+}) {
+  const { note } = useEditionNote(useSecretActor(), id);
+  return (
+    note && (
+      <button type="button" onClick={onToggle} className="nf-turn">
+        {shown ? "Hide note" : "Show note"}
+      </button>
+    )
+  );
+}
+
+/**
+ * The button on a card's own screen that a note is written and read from.
  *
  * Here and not on the quiet stage: that one is for handing the phone to somebody, and nothing on
- * it asks anybody to do anything.
+ * it asks anybody to write.
  */
-export function EditionNoteLine({
+export function EditionNoteButton({
   id,
   name,
   open,
@@ -75,19 +99,15 @@ export function EditionNoteLine({
   const button = useFocusBack(open);
   return (
     <>
-      <LineButton
+      <button
         ref={button}
-        icon={<PenLine />}
-        title="Edition note"
-        detail={
-          !note
-            ? "Let a friend write or draw something for it"
-            : "text" in note
-              ? `“${note.text}”`
-              : "A doodle"
-        }
+        type="button"
         onClick={() => onOpenChange(true)}
-      />
+        className="nf-textlink px-2"
+      >
+        <PenLine aria-hidden className="h-4 w-4" />
+        {note ? "View note" : "Leave a note"}
+      </button>
       <Drawer
         open={open}
         onOpenChange={onOpenChange}
@@ -126,7 +146,10 @@ function Editor({
 
   if (step === "kept" && note) {
     return (
-      <Sheet title="Edition note" says={`It stands under ${name} when you hold the card up.`}>
+      <Sheet
+        title="Edition note"
+        says={`Hold ${name} up and press Show note, and it is under the card.`}
+      >
         <NoteSlip note={note} />
         <DrawerFooter className="px-0">
           <button
@@ -183,7 +206,7 @@ function Editor({
     return (
       <Sheet
         title="Keep this one?"
-        says={`Back to whoever owns the phone. It will stand under ${name}.`}
+        says={`Back to whoever owns the phone. It goes with ${name}, and only shows when you say so.`}
       >
         <NoteSlip note={draft} />
         <DrawerFooter className="px-0">

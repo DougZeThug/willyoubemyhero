@@ -59,8 +59,8 @@ up from the pack it came in: a card that came in a trade carries somebody else's
 the buttons too, for a phone that is being turned round, and another brings them back. Back,
 Escape, or a throw downwards puts the card away and leaves the vault exactly where it was. The
 same stage opens from the showcase on You and from every card and line of a pack's recap.
-A card with an [edition note](../cards/looking-closer.md) has it on a strip of paper under the
-print. The stage never asks for one.
+A card with an [edition note](../cards/looking-closer.md) has Show note in the bar at the top. The
+stage starts without it, on every card and every time, and never asks for one.
 Details leads to the card's page. No address and no history entry says which card was up.
 
 Under the display comes what is only there sometimes: a streak reward to collect, an offer that is

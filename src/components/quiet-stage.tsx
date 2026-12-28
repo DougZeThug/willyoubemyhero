@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ViewerFace, type ViewerCard } from "@/components/card-viewer";
-import { CardNote } from "@/components/edition-note";
+import { CardNote, NoteToggle } from "@/components/edition-note";
 import { PresentationMode } from "@/components/presentation-mode";
 import { PrintImage } from "@/components/print-image";
 import { TierScope } from "@/components/tier-scope";
@@ -49,6 +49,9 @@ export type ShowcaseParts = {
  * screen is, nothing on here asks anybody to do anything, and a tap clears the last of the
  * buttons away.
  *
+ * It starts clean. A note somebody left with the card is for its owner to bring out, one card at
+ * a time: the next card and the next time start without it again.
+ *
  * Cleared is not gone. The controls are still there for a keyboard or a screen reader and
  * come back into sight the moment one of them has the focus.
  */
@@ -71,6 +74,11 @@ export function QuietStage({
 }) {
   const card = cards[index] ?? null;
   const [bare, setBare] = useState(false);
+  // Reset while rendering, like the flip below, so no card is ever painted with a note its
+  // owner brought out for another one, and none has it still out when they come back to it.
+  const cardId = card ? favouriteIdOf(card) : null;
+  const [note, setNote] = useState({ card: cardId, shown: false });
+  if (note.card !== cardId) setNote({ card: cardId, shown: false });
   const covered = showcase?.covered ?? false;
   // As state, because the sheet over it is portalled into it: see CardViewer's menu.
   const [surface, setSurface] = useState<HTMLDivElement | null>(null);
@@ -97,6 +105,13 @@ export function QuietStage({
           <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
           Back
         </button>
+        {cardId && (
+          <NoteToggle
+            id={cardId}
+            shown={note.shown}
+            onToggle={() => setNote({ card: cardId, shown: !note.shown })}
+          />
+        )}
         {onDetails && <TopButton icon={IdCard} label="Details" onClick={onDetails} />}
         {showcase?.onEdit && (
           <TopButton ref={editButton} icon={Pencil} label="Edit" onClick={showcase.onEdit} />
@@ -114,6 +129,7 @@ export function QuietStage({
           tap={{ label: bare ? "Show controls" : "Hide controls", run: toggleBare }}
           strip={!!showcase}
           line={showcase?.line}
+          noted={note.shown && note.card === cardId}
         />
       ) : (
         showcase?.empty
@@ -211,6 +227,7 @@ function Print({
   tap,
   strip,
   line,
+  noted,
 }: {
   card: ViewerCard;
   cards: readonly ViewerCard[];
@@ -223,6 +240,8 @@ function Print({
   strip: boolean;
   /** What stands over the caption, about the display and not about this one card. */
   line?: string;
+  /** Its owner has brought its note out. */
+  noted: boolean;
 }) {
   const { gyro } = useCardGyro();
 
@@ -262,7 +281,8 @@ function Print({
           <>
             <div className="nf-under">
               {line && !alone && <p className="nf-trio">{line}</p>}
-              <CardNote id={favouriteIdOf(card)} />
+              {/* Read out when it comes, because the button that brought it is up in the bar. */}
+              <div aria-live="polite">{noted && <CardNote id={favouriteIdOf(card)} />}</div>
             </div>
             <Caption card={card} />
           </>
