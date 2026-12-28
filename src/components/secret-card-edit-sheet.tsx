@@ -243,8 +243,9 @@ function EditBody({
                 onChange={(e) => setText(e.target.value)}
               />
               <span className="mt-1 block text-sm text-muted-foreground">
-                One thing to a line, as it is printed. “Nap Readiness 97” is a stat, the first line
-                in quotes is the big one, “Scouting report: …” gets its own label.
+                One thing to a line, as it is printed. Two or more lines like “Nap Readiness 97” are
+                its stats, the first line in quotes is the big one, “Scouting report: …” gets its
+                own label.
               </span>
             </label>
           </>
