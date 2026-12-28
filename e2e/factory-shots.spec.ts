@@ -993,7 +993,8 @@ const SCENES: Scene[] = [
       server.set("getPackStatus", {
         ...SPECIAL_STATUS,
         dealable: false,
-        opensAt: `${leagueDay()}T17:01:00Z`,
+        // The next 12:01 AM in New York, in winter: one that has passed would not be waited for.
+        opensAt: `${leagueDay(new Date(Date.now() + 86_400_000))}T05:01:00Z`,
       }),
     ready: async (page) => {
       await expect(page.getByRole("heading", { name: "Almost time" })).toBeVisible({ timeout: 40_000 }); // prettier-ignore
