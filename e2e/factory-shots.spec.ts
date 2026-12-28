@@ -274,7 +274,7 @@ const SPECIAL_STATUS = {
   line: "Five cards, today only. At least one is from the party.",
   opensAt: null,
 };
-const SPECIAL_CARDS = ["Gary The Grill", "The Gazebo", "Sir Barks A Lot", "Bean D.Bag", "Dana (Zoo Pals)"]; // prettier-ignore
+const SPECIAL_CARDS = ["Gary The Grill", "The Gazebo", "Sir Barks A Lot", "Bean D.Bag", "Dana (Lawn Chairs)"]; // prettier-ignore
 const SPECIAL_PACK = {
   ...PACK,
   arrange: (server: ServerFnMock) => {

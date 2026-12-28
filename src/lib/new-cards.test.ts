@@ -165,18 +165,18 @@ describe("nameFromFile", () => {
   it.each([
     ["gary-the-grill.webp", "Gary The Grill"],
     ["GARY_THE_GRILL.png", "Gary The Grill"],
-    ["Dana (Zoo Pals).webp", "Dana (Zoo Pals)"],
+    ["Dana (Lawn Chairs).webp", "Dana (Lawn Chairs)"],
     ["KJ & Bean D.Bag.webp", "KJ & Bean D.Bag"],
     ["KJ.webp", "KJ"],
-    ["Dana (Zoo Pals) (1).webp", "Dana (Zoo Pals)"],
+    ["Dana (Lawn Chairs) (1).webp", "Dana (Lawn Chairs)"],
     ["gary the grill (2).png", "Gary The Grill 2"],
-    ["T-Dog.webp", "T Dog"],
+    ["K-Bob.webp", "K Bob"],
   ])("reads %s as %s", (from, to) => {
     expect(nameFromFile(from)).toBe(to);
   });
 
   it.each([
-    ["T-Dog.webp", "T-Dog"],
+    ["K-Bob.webp", "K-Bob"],
     ["Dana Jr..webp", "Dana Jr."],
     ["gary-the-grill.webp", "Gary The Grill"],
   ])("reads %s as %s in a set's own folder", (from, to) => {

@@ -91,8 +91,8 @@ export async function newCardId(file: File): Promise<string> {
  * minutes of thumb work into three.
  *
  * A name with capitals and nothing between its words but spaces was typed by a person, "KJ" or
- * "Dana (Zoo Pals)", and is kept. So is any with capitals out of a set's folder in a zip, where
- * somebody named every card on purpose and "T-Dog" is not two words.
+ * "Dana (Lawn Chairs)", and is kept. So is any with capitals out of a set's folder in a zip, where
+ * somebody named every card on purpose and "K-Bob" is not two words.
  */
 export function nameFromFile(filename: string, folder: string | null = null): string {
   const stem = stemOf(filename).trim();
