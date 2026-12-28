@@ -849,7 +849,9 @@ test.describe("the vault's Today card", () => {
   test("asks somebody to finish a pack they walked away from", async ({ page }) => {
     await seedPack(page, [0]);
     await page.goto("/players");
-    await expect(page.getByRole("link", { name: "Finish pack" })).toBeVisible();
+    const ticket = page.getByRole("link", { name: "Finish pack" });
+    await expect(ticket).toBeVisible();
+    await expect(ticket).toHaveAccessibleDescription(/2 cards left/);
   });
 
   test("counts down to the next one once today's is spent", async ({ page, server }) => {
