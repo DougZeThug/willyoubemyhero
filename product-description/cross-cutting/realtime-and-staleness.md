@@ -168,9 +168,10 @@ is described in their own documents.
 sale nudges the seller, who did not tap anything. Milling and buying refresh only
 the phone that did them.
 
-**Motion and sound.** None. A live update never animates and never chimes; the
-one exception is a finished set, whose ceremony is fired by the row appearing.
-See [motion and sound](motion-and-sound.md).
+**Motion and sound.** None, with two exceptions. A finished set has its ceremony,
+fired by the row appearing, and [an introduction](#what-arrives-without-a-refresh) plays its
+film, with sound where the phone or the board has it on. Any other live update
+never animates and never chimes. See [motion and sound](motion-and-sound.md).
 
 **Notifications and badges.** The two dots on the bottom bar are fed from this
 machinery — one from the private topic, one from a focus refetch. See
