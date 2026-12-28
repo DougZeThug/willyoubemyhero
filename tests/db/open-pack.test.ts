@@ -79,6 +79,7 @@ async function status(participantId: string | null = IDS.alice, guestId: string 
       openedToday: boolean;
       dealable: boolean;
       secretsOwned: number;
+      packSize: number;
       resetsAt: string;
     };
   }>("SELECT public.pack_status($1, $2)", [participantId, guestId]);
@@ -493,11 +494,17 @@ describe("pack_status", () => {
     expect(Object.keys(s).sort()).toEqual([
       "day",
       "dealable",
+      "line",
       "openedToday",
+      "opensAt",
+      "packSize",
       "resetsAt",
       "secretsOwned",
+      "title",
     ]);
     expect(s.secretsOwned).toBe(0);
+    // How many cards a pack holds, which everybody who opens one can count.
+    expect(s.packSize).toBe(3);
     // `dealable` is the one bit about the pool that leaves this function, and it
     // is a boolean for that reason: "there is something", never how much.
     expect(s.dealable).toBe(true);

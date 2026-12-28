@@ -39,6 +39,13 @@ not, three distinct cards at a time. There is no guaranteed-new slot any more.
 A duplicate is a duplicate, and a duplicate that beats the copy you hold is an
 [upgrade](opening-a-pack.md#new-better-or-another-one).
 
+A day can have a pack of its own, with more cards in it, at least one of them from a set of the day
+and the rest from the sets it was made for. When those sets hold too few cards to fill it, others from
+the hat join in. It has its own title over the wrapper, and "5 prints in
+today's pack" under it. If those cards come out later that day, the pack stays shut until they do:
+"Almost time. Today's pack opens at 12:01 AM." Nothing is spent by waiting, and it opens by itself on
+a phone that is only lying there.
+
 > Technical note: the pack used to be dealt on the phone from a seed, with the
 > last slot swapped for a card the local collection did not hold, and a fourth
 > slot for a secret drawn separately. Two authorities over one pack, two
@@ -183,9 +190,10 @@ The pack's day is the league's — New York's midnight, the same clock everythin
 else daily in the app runs on. It used to be the device's, and anybody up between
 the two clocks watched the secret re-arm while the three cards did not. The
 screen checks for the day turning by polling rather than by scheduling, because
-a phone suspends timers the moment its screen goes dark, and it trusts the
-server's own answer about the day over the phone's clock while the wrapper is
-sealed.
+a phone suspends timers the moment its screen goes dark. The day itself is the
+server's as soon as that is known, whatever the phone's clock says: the phone's own
+midnight only makes the screen ask again, once a minute until the server has turned
+the day as well.
 
 It never re-seals a pack under somebody's thumb. Eating a card mid-reveal is a
 far worse bug than a stale tab, and the same goes for pulling the pack out from

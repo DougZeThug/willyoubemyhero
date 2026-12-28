@@ -104,7 +104,8 @@ it does.
   are left behind; only the ready ones go, as one request of up to forty items.
 - **A per-player Photo, front or back button.** One file, one write, no staging.
 - **The universal card back.** One image that becomes the back of every card in
-  the event that has none of its own.
+  the event that has none of its own. A new one can also
+  [wait for a launch](secret-card-sets.md#adding-cards-for-a-launch) and take over then.
 - **A bin next to a card face.** Deletes that image and its three sizes and clears
   the columns pointing at them, after one browser confirm. There is no equivalent
   for a participant photo — a photo is replaced, never removed.

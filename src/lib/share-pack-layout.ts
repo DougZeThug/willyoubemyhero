@@ -44,6 +44,10 @@ const SECRET_HEADING = 50;
 const HEADER = 94;
 export const FOOTER = 68;
 
+/** Cards to a line. A special day's five would be stamps side by side, and stand in two. */
+export const SHARE_PER_LINE = 3;
+const lines = (cards: number) => Math.ceil(cards / SHARE_PER_LINE);
+
 /** How much wider the secret is than a roster card. It is the point of the image. */
 const SECRET_SCALE = 1.34;
 
@@ -52,9 +56,9 @@ export type SharePackLayout = { roster: number; secret: number };
 /**
  * The card widths that fill the canvas without overflowing it.
  *
- * Solved rather than chosen. A pack is dealt three cards from one pool, so it can
- * hold none, one, two or all three secrets, and the secrets sit in a row of their
- * own under the roster. With both rows there are two card rows to fit into one
+ * Solved rather than chosen. A pack is dealt from one pool, so any number of its
+ * cards can be secrets, from none to all of them, and the secrets sit in a row of
+ * their own under the roster. With both rows there are two card rows to fit into one
  * height, so the roster row has to give up the room the secrets take — which is
  * why this cannot be a constant, and why a pack with secrets and one without do
  * not share a number.
@@ -70,25 +74,31 @@ export function sharePackLayout(rosterCount: number, secretCount: number): Share
   const hasSecrets = secretCount > 0;
   // header and footer, plus a section for each row of cards that is present.
   const sections = 2 + (hasRoster ? 1 : 0) + (hasSecrets ? 1 : 0);
-  const spare = SHARE_H - PAD * 2 - HEADER - FOOTER - GAP * (sections - 1);
+  const rosterLines = Math.max(1, lines(rosterCount));
+  const secretLines = lines(secretCount);
+  // Less the gap over every line after a section's first.
+  const extra = (hasRoster ? rosterLines - 1 : 0) + Math.max(0, secretLines - 1);
+  const spare = SHARE_H - PAD * 2 - HEADER - FOOTER - GAP * (sections - 1 + extra);
 
   if (!hasSecrets) {
-    const fits = Math.floor((spare - ROSTER_CAPTION) / CARD_RATIO);
+    const fits = Math.floor((spare / rosterLines - ROSTER_CAPTION) / CARD_RATIO);
     return { roster: Math.min(widest, fits), secret: 0 };
   }
 
-  // The widest a secret can be with the whole row of them across the page.
-  const rowCap = Math.floor((SHARE_W - PAD * 2 - GAP * (secretCount - 1)) / secretCount);
+  // The widest a secret can be with a whole line of them across the page.
+  const across = Math.min(secretCount, SHARE_PER_LINE);
+  const rowCap = Math.floor((SHARE_W - PAD * 2 - GAP * (across - 1)) / across);
 
   if (!hasRoster) {
     // The secrets are the whole pack: no roster row, so nothing to be bigger than.
-    const fits = Math.floor((spare - SECRET_HEADING - SECRET_CAPTION) / CARD_RATIO);
+    const fits = Math.floor(((spare - SECRET_HEADING) / secretLines - SECRET_CAPTION) / CARD_RATIO);
     return { roster: 0, secret: Math.min(rowCap, Math.floor(widest * SECRET_SCALE), fits) };
   }
 
   // spare = (r*RATIO + rosterCaption) + (secretHeading + r*SCALE*RATIO + secretCaption)
-  const fixed = ROSTER_CAPTION + SECRET_HEADING + SECRET_CAPTION;
-  const perWidth = CARD_RATIO * (1 + SECRET_SCALE);
+  // with every caption and every card once per line.
+  const fixed = rosterLines * ROSTER_CAPTION + SECRET_HEADING + secretLines * SECRET_CAPTION;
+  const perWidth = CARD_RATIO * (rosterLines + secretLines * SECRET_SCALE);
   const fits = Math.floor((spare - fixed) / perWidth);
   const roster = Math.min(widest, fits);
   return { roster, secret: Math.min(rowCap, Math.floor(roster * SECRET_SCALE)) };

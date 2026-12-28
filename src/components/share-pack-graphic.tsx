@@ -1,7 +1,7 @@
 import { forwardRef } from "react";
 import { initialsOf } from "@/lib/format";
 import { urlFromSet } from "@/lib/media";
-import { sharePackLayout, SHARE_H, SHARE_W } from "@/lib/share-pack-layout";
+import { sharePackLayout, SHARE_H, SHARE_PER_LINE, SHARE_W } from "@/lib/share-pack-layout";
 import type { ImageUrlSet } from "@/lib/media";
 import { nth } from "@/lib/utils";
 import { SHARE_INK, SHARE_MARK, SHARE_ROOM, SHARE_TITLE } from "@/lib/share-look";
@@ -118,6 +118,17 @@ function Slot({ card, width }: { card: SharePackCard; width: number }) {
   );
 }
 
+/** A row of cards that starts a second line after its third. */
+const line = (width: number) =>
+  ({
+    display: "flex",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 28,
+    maxWidth: SHARE_PER_LINE * width + (SHARE_PER_LINE - 1) * 28,
+    margin: "0 auto",
+  }) as const;
+
 export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(function SharePack(
   { data },
   ref,
@@ -174,7 +185,7 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
         {/* Left out when empty: an all-secret pack has no roster, and an empty row
           would still cost a flex gap the layout did not budget for. */}
         {roster.length > 0 && (
-          <div style={{ display: "flex", justifyContent: "center", gap: 28 }}>
+          <div style={line(size.roster)}>
             {roster.map((card) => (
               <Slot key={card.id} card={card} width={size.roster} />
             ))}
@@ -204,7 +215,7 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
             </div>
             {/* Bigger than the roster cards where there is room, which is the whole
               point of them. */}
-            <div style={{ display: "flex", justifyContent: "center", gap: 28 }}>
+            <div style={line(size.secret)}>
               {secrets.map((card) => (
                 <Slot key={card.id} card={card} width={size.secret} />
               ))}

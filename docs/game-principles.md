@@ -60,6 +60,16 @@ podium is a fact about the real combine results.
   "prefer a card you lack" slot any more, so completing a set is luck plus
   trading. (`product-description/glossary.md` still describes a _baseline_ that
   steered the last slot; that predates the server deal and should be re-checked.)
+- **A day can have a pack of its own** (`special_packs`, `20261228120000`): how many
+  cards, one set every pack holds at least one card of, and the sets the others come
+  from. The rest of the pool only fills in when those run out. Weights, levels and
+  finishes are the ordinary ones. A day without a row deals as above.
+- **A new secret can wait for a launch** (`secret_cards.goes_live_at`, planned in
+  `card_launch`, same migration). Until its time it is in no pack, no bonus, no grant
+  and no trophy count: `card_is_out` is asked by every function that deals a card, so
+  the published site obeys it whatever version it is. A special pack whose cards are not
+  out yet is refused and the day is **not** spent. The date is the league's clock, and
+  a card that is out never goes back.
 - Finish and level ladders are untouched by the deal: a roster slot's finish is
   `roll_card_edition`, a secret slot's level is `roll_secret_tier`, and a
   duplicate secret that rolls better becomes the copy you own (see **Ownership

@@ -147,6 +147,7 @@ export function invalidateCardsMoved(
 // Admin consoles and the awards ballot: each is read in one component and
 // invalidated from another, so the spelling lives here.
 export const secretCardsKey = () => ["secret-cards"] as const;
+export const cardLaunchKey = () => ["card-launch"] as const;
 export const cardPromptTemplatesKey = () => ["card-prompt-templates"] as const;
 export const cardPromptRunsKey = (eventId: string | null | undefined) =>
   ["card-prompt-runs", eventId] as const;

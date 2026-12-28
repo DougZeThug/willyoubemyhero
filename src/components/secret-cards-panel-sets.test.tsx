@@ -13,6 +13,9 @@ const createSecretCards = vi.fn();
 const updateSecretCollection = vi.fn();
 const updateSecretCollectionLook = vi.fn();
 
+const getCardLaunch = vi.fn();
+vi.mock("@/lib/card-launch.functions", () => ({ getCardLaunch: () => getCardLaunch() }));
+
 vi.mock("@/lib/secret-cards.functions", () => ({
   listSecretCards: (...a: unknown[]) => listSecretCards(...a),
   createSecretCards: (...a: unknown[]) => createSecretCards(...a),
@@ -116,6 +119,19 @@ function listing(active: boolean) {
   };
 }
 
+const NOTHING_PLANNED = { ready: true, goesLiveAt: null, backUrl: null, packs: [] };
+
+/** What the server says about a card it took. */
+const added = (over: Record<string, unknown> = {}) => ({
+  ok: true,
+  id: "new-card",
+  name: "Alpha",
+  hasArt: true,
+  version: "1",
+  already: false,
+  ...over,
+});
+
 /** Sets are folded away by default; open the manager so the eye toggle is there. */
 async function hideWildcards() {
   listSecretCards.mockResolvedValue(listing(false));
@@ -150,7 +166,8 @@ function mount() {
 
 beforeEach(() => {
   listSecretCards.mockReset().mockResolvedValue(listing(true));
-  createSecretCards.mockReset().mockResolvedValue({ results: [{ ok: true }] });
+  getCardLaunch.mockReset().mockResolvedValue(NOTHING_PLANNED);
+  createSecretCards.mockReset().mockResolvedValue({ results: [added()] });
   updateSecretCollection.mockReset().mockResolvedValue({ ok: true });
   updateSecretCollectionLook.mockReset();
   URL.createObjectURL = vi.fn(() => "blob:preview");

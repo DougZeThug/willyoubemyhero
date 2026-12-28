@@ -55,6 +55,31 @@ somewhere else, and "Add files" takes the whole pile back at once, both kinds to
 Beside the buttons it says how far you have got: "Depth on 3 of 12 cards · Introductions on
 1".
 
+### Adding cards for a launch
+
+New cards can go up days early. **Card Launch**, the first panel of the event tools, says when they
+come out, how many are waiting and what each of them has with it. Until that moment a waiting card is
+in no pack, no bonus and no grant, and nobody but the commissioner can see that it exists. Then they
+come out by themselves, all in the same second: nothing has to be open and nobody has to press
+anything. The line under the drop box says which of the two a new card will do, **wait** or go into
+packs at once, and the server holds to what it said: if it cannot keep a card waiting, it does not add
+it.
+
+- **The time** is New York's, whatever the phone's is. Moving it moves every waiting card. A time that
+  has been is refused.
+- **Put them into packs now** is the switch by hand. It asks first, because a card somebody has pulled
+  cannot be taken back.
+- **A new card back** can wait too. The one in use stays until then.
+- **A day with a pack of its own** is listed here with what it will really be dealt from: how many
+  cards the promised set holds now, and a warning while it holds none.
+
+The drop box also takes a **zip**. A folder in it is a set, by the name the set has here, and files
+that start with a card's name go with it: `Gary the Grill.webp`, `Gary the Grill-maps.webp` and
+`Gary the Grill-backdrop.webp` for its depth, `Gary the Grill-introduction.webp` for its film. They go
+up one card at a time, and a card that fails stays staged so that "Add" can try it again. Dropping the
+same files twice never makes a card twice: the ones that are there are counted and left alone, and a
+film or depth that was missing is added.
+
 ## The interaction, event by event
 
 ```mermaid
@@ -122,8 +147,9 @@ The panel has an unusual number of first writes, because most of its controls sa
 the moment you touch them rather than behind a Save button.
 
 - **"Add N to the set."** Each image is downscaled and re-encoded in your browser
-  first — 1600px on the long edge, WebP where the browser can — and the batch goes
-  as one request of up to forty cards, each card's row inserted before its art.
+  first — 1600px on the long edge, WebP where the browser can — and goes as a
+  request of its own, the card's row inserted before its art. A card that fails
+  costs only itself: it stays staged, and the next tap sends it again.
 - **A foil or a border chip.** Picking one _is_ the intent, so it saves on
   change. Arrow keys walk the strip and fire a save per step; the saves are
   chained per card so the row settles on the last key you pressed rather than on
@@ -333,5 +359,5 @@ losing the vocabulary people argue about each other's cards with.
   secret-facing handler at this commit; the admin catalogue and the completed-set
   field are the only two places a total exists at all.
 
-Verified against willyoubemyhero commit `b46f330`; the people on a card and what it says were added on
-2026-12-28.
+Verified against willyoubemyhero commit `b46f330`; the people on a card and what it says, and the
+sections on Card Launch and on zips, were added on 2026-12-28 from pull request 259.

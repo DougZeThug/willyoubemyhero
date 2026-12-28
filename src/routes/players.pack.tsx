@@ -2,6 +2,7 @@ import {
   cardPullCountsKey,
   collectionTrophiesKey,
   dustSparesKey,
+  eventCardBackKey,
   myCardStatsKey,
   mySecretsKey,
   packStatusKey,
@@ -58,11 +59,13 @@ import { deviceId, usePackIdentity } from "@/lib/device-id";
 import { PACK_FOIL } from "@/lib/brand";
 import {
   copiesAfterSale,
+  PACK_SIZE,
   packStage,
   packStep,
+  sealedHead,
+  todaysStatus,
   type PackRosterSlot,
   type PackSlot,
-  type PackStep,
 } from "@/lib/pack";
 import { celebrationFor, upgradeLabel, type LocalBefore } from "@/lib/pack-outcome";
 import { ladderFor } from "@/lib/reveal-ladder";
@@ -118,8 +121,6 @@ export const Route = createFileRoute("/players/pack")({
   component: PackPage,
 });
 
-/** How many cards the wrapper shows flying out. The server deals exactly this many. */
-const PACK_SIZE = 3;
 /** Nothing sold from this pack. Shared so the stand memo does not rebuild every render. */
 const EMPTY_SOLD: Record<number, SoldSlot> = {};
 
@@ -132,15 +133,6 @@ type OpenRequest = {
   kind: "tear" | "resume";
   /** Bumped by the retry button, so an identical request still re-runs the effect. */
   nonce: number;
-};
-
-/** What stands over a wrapper that is not simply waiting to be torn. */
-const SEALED_HEAD: Partial<Record<PackStep["kind"], { title: string; line: string }>> = {
-  spent: {
-    title: "Already opened",
-    line: "Today's pack has been opened. The same cards come out again.",
-  },
-  none: { title: "Nothing to rip yet", line: "One pack a day, once there are cards to put in it." },
 };
 
 /** The one slot ref the row stores per card, from a dealt slot. */
@@ -599,6 +591,7 @@ function PackPage() {
     },
   });
 
+  const serverDay = status.data?.day;
   // A tab left open past midnight used to sit on yesterday's pack forever.
   // Polled rather than scheduled, because a phone suspends timers the moment the
   // screen goes dark.
@@ -609,34 +602,23 @@ function PackPage() {
       // pulling the pack out from under the opening ceremony, which is three
       // cards in the air rather than one on a stand.
       if (revealingRef.current || openingRef.current) return;
-      const next = leagueDay();
-      setDayKey((prev) => {
-        if (prev === next) return prev;
-        // The server's own view of the day, refreshed with it.
+      const phone = leagueDay();
+      // The server's day is the one a pack is keyed on, so it counts from the moment it is known,
+      // also on a phone whose clock is wrong. This phone's own midnight is only the reason to ask
+      // again. Turning the day on its say-so put yesterday's pack back up until the answer came.
+      if (serverDay && serverDay < phone) {
         void qc.invalidateQueries({ queryKey: packStatusKey(actor) });
-        return next;
-      });
+      }
+      setDayKey(serverDay ?? phone);
     }
+    check();
     const id = setInterval(check, DAY_TICK_MS);
     document.addEventListener("visibilitychange", check);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [qc, actor]);
-
-  /**
-   * The server's day beats this phone's, while nothing is on the stand.
-   *
-   * They agree everywhere except on a phone whose clock is wrong, and there the
-   * server's answer is the one the pack will actually be keyed on. Only while
-   * sealed: moving the day under a dealt pack would re-seal it.
-   */
-  useEffect(() => {
-    const day = status.data?.day;
-    if (!day || slots != null || openRequest != null) return;
-    setDayKey((prev) => (prev === day ? prev : day));
-  }, [status.data?.day, slots, openRequest]);
+  }, [qc, actor, serverDay]);
 
   const torn = slots != null || openRequest != null;
   const reduced = usePrefersReducedMotion();
@@ -663,8 +645,23 @@ function PackPage() {
     today: dayKey,
   });
   const nothingIn = !torn && today.kind === "none";
+  // Yesterday's answer can still be in hand just after midnight, and a special day is one day.
+  const todays = todaysStatus(status.data, dayKey);
+  const packSize = todays?.packSize ?? PACK_SIZE;
+  const opensAt = todays?.opensAt;
+  const head = sealedHead(today, todays);
+  // Midnight has been here, and the server is just being asked about it. Torn now, the new day's
+  // cards would be kept as yesterday's and sealed again halfway through.
+  const turning = status.isFetching && !!serverDay && serverDay < leagueDay();
   const canTear =
-    !torn && !nothingIn && !!identity && !!actor && !!status.data && !!bundle && collectionLoaded;
+    !torn &&
+    !nothingIn &&
+    !turning &&
+    !!identity &&
+    !!actor &&
+    !!status.data &&
+    !!bundle &&
+    collectionLoaded;
   /**
    * Why it cannot, once that is more than a matter of time.
    *
@@ -676,6 +673,8 @@ function PackPage() {
     if (!online) return { says: "No signal. Your pack will wait for you." };
     // Between combines, which is an answer and not a wait.
     if (!event && !eventLoading) return { says: "No pack to open right now." };
+    // The words over the pack say when, and it opens by itself: nothing to press for that.
+    if (today.kind === "none" && today.opensAt) return { says: "Not long now." };
     if (nothingIn) {
       return {
         says: "Nothing is in the packs right now. Look again tomorrow.",
@@ -819,6 +818,10 @@ function PackPage() {
         // belongs to the actor that asked for it — and to the day it was asked on.
         if (cancelled || actorRef.current !== sentAs || dealtOnRef.current !== sentOn) return;
         if (!res.ok) {
+          // The status first: it says whether this is a day with nothing in it, or a special
+          // pack torn in the minute before it is ready, on a phone that had not heard.
+          await qc.invalidateQueries({ queryKey: packStatusKey(sentAs) });
+          if (actorRef.current !== sentAs || dealtOnRef.current !== sentOn) return;
           setSlots([]);
           setOpenState("unavailable");
           return;
@@ -1220,6 +1223,21 @@ function PackPage() {
     cursor,
   });
 
+  const waitedRef = useRef(false);
+  // The pack this page was waiting for is ready, once any ceremony on it is over. Below the effect
+  // that asks for a pack: reset ahead of it, in one and the same render, it would ask again.
+  useEffect(() => {
+    if (opensAt) waitedRef.current = true;
+    if (opensAt || opening || !waitedRef.current) return;
+    waitedRef.current = false;
+    // A new card back can come out with it, and the first phone to ask puts it in place for
+    // everybody. Left to its own timer, that is 45 minutes away.
+    void qc.invalidateQueries({ queryKey: eventCardBackKey(event?.id) });
+    // Torn a minute early, it had nothing in it and was never spent, so it is sealed again. Only
+    // after a wait: a refusal nobody can explain has to be seen, not sealed over.
+    if (openState === "unavailable") resetPack();
+  }, [qc, opensAt, opening, openState, event?.id, resetPack]);
+
   // Insurance. `entering` is normally cleared by the stand landing, but a stand
   // that never mounts — a deal that failed, or the day tick re-sealing underneath
   // — would otherwise leave a deck of card backs pinned over a screen that has
@@ -1390,14 +1408,15 @@ function PackPage() {
           <PackScene
             // Only the look is seeded off this — how the pack tears, and which way
             // each card leans as it leaves. Nothing about which cards they are.
-            seed={`${dayKey}:${identity ?? ""}`}
+            // The size too, on a day that has its own: a foil is built for so many cards, and the
+            // answer that says how many can come in after it has been.
+            seed={`${dayKey}:${identity ?? ""}${packSize === PACK_SIZE ? "" : `:${packSize}`}`}
             backUrl={packBack.data?.urls ?? null}
-            packSize={PACK_SIZE}
+            packSize={packSize}
             year={String(event?.year ?? "")}
-            // Three, always: the server deals exactly that many, and every one
-            // shows the same back. Which of them is a secret is the stand's
-            // news to break.
-            slots={PACK_SIZE}
+            // As many as the server deals today, and every one shows the same back.
+            // Which of them is a secret is the stand's news to break.
+            slots={packSize}
             ready={canTear && online}
             hold={hold}
             onTear={tearOpen}
@@ -1411,10 +1430,8 @@ function PackPage() {
                 animate={{ opacity: stage === "opening" ? 0 : 1 }}
                 transition={{ duration: 0.3 }}
               >
-                <h1 className="nf-title">{SEALED_HEAD[today.kind]?.title ?? "Ready to rip?"}</h1>
-                <p className="mt-1.5 text-sm font-medium text-muted-foreground">
-                  {SEALED_HEAD[today.kind]?.line ?? "One pack a day. This one's yours."}
-                </p>
+                <h1 className="nf-title">{head.title}</h1>
+                <p className="mt-1.5 text-sm font-medium text-muted-foreground">{head.line}</p>
                 {/* Not over an empty pack, which is not theirs to open or to miss. */}
                 {!nothingIn && streak && streakLine(streak) && (
                   <p className="mt-1 text-meta font-bold text-gold">{streakLine(streak)}</p>
@@ -1436,7 +1453,7 @@ function PackPage() {
                     ? "Roster progress —"
                     : collectedCount > 0 && total > 0
                       ? `Roster progress ${collectedCount} / ${total}`
-                      : `${PACK_SIZE} prints in every pack`}
+                      : `${packSize} prints in ${packSize === PACK_SIZE ? "every" : "today's"} pack`}
                 </p>
               </>
             }
@@ -1451,6 +1468,7 @@ function PackPage() {
           <PackDealingSlot
             state={openState}
             again={openRequest?.kind === "resume"}
+            opensAt={opensAt}
             art={universalBack(packBack.data?.urls)}
             onRetry={askAgain}
           />

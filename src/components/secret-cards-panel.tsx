@@ -23,6 +23,7 @@ import { SecretCardEditSheet } from "@/components/secret-card-edit-sheet";
 import { SecretDepthFiles } from "@/components/secret-depth-files";
 import { SecretSetManager } from "@/components/secret-set-manager";
 import { SecretUploadDrafts, type Draft } from "@/components/secret-upload-drafts";
+import { useCardLaunch } from "@/hooks/use-card-launch";
 import { useSecretSave } from "@/hooks/use-secret-save";
 import { useAdminAction } from "@/hooks/use-admin-action";
 import { useIdSet } from "@/hooks/use-id-set";
@@ -81,6 +82,8 @@ export function SecretCardsPanel() {
     staleTime: 30 * 60_000,
     refetchOnWindowFocus: false,
   });
+
+  const launch = useCardLaunch();
 
   const cards = (list.data?.cards ?? []) as SecretCardAdminRow[];
   const roster: Roster = list.data?.participants ?? [];
@@ -227,8 +230,8 @@ export function SecretCardsPanel() {
               card out of the draw without retiring it, so counting it here made
               the sentence name a total nobody could ever have pulled. */}
           Everyone who plays has pulled all{" "}
-          {cards.filter((c) => c.active && c.hasArt && c.weight > 0).length}. New cards show up in
-          tomorrow&apos;s packs.
+          {cards.filter((c) => c.active && c.hasArt && c.weight > 0 && !c.waiting).length}. New
+          cards show up in tomorrow&apos;s packs.
         </p>
       )}
 
@@ -236,6 +239,7 @@ export function SecretCardsPanel() {
         drafts={drafts}
         setDrafts={setDrafts}
         pickerSets={pickerSets}
+        launch={launch.data}
         busy={busy}
         run={run}
       />

@@ -12,8 +12,10 @@ import {
   packStage,
   packStep,
   packWaiting,
+  sealedHead,
   TEAR,
   tearProgress,
+  todaysStatus,
   todayPackState,
   type PackStatus,
 } from "./pack";
@@ -357,6 +359,20 @@ describe("what today's pack is good for, on every button that points at it", () 
       { kind: "spent", elsewhere: true },
     ],
     ["there is nothing to deal", sealed, status({ dealable: false }), false, { kind: "none" }],
+    [
+      "today's pack has a name of its own",
+      sealed,
+      status({ packSize: 5, title: "Happy New Year" }),
+      false,
+      { kind: "open", title: "Happy New Year" },
+    ],
+    [
+      "the cards in today's pack are not out yet",
+      sealed,
+      status({ dealable: false, opensAt: "2026-09-08T04:01:00Z", title: "Happy New Year" }),
+      false,
+      { kind: "none", opensAt: "2026-09-08T04:01:00Z" },
+    ],
     // Nobody to ask about: a phone that has never pulled anything has its first pack waiting.
     ["nobody has pulled anything on this phone", sealed, undefined, false, { kind: "open" }],
     [
@@ -384,5 +400,54 @@ describe("what today's pack is good for, on every button that points at it", () 
   ] as const)("when %s", (_, progress, answer, asking, step) => {
     // prettier-ignore
     expect(packStep({ progress, status: answer, asking, today: TODAY })).toEqual(step);
+  });
+});
+
+describe("todaysStatus", () => {
+  const says = (day: string | null) => ({
+    claimed: day !== null,
+    day,
+    openedToday: false,
+    dealable: true,
+    secretsOwned: 0,
+    resetsAt: null,
+  });
+  it.each([
+    ["today's", "2027-01-01", true],
+    ["one from before midnight", "2026-12-31", false],
+    // Torn two seconds after midnight, before this phone's own day has turned: what the server
+    // says about the new day is what the screen has to say.
+    ["one the phone has not caught up with", "2027-01-02", true],
+    ["one about nobody", null, true],
+  ])("takes %s answer: %s", (_, day, holds) => {
+    const status = says(day);
+    expect(todaysStatus(status, "2027-01-01")).toBe(holds ? status : null);
+  });
+});
+
+describe("sealedHead", () => {
+  const special = {
+    claimed: true,
+    day: "2027-01-01",
+    openedToday: false,
+    dealable: true,
+    secretsOwned: 0,
+    resetsAt: null,
+    packSize: 5,
+    title: "Happy New Year",
+    line: "Five cards, today only.",
+  };
+
+  it.each([
+    ["invites a tear", { kind: "open" }, null, "Ready to rip?", /one's yours/],
+    ["lets a special pack speak for itself", { kind: "open" }, special, "Happy New Year", /today only/], // prettier-ignore
+    ["says when it opens, and not what for", { kind: "none", opensAt: "2027-01-01T05:01:00Z" }, special, "Almost time", /^Today's pack opens at 12:01 AM\.$/], // prettier-ignore
+    ["does not invite a tear with nothing inside", { kind: "none" }, null, "Nothing to rip yet", /One pack a day/], // prettier-ignore
+    // A special pack is one pack too: its name would invite a second.
+    ["says it is spent, special or not", { kind: "spent", elsewhere: true }, special, "Already opened", /same cards/], // prettier-ignore
+  ] as const)("%s", (_, step, status, title, line) => {
+    const head = sealedHead(step, status);
+    expect(head.title).toBe(title);
+    expect(head.line).toMatch(line);
   });
 });

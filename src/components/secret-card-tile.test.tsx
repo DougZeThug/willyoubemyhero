@@ -40,6 +40,7 @@ function tile(weight: number, savingWeight = false) {
     hasIntro: false,
     people: [],
     cardText: null,
+    waiting: false,
     ownerCount: 0,
   };
   return (

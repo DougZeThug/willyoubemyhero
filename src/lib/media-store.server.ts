@@ -71,6 +71,46 @@ export async function removePaths(
   for (const path of toRemove) forgetSignedPath(path);
 }
 
+export type SizedDataUrls = {
+  thumb: string;
+  medium: string;
+  large: string;
+};
+
+export type SizedCardPaths = {
+  thumb: string | null;
+  medium: string | null;
+  large: string | null;
+};
+
+/** The three sizes of one picture, stored side by side. */
+export async function uploadSized(
+  supabaseAdmin: SupabaseClient<Database>,
+  basePath: string,
+  dataUrls: SizedDataUrls,
+): Promise<SizedCardPaths> {
+  const sizes: (keyof SizedDataUrls)[] = ["large", "medium", "thumb"];
+  const paths: Partial<Record<keyof SizedDataUrls, string>> = {};
+
+  await Promise.all(
+    sizes.map(async (size) => {
+      const { contentType, ext, bytes } = decodeImageDataUrl(dataUrls[size]);
+      const path = `${basePath}-${size}.${ext}`;
+      const { error } = await supabaseAdmin.storage
+        .from("participant-photos")
+        .upload(path, bytes, { contentType, upsert: true });
+      if (error) throw error;
+      paths[size] = path;
+    }),
+  );
+
+  return {
+    large: paths.large ?? null,
+    medium: paths.medium ?? null,
+    thumb: paths.thumb ?? null,
+  };
+}
+
 type LayerBytes = Record<keyof CardLayers, Uint8Array>;
 
 /** The two halves of a card's depth, as the bytes to store. Refuses anything not WebP. */

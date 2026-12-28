@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { PackCardBack } from "@/components/pack-card-back";
 import { PackLight } from "@/components/pack-light";
+import { leagueTime } from "@/lib/league-day";
 import type { ImageUrlSet } from "@/lib/media";
 
 /** How long the dealing slot stays wordless before it says the signal is slow. */
@@ -38,12 +39,15 @@ export function SlowSignal({ says = "Slow signal — it's yours either way" }: {
 export function PackDealingSlot({
   state,
   again = false,
+  opensAt = null,
   art,
   onRetry,
 }: {
   state: "idle" | "pending" | "failed" | "unavailable";
   /** Back in a pack they were halfway through. It was dealt before, and is not dealt twice. */
   again?: boolean;
+  /** Torn in the minute before a special pack is ready: when it will be. */
+  opensAt?: string | null;
   art: ImageUrlSet | null;
   onRetry: () => void;
 }) {
@@ -51,7 +55,9 @@ export function PackDealingSlot({
     state === "failed"
       ? "No signal"
       : state === "unavailable"
-        ? "Nothing to deal today"
+        ? opensAt
+          ? `Opens at ${leagueTime(opensAt)}`
+          : "Nothing to deal today"
         : again
           ? "Getting your cards…"
           : "Dealing…";
@@ -61,6 +67,11 @@ export function PackDealingSlot({
         <h1 className="nf-title">{title}</h1>
         {state === "failed" && (
           <p className="mt-1.5 text-sm text-muted-foreground">Today&apos;s pack is still yours.</p>
+        )}
+        {state === "unavailable" && opensAt && (
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            You&apos;re early. Your pack is still sealed, and comes back by itself.
+          </p>
         )}
       </div>
       <PackLight />

@@ -50,6 +50,10 @@ const SERVER_ONLY = [
   // back.
   "public.audit_logs",
   "public.running_order_randomizations",
+  // The date of the next launch and the card back that comes with it, both of them a surprise.
+  "public.card_launch",
+  // Which day has a special pack, and from which sets: the same surprise.
+  "public.special_packs",
   // The secret card catalogue. Readable means one person with devtools reads the
   // whole set without opening a pack, and the feature is over.
   "public.secret_cards",
@@ -293,6 +297,18 @@ describe("server-only tables", () => {
       [IDS.alice],
     ],
     [
+      "the date of the next launch",
+      "public.card_launch",
+      `INSERT INTO public.card_launch (goes_live_at) VALUES ($1::timestamptz)`,
+      ["2099-01-01 05:01:00+00"],
+    ],
+    [
+      "the day with a special pack",
+      "public.special_packs",
+      `INSERT INTO public.special_packs (day, card_count) VALUES ($1::date, 5)`,
+      ["2099-01-01"],
+    ],
+    [
       "a cast ballot, before the reveal",
       "public.award_votes",
       `INSERT INTO public.award_votes (event_id, category, voter_participant_id, target_participant_id)
@@ -301,12 +317,14 @@ describe("server-only tables", () => {
       [IDS.event, IDS.alice, IDS.bob],
     ],
   ] satisfies [string, string, string, unknown[]][])(
-    "keeps %s out of anon's reach",
+    "keeps %s out of a browser's reach",
     async (_, table, seed, params) => {
       await sql(seed, params);
       expect(await count(`FROM ${table}`)).toBeGreaterThan(0);
-      const visible = await visibleRows("anon", table);
-      expect(visible === null || visible === 0).toBe(true);
+      for (const role of ["anon", "authenticated"] as const) {
+        const visible = await visibleRows(role, table);
+        expect(visible === null || visible === 0, role).toBe(true);
+      }
     },
   );
 
