@@ -11,7 +11,7 @@ import {
 import { encodeUploadImage, snapshotFile } from "@/lib/image-encode";
 import {
   MAX_CARD_TEXT,
-  peopleFrom,
+  namesFrom,
   secretCollectionLabel,
   type SecretCollection,
 } from "@/lib/secret-cards";
@@ -83,6 +83,8 @@ function EditBody({
   const [flavour, setFlavour] = useState(card.flavour ?? "");
   const namesBefore = (card.people ?? []).join(", ");
   const [names, setNames] = useState(namesBefore);
+  const aliasesBefore = (card.aliases ?? []).join(", ");
+  const [aliases, setAliases] = useState(aliasesBefore);
   const [text, setText] = useState(card.cardText ?? "");
   const activeIds = new Set(pickerSets.map((c) => c.id));
 
@@ -98,7 +100,8 @@ function EditBody({
             flavour: flavour.trim() || null,
             // Only what was changed: a database that has no place for these yet would refuse
             // the whole save for their sake.
-            ...(names !== namesBefore && { people: peopleFrom(names) }),
+            ...(names !== namesBefore && { people: namesFrom(names) }),
+            ...(aliases !== aliasesBefore && { aliases: namesFrom(aliases) }),
             ...(text !== (card.cardText ?? "") && { cardText: text.trim() || null }),
           },
         }),
@@ -215,6 +218,21 @@ function EditBody({
                 them.
               </span>
             </label>
+            {card.aliases !== null && (
+              <label className="block">
+                <span className="text-label text-muted-foreground">Also found by</span>
+                <Input
+                  className="mt-1"
+                  value={aliases}
+                  placeholder="Loose Change"
+                  onChange={(e) => setAliases(e.target.value)}
+                />
+                <span className="mt-1 block text-sm text-muted-foreground">
+                  The team on it, or a full name you have checked. A first name on a card does not
+                  say whose it is. Only somebody who has the card can find it by these.
+                </span>
+              </label>
+            )}
             <label className="block">
               <span className="text-label text-muted-foreground">What the card says</span>
               <Textarea

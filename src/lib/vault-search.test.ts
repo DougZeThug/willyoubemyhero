@@ -51,6 +51,15 @@ describe("vaultSearch", () => {
     expect(finds("kit moss sr", "Team One", ["Kit Moss Sr."])).toBe(true);
   });
 
+  it("takes any other name it is known by, with who is on it", () => {
+    const known = ["Dana", "Loose Change"];
+    expect(finds("loose change", "Kit Moss", known)).toBe(true);
+    expect(finds("change", "Kit Moss", known)).toBe(true);
+    expect(finds("kit loose", "Kit Moss", known)).toBe(true);
+    expect(finds("oose", "Kit Moss", known)).toBe(false);
+    expect(finds("dana moss", "Loose Change", ["Dana", "KJ"])).toBe(false);
+  });
+
   it("goes by the name alone where nobody has written down who is on it", () => {
     expect(finds("dana", "Bean D.Bag")).toBe(false);
     expect(finds("bean", "Bean D.Bag")).toBe(true);

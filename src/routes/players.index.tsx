@@ -485,7 +485,9 @@ function PlayersPage() {
     [filter, matches, isLocked, collected],
   );
   const secretAnswers = useCallback(
-    (card: OwnedSecret) => matches(card.name, card.people) && passesFilter(filter, card.count),
+    (card: OwnedSecret) =>
+      matches(card.name, [...(card.people ?? []), ...(card.aliases ?? [])]) &&
+      passesFilter(filter, card.count),
     [filter, matches],
   );
 
@@ -1162,6 +1164,8 @@ function PlayersPage() {
     const copies = s.count > 1 ? `${s.count} copies` : null;
     const held = heldByLabel(s.ownerCount);
     const people = peopleLine(s.people);
+    // The reason it is here, when what was typed is neither its name nor anybody on it.
+    const foundBy = wanted ? (s.aliases ?? []).filter((a) => matches(a)).join(", ") : "";
     return (
       <div key={s.id} className="nf-tile relative">
         {/* The caption and what is left over open the card as well as the art does. Beside a
@@ -1177,7 +1181,7 @@ function PlayersPage() {
             );
           }}
           // One sentence again: the art and the caption both say the name.
-          aria-label={[s.name, people, wanted && IN_VAULT, caption, copies, held]
+          aria-label={[s.name, people, foundBy, wanted && IN_VAULT, caption, copies, held]
             .filter(Boolean)
             .join(", ")}
         >
@@ -1196,8 +1200,11 @@ function PlayersPage() {
             {copies && <span className="nf-tile-count">×{s.count}</span>}
           </div>
           {/* In every view once somebody searches: it can be the whole reason this card is here. */}
-          {people && (lone || view !== "compact" || wanted) && (
-            <div className="nf-tile-people">{people}</div>
+          {((people && (lone || view !== "compact" || wanted)) || foundBy) && (
+            <div className="nf-tile-people">
+              {people}
+              {foundBy && <div>{foundBy}</div>}
+            </div>
           )}
           {/* The level of your copy, in its own colour, with the pips above the word:
               at this size they are the thing that is actually read. */}

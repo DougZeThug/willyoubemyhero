@@ -1125,6 +1125,41 @@ describe("finding a card by who is on it", () => {
     expect(names()).toEqual(found);
   });
 
+  describe("a print with its team on it", () => {
+    // Its own name and nobody else's: the team is only in the picture, and in what an editor wrote.
+    const KIT = { ...team("kit", "Kit Moss", undefined), aliases: ["Loose Change"] };
+
+    it("is found by the team, next to the card that is called that, and says why it is there", async () => {
+      useMySecrets.mockReturnValue({ data: { cards: [KIT, ...MINE], pulled: 6 } });
+      render(<PlayersPage />);
+      await search("loose ch");
+      expect(names()).toEqual(["Kit Moss", "Loose Change"]);
+      expect(
+        screen.getByRole("button", { name: /^Kit Moss, Loose Change, In your Vault/ }),
+      ).toHaveTextContent("Loose Change");
+      // Not a line on the tile when nobody asked for it.
+      await userEvent.clear(screen.getByRole("searchbox"));
+      expect(screen.getByRole("button", { name: /^Kit Moss, / })).not.toHaveTextContent("Loose");
+    });
+
+    it("is not there at all for somebody who has not got it", async () => {
+      // The same search, one copy fewer: no row, no count, and no hint that there is another.
+      useMySecrets.mockReturnValue({ data: { cards: [MINE[4]], pulled: 1 } });
+      render(<PlayersPage />);
+      await search("loose change");
+      expect(screen.getByRole("heading", { name: "Nothing here" })).toBeInTheDocument();
+      expect(names()).toEqual([]);
+      expect(document.body.innerHTML).not.toMatch(/kit moss/i);
+    });
+
+    it("does not make a surname out of a first name on somebody's team", async () => {
+      // The roster has a KJ Rowe. The team print says KJ, and nobody has said it is the same one.
+      render(<PlayersPage />);
+      await search("kj rowe");
+      expect(names()).toEqual(["KJ Rowe"]);
+    });
+  });
+
   it("still finds a card by its title where the names were never filled in", async () => {
     useMySecrets.mockReturnValue({ data: { cards: [team("bean", "Bean D.Bag", undefined)] } });
     render(<PlayersPage />);

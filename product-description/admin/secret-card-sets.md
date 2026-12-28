@@ -46,6 +46,11 @@ characters. Only whoever holds the card gets either. They find it in the vault b
 the text on the open card. Both need two columns that a script adds to the database once. Until it has
 run the sheet says so in their place, and everything else works.
 
+**Also found by** is for a name that is not on that list: the team on a player's print, or a full name
+that was checked with whoever it is. A first name on a card does not say whose it is, so nobody
+guesses the rest. Up to twelve again, and only whoever holds the card can find it by them. It has a
+column and a script of its own, and is not on the sheet before that has run.
+
 Between the drop box and the sets is a short row for the two things a card can have besides
 its art. **Depth** is the effect where a card's subject stands out in front of its scene (see
 [the card](../foundations/the-card.md#how-a-full-size-card-catches-the-light)); it takes two

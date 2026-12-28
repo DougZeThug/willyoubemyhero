@@ -1,9 +1,10 @@
 /**
  * What the vault's search field asks of a card.
  *
- * A card is found by its name and by the people an editor wrote down for it, and by nothing
- * else about it. The names of people only ever arrive with a card this collector holds, so
- * there is nothing in here to be asked about anybody else's.
+ * A card is found by its name, by the people an editor wrote down for it and by the other names
+ * they approved, such as its team, and by nothing else about it. A first name on a print finds
+ * that print and never a surname. All of these only ever arrive with a card this collector
+ * holds, so there is nothing in here to be asked about anybody else's.
  */
 
 /** Lower case, without the accents, and one kind of apostrophe. */
@@ -25,12 +26,12 @@ const words = (text: string) => plain(text).replace(PUNCTUATION, " ").split(/\s+
 const beginsWithin = (spoken: readonly string[], run: string) =>
   spoken.some((_, i) => spoken.slice(i).join("").startsWith(run));
 
-type Answers = (name: string, people?: readonly string[]) => boolean;
+type Answers = (name: string, known?: readonly string[]) => boolean;
 
 /**
  * The question in the field, ready to be put to every card. Null when nothing is asked.
  *
- * In a card's own name any part will do, as it always has. A person's name only counts from the
+ * In a card's own name any part will do, as it always has. A name it is known by only counts from the
  * start of a word: two letters are a whole name on some of these cards, and somewhere in the
  * middle of a great many others.
  */
@@ -43,13 +44,13 @@ export function vaultSearch(query: string): Answers | null {
 
   const part = closed(query);
   const run = asked.join("");
-  return (name, people = []) => {
+  return (name, known = []) => {
     if (closed(name).includes(part) || beginsWithin(words(name), run)) return true;
-    const spoken = people.map(words);
-    if (spoken.some((person) => beginsWithin(person, run))) return true;
+    const spoken = known.map(words);
+    if (spoken.some((one) => beginsWithin(one, run))) return true;
     // "aj ryan", "toss aj": each word begins one that is on the card, in whatever order. Only
-    // where people are named, or "the box" would start to find "The Big Ox Band".
+    // where such names are written down, or "the box" would start to find "The Big Ox Band".
     const all = [...words(name), ...spoken.flat()];
-    return people.length > 0 && asked.every((word) => all.some((w) => w.startsWith(word)));
+    return known.length > 0 && asked.every((word) => all.some((w) => w.startsWith(word)));
   };
 }

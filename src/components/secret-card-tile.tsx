@@ -23,6 +23,8 @@ export type SecretCardAdminRow = {
   hasIntro: boolean | null;
   /** The names printed on it. Null while the database has nowhere to keep them. */
   people: string[] | null;
+  /** What else it can be found by. Null while the database has nowhere to keep that. */
+  aliases: string[] | null;
   /** What it says, typed out. */
   cardText: string | null;
   /** Uploaded for the next launch, and in no pack before it. */

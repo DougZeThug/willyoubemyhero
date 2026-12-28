@@ -105,6 +105,11 @@ export type OwnedSecret = SecretCardView & {
    * with one that is owned.
    */
   people?: string[];
+  /**
+   * What else its owner can find it by: the team on the print, or a full name an editor checked.
+   * It says something about the card, so like the names it only ever comes with one that is owned.
+   */
+  aliases?: string[];
   /** What the card says, typed out, for whoever cannot read it off the picture. */
   cardText?: string;
 };
@@ -115,7 +120,7 @@ export const MAX_CARD_PERSON = 60;
 export const MAX_CARD_TEXT = 2000;
 
 /** The names out of a field they were typed into, with commas between them. */
-export function peopleFrom(typed: string): string[] {
+export function namesFrom(typed: string): string[] {
   return typed
     .split(",")
     .map((name) => name.trim())

@@ -240,6 +240,7 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
         ...card,
         ...(intro && { intro }),
         ...(row.people?.length && { people: row.people }),
+        ...(row.aliases?.length && { aliases: row.aliases }),
         ...(row.card_text && { cardText: row.card_text }),
         firstPulledOn: mine.firstPulledOn,
         acquiredAt: mine.acquiredAt,
@@ -343,6 +344,7 @@ export const listSecretCards = createServerFn({ method: "GET" }).handler(async (
         hasIntro: extras && !!has?.intro,
         // Null while the column is not there yet, and an empty list when nobody is named.
         people: row.people ?? null,
+        aliases: row.aliases ?? null,
         cardText: row.card_text ?? null,
         // Uploaded for the next launch, and in no pack until then.
         waiting: !isOut(row.goes_live_at),
@@ -940,6 +942,7 @@ export const updateSecretCard = createServerFn({ method: "POST" })
         borderFx: cardBorderFx.optional(),
         collection: cardCollection.nullable().optional(),
         people: cardPeople.optional(),
+        aliases: cardPeople.optional(),
         cardText: cardText.nullable().optional(),
       })
       .parse(d),
@@ -959,6 +962,7 @@ export const updateSecretCard = createServerFn({ method: "POST" })
       border_fx?: string;
       collection?: string | null;
       people?: string[];
+      aliases?: string[];
       card_text?: string | null;
     } = {};
     if (data.name !== undefined) patch.name = data.name;
@@ -969,6 +973,7 @@ export const updateSecretCard = createServerFn({ method: "POST" })
     if (data.borderFx !== undefined) patch.border_fx = data.borderFx;
     if (data.collection !== undefined) patch.collection = data.collection;
     if (data.people !== undefined) patch.people = data.people;
+    if (data.aliases !== undefined) patch.aliases = data.aliases;
     if (data.cardText !== undefined) patch.card_text = data.cardText || null;
     if (Object.keys(patch).length === 0) return { ok: true as const };
 
@@ -976,8 +981,8 @@ export const updateSecretCard = createServerFn({ method: "POST" })
     // succeeding silently against zero rows.
     const { data: row, error } = await db
       .from("secret_cards")
-      // The generated types have not met the two newest columns.
-      .update(patch as Omit<typeof patch, "people" | "card_text">)
+      // The generated types have not met the three newest columns.
+      .update(patch as Omit<typeof patch, "people" | "aliases" | "card_text">)
       .eq("id", data.id)
       .select("id")
       .maybeSingle<{ id: string }>();
