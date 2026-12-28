@@ -1,4 +1,4 @@
-import { cardUrlsKey } from "@/lib/query-keys";
+import { cardLaunchKey, cardUrlsKey } from "@/lib/query-keys";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { plural } from "@/components/plural";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,6 +20,8 @@ import {
   type CardUrls,
 } from "@/lib/media";
 import { INTRO_PROBLEM, readIntroUpload, type IntroState } from "@/lib/intro-upload";
+import { unpack } from "@/lib/new-cards";
+import { useCardLaunch } from "@/hooks/use-card-launch";
 import { useEventCardUrls } from "@/hooks/use-photo-urls";
 import type { LayerKind } from "@/lib/art-export";
 import {
@@ -210,13 +212,16 @@ function lostWithCard(
   item: Candidate,
   items: Candidate[],
   cards: Record<string, CardUrls> | undefined,
+  waitingFilms: string[],
 ): string | null {
   if (!isFace(item) || item.side !== "front" || !item.eventParticipantId) return null;
   const current = cards?.[item.eventParticipantId]?.front;
   const theirs = items.filter((i) => i.eventParticipantId === item.eventParticipantId);
   const lost = [
     current?.layers && !theirs.some((i) => i.layer) && "depth",
-    current?.intro && !theirs.some((i) => i.intro) && "introduction",
+    (current?.intro || waitingFilms.includes(item.eventParticipantId)) &&
+      !theirs.some((i) => i.intro) &&
+      "introduction",
   ].filter(Boolean);
   return lost.length ? `Replacing this card also removes its ${lost.join(" and ")}.` : null;
 }
@@ -322,12 +327,20 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
   const layersFn = useServerFn(uploadCardLayers);
   const introFn = useServerFn(uploadCardIntro);
   const cards = useEventCardUrls(eventId).data;
+  const waitingFilms = useCardLaunch().data?.films.players ?? [];
   const [items, setItems] = useState<Candidate[]>([]);
   const [busy, setBusy] = useState(false);
 
   const addFiles = useCallback(
     async (files: FileList | File[]) => {
-      const rest = leaveOutExports(Array.from(files));
+      let picked: File[];
+      try {
+        picked = (await unpack(Array.from(files))).map(({ file }) => file);
+      } catch (e) {
+        toast.error(errorMessage(e, "Couldn't read that zip"));
+        return;
+      }
+      const rest = leaveOutExports(picked);
       // Already said why, and "no files found" on top of it would be wrong.
       if (rest.length === 0) return;
       const next: Candidate[] = [];
@@ -424,7 +437,10 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
         extras.filter((i) => i.intro),
         (intro) => introFn({ data: { eventId, ...intro } }),
       );
-      await qc.invalidateQueries({ queryKey: cardUrlsKey(eventId) });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: cardUrlsKey(eventId) }),
+        qc.invalidateQueries({ queryKey: cardLaunchKey() }),
+      ]);
 
       const failures = [...faces.failures, ...layers.failures, ...intros.failures];
       const counts = [faces.sent.size, layers.sent.size / 2, intros.sent.size] as const;
@@ -455,7 +471,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
       title="Bulk Card Upload"
       meta={items.length > 0 ? `${items.length} staged` : undefined}
     >
-      <ImageDropZone onFiles={(files) => void addFiles(files)} multiple className="p-6">
+      <ImageDropZone onFiles={(files) => void addFiles(files)} multiple zips className="p-6">
         <p className="text-sm font-semibold text-foreground">
           <span className="max-sm:hidden">Drop card images here</span>
           <span className="sm:hidden">Tap to choose card images</span>
@@ -464,10 +480,10 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
           Names are matched automatically. Add <code>-front</code> or <code>-back</code> to a
           filename to set the side. The <code>-maps</code> and <code>-backdrop</code> files give a
           card depth, and go up as a pair. An <code>-introduction</code> file is the film of a
-          player.
+          player. A zip of them works too.
         </p>
       </ImageDropZone>
-      <CardCoverage cards={cards} targets={targets} />
+      <CardCoverage cards={cards} targets={targets} waitingFilms={waitingFilms} />
 
       {items.length > 0 && (
         <>
@@ -549,7 +565,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <LostNote text={lostWithCard(item, items, cards)} />
+                <LostNote text={lostWithCard(item, items, cards, waitingFilms)} />
               </div>
             ))}
           </div>

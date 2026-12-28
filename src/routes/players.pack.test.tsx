@@ -217,11 +217,25 @@ describe("what stands over a pack nobody has torn on this phone", () => {
     expect(screen.queryByRole("button", { name: /rip|open|tear|try again/i })).toBeNull();
   });
 
+  it("holds a pack that is still short of a card, and lets people ask again", async () => {
+    refetch.mockClear();
+    answer({ dealable: false, held: true, packSize: 5, title: "Happy New Year" });
+    render(<PackPage />);
+    expect(await title()).toHaveTextContent("Almost time");
+    expect(screen.getByText(/is not ready yet\. Nothing is used up/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Happy New Year");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
   // The new card back can come out in the same second, and its own timer is 45 minutes.
-  it("asks for the card back again once the pack it waited for is ready", async () => {
+  it.each([
+    ["at a set time", { opensAt: `${leagueDay()}T17:01:00Z` }],
+    ["when somebody adds its card", { held: true, opensAt: null }],
+  ])("asks for the card back again once the pack is ready, %s", async (_, wait) => {
+    qc.invalidateQueries.mockClear();
     const back = { queryKey: eventCardBackKey(EVENT_ID) };
-    const opensAt = new Date(`${leagueDay()}T17:01:00Z`).toISOString();
-    answer({ dealable: false, opensAt });
+    answer({ dealable: false, ...wait });
     const page = render(<PackPage />);
     expect(await title()).toHaveTextContent("Almost time");
     expect(qc.invalidateQueries).not.toHaveBeenCalledWith(back);

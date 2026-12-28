@@ -37,7 +37,10 @@ the art. It looks like a small picture of the card and carries the whole film in
 it is recognised by what is in it, never by its name; the name only says whose it is.
 It is made outside the app, needs that player's card front to be up first, and shows as
 "Introduction" in the staged list. A line under the box says how many of the field have
-one.
+one. A zip of them can be dropped as it is.
+
+While a [launch](secret-card-sets.md#adding-cards-for-a-launch) is planned a new introduction waits
+for it, and the line says so: "18 waiting for the launch." Nobody sees it before then.
 
 - It belongs to the artwork it was cut from. Replacing a player's front leaves the
   introduction behind, and the player has none until a new one is uploaded.

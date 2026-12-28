@@ -1,5 +1,6 @@
 import {
   cardPullCountsKey,
+  cardUrlsKey,
   collectionTrophiesKey,
   dustSparesKey,
   eventCardBackKey,
@@ -644,11 +645,13 @@ function PackPage() {
     asking: false,
     today: dayKey,
   });
-  const nothingIn = !torn && today.kind === "none";
+  // A special pack that is not ready yet: nothing to tear either, but it comes by itself.
+  const early = today.kind === "early";
+  const nothingIn = !torn && (today.kind === "none" || early);
   // Yesterday's answer can still be in hand just after midnight, and a special day is one day.
   const todays = todaysStatus(status.data, dayKey);
   const packSize = todays?.packSize ?? PACK_SIZE;
-  const opensAt = todays?.opensAt;
+  const opensAt = early ? today.opensAt : null;
   const head = sealedHead(today, todays);
   // Midnight has been here, and the server is just being asked about it. Torn now, the new day's
   // cards would be kept as yesterday's and sealed again halfway through.
@@ -674,10 +677,12 @@ function PackPage() {
     // Between combines, which is an answer and not a wait.
     if (!event && !eventLoading) return { says: "No pack to open right now." };
     // The words over the pack say when, and it opens by itself: nothing to press for that.
-    if (today.kind === "none" && today.opensAt) return { says: "Not long now." };
+    if (opensAt) return { says: "Not long now." };
     if (nothingIn) {
       return {
-        says: "Nothing is in the packs right now. Look again tomorrow.",
+        says: early
+          ? "This page keeps looking for you."
+          : "Nothing is in the packs right now. Look again tomorrow.",
         retry: () => void status.refetch(),
       };
     }
@@ -1227,16 +1232,18 @@ function PackPage() {
   // The pack this page was waiting for is ready, once any ceremony on it is over. Below the effect
   // that asks for a pack: reset ahead of it, in one and the same render, it would ask again.
   useEffect(() => {
-    if (opensAt) waitedRef.current = true;
-    if (opensAt || opening || !waitedRef.current) return;
+    if (early) waitedRef.current = true;
+    if (early || opening || !waitedRef.current) return;
     waitedRef.current = false;
     // A new card back can come out with it, and the first phone to ask puts it in place for
     // everybody. Left to its own timer, that is 45 minutes away.
     void qc.invalidateQueries({ queryKey: eventCardBackKey(event?.id) });
+    // So can the introductions of cards that were always there.
+    void qc.invalidateQueries({ queryKey: cardUrlsKey(event?.id) });
     // Torn a minute early, it had nothing in it and was never spent, so it is sealed again. Only
     // after a wait: a refusal nobody can explain has to be seen, not sealed over.
     if (openState === "unavailable") resetPack();
-  }, [qc, opensAt, opening, openState, event?.id, resetPack]);
+  }, [qc, early, opening, openState, event?.id, resetPack]);
 
   // Insurance. `entering` is normally cleared by the stand landing, but a stand
   // that never mounts — a deal that failed, or the day tick re-sealing underneath
@@ -1468,6 +1475,7 @@ function PackPage() {
           <PackDealingSlot
             state={openState}
             again={openRequest?.kind === "resume"}
+            early={early}
             opensAt={opensAt}
             art={universalBack(packBack.data?.urls)}
             onRetry={askAgain}

@@ -2,6 +2,7 @@
 // roster of photos is not re-signed on every request. Split from the handlers in
 // media.functions.ts so other server modules can sign a path without importing
 // the upload and archive endpoints.
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CardLayers, ImageUrlSet } from "./media";
 import { VARIANT_WIDTHS } from "./media";
 
@@ -122,9 +123,42 @@ export function cardIntroPath(cardPath: string): string {
   return `${cardPath}.intro.webp`;
 }
 
+/**
+ * The same for a film that was added ahead of a launch, then and ever after. An address of its
+ * own, because an older version of the app may be the one that is published, and it plays
+ * whatever lies at the one above.
+ */
+export function launchIntroPath(cardPath: string): string {
+  return `${cardPath}.intro-launch.webp`;
+}
+
+const everydayPaths = (cardPath: string) => [
+  ...Object.values(cardLayerPaths(cardPath)),
+  cardIntroPath(cardPath),
+];
+
 /** Every file a front may have beside it. */
 export function extraPaths(cardPath: string): string[] {
-  return [...Object.values(cardLayerPaths(cardPath)), cardIntroPath(cardPath)];
+  return [...everydayPaths(cardPath), launchIntroPath(cardPath)];
+}
+
+/**
+ * The art whose launch film plays by now. A list that cannot be read hides those films: a card
+ * without its film is still a card, and a film too early cannot be taken back.
+ */
+async function launchedFilms(): Promise<Set<string>> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // The generated types have not met this table, which is added by hand in production.
+    const { data } = await (supabaseAdmin as SupabaseClient)
+      .from("launch_films")
+      .select("art_path")
+      .lte("goes_live_at", new Date().toISOString())
+      .returns<{ art_path: string }[]>();
+    return new Set(data?.map((row) => row.art_path));
+  } catch {
+    return new Set();
+  }
 }
 
 type FrontExtras = Pick<ImageUrlSet, "layers" | "intro">;
@@ -193,11 +227,19 @@ export async function signCardLayers(cardPaths: string[]): Promise<Map<string, C
  * introduction. Only what is there has a key, as ImageUrlSet promises.
  */
 export async function signFrontExtras(cardPaths: string[]): Promise<Map<string, FrontExtras>> {
-  const urls = await signExisting(cardPaths.flatMap(extraPaths));
+  if (cardPaths.length === 0) return new Map();
+  // Side by side, so the list costs no wait of its own. A film whose time has not come is not
+  // even signed.
+  const [urls, launched] = await Promise.all([
+    signExisting(cardPaths.flatMap(everydayPaths)),
+    launchedFilms().then((art) =>
+      signExisting(cardPaths.filter((path) => art.has(path)).map(launchIntroPath)),
+    ),
+  ]);
   return new Map(
     cardPaths.map((path) => {
       const layers = layersIn(urls, path);
-      const intro = urls.get(cardIntroPath(path));
+      const intro = launched.get(launchIntroPath(path)) ?? urls.get(cardIntroPath(path));
       return [path, { ...(layers && { layers }), ...(intro && { intro }) }];
     }),
   );
@@ -223,6 +265,24 @@ export function startFrontExtras(cardPaths: (string | null)[]): LookUp<FrontExtr
 }
 
 /**
+ * Which of these files are there, or null when storage would not say. Signing is the one bulk
+ * question storage answers about files in many folders, and the urls are thrown away.
+ */
+export async function filesThere(paths: string[]): Promise<Set<string> | null> {
+  if (paths.length === 0) return new Set();
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.storage
+      .from("participant-photos")
+      .createSignedUrls(paths, 60);
+    if (error) return null;
+    return new Set(data.flatMap((file) => (file.signedUrl ? (file.path ?? []) : [])));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * What each of these fronts has beside it, or null when storage would not say.
  *
  * For the admin's counts, where "none" and "could not ask" must read differently.
@@ -231,26 +291,18 @@ export function startFrontExtras(cardPaths: (string | null)[]): LookUp<FrontExtr
 export async function cardsWithExtras(
   cardPaths: string[],
 ): Promise<Map<string, { depth: boolean; intro: boolean }> | null> {
-  if (cardPaths.length === 0) return new Map();
-  try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // Signing is the one bulk question storage answers about files in many folders. The
-    // urls themselves are thrown away.
-    const { data, error } = await supabaseAdmin.storage
-      .from("participant-photos")
-      .createSignedUrls(cardPaths.flatMap(extraPaths), 60);
-    if (error) return null;
-    const there = new Set(data.flatMap((file) => (file.signedUrl ? (file.path ?? []) : [])));
-    return new Map(
+  const there = await filesThere(cardPaths.flatMap(extraPaths));
+  return (
+    there &&
+    new Map(
       cardPaths.map((path) => [
         path,
         {
           depth: Object.values(cardLayerPaths(path)).every((file) => there.has(file)),
-          intro: there.has(cardIntroPath(path)),
+          // One that waits for the launch counts: it is up, which is what the admin asks.
+          intro: there.has(cardIntroPath(path)) || there.has(launchIntroPath(path)),
         },
       ]),
-    );
-  } catch {
-    return null;
-  }
+    )
+  );
 }

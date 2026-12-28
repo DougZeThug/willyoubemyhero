@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { migrationFiles } from "./cluster";
 import {
   asRole,
   closeDb,
@@ -65,6 +66,28 @@ async function streak(days: number) {
        FROM generate_series(1, $3::int) g`,
     [IDS.alice, IDS.event, days - 1],
   );
+}
+
+/** As one runs them by hand, in order: this one alone would put back what a later one replaced. */
+async function rerun() {
+  for (const file of await migrationFiles())
+    if (path.basename(file) >= path.basename(MIGRATION)) await sql(await readFile(file, "utf8"));
+}
+
+/** Run `first` and leave it open while `second` starts, then let the first one through. */
+async function race(first: string, second: string) {
+  const [a, b] = await Promise.all([newClient(), newClient()]);
+  try {
+    await a.query("BEGIN");
+    await a.query(first);
+    const waits = b.query(second);
+    // Long enough for the second to be waiting on the first, which is what is being tried.
+    await new Promise((done) => setTimeout(done, 150));
+    await a.query("COMMIT");
+    await waits;
+  } finally {
+    await Promise.all([a.end(), b.end()]);
+  }
 }
 
 describe("a card added while a launch is planned", () => {
@@ -258,22 +281,6 @@ describe("an upload at the very moment the plan changes", () => {
       `SELECT (goes_live_at AT TIME ZONE 'America/New_York')::text AS r
          FROM public.secret_cards WHERE name = 'Racer'`,
     );
-  /** Run `first` and leave it open while `second` starts, then let the first one through. */
-  async function race(first: string, second: string) {
-    const [a, b] = await Promise.all([newClient(), newClient()]);
-    try {
-      await a.query("BEGIN");
-      await a.query(first);
-      const waits = b.query(second);
-      // Long enough for the second to be waiting on the first, which is what is being tried.
-      await new Promise((done) => setTimeout(done, 150));
-      await a.query("COMMIT");
-      await waits;
-    } finally {
-      await Promise.all([a.end(), b.end()]);
-    }
-  }
-
   // Its old time would let it out on its own, weeks before the rest.
   it.each([
     ["was on its way", insert, `SELECT public.set_card_launch('${LATER}')`],
@@ -373,6 +380,86 @@ describe("the card back that waits with them", () => {
   });
 });
 
+describe("an introduction added while a launch is planned", () => {
+  const FACE = "cards/alice.webp";
+  const hold = (art = FACE) => rpc<boolean>("hold_film", [art]);
+  const playsAt = () =>
+    one<string | null>(
+      `SELECT to_char(max(goes_live_at) AT TIME ZONE 'America/New_York', 'YYYY-MM-DD HH24:MI') AS r
+         FROM public.launch_films`,
+    );
+
+  it("waits for it, and again when a better take is added", async () => {
+    await plan();
+    expect(await hold()).toBe(true);
+    expect(await hold()).toBe(true);
+    expect(await count("FROM public.launch_films")).toBe(1);
+    expect(await playsAt()).toBe(LAUNCH);
+  });
+
+  it("plays at once when nothing is planned, or the launch has been", async () => {
+    expect(await hold()).toBe(false);
+    await plan();
+    await atLaunch(1);
+    expect(await hold()).toBe(false);
+    expect(await count("FROM public.launch_films")).toBe(0);
+  });
+
+  // Its card is hidden until the same second, and so is everything with it.
+  it("needs no holding for a card that waits itself", async () => {
+    const out = "secrets/Gary the Grill/art-1.webp";
+    await addCard("Gary the Grill");
+    await plan();
+    await addCard("Bean D.Bag");
+    expect(await hold("secrets/Bean D.Bag/art-1.webp")).toBe(false);
+    expect(await hold(out)).toBe(true);
+  });
+
+  it("moves with the launch, and one that plays already does not", async () => {
+    await sql(
+      "INSERT INTO public.launch_films VALUES ('cards/bob.webp', now() - interval '1 day')",
+    );
+    await plan();
+    await hold();
+    await plan("2099-02-02 00:01");
+    expect(await playsAt()).toBe("2099-02-02 00:01");
+    expect(await count("FROM public.launch_films WHERE goes_live_at <= now()")).toBe(1);
+  });
+
+  // They are run by hand, and nothing stops anybody from running the older one again.
+  it("moves with the launch also when the file before it has been run once more", async () => {
+    await plan();
+    await hold();
+    await sql(await readFile(MIGRATION, "utf8"));
+    await plan("2099-02-02 00:01");
+    expect(await playsAt()).toBe("2099-02-02 00:01");
+    await rerun();
+  });
+
+  it("leaves one that came with an earlier launch where it is, and playing", async () => {
+    await sql("INSERT INTO public.launch_films VALUES ($1, now() - interval '1 day')", [FACE]);
+    await plan();
+    await expect(hold()).rejects.toThrow(/with an earlier launch/);
+    expect(await count("FROM public.launch_films WHERE goes_live_at <= now()")).toBe(1);
+  });
+
+  it("plays with the switch by hand", async () => {
+    await plan();
+    await hold();
+    await rpc("launch_cards_now", []);
+    expect(await count("FROM public.launch_films WHERE goes_live_at <= now()")).toBe(1);
+  });
+
+  it.each([
+    ["was on its way", `SELECT public.hold_film('${FACE}')`, "SELECT public.set_card_launch('2099-02-02 00:01')"], // prettier-ignore
+    ["came just after", "SELECT public.set_card_launch('2099-02-02 00:01')", `SELECT public.hold_film('${FACE}')`], // prettier-ignore
+  ])("has the new time when it %s as the launch was moved", async (_, first, second) => {
+    await plan();
+    await race(first, second);
+    expect(await playsAt()).toBe("2099-02-02 00:01");
+  });
+});
+
 describe("who may touch it", () => {
   const CALLS: [string, string][] = [
     ["read the plan", "SELECT * FROM public.card_launch"],
@@ -382,6 +469,8 @@ describe("who may touch it", () => {
     ["plan a launch", `SELECT public.set_card_launch('${LAUNCH}')`],
     ["launch now", "SELECT public.launch_cards_now()"],
     ["swap the card back", "SELECT public.take_launch_card_back()"],
+    ["read which introductions wait", "SELECT * FROM public.launch_films"],
+    ["hold an introduction", "SELECT public.hold_film('cards/alice.webp')"],
   ];
   const roles = (["anon", "authenticated"] satisfies Role[]).flatMap((role) =>
     CALLS.map(([label, call]) => [role, label, call] as const),
@@ -403,13 +492,13 @@ describe("the migration itself", () => {
     const old = await addCard("Gary the Grill");
     await plan();
     await sql("ALTER TABLE public.secret_cards DROP COLUMN goes_live_at");
-    await sql(await readFile(MIGRATION, "utf8"));
+    await rerun();
     expect(await waiting(old)).toBe(false);
     expect(await waiting(await addCard("Bean D.Bag"))).toBe(true);
   });
 
   it("plans nothing of its own", async () => {
-    await sql(await readFile(MIGRATION, "utf8"));
+    await rerun();
     expect(await count("FROM public.card_launch")).toBe(0);
   });
 
@@ -419,7 +508,7 @@ describe("the migration itself", () => {
       SELECT p.proname AS name, p.proconfig AS config, p.prosecdef AS definer
         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
        WHERE n.nspname = 'public'
-         AND p.prosrc LIKE '%card_is_out(%' AND p.proname <> 'pack_held_until'
+         AND p.prosrc LIKE '%card_is_out(%' AND p.proname NOT IN ('pack_held_until', 'hold_film')
        ORDER BY 1
     `);
     expect(rows.map((r) => r.name)).toEqual([

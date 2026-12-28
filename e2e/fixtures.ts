@@ -292,7 +292,13 @@ export const DEFAULT_RESPONSES: Responses = {
   getStreakHistory: [],
   listSecretCards: { cards: [], claimedMembers: 0, exhausted: false },
   // The launch switch at the top of the admin's event tools, which asks as soon as it is there.
-  getCardLaunch: { ready: true, goesLiveAt: null, backUrl: null, packs: [] },
+  getCardLaunch: {
+    ready: true,
+    goesLiveAt: null,
+    backUrl: null,
+    packs: [],
+    films: { players: [], secrets: 0 },
+  },
   // Empty by default, so packedByLabel renders nothing and no existing spec
   // has to know this feature exists.
   getCardPullCounts: {},

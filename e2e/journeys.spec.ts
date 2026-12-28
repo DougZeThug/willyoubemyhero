@@ -916,6 +916,50 @@ test.describe("opening a pack", () => {
     expect(server.calls.filter((c) => c.includes("openPack"))).toHaveLength(1);
   });
 
+  // Left lying on the table over New Year. The server says when; nobody touches the phone.
+  test("a special pack opens by itself once its cards are out, with the new card back", async ({
+    page,
+    server,
+  }) => {
+    const back = (name: string) => {
+      const url = `https://card-art.test/${name}.svg`;
+      server.set("getEventCardBack", { urls: { thumb: url, medium: url, large: url } });
+    };
+    await page.route("https://card-art.test/**", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="5" height="7"/>',
+      }),
+    );
+    const today = {
+      claimed: true,
+      day: LEAGUE_DAY,
+      openedToday: false,
+      dealable: true,
+      secretsOwned: 0,
+      resetsAt: null,
+      title: "Happy New Year",
+    };
+    back("old");
+    server.set("getPackStatus", {
+      ...today,
+      dealable: false,
+      held: true,
+      opensAt: new Date(Date.now() - 1_000).toISOString(),
+    });
+    await page.goto("/players/pack");
+    await expect(page.getByRole("heading", { name: "Almost time" })).toBeVisible();
+    await expect(sealedPack(page)).toHaveCount(0);
+
+    back("new");
+    server.set("getPackStatus", today);
+    await expect(page.getByRole("heading", { name: "Happy New Year" })).toBeVisible();
+    await tearPack(page);
+    await expect(page.getByTestId("stand-step")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('img[src$="/new.svg"]').first()).toBeAttached();
+    await expect(page.locator('img[src$="/old.svg"]')).toHaveCount(0);
+  });
+
   test("a second phone picks up the pack the server already dealt", async ({ browser }) => {
     // Packs are per *person*: a member on a second handset has no row, tears
     // the wrapper, and the server answers the pack it dealt them on the first —

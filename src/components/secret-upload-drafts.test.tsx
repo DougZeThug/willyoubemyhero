@@ -34,7 +34,13 @@ const SETS = [
   { id: "pets", label: "Hero Pets" },
   { id: "party", label: "Garden Party" },
 ] as SecretCollection[];
-const waiting = { ready: true, goesLiveAt: "2999-01-01T05:01:00Z", backUrl: null, packs: [] };
+const waiting: CardLaunch = {
+  ready: true,
+  goesLiveAt: "2999-01-01T05:01:00Z",
+  backUrl: null,
+  packs: [],
+  films: { players: [], secrets: 0 },
+};
 
 type Sent = { waits: boolean; cards: { id: string; name: string; collection?: string }[] };
 const sent = () => fns.createSecretCards.mock.calls.map(([arg]) => (arg as { data: Sent }).data);

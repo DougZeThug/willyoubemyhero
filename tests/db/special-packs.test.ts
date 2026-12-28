@@ -1,7 +1,7 @@
 // A day whose pack is not the ordinary one: more cards, one of them promised from a set, the rest
 // from the sets of the day. Every other day has to deal exactly as it did before there were any.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { closeDb, count, IDS, isDenied, one, rpc, seedEvent, sql } from "./helpers";
+import { closeDb, count, IDS, isDenied, newClient, one, rpc, seedEvent, sql } from "./helpers";
 
 afterAll(closeDb);
 
@@ -13,6 +13,7 @@ type Status = {
   title: string | null;
   line: string | null;
   opensAt: string | null;
+  held: boolean;
 };
 
 /** The party is one set, the art two, and the old cards are everything there was before. */
@@ -118,15 +119,11 @@ describe("on the day", () => {
     });
   });
 
-  it.each([
-    ["the promised set is still empty", "party", ["artA", "artB"]],
-    ["the other sets are still empty", "art%", ["party"]],
-  ])("deals five all the same when %s", async (_, gone, from) => {
-    await sql("DELETE FROM public.secret_cards WHERE collection LIKE $1", [gone]);
+  it("deals five all the same when the other sets are still empty", async () => {
+    await sql("DELETE FROM public.secret_cards WHERE collection LIKE 'art%'");
     await special();
     for (const sets of await deals(10)) {
-      expect(sets).toHaveLength(5);
-      expect(sets.filter((s) => !from.includes(s))).toEqual([]);
+      expect(sets).toEqual(["party", "party", "party", "party", "party"]);
     }
   });
 
@@ -140,6 +137,102 @@ describe("on the day", () => {
   });
 });
 
+// Five ordinary cards instead would cost everybody the one pack they get that day.
+describe("while nobody can supply the promised card", () => {
+  it.each([
+    ["has nothing in it", "DELETE FROM public.secret_cards WHERE collection = 'party'"],
+    ["is switched off", "UPDATE public.secret_cards SET active = false WHERE collection = 'party'"],
+    ["has no art yet", "UPDATE public.secret_cards SET art_path = NULL WHERE collection = 'party'"],
+    ["is never drawn", "UPDATE public.secret_cards SET weight = 0 WHERE collection = 'party'"],
+    [
+      "comes out another day",
+      `UPDATE public.secret_cards SET goes_live_at = now() + interval '3 days' WHERE collection = 'party'`,
+    ],
+  ])("stays shut and spends nothing when the set %s", async (_, emptied) => {
+    await special();
+    await sql(emptied);
+    expect(await status()).toMatchObject({ dealable: false, held: true, opensAt: null });
+    expect(await open()).toBeNull();
+    expect(await one("SELECT public.open_pack(null, $1, $2) AS r", [GUEST, IDS.event])).toBeNull();
+    expect(await count("FROM public.pack_opens")).toBe(0);
+    expect(await count("FROM public.secret_card_pulls")).toBe(0);
+    expect(await count("FROM public.card_copies")).toBe(0);
+  });
+
+  it("opens as soon as a late card is there, with that card in it", async () => {
+    await sql("DELETE FROM public.secret_cards WHERE collection = 'party'");
+    await special();
+    expect(await open()).toBeNull();
+    await catalogue({ party: 1, artA: 0, artB: 0, old: 0 });
+    expect(await status()).toMatchObject({ dealable: true, held: false, opensAt: null });
+    const pack = await open();
+    const sets = await setsOf(pack);
+    expect(sets).toHaveLength(5);
+    expect(sets.filter((s) => s === "party")).toHaveLength(1);
+    expect(await open()).toMatchObject({ fresh: false, cards: pack?.cards });
+  });
+
+  it("deals once to two taps that come back at the same moment", async () => {
+    await sql("UPDATE public.secret_cards SET active = false WHERE collection = 'party'");
+    await special();
+    const taps = await Promise.all([newClient(), newClient()]);
+    const both = () =>
+      Promise.all(
+        taps.map(async (c) => {
+          const { rows } = await c.query("SELECT public.open_pack($1, null, $2) AS r", [
+            IDS.alice,
+            IDS.event,
+          ]);
+          return rows[0].r as Pack;
+        }),
+      );
+    try {
+      expect(await both()).toEqual([null, null]);
+      await sql("UPDATE public.secret_cards SET active = true WHERE collection = 'party'");
+      const [a, b] = await both();
+      expect([a?.fresh, b?.fresh].sort()).toEqual([false, true]);
+      expect(a?.cards).toEqual(b?.cards);
+      expect(await count("FROM public.pack_opens")).toBe(1);
+    } finally {
+      await Promise.all(taps.map((c) => c.end()));
+    }
+  });
+
+  // The question and the deal are two looks at the table, and a card can go in between.
+  it("asks again of the cards it has just drawn", async () => {
+    await special();
+    await sql("BEGIN");
+    try {
+      await sql(`CREATE OR REPLACE FUNCTION public.pack_held_until(_day date) RETURNS timestamptz
+                 LANGUAGE sql STABLE SECURITY DEFINER AS 'SELECT NULL::timestamptz'`);
+      expect(await setsOf(await open())).toContain("party");
+      await sql("DELETE FROM public.pack_opens");
+      await sql("UPDATE public.secret_cards SET active = false WHERE collection = 'party'");
+      expect(await open()).toBeNull();
+      expect(await count("FROM public.pack_opens")).toBe(0);
+    } finally {
+      await sql("ROLLBACK");
+    }
+  });
+
+  it("still shows the pack somebody has opened", async () => {
+    await special();
+    const mine = await open();
+    await sql("UPDATE public.secret_cards SET active = false WHERE collection = 'party'");
+    expect(await open()).toMatchObject({ fresh: false, cards: mine?.cards });
+  });
+
+  it("opens without one once the promise is taken back", async () => {
+    await special();
+    await sql("DELETE FROM public.secret_cards WHERE collection = 'party'");
+    expect(await open()).toBeNull();
+    await sql("UPDATE public.special_packs SET promised_set = NULL");
+    const sets = await setsOf(await open());
+    expect(sets).toHaveLength(5);
+    expect(sets).not.toContain("old");
+  });
+});
+
 describe("on every other day", () => {
   it.each([
     ["none is planned", null],
@@ -147,7 +240,14 @@ describe("on every other day", () => {
     ["there was one yesterday", `${TODAY} - 1`],
   ])("deals three from the whole pool when %s", async (_, day) => {
     if (day) await special(day);
-    expect(await status()).toMatchObject({ packSize: 3, title: null, line: null, opensAt: null });
+    expect(await status()).toMatchObject({
+      dealable: true,
+      packSize: 3,
+      title: null,
+      line: null,
+      opensAt: null,
+      held: false,
+    });
     const packs = await deals(150);
     expect(packs.every((sets) => sets.length === 3)).toBe(true);
     // 20 of 145 cards. A promise that leaked into other days would put one in every pack.
@@ -157,7 +257,31 @@ describe("on every other day", () => {
   });
 });
 
+it("is not held up by a promise somebody made for tomorrow", async () => {
+  await special(`${TODAY} + 1`);
+  await sql("DELETE FROM public.secret_cards WHERE collection = 'party'");
+  expect(await status()).toMatchObject({ dealable: true, held: false });
+  expect((await open())?.cards).toHaveLength(3);
+});
+
 describe("while its cards are still waiting", () => {
+  it("says nothing of what the day is about while it is shut", async () => {
+    await special();
+    await sql("UPDATE public.secret_cards SET active = false WHERE collection = 'party'");
+    expect(await status()).toMatchObject({ packSize: 3, title: null, line: null });
+    await sql("UPDATE public.secret_cards SET active = true WHERE collection = 'party'");
+    expect(await status()).toMatchObject({ packSize: 5, title: "Party pack" });
+  });
+
+  // The promise used to go with its set, and the pack was dealt without the card.
+  it("keeps the promise when somebody deletes the empty set", async () => {
+    await special();
+    await sql("DELETE FROM public.secret_cards WHERE collection = 'party'");
+    await expect(sql("DELETE FROM public.secret_collections WHERE id = 'party'")).rejects.toThrow(
+      /special_packs_promised_set_fkey/,
+    );
+  });
+
   /** Hold every card of the day's sets until `when`. */
   const hold = (when: string, sets = "party,artA,artB") =>
     sql(
@@ -173,8 +297,9 @@ describe("while its cards are still waiting", () => {
     await hold(LATER);
     expect(await open()).toBeNull();
     expect(await count("FROM public.pack_opens")).toBe(0);
-    const { dealable, opensAt } = await status();
+    const { dealable, held, opensAt } = await status();
     expect(dealable).toBe(false);
+    expect(held).toBe(true);
     expect(Date.parse(opensAt ?? "")).toBeGreaterThan(Date.now());
     await hold("now()");
     expect((await open())?.cards).toHaveLength(5);
@@ -203,18 +328,15 @@ describe("while its cards are still waiting", () => {
     expect(await open()).toBeNull();
   });
 
-  it("does not wait for a promised set that is empty", async () => {
+  // With nothing promised, the day's own sets are all there is to wait for.
+  it("waits for the day's sets when nothing is promised, but not for another day's", async () => {
     await special();
-    await sql("DELETE FROM public.secret_cards WHERE collection = 'party'");
-    expect((await open())?.cards).toHaveLength(5);
-    await sql("DELETE FROM public.pack_opens");
+    await sql("UPDATE public.special_packs SET promised_set = NULL");
     await hold(LATER);
     expect(await open()).toBeNull();
-  });
-
-  it("does not wait for cards that come out another day", async () => {
-    await special();
+    expect(Date.parse((await status()).opensAt ?? "")).toBeGreaterThan(Date.now());
     await hold("now() + interval '3 days'");
+    expect(await status()).toMatchObject({ dealable: true, held: false, opensAt: null });
     const sets = await setsOf(await open());
     expect(sets).toEqual(["old", "old", "old", "old", "old"]);
   });

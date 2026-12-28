@@ -133,10 +133,17 @@ describe("the pack, as a state", () => {
   });
 
   it("says when today's pack opens, and sells no ticket before that", () => {
-    renderCard({ step: { kind: "none", opensAt: "2027-01-01T05:01:00Z" } });
+    renderCard({ step: { kind: "early", opensAt: "2027-01-01T05:01:00Z" } });
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.getByText("Today's pack opens at 12:01 AM.")).toBeInTheDocument();
     expect(screen.queryByText("No pack today")).toBeNull();
+  });
+
+  it("calls a pack nobody can time yet almost ready, not missing", () => {
+    renderCard({ step: { kind: "early", opensAt: null } });
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("Almost time")).toBeInTheDocument();
+    expect(screen.getByText(/is not ready yet\. Nothing is used up/)).toBeInTheDocument();
   });
 
   it("puts a special pack's own name on the ticket, and still opens it by the same words", () => {

@@ -46,6 +46,12 @@ today's pack" under it. If those cards come out later that day, the pack stays s
 "Almost time. Today's pack opens at 12:01 AM." Nothing is spent by waiting, and it opens by itself on
 a phone that is only lying there.
 
+It is never dealt without the card it promises. While the set it promises one from has no card that
+could be dealt, the pack stays shut all day, for everybody: "Almost time. Today's pack is not ready
+yet. Nothing is used up, and it opens by itself." There is a **Try again** under it, the page looks again
+every minute by itself, and neither the day nor a streak is used up by trying. What it is waiting for
+is not said. A pack that is already open is not touched by any of this.
+
 > Technical note: the pack used to be dealt on the phone from a seed, with the
 > last slot swapped for a card the local collection did not hold, and a fourth
 > slot for a secret drawn separately. Two authorities over one pack, two
