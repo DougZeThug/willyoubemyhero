@@ -1235,15 +1235,22 @@ function PackPage() {
     if (early) waitedRef.current = true;
     if (early || opening || !waitedRef.current) return;
     waitedRef.current = false;
-    // A new card back can come out with it, and the first phone to ask puts it in place for
-    // everybody. Left to its own timer, that is 45 minutes away.
-    void qc.invalidateQueries({ queryKey: eventCardBackKey(event?.id) });
-    // So can the introductions of cards that were always there.
-    void qc.invalidateQueries({ queryKey: cardUrlsKey(event?.id) });
     // Torn a minute early, it had nothing in it and was never spent, so it is sealed again. Only
     // after a wait: a refusal nobody can explain has to be seen, not sealed over.
     if (openState === "unavailable") resetPack();
-  }, [qc, early, opening, openState, event?.id, resetPack]);
+  }, [early, opening, openState, resetPack]);
+
+  const ready = status.data != null && !early;
+  // A launch brings a new card back, which the first phone to ask puts in place for everybody, and
+  // introductions for cards that were always there. Left to their own timers those are up to 45
+  // minutes and three hours away, so they are asked for with every pack that can be opened: after
+  // a wait, on a new day, and on arriving here. A phone that slept past the launch saw no wait.
+  useEffect(() => {
+    if (!ready) return;
+    for (const queryKey of [eventCardBackKey(event?.id), cardUrlsKey(event?.id)]) {
+      void qc.invalidateQueries({ queryKey }, { cancelRefetch: false });
+    }
+  }, [qc, ready, dayKey, event?.id]);
 
   // Insurance. `entering` is normally cleared by the stand landing, but a stand
   // that never mounts — a deal that failed, or the day tick re-sealing underneath
