@@ -587,7 +587,9 @@ test.describe("the vault's secret shelf", () => {
     });
     await page.goto("/players");
 
-    await expect(page.getByRole("heading", { level: 2, name: "Complete" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "1 complete set Pets" }),
+    ).toBeVisible();
     await expect(page.getByRole("img", { name: "Unknown cards remain" })).toHaveCount(0);
   });
 
@@ -706,11 +708,13 @@ test.describe("the vault's secret shelf", () => {
     await page.goto("/players");
 
     const headings = page.getByRole("heading", { level: 2 });
-    await expect(headings.filter({ hasText: "Complete" })).toBeVisible();
+    await expect(headings.filter({ hasText: "1 complete set" })).toBeVisible();
     // The shelves arrive one request at a time, so the order is only read once both are up.
     await expect(headings.filter({ hasText: /^Secrets$/ })).toBeVisible();
     const order = await headings.allTextContents();
-    expect(order.indexOf("Complete")).toBeLessThan(order.indexOf("Secrets"));
+    const sets = order.findIndex((text) => text.startsWith("1 complete set"));
+    expect(sets).toBeGreaterThanOrEqual(0);
+    expect(sets).toBeLessThan(order.indexOf("Secrets"));
     // And the roster last, so the sets you are collecting lead the page.
     expect(order.indexOf("Roster")).toBe(order.length - 1);
   });

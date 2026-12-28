@@ -37,8 +37,9 @@ something on it:
 
 - **Favourites** — cards you have starred. Absent until you star one. See
   [favourites](favourites.md).
-- **Complete** — a plaque for each secret set you have finished, newest first.
-  Absent until you finish one. This is the only shelf entitled to print a set
+- **Complete sets** — one shut ticket, "6 complete sets" and the latest of them, that opens to a
+  line for each secret set you have finished, newest first. Absent until you finish one. While
+  you move shelves about it is a shelf like the others. This is the only place here entitled to print a set
   size, because it only ever describes something already done. See
   [collection trophies](collection-trophies.md).
 - **One shelf per secret set** you own a card from, in the order the commissioner

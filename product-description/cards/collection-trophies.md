@@ -27,9 +27,10 @@ Then the screen goes gold. A medal springs in, and under it "Set complete" and
 One button, reading "Every one". You tap it and you are back on the pack summary,
 where you were.
 
-Open the Vault and there is a shelf you have not seen before, called "Complete",
-sitting above your set shelves. On it is a gold plaque: a medal, "Pets", "9
-cards", and today's date. Turn over any Pets card from now on and the back says
+Open the Vault and there is a cream ticket you have not seen before, sitting above
+your set shelves: "1 complete set", "Pets", and a round badge with the face off one of
+your Pets cards. Tap it and it opens to a line reading "Pets", "9 cards" and today's
+date, with "View set" beside it. Turn over any Pets card from now on and the back says
 "Set complete" where it used to say when you pulled it. Your player page carries
 a gold pill reading "Pets · 9", and so does everyone else's for the sets they
 have finished.
@@ -87,7 +88,7 @@ stateDiagram-v2
 ### Arrive
 
 Every finished set in the league arrives as one list — not yours, everybody's. It
-is the same list four surfaces read: your Complete shelf, the badge on a card
+is the same list four surfaces read: the ticket in your Vault, the badge on a card
 back, the pills on somebody else's player page, and the watcher that fires a
 ceremony for a set that closed while you were looking somewhere else. One read
 rather than four keeps them agreeing with each other.
@@ -147,11 +148,18 @@ celebrations on top of each other is one celebration nobody can read.
 The ceremony is dismissed and you are back exactly where you were — the pack
 summary, the trade screen, or whatever page you happened to be on.
 
-The trophy is on your Complete shelf in [the vault](the-vault.md), drawn as a
-plaque rather than a card,
-because a set is not a card and drawing it as one puts a fourteenth thing on a
-shelf of thirteen. The plaque prints the medal, the set's name, the size, and the
-date it was finished. A backfilled trophy prints no date at all: each of its
+The set is on one ticket in [the vault](the-vault.md) with every other set you have
+finished: "6 complete sets", and under it "Latest:" with the name of the last one. It is
+shut whenever the page opens. A tap opens it to a line for each set with its badge, its
+name, the size and the date it was finished, newest first, and "View set" goes to the
+shelf its cards are on. A set whose cards are all on display or traded away has no
+"View set".
+
+The badge is the face off one card of that set that you hold, always the same one, in a ring
+of the set's own colour. With no card of it left it is the set's initials. The same badge
+hangs among your medals on the You page.
+
+A backfilled trophy prints no date at all, and is never called the latest: each of its
 copies predates the column that records when its holder acquired it, leaving
 only the day it was minted; the app would rather say nothing than state a day it
 cannot support — or have eight people appear to finish the same afternoon.
@@ -282,7 +290,7 @@ hidden from assistive technology. There is one control and it is a real button.
   was not observed; the two are mounted as siblings specifically so the effect
   behind one does not flatten the other.
 - Assumption: the only two surfaces in the app that print a set size are the
-  ceremony and the Complete shelf, plus the pill on a player page. Checked
+  ceremony and the finished sets in the Vault, plus the pill on a player page. Checked
   against every secret-facing server function and component at this commit.
 
 Verified against willyoubemyhero commit `b46f330`.

@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, Medal, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
@@ -31,7 +31,6 @@ import { useStreakStatus } from "@/hooks/use-streak";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { heldByLabel } from "@/lib/card-pulls";
 import { ReadFailed } from "@/components/read-failed";
-import { formatDay } from "@/lib/format";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import { IntroductionReplay } from "@/components/introduction-replay";
 import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
@@ -47,6 +46,8 @@ import { VaultEmpty } from "@/components/vault-empty";
 import { isFirstVisit, mayBeFirstVisit } from "@/lib/first-visit";
 import { setTradeIntent } from "@/lib/trade-intent";
 import { VaultResults } from "@/components/vault-results";
+import { SetEmblem } from "@/components/set-emblem";
+import { SetIndex, SetList } from "@/components/set-index";
 import { VaultSection } from "@/components/vault-section";
 import { VaultHero, VaultNotices } from "@/components/vault-hero";
 import { VaultViewSheet } from "@/components/vault-view-sheet";
@@ -95,12 +96,7 @@ import {
 import { useDisplayEdit } from "@/hooks/use-display-change";
 import { useDisplayPin } from "@/hooks/use-display-pin";
 import { useCollectionTrophies } from "@/hooks/use-collection-trophies";
-import {
-  completedIds,
-  trophiesFor,
-  trophySizeLabel,
-  type CollectionTrophy,
-} from "@/lib/collection-trophies";
+import { completedIds, trophiesFor, type CollectionTrophy } from "@/lib/collection-trophies";
 import {
   rosterFavouriteId,
   secretFavouriteId,
@@ -695,9 +691,8 @@ function PlayersPage() {
             {
               kind: "trophies" as const,
               id: TROPHIES_SECTION,
-              title: "Complete",
+              title: "Complete sets",
               meta: myTrophies.length,
-              trophies: myTrophies,
             },
           ]
         : []),
@@ -785,14 +780,7 @@ function PlayersPage() {
     [wanted, collapsed],
   );
 
-  /**
-   * Take a finished-set plaque to the shelf holding that set's cards.
-   *
-   * The trophy is a badge, not a replacement for the cards, but it reads like one
-   * when the only thing on screen under "Complete" is a medal — a player finished
-   * Legacy Pets and reported his four cards had gone. So the plaque now points at
-   * the shelf they are actually on.
-   */
+  /** Take a finished set to the shelf its cards are on. */
   const shelfRefs = useRef(new Map<string, HTMLDivElement | null>());
   const [flashed, setFlashed] = useTransientId(1600);
   const reducedMotion = usePrefersReducedMotion();
@@ -1147,57 +1135,18 @@ function PlayersPage() {
     [stripSecrets],
   );
 
-  /**
-   * A finished set, as a plaque rather than a card.
-   *
-   * Deliberately not a HoloCard: a set is not a card, and drawing it as one puts
-   * a fourteenth thing on a shelf of thirteen. The size is printed here and
-   * nowhere else on this page — this is the one shelf entitled to a denominator,
-   * because it only ever describes something already finished.
-   */
-  const trophyTile = (t: CollectionTrophy) => {
-    const shelf = shelfForTrophy(t.collection);
-    const body = (
-      <>
-        <span className="nf-rosette" aria-hidden>
-          <Medal className="h-7 w-7" />
-        </span>
-        <span className="min-w-[min(8rem,100%)] flex-1">
-          <span className="block font-bold break-words">{t.label}</span>
-          <span className="nf-mark block text-paper">{trophySizeLabel(t.size)}</span>
-          {/* Backfilled trophies carry the day this table came into existence, not the
-              day the set was finished — nothing in the schema records when a given
-              person acquired a given card, and a traded row keeps the GIVER's pull
-              date. Better to say nothing than to state a date the data cannot
-              support, and better than eight people appearing to finish the same
-              afternoon. */}
-          {t.via !== "backfill" && (
-            <span className="block text-meta text-muted-foreground">
-              {formatDay(t.completedOn)}
-            </span>
-          )}
-        </span>
-        {shelf && <span className="text-label font-semibold text-mint">View set</span>}
-      </>
-    );
-    if (!shelf) {
-      return (
-        <div key={t.collection} className="nf-plaque">
-          {body}
-        </div>
-      );
-    }
-    return (
-      <button
-        key={t.collection}
-        type="button"
-        onClick={() => openShelf(shelf)}
-        aria-label={`Show your ${t.label} cards`}
-        className="nf-plaque"
-      >
-        {body}
-      </button>
-    );
+  const setsDone = {
+    sets: myTrophies,
+    emblem: (set: CollectionTrophy) => (
+      <SetEmblem
+        collection={set.collection}
+        name={set.label}
+        cards={ownedSecrets}
+        sets={collections}
+      />
+    ),
+    shelfOf: shelfForTrophy,
+    onOpen: openShelf,
   };
 
   // Beside its text instead of on the art, the star goes to the bottom corner: the name is the
@@ -1774,7 +1723,7 @@ function PlayersPage() {
               const section = sectionsById.get(id);
               if (!section) return null;
               return (
-                // Scroll target for the Complete plaques, plus a brief ring so it is
+                // Scroll target for the finished sets, plus a brief ring so it is
                 // obvious which shelf you just landed on.
                 <div
                   key={id}
@@ -1789,42 +1738,45 @@ function PlayersPage() {
                     flashed === id && "ring-2 ring-primary/60",
                   )}
                 >
-                  <VaultSection
-                    title={section.title}
-                    meta={section.meta}
-                    accent={section.kind === "secrets" ? section.accent : undefined}
-                    open={shelfOpen(id)}
-                    onOpenChange={() => toggle(id)}
-                    canMoveUp={i > 0}
-                    canMoveDown={i < order.length - 1}
-                    onMove={(delta) => move(id, delta)}
-                    // The order of two shelves out of five says nothing about the other three.
-                    rearranging={rearranging && whole}
-                    heldOpen={wanted !== ""}
-                  >
-                    {section.kind === "roster" ? (
-                      renderRosterBody()
-                    ) : section.kind === "trophies" ? (
-                      <div className="nf-plaques">{section.trophies.map(trophyTile)}</div>
-                    ) : section.kind === "favourites" ? (
-                      // Both kinds of card land on one shelf, each drawn by the
-                      // renderer it would have had downstairs, so a pinned card
-                      // looks like itself rather than like a third thing.
-                      cardGrid(
-                        section.items.map((f) =>
-                          f.kind === "roster"
-                            ? rosterTile(f.row, section.items.length === 1)
-                            : secretTile(f.card, false, section.items.length === 1),
-                        ),
-                        section.items.length === 1,
-                      )
-                    ) : (
-                      cardGrid(
-                        <>
-                          {section.items.map((card) =>
-                            secretTile(card, true, section.items.length === 1 && !section.more),
-                          )}
-                          {/* The one exception to this feature's silence, and only
+                  {section.kind === "trophies" && !rearranging ? (
+                    <SetIndex {...setsDone} />
+                  ) : (
+                    <VaultSection
+                      title={section.title}
+                      meta={section.meta}
+                      accent={section.kind === "secrets" ? section.accent : undefined}
+                      open={shelfOpen(id)}
+                      onOpenChange={() => toggle(id)}
+                      canMoveUp={i > 0}
+                      canMoveDown={i < order.length - 1}
+                      onMove={(delta) => move(id, delta)}
+                      // The order of two shelves out of five says nothing about the other three.
+                      rearranging={rearranging && whole}
+                      heldOpen={wanted !== ""}
+                    >
+                      {section.kind === "roster" ? (
+                        renderRosterBody()
+                      ) : section.kind === "trophies" ? (
+                        <SetList {...setsDone} />
+                      ) : section.kind === "favourites" ? (
+                        // Both kinds of card land on one shelf, each drawn by the
+                        // renderer it would have had downstairs, so a pinned card
+                        // looks like itself rather than like a third thing.
+                        cardGrid(
+                          section.items.map((f) =>
+                            f.kind === "roster"
+                              ? rosterTile(f.row, section.items.length === 1)
+                              : secretTile(f.card, false, section.items.length === 1),
+                          ),
+                          section.items.length === 1,
+                        )
+                      ) : (
+                        cardGrid(
+                          <>
+                            {section.items.map((card) =>
+                              secretTile(card, true, section.items.length === 1 && !section.more),
+                            )}
+                            {/* The one exception to this feature's silence, and only
                                 in this exact shape: ONE tile at the end of an open
                                 set, whether one card is left in it or twenty.
 
@@ -1850,12 +1802,13 @@ function PlayersPage() {
                                 that does not exist. There is no client-side way to
                                 know, and a horizon that might be a lie is worse
                                 than no horizon. */}
-                          {section.more && <MysterySlot back={cardBack.data?.urls ?? null} />}
-                        </>,
-                        section.items.length === 1 && !section.more,
-                      )
-                    )}
-                  </VaultSection>
+                            {section.more && <MysterySlot back={cardBack.data?.urls ?? null} />}
+                          </>,
+                          section.items.length === 1 && !section.more,
+                        )
+                      )}
+                    </VaultSection>
+                  )}
                 </div>
               );
             })}

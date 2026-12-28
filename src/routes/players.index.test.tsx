@@ -446,7 +446,7 @@ describe("the mystery slot on a set shelf", () => {
 
   it("says nothing at the end of a set you have finished", () => {
     // The trophy has already told you the size, so there is no horizon left to
-    // point at — and a slot after it would contradict the plaque.
+    // point at — and a slot after it would contradict it.
     useCollectionTrophies.mockReturnValue({
       data: {
         trophies: [
@@ -465,6 +465,8 @@ describe("the mystery slot on a set shelf", () => {
 
     expect(screen.queryByRole("img", { name: "Unknown cards remain" })).toBeNull();
     expect(screen.queryByText("More in this set")).toBeNull();
+    // One line in place of the panel, and it can still be moved with the other shelves.
+    expect(screen.getByRole("button", { name: "1 complete set Pets" })).toBeVisible();
   });
 
   it("says nothing to a guest, who has no way of knowing a set is done", () => {
