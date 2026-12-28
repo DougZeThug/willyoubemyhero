@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 export function WhichComesOff({
   incoming,
   spots,
+  loading = false,
   line,
   lineNote,
   onPick,
@@ -21,6 +22,8 @@ export function WhichComesOff({
   incoming: Pick<StageCard, "id" | "name" | "collection">;
   /** The three, in their order. No card for one that could not be looked up. */
   spots: readonly { id: string; card: StageCard | null }[];
+  /** That one is still on its way, and nobody knows yet what they would be taking off. */
+  loading?: boolean;
   line: string;
   /** What becomes of that title. */
   lineNote: string;
@@ -45,16 +48,26 @@ export function WhichComesOff({
             return (
               <li key={id}>
                 <SpotMark featured={i === featured} />
-                <button
-                  type="button"
-                  aria-label={
-                    card ? `Take ${label} off` : `Take ${label} off. It could not be read just now.`
-                  }
-                  onClick={() => onPick(id, card ? label : "A card", labelOf(incoming))}
-                  className={card ? "nf-pin" : "nf-pin-empty cursor-pointer text-label"}
-                >
-                  {card ? <PrintImage url={card.url} name={card.name} /> : "Couldn't read this one"}
-                </button>
+                {!card && loading ? (
+                  <div className="nf-pin-empty text-label">Loading…</div>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={
+                      card
+                        ? `Take ${label} off`
+                        : `Take ${label} off. It could not be read just now.`
+                    }
+                    onClick={() => onPick(id, card ? label : "A card", labelOf(incoming))}
+                    className={card ? "nf-pin" : "nf-pin-empty cursor-pointer text-label"}
+                  >
+                    {card ? (
+                      <PrintImage url={card.url} name={card.name} />
+                    ) : (
+                      "Couldn't read this one"
+                    )}
+                  </button>
+                )}
                 {card && <PinName card={card} />}
               </li>
             );

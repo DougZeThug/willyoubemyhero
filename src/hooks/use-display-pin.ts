@@ -4,6 +4,8 @@ import type { useStage } from "@/hooks/use-stage";
 import { cue } from "@/lib/card-sfx";
 
 export type DisplayPin = {
+  /** Whose Showcase it is, and of which event. */
+  owner: string;
   /** False while nobody knows yet what is up there, and nothing may be changed. */
   ready: boolean;
   /** What stands there now, in its order. No card for one that could not be looked up. */
@@ -27,12 +29,13 @@ export type DisplayPin = {
 export function useDisplayPin({
   pins,
   held,
-  editor: { line },
+  editor: { owner, line },
   save,
 }: Pick<ReturnType<typeof useStage>, "pins" | "held" | "editor" | "save">): DisplayPin {
   return useMemo(() => {
     const byId = new Map(held.map((card) => [card.id, card]));
     return {
+      owner,
       ready: pins !== null,
       spots: (pins ?? []).map((id) => ({ id, card: byId.get(id) ?? null })),
       cardOf: (id) => byId.get(id),
@@ -43,5 +46,5 @@ export function useDisplayPin({
         return save(ids);
       },
     };
-  }, [pins, held, line, save]);
+  }, [owner, pins, held, line, save]);
 }

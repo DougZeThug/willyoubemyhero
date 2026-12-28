@@ -301,7 +301,7 @@ describe("/you", () => {
   it("still lets the display be changed when none of the cards on it could be read", async () => {
     localStorage.setItem(
       STORAGE_KEYS.showcase,
-      JSON.stringify({ v: 1, pins: { [showcaseOwner("m:me", EVENT_ID)]: ["s:sec-gary"] } }),
+      JSON.stringify({ v: 1, pins: { [showcaseOwner("m:me", EVENT_ID)]: ["s:sec-gary", "s:sec-gazebo"] } }), // prettier-ignore
     );
     const refetch = vi.fn();
     useMySecrets.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch });
@@ -310,9 +310,15 @@ describe("/you", () => {
     expect(display.getByRole("heading", { name: "Couldn't get your cards out" })).toBeVisible();
     await userEvent.click(display.getByRole("button", { name: "Edit showcase" }));
     const sheet = within(screen.getByRole("dialog", { name: "Edit showcase" }));
-    expect(sheet.getByRole("button", { name: /could not be read/ })).toBeInTheDocument();
+    expect(sheet.getAllByRole("button", { name: /could not be read/ })).toHaveLength(2);
     await userEvent.click(sheet.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalledOnce();
+    // And whatever was changed is answered for there, with the way back.
+    await userEvent.type(sheet.getByRole("textbox"), "The lawyers");
+    await userEvent.click(sheet.getByRole("button", { name: /^Save display/ }));
+    // The page is out of reach for the moment the sheet takes to go.
+    expect(display.getByRole("status", { hidden: true })).toHaveTextContent("Showcase saved");
+    expect(display.getByRole("button", { name: "Undo", hidden: true })).toBeInTheDocument();
   });
 
   it("says in the open sheet that the roster broke, rather than that it is on its way", async () => {

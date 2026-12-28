@@ -498,6 +498,7 @@ describe("CardViewer, what you can do with the card", () => {
 
   /** The Showcase with these on it. */
   const display = (...ids: string[]) => ({
+    owner: "m:me@e1",
     ready: true,
     line: "",
     spots: ids.map((id) => ({ id, card: { id, name: id, url: null, collection: null } })),

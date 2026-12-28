@@ -40,6 +40,7 @@ const MANY: StageCard[] = [
 ];
 /** Everything read, and all of it on the stage unless a test says otherwise. */
 const editor = (over: Partial<StageEditor> = {}): StageEditor => ({
+  owner: "m:me@e1",
   held: HELD,
   start: HELD.map((card) => card.id),
   unread: () => false,
@@ -392,6 +393,7 @@ describe("the sheet the display is chosen on", () => {
       onSave.mockReturnValueOnce(false);
       await press("Undo");
       expect(said()).toHaveTextContent(/^Back as it was\. This phone didn't save it/);
+      expect(screen.queryByRole("button", { name: "Undo", hidden: true })).toBeNull();
       await press("Try again");
       expect(onSave).toHaveBeenLastCalledWith(["p:a", "p:b", "p:c"], "The lawyers");
       expect(said()).toHaveTextContent(/^Back as it was$/);
@@ -425,6 +427,27 @@ describe("the sheet the display is chosen on", () => {
     await userEvent.click(within(spots()[0]!).getByRole("button", { name: /could not be read/ }));
     await save();
     expect(onSave).toHaveBeenCalledWith(["p:b", "p:c"], "");
+  });
+
+  it("does not offer to swap a card out either while nobody can see which one it is", async () => {
+    const one = { id: "s:t", name: "Mr Test", url: null, collection: "pets" };
+    const stage = (why: "loading" | "failed") => ({ ...late(why), held: [...HELD.slice(1), one] });
+    const { sheet, rerender } = await open({ stage: stage("loading") });
+    await userEvent.click(sheet.getByRole("button", { name: /^Put Mr Test/ }));
+    const up = () => within(screen.getByRole("list", { name: "In your Showcase now" }));
+    expect(up().getByText("Loading…")).toBeInTheDocument();
+    expect(up().getAllByRole("button")).toHaveLength(2);
+    // Not coming at all is something else: then it can be let go of unseen.
+    rerender(<Screen stage={stage("failed")} />);
+    expect(up().getAllByRole("button")).toHaveLength(3);
+  });
+
+  it("starts over for the next person instead of saving this one's draft as theirs", async () => {
+    const { sheet, rerender } = await open({});
+    await userEvent.click(sheet.getByRole("button", { name: /^Take Bob off/ }));
+    expect(sheet.getByRole("button", { name: /^Put Bob/ })).toBeInTheDocument();
+    rerender(<Screen stage={editor({ owner: "m:dana@e1" })} />);
+    expect(sheet.getByRole("button", { name: /^Take Bob off/ })).toBeInTheDocument();
   });
 
   it("lets go of a late card that turns out to have been traded away", async () => {

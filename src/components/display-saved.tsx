@@ -12,7 +12,7 @@ export function DisplaySaved({
   filled = true,
   onRetry,
   onUndo,
-  undoRef,
+  buttonRef,
   textRef,
 }: {
   change: DisplayChange;
@@ -20,9 +20,13 @@ export function DisplaySaved({
   filled?: boolean;
   onRetry: () => void;
   onUndo: () => void;
-  undoRef?: RefObject<HTMLButtonElement | null>;
+  /** The button to go on from: Undo, or Try again where there is no Undo. */
+  buttonRef?: RefObject<HTMLButtonElement | null>;
   textRef?: RefObject<HTMLSpanElement | null>;
 }) {
+  // Not after an Undo, saved or not: the way back from that one is the change they took back. Nor
+  // from a display that was saved as it was.
+  const undoable = !back && !sameDisplay(before, after);
   return (
     <p className="nf-staged">
       <Pin aria-hidden className="h-4 w-4 shrink-0" fill={filled ? "currentColor" : "none"} />
@@ -31,13 +35,24 @@ export function DisplaySaved({
         {!saved && ". This phone didn't save it, and a reload loses it."}
       </span>
       {!saved && (
-        <button type="button" onClick={onRetry} className="nf-turn">
+        <button
+          key="retry"
+          ref={undoable ? undefined : buttonRef}
+          type="button"
+          onClick={onRetry}
+          className="nf-turn"
+        >
           Try again
         </button>
       )}
-      {/* Nothing to take back from a display that was saved as it was. */}
-      {!(back && saved) && !sameDisplay(before, after) && (
-        <button key="undo" ref={undoRef} type="button" onClick={onUndo} className="nf-turn -mr-2.5">
+      {undoable && (
+        <button
+          key="undo"
+          ref={buttonRef}
+          type="button"
+          onClick={onUndo}
+          className="nf-turn -mr-2.5"
+        >
           Undo
         </button>
       )}

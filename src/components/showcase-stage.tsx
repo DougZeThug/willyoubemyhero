@@ -76,6 +76,7 @@ export function ShowcaseStage({
               Edit showcase
             </button>
           )}
+          {edited}
         </div>
       </section>
     );

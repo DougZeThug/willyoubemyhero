@@ -17,11 +17,13 @@ function Page({
   line = "",
   saves = () => true,
   held = "abcd",
+  owner = "m:me@e1",
   twin,
 }: {
   start: string;
   line?: string;
   held?: string;
+  owner?: string;
   /** Whether the phone keeps what it is given. */
   saves?: () => boolean;
   /** What else there is to know of the card on the screen. */
@@ -41,6 +43,7 @@ function Page({
         asking={asking}
         onAsking={setAsking}
         display={{
+          owner,
           ready: true,
           line,
           cardOf: (id) => ({ ...card(id), ...(id === "d" ? twin : {}) }),
@@ -132,6 +135,29 @@ describe("an Undo the phone would not save", () => {
     expect(screen.queryByRole("status")).toBeNull();
     expect(button("Add to Showcase")).toHaveFocus();
   });
+
+  it("offers no second Undo, which would put back what they have just taken back", async () => {
+    let room = true;
+    stand("ab", { saves: () => room });
+    await press("Add to Showcase");
+    room = false;
+    await press("Undo");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(button("Try again")).toHaveFocus();
+  });
+});
+
+describe("with somebody else signed in from another tab", () => {
+  it("does not offer them the Undo of the person before", async () => {
+    const { rerender } = stand("ab");
+    await press("Add to Showcase");
+    expect(button("Undo")).toBeInTheDocument();
+    // Theirs happens to have the very same cards on it.
+    rerender(<Page start="ab" owner="m:dana@e1" />);
+    expect(now()).toBe("abd");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(button("Remove Mr Test from your Showcase")).toBeInTheDocument();
+  });
 });
 
 describe("with three up already", () => {
@@ -213,7 +239,14 @@ describe("when the display changes behind it", () => {
   it("changes nothing while nobody knows what is up there", () => {
     const set = vi.fn();
     const props = { id: "d", name: "Mr Test", asking: false, onAsking: vi.fn() };
-    const display = { ready: false, line: "", spots: [], cardOf: () => undefined, set };
+    const display = {
+      owner: "m:me@e1",
+      ready: false,
+      line: "",
+      spots: [],
+      cardOf: () => undefined,
+      set,
+    };
     render(<ShowcaseSpot {...props} display={display} />, { wrapper });
     expect(button("Add to Showcase")).toBeDisabled();
     fireEvent.click(button("Add to Showcase"));

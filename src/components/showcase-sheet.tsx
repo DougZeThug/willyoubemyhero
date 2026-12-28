@@ -58,8 +58,9 @@ export function ShowcaseSheet(props: {
           title.current?.focus({ preventScroll: true });
         }}
       >
-        {/* Mounted with the sheet, so an abandoned draft is gone the next time it opens. */}
-        <Editor {...props} title={title} />
+        {/* Mounted with the sheet, so an abandoned draft is gone the next time it opens. And with its
+            owner: one person's draft is not the next one's to save. */}
+        <Editor key={props.stage.owner} {...props} title={title} />
       </DrawerContent>
     </Drawer>
   );
@@ -101,6 +102,7 @@ function Editor({ stage, onSave, onRetry, onOpenChange, title }: EditorProps) {
       <WhichComesOff
         incoming={waiting}
         spots={spots}
+        loading={late === "loading"}
         line={line}
         lineNote="The title stays. You can change it before you save."
         onPick={(out, off, on) => {

@@ -50,7 +50,7 @@ export function ShowcaseSpot({
   useEffect(() => {
     if (presses > 0) button.current?.focus({ preventScroll: true });
   }, [presses, button]);
-  const change = useDisplayChange({ ids: now, line: display.line }, ({ ids }) =>
+  const change = useDisplayChange(display.owner, { ids: now, line: display.line }, ({ ids }) =>
     display.set(ids, ids.includes(id) ? "cardPick" : "cardPut"),
   );
   // Undone and saved, there is nothing more to say than what the button in its place says.
@@ -89,7 +89,7 @@ export function ShowcaseSpot({
           filled={now.includes(id)}
           onRetry={retry}
           onUndo={undo}
-          undoRef={button}
+          buttonRef={button}
         />
       ) : now.includes(id) ? (
         <p className="nf-staged">
