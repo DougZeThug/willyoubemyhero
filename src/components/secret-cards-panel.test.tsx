@@ -11,6 +11,10 @@ const listSecretCards = vi.fn();
 const updateSecretCard = vi.fn();
 const grantSecretCard = vi.fn();
 
+vi.mock("@/lib/card-launch.functions", () => ({
+  getCardLaunch: async () => ({ ready: true, goesLiveAt: null, backUrl: null, packs: [] }),
+}));
+
 vi.mock("@/lib/secret-cards.functions", () => ({
   listSecretCards: (...a: unknown[]) => listSecretCards(...a),
   updateSecretCard: (...a: unknown[]) => updateSecretCard(...a),

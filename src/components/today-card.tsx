@@ -13,6 +13,7 @@ import {
 import { PackCardBack } from "@/components/pack-card-back";
 import { PACK_FOIL_MINI } from "@/lib/brand";
 import type { ImageUrlSet } from "@/lib/media";
+import { leagueTime } from "@/lib/league-day";
 import { nextPackLabel, type PackStep } from "@/lib/pack";
 import type { StreakMilestoneStatus } from "@/lib/streaks";
 import type { StreakStatus } from "@/lib/streaks.functions";
@@ -118,6 +119,7 @@ export function TodayCard({
   const atRisk = running && !streak.openedToday;
   const done = pack.state === "done";
   const none = step?.kind === "none" && pack.state === "sealed";
+  const opensAt = step?.kind === "none" ? step.opensAt : null;
   const elsewhere = step?.kind === "spent" && step.elsewhere;
   const spent = done || none || elsewhere;
 
@@ -149,9 +151,11 @@ export function TodayCard({
           ) : none ? (
             <p className="nf-ticket-main pl-4">
               <span className="nf-ticket-says">
-                <b className="nf-ticket-title">No pack today</b>
+                <b className="nf-ticket-title">{opensAt ? "Almost time" : "No pack today"}</b>
                 <small className="block">
-                  Nothing is in the packs right now. Look again tomorrow.
+                  {opensAt
+                    ? `Today's pack opens at ${leagueTime(opensAt)}.`
+                    : "Nothing is in the packs right now. Look again tomorrow."}
                 </small>
               </span>
             </p>
@@ -181,7 +185,7 @@ export function TodayCard({
                     ? nextPackLabel(nextPackAt, now)
                     : pack.state === "torn"
                       ? `${pack.left} ${pack.left === 1 ? "card" : "cards"} left`
-                      : "Ready to open"}
+                      : (step?.kind === "open" && step.title) || "Ready to open"}
                 </small>
               </span>
               <span className="nf-ticket-go" aria-hidden>

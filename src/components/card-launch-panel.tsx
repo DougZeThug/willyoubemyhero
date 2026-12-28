@@ -1,0 +1,284 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { Rocket, Trash2 } from "lucide-react";
+import { AdminSection } from "@/components/admin-section";
+import { ImageDropZone } from "@/components/admin/image-drop-zone";
+import { isUploadImage, MAX_IMAGE_BYTES, MAX_IMAGE_MB } from "@/components/admin/image-limits";
+import { plural } from "@/components/plural";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { SecretCardAdminRow } from "@/components/secret-card-tile";
+import { useAdminAction } from "@/hooks/use-admin-action";
+import { useCardLaunch } from "@/hooks/use-card-launch";
+import {
+  dayLabel,
+  isOut,
+  launchLabel,
+  newYorkField,
+  type CardLaunch,
+  type SpecialPack,
+} from "@/lib/card-launch";
+import {
+  deleteLaunchCardBack,
+  launchCardsNow,
+  setCardLaunch,
+  uploadLaunchCardBack,
+} from "@/lib/card-launch.functions";
+import { encodeUploadImageVariants } from "@/lib/image-encode";
+import { cardLaunchKey, secretCardsKey } from "@/lib/query-keys";
+import { listSecretCards } from "@/lib/secret-cards.functions";
+
+type SetNames = { id: string; label: string }[];
+
+/** "92 cards are waiting: 92 with depth, 5 with an introduction." */
+function waitingText(cards: SecretCardAdminRow[]): string {
+  if (cards.length === 0) return "No cards are waiting yet.";
+  const deep = cards.filter((c) => c.hasDepth).length;
+  const films = cards.filter((c) => c.hasIntro).length;
+  const verb = cards.length === 1 ? "is" : "are";
+  return `${plural(cards.length, "card")} ${verb} waiting: ${deep} with depth, ${films} with an introduction.`;
+}
+
+/**
+ * What a special day's pack will really be dealt from, as things stand.
+ *
+ * Counted over what will be out by then and not over what is planned. A promise of a card from a
+ * set with nothing in it is quietly not kept, and this line is where somebody can still see it.
+ */
+function PackDay({
+  pack,
+  cards,
+  sets,
+}: {
+  pack: SpecialPack;
+  cards: SecretCardAdminRow[];
+  sets: SetNames;
+}) {
+  const inPacks = cards.filter((c) => c.active && c.hasArt && c.weight > 0);
+  const promised = inPacks.filter((c) => c.collection === pack.promisedSet).length;
+  const all = inPacks.filter((c) => c.collection && pack.sets.includes(c.collection)).length;
+  const name = sets.find((s) => s.id === pack.promisedSet)?.label;
+  return (
+    <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.02] p-3">
+      <p className="text-sm font-semibold text-foreground">
+        {dayLabel(pack.day)}: {plural(pack.cardCount, "card")} in every pack
+      </p>
+      <p className="mt-1 text-meta leading-snug text-muted-foreground">
+        {name && `At least one from ${name} (${plural(promised, "card")} there now). `}
+        The rest from {plural(pack.sets.length, "set")} with {plural(all, "card")} between them.
+      </p>
+      {name && promised === 0 && (
+        <p className="mt-1 text-meta font-semibold leading-snug text-warn">
+          {name} is still empty. Without a card in it, packs that day come from the other sets.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The card back that takes over with the cards. The one in use stays on screen until then. */
+function WaitingBack({ eventId, url }: { eventId: string; url: string | null }) {
+  const qc = useQueryClient();
+  const uploadFn = useServerFn(uploadLaunchCardBack);
+  const deleteFn = useServerFn(deleteLaunchCardBack);
+  const { busy, run } = useAdminAction();
+  const refresh = () => qc.invalidateQueries({ queryKey: cardLaunchKey() });
+
+  async function onPick(file: File | undefined) {
+    if (!file) return;
+    if (!isUploadImage(file)) {
+      toast.error("Card back must be a PNG, JPEG, or WebP");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast.error(`Card back is over ${MAX_IMAGE_MB} MB`);
+      return;
+    }
+    await run("Upload failed", async () => {
+      await uploadFn({ data: { eventId, dataUrls: await encodeUploadImageVariants(file) } });
+      await refresh();
+      return "The new card back is waiting";
+    });
+  }
+
+  function onRemove() {
+    return run("Remove failed", async () => {
+      await deleteFn({ data: { eventId } });
+      await refresh();
+      return "The waiting card back is gone. The one in use stays";
+    });
+  }
+
+  return (
+    <div className="mt-3 flex items-start gap-3">
+      {url && (
+        <img
+          src={url}
+          alt="The card back waiting for the launch"
+          className="w-16 shrink-0 rounded-md border border-white/15 object-cover"
+        />
+      )}
+      <div className="min-w-0 flex-1">
+        <ImageDropZone onFiles={(files) => void onPick(files[0])} busy={busy} className="p-3">
+          <p className="text-sm font-semibold text-foreground">
+            {busy ? "Uploading…" : url ? "Replace the waiting card back" : "Add a new card back"}
+          </p>
+          <p className="mt-1 text-meta leading-snug text-muted-foreground">
+            It takes over from the universal card back at the launch. Until then nobody sees it.
+          </p>
+        </ImageDropZone>
+        {url && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void onRemove()}
+            disabled={busy}
+            className="mt-2 min-h-11 sm:min-h-0"
+          >
+            <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Remove
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** When it is, and the two ways to change that: another time, or right now. */
+function LaunchTime({ goesLiveAt, waiting }: { goesLiveAt: string | null; waiting: number }) {
+  const qc = useQueryClient();
+  const setFn = useServerFn(setCardLaunch);
+  const nowFn = useServerFn(launchCardsNow);
+  const { busy, run } = useAdminAction();
+  const planned = goesLiveAt ? newYorkField(goesLiveAt) : "";
+  // Null until it is touched, so a time saved on another phone is not hidden by this one's.
+  const [typed, setTyped] = useState<string | null>(null);
+  const field = typed ?? planned;
+
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: cardLaunchKey() }),
+      qc.invalidateQueries({ queryKey: secretCardsKey() }),
+    ]);
+
+  function onSave() {
+    return run("Save failed", async () => {
+      await setFn({ data: { newYorkTime: field } });
+      await refresh();
+      setTyped(null);
+      return "Launch time saved";
+    });
+  }
+
+  function onNow() {
+    const cards = plural(waiting, "card");
+    if (!confirm(`Put ${cards} into packs now? A card somebody has pulled cannot be taken back.`)) {
+      return;
+    }
+    return run("Launch failed", async () => {
+      const { cards: out } = await nowFn();
+      await refresh();
+      return `${plural(out, "card")} went into packs`;
+    });
+  }
+
+  return (
+    <>
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <label className="min-w-0 flex-1 basis-48">
+          <span className="text-label text-muted-foreground">Goes live, New York time</span>
+          <Input
+            type="datetime-local"
+            value={field}
+            onChange={(e) => setTyped(e.target.value)}
+            className="mt-1"
+          />
+        </label>
+        <Button
+          size="sm"
+          onClick={() => void onSave()}
+          disabled={busy || !field || field === planned}
+          className="min-h-11 sm:min-h-9"
+        >
+          Save time
+        </Button>
+      </div>
+      {goesLiveAt && (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => void onNow()}
+          disabled={busy || waiting === 0}
+          className="mt-3 min-h-11 w-full sm:min-h-0 sm:w-auto"
+        >
+          Put them into packs now
+        </Button>
+      )}
+    </>
+  );
+}
+
+function headline({ ready }: CardLaunch, goesLiveAt: string | null): string {
+  if (!ready) return "The launch script has not been run in Lovable yet.";
+  if (!goesLiveAt)
+    return "No launch is planned. New cards go into packs as soon as they are added.";
+  return `${launchLabel(goesLiveAt)}, New York time`;
+}
+
+/**
+ * The switch: new cards are uploaded early, wait, and go into packs by themselves.
+ *
+ * Nothing on this screen has to be open when the time comes, and nobody has to press anything.
+ * The button is for doing it by hand, earlier.
+ */
+export function CardLaunchPanel({ eventId }: { eventId: string }) {
+  const launch = useCardLaunch();
+  const listFn = useServerFn(listSecretCards);
+  // The same key and options as SecretCardsPanel, which is on the same page: one request.
+  const list = useQuery({
+    queryKey: secretCardsKey(),
+    queryFn: () => listFn(),
+    staleTime: 30 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const cards = (list.data?.cards ?? []) as SecretCardAdminRow[];
+  const waiting = cards.filter((c) => c.waiting);
+  const artless = waiting.filter((c) => !c.hasArt).length;
+  const plan = launch.data;
+  const goesLiveAt = plan && !isOut(plan.goesLiveAt) ? plan.goesLiveAt : null;
+
+  return (
+    <AdminSection
+      icon={<Rocket className="h-4 w-4 shrink-0" />}
+      title="Card Launch"
+      meta={goesLiveAt ? `${waiting.length} waiting` : "Nothing planned"}
+      defaultOpen
+    >
+      {!plan ? (
+        <p role="status" className="text-meta text-muted-foreground">
+          {launch.isError ? "Couldn't check the launch. Reload the page." : "Checking the launch…"}
+        </p>
+      ) : (
+        <>
+          <p className="text-sm font-semibold text-foreground">{headline(plan, goesLiveAt)}</p>
+          {goesLiveAt && (
+            <p className="mt-1 text-meta leading-snug text-muted-foreground">
+              {waitingText(waiting)} They go into packs by themselves.
+            </p>
+          )}
+          {artless > 0 && (
+            <p className="mt-1 text-meta font-semibold leading-snug text-warn">
+              {plural(artless, "waiting card")} without art. Those stay out of packs.
+            </p>
+          )}
+          {plan.packs.map((pack) => (
+            <PackDay key={pack.day} pack={pack} cards={cards} sets={list.data?.collections ?? []} />
+          ))}
+          {plan.ready && <LaunchTime goesLiveAt={goesLiveAt} waiting={waiting.length} />}
+          {goesLiveAt && <WaitingBack eventId={eventId} url={plan.backUrl} />}
+        </>
+      )}
+    </AdminSection>
+  );
+}

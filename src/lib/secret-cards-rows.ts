@@ -18,6 +18,8 @@ export type SecretCardRow = {
    */
   people?: string[] | null;
   card_text?: string | null;
+  /** When it comes out. Null once it is, and absent for as long as the people columns were. */
+  goes_live_at?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -95,6 +97,13 @@ export type PackStatusResult = {
   openedToday: boolean;
   /** Only ever "there is something to deal", never how much. */
   dealable: boolean;
+  /** How many cards today's pack holds. These four are absent until the launch migration ran. */
+  packSize?: number;
+  /** A special day's own words for its pack. */
+  title?: string | null;
+  line?: string | null;
+  /** When a special pack still waiting for its cards can be opened, later today. */
+  opensAt?: string | null;
   secretsOwned: number;
   resetsAt: string;
 };

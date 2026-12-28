@@ -50,6 +50,10 @@ const SERVER_ONLY = [
   // back.
   "public.audit_logs",
   "public.running_order_randomizations",
+  // The date of the next launch and the card back that comes with it, both of them a surprise.
+  "public.card_launch",
+  // Which day has a special pack, and from which sets: the same surprise.
+  "public.special_packs",
   // The secret card catalogue. Readable means one person with devtools reads the
   // whole set without opening a pack, and the feature is over.
   "public.secret_cards",

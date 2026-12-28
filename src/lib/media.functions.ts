@@ -15,14 +15,15 @@ import {
 import { cardIntroPath, extraPaths, signFrontExtras, signPath, signSet } from "./media-sign.server";
 import {
   decodeCardLayers,
-  decodeImageDataUrl,
   decodeIntro,
   removePaths,
   storeCardLayers,
   storeIntro,
+  uploadSized,
+  type SizedCardPaths,
+  type SizedDataUrls,
 } from "./media-store.server";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/integrations/supabase/types";
+import { readUniversalBack } from "./card-launch.server";
 import { uuid as zuuid } from "./zod-uuid";
 import { publicClient } from "./public-client.server";
 import { readAllRows } from "./paged-read.server";
@@ -54,12 +55,6 @@ export const getEventPhotoUrls = createServerFn({ method: "GET" })
 
 const cardSide = z.enum(["front", "back"]);
 
-type SizedCardPaths = {
-  thumb: string | null;
-  medium: string | null;
-  large: string | null;
-};
-
 type CardPathColumn =
   | "card_path"
   | "card_path_thumb"
@@ -86,12 +81,6 @@ function cardPatch(side: CardSide, value: SizedCardPaths | null) {
   };
 }
 
-export type SizedDataUrls = {
-  thumb: string;
-  medium: string;
-  large: string;
-};
-
 type StoredSizes = [large: string | null, thumb: string | null, medium: string | null];
 
 /**
@@ -102,33 +91,6 @@ function filesBehind(isFront: boolean, sizes: StoredSizes): (string | null)[] {
   const [large] = sizes;
   if (!isFront || !large) return sizes;
   return [...sizes, ...extraPaths(large)];
-}
-
-async function uploadSized(
-  supabaseAdmin: SupabaseClient<Database>,
-  basePath: string,
-  dataUrls: SizedDataUrls,
-): Promise<SizedCardPaths> {
-  const sizes: (keyof SizedDataUrls)[] = ["large", "medium", "thumb"];
-  const paths: Partial<Record<keyof SizedDataUrls, string>> = {};
-
-  await Promise.all(
-    sizes.map(async (size) => {
-      const { contentType, ext, bytes } = decodeImageDataUrl(dataUrls[size]);
-      const path = `${basePath}-${size}.${ext}`;
-      const { error } = await supabaseAdmin.storage
-        .from("participant-photos")
-        .upload(path, bytes, { contentType, upsert: true });
-      if (error) throw error;
-      paths[size] = path;
-    }),
-  );
-
-  return {
-    large: paths.large ?? null,
-    medium: paths.medium ?? null,
-    thumb: paths.thumb ?? null,
-  };
 }
 
 async function storeCard(
@@ -195,7 +157,6 @@ export const getEventCardUrls = createServerFn({ method: "GET" })
   .validator((d: unknown) => z.object({ eventId: zuuid() }).parse(d))
   .handler(async ({ data }) => {
     const sb = publicClient();
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const [{ data: eps, error: epsError }, { data: event, error: eventError }] = await Promise.all([
       sb
         .from("event_participants")
@@ -203,11 +164,7 @@ export const getEventCardUrls = createServerFn({ method: "GET" })
           "id, card_path, card_path_thumb, card_path_medium, card_back_path, card_back_path_thumb, card_back_path_medium",
         )
         .eq("event_id", data.eventId),
-      supabaseAdmin
-        .from("events")
-        .select("card_back_path, card_back_path_thumb, card_back_path_medium")
-        .eq("id", data.eventId)
-        .maybeSingle(),
+      readUniversalBack(data.eventId),
     ]);
     if (epsError) throw epsError;
     if (eventError) throw eventError;
@@ -255,12 +212,7 @@ export const getEventCardUrls = createServerFn({ method: "GET" })
 export const getEventCardBack = createServerFn({ method: "GET" })
   .validator((d: unknown) => z.object({ eventId: zuuid() }).parse(d))
   .handler(async ({ data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: event, error } = await supabaseAdmin
-      .from("events")
-      .select("card_back_path, card_back_path_thumb, card_back_path_medium")
-      .eq("id", data.eventId)
-      .maybeSingle();
+    const { data: event, error } = await readUniversalBack(data.eventId);
     if (error) throw error;
     if (!event?.card_back_path) return { urls: { thumb: null, medium: null, large: null } };
     return {

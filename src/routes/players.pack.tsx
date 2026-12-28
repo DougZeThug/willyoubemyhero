@@ -58,11 +58,13 @@ import { deviceId, usePackIdentity } from "@/lib/device-id";
 import { PACK_FOIL } from "@/lib/brand";
 import {
   copiesAfterSale,
+  PACK_SIZE,
   packStage,
   packStep,
+  packWaiting,
+  sealedHead,
   type PackRosterSlot,
   type PackSlot,
-  type PackStep,
 } from "@/lib/pack";
 import { celebrationFor, upgradeLabel, type LocalBefore } from "@/lib/pack-outcome";
 import { ladderFor } from "@/lib/reveal-ladder";
@@ -118,8 +120,6 @@ export const Route = createFileRoute("/players/pack")({
   component: PackPage,
 });
 
-/** How many cards the wrapper shows flying out. The server deals exactly this many. */
-const PACK_SIZE = 3;
 /** Nothing sold from this pack. Shared so the stand memo does not rebuild every render. */
 const EMPTY_SOLD: Record<number, SoldSlot> = {};
 
@@ -132,15 +132,6 @@ type OpenRequest = {
   kind: "tear" | "resume";
   /** Bumped by the retry button, so an identical request still re-runs the effect. */
   nonce: number;
-};
-
-/** What stands over a wrapper that is not simply waiting to be torn. */
-const SEALED_HEAD: Partial<Record<PackStep["kind"], { title: string; line: string }>> = {
-  spent: {
-    title: "Already opened",
-    line: "Today's pack has been opened. The same cards come out again.",
-  },
-  none: { title: "Nothing to rip yet", line: "One pack a day, once there are cards to put in it." },
 };
 
 /** The one slot ref the row stores per card, from a dealt slot. */
@@ -663,6 +654,10 @@ function PackPage() {
     today: dayKey,
   });
   const nothingIn = !torn && today.kind === "none";
+  // Yesterday's answer can still be in hand just after midnight, and a special day is one day.
+  const todays = status.data?.day === dayKey ? status.data : null;
+  const packSize = todays?.packSize ?? PACK_SIZE;
+  const head = sealedHead(today, todays);
   const canTear =
     !torn && !nothingIn && !!identity && !!actor && !!status.data && !!bundle && collectionLoaded;
   /**
@@ -676,6 +671,8 @@ function PackPage() {
     if (!online) return { says: "No signal. Your pack will wait for you." };
     // Between combines, which is an answer and not a wait.
     if (!event && !eventLoading) return { says: "No pack to open right now." };
+    // The words over the pack say when, and it opens by itself: nothing to press for that.
+    if (today.kind === "none" && today.opensAt) return { says: "Not long now." };
     if (nothingIn) {
       return {
         says: "Nothing is in the packs right now. Look again tomorrow.",
@@ -819,6 +816,10 @@ function PackPage() {
         // belongs to the actor that asked for it — and to the day it was asked on.
         if (cancelled || actorRef.current !== sentAs || dealtOnRef.current !== sentOn) return;
         if (!res.ok) {
+          // The status first: it says whether this is a day with nothing in it, or a special
+          // pack torn in the minute before it is ready, on a phone that had not heard.
+          await qc.invalidateQueries({ queryKey: packStatusKey(sentAs) });
+          if (actorRef.current !== sentAs || dealtOnRef.current !== sentOn) return;
           setSlots([]);
           setOpenState("unavailable");
           return;
@@ -1220,6 +1221,13 @@ function PackPage() {
     cursor,
   });
 
+  // Torn a minute early, and now there is a pack: a sealed one, since the one that was torn had
+  // nothing in it and was never spent.
+  const early = openState === "unavailable" && !opening;
+  useEffect(() => {
+    if (early && packWaiting(status.data)) resetPack();
+  }, [early, status.data, resetPack]);
+
   // Insurance. `entering` is normally cleared by the stand landing, but a stand
   // that never mounts — a deal that failed, or the day tick re-sealing underneath
   // — would otherwise leave a deck of card backs pinned over a screen that has
@@ -1390,14 +1398,15 @@ function PackPage() {
           <PackScene
             // Only the look is seeded off this — how the pack tears, and which way
             // each card leans as it leaves. Nothing about which cards they are.
-            seed={`${dayKey}:${identity ?? ""}`}
+            // The size too, on a day that has its own: a foil is built for so many cards, and the
+            // answer that says how many can come in after it has been.
+            seed={`${dayKey}:${identity ?? ""}${packSize === PACK_SIZE ? "" : `:${packSize}`}`}
             backUrl={packBack.data?.urls ?? null}
-            packSize={PACK_SIZE}
+            packSize={packSize}
             year={String(event?.year ?? "")}
-            // Three, always: the server deals exactly that many, and every one
-            // shows the same back. Which of them is a secret is the stand's
-            // news to break.
-            slots={PACK_SIZE}
+            // As many as the server deals today, and every one shows the same back.
+            // Which of them is a secret is the stand's news to break.
+            slots={packSize}
             ready={canTear && online}
             hold={hold}
             onTear={tearOpen}
@@ -1411,10 +1420,8 @@ function PackPage() {
                 animate={{ opacity: stage === "opening" ? 0 : 1 }}
                 transition={{ duration: 0.3 }}
               >
-                <h1 className="nf-title">{SEALED_HEAD[today.kind]?.title ?? "Ready to rip?"}</h1>
-                <p className="mt-1.5 text-sm font-medium text-muted-foreground">
-                  {SEALED_HEAD[today.kind]?.line ?? "One pack a day. This one's yours."}
-                </p>
+                <h1 className="nf-title">{head.title}</h1>
+                <p className="mt-1.5 text-sm font-medium text-muted-foreground">{head.line}</p>
                 {/* Not over an empty pack, which is not theirs to open or to miss. */}
                 {!nothingIn && streak && streakLine(streak) && (
                   <p className="mt-1 text-meta font-bold text-gold">{streakLine(streak)}</p>
@@ -1436,7 +1443,7 @@ function PackPage() {
                     ? "Roster progress —"
                     : collectedCount > 0 && total > 0
                       ? `Roster progress ${collectedCount} / ${total}`
-                      : `${PACK_SIZE} prints in every pack`}
+                      : `${packSize} prints in ${packSize === PACK_SIZE ? "every" : "today's"} pack`}
                 </p>
               </>
             }
@@ -1451,6 +1458,7 @@ function PackPage() {
           <PackDealingSlot
             state={openState}
             again={openRequest?.kind === "resume"}
+            opensAt={todays?.opensAt}
             art={universalBack(packBack.data?.urls)}
             onRetry={askAgain}
           />

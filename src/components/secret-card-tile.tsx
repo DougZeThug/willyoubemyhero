@@ -25,6 +25,8 @@ export type SecretCardAdminRow = {
   people: string[] | null;
   /** What it says, typed out. */
   cardText: string | null;
+  /** Uploaded for the next launch, and in no pack before it. */
+  waiting: boolean;
   ownerCount: number;
 };
 
@@ -63,6 +65,21 @@ export function SecretArtThumb({
       No art
     </div>
   );
+}
+
+/** Why a card is in no pack. Nothing for one that is. */
+function NotInPacks({ card }: { card: SecretCardAdminRow }) {
+  const text = !card.active
+    ? "Retired"
+    : !card.hasArt
+      ? "No art · not in packs"
+      : card.waiting
+        ? "Waiting for the launch"
+        : null;
+  if (!text) return null;
+  // Waiting is the plan going well, and the other two are something to look at.
+  const tone = card.active && card.hasArt ? "text-primary" : "text-warn";
+  return <div className={cn("text-label font-semibold", tone)}>{text}</div>;
 }
 
 /**
@@ -150,11 +167,7 @@ export function SecretCardTile({
           <div className="font-display text-sm font-black uppercase leading-tight tracking-wide">
             {card.name}
           </div>
-          {(!card.active || !card.hasArt) && (
-            <div className="text-label font-semibold text-warn">
-              {!card.active ? "Retired" : "No art · not in packs"}
-            </div>
-          )}
+          <NotInPacks card={card} />
           <div className="truncate text-meta text-muted-foreground">
             {card.flavour || "No wording yet"}
           </div>

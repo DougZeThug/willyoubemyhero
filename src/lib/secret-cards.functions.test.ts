@@ -653,6 +653,107 @@ describe("the admin catalogue", () => {
     expect(insert.payload).not.toHaveProperty("event_id");
   });
 
+  describe("a card that is sent more than once, or has to wait", () => {
+    const ART = `data:image/webp;base64,${btoa("hello world!!")}`;
+    const LATER = "2999-01-01T05:01:00+00:00";
+    type Added = {
+      ok: boolean;
+      id?: string;
+      version?: string | null;
+      already?: boolean;
+      hasArt?: boolean;
+      error?: string;
+    };
+    const add = async (over: Record<string, unknown> = {}, waits?: boolean) => {
+      const { results } = await call<{ results: Added[] }>(
+        "createSecretCards",
+        { waits, cards: [{ id: CARD_ID, name: "Gary the Grill", dataUrl: ART, ...over }] },
+        asAdmin(),
+      );
+      return results[0];
+    };
+    const taken = { error: { code: "23505", message: "duplicate key" } };
+
+    it("takes the id the phone worked out, and says which art the card has now", async () => {
+      withDb({ "secret_cards.insert": { data: card(CARD_ID, { art_path: null }) } });
+      const added = await add();
+      expect(mock.callsFor("secret_cards", "insert")[0].payload).toMatchObject({ id: CARD_ID });
+      expect(added).toMatchObject({ ok: true, id: CARD_ID, already: false, hasArt: true });
+      const [path] = mock.storageBucket.upload.mock.calls[0];
+      expect(path).toContain(added.version);
+    });
+
+    it("changes nothing about a card that came through before, and still says its art", async () => {
+      const first = Date.parse("2026-07-01T00:00:05Z");
+      withDb({
+        "secret_cards.insert": taken,
+        "secret_cards.select": {
+          data: card(CARD_ID, { art_path: `secrets/${CARD_ID}/art-${first}.webp` }),
+        },
+      });
+      expect(await add()).toMatchObject({ ok: true, already: true, version: String(first) });
+      expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+      expect(mock.callsFor("secret_cards", "update")).toEqual([]);
+    });
+
+    // Its depth and film were cut from the art that was sent. On other art they look broken.
+    it("names no version once the card has been given other art", async () => {
+      const later = Date.parse("2026-07-03T00:00:00Z");
+      withDb({
+        "secret_cards.insert": taken,
+        "secret_cards.select": {
+          data: card(CARD_ID, { art_path: `secrets/${CARD_ID}/art-${later}.webp` }),
+        },
+      });
+      expect(await add()).toMatchObject({ ok: true, already: true, version: null });
+    });
+
+    it("finishes a card whose first try broke off before its art", async () => {
+      withDb({
+        "secret_cards.insert": taken,
+        "secret_cards.select": { data: card(CARD_ID, { art_path: null }) },
+      });
+      expect(await add()).toMatchObject({ ok: true, already: false, hasArt: true });
+      expect(mock.storageBucket.upload).toHaveBeenCalledTimes(1);
+    });
+
+    it("adds a card that waits", async () => {
+      withDb({
+        "secret_cards.insert": { data: card(CARD_ID, { art_path: null, goes_live_at: LATER }) },
+      });
+      expect(await add({}, true)).toMatchObject({ ok: true, hasArt: true });
+      expect(mock.callsFor("secret_cards", "delete")).toEqual([]);
+    });
+
+    // The one mistake with no way back: a card in somebody's vault three days early.
+    it.each([
+      ["the database has nowhere to keep it waiting", {}],
+      ["no launch is planned any more", { goes_live_at: null }],
+      ["the launch has just been", { goes_live_at: "2020-01-01T05:01:00+00:00" }],
+    ])("does not add a card that was promised to wait when %s", async (_, over) => {
+      withDb({ "secret_cards.insert": { data: card(CARD_ID, { art_path: null, ...over }) } });
+      const added = await add({}, true);
+      expect(added).toMatchObject({ ok: false });
+      expect(added.error).toMatch(/into packs right away/);
+      expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+      const [gone] = mock.callsFor("secret_cards", "delete");
+      expect(mock.eqValue(gone, "id")).toBe(CARD_ID);
+    });
+
+    it("says which cards are waiting, and does not hold the set open for them", async () => {
+      const res = await list(
+        [card(CARD_ID), card(OTHER_CARD, { goes_live_at: LATER })],
+        [owns(CARD_ID, ME)],
+        [ME],
+      );
+      expect(res.cards.map((c) => (c as unknown as { waiting: boolean }).waiting)).toEqual([
+        false,
+        true,
+      ]);
+      expect(res.exhausted).toBe(true);
+    });
+  });
+
   const upload = (mime = "image/webp", body = btoa("hello world!!")) =>
     call("uploadSecretCardArt", { id: CARD_ID, dataUrl: `data:${mime};base64,${body}` }, asAdmin());
 

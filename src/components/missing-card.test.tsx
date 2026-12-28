@@ -100,6 +100,12 @@ describe("a card nobody here has packed", () => {
     show({ step: { kind: "none" } });
     expect(screen.getByText("Nothing is in the packs right now.")).toBeInTheDocument();
   });
+
+  it("says when today's pack opens, in the minute before it can", () => {
+    show({ step: { kind: "none", opensAt: "2027-01-01T05:01:00Z" } });
+    expect(screen.getByText("Today's pack opens at 12:01 AM.")).toBeInTheDocument();
+    expect(actions()).not.toContain("Open today's pack");
+  });
 });
 
 describe("before anybody knows whether it is missing", () => {

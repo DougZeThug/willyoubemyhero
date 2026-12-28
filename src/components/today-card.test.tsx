@@ -132,6 +132,20 @@ describe("the pack, as a state", () => {
     expect(screen.getByText("No pack today")).toBeInTheDocument();
   });
 
+  it("says when today's pack opens, and sells no ticket before that", () => {
+    renderCard({ step: { kind: "none", opensAt: "2027-01-01T05:01:00Z" } });
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("Today's pack opens at 12:01 AM.")).toBeInTheDocument();
+    expect(screen.queryByText("No pack today")).toBeNull();
+  });
+
+  it("puts a special pack's own name on the ticket, and still opens it by the same words", () => {
+    renderCard({ step: { kind: "open", title: "Happy New Year" } });
+    expect(screen.getByText("Happy New Year")).toBeInTheDocument();
+    expect(screen.queryByText("Ready to open")).toBeNull();
+    expect(screen.getByRole("link", { name: "Open today's pack" })).toBeInTheDocument();
+  });
+
   it("still leads to a pack that is open, whatever the server says of today", () => {
     renderCard({ step: { kind: "none" }, pack: { state: "torn", left: 2 } });
     expect(screen.getByRole("link", { name: /finish your pack/i })).toBeInTheDocument();

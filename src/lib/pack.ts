@@ -3,13 +3,18 @@
 // Composition used to live here too — `packSeed` and `dealPack`, a seeded
 // shuffle with the last slot swapped for a card the phone did not hold. The
 // deal is Postgres's now (open_pack, via pack.functions.ts): three cards from
-// one pool of roster and secrets, owned or not. What stays here is the shape
-// the server answers with and the small pure rules the screen and the vault
-// both need, lifted out of players.pack.tsx so they can be tested without a
-// browser and so the e2e suite can build the pack it expects.
+// one pool of roster and secrets, owned or not, or whatever a special day asks
+// for. What stays here is the shape the server answers with and the small pure
+// rules the screen and the vault both need, lifted out of players.pack.tsx so
+// they can be tested without a browser and so the e2e suite can build the pack
+// it expects.
 import type { Edition } from "./card-edition";
 import type { CompletedCollection } from "./collection-trophies";
+import { leagueTime } from "./league-day";
 import type { SecretCardView } from "./secret-cards";
+
+/** An ordinary day's pack. A special day says otherwise in its status. */
+export const PACK_SIZE = 3;
 
 /**
  * A roster card in the pack.
@@ -90,6 +95,17 @@ export type PackStatus = {
   /** How many secrets this identity owns. Never how many exist. */
   secretsOwned: number;
   resetsAt: string | null;
+  /**
+   * What makes today's pack a special one: how many cards, and its own words for itself.
+   *
+   * Only ever about today, because a word about tomorrow's would be the surprise gone. All
+   * absent on an ordinary day and against a database that has no special days yet.
+   */
+  packSize?: number;
+  title?: string | null;
+  line?: string | null;
+  /** When it can be opened, while the cards it is made of are not out yet. */
+  opensAt?: string | null;
 };
 
 /**
@@ -179,14 +195,14 @@ export function packWaiting(status: PackStatus | null | undefined): boolean {
 export type PackStep =
   /** Still coming in. Nothing to press, and nothing claimed. */
   | { kind: "checking" }
-  /** Sealed, and there is something in it. */
-  | { kind: "open" }
+  /** Sealed, and there is something in it. `title` is a special pack's own. */
+  | { kind: "open"; title?: string | null }
   /** Torn on this phone, with cards still face down. */
   | { kind: "finish"; left: number }
   /** Spent. `elsewhere` when it was opened on another phone: this one can still show it. */
   | { kind: "spent"; elsewhere: boolean }
-  /** The server has said there is nothing to deal. */
-  | { kind: "none" };
+  /** The server has said there is nothing to deal, or not before `opensAt`. */
+  | { kind: "none"; opensAt?: string | null };
 
 export function packStep(args: {
   progress: { state: TodayPack["state"] | "loading"; left: number };
@@ -206,8 +222,35 @@ export function packStep(args: {
   // signal. The pack screen asks again as it opens, and has words for both.
   if (!now) return { kind: asking ? "checking" : "open" };
   if (now.openedToday) return { kind: "spent", elsewhere: true };
-  if (now.claimed && !now.dealable) return { kind: "none" };
-  return { kind: "open" };
+  if (now.claimed && !now.dealable) {
+    return now.opensAt ? { kind: "none", opensAt: now.opensAt } : { kind: "none" };
+  }
+  return now.title ? { kind: "open", title: now.title } : { kind: "open" };
+}
+
+/** What stands over the wrapper on the pack screen. `status` is today's, or nothing. */
+export function sealedHead(
+  step: PackStep,
+  status: PackStatus | null,
+): { title: string; line: string } {
+  if (step.kind === "spent") {
+    return {
+      title: "Already opened",
+      line: "Today's pack has been opened. The same cards come out again.",
+    };
+  }
+  if (step.kind === "none") {
+    return step.opensAt
+      ? { title: "Almost time", line: `Today's pack opens at ${leagueTime(step.opensAt)}.` }
+      : {
+          title: "Nothing to rip yet",
+          line: "One pack a day, once there are cards to put in it.",
+        };
+  }
+  return {
+    title: status?.title ?? "Ready to rip?",
+    line: status?.line ?? "One pack a day. This one's yours.",
+  };
 }
 
 /**

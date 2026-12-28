@@ -34,6 +34,7 @@ import {
   type ServerFnMock,
   packRecap,
 } from "./fixtures";
+import { leagueDay } from "../src/lib/league-day";
 
 const LABEL = process.env.FACTORY_SHOTS ?? "";
 const OUT = process.env.FACTORY_SHOT_DIR ?? "";
@@ -207,9 +208,9 @@ const packReady = async (page: Page) => {
 
 // The stand, with the first card on it. Reduced motion is on in the context, so
 // the tear is short, but the step counter is the thing that proves it is there.
-const toStand = async (page: Page) => {
+const toStand = async (page: Page, cards = 3) => {
   await tearPack(page);
-  await expect(page.getByTestId("stand-step")).toHaveText("1 / 3", { timeout: 20_000 });
+  await expect(page.getByTestId("stand-step")).toHaveText(`1 / ${cards}`, { timeout: 20_000 });
   await expect(page.getByRole("button", { name: /reveal all/i })).toBeEnabled();
 };
 
@@ -232,8 +233,8 @@ const halfTorn = async (page: Page) => {
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.12, { steps: 12 });
 };
 
-const toSummary = async (page: Page) => {
-  await toStand(page);
+const toSummary = async (page: Page, cards = 3) => {
+  await toStand(page, cards);
   await page.getByRole("button", { name: /reveal all/i }).click();
   await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
   // The record is below the fold on a phone, and it is what a capture is here to compare.
@@ -258,6 +259,39 @@ const PACK = {
   ready: packReady,
   viewports: ["320x568"],
   arrange: (server: ServerFnMock) => server.set("openPack", packResponse()),
+};
+
+/** What the server says on a day whose pack is not the ordinary three. */
+const SPECIAL_STATUS = {
+  claimed: true,
+  day: leagueDay(),
+  openedToday: false,
+  dealable: true,
+  secretsOwned: 0,
+  resetsAt: null,
+  packSize: 5,
+  title: "Happy New Year",
+  line: "Five cards, today only. At least one is from the party.",
+  opensAt: null,
+};
+const SPECIAL_CARDS = ["Gary The Grill", "The Gazebo", "Sir Barks A Lot", "Bean D.Bag", "Dana (Zoo Pals)"]; // prettier-ignore
+const SPECIAL_PACK = {
+  ...PACK,
+  arrange: (server: ServerFnMock) => {
+    server.set("getPackStatus", SPECIAL_STATUS);
+    server.set(
+      "openPack",
+      packResponse(
+        SPECIAL_CARDS.map((name, i) =>
+          secretSlot({
+            id: `special-${i}`,
+            pullId: `pull-${i}`,
+            card: { ...SECRET_CARD, id: `special-${i}`, name, artUrl: ART_URL },
+          }),
+        ),
+      ),
+    );
+  },
 };
 
 // The dust shop. Dust on is the commissioner's switch, carried on the event.
@@ -866,7 +900,106 @@ const SCENES: Scene[] = [
       await expect(page.getByRole("button", { name: "Next card" })).toBeEnabled();
     },
   },
-  { ...PACK, name: "pack-summary", act: toSummary },
+  { ...PACK, name: "pack-summary", act: (page) => toSummary(page) },
+  // A special day: five cards, and words of its own.
+  { ...SPECIAL_PACK, name: "special-pack-sealed" },
+  {
+    ...SPECIAL_PACK,
+    name: "special-pack-foil",
+    motion: true,
+    foil: true,
+    arrange: (server: ServerFnMock) => {
+      SPECIAL_PACK.arrange(server);
+      withBack(server);
+    },
+    act: async (page) => {
+      await halfTorn(page);
+      await page.mouse.up();
+      await tearPack(page);
+      // The cards leaving the foil, all five of them.
+      await page.waitForTimeout(700);
+    },
+  },
+  {
+    ...SPECIAL_PACK,
+    name: "special-pack-stand",
+    act: async (page) => {
+      await toStand(page, 5);
+      await turnCard(page);
+      await expect(page.getByRole("button", { name: "Next card" })).toBeEnabled();
+    },
+  },
+  { ...SPECIAL_PACK, name: "special-pack-summary", act: (page) => toSummary(page, 5) },
+  {
+    ...SPECIAL_PACK,
+    name: "special-pack-share",
+    act: async (page) => {
+      await toSummary(page, 5);
+      await page
+        .getByRole("button", { name: /^share/i })
+        .first()
+        .click();
+      await expect(page.getByRole("dialog").locator("img").first()).toBeVisible();
+    },
+  },
+  {
+    // The minute between the day turning over and its cards coming out.
+    ...SPECIAL_PACK,
+    name: "special-pack-early",
+    arrange: (server: ServerFnMock) =>
+      server.set("getPackStatus", {
+        ...SPECIAL_STATUS,
+        dealable: false,
+        opensAt: `${leagueDay()}T17:01:00Z`,
+      }),
+    ready: async (page) => {
+      await expect(page.getByRole("heading", { name: "Almost time" })).toBeVisible({ timeout: 40_000 }); // prettier-ignore
+    },
+  },
+  {
+    // The switch, with cards waiting behind it, and the box that takes a zip of new ones.
+    name: "card-launch",
+    admin: true,
+    path: "/admin",
+    arrange: (server) => {
+      const row = (id: string, name: string, collection: string, hasIntro: boolean) => ({ ...SECRET_CARD, id, name, collection, active: true, weight: 100, hasArt: true, artUrl: ART_URL, hasDepth: true, hasIntro, waiting: true, ownerCount: 0 }); // prettier-ignore
+      server.set("getCardLaunch", {
+        ready: true,
+        goesLiveAt: "2027-01-01T05:01:00Z",
+        backUrl: BACK_URL,
+        packs: [
+          { day: "2027-01-01", cardCount: 5, promisedSet: "party", sets: ["party", "pets"], title: "Happy New Year" }, // prettier-ignore
+        ],
+      });
+      server.set("listSecretCards", {
+        cards: [
+          row("secret-gary", "Gary The Grill", "party", true),
+          row("secret-gazebo", "The Gazebo", "pets", false),
+          row("secret-barks", "Sir Barks A Lot", "pets", false),
+        ],
+        collections: [
+          { id: "party", label: "Garden Party", accent: null, active: true },
+          { id: "pets", label: "Garden Pets", accent: null, active: true },
+        ],
+        participants: [],
+        claimedMembers: 0,
+        exhausted: false,
+      });
+      server.set("listCardPromptTemplates", { templates: [] });
+      server.set("listCardPromptRuns", { runs: [] });
+      server.set("listMemberClaims", []);
+      server.set("getAwardTally", { tally: {}, totalVotes: 0 });
+      server.set("getOwnershipAudit", { players: [], stranded: [] });
+    },
+    ready: async (page) => {
+      await expect(page.getByText(/^3 cards are waiting/)).toBeVisible({ timeout: 40_000 });
+    },
+    act: async (page) => {
+      await page
+        .getByRole("heading", { name: "Card Launch" })
+        .evaluate((el) => el.scrollIntoView({ block: "start" }));
+    },
+  },
   {
     ...PACK,
     name: "pack-retry",

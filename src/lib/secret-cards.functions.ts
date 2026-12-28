@@ -4,6 +4,7 @@ import { z } from "zod";
 import { knownActor } from "./require-auth.server";
 import { requireLeagueAdmin } from "./league-admin.server";
 import { artFile } from "./art-export";
+import { isOut } from "./card-launch";
 import {
   decodeCardLayers,
   decodeImageDataUrl,
@@ -343,6 +344,8 @@ export const listSecretCards = createServerFn({ method: "GET" }).handler(async (
         // Null while the column is not there yet, and an empty list when nobody is named.
         people: row.people ?? null,
         cardText: row.card_text ?? null,
+        // Uploaded for the next launch, and in no pack until then.
+        waiting: !isOut(row.goes_live_at),
         ownerCount: owners.get(row.id) ?? 0,
       };
     }),
@@ -351,7 +354,7 @@ export const listSecretCards = createServerFn({ method: "GET" }).handler(async (
   // Mirrors pull_secret_card's WHERE clause: weight 0 takes a card out of the
   // daily draw without retiring it, so it can never be "found" and must not
   // hold the set back from reading as exhausted.
-  const pullable = cards.filter((c) => c.active && c.hasArt && c.weight > 0);
+  const pullable = cards.filter((c) => c.active && c.hasArt && c.weight > 0 && !c.waiting);
 
   // Roster for the grant control: id + display name only, sorted for the picker.
   // Kept on this response so the panel needs no second round trip; the admin
@@ -620,6 +623,96 @@ export const deleteSecretCollection = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+const newCard = z.object({
+  /**
+   * The card's id, chosen by the phone, so that sending the same card twice cannot make two of it.
+   * A phone that lost the answer to its first try has no other way to know.
+   */
+  id: zuuid().optional(),
+  name: cardName,
+  flavour: cardFlavour.optional(),
+  collection: cardCollection.optional(),
+  dataUrl: cardArt.optional(),
+});
+
+type AddedCard =
+  | {
+      name: string;
+      ok: true;
+      id: string;
+      hasArt: boolean;
+      /** Which art the card has, for what goes with it. Null when that is not the art just sent. */
+      version: string | null;
+      /** It was in the set before, and nothing about it was changed. */
+      already: boolean;
+    }
+  | { name: string; ok: false; error: string };
+
+/** How long after its row a card's own first art can land. Later art is a replacement. */
+const FIRST_ART_MS = 2 * 60_000;
+
+/** The answer for a card that is in the set with art, sent again. */
+function alreadyThere(row: SecretCardRow & { art_path: string }): AddedCard {
+  const { version } = artFile(row.art_path);
+  const original = Number(version) - Date.parse(row.created_at) < FIRST_ART_MS;
+  return {
+    name: row.name,
+    ok: true,
+    id: row.id,
+    hasArt: true,
+    version: original ? version : null,
+    already: true,
+  };
+}
+
+async function addCard(input: z.infer<typeof newCard>, waits: boolean): Promise<AddedCard> {
+  const db = await adminDb();
+  const { name } = input;
+  const inserted = await db
+    .from("secret_cards")
+    .insert({
+      ...(input.id && { id: input.id }),
+      name,
+      flavour: input.flavour ?? null,
+      collection: input.collection ?? null,
+    })
+    .select("*")
+    .single<SecretCardRow>();
+  let row = inserted.data;
+  if (inserted.error) {
+    // 23505: the id is taken, so this card came through on an earlier try.
+    if (!input.id || inserted.error.code !== "23505") {
+      return { name, ok: false, error: inserted.error.message };
+    }
+    const found = await db
+      .from("secret_cards")
+      .select("*")
+      .eq("id", input.id)
+      .maybeSingle<SecretCardRow>();
+    row = found.data;
+    if (row?.art_path) return alreadyThere({ ...row, art_path: row.art_path });
+  }
+  if (!row) return { name, ok: false, error: "That card could not be read back." };
+  const { id } = row;
+
+  // Before the art, because the art is what puts a card in packs, and a card somebody has pulled
+  // cannot be taken back. The screen said it would wait; a database without the launch in it, or
+  // one whose time has just come, would have dealt it.
+  if (waits && isOut(row.goes_live_at)) {
+    await db.from("secret_cards").delete().eq("id", id);
+    return { name, ok: false, error: "Not added: it would have gone into packs right away." };
+  }
+  if (!input.dataUrl) return { name, ok: true, id, hasArt: false, version: null, already: false };
+  try {
+    const path = await storeArt(id, input.dataUrl);
+    return { name, ok: true, id, hasArt: true, version: artFile(path).version, already: false };
+  } catch (e) {
+    // The row survives without art. It is invisible to the pull until the
+    // admin retries the upload, which is the safe direction to fail.
+    return { name, ok: false, error: errorMessage(e, "upload failed") };
+  }
+}
+
 /**
  * Add cards to the set. Bulk, because the alternative is twelve rounds of pick-
  * file-type-name-tap-save on a phone the night before, which does not happen.
@@ -632,57 +725,17 @@ export const createSecretCards = createServerFn({ method: "POST" })
   .validator((d: unknown) =>
     z
       .object({
-        cards: z
-          .array(
-            z.object({
-              name: cardName,
-              flavour: cardFlavour.optional(),
-              collection: cardCollection.optional(),
-              dataUrl: cardArt.optional(),
-            }),
-          )
-          .min(1)
-          .max(40),
+        cards: z.array(newCard).min(1).max(40),
+        /** The screen promised that these wait for the launch. */
+        waits: z.boolean().optional(),
       })
       .parse(d),
   )
   .handler(async ({ data }) => {
     await requireLeagueAdmin();
     await assertCollections(data.cards.map((c) => c.collection));
-    const db = await adminDb();
-
-    const results = [];
-    for (const input of data.cards) {
-      const { data: row, error } = await db
-        .from("secret_cards")
-        .insert({
-          name: input.name,
-          flavour: input.flavour ?? null,
-          collection: input.collection ?? null,
-        })
-        .select("id")
-        .single<{ id: string }>();
-      if (error) {
-        results.push({ name: input.name, ok: false as const, error: error.message });
-        continue;
-      }
-      if (!input.dataUrl) {
-        results.push({ name: input.name, ok: true as const, id: row.id, hasArt: false });
-        continue;
-      }
-      try {
-        await storeArt(row.id, input.dataUrl);
-        results.push({ name: input.name, ok: true as const, id: row.id, hasArt: true });
-      } catch (e) {
-        // The row survives without art. It is invisible to the pull until the
-        // admin retries the upload, which is the safe direction to fail.
-        results.push({
-          name: input.name,
-          ok: false as const,
-          error: errorMessage(e, "upload failed"),
-        });
-      }
-    }
+    const results: AddedCard[] = [];
+    for (const input of data.cards) results.push(await addCard(input, data.waits ?? false));
     return { ok: true as const, results };
   });
 

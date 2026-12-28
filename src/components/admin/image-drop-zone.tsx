@@ -10,12 +10,15 @@ import { cn } from "@/lib/utils";
 export function ImageDropZone({
   onFiles,
   multiple = false,
+  zips = false,
   busy = false,
   className,
   children,
 }: {
   onFiles: (files: File[]) => void;
   multiple?: boolean;
+  /** Take a zip of pictures as well. */
+  zips?: boolean;
   busy?: boolean;
   className?: string;
   children: ReactNode;
@@ -63,7 +66,7 @@ export function ImageDropZone({
         ref={inputRef}
         type="file"
         multiple={multiple}
-        accept={IMAGE_ACCEPT}
+        accept={zips ? `${IMAGE_ACCEPT},.zip,application/zip` : IMAGE_ACCEPT}
         className="hidden"
         onChange={(e) => {
           take(e.target.files);

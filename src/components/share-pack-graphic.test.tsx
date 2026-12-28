@@ -55,6 +55,12 @@ describe("SharePack", () => {
     for (const name of ["Alpha", "Beta", "Gamma"]) expect(screen.getByText(name)).toBeTruthy();
   });
 
+  it("shows all five of a special day's pack", () => {
+    const names = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"];
+    draw(names.map((name) => secret(name)));
+    for (const name of names) expect(screen.getByText(name)).toBeTruthy();
+  });
+
   it("puts the roster count under roster cards, and under nothing else", () => {
     const { unmount } = draw([roster("Beta"), secret("Alpha")]);
     expect(screen.getByText("Roster progress")).toBeTruthy();

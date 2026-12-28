@@ -7,16 +7,26 @@ import {
   SECRET_CAPTION,
   sharePackLayout,
   SHARE_H,
+  SHARE_PER_LINE,
   SHARE_W,
 } from "./share-pack-layout";
 
-// Every way a three-card pack can split: [roster cards, secrets].
+// Every way a pack can split, [roster cards, secrets]: an ordinary three, and a special day's five.
 const PACKS: [number, number][] = [
   [3, 0],
   [2, 1],
   [1, 2],
   [0, 3],
+  [5, 0],
+  [4, 1],
+  [3, 2],
+  [2, 3],
+  [1, 4],
+  [0, 5],
 ];
+/** A row holds this many and then starts another. */
+const across = (cards: number) => Math.min(cards, SHARE_PER_LINE);
+const linesOf = (cards: number) => Math.ceil(cards / SHARE_PER_LINE);
 
 describe("sharePackLayout", () => {
   it("gives the roster row less room when a secret has to share the page", () => {
@@ -44,7 +54,8 @@ describe("sharePackLayout", () => {
   it("keeps a whole row of secrets inside the canvas sideways", () => {
     for (const [roster, secrets] of PACKS.filter(([, s]) => s > 0)) {
       const { secret } = sharePackLayout(roster, secrets);
-      expect(secret * secrets + 28 * (secrets - 1) + 64 * 2).toBeLessThanOrEqual(SHARE_W);
+      const row = across(secrets);
+      expect(secret * row + 28 * (row - 1) + 64 * 2).toBeLessThanOrEqual(SHARE_W);
     }
   });
 
@@ -54,8 +65,10 @@ describe("sharePackLayout", () => {
     for (const [rosterCount, secretCount] of PACKS) {
       const { roster, secret } = sharePackLayout(rosterCount, secretCount);
       const rows: number[] = [];
-      if (rosterCount > 0) rows.push(roster * 1.4 + ROSTER_CAPTION);
-      if (secretCount > 0) rows.push(50 + secret * 1.4 + SECRET_CAPTION);
+      const stack = (cards: number, height: number) =>
+        linesOf(cards) * height + (linesOf(cards) - 1) * 28;
+      if (rosterCount > 0) rows.push(stack(rosterCount, roster * 1.4 + ROSTER_CAPTION));
+      if (secretCount > 0) rows.push(50 + stack(secretCount, secret * 1.4 + SECRET_CAPTION));
       const used = 64 * 2 + HEADER + FOOTER + 28 * (rows.length + 1) + rows.reduce((a, b) => a + b);
       expect(used).toBeLessThanOrEqual(SHARE_H);
     }
@@ -79,7 +92,9 @@ describe("sharePackLayout", () => {
     // would mean the budget had been overspent somewhere above.
     for (const [roster, secrets] of PACKS) {
       const layout = sharePackLayout(roster, secrets);
-      expect(roster > 0 ? layout.roster : layout.secret).toBeGreaterThan(150);
+      // Up to three lines of cards on a special day, against two, so those stand a little smaller.
+      const least = roster + secrets > SHARE_PER_LINE ? 110 : 150;
+      expect(roster > 0 ? layout.roster : layout.secret).toBeGreaterThan(least);
       if (secrets > 0) expect(layout.secret).toBeGreaterThan(150);
     }
   });

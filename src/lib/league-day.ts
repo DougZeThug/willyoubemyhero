@@ -24,3 +24,12 @@ export function leagueDay(at: Date = new Date()): string {
     day: "2-digit",
   }).format(at);
 }
+
+/** "12:01 AM", by the league's clock: what a phone on another one has to be told. */
+export function leagueTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: LEAGUE_TIME_ZONE,
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}

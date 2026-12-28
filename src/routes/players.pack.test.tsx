@@ -194,4 +194,24 @@ describe("what stands over a pack nobody has torn on this phone", () => {
     expect(await title()).toHaveTextContent("Already opened");
     expect(screen.getByText(/the same cards come out again/i)).toBeInTheDocument();
   });
+
+  it("gives a special day's pack its own words", async () => {
+    answer({ packSize: 5, title: "Happy New Year", line: "Five cards, today only." });
+    render(<PackPage />);
+    expect(await title()).toHaveTextContent("Happy New Year");
+    expect(screen.getByText("Five cards, today only.")).toBeInTheDocument();
+    expect(screen.getByText("5 prints in today's pack")).toBeInTheDocument();
+  });
+
+  it("holds a pack whose cards are not out yet, says when, and asks for nothing", async () => {
+    const opensAt = new Date(`${leagueDay()}T17:01:00Z`).toISOString();
+    answer({ dealable: false, packSize: 5, title: "Happy New Year", opensAt });
+    render(<PackPage />);
+    expect(await title()).toHaveTextContent("Almost time");
+    expect(screen.getByText(/^Today's pack opens at \d+:01 [AP]M\.$/)).toBeInTheDocument();
+    expect(screen.getByText("Not long now.")).toBeInTheDocument();
+    // What it is made of stays a surprise, and it opens by itself.
+    expect(document.body).not.toHaveTextContent("Happy New Year");
+    expect(screen.queryByRole("button", { name: /rip|open|tear|try again/i })).toBeNull();
+  });
 });
