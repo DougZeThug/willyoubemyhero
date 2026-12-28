@@ -54,6 +54,9 @@ export function finishName(item: TradeItemView): string {
     : secretTierStyle(item.tier).label;
 }
 
+/** One copy and no other, whichever read of the spares it came out of. */
+const copyIdOf = (item: TradeItemView) => (item.kind === "roster" ? item.copyId : item.pullId);
+
 /** "Rare and Mythic", "2 × Rare": what is still in the Vault once this copy of it has gone. */
 export function keptFinishes(
   copies: readonly { item: TradeItemView }[],
@@ -61,7 +64,7 @@ export function keptFinishes(
 ): string | null {
   const left = new Map<string, number>();
   for (const copy of copies) {
-    if (copy === going) continue;
+    if (copyIdOf(copy.item) === copyIdOf(going.item)) continue;
     const name = finishName(copy.item);
     left.set(name, (left.get(name) ?? 0) + 1);
   }

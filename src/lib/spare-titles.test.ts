@@ -66,6 +66,9 @@ describe("what stays behind", () => {
     const [rare, mythic] = [secret("a", "rare"), secret("b", "mythic")];
     expect(keptFinishes([rare, mythic], rare)).toBe("Mythic");
     expect(keptFinishes([rare, mythic], mythic)).toBe("Rare");
+    // Picked before the spares were read again, it is still that copy.
+    expect(keptFinishes([secret("a", "rare"), secret("b", "mythic")], rare)).toBe("Mythic");
+    expect(keptFinishes([roster("a", "gold"), roster("b", "standard")], roster("a", "gold"))).toBe("Standard"); // prettier-ignore
   });
 
   it("counts them where several are alike, and says nothing where none is left", () => {
