@@ -97,9 +97,11 @@ slash. A card in the Showcase says "In your Showcase" with a Remove beside it. A
 button that puts it there.
 
 A secret says who is on it in a line of its own under the name, when an admin has written that down,
-and then **What the card says** stands over Print details: the stats, the lines and the scouting
-report as text that grows with the phone's own and can be read out. Both are only there on a card you
-hold.
+and then **What the card says** stands over Print details. It is the card's small print, set to be
+read: what the card calls itself, its line in large letters, the stats in a column with their figures
+under one another, and the scouting report and whatever else is on it as prose. The words are the
+card's own, and none is added or left out. It is all text, so it grows with the phone's own and a
+screen reader reads the same card. Both are only there on a card you hold.
 
 **Print details** is shut until it is pressed. It has the level or finish with its base chance, and
 how many copies you hold. A secret also has the day the (oldest) one was pulled and how many

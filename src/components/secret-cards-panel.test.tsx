@@ -262,7 +262,7 @@ describe("who is on a card, and what it says", () => {
     const people = screen.getByRole("textbox", { name: /^People on the card/ });
     expect(people).toHaveValue("Dana");
     await userEvent.type(people, ", KJ ,");
-    await userEvent.type(screen.getByLabelText("What the card says"), "We throw shade.");
+    await userEvent.type(screen.getByLabelText(/^What the card says/), "We throw shade.");
     await save();
     await waitFor(() => expect(updateSecretCard).toHaveBeenCalled());
     expect(updateSecretCard.mock.calls[0]![0].data).toEqual({

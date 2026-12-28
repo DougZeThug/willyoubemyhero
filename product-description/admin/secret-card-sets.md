@@ -43,7 +43,9 @@ and — at the bottom, in red — "Remove from the set".
 **People on the card** takes the names as they are printed, with a comma between them: up to twelve,
 and a short name stays short. **What the card says** is the small print typed out, up to 2,000
 characters. Only whoever holds the card gets either. They find it in the vault by its people and read
-the text on the open card. Both need two columns that a script adds to the database once. Until it has
+the text on the open card. It takes one thing to a line: "Nap Readiness 97" is a stat, a line that is
+only a quote is a quote and the first of them goes on top in large letters, "Scouting report: …" gets
+its label over it, and everything else is a paragraph. Both need two columns that a script adds to the database once. Until it has
 run the sheet says so in their place, and everything else works.
 
 **Also found by** is for a name that is not on that list: the team on a player's print, or a full name

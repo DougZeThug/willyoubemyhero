@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { BookOpenText, ChevronDown, ScrollText } from "lucide-react";
 import { LevelPips } from "@/components/level-pips";
 import { heldByLabel } from "@/lib/card-pulls";
+import { cardWords, type CardWord } from "@/lib/card-words";
 import { editionBaseChance, editionStyle, type Edition } from "@/lib/card-edition";
 import { formatDay } from "@/lib/format";
 import { secretTierOddsLabel, secretTierStyle } from "@/lib/secret-rarity";
@@ -39,13 +40,62 @@ export function PrintDetails({ facts }: { facts: readonly (PrintFact | null)[] }
 /**
  * The words on the picture, as words: they grow with the phone's text, wrap, and can be read
  * out. Half of what is funny about a card is set in type too small to hold up to anybody.
+ *
+ * Set like the card sets them and not run together: its line on its own, the figures in a column,
+ * the rest as prose. It is all text in reading order, so a screen reader gets the same card.
  */
 export function CardWords({ text }: { text: string }) {
+  const { lead, quote, words } = cardWords(text);
   return (
     <Fold icon={<BookOpenText />} title="What the card says">
-      <p className="whitespace-pre-line pb-4 pl-[36px] leading-relaxed">{text}</p>
+      <div className="nf-words">
+        {lead && (
+          <p>
+            <b>{lead.title}</b> {lead.rest}
+          </p>
+        )}
+        {quote && (
+          <blockquote>
+            <p>{quote}</p>
+          </blockquote>
+        )}
+        {words.map((word, i) => (
+          <CardWordView key={i} word={word} />
+        ))}
+      </div>
     </Fold>
   );
+}
+
+function CardWordView({ word }: { word: CardWord }) {
+  switch (word.kind) {
+    case "stats":
+      return (
+        <dl>
+          {word.stats.map(({ label, value }, i) => (
+            <div key={i}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      );
+    case "quotes":
+      return word.quotes.map((said) => (
+        <p key={said} className="font-semibold">
+          {said}
+        </p>
+      ));
+    case "said":
+      return (
+        <div>
+          <p className="nf-mark mb-1 text-gold">{word.label}</p>
+          <p>{word.text}</p>
+        </div>
+      );
+    case "text":
+      return <p>{word.text}</p>;
+  }
 }
 
 function Fold({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {

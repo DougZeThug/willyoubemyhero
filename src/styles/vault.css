@@ -1166,6 +1166,60 @@ button.nf-plaque:active {
   font-weight: 400;
   line-height: 1.45;
 }
+/* What the card says, set the way the card sets it. The whole width of the drawer is its own: at
+   200% type the indent the facts below have would leave three words to a line. */
+.nf-words {
+  display: grid;
+  gap: 16px;
+  max-width: 62ch;
+  padding: 4px 2px 20px;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.nf-words > p:first-child {
+  color: var(--muted-foreground);
+}
+.nf-words > p:first-child:only-child {
+  color: inherit;
+}
+.nf-words b {
+  display: block;
+  color: var(--foreground);
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+.nf-words blockquote {
+  padding-left: 14px;
+  border-left: 3px solid var(--gold);
+  font: italic 800 clamp(1.625rem, 7.4vw, 2rem) / 1.08 var(--font-display);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.nf-words dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+  column-gap: 28px;
+}
+.nf-words dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.nf-words dt {
+  min-width: 0;
+  color: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.nf-words dd {
+  flex: none;
+  font: 800 1.375rem / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
 .nf-curator {
   width: 100%;
   max-width: 520px;
