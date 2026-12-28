@@ -242,16 +242,19 @@ whether the cards are open or shut.
   you what you got is not a record of anything. A Declined, Pulled or Expired
   receipt is not an exception: nothing moved, so the other side's cards stay
   face-down, named and levelled but not shown.
-- **A card you have since milled or sold.** Different, and worse: that half of
-  the receipt empties to "Nothing left on this side." and never comes back, on a piece of
-  history that ought to be settled. Flagged as a defect rather than described
-  as a feature.
+- **A card you have since milled or sold.** The receipt still names it, with
+  "That copy is no longer around." under it and no picture, and the line on the
+  folded receipt still counts it. What was swapped does not change because one
+  of the cards went later.
 
   > Technical note: milling and selling delete the copy, and a settled offer's
-  > items point at the copy rather than at a record of what it was, so the item
-  > goes with it. Trading the card on instead only changes who holds it, which
-  > is why that case keeps its picture and this one does not.
+  > items point at the copy, so the item goes with it. The name comes from the
+  > record that was written when the swap happened (`trades`), which has names
+  > and no picture. Trading the card on only changes who holds it, which is why
+  > that case keeps its picture.
 
+- **A card that is gone from an offer nobody took.** There is no record of a swap
+  that did not happen, so that side says "What was on this side is gone since."
 - **A phone handed around.** The screen is whoever the browser says it is. Two
   people sharing one handset share one inbox and one dot.
 

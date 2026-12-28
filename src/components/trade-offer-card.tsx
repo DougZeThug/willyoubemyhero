@@ -3,7 +3,7 @@ import { Check, ChevronDown, TriangleAlert } from "lucide-react";
 import { ParticipantAvatar } from "@/components/participant-avatar";
 import { TradeTable } from "@/components/trade-table";
 import type { HeldOf } from "@/hooks/use-held";
-import { timeAgo } from "@/lib/format";
+import { listed, timeAgo } from "@/lib/format";
 import { HoloCard } from "@/components/holo-card";
 import { SealedBack } from "@/components/pack-card-back";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
@@ -24,6 +24,7 @@ import {
   tradeItemsLabel,
   type TradeItemView,
   type TradeOfferView,
+  type GoneCard,
 } from "@/lib/trades";
 import { cn, nth } from "@/lib/utils";
 
@@ -221,34 +222,49 @@ export function TradeItemTile({
 
 function CardStrip({
   items,
+  since,
   lookup,
   conceal = false,
   backUrl = null,
 }: {
   items: TradeItemView[];
+  /** Cards that were in the swap and have no copy to draw any more. */
+  since: readonly GoneCard[];
   lookup: RosterCardLookup;
   /** Hide the art on anything in this strip the viewer does not already hold. */
   conceal?: boolean;
   backUrl?: ImageUrlSet | string | null;
 }) {
-  if (items.length === 0) {
+  if (items.length + since.length === 0) {
     // An item whose card has since been deleted is dropped on the way out, so a
     // side can arrive empty and must still render as something.
-    return <p className="text-meta text-muted-foreground">Nothing left on this side.</p>;
+    return <p className="text-meta text-muted-foreground">What was on this side is gone since.</p>;
   }
   return (
-    <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-px-1 pb-1">
-      {items.map((item) => (
-        <div key={item.kind === "secret" ? item.pullId : item.copyId} className="snap-start">
-          <TradeItemTile
-            item={item}
-            lookup={lookup}
-            concealed={conceal && item.viewerOwns === false}
-            backUrl={backUrl}
-          />
+    <>
+      {items.length > 0 && (
+        <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-px-1 pb-1">
+          {items.map((item) => (
+            <div key={item.kind === "secret" ? item.pullId : item.copyId} className="snap-start">
+              <TradeItemTile
+                item={item}
+                lookup={lookup}
+                concealed={conceal && item.viewerOwns === false}
+                backUrl={backUrl}
+              />
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+      {since.length > 0 && (
+        <p className="text-meta">
+          {listed(since.map((card) => card.name))}
+          <span className="block text-muted-foreground">
+            {since.length === 1 ? "That copy is" : "Those copies are"} no longer around.
+          </span>
+        </p>
+      )}
+    </>
   );
 }
 
@@ -281,6 +297,9 @@ function StatusChip({ offer }: { offer: TradeOfferView }) {
   );
 }
 
+/** One side of a settled offer: what is on it, and what was and has been sold since. */
+type Side = { items: TradeItemView[]; since: readonly GoneCard[] };
+
 /**
  * An offer in one line.
  *
@@ -290,17 +309,76 @@ function StatusChip({ offer }: { offer: TradeOfferView }) {
  * the same one-a-side symmetry rule the confirm sheet uses: past one a side no sentence carries
  * the names anyway, and naming one side while counting the other reads as though the two were
  * different kinds of thing.
+ *
+ * "This for that" is a swap, and only one that happened. The rest says what was offered and what
+ * was asked for, and that it came to nothing.
  */
 function summaryOf(
-  { iGive, iGet }: Pick<ReturnType<typeof offerPerspective>, "iGive" | "iGet">,
+  { iAmProposer, iGive, iGet }: { iAmProposer: boolean; iGive: Side; iGet: Side },
+  tone: ReturnType<typeof offerStatusTone>,
   named: boolean,
   rosterName: (eventParticipantId: string) => string,
 ): string {
-  const say =
-    named && iGive.length === 1 && iGet.length === 1
-      ? (items: TradeItemView[]) => tradeItemName(nth(items, 0), rosterName)
-      : tradeItemsLabel;
-  return `${say(iGive)} for ${say(iGet)}`;
+  const size = ({ items, since }: Side) => items.length + since.length;
+  const byName = named && size(iGive) <= 1 && size(iGet) <= 1;
+  const say = ({ items, since }: Side) => {
+    // Only on an offer that came to nothing, which leaves no record of what was in it.
+    if (size({ items, since }) === 0) return "a card that is gone since";
+    if (!byName) return tradeItemsLabel(items, since);
+    return items[0] ? tradeItemName(items[0], rosterName) : nth(since, 0).name;
+  };
+  if (tone === "live" || tone === "won") return `${say(iGive)} for ${say(iGet)}`;
+  const [offered, asked] = iAmProposer ? [iGive, iGet] : [iGet, iGive];
+  const what = `Offered ${say(offered)}, requested ${say(asked)}.`;
+  return tone === "dead" ? `${what} No cards changed hands.` : what;
+}
+
+/**
+ * The two sides of a settled offer, opened.
+ *
+ * What was given and got only where something was. On an offer that was declined, taken back or ran
+ * out those words said that a swap had happened.
+ */
+function Receipt({
+  iAmProposer,
+  iGive,
+  iGet,
+  tone,
+  lookup,
+  backUrl,
+}: {
+  iAmProposer: boolean;
+  iGive: Side;
+  iGet: Side;
+  tone: ReturnType<typeof offerStatusTone>;
+  lookup: RosterCardLookup;
+  backUrl: ImageUrlSet | string | null;
+}) {
+  const won = tone === "won";
+  const mine = { side: iGive, conceal: false, label: won ? "You gave" : iAmProposer ? "Offered" : "Requested" }; // prettier-ignore
+  // What DID reach you is not concealed: toOfferViews marks the receiving side of an accepted
+  // offer as owned, so a receipt draws the card that arrived even after you have traded it on.
+  const theirs = { side: iGet, conceal: true, label: won ? "You got" : iAmProposer ? "Requested" : "Offered" }; // prettier-ignore
+  // Whoever offered comes first, as in the line above it.
+  const sides = won || iAmProposer ? [mine, theirs] : [theirs, mine];
+  return (
+    <div className="grid gap-3 border-t border-line p-4 sm:grid-cols-2">
+      {sides.map(({ side, conceal, label }) => (
+        <section key={label} aria-label={label} className="min-w-0">
+          <h4 className={cn("nf-mark mb-2", conceal && won ? "text-mint" : "text-paper")}>
+            {label}
+          </h4>
+          <CardStrip
+            items={side.items}
+            since={side.since}
+            lookup={lookup}
+            conceal={conceal}
+            backUrl={backUrl}
+          />
+        </section>
+      ))}
+    </div>
+  );
 }
 
 export type Retry = { run: () => void; busy: boolean };
@@ -367,7 +445,12 @@ export function TradeOfferCard({
 }: TradeOfferCardProps) {
   // Nothing in it to open while its cards are missing.
   const collapsible = foldable && offer.complete;
-  const { iAmProposer, theirId, iGive, iGet } = offerPerspective(offer, me);
+  const { iAmProposer, theirId, iGive, iGet, gaveSince, gotSince } = offerPerspective(offer, me);
+  const sides = {
+    iAmProposer,
+    iGive: { items: iGive, since: gaveSince },
+    iGet: { items: iGet, since: gotSince },
+  };
   const tone = offerStatusTone(offer.status);
   const pending = tone === "live";
 
@@ -403,14 +486,16 @@ export function TradeOfferCard({
               name={theirName}
               line={`${iAmProposer ? "Your offer" : "Their offer"} · ${timeAgo(settled, Date.now())}`}
             />
-            <StatusChip offer={offer} />
-            <ChevronDown
-              aria-hidden
-              className={cn(
-                "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
-                open && "rotate-180",
-              )}
-            />
+            <span className="ml-auto flex items-center gap-[11px]">
+              <StatusChip offer={offer} />
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+                  open && "rotate-180",
+                )}
+              />
+            </span>
           </button>
         </h3>
       ) : (
@@ -435,7 +520,7 @@ export function TradeOfferCard({
           pending ? "sr-only" : "pb-3 text-meta leading-relaxed",
         )}
       >
-        {offer.complete && summaryOf({ iGive, iGet }, collapsible, (id: string) => lookup(id).name)}
+        {offer.complete && summaryOf(sides, tone, collapsible, (id: string) => lookup(id).name)}
       </p>
 
       {!offer.complete ? (
@@ -443,21 +528,7 @@ export function TradeOfferCard({
       ) : pending ? (
         <TradeTable give={iGive} get={iGet} lookup={lookup} backUrl={backUrl} heldOf={heldOf} />
       ) : (
-        !folded && (
-          <div className="grid gap-3 border-t border-line p-4 sm:grid-cols-2">
-            <section aria-label="You give" className="min-w-0">
-              <h4 className="nf-mark mb-2 text-paper">You gave</h4>
-              <CardStrip items={iGive} lookup={lookup} />
-            </section>
-            <section aria-label="You get" className="min-w-0">
-              <h4 className="nf-mark mb-2 text-mint">You got</h4>
-              {/* What DID reach you is not concealed: toOfferViews marks the receiving
-                  side of an accepted offer as owned, so a receipt draws the card that
-                  arrived even after you have traded it on. */}
-              <CardStrip items={iGet} lookup={lookup} conceal backUrl={backUrl} />
-            </section>
-          </div>
-        )
+        !folded && <Receipt {...sides} tone={tone} lookup={lookup} backUrl={backUrl} />
       )}
 
       {actions && <div className="nf-deal">{actions}</div>}
@@ -469,7 +540,7 @@ function OfferHost({ name, line }: { name: string; line: string }) {
   return (
     <>
       <ParticipantAvatar name={name} size={40} className="rounded-full" />
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-[1_1_5.5rem]">
         <span className="block font-bold leading-tight [overflow-wrap:anywhere]">{name}</span>
         <span className="mt-0.5 block text-meta font-medium text-muted-foreground">{line}</span>
       </span>

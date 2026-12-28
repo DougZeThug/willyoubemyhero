@@ -694,8 +694,18 @@ describe("accept_trade_offer — lifecycle", () => {
     // card, yet the receipt has lost the item: no flag reaches a deleted row.
     await sql("UPDATE public.events SET dust_enabled = true");
     await giveCopies(IDS.alice, bobCard, ["standard"]);
+    const told = "SELECT proposer_gave, recipient_gave FROM public.trades WHERE offer_id = $1";
+    const before = await sql(told, [offerId]);
     expect(await rpc("mill_card_copy", [IDS.alice, theirs[0]])).toMatchObject({ ok: true });
     expect(await itemsLeft()).toBe(1);
+    // What was written down when it happened still names it, and the receipt reads that.
+    expect(before).toEqual([
+      {
+        proposer_gave: [expect.objectContaining({ kind: "roster", eventParticipantId: aliceCard })],
+        recipient_gave: [expect.objectContaining({ kind: "roster", eventParticipantId: bobCard })],
+      },
+    ]);
+    expect(await sql(told, [offerId])).toEqual(before);
   });
 
   it("refuses somebody accepting an offer that is not theirs", async () => {

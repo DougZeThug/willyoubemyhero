@@ -115,6 +115,8 @@
 .nf-host {
   display: flex;
   min-height: 64px;
+  /* With large type the status takes a line of its own. It used to leave the name one letter wide. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 11px;
   padding: 12px 15px;

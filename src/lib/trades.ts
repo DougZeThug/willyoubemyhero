@@ -109,7 +109,15 @@ export type TradeOfferView = {
   complete: boolean;
   proposerGives: TradeItemView[];
   recipientGives: TradeItemView[];
+  /** Only on a trade that went through, and only when there are any. */
+  gone?: { proposerGave: GoneCard[]; recipientGave: GoneCard[] };
 };
+
+/**
+ * A card that changed hands and whose copy has since been sold or turned into Dust, by the name in
+ * the record of the trade. The copy went with the sale. That it was in the swap did not.
+ */
+export type GoneCard = { kind: "roster" | "secret"; name: string };
 
 /** Said wherever an offer stands whose cards could not all be read. */
 export const OFFER_UNREAD = "We couldn’t load every card in this trade. Try again.";
@@ -297,6 +305,8 @@ export function offerPerspective(offer: TradeOfferView, me: string) {
     theirId: iAmProposer ? offer.recipientId : offer.proposerId,
     iGive: iAmProposer ? offer.proposerGives : offer.recipientGives,
     iGet: iAmProposer ? offer.recipientGives : offer.proposerGives,
+    gaveSince: (iAmProposer ? offer.gone?.proposerGave : offer.gone?.recipientGave) ?? [],
+    gotSince: (iAmProposer ? offer.gone?.recipientGave : offer.gone?.proposerGave) ?? [],
   };
 }
 
@@ -379,14 +389,18 @@ export function tradeSummaryLabel(items: readonly TradeSummaryItem[]): string {
   return parts.length ? parts.join(" + ") : "nothing";
 }
 
-/** Same for an offer's side, which carries hydrated items rather than summaries. */
-export function tradeItemsLabel(items: readonly TradeItemView[]): string {
+/** Same for an offer's side, which carries hydrated items, and cards sold since, not summaries. */
+export function tradeItemsLabel(
+  items: readonly TradeItemView[],
+  since: readonly GoneCard[] = [],
+): string {
   return tradeSummaryLabel(
-    items.map((i) =>
+    [...items, ...since].map((i): TradeSummaryItem =>
+      // Roster cards are only counted here, so whose they are does not matter.
       i.kind === "roster"
-        ? ({ kind: "roster", eventParticipantId: i.eventParticipantId } as const)
-        : ({ kind: "secret", name: i.name } as const),
-    ) satisfies TradeSummaryItem[],
+        ? { kind: "roster", eventParticipantId: "" }
+        : { kind: "secret", name: i.name },
+    ),
   );
 }
 

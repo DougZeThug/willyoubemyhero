@@ -7,11 +7,13 @@ import { leagueDay } from "./league-day";
 import { offerKeys, sameDeal, TRADE_UNDO_WINDOW_SECONDS } from "./trades";
 import type {
   BlockedSpare,
+  GoneCard,
   SecretSpare,
   TradeFeedEntry,
   TradeItemView,
   TradeOfferView,
   TradeSpares,
+  TradeSummaryItem,
 } from "./trades";
 import type { SecretPullRow } from "./secret-cards-rows";
 import type {
@@ -369,6 +371,21 @@ async function orUnread<T>(what: string, read: Promise<T>): Promise<T | null> {
   }
 }
 
+/**
+ * Whose cards these are. An offer outlives its event, and the phone only knows who is in the one
+ * that is on, so the names go along.
+ */
+async function playerNames(ids: string[]): Promise<Map<string, string | undefined>> {
+  const sb = await adminDb();
+  const { data, error } = await sb
+    .from("event_participants")
+    .select("id, participant:participants!event_participants_participant_id_fkey(name)")
+    .in("id", [...new Set(ids)])
+    .returns<{ id: string; participant: { name: string } | null }[]>();
+  if (error) throw error;
+  return new Map(data.map((p) => [p.id, p.participant?.name]));
+}
+
 type OfferedCopy = Extract<TradeItemView, { kind: "roster" }>;
 
 /**
@@ -385,15 +402,7 @@ async function readCopies(ids: string[]): Promise<Map<string, Omit<OfferedCopy, 
     .in("id", ids)
     .returns<Pick<CardCopyRow, "id" | "event_participant_id" | "edition">[]>();
   if (error) throw error;
-  // The name comes with it: an offer outlives its event, and the phone only knows who is in
-  // the one that is on.
-  const { data: players, error: namesError } = await sb
-    .from("event_participants")
-    .select("id, participant:participants!event_participants_participant_id_fkey(name)")
-    .in("id", [...new Set(rows.map((r) => r.event_participant_id))])
-    .returns<{ id: string; participant: { name: string } | null }[]>();
-  if (namesError) throw namesError;
-  const names = new Map(players.map((p) => [p.id, p.participant?.name]));
+  const names = await playerNames(rows.map((r) => r.event_participant_id));
   return new Map(
     rows.flatMap((r) => {
       const name = names.get(r.event_participant_id);
@@ -454,6 +463,48 @@ async function readHeld(people: string[], pulls: StakedPull[]): Promise<Map<stri
   return held;
 }
 
+type Traded = GoneCard & { card: string | undefined };
+
+/**
+ * What changed hands in these offers, from the record accept_trade_offer wrote at that moment.
+ *
+ * The offer's own items point at the copies, and go when a copy is sold or milled. This stays as it
+ * was. It is the public feed's row (`trades`), so it has names and nothing that would show a card
+ * to somebody who never held it, and the ids in it stay here.
+ */
+async function readRecords(offerIds: string[]) {
+  const sb = await adminDb();
+  const { data: rows, error } = await sb
+    .from("trades")
+    .select("offer_id, proposer_gave, recipient_gave")
+    .in("offer_id", offerIds)
+    .returns<Pick<TradeRow, "offer_id" | "proposer_gave" | "recipient_gave">[]>();
+  if (error) throw error;
+  const names = await playerNames(
+    rows.flatMap((r) =>
+      [...r.proposer_gave, ...r.recipient_gave].flatMap((i) =>
+        i.kind === "roster" ? i.eventParticipantId : [],
+      ),
+    ),
+  );
+  const said = (items: readonly TradeSummaryItem[]) =>
+    items.map((i): Traded =>
+      i.kind === "roster"
+        ? {
+            kind: i.kind,
+            card: i.eventParticipantId,
+            name: names.get(i.eventParticipantId) ?? "A card",
+          }
+        : { kind: i.kind, card: i.secretCardId, name: i.name ?? "A secret" },
+    );
+  return new Map(
+    rows.map((r) => [
+      r.offer_id,
+      { proposer: said(r.proposer_gave), recipient: said(r.recipient_gave) },
+    ]),
+  );
+}
+
 const heldKey = (participantId: string | null, cardId: string | undefined) =>
   `${participantId}:${cardId}`;
 
@@ -493,6 +544,49 @@ async function toOfferViews(
     ),
   );
 
+  // A swap that went through and has lost an item since. Whoever sold a card they got in a trade
+  // used to find "Nothing left on this side" on the receipt, as if nothing had come.
+  const itemsOf = (offer: TradeOfferRow) => items.filter((i) => i.offer_id === offer.id);
+  const short = new Set(
+    offers
+      .filter((o) => o.status === "accepted" && o.staked_count !== itemsOf(o).length)
+      .map((o) => o.id),
+  );
+  const records =
+    short.size > 0
+      ? await orUnread("the record of past trades", readRecords([...short]))
+      : new Map<string | null, never>();
+  /** What was handed over from one side and is not among its items any more. */
+  function since(offer: TradeOfferRow, giver: TradeOfferItemRow["giver_side"]): GoneCard[] {
+    const there = itemsOf(offer)
+      .filter((i) => i.giver_side === giver)
+      .map(({ kind, card_copy_id, secret_pull_id }) => ({
+        kind,
+        card:
+          kind === "roster"
+            ? copies?.get(card_copy_id ?? "")?.eventParticipantId
+            : secrets?.pulls.find((p) => p.id === secret_pull_id)?.secret_card_id,
+      }));
+    return (records?.get(offer.id)?.[giver] ?? []).flatMap(({ card, kind, name }: Traded) => {
+      // One for one, so the second of two copies of a card is still missed. An old record can say
+      // no more than "a secret", and then any secret that is still there is taken to be it.
+      const at = there.findIndex((t) => t.kind === kind && (card === undefined || t.card === card));
+      if (at >= 0) there.splice(at, 1);
+      return at >= 0 ? [] : [{ kind, name }];
+    });
+  }
+
+  /** Null when it is known to be short of a card and nobody can say which. */
+  function goneFrom(offer: TradeOfferRow): TradeOfferView["gone"] | null {
+    if (!short.has(offer.id)) return undefined;
+    if (records === null) return null;
+    const gone = {
+      proposerGave: since(offer, "proposer"),
+      recipientGave: since(offer, "recipient"),
+    };
+    return gone.proposerGave.length + gone.recipientGave.length > 0 ? gone : undefined;
+  }
+
   /**
    * One item, plus whether this reader is the one it went TO.
    *
@@ -503,16 +597,14 @@ async function toOfferViews(
    * the card that LEFT, which the give side draws in full colour — a receipt
    * where your own half is lit and the other half is a deck back.
    *
-   * TRADED ON, and not milled or sold, which this flag cannot reach and must not
-   * be described as reaching. accept_trade_offer re-parents (UPDATE card_copies
-   * SET participant_id), so a card passed along again leaves its
-   * trade_offer_items row standing for `view` to find. mill_card_copy and
-   * sell_secret_card DELETE the row, and trade_offer_items.card_copy_id /
-   * .secret_pull_id are ON DELETE CASCADE, so the item goes with it: `view` is
-   * never called, the side arrives empty, and CardStrip prints "Nothing left on
-   * this side." That is a separate, older defect — a settled receipt has no
-   * immutable snapshot of what was on it — and no flag here can fix it. Both
-   * halves are pinned in tests/db/trades.test.ts.
+   * TRADED ON, and not milled or sold, which this flag cannot reach.
+   * accept_trade_offer re-parents (UPDATE card_copies SET participant_id), so a
+   * card passed along again leaves its trade_offer_items row standing for `view`
+   * to find. mill_card_copy and sell_secret_card DELETE the row, and
+   * trade_offer_items.card_copy_id / .secret_pull_id are ON DELETE CASCADE, so
+   * the item goes with it and `view` is never called. That card is named from the
+   * record of the trade instead: see `since` above. Both halves are pinned in
+   * tests/db/trades.test.ts.
    *
    * A widening, stated rather than smuggled: a roster card is a face-down slot
    * in the vault and on its player page until you hold a copy, so a receipt for
@@ -537,7 +629,7 @@ async function toOfferViews(
   }
 
   return offers.map((offer): TradeOfferView => {
-    const mine = items.filter((i) => i.offer_id === offer.id);
+    const mine = itemsOf(offer);
     // Which side, if either, landed in the reader's collection when this settled.
     // Only `accepted` moved anything at all.
     const tookFrom: TradeOfferItemRow["giver_side"] | null =
@@ -566,7 +658,14 @@ async function toOfferViews(
     // A card whose ledger row has since gone is dropped rather than rendered as a blank. That
     // is history doing what history does, and it is fine only once nobody can say yes to it.
     if (offer.status !== "pending") {
-      return { ...head, complete: read, proposerGives: gives, recipientGives: gets };
+      const gone = read ? goneFrom(offer) : null;
+      return {
+        ...head,
+        complete: gone !== null,
+        proposerGives: gives,
+        recipientGives: gets,
+        ...(gone && { gone }),
+      };
     }
 
     const complete =
