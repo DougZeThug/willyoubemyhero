@@ -227,6 +227,41 @@ describe("the pack screen's recovery and hint chrome", () => {
   });
 });
 
+describe("a pack that was torn and refused", () => {
+  const says = (over: object) => ({
+    data: {
+      claimed: true,
+      day: leagueDay(),
+      openedToday: false,
+      dealable: true,
+      secretsOwned: 0,
+      resetsAt: null,
+      ...over,
+    },
+  });
+  beforeEach(() => openPack.mockReset().mockResolvedValue({ ok: false }));
+
+  it("is sealed again once the pack it was too early for is ready", async () => {
+    pack.status = says({ dealable: false, opensAt: `${leagueDay()}T17:01:00Z` });
+    const page = render(<PackPage />);
+    expect(await screen.findByRole("heading", { name: /^Opens at \d+:01/ })).toBeVisible();
+    pack.status = says({});
+    page.rerender(<PackPage />);
+    expect(await screen.findByRole("heading", { name: "Ready to rip?" })).toBeVisible();
+    expect(openPack).toHaveBeenCalledTimes(1);
+  });
+
+  // Sealed again without a word, it would be torn and refused in circles.
+  it("says so when the status still promised one", async () => {
+    pack.status = says({});
+    const page = render(<PackPage />);
+    expect(await screen.findByRole("heading", { name: "Nothing to deal today" })).toBeVisible();
+    pack.status = says({});
+    page.rerender(<PackPage />);
+    expect(screen.getByRole("heading", { name: "Nothing to deal today" })).toBeVisible();
+  });
+});
+
 describe("between combines", () => {
   it("says there is no pack rather than getting one for ever", async () => {
     loadPackState.mockReset().mockResolvedValue(null);

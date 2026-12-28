@@ -62,7 +62,6 @@ import {
   PACK_SIZE,
   packStage,
   packStep,
-  packWaiting,
   sealedHead,
   todaysStatus,
   type PackRosterSlot,
@@ -650,15 +649,6 @@ function PackPage() {
   const todays = todaysStatus(status.data, dayKey);
   const packSize = todays?.packSize ?? PACK_SIZE;
   const opensAt = todays?.opensAt;
-  const waitedRef = useRef(false);
-  // A new card back can come out together with the pack this page was waiting for, and the first
-  // phone to ask puts it in place for everybody. Left to its own timer, that is 45 minutes away.
-  useEffect(() => {
-    if (!opensAt && waitedRef.current) {
-      void qc.invalidateQueries({ queryKey: eventCardBackKey(event?.id) });
-    }
-    waitedRef.current = !!opensAt;
-  }, [qc, opensAt, event?.id]);
   const head = sealedHead(today, todays);
   const canTear =
     !torn && !nothingIn && !!identity && !!actor && !!status.data && !!bundle && collectionLoaded;
@@ -1223,12 +1213,20 @@ function PackPage() {
     cursor,
   });
 
-  // Torn a minute early, and now there is a pack: a sealed one, since the one that was torn had
-  // nothing in it and was never spent.
-  const early = openState === "unavailable" && !opening;
+  const waitedRef = useRef(false);
+  // The pack this page was waiting for is ready, once any ceremony on it is over. Below the effect
+  // that asks for a pack: reset ahead of it, in one and the same render, it would ask again.
   useEffect(() => {
-    if (early && packWaiting(status.data)) resetPack();
-  }, [early, status.data, resetPack]);
+    if (opensAt) waitedRef.current = true;
+    if (opensAt || opening || !waitedRef.current) return;
+    waitedRef.current = false;
+    // A new card back can come out with it, and the first phone to ask puts it in place for
+    // everybody. Left to its own timer, that is 45 minutes away.
+    void qc.invalidateQueries({ queryKey: eventCardBackKey(event?.id) });
+    // Torn a minute early, it had nothing in it and was never spent, so it is sealed again. Only
+    // after a wait: a refusal nobody can explain has to be seen, not sealed over.
+    if (openState === "unavailable") resetPack();
+  }, [qc, opensAt, opening, openState, event?.id, resetPack]);
 
   // Insurance. `entering` is normally cleared by the stand landing, but a stand
   // that never mounts — a deal that failed, or the day tick re-sealing underneath
