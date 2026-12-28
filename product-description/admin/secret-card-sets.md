@@ -76,7 +76,7 @@ it.
 - **The time** is New York's, whatever the phone's is. Moving it moves every waiting card. A time that
   has been is refused.
 - **Put them into packs now** is the switch by hand. It asks first, because a card somebody has pulled
-  cannot be taken back.
+  cannot be taken back. With only introductions waiting it reads **Play them from now on**.
 - **A new card back** can wait too. The one in use stays until then.
 - **Introductions for cards that are already out** wait too, and this panel counts them. One that is
   added while a launch is planned starts to play in that same second. Until then nobody sees it, and

@@ -20,7 +20,7 @@ import {
   type CardUrls,
 } from "@/lib/media";
 import { INTRO_PROBLEM, readIntroUpload, type IntroState } from "@/lib/intro-upload";
-import { unpack } from "@/lib/new-cards";
+import { unpack, type PickedFile } from "@/lib/new-cards";
 import { useCardLaunch } from "@/hooks/use-card-launch";
 import { useEventCardUrls } from "@/hooks/use-photo-urls";
 import type { LayerKind } from "@/lib/art-export";
@@ -333,16 +333,19 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
 
   const addFiles = useCallback(
     async (files: FileList | File[]) => {
-      let picked: File[];
+      let unpacked: PickedFile[];
       try {
-        picked = (await unpack(Array.from(files))).map(({ file }) => file);
+        unpacked = await unpack(Array.from(files));
       } catch (e) {
         toast.error(errorMessage(e, "Couldn't read that zip"));
         return;
       }
-      const rest = leaveOutExports(picked);
+      const rest = leaveOutExports(unpacked.map(({ file }) => file));
       // Already said why, and "no files found" on top of it would be wrong.
       if (rest.length === 0) return;
+      // Out of a zip every file is as old as this moment, so two of one name and size in two folders
+      // would be one row's worth of id.
+      const placeOf = new Map(unpacked.map(({ file, place }) => [file, place]));
       const next: Candidate[] = [];
       for (const file of rest) {
         // Some browsers report an empty MIME type for dragged files, so fall
@@ -362,7 +365,7 @@ export function CardBulkUpload({ eventId, targets }: { eventId: string; targets:
         const { intro, rest: named } = await readIntroUpload(staged);
         const { side, layer, id } = bestMatch(named, intro, targets);
         next.push({
-          id: `${file.name}-${file.size}-${file.lastModified}`,
+          id: `${placeOf.get(file) ?? ""}/${file.name}-${file.size}-${file.lastModified}`,
           file: staged,
           previewUrl: URL.createObjectURL(staged),
           eventParticipantId: id,

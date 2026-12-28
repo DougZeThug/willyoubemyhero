@@ -8,6 +8,7 @@ import { MAX_IMAGE_DATA_URL_LENGTH, MAX_INTRO_BYTES, MAX_INTRO_MB, type CardLaye
 import {
   cardIntroPath,
   cardLayerPaths,
+  filesThere,
   forgetSignedPath,
   launchIntroPath,
 } from "./media-sign.server";
@@ -49,6 +50,26 @@ export function decodeIntro(dataUrl: string): Uint8Array {
   return bytes;
 }
 
+/** Whether this film has to wait. `hold_film` answers, and has then written down that it does. */
+async function holdFilm(db: SupabaseClient, artPath: string): Promise<boolean> {
+  const ask = () => db.rpc("hold_film", { _art_path: artPath });
+  let answer = await ask();
+  // Refused, because the card got one with an earlier launch. The list is written ahead of the
+  // file, so an upload that failed back then leaves a line for a film nobody ever had, and that one
+  // would stand in the way for good. Only where storage says for certain that there is no file.
+  if (answer.error?.code === "P0001") {
+    const there = await filesThere([launchIntroPath(artPath)]);
+    if (there?.size === 0) {
+      const now = new Date().toISOString();
+      await db.from("launch_films").delete().eq("art_path", artPath).lte("goes_live_at", now);
+      answer = await ask();
+    }
+  }
+  // Never on a guess: stored where it is not held, it plays for everybody at once.
+  if (answer.error) throw new Error(`Nothing was added. ${answer.error.message}`);
+  return answer.data === true;
+}
+
 /**
  * Store a card's introduction beside its art, over any that was there, and say where. While a
  * launch is planned it waits for that, and a film the card already has plays on until then.
@@ -60,11 +81,7 @@ export async function storeIntro(
 ): Promise<string> {
   // The generated types have not met the launch, which is added by hand in production.
   const db: SupabaseClient = supabaseAdmin;
-  const { data: held, error: heldError } = await db.rpc("hold_film", { _art_path: artPath });
-  // Never on a guess: stored where it is not held, it plays for everybody at once.
-  if (heldError) {
-    throw new Error(`Nothing was added. ${heldError.message}`);
-  }
+  const held = await holdFilm(db, artPath);
   const path = held ? launchIntroPath(artPath) : cardIntroPath(artPath);
   const { error } = await supabaseAdmin.storage
     .from("participant-photos")
@@ -77,7 +94,12 @@ export async function storeIntro(
   if (!held) {
     // One that came with an earlier launch would go on playing in front of this one.
     const older = await db.from("launch_films").delete().eq("art_path", artPath).select("art_path");
-    if (older.data?.length) await removePaths(supabaseAdmin, [launchIntroPath(artPath)]);
+    if (older.error) {
+      throw new Error(
+        `The introduction is stored, but an earlier one may still play instead of it. Add it again. ${older.error.message}`,
+      );
+    }
+    if (older.data.length > 0) await removePaths(supabaseAdmin, [launchIntroPath(artPath)]);
   }
   return path;
 }

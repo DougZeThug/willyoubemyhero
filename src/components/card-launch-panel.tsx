@@ -196,7 +196,16 @@ function WaitingBack({ url }: { url: string | null }) {
 }
 
 /** When it is, and the two ways to change that: another time, or right now. */
-function LaunchTime({ goesLiveAt, waiting }: { goesLiveAt: string | null; waiting: number }) {
+function LaunchTime({
+  goesLiveAt,
+  waiting,
+  films,
+}: {
+  goesLiveAt: string | null;
+  waiting: number;
+  /** Introductions for cards that are out. They start with the same press. */
+  films: number;
+}) {
   const qc = useQueryClient();
   const setFn = useServerFn(setCardLaunch);
   const nowFn = useServerFn(launchCardsNow);
@@ -223,12 +232,16 @@ function LaunchTime({ goesLiveAt, waiting }: { goesLiveAt: string | null; waitin
 
   function onNow() {
     const cards = plural(waiting, "card");
-    if (!confirm(`Put ${cards} into packs now? A card somebody has pulled cannot be taken back.`)) {
-      return;
-    }
+    const start = `${plural(films, "introduction")} ${films === 1 ? "starts" : "start"} to play`;
+    const asks =
+      waiting > 0
+        ? `Put ${cards} into packs now? A card somebody has pulled cannot be taken back.${films > 0 ? ` ${start} too.` : ""}`
+        : `Launch now? ${start}, and nothing goes into packs.`;
+    if (!confirm(asks)) return;
     return run("Launch failed", async () => {
       const { cards: out } = await nowFn();
       await refresh();
+      if (waiting === 0 && out === 0) return "The introductions play from now on";
       return `${plural(out, "card")} went into packs`;
     });
   }
@@ -259,10 +272,10 @@ function LaunchTime({ goesLiveAt, waiting }: { goesLiveAt: string | null; waitin
           size="sm"
           variant="secondary"
           onClick={() => void onNow()}
-          disabled={busy || waiting === 0}
+          disabled={busy || waiting + films === 0}
           className="mt-3 min-h-11 w-full sm:min-h-0 sm:w-auto"
         >
-          Put them into packs now
+          {waiting === 0 && films > 0 ? "Play them from now on" : "Put them into packs now"}
         </Button>
       )}
     </>
@@ -347,7 +360,9 @@ export function CardLaunchPanel() {
               goesLiveAt={goesLiveAt}
             />
           ))}
-          {plan.ready && <LaunchTime goesLiveAt={goesLiveAt} waiting={waiting.length} />}
+          {plan.ready && (
+            <LaunchTime goesLiveAt={goesLiveAt} waiting={waiting.length} films={films} />
+          )}
           {goesLiveAt && <WaitingBack url={plan.backUrl} />}
         </>
       )}

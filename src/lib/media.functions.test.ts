@@ -599,6 +599,45 @@ describe("AC 12: uploadCardIntro", () => {
     nothingStored();
   });
 
+  // An upload that failed before an earlier launch leaves its line in the list, and nothing else.
+  it("is not stopped by a line for a film that nobody ever had", async () => {
+    const refused = { error: { code: "P0001", message: "with an earlier launch" } };
+    const db = { ...OK_STORAGE, "event_participants.select": { data: { card_path: FRONT } } };
+    withDb({ ...db, "rpc.hold_film": [refused, { data: true }] });
+    await expect(upload()).resolves.toEqual({ ok: true });
+    const [gone, ...more] = mock.callsFor("launch_films", "delete");
+    expect(more).toHaveLength(0);
+    expect(mock.eqValue(gone, "art_path")).toBe(FRONT);
+    // Never one that is waiting.
+    expect(gone.filters).toContainEqual({ method: "lte", args: ["goes_live_at", expect.any(String)] }); // prettier-ignore
+    expect(mock.storageBucket.upload.mock.calls.map(([path]) => path)).toEqual([launchFilm(FRONT)]);
+  });
+
+  it.each([
+    ["the film is there", { data: [{ path: launchFilm(FRONT), signedUrl: "https://signed" }] }],
+    ["storage does not say", { error: { message: "down" } }],
+  ])("leaves the line alone when %s", async (_label, answer) => {
+    withDb({
+      ...OK_STORAGE,
+      "event_participants.select": { data: { card_path: FRONT } },
+      "rpc.hold_film": { error: { code: "P0001", message: "with an earlier launch" } },
+      "storage.createSignedUrls": answer,
+    });
+    await expect(upload()).rejects.toThrow("Nothing was added. with an earlier launch");
+    expect(mock.callsFor("launch_films", "delete")).toHaveLength(0);
+    nothingStored();
+  });
+
+  it("says so when an earlier one could not be taken out of its way", async () => {
+    withDb({
+      ...OK_STORAGE,
+      "event_participants.select": { data: { card_path: FRONT } },
+      "launch_films.delete": { error: { message: "down" } },
+    });
+    await expect(upload()).rejects.toThrow(/an earlier one may still play.*Add it again/);
+    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+  });
+
   it("takes the place of one that came with an earlier launch", async () => {
     withDb({
       ...OK_STORAGE,
