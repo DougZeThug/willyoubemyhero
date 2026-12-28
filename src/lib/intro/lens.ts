@@ -43,7 +43,7 @@ export function aim(lens: Lens, f: Frame, meta: IntroMeta) {
   // Wide screens keep the whole height of the picture and let the dark have the sides.
   const full = Math.min(Math.max(w / 300, h / 560), h / 548);
   const cardZoom = card.w / meta.W;
-  const k = f.closing;
+  const k = meta.whole ? 1 : f.closing;
   const zoom = Math.exp(mix(Math.log(full * f.camera.zoom), Math.log(cardZoom), k));
   lens.view = [
     mix(f.camera.fx, meta.W / 2, k),

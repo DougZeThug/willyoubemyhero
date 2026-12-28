@@ -61,6 +61,7 @@ function thingAt(o: ReelThing, t: number): Thing {
     shade: o.shade,
     behind: o.behind,
     held: o.held,
+    asPrinted: o.printed,
     hole: o.hole && t >= o.hole.from ? o.hole.at : undefined,
     shadow: o.shadow && {
       x: trackAt(o.shadow.x, t),

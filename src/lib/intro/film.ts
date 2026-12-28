@@ -3,6 +3,7 @@
 // This is the way into the engine, and the rest of it hangs off this file. Reach it through
 // import() only: it is a page of shaders and sound that most screens never run.
 import { isIntroOpening, type IntroFile } from "./intro-file";
+import { createClip, type ClipPlayer } from "./clip";
 import { introAct } from "./openings";
 import { decodeIntroPictures } from "./pictures";
 import { renderSound } from "./sound";
@@ -89,18 +90,33 @@ export async function createIntroFilm(options: Options): Promise<IntroFilm | nul
   return null;
 }
 
+function recordingOf({ take, pictures }: IntroFile) {
+  return take && pictures.take && { ...take, bytes: pictures.take };
+}
+
 async function load(stage: Stage, scene: Scene, options: Options): Promise<IntroFilm | null> {
   const { file, audio, signal } = options;
-  const [{ pictures, release }, sound] = await Promise.all([
-    decodeIntroPictures(file),
-    // A film without its sound is better than none.
-    audio && renderSound(scene).catch(() => null),
-  ]);
+  const player = file.clip && createClip(file.clip, file.pictures.clip ?? new Uint8Array());
+  // The drawn shots are the film: without them there is nothing to show but the card.
+  if (file.clip && !player) return null;
+  let film: IntroFilm | null = null;
   try {
-    if (signal?.aborted || !stage.load(scene, pictures)) return null;
-    return project(stage, scene, options, audio && sound && createVoice(audio, sound));
+    const [{ pictures, release }, sound, moves] = await Promise.all([
+      decodeIntroPictures(file),
+      // A film without its sound is better than none.
+      audio && renderSound(scene, undefined, recordingOf(file)).catch(() => null),
+      player?.ready() ?? true,
+    ]);
+    try {
+      const clip = player && file.clip && { player, prop: file.clip.prop };
+      if (signal?.aborted || !moves || !stage.load(scene, pictures, clip ?? undefined)) return null;
+      film = project(stage, scene, options, audio && sound && createVoice(audio, sound), player);
+      return film;
+    } finally {
+      release();
+    }
   } finally {
-    release();
+    if (!film) player?.stop();
   }
 }
 
@@ -196,6 +212,7 @@ function project(
   scene: Scene,
   { canvas, file, onEnd, onLost }: Options,
   voice: Voice | null,
+  clip: ClipPlayer | null | undefined,
 ): IntroFilm | null {
   const box = canvas.parentElement ?? canvas;
   const { end } = beatsOf(scene);
@@ -203,6 +220,7 @@ function project(
   const size = { w: 0, h: 0, dpr: Math.min(2, devicePixelRatio || 1) };
   let raf = 0;
   let playing = false;
+  let played = false;
   let finished = false;
   /** Disposed, or lost. */
   let over = false;
@@ -225,6 +243,7 @@ function project(
   }
   const paint = (t: number) => {
     shown = t;
+    stage.advance(t);
     stage.draw(t);
   };
 
@@ -262,6 +281,7 @@ function project(
   function finish(skipped: boolean) {
     halt();
     if (skipped) clock.fade(0.12);
+    clip?.stop();
     if (!attempt(() => paint(end + AT_REST))) return;
     finished = true;
     onEnd();
@@ -277,6 +297,11 @@ function project(
     if (tired) slow = 0;
     if (t >= end) {
       finish(false);
+      return;
+    }
+    // Without its moving picture the figure would stand still for the rest of the film.
+    if (clip?.broken()) {
+      lose();
       return;
     }
     const drawn = attempt(() => {
@@ -301,6 +326,8 @@ function project(
     play() {
       if (over) return;
       halt();
+      if (played) clip?.rewind();
+      played = true;
       finished = false;
       playing = true;
       if (document.hidden) {
@@ -320,6 +347,7 @@ function project(
       if (disposed) return;
       disposed = true;
       release();
+      clip?.stop();
       stage.dispose();
       // Over the finished card this goes slowly, or it would bite off the last chord.
       clock.fade(finished ? 1.2 : 0.12);

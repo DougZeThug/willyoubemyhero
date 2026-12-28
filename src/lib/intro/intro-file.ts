@@ -5,6 +5,7 @@
 // Read by the server when a film is uploaded and by the phone before it plays, so: no DOM here, and
 // nothing from the engine.
 
+import { MAX_INTRO_BYTES } from "../media";
 import { list, maybe, need, number, object, text } from "./checks";
 import { readReel, type Reel } from "./reel-script";
 import { readShow, type Show } from "./show-script";
@@ -56,6 +57,8 @@ export type IntroMeta = {
   table?: Rect;
   /** Pieces cut loose from the picture. */
   props: Rect[];
+  /** Shot for the card's own place: seen from there from the first moment on, on every screen. */
+  whole?: boolean;
   /** The strokes or the splash drawn round what happens. */
   fx?: Rect;
   board?: { rect: Rect; color: V3 };
@@ -68,6 +71,29 @@ export type IntroMeta = {
   letters: [number, number, number, number, number][];
 };
 
+/**
+ * Drawn shots as coded video, shown as the picture of one loose piece from `from` on. The piece's
+ * own picture is the first one of the clip, for the moment before the decoder has caught up.
+ */
+export type IntroClip = {
+  prop: number;
+  /** As a video decoder wants to hear it, such as `avc1.64001f`. */
+  codec: string;
+  w: number;
+  h: number;
+  fps: number;
+  from: number;
+  /** The first so many bytes set the decoder up; the coded pictures follow. */
+  setup: number;
+  sizes: number[];
+  /** Which moment of the clip each coded picture is, counted in pictures. */
+  shown: number[];
+  /** Which of them stand on their own. The first one has to. */
+  keys: number[];
+};
+/** A recording that is heard under the film's own sounds. */
+export type IntroTake = { from: number; peak: number };
+
 export type IntroFile = {
   opening: string;
   first: string;
@@ -79,6 +105,10 @@ export type IntroFile = {
   reel?: Reel;
   /** A second half of its own. Without one it has the half that `timeline.ts` tells. */
   show?: Show;
+  /** Its bytes are the picture named `clip`. */
+  clip?: IntroClip;
+  /** Its bytes are the picture named `take`. */
+  take?: IntroTake;
 };
 
 /** Every opening there is, and how many loose pieces its card has to come with. */
@@ -138,6 +168,8 @@ export function introPictureNames(
 
 const MAX_HEADER_BYTES = 192 * 1024;
 const MAX_PIECES = 48;
+/** Twelve seconds of thirty pictures each. */
+const MAX_CLIP_FRAMES = 360;
 /** The name picture marks each letter with a tenth of a byte, so there is no 27th. */
 const MAX_LETTERS = 26;
 const FAR = 8192;
@@ -290,6 +322,7 @@ function readMeta(v: unknown, pieces: number | null): IntroMeta {
     player: rect(o.player, "player"),
     table: maybe(o.table, (r) => rect(r, "table")),
     props,
+    whole: maybe(o.whole, (b) => flag(b, "whole")),
     fx: maybe(o.fx, (r) => rect(r, "fx")),
     board: board && { rect: rect(board.rect, "board"), color: colour(board.color, "board") },
     name: rect(o.name, "name"),
@@ -312,7 +345,7 @@ function readPictures(v: unknown, body: Uint8Array, names: string[]): Record<str
     end += length;
     need(end <= body.length, name);
     const bytes = body.subarray(offset, end);
-    need(isWebp(bytes) || isPng(bytes), name);
+    need(name === "clip" || name === "take" || isWebp(bytes) || isPng(bytes), name);
     found.set(name, bytes);
   }
   need(end === body.length, "pictures");
@@ -337,6 +370,44 @@ function span(v: unknown, most: number): [number, number] {
   return [whole(offset, 0), whole(length, 1)];
 }
 
+function whole(v: unknown, low: number, high: number, what: string): number {
+  const n = number(v, low, high, what);
+  need(Number.isInteger(n), what);
+  return n;
+}
+
+function readClip(v: unknown, pieces: number): IntroClip {
+  const o = object(v, "clip");
+  const codec = text(o.codec, "clip");
+  need(/^(avc1|vp09|av01)\.[0-9A-Za-z.]+$/.test(codec), "clip");
+  const counted = (n: unknown, low: number, high: number) =>
+    list(n, "clip").map((x) => whole(x, low, high, "clip"));
+  const sizes = counted(o.sizes, 1, MAX_INTRO_BYTES);
+  const n = sizes.length;
+  need(n > 0 && n <= MAX_CLIP_FRAMES, "clip");
+  const shown = counted(o.shown, 0, n - 1);
+  need(shown.length === n && new Set(shown).size === n, "clip");
+  const keys = counted(o.keys, 0, n - 1);
+  need(keys[0] === 0, "clip");
+  return {
+    prop: whole(o.prop, 0, pieces - 1, "clip"),
+    codec,
+    w: whole(o.w, 16, 2048, "clip"),
+    h: whole(o.h, 16, 2048, "clip"),
+    fps: number(o.fps, 1, 60, "clip"),
+    from: number(o.from, 0, 12, "clip"),
+    setup: whole(o.setup, 0, 4096, "clip"),
+    sizes,
+    shown,
+    keys,
+  };
+}
+
+function readTake(v: unknown): IntroTake {
+  const o = object(v, "take");
+  return { from: number(o.from, 0, 12, "take"), peak: number(o.peak, 0, 2, "take") };
+}
+
 function readPayload(payload: Uint8Array): IntroFile {
   need(payload.length > 4, "header");
   const size = view(payload).getUint32(0, true);
@@ -348,15 +419,25 @@ function readPayload(payload: Uint8Array): IntroFile {
   need(o.v === 1, "version");
   need(isIntroOpening(o.opening), "opening");
   const meta = readMeta(o.meta, INTRO_OPENINGS[o.opening]);
+  const clip = maybe(o.clip, (c) => readClip(c, meta.props.length));
+  const take = maybe(o.take, readTake);
+  const names = [...introPictureNames(meta), ...(clip ? ["clip"] : []), ...(take ? ["take"] : [])];
+  const pictures = readPictures(o.pictures, payload.subarray(4 + size), names);
+  if (clip) {
+    const coded = clip.sizes.reduce((sum, n) => sum + n, clip.setup);
+    need(pictures.clip?.length === coded, "clip");
+  }
   return {
     opening: o.opening,
     first: text(o.first, "first"),
     last: text(o.last, "last"),
     look: readLook(o.look),
     meta,
-    pictures: readPictures(o.pictures, payload.subarray(4 + size), introPictureNames(meta)),
+    pictures,
     reel: o.opening === "reel" ? readReel(o.reel, meta.props.length) : undefined,
     show: maybe(o.show, (s) => readShow(s, meta.letters.length)),
+    clip,
+    take,
   };
 }
 

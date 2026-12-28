@@ -1,12 +1,14 @@
 // The life of a film on a page: getting ready, keeping time, and giving everything back. The GPU
 // is a stand-in that says yes to everything, so what is drawn is not looked at here.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildIntroFile } from "./build-intro-file";
+import { TINY_CLIP, buildIntroFile } from "./build-intro-file";
+import { createClip, type ClipPlayer } from "./clip";
 import { createIntroFilm, introPlace, type IntroFilm } from "./film";
 import { readIntroFile, type IntroFile } from "./intro-file";
 import { renderSound } from "./sound";
 import { T } from "./timeline";
 
+vi.mock("./clip", () => ({ createClip: vi.fn() }));
 vi.mock("./sound", () => ({ renderSound: vi.fn(() => Promise.resolve({ duration: 12 })) }));
 
 /** How the stand-ins behave, set by a test before the film is made. */
@@ -319,6 +321,71 @@ describe("playing", () => {
     expect(canvas.width).toBe(585);
     for (let i = 0; i < 40; i++) frames.shift()?.((now += 60));
     expect(canvas.width).toBe(390);
+  });
+});
+
+describe("a film with drawn shots", () => {
+  const moving = readIntroFile(
+    buildIntroFile({
+      opening: "swish",
+      meta: { ...file.meta, props: [[10, 20, 30, 40]] },
+      clip: TINY_CLIP,
+      pictures: { clip: new Uint8Array(6) },
+    }),
+  );
+  if (!moving) throw new Error("the test's own film does not read");
+  const player = {
+    ready: vi.fn<ClipPlayer["ready"]>(),
+    due: vi.fn<ClipPlayer["due"]>(),
+    broken: vi.fn<ClipPlayer["broken"]>(),
+    rewind: vi.fn(),
+    stop: vi.fn(),
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    player.ready.mockResolvedValue(true);
+    player.due.mockReturnValue(null);
+    player.broken.mockReturnValue(false);
+    vi.mocked(createClip).mockReturnValue(player);
+  });
+
+  it("asks for what is due at every picture it draws, and closes what it was given", async () => {
+    const close = vi.fn();
+    const made = await opened({ file: moving });
+    player.due.mockReturnValue({ close } as unknown as VideoFrame);
+    made.play();
+    seconds(1);
+    const asked = player.due.mock.calls.map(([t]) => t);
+    expect(asked.length).toBeGreaterThan(30);
+    expect(asked).toEqual([...asked].sort((a, b) => a - b));
+    expect(close.mock.calls.length).toBeGreaterThan(30);
+  });
+
+  it("lets the decoder go at the end, and starts it over for the next time", async () => {
+    const made = await opened({ file: moving });
+    made.play();
+    expect(player.rewind).not.toHaveBeenCalled();
+    made.skip();
+    expect(player.stop).toHaveBeenCalled();
+    made.play();
+    expect(player.rewind).toHaveBeenCalledOnce();
+  });
+
+  it("goes to the card when the decoder gives up on the way", async () => {
+    (await opened({ file: moving })).play();
+    seconds(1);
+    player.broken.mockReturnValue(true);
+    seconds(1);
+    expect(onLost).toHaveBeenCalledTimes(1);
+    expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  it("is nothing where the shots cannot be decoded, and leaves nothing behind", async () => {
+    player.ready.mockResolvedValueOnce(false);
+    expect(await open({ file: moving })).toBeNull();
+    expect(player.stop).toHaveBeenCalled();
+    vi.mocked(createClip).mockReturnValueOnce(null);
+    expect(await open({ file: moving })).toBeNull();
   });
 });
 
