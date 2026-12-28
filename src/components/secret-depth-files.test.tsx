@@ -9,6 +9,7 @@ import { exportName } from "@/lib/art-export";
 import { buildIntroFile, TINY_WEBP, wrapIntroPayload } from "@/lib/intro/build-intro-file";
 import { secretCardsKey } from "@/lib/query-keys";
 import { saveBlob } from "@/lib/save-blob";
+import { storeZip } from "@/lib/zip-store";
 import type { SecretCardAdminRow } from "./secret-card-tile";
 import { SecretDepthFiles } from "./secret-depth-files";
 
@@ -167,6 +168,13 @@ describe("adding files", () => {
     expect(uploadSecretCardIntro.mock.calls).toEqual(
       [GARY, TUCKER, ANNA].map((id) => [{ data: { id, version: "7", file } }]),
     );
+  });
+
+  it("takes a zip of them", async () => {
+    show();
+    const zip = await storeZip([film(GARY), film(TUCKER)].map((f) => ({ name: f.name, blob: f })));
+    await add([new File([zip], "films.zip", { type: "application/zip" })]);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Added 2 introductions"));
   });
 
   it("says only introductions when that is all it was", async () => {

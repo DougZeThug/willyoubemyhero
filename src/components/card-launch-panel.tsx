@@ -22,11 +22,13 @@ import {
 } from "@/lib/card-launch";
 import {
   deleteLaunchCardBack,
+  dropPackPromise,
   launchCardsNow,
   setCardLaunch,
   uploadLaunchCardBack,
 } from "@/lib/card-launch.functions";
 import { encodeUploadImageVariants } from "@/lib/image-encode";
+import { leagueTime } from "@/lib/league-day";
 import { cardLaunchKey, secretCardsKey } from "@/lib/query-keys";
 import { listSecretCards } from "@/lib/secret-cards.functions";
 
@@ -44,36 +46,83 @@ function waitingText(cards: SecretCardAdminRow[]): string {
 /**
  * What a special day's pack will really be dealt from, as things stand.
  *
- * Counted over what will be out by then and not over what is planned. A promise of a card from a
- * set with nothing in it is quietly not kept, and this line is where somebody can still see it.
+ * Counted over the cards there are and not over what is planned. A pack that promises a card
+ * nobody can be dealt stays shut for everybody, all day, and this is where somebody can still see
+ * that coming.
  */
 function PackDay({
   pack,
   cards,
   sets,
+  goesLiveAt,
 }: {
   pack: SpecialPack;
   cards: SecretCardAdminRow[];
   sets: SetNames;
+  goesLiveAt: string | null;
 }) {
+  const qc = useQueryClient();
+  const dropFn = useServerFn(dropPackPromise);
+  const { busy, run } = useAdminAction();
   const inPacks = cards.filter((c) => c.active && c.hasArt && c.weight > 0);
   const promised = inPacks.filter((c) => c.collection === pack.promisedSet).length;
   const all = inPacks.filter((c) => c.collection && pack.sets.includes(c.collection)).length;
   const name = sets.find((s) => s.id === pack.promisedSet)?.label;
+  const day = dayLabel(pack.day);
+  const never = pack.heldUntil === "infinity";
+
+  function onDrop() {
+    if (
+      !confirm(
+        `Let people open the ${day} pack without a card from ${name}? You cannot undo it here.`,
+      )
+    ) {
+      return;
+    }
+    return run("Change failed", async () => {
+      await dropFn({ data: { day: pack.day } });
+      await qc.invalidateQueries({ queryKey: cardLaunchKey() });
+      return `The ${day} pack opens without one`;
+    });
+  }
+
   return (
     <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.02] p-3">
       <p className="text-sm font-semibold text-foreground">
-        {dayLabel(pack.day)}: {plural(pack.cardCount, "card")} in every pack
+        {day}: {plural(pack.cardCount, "card")} in every pack
       </p>
       <p className="mt-1 text-meta leading-snug text-muted-foreground">
         {name && `At least one from ${name} (${plural(promised, "card")} there now). `}
         The rest from {plural(pack.sets.length, "set")} with {plural(all, "card")} between them.
         {all < pack.cardCount && " That does not fill a pack, so other cards join in."}
+        {pack.heldUntil && !never && ` It opens at ${leagueTime(pack.heldUntil)}.`}
       </p>
-      {name && promised === 0 && (
-        <p className="mt-1 text-meta font-semibold leading-snug text-warn">
-          {name} is still empty. Without a card in it, packs that day come from the other sets.
+      {/* A database that has not been taught to hold it would deal it without the card. */}
+      {name && promised === 0 && !never && (
+        <p className="mt-2 text-meta font-semibold leading-snug text-warn">
+          {name} is still empty, and nothing holds this pack back yet. The database script
+          &ldquo;keep the promise&rdquo; has not been run in Lovable.
         </p>
+      )}
+      {name && never && (
+        <>
+          <p className="mt-2 text-meta font-semibold leading-snug text-warn">
+            No card from {name} can be in a pack by then. Until one can, nobody can open the {day}{" "}
+            pack, and a day nobody can open ends everybody&apos;s streak.{" "}
+            {goesLiveAt
+              ? "It opens by itself once the set has a card."
+              : "Set a time a few minutes from now, then add the whole set: otherwise the first card alone opens it, and finishes the set for whoever pulls it."}
+          </p>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void onDrop()}
+            disabled={busy}
+            className="mt-2 min-h-11 w-full sm:min-h-0 sm:w-auto"
+          >
+            Open it without one
+          </Button>
+        </>
       )}
     </div>
   );
@@ -248,6 +297,7 @@ export function CardLaunchPanel() {
   const waiting = cards.filter((c) => c.waiting);
   const artless = waiting.filter((c) => !c.hasArt).length;
   const plan = launch.data;
+  const films = plan ? plan.films.players.length + plan.films.secrets : 0;
   // The launch has just been, on a page that was left open: the list still has every card waiting.
   const planned = useRef(false);
   useEffect(() => {
@@ -277,13 +327,25 @@ export function CardLaunchPanel() {
               {waitingText(waiting)}
             </p>
           )}
+          {films > 0 && (
+            <p className="mt-1 text-meta leading-snug text-muted-foreground">
+              {plural(films, "introduction")} for cards people can already have{" "}
+              {films === 1 ? "waits" : "wait"} too. Nobody sees one before then.
+            </p>
+          )}
           {artless > 0 && (
             <p className="mt-1 text-meta font-semibold leading-snug text-warn">
               {plural(artless, "waiting card")} without art. Those stay out of packs.
             </p>
           )}
           {plan.packs.map((pack) => (
-            <PackDay key={pack.day} pack={pack} cards={cards} sets={list.data?.collections ?? []} />
+            <PackDay
+              key={pack.day}
+              pack={pack}
+              cards={cards}
+              sets={list.data?.collections ?? []}
+              goesLiveAt={goesLiveAt}
+            />
           ))}
           {plan.ready && <LaunchTime goesLiveAt={goesLiveAt} waiting={waiting.length} />}
           {goesLiveAt && <WaitingBack url={plan.backUrl} />}

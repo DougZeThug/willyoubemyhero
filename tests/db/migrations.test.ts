@@ -54,6 +54,7 @@ const EXPECTED_TABLES = [
   "event_participants",
   "event_secrets",
   "events",
+  "launch_films",
   "market_listings",
   "member_codes",
   "pack_opens",

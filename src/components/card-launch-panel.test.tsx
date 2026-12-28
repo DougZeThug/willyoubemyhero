@@ -14,6 +14,7 @@ const fns = vi.hoisted(() => ({
   launchCardsNow: vi.fn(),
   uploadLaunchCardBack: vi.fn(),
   deleteLaunchCardBack: vi.fn(),
+  dropPackPromise: vi.fn(),
   listSecretCards: vi.fn(),
 }));
 vi.mock("@/lib/card-launch.functions", () => fns);
@@ -34,6 +35,7 @@ const PARTY = {
   promisedSet: "party",
   sets: ["party", "pets"],
   title: "Happy New Year",
+  heldUntil: LAUNCH as string | null,
 };
 
 const plan = (over: Partial<CardLaunch> = {}): CardLaunch => ({
@@ -41,6 +43,7 @@ const plan = (over: Partial<CardLaunch> = {}): CardLaunch => ({
   goesLiveAt: LAUNCH,
   backUrl: null,
   packs: [],
+  films: { players: [], secrets: 0 },
   ...over,
 });
 const card = (id: string, over: Record<string, unknown> = {}) => ({
@@ -76,6 +79,11 @@ describe("what is planned", () => {
     mount(plan(), [card("a"), card("b", { hasIntro: true }), card("c", { waiting: false })]);
     expect(await screen.findByText("January 1, 2999 at 12:01 AM, New York time")).toBeVisible();
     expect(await screen.findByText(/^2 cards are waiting: 2 with depth, 1 with an introduction\./)).toBeVisible(); // prettier-ignore
+  });
+
+  it("counts the introductions that wait for cards people already have", async () => {
+    mount(plan({ films: { players: ["ep-alice", "ep-bob"], secrets: 1 } }));
+    expect(await screen.findByText(/^3 introductions for cards people can already have wait too/)).toBeVisible(); // prettier-ignore
   });
 
   it("warns about a waiting card that has no art, which would stay out", async () => {
@@ -130,9 +138,40 @@ describe("the special pack", () => {
     expect(await screen.findByText(/That does not fill a pack, so other cards join in/)).toBeVisible(); // prettier-ignore
   });
 
-  it("warns while the promised set is empty", async () => {
-    mount(plan({ packs: [PARTY] }), [card("a")]);
-    expect(await screen.findByText(/Garden Party is still empty/)).toBeVisible();
+  it("says when that pack opens, which moves with the launch", async () => {
+    mount(plan({ packs: [PARTY] }), [card("a", { collection: "party" })]);
+    expect(await screen.findByText(/It opens at 12:01 AM\.$/)).toBeVisible();
+    expect(screen.queryByText(/nobody can open/)).toBeNull();
+  });
+
+  it("warns that nobody can open it while the promised card cannot be dealt", async () => {
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    mount(plan({ packs: [{ ...PARTY, heldUntil: "infinity" }] }), [card("a")]);
+    expect(await screen.findByText(/^No card from Garden Party can be in a pack by then\. .* ends everybody's streak\. It opens by itself/)).toBeVisible(); // prettier-ignore
+    expect(screen.queryByText(/It opens at/)).toBeNull();
+
+    const button = screen.getByRole("button", { name: "Open it without one" });
+    await userEvent.click(button);
+    expect(ask).toHaveBeenCalledWith(expect.stringMatching(/^Let people open the January 1 pack/));
+    expect(fns.dropPackPromise).not.toHaveBeenCalled();
+    ask.mockReturnValue(true);
+    fns.getCardLaunch.mockResolvedValue(plan({ packs: [{ ...PARTY, promisedSet: null }] }));
+    await userEvent.click(button);
+    expect(fns.dropPackPromise).toHaveBeenCalledWith({ data: { day: "2999-01-01" } });
+    await waitFor(() => expect(screen.queryByText(/nobody can open/)).toBeNull());
+  });
+
+  // One card at a time is how they go up, and each is out at once when nothing is planned.
+  it("says how to add the set late, all at once", async () => {
+    mount(plan({ goesLiveAt: null, packs: [{ ...PARTY, heldUntil: "infinity" }] }));
+    expect(await screen.findByText(/Set a time a few minutes from now, then add the whole set/)).toBeVisible(); // prettier-ignore
+  });
+
+  // The code can be days ahead of a database that is changed by hand.
+  it("does not say that a pack is held when the database would deal it", async () => {
+    mount(plan({ packs: [{ ...PARTY, heldUntil: null }] }), [card("a")]);
+    expect(await screen.findByText(/nothing holds this pack back yet/)).toBeVisible();
+    expect(screen.queryByText(/nobody can open/)).toBeNull();
   });
 });
 

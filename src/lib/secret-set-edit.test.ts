@@ -15,6 +15,10 @@ describe("setEditRefusal", () => {
     );
   });
 
+  it("says which pack a set has to stay for", () => {
+    expect(setEditRefusal("promised")).toMatch(/special pack promises a card of that set/);
+  });
+
   it("says so when the set is already gone", () => {
     // updateSecretCollection's miss: another tab, or another phone in the
     // garden, deleted it between the list load and the rename.

@@ -1,6 +1,7 @@
 // The launch switch. The date, the special pack and the new back are all a surprise, so the guards
 // come first; the moment itself is Postgres's, and tested there (tests/db/card-launch.test.ts).
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { bucketWith, launchIntroFile } from "@/test/layer-bucket";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, memberHeaders } from "@/test/server-fn";
 import type { CardLaunch } from "./card-launch";
@@ -54,6 +55,7 @@ describe("who may touch the launch", () => {
     launchCardsNow: undefined,
     uploadLaunchCardBack: { dataUrls: { thumb: PNG, medium: PNG, large: PNG } },
     deleteLaunchCardBack: undefined,
+    dropPackPromise: { day: "2027-01-01" },
   } satisfies Record<keyof Mod, unknown>;
   const callers = [
     ["an anonymous caller", {}],
@@ -92,6 +94,19 @@ describe("getCardLaunch", () => {
     withDb({
       "card_launch.select": { data: { goes_live_at: LATER, ...back("new") } },
       "special_packs.select": { data: [planned] },
+      "rpc.pack_held_until": { data: "infinity" },
+      ...bucketWith(launchIntroFile("cards/a.webp"), launchIntroFile("secrets/g.webp")),
+      "storage.createSignedUrl": { data: { signedUrl: "https://signed/back" } },
+      // The third one's upload broke off, so there is nothing to wait for.
+      "launch_films.select": {
+        data: ["cards/a.webp", "secrets/g.webp", "cards/b.webp"].map((art_path) => ({ art_path })),
+      },
+      "event_participants.select": {
+        data: [
+          { id: "ep-alice", card_path: "cards/a.webp" },
+          { id: "ep-bob", card_path: "cards/b.webp" },
+        ],
+      },
     });
     expect(await call<CardLaunch>("getCardLaunch")).toEqual({
       ready: true,
@@ -104,9 +119,12 @@ describe("getCardLaunch", () => {
           promisedSet: "party",
           sets: ["party", "pets"],
           title: "Happy New Year",
+          heldUntil: "infinity",
         },
       ],
+      films: { players: ["ep-alice"], secrets: 1 },
     });
+    expect(mock.client.rpc).toHaveBeenCalledWith("pack_held_until", { _day: "2027-01-01" });
   });
 
   it("has nothing planned once the time has been", async () => {
@@ -128,6 +146,7 @@ describe("getCardLaunch", () => {
       goesLiveAt: null,
       backUrl: null,
       packs: [],
+      films: { players: [], secrets: 0 },
     });
   });
 });
@@ -157,6 +176,30 @@ describe("the time and the switch", () => {
   it("puts the waiting cards into packs and says how many", async () => {
     withDb({ "rpc.launch_cards_now": { data: { ok: true, cards: 92 } } });
     expect(await call("launchCardsNow")).toEqual({ ok: true, cards: 92 });
+  });
+});
+
+describe("dropPackPromise", () => {
+  it("takes back the promise of that one day, and the line that tells people of it", async () => {
+    withDb({ "rpc.pack_held_until": { data: "infinity" } });
+    await call("dropPackPromise", { day: "2027-01-01" });
+    const [update, ...more] = mock.callsFor("special_packs", "update");
+    expect(more).toEqual([]);
+    expect(update.payload).toEqual({ promised_set: null, line: null });
+    expect(update.filters).toContainEqual({ method: "eq", args: ["day", "2027-01-01"] });
+  });
+});
+
+describe("dropPackPromise, from a page that is out of date", () => {
+  it.each([
+    ["the card is there now", null],
+    ["it is on its way", LATER],
+  ])("keeps a promise that can be kept: %s", async (_, held) => {
+    withDb({ "rpc.pack_held_until": { data: held } });
+    await expect(call("dropPackPromise", { day: "2027-01-01" })).rejects.toThrow(
+      "Nothing was changed",
+    );
+    expect(mock.callsFor("special_packs", "update")).toEqual([]);
   });
 });
 

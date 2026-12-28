@@ -5,7 +5,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { hasIntroChunk, readIntroFile } from "./intro/intro-file";
 import { MAX_IMAGE_DATA_URL_LENGTH, MAX_INTRO_BYTES, MAX_INTRO_MB, type CardLayers } from "./media";
-import { cardIntroPath, cardLayerPaths, forgetSignedPath } from "./media-sign.server";
+import {
+  cardIntroPath,
+  cardLayerPaths,
+  forgetSignedPath,
+  launchIntroPath,
+} from "./media-sign.server";
 import { nth } from "./utils";
 
 function decodeDataUrl(dataUrl: string) {
@@ -44,13 +49,23 @@ export function decodeIntro(dataUrl: string): Uint8Array {
   return bytes;
 }
 
-/** Store a card's introduction beside its art, over any that was there. */
+/**
+ * Store a card's introduction beside its art, over any that was there, and say where. While a
+ * launch is planned it waits for that, and a film the card already has plays on until then.
+ */
 export async function storeIntro(
   supabaseAdmin: SupabaseClient<Database>,
   artPath: string,
   bytes: Uint8Array,
-) {
-  const path = cardIntroPath(artPath);
+): Promise<string> {
+  // The generated types have not met the launch, which is added by hand in production.
+  const db: SupabaseClient = supabaseAdmin;
+  const { data: held, error: heldError } = await db.rpc("hold_film", { _art_path: artPath });
+  // Never on a guess: stored where it is not held, it plays for everybody at once.
+  if (heldError) {
+    throw new Error(`Nothing was added. ${heldError.message}`);
+  }
+  const path = held ? launchIntroPath(artPath) : cardIntroPath(artPath);
   const { error } = await supabaseAdmin.storage
     .from("participant-photos")
     // Browsers keep a stored file for an hour by default, and a better take of a film
@@ -59,6 +74,12 @@ export async function storeIntro(
   if (error) throw error;
   // Same path, new bytes: the cached url would keep serving the old film.
   forgetSignedPath(path);
+  if (!held) {
+    // One that came with an earlier launch would go on playing in front of this one.
+    const older = await db.from("launch_films").delete().eq("art_path", artPath).select("art_path");
+    if (older.data?.length) await removePaths(supabaseAdmin, [launchIntroPath(artPath)]);
+  }
+  return path;
 }
 
 export async function removePaths(

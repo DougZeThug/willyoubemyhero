@@ -49,6 +49,21 @@ describe("usePackStatus", () => {
     expect(result.current.data).toEqual(open);
   });
 
+  // The card it promises can be added at any time of the day, by somebody else.
+  it("looks in once a minute on a pack nobody can say the time of", async () => {
+    getPackStatus.mockResolvedValue({ ...shut, held: true, opensAt: null });
+    const { wrapper } = createQueryWrapper();
+    const { result } = renderHook(() => usePackStatus("m:me"), { wrapper });
+    await pass(0);
+    await pass(61_000);
+    expect(getPackStatus).toHaveBeenCalledTimes(2);
+    getPackStatus.mockResolvedValue({ ...open, held: false });
+    await pass(60_000);
+    expect(result.current.data).toMatchObject({ dealable: true });
+    await pass(600_000);
+    expect(getPackStatus).toHaveBeenCalledTimes(3);
+  });
+
   // A clock that runs ahead asks too early and gets the same no again.
   it("keeps asking, once a second, while the server still says no", async () => {
     vi.setSystemTime(Date.parse("2027-01-01T05:01:30Z"));

@@ -104,6 +104,8 @@ export type PackStatusResult = {
   line?: string | null;
   /** When a special pack still waiting for its cards can be opened, later today. */
   opensAt?: string | null;
+  /** A special pack that is shut, also when nobody can say until when. */
+  held?: boolean;
   secretsOwned: number;
   resetsAt: string;
 };

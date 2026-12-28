@@ -619,6 +619,9 @@ export const deleteSecretCollection = createServerFn({ method: "POST" })
     }
 
     const { error } = await db.from("secret_collections").delete().eq("id", data.id);
+    // Neither of the two above, so the one other table that names a set: a day whose pack
+    // promises everybody a card of it.
+    if (error?.code === "23503") return { ok: false as const, reason: "promised" as const };
     if (error) throw error;
     return { ok: true as const };
   });

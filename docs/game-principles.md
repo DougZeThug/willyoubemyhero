@@ -64,6 +64,14 @@ podium is a fact about the real combine results.
   cards, one set every pack holds at least one card of, and the sets the others come
   from. The rest of the pool only fills in when those run out. Weights, levels and
   finishes are the ordinary ones. A day without a row deals as above.
+- **It is never dealt without the card it promises** (`pack_held_until`,
+  `20261228180000`). While the promised set has no card that can be dealt, `open_pack`
+  answers nothing, the day is **not** spent, and it looks at the cards it drew once more
+  before it writes anything. The commissioner can take the promise back
+  (`dropPackPromise`); nothing else opens it.
+- **An introduction for a card that is already out can wait for the launch too**
+  (`launch_films`, `20261228190000`). It is stored where an older published version of the
+  app does not look, and plays from the launch on. A film a card had before plays until then.
 - **A new secret can wait for a launch** (`secret_cards.goes_live_at`, planned in
   `card_launch`, same migration). Until its time it is in no pack, no bonus, no grant
   and no trophy count: `card_is_out` is asked by every function that deals a card, so

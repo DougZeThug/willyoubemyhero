@@ -12,6 +12,11 @@ export type SpecialPack = {
   /** The sets its other cards come from. */
   sets: string[];
   title: string | null;
+  /**
+   * Until when it stays shut, from `pack_held_until` in Postgres, which is what holds it: a time,
+   * "infinity" while no card of the promised set is on its way, null when nothing holds it.
+   */
+  heldUntil: string | null;
 };
 
 export type CardLaunch = {
@@ -25,6 +30,11 @@ export type CardLaunch = {
   /** The universal card back that takes over with them. */
   backUrl: string | null;
   packs: SpecialPack[];
+  /**
+   * Introductions that wait with them, for cards that are out already: which players', by roster
+   * row, and how many secret cards'. One for a card that is waiting itself is not in either.
+   */
+  films: { players: string[]; secrets: number };
 };
 
 /** Has a card with this time come out? The same rule as `card_is_out` in Postgres. */
