@@ -14,8 +14,10 @@ import {
   releaseAdoptionHold,
   snapshotLocalCollection,
 } from "@/lib/adopt-collection";
+import { leftBehindSays, StaysOnPhone } from "@/components/stays-on-phone";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errors";
+import { noteGuestClaim } from "@/lib/left-behind";
 import { throughDoor } from "@/lib/way-out";
 
 /**
@@ -65,6 +67,9 @@ export function CollectorSignup({
       // guest's base cards live only on this handset until they are adopted.
       const held = await snapshotLocalCollection();
       const res = await createFn({ data: { displayName } });
+      // Before anything below can fail. The name exists by now, and the guest pass that proves who
+      // they were is about to go: signing in again later could not say it any more.
+      const left = res.guestIds.filter((guest) => noteGuestClaim(guest, res.participantId));
       clearGuestToken();
       clearAccountHandoff();
       // The claim screen's rule, which this door used to be the only one to
@@ -103,7 +108,9 @@ export function CollectorSignup({
       void releaseAdoptionHold(res.participantId, held, qc).catch(() => {
         // The hold simply stays: keeping it costs nothing, letting go early loses the card.
       });
-      toast.success(`You're in, ${res.name}`);
+      const hello = `You're in, ${res.name}`;
+      if (left.length > 0) toast.success(hello, { description: leftBehindSays() });
+      else toast.success(hello);
       onNamed?.();
     } catch (err) {
       toast.error(errorMessage(err, "Could not set that up"));
@@ -158,6 +165,7 @@ export function CollectorSignup({
         aria-label="Your name"
         className="mt-3 min-h-11 w-full rounded-md border border-border-strong bg-white/[0.03] px-3 py-2 text-base text-foreground outline-none focus:border-primary/60 pointer-fine:min-h-0 pointer-fine:text-sm"
       />
+      <StaysOnPhone className="mt-3" />
       <button
         type="submit"
         disabled={busy || name.trim().length < 2}

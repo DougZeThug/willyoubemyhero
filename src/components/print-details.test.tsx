@@ -2,7 +2,7 @@
 // what it is the rate of.
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { PrintDetails, rosterPrintFacts, secretPrintFacts } from "./print-details";
+import { CardWords, PrintDetails, rosterPrintFacts, secretPrintFacts } from "./print-details";
 import { SECRET_TIER_ORDER, secretTierOddsLabel } from "@/lib/secret-rarity";
 
 const secret = { tier: "common", copies: 1, firstPulledOn: "2026-07-28", ownerCount: 22 };
@@ -54,5 +54,44 @@ describe("PrintDetails", () => {
     ]);
     render(<PrintDetails facts={rosterPrintFacts({ edition: "standard", copies: 1 })} />);
     expect(lines()[3]?.[1]).toMatch(/^StandardBase chance of this finish .*: 70%\./);
+  });
+});
+
+describe("CardWords", () => {
+  const SAYS = [
+    "The Pocket Money Kings. Intermediate. LC-02.",
+    "Nap Readiness 97",
+    "Snack Radius 88",
+    "“Keep the change!” “We throw shade.”",
+    "Scouting report: They arrive late and win anyway.",
+    "Ask them about the gazebo.",
+  ].join("\n");
+
+  it("sets its line apart, the figures in a table and the rest as prose", () => {
+    render(<CardWords text={SAYS} />);
+    expect(screen.getByRole("blockquote")).toHaveTextContent(/^“Keep the change!”$/);
+    expect(lines()).toEqual([
+      ["Nap Readiness", "97"],
+      ["Snack Radius", "88"],
+    ]);
+    expect(screen.getByText("Scouting report").nextElementSibling).toHaveTextContent(
+      "They arrive late and win anyway.",
+    );
+  });
+
+  it("is the same card to somebody who has it read out: every word once, and none of it hidden", () => {
+    render(<CardWords text={SAYS} />);
+    const drawer = screen.getByText("What the card says").closest("details")!;
+    const said = drawer.querySelector("summary ~ *")!;
+    expect(said.querySelector("[aria-hidden]")).toBeNull();
+    for (const line of SAYS.replace("Scouting report: ", "").split("\n"))
+      for (const word of line.split(" ")) expect(said.textContent).toContain(word);
+    expect(said.textContent?.match(/Keep the change/g)).toHaveLength(1);
+  });
+
+  it("leaves a sentence a sentence", () => {
+    render(<CardWords text="Lit at 11am. Still going at 11pm." />);
+    expect(screen.getByText("Lit at 11am. Still going at 11pm.")).toBeInTheDocument();
+    expect(screen.queryByRole("blockquote")).toBeNull();
   });
 });

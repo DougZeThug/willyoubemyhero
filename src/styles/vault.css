@@ -12,6 +12,26 @@
   .nf-rail :is(.nf-stage, .nf-stage-waiting) {
     --fan: min((100cqi - 16px) / 1.66, max(116px, 18.4svh), 286px);
   }
+  /* The air over the fan is where its middle card may stand, and the air under the plinth is
+     the guest line's own. */
+  .nf-rail .nf-fan {
+    margin-top: -8px;
+  }
+  .nf-rail .nf-stage {
+    margin-bottom: -6px;
+  }
+  .nf-rail .nf-stage-waiting::before {
+    height: calc(var(--fan) + 39px);
+  }
+}
+/* Where two prints side by side fit above the bar, so do the words under them, up to the pack
+   that stands proud of it: the fan gives up what they are short. 434px is everything on the page
+   but the fan and the prints, and 70vw is a print. On a shorter phone the bar cuts through the
+   prints whatever the fan does, and it keeps its size. */
+@media (max-width: 26.99rem) and (min-height: 800px) {
+  .nf-rail :is(.nf-stage, .nf-stage-waiting) {
+    --fan: min((100cqi - 16px) / 1.66, 18.4svh, max(128px, 100svh - 434px - 70vw));
+  }
 }
 .nf-stage {
   position: relative;
@@ -818,7 +838,7 @@ a.nf-ticket-main:active {
 }
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-link {
   display: grid;
-  grid-template: 1fr auto auto auto auto 1fr / var(--lone) minmax(0, 1fr);
+  grid-template: 1fr auto auto auto 1fr / var(--lone) minmax(0, 1fr);
   column-gap: 16px;
 }
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-sleeve {
@@ -842,12 +862,8 @@ a.nf-ticket-main:active {
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-people {
   grid-area: 3 / 2;
 }
-.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-pips {
-  display: flex;
-  grid-area: 4 / 2;
-}
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-meta {
-  grid-area: 5 / 2;
+  grid-area: 4 / 2;
   margin-top: 4px;
 }
 /* Only the last line runs into the star. */
@@ -1166,6 +1182,60 @@ button.nf-plaque:active {
   font-weight: 400;
   line-height: 1.45;
 }
+/* What the card says, set the way the card sets it. The whole width of the drawer is its own: at
+   200% type the indent the facts below have would leave three words to a line. */
+.nf-words {
+  display: grid;
+  gap: 16px;
+  max-width: 62ch;
+  padding: 4px 2px 20px;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.nf-words > p:first-child {
+  color: var(--muted-foreground);
+}
+.nf-words > p:first-child:only-child {
+  color: inherit;
+}
+.nf-words b {
+  display: block;
+  color: var(--foreground);
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+.nf-words blockquote {
+  padding-left: 14px;
+  border-left: 3px solid var(--gold);
+  font: italic 800 clamp(1.625rem, 7.4vw, 2rem) / 1.08 var(--font-display);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.nf-words dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+  column-gap: 28px;
+}
+.nf-words dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.nf-words dt {
+  min-width: 0;
+  color: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.nf-words dd {
+  flex: none;
+  font: 800 1.375rem / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
 .nf-curator {
   width: 100%;
   max-width: 520px;
@@ -1360,6 +1430,22 @@ button.nf-plaque:active {
   border-top: 2px dashed oklch(0.502 0.1 57 / 47%);
   text-align: center;
 }
+/* The roster by name, for somebody with nobody's card yet. A second column as soon as a name has
+   room beside another, and never a back that is bigger than the name it stands next to. */
+.nf-who {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  column-gap: 28px;
+}
+.nf-who-back {
+  flex: none;
+  width: 36px;
+  opacity: 0.75;
+}
+.nf-tile-name.nf-who-name {
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
 /* Two lines of whole names. What does not fit goes under the edge, a line at a time. */
 .nf-invite-names {
   display: flex;
@@ -1416,12 +1502,22 @@ button.nf-plaque:active {
   z-index: 60;
   display: grid;
   overflow: hidden;
-  place-items: center;
+  /* Safe: too tall for the glass, it starts at the top and the rest is under it. */
+  place-items: safe center;
   /* Solid: what is behind it is somebody's account, and the phone is being turned round. */
   background: var(--ink);
 }
 .nf-quiet:focus {
   outline: none;
+}
+/* A short phone, large text, a title and a note (quiet-stage.tsx, useLongStage). */
+.nf-quiet[data-long] {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: calc(env(safe-area-inset-top) + 52px) 0 calc(env(safe-area-inset-bottom) + 12px);
+}
+.nf-quiet[data-long] .nf-quiet-card > .nf-aura {
+  inset-block: 0;
 }
 .nf-quiet-top {
   position: absolute;
@@ -1435,18 +1531,24 @@ button.nf-plaque:active {
     calc(env(safe-area-inset-left) + 20px);
 }
 /* As big as the glass allows with the buttons on it, so clearing them moves nothing. The room
-   for those stops growing with the phone's text where they do, or the print pays for it. */
+   for those stops growing with the phone's text where they do, or the print pays for it. And
+   never smaller than --least, whatever is said about it: the words go on below, and it is the
+   print they were handed the phone to see. */
 .nf-quiet-card {
+  --least: min(58vw, 200px);
   position: relative;
   z-index: 1;
-  width: min(
-    92vw,
-    34rem,
-    (
-        100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(11.5rem, 240px) -
-          var(--note, 0rem)
-      ) *
-      5 / 7
+  width: max(
+    var(--least),
+    min(
+      92vw,
+      34rem,
+      (
+          100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(11.5rem, 240px) -
+            var(--trio, 0rem) - var(--note, 0rem)
+        ) *
+        5 / 7
+    )
   );
   pointer-events: none;
 }
@@ -1473,6 +1575,28 @@ button.nf-plaque:active {
 }
 .nf-quiet:has(.nf-note) {
   --note: min(5.5rem, 124px);
+}
+/* Text at twice its size. The row under the print takes a second one, and the bar over it stays
+   one line: a second would lie on the print. */
+.nf-quiet .nf-turnbar {
+  flex-wrap: wrap;
+}
+.nf-quiet-bar {
+  container-type: inline-size;
+}
+.nf-quiet-bar > * {
+  flex-shrink: 0;
+}
+.nf-quiet-bar .nf-backlink {
+  font-size: min(1rem, 6vw);
+}
+.nf-quiet-bar .nf-turn {
+  font-size: min(0.875rem, 6vw);
+}
+@container (max-width: 14rem) {
+  .nf-quiet-bar .nf-turn svg {
+    display: none;
+  }
 }
 /* As wide as the glass and not as the print, which on a short phone is narrower than the joke,
    and than its own row of buttons. */
@@ -1560,14 +1684,17 @@ button.nf-plaque:active {
   padding: calc(env(safe-area-inset-top) + 52px) 0 calc(env(safe-area-inset-bottom) + 12px);
 }
 .nf-quiet[data-showcase] .nf-quiet-card {
-  width: min(
-    84vw,
-    34rem,
-    (
-        100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(14.75rem, 300px) -
-          var(--trio, 0rem) - var(--note, 0rem)
-      ) *
-      5 / 7
+  width: max(
+    var(--least),
+    min(
+      84vw,
+      34rem,
+      (
+          100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(14.75rem, 300px) -
+            var(--trio, 0rem) - var(--note, 0rem)
+        ) *
+        5 / 7
+    )
   );
 }
 .nf-quiet-empty {
@@ -1587,6 +1714,11 @@ button.nf-plaque:active {
 .nf-quiet[data-bare] :is(.nf-quiet-bar, .nf-turnbar, .nf-strip):not(:has(:focus-visible)) {
   opacity: 0;
   pointer-events: none;
+}
+/* The print and nothing else. Out of the page and not only out of sight: a note that is out is
+   not to be read to anybody from behind it. */
+.nf-quiet[data-bare="art"] :is(.nf-under, .nf-quiet-note) {
+  visibility: hidden;
 }
 /* Sideways there is no room for a card and its buttons one above the other. */
 @media (orientation: landscape) and (max-height: 540px) {

@@ -40,3 +40,18 @@ export function isFirstVisit(v: FirstVisit): boolean {
   // screen asks the moment it opens, and has its own words for a day without one.
   return v.actor === null || v.dealt;
 }
+
+/**
+ * It is one as far as anybody can say, and what is missing is only on its way.
+ *
+ * The roster waits for it. Drawn as a binder in the meantime it would turn into a list a moment
+ * later, and somebody coming back from a card would lose their place and the focus with it.
+ */
+export function mayBeFirstVisit(v: FirstVisit): boolean {
+  if (v.pack !== "loading" && !v.account.loading) return false;
+  return isFirstVisit({
+    ...v,
+    pack: v.pack === "loading" ? "sealed" : v.pack,
+    account: { ...v.account, loading: false },
+  });
+}

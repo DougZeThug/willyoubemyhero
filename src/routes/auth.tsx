@@ -16,6 +16,7 @@ import { sanitizeNext, stashAuthNext, takeAuthNext } from "@/lib/auth-next";
 import { useAccountSyncState } from "@/lib/account-sync-state";
 import { useWaitingAsk } from "@/hooks/use-trade-ask";
 import { throughDoor, useWayOut } from "@/lib/way-out";
+import { StaysOnPhone } from "@/components/stays-on-phone";
 import { BackArrow, PageHead } from "@/components/page-head";
 
 export const Route = createFileRoute("/auth")({
@@ -299,9 +300,10 @@ function AuthPage() {
           </p>
         )}
         <p className="mt-2 text-sm text-muted-foreground">
-          Keep your packs, secret pulls and trades on every phone. Everything this device has
+          Keep your packs, secret pulls and trades on every phone. Every card this device has
           already collected comes with you.
         </p>
+        <StaysOnPhone className="mt-3" />
       </div>
 
       <div className="space-y-5">

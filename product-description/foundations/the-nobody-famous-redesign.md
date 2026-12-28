@@ -34,17 +34,18 @@ nowhere.
 Under it is the **showcase**: three cards you put on display, standing in the light. They are chosen
 with "Add to Showcase" on a card or with Edit beside the title. **Show**, next to it, holds the
 whole display up. They are kept on this phone, for whoever is using it, and nobody else sees them. A
-card you no longer hold leaves the stage by itself. A fourth takes the place of the third, and a
-message offers Undo. With nothing chosen the stage shows your favorites, then your newest cards.
-When the pack just opened is all there is, its cards stand in the order of the receipt. A pack never
-changes a display somebody has chosen.
+card you no longer hold leaves the stage by itself. A fourth asks "Which card comes off?", with the
+three and their title in view, and takes the place of the one that is picked. Cancel changes nothing. With nothing chosen the stage shows your favorites, then your newest cards.
+Those of them that came out of the pack just opened stand in the order of its receipt. A pack never
+changes a display somebody has chosen, and one of more than three cards never makes the display
+bigger.
 This is apart from [favorites](../cards/favourites.md), the star, which still pins a card to the top
 of the vault.
 
 With two or more on display their owner can say what they are together, in one line of 36
 characters: Edit asks "What are they together?" and suggests "My emergency contacts". The line
 takes the title's place over the display, in the vault and on You, and stands under the print while
-the showcase is held up. It is kept with the display on this phone, for whoever is using it, and it is not
+the showcase is held up, by Show or by a tap on one of its cards. Cards from a search or a pack have none. It is kept with the display on this phone, for whoever is using it, and it is not
 part of any picture that can be shared. Without one nothing is different.
 
 The sheet behind Edit marks the card that opens the showcase as **Featured**: the middle one of
@@ -55,11 +56,14 @@ keeps it on display: only taking it off takes it off.
 Tapping a card on the stage holds it up on a **quiet stage**: the whole print, the name of its
 set under it, and nothing about the account. The day it was pulled is there only when it is held
 up from the pack it came in: a card that came in a trade carries somebody else's day. A tap on the card clears
-the buttons too, for a phone that is being turned round, and another brings them back. Back,
+the buttons too, for a phone that is being turned round, and another brings them back. **Art only**
+takes the title, the set and an open note off as well, until the next tap. On a short phone, or with
+large text, the print stays at least 58% of the screen's width up to 200 pixels, and what is written under it scrolls:
+a throw upwards on the print goes there and one downwards comes back. Back,
 Escape, or a throw downwards puts the card away and leaves the vault exactly where it was. The
 same stage opens from the showcase on You and from every card and line of a pack's recap.
-A card with an [edition note](../cards/looking-closer.md) has it on a strip of paper under the
-print. The stage never asks for one.
+A card with an [edition note](../cards/looking-closer.md) has Show note in the bar at the top. The
+stage starts without it, on every card and every time, and never asks for one.
 Details leads to the card's page. No address and no history entry says which card was up.
 
 Under the display comes what is only there sometimes: a streak reward to collect, an offer that is
@@ -69,8 +73,11 @@ Save at the end of it. In a browser that stores nothing it says that instead, an
 because signing in would need the same storage.
 
 On a phone all of that is short enough for the first section and its first print to stand whole above
-the bar, at 393 by 852 and ordinary text. With larger text, a notch or a home bar the page is as long
-as it has to be. On a wide screen the display is as large as before.
+the bar, at 393 by 852 and ordinary text. Two prints side by side stand there with the words under
+them, clear of the pack in the middle of the bar, on a day whose pack is open: on phones from 800 high
+the cards of the display give up as much as they are short, a fifth of their height at the most. With larger text, a notch or a
+home bar the page is as long as it has to be. The page fades out just over the bar, as high as the pack
+stands, so no line is ever half read behind it. On a wide screen the display is as large as before.
 
 Somebody who has **never opened a pack** and has one waiting gets one ticket in place of all of
 that: "Who do you know in here?", two lines of names from the roster, and Open your first pack.
@@ -168,6 +175,14 @@ The pack screen has no bars. It holds the pack, a way back to the vault and a so
    number is known, because a secret print never fills a roster slot. After a first pack the
    button is See my three cards. Somebody without a name can save the collection from here.
    Share pack is in [sharing](../cross-cutting/sharing.md).
+   The receipt has the day the pack was for, New York time, and how many cards were in it. On a day
+   whose pack has a name of its own, that name stands over the cards while they are turned and over
+   the recap, with the tally under it. It is kept with the pack, so the recap has it for as long as it
+   can be opened again, and a name is never shown before its day. The empty pack has the year of its
+   day on it.
+   Up to three cards are a fan. More stand three to a line at the same size, with what is left over in
+   the middle of the next line, and the page scrolls. Seen, focused and read out, the order is the one
+   they were dealt in.
 
 Coming back to a recap on a slow connection shows a blank receipt and "Loading your recap…", never a
 card being dealt. A pack left halfway says "Getting your cards…". If the recap can't be fetched it
@@ -181,9 +196,18 @@ plays over a card that is still face down.
 
 Wherever a screen needs a name, the two ways to get one stand side by side before any list:
 **Collect as a friend**, an account, and **I have a player code**. Sign in is under them. This
-is what a guest finds on Trade, Market, You and at the claim address, and each brings them back
-to where they were going. The roster to pick from comes after "I have a player code". A phone
-that has had a name before is offered its cards back and no new account.
+is what a guest finds on You and at the claim address, and each brings them back to where they were
+going. The roster to pick from comes after "I have a player code". A phone that has had a name
+before is offered its cards back and no new account.
+
+A guest on Trade or Market finds out first what the tab does. Trade lays out an example offer on the
+same table as a real one: a card they would have twice on the left, one they are missing on the
+right, how many of each are held before and after, and what happens on a yes and on a no. The names
+are two people from the roster and both cards lie face down. Market has a receipt: how many Rare
+secrets it takes to buy a bonus pull, what they pay, what the pull costs and what is left, worked out
+from the prices the Dust desk charges. Under either is one button, to the two ways above, and "I have
+a player code". Somebody who has an account and no name, whose phone has had a name before, or who
+came to ask for a card is past the example and gets the doors, or the name box, at once.
 
 Somebody who came by **Ask for this card** is told "You're asking for AJ Dewalt" on Trade, on the
 code form and on the sign-in page, and Trade then opens with that card asked for. Nothing is sent.
@@ -214,8 +238,8 @@ them and a swipe alike.
 
 **Market** has three parts. _Cards_ is the shelf with a price tag on each. _My stall_ is what
 you are selling. _Dust desk_ holds the bonus pull, burning a spare, selling a secret and
-re-rolling a finish. Somebody without a name is met by "Sell spare cards for Dust" and what Dust
-is for, over the same two ways in. Everything that spends or destroys now has a **review step** with the
+re-rolling a finish. Somebody without a name is met by "Sell spare cards for Dust" and the
+example above. Everything that spends or destroys now has a **review step** with the
 copies, the price and the balance before and after. If the signal drops after you have said
 yes, trying again can never charge twice. If the answer takes longer than six seconds the
 sheet can be closed.
@@ -240,13 +264,14 @@ pack screen. A phone that had already chosen keeps its choice. The rest is in
 
 ## What a phone keeps
 
-| Kept on the phone | Since the redesign                                                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Showcase          | New. Per person and event, with the line over it.                                                                            |
-| Edition notes     | New. Per person and card. On You, "This phone" says how many there are and erases them all.                                  |
-| Vault view        | The old choice of two or three a row is still read. The new views are stored beside it, so an older version still opens too. |
-| Reduce motion     | New. Off unless chosen.                                                                                                      |
-| Everything else   | Unchanged: favourites, order and folds, a pack in progress, sound, haptics, tilt.                                            |
+| Kept on the phone | Since the redesign                                                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Showcase          | New. Per person and event, with the line over it.                                                                             |
+| Edition notes     | New. Per person and card. On You, "This phone" says how many are yours and erases those. Everyone's is a question of its own. |
+| Guest claims      | New. Which name was claimed as which guest here, for the offer to copy that guest's Showcase and notes.                       |
+| Vault view        | The old choice of two or three a row is still read. The new views are stored beside it, so an older version still opens too.  |
+| Reduce motion     | New. Off unless chosen.                                                                                                       |
+| Everything else   | Unchanged: favourites, order and folds, a pack in progress, sound, haptics, tilt.                                             |
 
 ## Open questions and verification
 

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
+import { DUST_PRICES, SELL_BY_SECRET_TIER } from "@/lib/dust";
 import { Route } from "./players.shop";
 
 const member = vi.hoisted(() => ({ current: null as { participantId: string } | null }));
@@ -105,10 +106,19 @@ describe("the unclaimed shop", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^market$/i);
   });
 
-  it("offers both ways to a name, since either one can hold dust", () => {
+  it("shows what selling buys, in the desk's own prices", () => {
     render(<Page />);
-    expect(screen.getByRole("link", { name: /collect as a friend/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /i have a player code/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+      "You sell 5 Rare secrets you have twice30 Dust each+150",
+      "You buy a bonus secret pullOne more surprise card, on top of your free pack−150",
+      "Dust left over0",
+    ]);
+    expect(5 * SELL_BY_SECRET_TIER.rare - DUST_PRICES.bonusPull).toBe(0);
+  });
+
+  it("has one way on, and the player code under it", () => {
+    render(<Page />);
+    expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(["Save your cards and sell", "I have a player code"]); // prettier-ignore
   });
 });
 

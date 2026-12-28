@@ -119,7 +119,11 @@ export function comeHome(): HTMLElement | null {
   // Off again once it has landed, or the next transition finds two of them.
   window.setTimeout(() => {
     tile.style.viewTransitionName = "";
-    if (shelf) shelf.style.contentVisibility = "";
+    if (!shelf) return;
+    // The height it has now, for the moment it is only guessed at again. With the stylesheet's
+    // guess the page was too short for where somebody stood, and the browser moved them.
+    shelf.style.containIntrinsicSize = `auto ${shelf.offsetHeight}px`;
+    shelf.style.contentVisibility = "";
   }, 600);
   return cameBack() ? tile : null;
 }

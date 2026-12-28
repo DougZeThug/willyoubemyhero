@@ -71,13 +71,17 @@ const INBOX_OFFER = {
 };
 
 test.describe("trading post", () => {
-  test("gives a signed-out visitor both ways in, and brings them back", async ({ page }) => {
+  test("shows a signed-out visitor an offer and one way in, and brings them back", async ({
+    page,
+  }) => {
     await page.goto("/players/trade");
-    // A friend and a player, side by side and before any list of names. It used to be the
-    // claim screen, where a friend read down a roster they are not on.
-    await expect(page.getByRole("link", { name: /collect as a friend/i })).toHaveAttribute(
+    await expect(page.getByRole("heading", { name: "An example offer" })).toBeVisible();
+    await expect(page.getByText("2 → 1 held")).toBeVisible();
+    // To the two ways to a name, a friend's and a player's. They are on You as well, and were
+    // here word for word, with nothing said about trading.
+    await expect(page.getByRole("link", { name: "Save your cards and trade" })).toHaveAttribute(
       "href",
-      /\/auth\?.*next=%2Fplayers%2Ftrade/,
+      /\/claim\?next=%2Fplayers%2Ftrade/,
     );
     await expect(page).toHaveURL(/\/players\/trade$/);
     // And offers nothing to press: there is no counterparty picker without a

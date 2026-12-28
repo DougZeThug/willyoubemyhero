@@ -1,7 +1,7 @@
 // The launch switch in Admin. What it says before anything is planned matters as much as the
 // switch: it is the only place that shows a promise that cannot be kept.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { createQueryWrapper } from "@/test/query";
@@ -201,6 +201,28 @@ describe("changing it", () => {
     ask.mockReturnValue(true);
     await userEvent.click(button);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("2 cards went into packs"));
+  });
+
+  it("can also start introductions by hand when no card is waiting", async () => {
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
+    fns.launchCardsNow.mockResolvedValue({ ok: true, cards: 0 });
+    mount(plan({ films: { players: ["a", "b"], secrets: 1 } }), [card("a", { waiting: false })]);
+    await userEvent.click(await screen.findByRole("button", { name: "Play them from now on" }));
+    expect(ask).toHaveBeenCalledWith("Launch now? 3 introductions start to play, and nothing goes into packs."); // prettier-ignore
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("The introductions play from now on"),
+    );
+  });
+
+  it("says that the introductions start with the cards, and offers nothing with neither", async () => {
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    mount(plan({ films: { players: ["a"], secrets: 0 } }), [card("a")]);
+    await waitFor(() => expect(screen.getByRole("button", { name: /into packs now/ })).toBeEnabled()); // prettier-ignore
+    await userEvent.click(await screen.findByRole("button", { name: /into packs now/ }));
+    expect(ask).toHaveBeenCalledWith(expect.stringMatching(/taken back\. 1 introduction starts to play too\.$/)); // prettier-ignore
+    cleanup();
+    mount(plan(), [card("a", { waiting: false })]);
+    expect(await screen.findByRole("button", { name: /into packs now/ })).toBeDisabled();
   });
 
   it("keeps a new card back waiting, and can take it away again", async () => {

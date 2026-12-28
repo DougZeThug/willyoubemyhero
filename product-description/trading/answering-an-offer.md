@@ -76,9 +76,15 @@ receipt says so instead of hiding ([edge cases](the-trading-post.md#edge-cases))
 not be read just now says that, and does not open.
 
 A settled offer folds down to its heading, a status chip — **Done**,
-**Declined**, **Pulled** or **Expired** — and one line naming what each side
-gave. Pressing it opens the same two sides at a smaller size. There are no answer
-buttons on it; the only control is the one that opens it.
+**Declined**, **Pulled** or **Expired** — and one line. Pressing it opens the
+same two sides at a smaller size. There are no answer buttons on it; the only
+control is the one that opens it.
+
+What it says depends on whether anything moved. A **Done** one reads "this for
+that", and its two sides are headed "You gave" and "You got". On the other three
+nothing did, so the line reads "Offered this, requested that. No cards changed
+hands." and the sides are headed "Offered" and "Requested", with the side of
+whoever made the offer first. A screen reader hears the same headings.
 
 ### Leave without acting
 

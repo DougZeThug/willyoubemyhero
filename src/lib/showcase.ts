@@ -92,6 +92,20 @@ export function stagedIds(
 }
 
 /**
+ * The first few of `newest`, with those out of the last pack in the order its receipt has them.
+ *
+ * They were pulled together, and by the minute each was turned over or filed the second and the
+ * third came out the other way round from the receipt somebody had just read.
+ */
+export function asPulled(newest: readonly string[], receipt: readonly string[] | null): string[] {
+  const front = newest.slice(0, SHOWCASE_SPOTS);
+  const pulled = (receipt ?? []).filter((id) => front.includes(id));
+  let next = 0;
+  // A card that was there before the pack keeps its spot, and theirs are dealt out again.
+  return front.map((id) => (pulled.includes(id) ? (pulled[next++] ?? id) : id));
+}
+
+/**
  * What stands there as far as anybody can tell: the staged cards, and in their old places
  * the chosen ones that could not be looked up.
  */
@@ -105,35 +119,21 @@ export function pinnedIds(
   return kept.length === staged.length ? staged : kept;
 }
 
-/**
- * One card onto the stage, or off it.
- *
- * A full stage gives up its last spot, and says which card that was: it is the one thing
- * here a person might not have meant.
- */
-export function togglePin(
-  current: readonly string[],
-  id: string,
-): { ids: string[]; on: boolean; dropped: string | null } {
-  if (current.includes(id)) {
-    return { ids: current.filter((pin) => pin !== id), on: false, dropped: null };
-  }
-  const kept = current.slice(0, SHOWCASE_SPOTS - 1);
-  return { ids: [...kept, id], on: true, dropped: current[SHOWCASE_SPOTS - 1] ?? null };
-}
-
 export function useShowcase(actor: string | null, eventId: string | null) {
   const record = store.useValue();
   const owner = showcaseOwner(actor, eventId);
   const save = useCallback(
-    /** `line` is left out by whoever only moves a card, and stays what it was. */
-    (ids: readonly string[], line?: string) => {
+    /**
+     * `line` is left out by whoever only moves a card, and stays what it was. False when the phone
+     * would not keep it: it stands until the page is loaded again, and its owner has to hear that.
+     */
+    (ids: readonly string[], line?: string): boolean => {
       // Off the stored value, not the render's: another tab may have set another
       // person's stage since.
       const now = store.get();
       const { [owner]: before = "", ...others } = now.lines;
       const next = line === undefined ? before : cleanLine(line);
-      store.set({
+      return store.set({
         v: 1,
         pins: { ...now.pins, [owner]: cleanPins([...ids]) },
         lines: next ? { ...others, [owner]: next } : others,
@@ -142,4 +142,47 @@ export function useShowcase(actor: string | null, eventId: string | null) {
     [owner],
   );
   return { chosen: record.pins[owner] ?? null, line: record.lines[owner] ?? "", save };
+}
+
+export type Display = { ids: readonly string[]; line: string };
+
+/**
+ * What one person has set up for one event, or null for somebody who never chose. An emptied one is
+ * theirs as well, and can still have its title.
+ */
+export function useDisplayOf(owner: string): Display | null {
+  const record = store.useValue();
+  const ids = record.pins[owner];
+  return ids ? { ids, line: record.lines[owner] ?? "" } : null;
+}
+
+/** Whether somebody has a display of their own on this phone, for any event, and a title over it. */
+export function useHasDisplay(actor: string | null): { display: boolean; line: boolean } {
+  return displayIn(store.useValue(), actor);
+}
+
+/** The same outside a component. */
+export const hasDisplay = (actor: string) => displayIn(store.load(), actor).display;
+
+function displayIn(record: ShowcaseRecord, actor: string | null) {
+  const theirs = (owner: string) => owner.startsWith(`${actor ?? "device"}|`);
+  return {
+    display: Object.entries(record.pins).some(([owner, ids]) => theirs(owner) && ids.length > 0),
+    line: Object.keys(record.lines).some(theirs),
+  };
+}
+
+/** One display put in the place of another, title and all. The first keeps its own. */
+export function copyDisplay(from: string, to: string): boolean {
+  const { pins, lines } = store.get();
+  const ids = pins[from];
+  // Gone or emptied since it was offered. Nothing is not to be put in the place of what they have.
+  if (!ids?.length) return true;
+  const { [to]: _before, ...others } = lines;
+  const line = lines[from];
+  return store.set({
+    v: 1,
+    pins: { ...pins, [to]: ids },
+    lines: line ? { ...others, [to]: line } : others,
+  });
 }

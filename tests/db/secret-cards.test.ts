@@ -122,8 +122,8 @@ describe("the RPCs are unreachable with the publishable key", () => {
 describe("who is on a card, and what it says", () => {
   it("starts out empty on every card, old and new", async () => {
     await addCard("plain");
-    expect(await sql("SELECT people, card_text FROM public.secret_cards")).toEqual([
-      { people: [], card_text: null },
+    expect(await sql("SELECT people, aliases, card_text FROM public.secret_cards")).toEqual([
+      { people: [], aliases: [], card_text: null },
     ]);
   });
 
@@ -131,15 +131,17 @@ describe("who is on a card, and what it says", () => {
     ["more people than fit on one", "people = array_fill('Kit'::text, ARRAY[13])"],
     ["more words than fit on one", "card_text = repeat('x', 2001)"],
     ["no answer at all for the people", "people = NULL"],
+    ["more other names than anybody needs", "aliases = array_fill('Kit'::text, ARRAY[13])"],
+    ["no answer at all for the other names", "aliases = NULL"],
   ])("refuses %s", async (_what, set) => {
     await addCard("full");
     await expect(sql(`UPDATE public.secret_cards SET ${set}`)).rejects.toThrow();
   });
 
-  it("keeps both from the publishable key, like everything else about a card", async () => {
-    for (const role of ["anon", "authenticated"] as const) {
-      expect(await isDenied(role, "SELECT people, card_text FROM public.secret_cards")).toBe(true);
-    }
+  it("keeps all of it from the publishable key, like everything else about a card", async () => {
+    for (const role of ["anon", "authenticated"] as const)
+      for (const column of ["people", "aliases", "card_text"])
+        expect(await isDenied(role, `SELECT ${column} FROM public.secret_cards`)).toBe(true);
   });
 });
 

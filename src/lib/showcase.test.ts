@@ -10,7 +10,6 @@ import {
   parseShowcase,
   pinnedIds,
   stagedIds,
-  togglePin,
   useShowcase,
 } from "./showcase";
 import { STORAGE_KEYS } from "./storage-keys";
@@ -89,16 +88,6 @@ describe("what pinning one more starts from", () => {
   it("keeps the place of one nobody could look up", () => {
     const unread = (id: string) => id === "s:dog";
     expect(pinnedIds(["a", "b"], ["a", "s:dog", "b"], unread)).toEqual(["a", "s:dog", "b"]);
-  });
-});
-
-describe("putting a card up", () => {
-  it.each([
-    ["up", ["a"], "b", { ids: ["a", "b"], on: true, dropped: null }],
-    ["down", ["a", "b"], "a", { ids: ["b"], on: false, dropped: null }],
-    ["up on a full stage", ["a", "b", "c"], "d", { ids: ["a", "b", "d"], on: true, dropped: "c" }],
-  ])("goes %s", (_, now, id, then) => {
-    expect(togglePin(now, id)).toEqual(then);
   });
 });
 

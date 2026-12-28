@@ -1,8 +1,9 @@
 import { forwardRef } from "react";
-import { initialsOf } from "@/lib/format";
+import { formatFullDay, initialsOf } from "@/lib/format";
 import { urlFromSet } from "@/lib/media";
 import { sharePackLayout, SHARE_H, SHARE_PER_LINE, SHARE_W } from "@/lib/share-pack-layout";
 import type { ImageUrlSet } from "@/lib/media";
+import type { PackIssue } from "@/lib/pack";
 import { nth } from "@/lib/utils";
 import { SHARE_INK, SHARE_MARK, SHARE_ROOM, SHARE_TITLE } from "@/lib/share-look";
 
@@ -42,7 +43,8 @@ function secretsHeading(secrets: readonly SharePackCard[], withPlayers: boolean)
 }
 
 type SharePackData = {
-  eventYear?: number | null;
+  /** Which pack this was: a picture is looked at long after the day it was sent. */
+  issue: PackIssue;
   cards: SharePackCard[];
   /** How much of the roster this person has, after the pack. Null while it is unknown. */
   progress: { collected: number; total: number } | null;
@@ -118,6 +120,13 @@ function Slot({ card, width }: { card: SharePackCard; width: number }) {
   );
 }
 
+/**
+ * The canvas has room for one line of title, and the name of a day can be any length. The
+ * letters are about half as wide as they are high.
+ */
+const titleSize = (title: string) =>
+  Math.min(62, Math.floor((SHARE_W - 2 * 64) / (title.length * 0.55)));
+
 /** A row of cards that starts a second line after its third. */
 const line = (width: number) =>
   ({
@@ -143,6 +152,7 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
   // three and then given a secret 34% wider underneath, this overflowed by about
   // 170px and cut the collection counter off the bottom of the image.
   const size = sharePackLayout(roster.length, secrets.length);
+  const title = data.issue.title ?? "Daily Pack";
 
   return (
     <div
@@ -166,9 +176,11 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
             ...SHARE_MARK,
           }}
         >
-          Nobody Famous
+          Nobody Famous · {formatFullDay(data.issue.day)}
         </div>
-        <div style={{ fontSize: 62, ...SHARE_TITLE }}>Today&apos;s Pack {data.eventYear ?? ""}</div>
+        <div style={{ fontSize: titleSize(title), whiteSpace: "nowrap", ...SHARE_TITLE }}>
+          {title}
+        </div>
       </div>
 
       {/* The cards stand in the middle of what is left. One row of three used to hang under

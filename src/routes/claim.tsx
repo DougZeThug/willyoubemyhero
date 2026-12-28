@@ -13,10 +13,12 @@ import { signOutAccount, useAuthUser } from "@/hooks/use-account";
 import { clearMemberToken, useMemberSession } from "@/lib/member-token";
 import { snapshotLocalCollection } from "@/lib/adopt-collection";
 import { becomeMember } from "@/lib/become-member";
+import { noteGuestClaim } from "@/lib/left-behind";
 import { deviceId } from "@/lib/device-id";
 import { sanitizeNext } from "@/lib/auth-next";
 import { FeedError } from "@/components/feed-state";
 import { MascotPose } from "@/components/brand/brand-art";
+import { leftBehindSays, StaysOnPhone } from "@/components/stays-on-phone";
 import { BackArrow, PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -147,6 +149,7 @@ function ClaimPage() {
         );
         return;
       }
+      const left = !!res.guestId && noteGuestClaim(res.guestId, chosen);
       // Signed in? Then the player follows the account, not the handset. Awaited
       // so the next screen's reads already see the bound identity. A THROW here
       // is transient and swallowed — a claim that worked is worth more than a
@@ -173,7 +176,7 @@ function ClaimPage() {
         }
       }
 
-      toast.success(`Welcome, ${res.name}`);
+      toast.success(`Welcome, ${res.name}`, left ? { description: leftBehindSays() } : undefined);
       leave();
     } catch (err) {
       toast.error(errorMessage(err, "Could not claim"));
@@ -246,7 +249,7 @@ function ClaimPage() {
             onNamed={leave}
             className="mt-5"
           >
-            Either way, what this phone has already collected comes with you.
+            Either way, the cards this phone has already collected come with you.
           </FrontDoor>
         </div>
       </div>
@@ -367,6 +370,8 @@ function ClaimPage() {
               className="text-center font-mono text-2xl tracking-[0.4em] pointer-fine:text-2xl"
             />
           </div>
+
+          <StaysOnPhone />
 
           {/* The screen's whole purpose, and until now the quietest thing on it —
               a stock Button under a glowing back link. The hero glow belongs

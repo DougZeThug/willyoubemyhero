@@ -42,6 +42,15 @@ async function waitingFilms(db: SupabaseClient): Promise<CardLaunch["films"]> {
   return { players, secrets: paths.size - players.length };
 }
 
+/** Until when that day's pack stays shut. Null when nothing holds it. */
+async function heldUntil(db: SupabaseClient, day: string): Promise<string | null> {
+  const { data, error } = await db.rpc("pack_held_until", { _day: day });
+  // Only a database that has not been taught to hold a pack holds none. Any other failure says
+  // nothing about this one, and read as "not held" the panel would hide that nobody can open it.
+  if (error && error.code !== "PGRST202") throw new Error(error.message);
+  return data as string | null;
+}
+
 /** What is planned, for the admin screens alone: the date and the back are both a surprise. */
 export const getCardLaunch = createServerFn({ method: "GET" }).handler(
   async (): Promise<CardLaunch> => {
@@ -58,9 +67,7 @@ export const getCardLaunch = createServerFn({ method: "GET" }).handler(
         .order("day", { ascending: true })
         .returns<SpecialPackRow[]>(),
     ]);
-    const held = await Promise.all(
-      (packs.data ?? []).map((row) => db.rpc("pack_held_until", { _day: row.day })),
-    );
+    const held = await Promise.all((packs.data ?? []).map((row) => heldUntil(db, row.day)));
     const goesLiveAt = launch?.goes_live_at ?? null;
     return {
       // The table missing is the only way this read fails with the rest of the database up.
@@ -73,7 +80,7 @@ export const getCardLaunch = createServerFn({ method: "GET" }).handler(
         promisedSet: row.promised_set,
         sets: row.sets,
         title: row.title,
-        heldUntil: (held[i]?.data ?? null) as string | null,
+        heldUntil: held[i] ?? null,
       })),
       films,
     };

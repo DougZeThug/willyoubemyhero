@@ -53,7 +53,7 @@ function Screen(props: Partial<Props>) {
         cards={THREE}
         stage={editor()}
         missing={null}
-        onSave={vi.fn()}
+        onSave={vi.fn(() => true)}
         onRetry={vi.fn()}
         read="known"
         {...props}
@@ -199,7 +199,7 @@ describe("a Showcase with nothing on it", () => {
 
 describe("the sheet the display is chosen on", () => {
   const open = async (props: Partial<Props> = {}) => {
-    const onSave = vi.fn();
+    const onSave = vi.fn((..._: unknown[]) => true);
     const view = await present({ onSave, ...props });
     await userEvent.click(stage().getByRole("button", { name: "Edit" }));
     const sheet = within(await stage().findByRole("dialog"));
@@ -232,6 +232,18 @@ describe("the sheet the display is chosen on", () => {
     await userEvent.click(sheet.getByRole("button", { name: "Take Alice off the stage" }));
     await save();
     expect(onSave).toHaveBeenCalledWith(["p:b", "p:c"], "My emergency contacts");
+  });
+
+  it("stays up with the draft in it when the phone would not save", async () => {
+    const { sheet, spots, onSave, save } = await open();
+    onSave.mockReturnValueOnce(false);
+    await userEvent.click(sheet.getByRole("button", { name: "Take Alice off the stage" }));
+    await save();
+    expect(sheet.getByRole("alert")).toHaveTextContent(/didn't save it.*reloading.*loses it/);
+    expect(spots().map((li) => /Empty spot/.test(li.textContent))).toEqual([false, false, true]);
+    await userEvent.click(sheet.getByRole("button", { name: /^Try again/ }));
+    expect(onSave).toHaveBeenCalledTimes(2);
+    expect(onSave).toHaveBeenLastCalledWith(["p:b", "p:c"], "");
   });
 
   it("does not open on a field, which would bring up the keyboard", async () => {

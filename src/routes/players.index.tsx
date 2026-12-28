@@ -41,8 +41,9 @@ import { useFocusBack } from "@/hooks/use-focus-back";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useAuthUser } from "@/hooks/use-account";
 import { FirstPack } from "@/components/first-pack";
+import { RosterNames, RosterNamesWaiting } from "@/components/roster-names";
 import { VaultEmpty } from "@/components/vault-empty";
-import { isFirstVisit } from "@/lib/first-visit";
+import { isFirstVisit, mayBeFirstVisit } from "@/lib/first-visit";
 import { setTradeIntent } from "@/lib/trade-intent";
 import { VaultResults } from "@/components/vault-results";
 import { VaultSection } from "@/components/vault-section";
@@ -108,7 +109,7 @@ import { useAccountSyncState } from "@/lib/account-sync-state";
 import { useMilestoneClaim } from "@/hooks/use-milestone-claim";
 import { useIsOnline } from "@/hooks/use-online";
 import { packWaiting as packStillSealed } from "@/lib/pack";
-import { vaultSearch } from "@/lib/vault-search";
+import { namesFoundBy, vaultSearch } from "@/lib/vault-search";
 import { ownedLine, rosterKnown } from "@/lib/vault-summary";
 import {
   acquisitionWindow,
@@ -485,7 +486,9 @@ function PlayersPage() {
     [filter, matches, isLocked, collected],
   );
   const secretAnswers = useCallback(
-    (card: OwnedSecret) => matches(card.name, card.people) && passesFilter(filter, card.count),
+    (card: OwnedSecret) =>
+      matches(card.name, [...(card.people ?? []), ...(card.aliases ?? [])]) &&
+      passesFilter(filter, card.count),
     [filter, matches],
   );
 
@@ -842,15 +845,7 @@ function PlayersPage() {
 
   const [editingStage, setEditingStage] = useState(false);
   const faceUp = useMemo(() => rows.filter((p) => !isLocked(p.id)), [rows, isLocked]);
-  const {
-    held: heldCards,
-    staged,
-    ids: stagedNow,
-    pins,
-    save: savePins,
-    editor: stageEditor,
-    missing: stageMissing,
-  } = useStage({
+  const showcase = useStage({
     actor,
     eventId,
     waiting: shelfWaiting,
@@ -862,7 +857,15 @@ function PlayersPage() {
     // Nobody has chosen yet: their favourites first, then whatever came last.
     suggested: favouriteIds,
   });
-  const display = useDisplayPin(pins, savePins);
+  const {
+    held: heldCards,
+    staged,
+    ids: stagedNow,
+    save: savePins,
+    editor: stageEditor,
+    missing: stageMissing,
+  } = showcase;
+  const display = useDisplayPin(showcase);
   const quiet = useQuietStage();
   /** The Showcase has a way in on the fan as well, and that one keeps its own place. */
   const [shownFromView, setShownFromView] = useState(false);
@@ -889,10 +892,11 @@ function PlayersPage() {
     if (!rosterRead) void refetch();
   };
   const saveDisplay = (ids: string[], line: string) => {
-    savePins(ids, line);
-    toast("Display saved", { id: "vault-display" });
+    const saved = savePins(ids, line);
+    if (saved) toast("Display saved", { id: "vault-display" });
+    return saved;
   };
-  const invited = isFirstVisit({
+  const visit = {
     roster: !shelfWaiting && !rosterFailed && rows.length > 0,
     online: !offline,
     offers: tradeUnread,
@@ -905,7 +909,10 @@ function PlayersPage() {
     dealt: packWaiting,
     prints,
     packsOpened: mine.statsKnown ? mine.packsOpened : null,
-  });
+  };
+  const invited = isFirstVisit(visit);
+  /** Nothing to draw the roster as yet: what they hold, or whether this is a first visit. */
+  const rosterWaiting = shelfWaiting || mayBeFirstVisit(visit);
   // For somebody who has not opened a pack, and is deciding by who is in it. There is no search
   // of the binder yet, because there is nothing in the binder.
   const someone = invited ? query.trim() : "";
@@ -924,9 +931,9 @@ function PlayersPage() {
   // so the card goes home rather than away. See card-flight.ts. And the focus with it, for
   // whoever went out with a keyboard and would otherwise be back at the top of the page.
   useLayoutEffect(() => {
-    if (shelfWaiting) return;
+    if (rosterWaiting) return;
     comeHome()?.closest("a")?.focus({ preventScroll: true });
-  }, [shelfWaiting]);
+  }, [rosterWaiting]);
 
   /**
    * The open shelf, or the strip's snapshot, as the viewer draws it.
@@ -1161,6 +1168,12 @@ function PlayersPage() {
     const copies = s.count > 1 ? `${s.count} copies` : null;
     const held = heldByLabel(s.ownerCount);
     const people = peopleLine(s.people);
+    // The reason it is here, when what was typed is neither its name nor anybody on it.
+    const foundBy = namesFoundBy(asking, {
+      name: s.name,
+      people: s.people ?? [],
+      aliases: s.aliases ?? [],
+    }).join(", ");
     return (
       <div key={s.id} className="nf-tile relative">
         {/* The caption and what is left over open the card as well as the art does. Beside a
@@ -1176,7 +1189,7 @@ function PlayersPage() {
             );
           }}
           // One sentence again: the art and the caption both say the name.
-          aria-label={[s.name, people, wanted && IN_VAULT, caption, copies, held]
+          aria-label={[s.name, people, foundBy, wanted && IN_VAULT, caption, copies, held]
             .filter(Boolean)
             .join(", ")}
         >
@@ -1195,18 +1208,29 @@ function PlayersPage() {
             {copies && <span className="nf-tile-count">×{s.count}</span>}
           </div>
           {/* In every view once somebody searches: it can be the whole reason this card is here. */}
-          {people && (lone || view !== "compact" || wanted) && (
-            <div className="nf-tile-people">{people}</div>
+          {((people && (lone || view !== "compact" || wanted)) || foundBy) && (
+            <div className="nf-tile-people">
+              {people}
+              {foundBy && <div>{foundBy}</div>}
+            </div>
           )}
-          {/* The level of your copy, in its own colour, with the pips above the word:
-              at this size they are the thing that is actually read. */}
-          <LevelPips tier={s.tier} className="nf-tile-pips mx-0.5 mt-0.5" />
-          {(lone || view !== "compact" || wanted) && (
+          {/* The level of your copy, in its own colour. The pips are the thing that is actually
+              read at this size, and the word stands beside them and not under: two lines for one
+              fact pushed the word behind the pack on the dock. */}
+          {!(lone || view !== "compact" || wanted) ? (
+            <LevelPips tier={s.tier} className="mx-0.5 mt-0.5" />
+          ) : (
             <div className="nf-tile-meta">
               {wanted && <div className="text-mint">{IN_VAULT}</div>}
               {/* Wraps outright rather than clamping like the name above it: this line is
                   one of five fixed captions, so a second line is the worst it can cost. */}
-              <div style={{ color: secretTierStyle(s.tier).accent }}>{caption}</div>
+              <div
+                className="flex flex-wrap items-center gap-x-1.5"
+                style={{ color: secretTierStyle(s.tier).accent }}
+              >
+                <LevelPips tier={s.tier} />
+                {caption}
+              </div>
               {held && <div>{held}</div>}
               {/* Only off its own shelf: a favourite leaves its set's shelf for the pinned
                   one and would otherwise arrive with nothing left saying where it is from. */}
@@ -1253,8 +1277,7 @@ function PlayersPage() {
           to="/players/$id"
           params={{ id: p.id }}
           search={{ view: 1 }}
-          // Only on to who is on the screen, for somebody who has looked a name up.
-          state={{ binder: someone ? found.map((other) => other.id) : visibleRoster }}
+          state={{ binder: visibleRoster }}
           onClick={() => takeOff(favourite)}
           className="nf-tile-link group"
           // One sentence, and the parts of it out of the way. Read piece by piece, a card back
@@ -1384,15 +1407,20 @@ function PlayersPage() {
             Try again
           </button>
         </div>
-      ) : shelfWaiting ? (
+      ) : rosterWaiting ? (
         <>
           <p role="status" className="sr-only">
             Counting your collection…
           </p>
-          {cardGrid(
-            Array.from({ length: rows.length || SKELETON_TILES }, (_, i) => (
-              <CardSkeleton key={i} />
-            )),
+          {/* Where no pack was ever opened, the names are what is coming. */}
+          {mayBeFirstVisit(visit) || (actor === null && !member) ? (
+            <RosterNamesWaiting count={rows.length || SKELETON_TILES} />
+          ) : (
+            cardGrid(
+              Array.from({ length: rows.length || SKELETON_TILES }, (_, i) => (
+                <CardSkeleton key={i} />
+              )),
+            )
           )}
         </>
       ) : rows.length === 0 ? (
@@ -1402,42 +1430,24 @@ function PlayersPage() {
         </div>
       ) : rosterRows.length === 0 ? (
         <p className="p-6 text-center text-muted-foreground">Everybody is in your favorites.</p>
+      ) : invited ? (
+        <RosterNames
+          query={query}
+          onQuery={setQuery}
+          players={found.map((p) => ({
+            id: p.id,
+            name: p.participant.name,
+            heldBy: heldByLabel(pullCounts.data?.[p.id]),
+            flight: rosterFavouriteId(p.id),
+          }))}
+          back={cardBack.data?.urls ?? null}
+          onOpen={takeOff}
+        />
       ) : (
-        // As tall as it was, near enough, or the field slides down the page as the names go.
-        <div className={cn(someone && "min-h-[70dvh]")}>
-          {invited && (
-            <>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                aria-label="Find a roster player"
-                placeholder="Find a roster player"
-                autoComplete="off"
-                className="nf-field mb-4"
-              />
-              <p
-                role="status"
-                className={cn(
-                  found.length > 0 ? "sr-only" : "p-4 text-center text-muted-foreground",
-                )}
-              >
-                {someone === ""
-                  ? ""
-                  : found.length === 0
-                    ? // The same words whether or not a hidden card has that name. Anything
-                      // more helpful here would be telling somebody that one does.
-                      `No roster match for “${someone}”. Packs also include teams, pets and friends.`
-                    : `${found.length} ${found.length === 1 ? "player" : "players"} called “${someone}”.`}
-              </p>
-            </>
-          )}
-          {found.length > 0 &&
-            cardGrid(
-              found.map((p) => rosterTile(p, found.length === 1)),
-              found.length === 1,
-            )}
-        </div>
+        cardGrid(
+          rosterRows.map((p) => rosterTile(p, rosterRows.length === 1)),
+          rosterRows.length === 1,
+        )
       )}
     </>
   );
@@ -1596,7 +1606,7 @@ function PlayersPage() {
                         cards={staged}
                         line={stageEditor.line}
                         late={stageMissing}
-                        onOpen={(id) => quiet.show(stagedNow, id)}
+                        onOpen={(id) => quiet.show(stagedNow, id, stageEditor.line)}
                         onShow={() => {
                           setShownFromView(false);
                           quiet.present();

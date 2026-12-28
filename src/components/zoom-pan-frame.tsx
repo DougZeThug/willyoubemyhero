@@ -28,6 +28,7 @@ export function ZoomPanFrame({
   onTap,
   allowPageScroll = false,
   tools,
+  crowded = false,
   note,
   foot,
   hint,
@@ -54,6 +55,8 @@ export function ZoomPanFrame({
   allowPageScroll?: boolean;
   /** What else can be done to the card, beside the zoom. Away while it is magnified. */
   tools?: ReactNode;
+  /** There are so many of those that on a phone the lens has to do without its word. */
+  crowded?: boolean;
   /** Between the card and its buttons, and staying put when they do not. */
   note?: ReactNode;
   /** Under the buttons. Out of sight while the card is magnified, and keeping its room. */
@@ -151,7 +154,9 @@ export function ZoomPanFrame({
           disabled={!zoomer.canZoomIn}
         >
           <ZoomIn aria-hidden className="h-[18px] w-[18px]" />
-          {!zoomed && <span className="max-[379px]:sr-only">Zoom</span>}
+          {!zoomed && (
+            <span className={crowded ? "max-[479px]:sr-only" : "max-[379px]:sr-only"}>Zoom</span>
+          )}
         </FrameButton>
       </div>
 

@@ -41,7 +41,7 @@ function view(over: Partial<React.ComponentProps<typeof CardViewer>> = {}) {
   const props = { cards: TWO, index: 0, onStep, onClose, ...over };
   return { onStep, onClose, ...render(<CardViewer {...props} />, { wrapper }) };
 }
-const line = () => screen.getByRole("button", { name: /^Edition note/, hidden: true });
+const line = () => screen.getByRole("button", { name: /^(Leave a|View) note$/, hidden: true });
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
 const sheet = async () => within(await within(screen.getByTestId("card-viewer")).findByRole("dialog")); // prettier-ignore
 const stored = () => localStorage.getItem(STORAGE_KEYS.editionNotes);
@@ -73,7 +73,7 @@ describe("writing one", () => {
     expect((await sheet()).getByRole("heading", { name: "Keep this one?" })).toBeVisible();
     expect(stored()).toBeNull();
     await press("Keep it");
-    expect(line()).toHaveTextContent("“Snores”");
+    expect(line()).toHaveTextContent("View note");
     expect(line()).toHaveFocus();
     expect(stored()).toContain("Snores");
   });
@@ -122,7 +122,78 @@ describe("writing one", () => {
 
   it("is not offered for a card nobody here has seen", () => {
     view({ cards: [player("sam", "Sam", { locked: true, copies: 0 })] });
-    expect(screen.queryByRole("button", { name: /^Edition note/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /note/i })).toBeNull();
+  });
+});
+
+describe("on a phone that would not save it", () => {
+  const full = () =>
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("no room", "QuotaExceededError");
+    });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("keeps the note on the sheet, says what loses it, and saves it with the next try", async () => {
+    view();
+    await write("Snores");
+    const no = full();
+    await press("Keep it");
+    const up = await sheet();
+    expect(up.getByRole("heading", { name: "This phone didn't save it" })).toBeInTheDocument();
+    expect(up.getByText("Snores")).toBeInTheDocument();
+    expect(up.getByText(/reloading or closing the app loses it/)).toBeInTheDocument();
+    await press("Try again");
+    expect(up.getByRole("status")).toHaveTextContent("Still not saved");
+    no.mockRestore();
+    await press("Try again");
+    expect(stored()).toContain("Snores");
+    expect(line()).toHaveTextContent("View note");
+  });
+
+  it("says it again when the note is opened later, and can still be dropped for the old one", async () => {
+    const first = view();
+    await write("Snores");
+    await press("Keep it");
+    first.unmount();
+
+    const second = view();
+    await userEvent.click(line());
+    await press("Write a new one");
+    await userEvent.type((await sheet()).getByRole("textbox", { name: "The note" }), "Cheats");
+    await press("Done");
+    full();
+    await press("Keep it");
+    await press("Leave it there for now");
+    second.unmount();
+
+    // Another screen of the same visit: it is still there, and still not saved.
+    view();
+    await userEvent.click(line());
+    expect((await sheet()).getByText("Cheats")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "This phone didn't save it" })).toBeInTheDocument();
+    await press("Don't keep it");
+    expect(JSON.parse(stored()!).notes.device["p:dana"]).toEqual({ text: "Snores" });
+  });
+
+  it("goes back to the note that was there when the new one is not wanted after all", async () => {
+    localStorage.setItem(
+      STORAGE_KEYS.editionNotes,
+      JSON.stringify({ v: 1, notes: { device: { "p:dana": { text: "Snores" } } } }),
+    );
+    const first = view();
+    await userEvent.click(line());
+    await press("Write a new one");
+    await userEvent.type((await sheet()).getByRole("textbox", { name: "The note" }), "Cheats");
+    await press("Done");
+    full();
+    await press("Keep it");
+    await press("Don't keep it");
+    first.unmount();
+
+    view();
+    await userEvent.click(line());
+    expect((await sheet()).getByText("Snores")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Edition note" })).toBeInTheDocument();
   });
 });
 
@@ -154,7 +225,7 @@ describe("drawing one", () => {
     await press("Undo");
     await press("Done");
     await press("Keep it");
-    expect(line()).toHaveTextContent("A doodle");
+    expect(line()).toHaveTextContent("View note");
     // Half a unit on is the same place, and no reason to keep a point.
     expect(JSON.parse(stored()!).notes.device["p:dana"]).toEqual({ ink: [[20, 20, 40, 20, 60, 80]] }); // prettier-ignore
   });
@@ -182,13 +253,49 @@ describe("once there is one", () => {
     unmount();
   };
 
-  it("stands under that card when it is held up, and asks for nothing there", async () => {
+  const at = (index: number) => (
+    <QuietStage cards={TWO} index={index} onStep={vi.fn()} onClose={vi.fn()} />
+  );
+  const slip = () => screen.queryByRole("figure", { name: "Edition note" });
+  const glass = () => screen.getByTestId("quiet-stage").outerHTML;
+
+  it("stays out of sight and out of the page until its owner brings it out for that card", async () => {
     await keepOne();
-    const { rerender } = hold();
-    expect(screen.getByRole("figure", { name: "Edition note" })).toHaveTextContent("Snores");
+    hold();
+    expect(slip()).toBeNull();
+    expect(glass()).not.toContain("Snores");
+    await press("Show note");
+    expect(slip()).toHaveTextContent("Snores");
+    expect(slip()?.closest("[aria-live=polite]")).not.toBeNull();
+    await press("Hide note");
+    expect(glass()).not.toContain("Snores");
+  });
+
+  it("is away again on the next card, and still away on the way back and the next time", async () => {
+    await keepOne();
+    const { rerender, unmount } = hold();
+    await press("Show note");
+    rerender(at(1));
+    expect(slip()).toBeNull();
     expect(screen.queryByRole("button", { name: /note/i })).toBeNull();
-    rerender(<QuietStage cards={TWO} index={1} onStep={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.queryByRole("figure")).toBeNull();
+    rerender(at(0));
+    expect(slip()).toBeNull();
+    await press("Show note");
+    unmount();
+    hold();
+    expect(glass()).not.toContain("Snores");
+  });
+
+  it("does as its owner last said when a tap clears the buttons and brings them back", async () => {
+    await keepOne();
+    hold();
+    const card = () => screen.getByRole("button", { name: /(Hide|Show) controls$/ });
+    fireEvent.click(card());
+    expect(slip()).toBeNull();
+    fireEvent.click(card());
+    await press("Show note");
+    fireEvent.click(card());
+    expect(slip()).toHaveTextContent("Snores");
   });
 
   it("is erased only after being asked, and then it is off the phone", async () => {
@@ -201,7 +308,7 @@ describe("once there is one", () => {
     await press("Erase it");
     await press("Yes, erase it");
     expect(stored()).toBeNull();
-    expect(line()).toHaveTextContent("Let a friend write or draw something for it");
+    expect(line()).toHaveTextContent("Leave a note");
   });
 
   it("can be found and erased from the settings, for a card that is no longer there", async () => {
@@ -210,9 +317,37 @@ describe("once there is one", () => {
     settings.unmount();
     await keepOne();
     render(<DeviceSettings />, { wrapper });
-    expect(screen.getByText("1 on this phone.")).toBeInTheDocument();
-    await press("Erase all edition notes on this phone");
+    expect(screen.getByText("1 of yours, on this phone only.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /everyone/ })).toBeNull();
+    await press("Erase your edition notes");
     expect(stored()).toBeNull();
     expect(screen.queryByText("Edition notes")).toBeNull();
+  });
+
+  it("does not go with somebody else's, who are asked about on their own", async () => {
+    const theirs = { "g:1": { "p:kj": { text: "Cheats" } } };
+    localStorage.setItem(
+      STORAGE_KEYS.editionNotes,
+      JSON.stringify({ v: 1, notes: { ...theirs, device: { "p:dana": { text: "Snores" } } } }),
+    );
+    render(<DeviceSettings />, { wrapper });
+    expect(screen.getByText("1 more, kept under other names on this phone.")).toBeInTheDocument();
+    await press("Erase your edition notes");
+    expect(JSON.parse(stored()!).notes).toEqual(theirs);
+    expect(screen.getByText("None of yours on this phone.")).toBeInTheDocument();
+
+    await press("Erase everyone's");
+    const asked = within(await screen.findByRole("alertdialog", { name: /everyone's notes/ }));
+    expect(asked.getByText(/1 that belongs to others/)).toBeInTheDocument();
+    await userEvent.click(asked.getByRole("button", { name: "Leave them" }));
+    expect(JSON.parse(stored()!).notes).toEqual(theirs);
+
+    await press("Erase everyone's");
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Erase everyone's",
+      }),
+    );
+    expect(stored()).toBeNull();
   });
 });

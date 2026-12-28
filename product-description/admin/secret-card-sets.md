@@ -43,8 +43,16 @@ and — at the bottom, in red — "Remove from the set".
 **People on the card** takes the names as they are printed, with a comma between them: up to twelve,
 and a short name stays short. **What the card says** is the small print typed out, up to 2,000
 characters. Only whoever holds the card gets either. They find it in the vault by its people and read
-the text on the open card. Both need two columns that a script adds to the database once. Until it has
+the text on the open card. It takes one thing to a line: two or more lines in a row like "Nap
+Readiness 97" are a table of stats, a line that is only a quote is a quote and the first of them goes
+on top in large letters, "Scouting report: …" gets its label over it, and everything else is a
+paragraph, a single line with a figure at its end too. Both need two columns that a script adds to the database once. Until it has
 run the sheet says so in their place, and everything else works.
+
+**Also found by** is for a name that is not on that list: the team on a player's print, or a full name
+that was checked with whoever it is. A first name on a card does not say whose it is, so nobody
+guesses the rest. Up to twelve again, and only whoever holds the card can find it by them. It has a
+column and a script of its own, and is not on the sheet before that has run.
 
 Between the drop box and the sets is a short row for the two things a card can have besides
 its art. **Depth** is the effect where a card's subject stands out in front of its scene (see
@@ -69,7 +77,7 @@ it.
 - **The time** is New York's, whatever the phone's is. Moving it moves every waiting card. A time that
   has been is refused.
 - **Put them into packs now** is the switch by hand. It asks first, because a card somebody has pulled
-  cannot be taken back.
+  cannot be taken back. With only introductions waiting it reads **Play them from now on**.
 - **A new card back** can wait too. The one in use stays until then.
 - **Introductions for cards that are already out** wait too, and this panel counts them. One that is
   added while a launch is planned starts to play in that same second. Until then nobody sees it, and

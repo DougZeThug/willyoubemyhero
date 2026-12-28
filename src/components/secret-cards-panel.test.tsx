@@ -262,7 +262,7 @@ describe("who is on a card, and what it says", () => {
     const people = screen.getByRole("textbox", { name: /^People on the card/ });
     expect(people).toHaveValue("Dana");
     await userEvent.type(people, ", KJ ,");
-    await userEvent.type(screen.getByLabelText("What the card says"), "We throw shade.");
+    await userEvent.type(screen.getByLabelText(/^What the card says/), "We throw shade.");
     await save();
     await waitFor(() => expect(updateSecretCard).toHaveBeenCalled());
     expect(updateSecretCard.mock.calls[0]![0].data).toEqual({
@@ -288,8 +288,33 @@ describe("who is on a card, and what it says", () => {
     });
   });
 
+  it("saves what else a card can be found by, and asks for no guesses", async () => {
+    listing({ people: ["Dana"], aliases: ["Loose Change"], cardText: null });
+    updateSecretCard.mockResolvedValue({ ok: true });
+    await edit();
+    const field = screen.getByRole("textbox", { name: /^Also found by/ });
+    expect(field).toHaveValue("Loose Change");
+    expect(screen.getByText(/A first name on a card does not say whose it is/)).toBeInTheDocument();
+    await userEvent.type(field, ", Dana Fox");
+    await save();
+    await waitFor(() => expect(updateSecretCard).toHaveBeenCalled());
+    expect(updateSecretCard.mock.calls[0]![0].data).toEqual({
+      id: "a",
+      name: "Alpha",
+      flavour: null,
+      aliases: ["Loose Change", "Dana Fox"],
+    });
+  });
+
+  it("has no place for that before its own script has been run", async () => {
+    listing({ people: ["Dana"], aliases: null, cardText: null });
+    await edit();
+    expect(screen.getByRole("textbox", { name: /^People on the card/ })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: /^Also found by/ })).toBeNull();
+  });
+
   it("says what is missing while the database has nowhere to keep them", async () => {
-    listing({ people: null, cardText: null });
+    listing({ people: null, aliases: null, cardText: null });
     await edit();
     expect(screen.queryByRole("textbox", { name: /^People on the card/ })).toBeNull();
     expect(screen.getByText(/run once in the SQL editor/)).toBeInTheDocument();

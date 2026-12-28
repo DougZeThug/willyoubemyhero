@@ -40,7 +40,8 @@ Cards" when there are several — and the secrets, bigger than the roster cards,
 on their own row below. A secret that is alone in the picture stands under the
 name of its set instead. Two prints of the same name are told apart by their set
 beside the switches. A "Roster progress" counter closes it, only when a roster
-card is on the picture and the number is known. The widths are solved
+card is on the picture and the number is known. On top it has the day of the
+pack, and its name where the day had one: never the year of the combine. The widths are solved
 against the canvas rather than chosen, because the canvas is fixed and clips
 what does not fit.
 

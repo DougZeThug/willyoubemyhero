@@ -116,7 +116,7 @@ function renderSummary(over: Partial<React.ComponentProps<typeof PackSummary>> =
       firstPack={false}
       guest={false}
       onLook={() => {}}
-      eventYear={2026}
+      issue={{ day: "2026-12-28", title: null }}
       streak={null}
       waiting={[]}
       canClaim={false}

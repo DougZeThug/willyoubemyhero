@@ -14,7 +14,9 @@ import { finishSheetExit } from "@/test/sheet";
 const { wrapper } = createQueryWrapper();
 
 vi.mock("./holo-card", () => ({
-  HoloCard: ({ name }: { name: string }) => <div>{name}</div>,
+  HoloCard: ({ name, frontUrl }: { name: string; frontUrl: string | null }) => (
+    <div data-front={frontUrl ?? undefined}>{name}</div>
+  ),
   FLIP_CURVE: "linear",
   FLIP_EDGE_AT: 0.384,
 }));
@@ -426,7 +428,7 @@ describe("a settled offer", () => {
     expect(within(receipt).getByText("Done")).toBeInTheDocument();
     // The chip is readable folded. A status you have to open a receipt to read
     // is not a status.
-    expect(within(receipt).queryByLabelText("You get")).not.toBeInTheDocument();
+    expect(within(receipt).queryByRole("region")).not.toBeInTheDocument();
   });
 
   it("names both sides on the one line it is folded to", () => {
@@ -435,6 +437,104 @@ describe("a settled offer", () => {
     const receipt = screen.getByRole("article");
     expect(within(receipt).getByText("Standard Alice Ace for Gold Bob Blitz")).toBeInTheDocument();
     expect(within(receipt).queryByText("1 card for 1 card")).not.toBeInTheDocument();
+  });
+
+  /** Bob asked for Alice's card, unless it is the other way round. */
+  const settled = (status: TradeOfferView["status"], over: Partial<TradeOfferView> = {}) =>
+    offer({ status, resolvedAt: "2026-08-17T11:00:00Z", ...over });
+  const openReceipt = async (o: TradeOfferView) => {
+    renderPanel({ show: "sent", recent: [o] });
+    const line = screen.getByRole("article").textContent;
+    await userEvent.click(screen.getByRole("button", { expanded: false }));
+    const sides = screen.getAllByRole("region").map((el) => ({
+      label: el.getAttribute("aria-label"),
+      heading: within(el).getByRole("heading").textContent,
+      cards: el.textContent,
+    }));
+    return { line, sides };
+  };
+
+  it("says given and got about a trade that went through", async () => {
+    const { sides } = await openReceipt(settled("accepted"));
+    expect(sides.map((s) => [s.label, s.heading])).toEqual([
+      ["You gave", "You gave"],
+      ["You got", "You got"],
+    ]);
+    expect(sides[0].cards).toContain("Alice Ace");
+    expect(sides[1].cards).toContain("Bob Blitz");
+    expect(screen.queryByText(/No cards changed hands/)).not.toBeInTheDocument();
+  });
+
+  it.each(["declined", "cancelled", "voided"] as const)(
+    "says what was offered and asked for on one that was %s, and that nothing moved",
+    async (status) => {
+      const { line, sides } = await openReceipt(settled(status));
+      expect(line).toContain(
+        "Offered Gold Bob Blitz, requested Standard Alice Ace. No cards changed hands.",
+      );
+      expect(sides.map((s) => [s.label, s.heading])).toEqual([
+        ["Offered", "Offered"],
+        ["Requested", "Requested"],
+      ]);
+      expect(sides[0].cards).toContain("Bob Blitz");
+      expect(sides[1].cards).toContain("Alice Ace");
+      expect(screen.queryByText(/^you (gave|got|give|get)$/i)).not.toBeInTheDocument();
+    },
+  );
+
+  it("puts your own cards under Offered when the offer was yours", async () => {
+    const { line, sides } = await openReceipt(settled("declined", { proposerId: ME, recipientId: THEM })); // prettier-ignore
+    expect(line).toContain("Offered Gold Bob Blitz, requested Standard Alice Ace.");
+    expect(sides[0].label).toBe("Offered");
+    expect(sides[0].cards).toContain("Bob Blitz");
+  });
+
+  const withArt = (mine: boolean) => {
+    const card = { ...theirSecret(mine), artUrl: "https://example.test/gary-art.webp" };
+    return settled("declined", { proposerGives: [card as never] });
+  };
+
+  it("keeps a card that never reached you face down", async () => {
+    const { sides } = await openReceipt(withArt(false));
+    expect(sides[0].cards).toContain("Gary The Grill");
+    expect(document.body.innerHTML).not.toContain("gary-art");
+    expect(screen.queryByText("Pets")).not.toBeInTheDocument();
+  });
+
+  it("shows the art of one you do have, which is how the test above would notice it", async () => {
+    await openReceipt(withArt(true));
+    expect(document.body.innerHTML).toContain("gary-art");
+  });
+
+  it("still names a card you got and have sold since", async () => {
+    // Its item goes with the copy, so the receipt used to say that nothing had come.
+    const sold = settled("accepted", {
+      proposerGives: [],
+      gone: { proposerGave: [{ kind: "secret", name: "Gary The Grill" }], recipientGave: [] },
+    });
+    const { line, sides } = await openReceipt(sold);
+    expect(line).toContain("Standard Alice Ace for Gary The Grill");
+    expect(sides[1].label).toBe("You got");
+    expect(sides[1].cards).toContain("Gary The Grill");
+    expect(sides[1].cards).toContain("That copy is no longer around.");
+    expect(sides[1].cards).not.toMatch(/nothing/i);
+  });
+
+  it("counts a sold card with the ones that are still there", async () => {
+    const { line, sides } = await openReceipt(
+      settled("accepted", {
+        gone: { proposerGave: [{ kind: "roster", name: "Dana" }], recipientGave: [] },
+      }),
+    );
+    expect(line).toContain("1 card for 2 cards");
+    expect(sides[1].cards).toContain("Bob Blitz");
+    expect(sides[1].cards).toContain("Dana");
+  });
+
+  it("does not call an offer that came to nothing empty because a card is gone", async () => {
+    const { line, sides } = await openReceipt(settled("declined", { proposerGives: [] }));
+    expect(line).toContain("Offered a card that is gone since, requested Standard Alice Ace.");
+    expect(sides[0].cards).toContain("What was on this side is gone since.");
   });
 
   it("still has nothing on it that answers an offer", () => {
@@ -454,7 +554,7 @@ describe("a settled offer", () => {
     renderPanel({ show: "sent", recent: [offer({ status: "accepted", resolvedAt: "2026-08-17T11:00:00Z" })] }); // prettier-ignore
     await userEvent.click(screen.getByRole("button", { expanded: false }));
     expect(screen.getByRole("button", { expanded: true })).toBeInTheDocument();
-    expect(screen.getByLabelText("You get")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "You got" })).toBeInTheDocument();
   });
 
   it("stays reachable as a heading, which a button's contents are not", () => {

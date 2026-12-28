@@ -12,6 +12,8 @@ import { markVaultSeen } from "@/lib/vault-last-seen";
 import { setVaultLayout, type VaultFilter } from "@/lib/vault-layout";
 import { engine, loadIntroFilm, resetIntroductions } from "@/test/introductions";
 import { setMatchMedia } from "@/test/setup";
+import { showcaseOwner } from "@/lib/showcase";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { EVENT_ID, makeBundle, makeParticipant, resetFixtureIds } from "@/test/fixtures";
 
 /** The fronts handed to a full-size HoloCard, which stays the real one. */
@@ -1010,6 +1012,19 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     expect(screen.queryByTestId("quiet-stage")).toBeNull();
     expect(screen.getByTestId("card-viewer")).toHaveAccessibleName("The Gazebo");
   });
+
+  it("keeps the display's own line over a card tapped on it, and has none over a search", async () => {
+    const lines = { [showcaseOwner("m:me", EVENT_ID)]: "The lawyers" };
+    localStorage.setItem(STORAGE_KEYS.showcase, JSON.stringify({ v: 1, pins: {}, lines }));
+    render(<PlayersPage />);
+    const stage = () => screen.getByTestId("quiet-stage");
+    await userEvent.click(screen.getByRole("button", { name: "Look at The Gazebo" }));
+    expect(stage()).toHaveTextContent("The lawyers");
+    await userEvent.click(within(stage()).getByRole("button", { name: "Back" }));
+    await search("e");
+    await userEvent.click(screen.getByRole("button", { name: /^Show / }));
+    expect(stage()).not.toHaveTextContent("The lawyers");
+  });
 });
 
 describe("finding a card by who is on it", () => {
@@ -1108,6 +1123,41 @@ describe("finding a card by who is on it", () => {
     render(<PlayersPage />);
     await search(query);
     expect(names()).toEqual(found);
+  });
+
+  describe("a print with its team on it", () => {
+    // Its own name and nobody else's: the team is only in the picture, and in what an editor wrote.
+    const KIT = { ...team("kit", "Kit Moss", undefined), aliases: ["Loose Change"] };
+
+    it("is found by the team, next to the card that is called that, and says why it is there", async () => {
+      useMySecrets.mockReturnValue({ data: { cards: [KIT, ...MINE], pulled: 6 } });
+      render(<PlayersPage />);
+      await search("loose ch");
+      expect(names()).toEqual(["Kit Moss", "Loose Change"]);
+      expect(
+        screen.getByRole("button", { name: /^Kit Moss, Loose Change, In your Vault/ }),
+      ).toHaveTextContent("Loose Change");
+      // Not a line on the tile when nobody asked for it.
+      await userEvent.clear(screen.getByRole("searchbox"));
+      expect(screen.getByRole("button", { name: /^Kit Moss, / })).not.toHaveTextContent("Loose");
+    });
+
+    it("is not there at all for somebody who has not got it", async () => {
+      // The same search, one copy fewer: no row, no count, and no hint that there is another.
+      useMySecrets.mockReturnValue({ data: { cards: [MINE[4]], pulled: 1 } });
+      render(<PlayersPage />);
+      await search("loose change");
+      expect(screen.getByRole("heading", { name: "Nothing here" })).toBeInTheDocument();
+      expect(names()).toEqual([]);
+      expect(document.body.innerHTML).not.toMatch(/kit moss/i);
+    });
+
+    it("does not make a surname out of a first name on somebody's team", async () => {
+      // The roster has a KJ Rowe. The team print says KJ, and nobody has said it is the same one.
+      render(<PlayersPage />);
+      await search("kj rowe");
+      expect(names()).toEqual(["KJ Rowe"]);
+    });
   });
 
   it("still finds a card by its title where the names were never filled in", async () => {
@@ -1226,6 +1276,44 @@ describe("before there is a card", () => {
     expect(screen.queryByText(/display/i)).toBeNull();
     // The names themselves are still underneath.
     expect(screen.getByRole("heading", { name: "Roster" })).toBeInTheDocument();
+  });
+
+  it("gives the names the room, and says once what it means that none of them is here", () => {
+    guest();
+    render(<PlayersPage />);
+    const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    const rows = within(shelf).getAllByRole("listitem");
+    // To a screen reader too: whose card it is, and not eighteen times that it is missing.
+    expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual(["Abe", "Bea"]);
+    expect(within(shelf).getAllByText(/none of them is in your Vault yet/)).toHaveLength(1);
+    expect(within(shelf).queryByText(/missing from your vault/i)).toBeNull();
+    // Beside each a back, which is a picture and a small one, and no binder page of them.
+    for (const row of rows) expect(row.querySelectorAll(".nf-who-back")).toHaveLength(1);
+    expect(shelf.querySelector(".nf-grid")).toBeNull();
+  });
+
+  it("draws no binder it would have to take away again while the pack is being looked up", () => {
+    guest();
+    packProgress.current = { state: "loading", left: 0, now: 0 };
+    const view = render(<PlayersPage />);
+    const shelf = () => screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    expect(within(shelf()).getAllByTestId("card-skeleton")).toHaveLength(2);
+    expect(shelf().querySelector(".nf-grid")).toBeNull();
+    packProgress.current = { state: "sealed", left: 0, now: 0 };
+    view.rerender(<PlayersPage />);
+    expect(within(shelf()).queryAllByTestId("card-skeleton")).toEqual([]);
+    expect(within(shelf()).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("is a binder again once there is a card in it", () => {
+    actor.current = "g:me";
+    useMemberSession.mockReturnValue(null);
+    useMySecrets.mockReturnValue({ data: { cards: PETS, pulled: 2 } });
+    packProgress.current = { state: "done", left: 0, now: 0 };
+    render(<PlayersPage />);
+    const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    expect(shelf.querySelector(".nf-who")).toBeNull();
+    expect(within(shelf).getAllByRole("link", { name: /missing from your Vault/ })).toHaveLength(2);
   });
 
   it("finds a name on the roster for a guest, and says so when nobody has it", async () => {

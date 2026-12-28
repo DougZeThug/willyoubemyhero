@@ -1,6 +1,5 @@
 import { useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { PenLine, Undo2 } from "lucide-react";
-import { LineButton } from "@/components/line-row";
 import {
   Drawer,
   DrawerContent,
@@ -18,6 +17,7 @@ import {
   MAX_STROKES,
   NOTE_LENGTH,
   PAD,
+  sameNote,
   strokePath,
   useEditionNote,
   type EditionNote,
@@ -44,19 +44,44 @@ function Ink({ strokes }: { strokes: readonly Stroke[] }) {
   return strokes.map((stroke, i) => <path key={i} d={strokePath(stroke)} />);
 }
 
-/** The slip under a card that is being held up, and nothing at all for a card without one. */
+/** The slip under a card that is being held up. Drawn only once its owner has asked for it. */
 export function CardNote({ id }: { id: string }) {
   const { note } = useEditionNote(useSecretActor(), id);
   return note && <NoteSlip note={note} />;
 }
 
 /**
- * The line on a card's own screen that a note is written from.
+ * Whether a held-up card has its note out, and nothing at all for a card without one.
+ *
+ * It says that there is a note and never a word of it: the person looking at the screen by now
+ * may be the one it is about.
+ */
+export function NoteToggle({
+  id,
+  shown,
+  onToggle,
+}: {
+  id: string;
+  shown: boolean;
+  onToggle: () => void;
+}) {
+  const { note } = useEditionNote(useSecretActor(), id);
+  return (
+    note && (
+      <button type="button" onClick={onToggle} className="nf-turn">
+        {shown ? "Hide note" : "Show note"}
+      </button>
+    )
+  );
+}
+
+/**
+ * The button on a card's own screen that a note is written and read from.
  *
  * Here and not on the quiet stage: that one is for handing the phone to somebody, and nothing on
- * it asks anybody to do anything.
+ * it asks anybody to write.
  */
-export function EditionNoteLine({
+export function EditionNoteButton({
   id,
   name,
   open,
@@ -71,23 +96,14 @@ export function EditionNoteLine({
   /** Where the sheet is drawn: over the viewer, which has the screen and the focus. */
   container: HTMLElement | null;
 }) {
-  const { note, keep } = useEditionNote(useSecretActor(), id);
+  const { note, onPhone, keep } = useEditionNote(useSecretActor(), id);
   const button = useFocusBack(open);
   return (
     <>
-      <LineButton
-        ref={button}
-        icon={<PenLine />}
-        title="Edition note"
-        detail={
-          !note
-            ? "Let a friend write or draw something for it"
-            : "text" in note
-              ? `“${note.text}”`
-              : "A doodle"
-        }
-        onClick={() => onOpenChange(true)}
-      />
+      <button ref={button} type="button" onClick={() => onOpenChange(true)} className="nf-textlink">
+        <PenLine aria-hidden className="h-4 w-4" />
+        {note ? "View note" : "Leave a note"}
+      </button>
       <Drawer
         open={open}
         onOpenChange={onOpenChange}
@@ -97,27 +113,40 @@ export function EditionNoteLine({
       >
         <DrawerContent className="max-h-[92dvh]">
           {/* Mounted with the sheet, so a draft nobody kept is gone the next time it opens. */}
-          <Editor name={name} note={note} keep={keep} onClose={() => onOpenChange(false)} />
+          <Editor
+            name={name}
+            note={note}
+            onPhone={onPhone}
+            keep={keep}
+            onClose={() => onOpenChange(false)}
+          />
         </DrawerContent>
       </Drawer>
     </>
   );
 }
 
-type Step = "kept" | "erase" | "write" | "check";
+type Step = "kept" | "erase" | "write" | "check" | "refused";
 
 function Editor({
   name,
   note,
+  onPhone,
   keep,
   onClose,
 }: {
   name: string;
   note: EditionNote | null;
-  keep: (note: EditionNote | null) => void;
+  /** The one the phone has saved. Another one than `note` while it would not save that. */
+  onPhone: EditionNote | null | undefined;
+  /** False when the phone would not. */
+  keep: (note: EditionNote | null) => boolean;
   onClose: () => void;
 }) {
-  const [step, setStep] = useState<Step>(note ? "kept" : "write");
+  const [step, setStep] = useState<Step>(() => {
+    if (!note) return "write";
+    return sameNote(note, onPhone) ? "kept" : "refused";
+  });
   const [drawing, setDrawing] = useState(false);
   const [text, setText] = useState("");
   const [ink, setInk] = useState<readonly Stroke[]>([]);
@@ -126,7 +155,10 @@ function Editor({
 
   if (step === "kept" && note) {
     return (
-      <Sheet title="Edition note" says={`It stands under ${name} when you hold the card up.`}>
+      <Sheet
+        title="Edition note"
+        says={`Hold ${name} up and press Show note, and it is under the card.`}
+      >
         <NoteSlip note={note} />
         <DrawerFooter className="px-0">
           <button
@@ -145,6 +177,25 @@ function Editor({
           </button>
         </DrawerFooter>
       </Sheet>
+    );
+  }
+
+  if (step === "refused" && note) {
+    return (
+      <Refused
+        name={name}
+        note={note}
+        onRetry={() => {
+          const kept = keep(note);
+          if (kept) onClose();
+          return kept;
+        }}
+        onLeave={onClose}
+        onDrop={() => {
+          keep(onPhone ?? null);
+          onClose();
+        }}
+      />
     );
   }
 
@@ -183,17 +234,14 @@ function Editor({
     return (
       <Sheet
         title="Keep this one?"
-        says={`Back to whoever owns the phone. It will stand under ${name}.`}
+        says={`Back to whoever owns the phone. It goes with ${name}, and only shows when you say so.`}
       >
         <NoteSlip note={draft} />
         <DrawerFooter className="px-0">
           <button
             type="button"
             className="nf-btn nf-btn-lg w-full"
-            onClick={() => {
-              keep(draft);
-              onClose();
-            }}
+            onClick={() => (keep(draft) ? onClose() : setStep("refused"))}
           >
             Keep it
           </button>
@@ -238,7 +286,7 @@ function Editor({
       <p className="mt-3 text-label text-muted-foreground">
         {lasts
           ? "It is kept on this phone only, and never goes into a share or a trade. It belongs to the card and not to one copy of it. Clearing this browser loses it, and so does signing in with another name."
-          : "This browser blocks storage, so the note is gone when you close the app."}
+          : "This browser isn't saving anything just now. The note can stay under the card for a while, but reloading or closing the app loses it."}
       </p>
       <DrawerFooter className="px-0">
         <button
@@ -251,6 +299,56 @@ function Editor({
         </button>
         <button type="button" className="nf-textlink justify-center" onClick={onClose}>
           Cancel
+        </button>
+      </DrawerFooter>
+    </Sheet>
+  );
+}
+
+/**
+ * The phone would not save it: the browser is full, or blocks storage.
+ *
+ * The sheet used to close as if it had. The note was under the card, and gone on the next screen.
+ */
+function Refused({
+  name,
+  note,
+  onRetry,
+  onLeave,
+  onDrop,
+}: {
+  name: string;
+  note: EditionNote;
+  onRetry: () => boolean;
+  onLeave: () => void;
+  onDrop: () => void;
+}) {
+  const [tries, setTries] = useState(0);
+  return (
+    <Sheet
+      title="This phone didn't save it"
+      says={`Its browser is full, or blocks storage. The note is under ${name} for now, and reloading or closing the app loses it.`}
+    >
+      <NoteSlip note={note} />
+      <p role="status" className="mt-3 min-h-5 text-label text-muted-foreground">
+        {tries > 0 &&
+          `Still not saved, after ${tries === 1 ? "another try" : `${tries} more tries`}.`}
+      </p>
+      <DrawerFooter className="px-0">
+        <button
+          type="button"
+          className="nf-btn nf-btn-lg w-full"
+          onClick={() => {
+            if (!onRetry()) setTries((n) => n + 1);
+          }}
+        >
+          Try again
+        </button>
+        <button type="button" className="nf-btn nf-btn-alt w-full" onClick={onLeave}>
+          Leave it there for now
+        </button>
+        <button type="button" className="nf-textlink justify-center" onClick={onDrop}>
+          Don't keep it
         </button>
       </DrawerFooter>
     </Sheet>

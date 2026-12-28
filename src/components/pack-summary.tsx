@@ -12,7 +12,7 @@ import { useIsOnline } from "@/hooks/use-online";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { EASE_OUT } from "@/lib/motion";
 import { useSetName } from "@/hooks/use-secret-collections";
-import { nextPackLabel, packResetAt } from "@/lib/pack";
+import { nextPackLabel, packResetAt, type PackIssue } from "@/lib/pack";
 import { packHeadline, slotNews } from "@/lib/pull-news";
 import { secretTierFloorLabel, secretTierStyle } from "@/lib/secret-rarity";
 import type { StandSlot } from "@/lib/stand-view";
@@ -50,7 +50,7 @@ export function PackSummary({
   justFinished = false,
   guest,
   onLook,
-  eventYear,
+  issue,
   streak,
   waiting,
   canClaim,
@@ -81,7 +81,8 @@ export function PackSummary({
   guest: boolean;
   /** Hold one of the prints up, by its sleeve's name. */
   onLook: (id: string) => void;
-  eventYear: number | null;
+  /** Whose pack this is by the calendar, and by name where the day had one for it. */
+  issue: PackIssue;
   /** Null until the streak query answers, which is a missing block and not a zero. */
   streak: Streak | null;
   /** The rewards waiting, the next one first. */
@@ -156,9 +157,18 @@ export function PackSummary({
       >
         <LivePose pose="cheer" acts={justFinished && gained} className="w-[74px]" />
         <div>
-          <h1 className="nf-title nf-recap-title" data-testid="pack-tally">
-            {headline.lead}
+          {/* A day with a name for its pack is what this was. What was in it comes second. */}
+          <h1
+            className="nf-title nf-recap-title"
+            data-testid={issue.title ? undefined : "pack-tally"}
+          >
+            {issue.title ?? headline.lead}
           </h1>
+          {issue.title && (
+            <p className="mt-1.5 font-bold leading-snug" data-testid="pack-tally">
+              {headline.lead}
+            </p>
+          )}
           {headline.rest && (
             <p className="mt-1 text-sm font-medium text-muted-foreground">And {headline.rest}</p>
           )}
@@ -174,6 +184,7 @@ export function PackSummary({
       />
       <PackReceipt
         slots={slots}
+        issue={issue}
         revealed={revealed}
         pullCounts={pullCounts}
         progress={progress}
@@ -229,7 +240,7 @@ export function PackSummary({
         open={sharing}
         onClose={() => setSharing(false)}
         cards={shareCards}
-        eventYear={eventYear}
+        issue={issue}
         progress={progress}
       />
     </div>

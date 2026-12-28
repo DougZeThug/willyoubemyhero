@@ -15,6 +15,7 @@ import { Medals, type Medal } from "@/components/medals";
 import { QuietDisplayAway } from "@/components/quiet-stage";
 import { ReadFailed } from "@/components/read-failed";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
+import { LeftBehind } from "@/components/left-behind";
 import { ShowcaseStage } from "@/components/showcase-stage";
 import { StreakLadder } from "@/components/streak-ladder";
 import { displayCards } from "@/components/viewer-cards";
@@ -322,6 +323,17 @@ function YouPage() {
               </FrontDoor>
             )}
 
+            {/* Not before the cards are read: it says which card each note is on. */}
+            {member && stage.editor.late !== "loading" && (
+              <LeftBehind
+                actor={actor}
+                name={member.name ?? "your player"}
+                eventId={idOf(event)}
+                held={stage.held}
+                className="mt-6"
+              />
+            )}
+
             <button type="button" className="nf-feature" onClick={() => setReading(true)}>
               <span className="min-w-0 flex-1">
                 <span className="nf-mark block">Daily streak</span>
@@ -352,7 +364,7 @@ function YouPage() {
                 line={stage.editor.line}
                 late={stage.missing}
                 onEdit={stage.editor.start ? () => setEditing(true) : undefined}
-                onOpen={(id) => quiet.show(stage.ids, id)}
+                onOpen={(id) => quiet.show(stage.ids, id, stage.editor.line)}
                 className="mt-6"
               />
             )}
@@ -448,8 +460,9 @@ function YouPage() {
         stage={stage.editor}
         onRetry={rereadCards}
         onSave={(ids, line) => {
-          stage.save(ids, line);
-          toast("Display saved", { id: "vault-display" });
+          const saved = stage.save(ids, line);
+          if (saved) toast("Display saved", { id: "vault-display" });
+          return saved;
         }}
       />
 

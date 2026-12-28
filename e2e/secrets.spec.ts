@@ -640,6 +640,49 @@ test.describe("the vault's secret shelf", () => {
     expect(seen.sideways).toBe(false);
   });
 
+  test("keeps the words under a first pair of prints clear of the pack on the dock", async ({
+    page,
+    server,
+  }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    server.set("getMySecrets", {
+      pulled: 2,
+      cards: ["Gary The Grill", "The Gazebo"].map((name, i) => ({
+        ...SECRET_CARD,
+        id: `pair-${i}`,
+        name,
+        firstPulledOn: "2026-07-28",
+        count: 1,
+        ownerCount: 5,
+      })),
+    });
+    // Just after the pack, which is when somebody looks: the ticket is down to one line.
+    server.set("getPackStatus", {
+      claimed: true,
+      day: LEAGUE_DAY,
+      openedToday: true,
+      dealable: true,
+      secretsOwned: 2,
+      resetsAt: new Date(Date.now() + 6 * 3_600_000).toISOString(),
+    });
+    await page.addInitScript(([key, token]) => localStorage.setItem(key, token), [
+      "wwbh:guest-token",
+      `g.pair.${Date.now() + 60 * 60_000}.signature`,
+    ] as const);
+    await page.goto("/players");
+    const words = page
+      .locator(".nf-tile")
+      .filter({ hasText: "The Gazebo" })
+      .locator(".nf-tile-meta");
+    await expect(words).toContainText("Held by 5 collectors");
+    const [text, pack] = await Promise.all([
+      words.boundingBox(),
+      page.locator(".nf-dock .nf-tab-pack").boundingBox(),
+    ]);
+    // The rarity used to sit behind it, half read.
+    expect(text!.y + text!.height).toBeLessThanOrEqual(pack!.y);
+  });
+
   test("keeps the trophy case above the sets it is the answer to", async ({ page, server }) => {
     // The default shelf order, on the only surface that can actually see it.
     // The unit test next door pins the merge; this pins the decision (§13).

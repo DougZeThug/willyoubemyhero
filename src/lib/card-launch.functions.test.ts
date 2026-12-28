@@ -136,6 +136,19 @@ describe("getCardLaunch", () => {
     });
   });
 
+  it.each([
+    ["a database that cannot hold a pack yet holds none", "PGRST202", false],
+    ["any other failure is not an answer", "57014", true],
+  ])("%s", async (_, code, fails) => {
+    withDb({
+      "special_packs.select": { data: [{ day: "2027-01-01", card_count: 5, promised_set: "party", sets: [], title: null }] }, // prettier-ignore
+      "rpc.pack_held_until": { error: { code, message: "no luck" } },
+    });
+    const asked = call<CardLaunch>("getCardLaunch");
+    if (fails) await expect(asked).rejects.toThrow("no luck");
+    else expect((await asked).packs[0]).toMatchObject({ heldUntil: null });
+  });
+
   // The screen that reads this refuses to add a card, which is the whole point: there is no
   // column to wait in yet, so the card would be dealt.
   it("is not ready before the script has been run", async () => {

@@ -28,7 +28,7 @@ import {
   secretPrintFacts,
 } from "@/components/print-details";
 import { peopleLine } from "@/lib/secret-cards";
-import { EditionNoteLine } from "@/components/edition-note";
+import { EditionNoteButton } from "@/components/edition-note";
 import { ShowcaseSpot } from "@/components/showcase-spot";
 import type { DisplayPin } from "@/hooks/use-display-pin";
 import {
@@ -230,9 +230,9 @@ export function CardViewer({
   // to it: Escape over an open menu means "shut the menu", and the arrow keys
   // mean "move down it" — neither of them means "leave the card".
   const [menuOpen, setMenuOpen] = useState(false);
-  /** The sheet a note is written on is up. */
-  const [noting, setNoting] = useState(false);
-  const covered = Boolean(over) || noting;
+  /** The sheet that is up: a note being written, or which card leaves the Showcase for this one. */
+  const [sheet, setSheet] = useState<"note" | "spot" | null>(null);
+  const covered = Boolean(over) || sheet !== null;
   const favourites = useVaultFavourites();
   const { gyro, toggle: toggleGyro } = useCardGyro();
   // role="dialog" and aria-modal describe an overlay; they do not confine one.
@@ -506,6 +506,9 @@ export function CardViewer({
                       display={display}
                       id={favouriteId}
                       name={card.name}
+                      asking={sheet === "spot"}
+                      onAsking={(up) => setSheet(up ? "spot" : null)}
+                      container={surface}
                     />
                   )}
                   {/* Spares, not copies: handing over the only one you hold is a decision the
@@ -521,6 +524,13 @@ export function CardViewer({
                       Trade
                     </button>
                   )}
+                  <EditionNoteButton
+                    id={favouriteId}
+                    name={card.name}
+                    open={sheet === "note"}
+                    onOpenChange={(up) => setSheet(up ? "note" : null)}
+                    container={surface}
+                  />
                 </div>
               </>
             )}
@@ -540,15 +550,6 @@ export function CardViewer({
               {!locked && (
                 <PrintDetails
                   facts={card.kind === "secret" ? secretPrintFacts(card) : rosterPrintFacts(card)}
-                />
-              )}
-              {!locked && (
-                <EditionNoteLine
-                  id={favouriteId}
-                  name={card.name}
-                  open={noting}
-                  onOpenChange={setNoting}
-                  container={surface}
                 />
               )}
             </div>

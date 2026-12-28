@@ -277,18 +277,23 @@ describe("offer perspective helpers", () => {
       recipientId: "p2",
       proposerGives: [a],
       recipientGives: [b],
+      gone: { proposerGave: [{ kind: "secret", name: "C" }], recipientGave: [] },
     } as unknown as TradeOfferView;
     expect(offerPerspective(offer, "p1")).toEqual({
       iAmProposer: true,
       theirId: "p2",
       iGive: [a],
       iGet: [b],
+      gaveSince: [{ kind: "secret", name: "C" }],
+      gotSince: [],
     });
     expect(offerPerspective(offer, "p2")).toEqual({
       iAmProposer: false,
       theirId: "p1",
       iGive: [b],
       iGet: [a],
+      gaveSince: [],
+      gotSince: [{ kind: "secret", name: "C" }],
     });
   });
 

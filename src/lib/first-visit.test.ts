@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFirstVisit, type FirstVisit } from "./first-visit";
+import { isFirstVisit, mayBeFirstVisit, type FirstVisit } from "./first-visit";
 
 /** A phone nobody has opened a pack on. */
 const stranger: FirstVisit = {
@@ -44,4 +44,17 @@ describe("isFirstVisit", () => {
     ["they are signed in to an account", { ...stranger, account: { signedIn: true, loading: false } }], // prettier-ignore
     ["the account is still loading", { ...stranger, account: { signedIn: false, loading: true } }],
   ])("is not one when %s", (_, visit) => expect(isFirstVisit(visit)).toBe(false));
+});
+
+describe("mayBeFirstVisit", () => {
+  const loading = { signedIn: false, loading: true };
+  it.each<[string, FirstVisit, boolean]>([
+    ["the pack is still being looked up", { ...stranger, pack: "loading" }, true],
+    ["the account is still being looked up", { ...guest, account: loading }, true],
+    ["both are", { ...stranger, pack: "loading", account: loading }, true],
+    ["it is known to be one", stranger, false],
+    ["they hold a card, whatever else comes", { ...guest, prints: 2, pack: "loading" }, false],
+    ["today's pack is open", { ...guest, pack: "done", account: loading }, false],
+    ["this phone was somebody's before", { ...stranger, wasMember: true, pack: "loading" }, false],
+  ])("while %s", (_, visit, maybe) => expect(mayBeFirstVisit(visit)).toBe(maybe));
 });

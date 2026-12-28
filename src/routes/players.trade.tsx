@@ -43,7 +43,7 @@ import type { RosterCardLookup } from "@/components/trade-offer-card";
 import { TradeBuilder } from "@/components/trade-builder";
 import { TradeFeedPanel } from "@/components/trade-feed";
 import { TradeOffersPanel } from "@/components/trade-offers";
-import { FrontDoor } from "@/components/front-door";
+import { GuestTab, OfferExample } from "@/components/guest-tab";
 import { PageTabs } from "@/components/page-tabs";
 import { TradeTray } from "@/components/trade-tray";
 import { useHeld } from "@/hooks/use-held";
@@ -106,7 +106,7 @@ function readState(q: {
 
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function TradePage() {
-  const { event, bundle, error, realtimeDegraded } = useEventBundle();
+  const { event, bundle, loading, error, realtimeDegraded } = useEventBundle();
   const me = useMemberSession();
   const navigate = useNavigate();
   const router = useRouter();
@@ -482,14 +482,21 @@ function TradePage() {
               they are on, and both ways in come back to it. Waits for the account lookup,
               or a collector who is already signed in is asked to choose for a frame. */}
           {!authLoading && (
-            <FrontDoor
-              title="Keep your cards and trade"
+            <GuestTab
+              title="Swap a spare for one you're missing"
+              door="Keep your cards and trade"
+              why="An offer needs a name on it, so the other collector knows who is asking."
+              action="Save your cards and trade"
               asking={asking}
               next="/players/trade"
-              className="mt-4"
             >
-              An offer needs a name on it, so the other collector knows who is asking.
-            </FrontDoor>
+              <OfferExample
+                roster={
+                  loading ? null : (bundle?.participants ?? []).map((p) => p.participant.name)
+                }
+                back={cardBack.data?.urls ?? null}
+              />
+            </GuestTab>
           )}
         </div>
       </div>

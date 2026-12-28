@@ -97,9 +97,11 @@ slash. A card in the Showcase says "In your Showcase" with a Remove beside it. A
 button that puts it there.
 
 A secret says who is on it in a line of its own under the name, when an admin has written that down,
-and then **What the card says** stands over Print details: the stats, the lines and the scouting
-report as text that grows with the phone's own and can be read out. Both are only there on a card you
-hold.
+and then **What the card says** stands over Print details. It is the card's small print, set to be
+read: what the card calls itself, its line in large letters, the stats in a column with their figures
+under one another, and the scouting report and whatever else is on it as prose. The words are the
+card's own, and none is added or left out. It is all text, so it grows with the phone's own and a
+screen reader reads the same card. Both are only there on a card you hold.
 
 **Print details** is shut until it is pressed. It has the level or finish with its base chance, and
 how many copies you hold. A secret also has the day the (oldest) one was pulled and how many
@@ -109,20 +111,35 @@ or finish on a standard roll, and not the chance of drawing this card, and under
 a reward with a guaranteed level has better odds. A number nobody could read is left out. One holder is
 "1 current holder", and nobody is ever told they are the only one.
 
-**Edition note** is the last line. A friend types up to 60 characters there or draws with a finger, or
-the card's owner puts down a memory. Undo takes back the last line of a drawing. After Done the sheet
-asks "Keep this one?", for whoever the phone belongs to, and only Keep it keeps it. From then on it
-stands on a strip of paper under the card whenever the card is held up on the quiet stage. The line opens
-the note again, to write another or to erase it, and erasing asks first.
+**Leave a note** stands with the button for the Showcase, over the details. It opens the sheet for an
+edition note: a friend types up to 60 characters there or draws with a finger, or the card's owner puts
+down a memory. Undo takes back the last line of a drawing. After Done the sheet asks "Keep this one?",
+for whoever the phone belongs to, and only Keep it keeps it. From then on the button says **View note**,
+without a word of what is in it, and opens the note again, to write another or to erase it. Erasing asks
+first.
+
+A browser that is full, or blocks storage, can refuse to save it. The sheet then stays up with the note
+in it and says so: **Try again**, leave it under the card for now, or don't keep it. Left there it can be
+shown for as long as the page is open, reloading or closing the app loses it, and the sheet says that
+again the next time the note is opened. A note that was saved before is never given up for one that was
+not. The Showcase does the same with a display or a title it could not save.
+
+Held up on the quiet stage the card starts without its note. **Show note** in the bar at the top brings
+it out on a strip of paper under that one card, and Hide note puts it away. The next card, and the next
+time the card is held up, start without it again. Until it is asked for it is not on the page in any
+form, a screen reader's included. Clearing the buttons with a tap leaves it as it was.
 
 It is a note and not a signature: nobody is named, and the app does not say who wrote it. It belongs
 to the card and not to one copy of it, because the vault knows how many of a card somebody holds and
 not which one was on the table. It is kept in this browser, under whoever is using the phone. No
 server gets it, and it is no part of the print, the back, a price, a trade or a shared picture. The sheet
 says so before anything is written, and says what loses it: clearing the browser, and signing in
-with another name. A guest's notes stay behind with the guest. If the card is traded away its note
-is out of sight, and there again if the card comes back. Every note on the phone, those included, can
-be erased under "This phone" on You and in the menu, with an Undo.
+with another name. A guest's notes stay behind with the guest, and
+[somebody who claims a name as that guest](../accounts/keeping-your-cards.md#what-stays-on-the-phone)
+is offered a copy. If the card is traded away its note is out of sight, and there again if the card
+comes back. Under "This phone" on You and in the menu Erase takes every note of whoever is using the
+phone, with an Undo. Notes kept under other names there are counted on a line of their own, and
+**Erase everyone's** asks before it takes them.
 
 ### Leave without acting
 
@@ -132,9 +149,12 @@ face" and no zoom that survives a reload. Only Add to Showcase, Remove and a kep
 
 ### The tap that starts something
 
-**Add to Showcase** and **Remove** change the display at once and keep it on this device. A message
-says which, with an Undo that puts the display back as it stood, and nothing is sent anywhere. A phone
-that will not store anything keeps the change until the app is closed.
+**Add to Showcase** and **Remove** change the display at once and keep it on this device. With three
+cards up already, Add asks "Which card comes off?" first, and the new card takes the very place of the
+one that is picked. What was done is said where the button was, with an Undo that puts the display back
+as it stood, order and featured card included, until you turn to another card. Nothing is sent
+anywhere. A phone that will not store anything keeps the change until the app is closed, and says so
+beside a Try again, after an Undo too.
 
 Of the ways to handle a card only **Tilt** asks for something, and only on a phone that gates motion
 access.

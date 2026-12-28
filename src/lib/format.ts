@@ -175,6 +175,12 @@ export function formatDay(iso: string | null | undefined): string {
   return `${Number(m[3])} ${month}`;
 }
 
+/** "1 Jan 2027": a day somebody may read a year later. */
+export function formatFullDay(iso: string | null | undefined): string {
+  const day = formatDay(iso);
+  return day === "—" ? day : `${day} ${iso?.slice(0, 4)}`;
+}
+
 /** "1 station", "2 stations". Regular plurals only: add an argument the day a noun needs one. */
 export function plural(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
@@ -190,3 +196,7 @@ export function timeAgo(iso: string, now: number): string {
   const hours = Math.floor(minutes / 60);
   return hours < 24 ? `${hours} h ago` : formatDay(iso);
 }
+
+/** "a", "a and b", "a, b and c" */
+export const listed = (parts: readonly string[]) =>
+  parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");

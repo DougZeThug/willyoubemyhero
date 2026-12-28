@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { vaultSearch } from "./vault-search";
+import { namesFoundBy, vaultSearch } from "./vault-search";
 
 const finds = (query: string, name: string, people?: string[]) =>
   vaultSearch(query)?.(name, people) ?? null;
@@ -49,6 +49,45 @@ describe("vaultSearch", () => {
   it("finds a person by any of their names", () => {
     expect(finds("moss", "Team One", ["Kit Moss Sr."])).toBe(true);
     expect(finds("kit moss sr", "Team One", ["Kit Moss Sr."])).toBe(true);
+  });
+
+  it("takes any other name it is known by, with who is on it", () => {
+    const known = ["Dana", "Loose Change"];
+    expect(finds("loose change", "Kit Moss", known)).toBe(true);
+    expect(finds("change", "Kit Moss", known)).toBe(true);
+    expect(finds("kit loose", "Kit Moss", known)).toBe(true);
+    expect(finds("oose", "Kit Moss", known)).toBe(false);
+    expect(finds("dana moss", "Loose Change", ["Dana", "KJ"])).toBe(false);
+  });
+
+  it("reads the & on a print and the word somebody types for it as one", () => {
+    for (const query of ["salt & pepper", "salt and pepper", "salt and", "Salt pepper"]) {
+      expect(finds(query, "Kit Moss", ["Salt & Pepper"])).toBe(true);
+      expect(finds(query, "Salt & Pepper")).toBe(true);
+      expect(finds(query, "Salt and Pepper")).toBe(true);
+    }
+    // From the middle of a word only in a card's own name.
+    for (const title of ["Salt & Pepper", "Salt and Pepper"]) {
+      expect(finds("alt and pep", title)).toBe(true);
+      expect(finds("alt & pep", title)).toBe(true);
+    }
+    expect(finds("nd bo", "Andy and Bo")).toBe(true);
+    expect(finds("alt and pep", "Kit Moss", ["Salt & Pepper"])).toBe(false);
+    expect(finds("and", "Team One", ["Andy"])).toBe(true);
+    expect(finds("and", "Team One", ["Salt & Pepper"])).toBe(false);
+  });
+
+  it.each([
+    ["the whole of one", "loose change", ["Loose Change"]],
+    ["the part of it that nothing else on the card answers", "kit loose", ["Loose Change"]],
+    ["the same, after a name on the card", "dana sun", ["Sunday Club"]],
+    ["nothing, for what the card itself says", "kit moss", []],
+    ["nothing, for who is on it", "dana kit", []],
+    ["nothing from the middle of one", "oose", []],
+    ["nothing", " ", []],
+  ])("says which of its other names brought a card up: %s", (_what, query, names) => {
+    const aliases = ["Loose Change", "Sunday Club"];
+    expect(namesFoundBy(query, { name: "Kit Moss", people: ["Dana"], aliases })).toEqual(names);
   });
 
   it("goes by the name alone where nobody has written down who is on it", () => {

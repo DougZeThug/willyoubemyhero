@@ -104,9 +104,12 @@ describe("leaving and coming home", () => {
     expect(named()).toEqual(["a"]);
     const drawn = document.querySelector<HTMLElement>("[data-shelf]")!;
     expect(drawn.style.contentVisibility).toBe("visible");
+    Object.defineProperty(drawn, "offsetHeight", { value: 1227 });
     vi.advanceTimersByTime(700);
     expect(named()).toEqual([]);
     expect(drawn.style.contentVisibility).toBe("");
+    // As tall as it is, or the page under whoever is standing in it is short for a moment.
+    expect(drawn.style.containIntrinsicSize).toBe("auto 1227px");
   });
 
   it("goes back to the last card looked at, after a swipe through three of them", () => {

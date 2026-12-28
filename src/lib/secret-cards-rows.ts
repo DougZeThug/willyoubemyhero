@@ -18,6 +18,8 @@ export type SecretCardRow = {
    */
   people?: string[] | null;
   card_text?: string | null;
+  /** What else it can be found by. Absent until its own migration has been run, like those two. */
+  aliases?: string[] | null;
   /** When it comes out. Null once it is, and absent for as long as the people columns were. */
   goes_live_at?: string | null;
   created_at: string;

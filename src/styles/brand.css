@@ -11,6 +11,15 @@
     0 -6px 24px oklch(0.115 0.0364 283 / 50%),
     inset 0 1px 0 oklch(0.415 0.0586 279);
 }
+/* As high as the pack stands over the shelf. A line of a caption used to run on behind it, half
+   of it readable; now the page ends in one place, across the whole width. */
+.nf-dock::before {
+  content: "";
+  position: absolute;
+  inset: -24px 0 100%;
+  background: linear-gradient(transparent, var(--bg) 70%);
+  pointer-events: none;
+}
 .nf-tab {
   position: relative;
   display: flex;

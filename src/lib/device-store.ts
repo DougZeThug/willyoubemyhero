@@ -15,7 +15,18 @@ export type DeviceStore<T> = {
   get(): T;
   /** Catch the module value up with storage. Call to hydrate before any hook mounts. */
   load(): T;
-  set(next: T): void;
+  /**
+   * True once storage holds it. False for a write the phone refused, because the browser is full
+   * or blocks storage: the value then stands for as long as this page does, and no longer.
+   */
+  set(next: T): boolean;
+  /**
+   * The same, and as if it had not been asked for when the phone refuses. For whatever takes its
+   * own button away with it: erased on the screen only, a note leaves nothing to press again.
+   */
+  setOrStay(next: T): boolean;
+  /** Whether the last write was kept. False means a reload loses what is on the screen. */
+  saved(): boolean;
   /**
    * Reactive view. Starts at `empty` so the server and the first client render
    * agree, then loads in an effect — SSR has no localStorage, and a mismatched
@@ -48,31 +59,49 @@ export function createDeviceStore<T>(config: {
   const useLoad = config.layout && typeof window !== "undefined" ? useLayoutEffect : useEffect;
   const changed = `${key}-changed`;
   let current = empty;
+  // What storage went on holding when it refused the last write. While it still holds that, the
+  // module value is the newer of the two: the next screen to load used to read the old one back
+  // over it, and a note somebody had just seen under their card was gone on the way to the next.
+  let refused: { over: string | null | undefined } | null = null;
 
-  function read(): T {
-    if (typeof window === "undefined") return empty;
+  function read(raw: string | null): T {
+    if (raw === null) return empty;
     try {
-      const raw = window.localStorage.getItem(key);
-      return raw === null ? empty : parse(raw);
+      return parse(raw);
     } catch {
       return empty;
     }
   }
 
   function load() {
-    current = read();
+    if (typeof window === "undefined") return empty;
+    const raw = lookUp(key);
+    // Unreadable is not empty: what this page has is still the best anybody knows.
+    if (raw === undefined || (refused && refused.over === raw)) return current;
+    refused = null;
+    current = read(raw);
     return current;
   }
 
   function set(next: T) {
-    if (equals?.(current, next)) return;
+    if (!refused && equals?.(current, next)) return true;
     current = next;
-    if (typeof window === "undefined") return;
-    // Blocked storage still holds the value for this page load, in `current`.
+    if (typeof window === "undefined") return false;
     const raw = serialize(next);
     if (raw === null) removeStored(key);
     else writeStored(key, raw);
+    // Looked at, not assumed: a full or a private browser throws, and some drop it silently.
+    const over = lookUp(key);
+    refused = over === raw ? null : { over };
     emitLocal(changed);
+    return refused === null;
+  }
+
+  function setOrStay(next: T) {
+    const before = current;
+    if (set(next)) return true;
+    set(before);
+    return false;
   }
 
   function useValue(options: { afterLoad?: (value: T) => void } = {}) {
@@ -96,7 +125,7 @@ export function createDeviceStore<T>(config: {
     return value;
   }
 
-  return { get: () => current, load, set, useValue };
+  return { get: () => current, load, set, setOrStay, saved: () => refused === null, useValue };
 }
 
 /** `{ ids: string[] }` as stored by the pinned/seen id lists; junk reads as an empty list. */
@@ -108,15 +137,18 @@ export function parseIdList(raw: string): readonly string[] {
 /** True for a string-valued boolean flag stored as "1". */
 export const parseFlag = (raw: string) => raw === "1";
 
-/** `localStorage.getItem` that reads as absent where storage is blocked or there is no window. */
-export function readStored(key: string): string | null {
-  if (typeof window === "undefined") return null;
+/** What is under a key: null where there is nothing, undefined where the phone will not say. */
+export function lookUp(key: string): string | null | undefined {
+  if (typeof window === "undefined") return undefined;
   try {
     return window.localStorage.getItem(key);
   } catch {
-    return null;
+    return undefined;
   }
 }
+
+/** `localStorage.getItem` that reads as absent where storage is blocked or there is no window. */
+export const readStored = (key: string): string | null => lookUp(key) ?? null;
 
 /** Guarded `localStorage.setItem`: where storage is blocked the write is simply lost. */
 export function writeStored(key: string, value: string) {

@@ -44,7 +44,7 @@ stateDiagram-v2
     [*] --> firstPaint
     firstPaint --> gate : no member token on this device
     firstPaint --> post : a member token
-    gate --> accountScreen : no account either (sent away, replacing this page)
+    gate --> example : no account either (an example offer, and one way to a name)
     gate --> nameYourself : signed in but not on the roster
     nameYourself --> post : a name is taken (commit: a member identity)
     post --> post : an offer sent, accepted, declined or pulled
@@ -71,9 +71,10 @@ Three doors, depending on what the device holds:
   are a _collector_: nobody is ever going to hand you a paper code, and until you
   are named no offer can reach you. Naming yourself mints a member identity on
   the spot and the screen opens behind it.
-- **Neither.** The app sends you to the account screen, replacing this page
-  rather than stacking on it, with a line at the top saying trading needs an
-  account because it is how the other player knows who they are swapping with.
+- **Neither.** You stay on this screen and see an example offer between two
+  people on the roster: one card each way, how many of it are held before and
+  after, and what a yes and a no come to. One button leads to the two ways to get
+  a name, with "I have a player code" under it, and either brings you back here.
 
 Arriving is also what clears the dot on the Trade tab. Not a tap, not an
 acknowledgement — the ids of everything currently in your inbox are marked seen
@@ -242,16 +243,19 @@ whether the cards are open or shut.
   you what you got is not a record of anything. A Declined, Pulled or Expired
   receipt is not an exception: nothing moved, so the other side's cards stay
   face-down, named and levelled but not shown.
-- **A card you have since milled or sold.** Different, and worse: that half of
-  the receipt empties to "Nothing left on this side." and never comes back, on a piece of
-  history that ought to be settled. Flagged as a defect rather than described
-  as a feature.
+- **A card you have since milled or sold.** The receipt still names it, with
+  "That copy is no longer around." under it and no picture, and the line on the
+  folded receipt still counts it. What was swapped does not change because one
+  of the cards went later.
 
   > Technical note: milling and selling delete the copy, and a settled offer's
-  > items point at the copy rather than at a record of what it was, so the item
-  > goes with it. Trading the card on instead only changes who holds it, which
-  > is why that case keeps its picture and this one does not.
+  > items point at the copy, so the item goes with it. The name comes from the
+  > record that was written when the swap happened (`trades`), which has names
+  > and no picture. Trading the card on only changes who holds it, which is why
+  > that case keeps its picture.
 
+- **A card that is gone from an offer nobody took.** There is no record of a swap
+  that did not happen, so that side says "What was on this side is gone since."
 - **A phone handed around.** The screen is whoever the browser says it is. Two
   people sharing one handset share one inbox and one dot.
 

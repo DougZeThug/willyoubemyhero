@@ -17,6 +17,7 @@ const card = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/share-card", () => ({ ...card, canShareFile: () => card.supported }));
 
+const ISSUE = { day: "2027-01-01", title: "Happy New Year" };
 const NAMES = ["Alice Ace", "Bob Blitz", "Pickles"];
 const cards = NAMES.map((name) => ({
   id: name,
@@ -52,7 +53,7 @@ afterEach(() => {
 
 function open() {
   const onClose = vi.fn();
-  render(<SharePackSheet open onClose={onClose} cards={cards} eventYear={2026} progress={null} />);
+  render(<SharePackSheet open onClose={onClose} cards={cards} issue={ISSUE} progress={null} />);
   return onClose;
 }
 const press = (name: string) => screen.getByRole("button", { name });
@@ -91,7 +92,7 @@ describe("the picture", () => {
   });
 
   it("is drawn again when the artwork or the roster count arrives after it", async () => {
-    const props = { open: true, onClose: vi.fn(), cards, eventYear: 2026 };
+    const props = { open: true, onClose: vi.fn(), cards, issue: ISSUE };
     const { rerender } = render(<SharePackSheet {...props} progress={null} />);
     await ready();
     const progress = { collected: 4, total: 18 };
@@ -165,7 +166,7 @@ describe("what is changed while the photographer has his flash", () => {
 
   it("sends nothing when a print is left out or the sheet is shut", async () => {
     const sheet = (up: boolean) => (
-      <SharePackSheet open={up} onClose={vi.fn()} cards={cards} eventYear={2026} progress={null} />
+      <SharePackSheet open={up} onClose={vi.fn()} cards={cards} issue={ISSUE} progress={null} />
     );
     const { rerender } = render(sheet(true));
     const flashed = () => act(() => new Promise((r) => setTimeout(r, FLASH_AT * 1000 + 250)));
@@ -194,7 +195,7 @@ describe("two prints with the same name", () => {
         open
         onClose={vi.fn()}
         cards={[cards[0]!, ...both]}
-        eventYear={2026}
+        issue={ISSUE}
         progress={null}
       />,
     );

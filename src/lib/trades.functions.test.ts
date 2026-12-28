@@ -949,6 +949,91 @@ describe("getMyTradeOffers", () => {
     expect(res.recent.map((o) => o.id)).toEqual([OFFER_ID]);
   });
 
+  describe("a trade that went through and lost a card since", () => {
+    /** Theirs to me: Alice's gold card and a secret, for my Bob. The gold card was sold since. */
+    const done = { ...settled, status: "accepted", staked_count: 3 };
+    const record = {
+      offer_id: "o3",
+      proposer_gave: [
+        { kind: "roster", eventParticipantId: CARD_A },
+        { kind: "secret", secretCardId: SECRET_ID, name: "Gary the Grill" },
+      ],
+      recipient_gave: [{ kind: "roster", eventParticipantId: CARD_B }],
+    };
+    const left = [
+      item("i2", "o3", "proposer", PULL_ID, "secret"),
+      item("i3", "o3", "recipient", COPY_2),
+    ];
+    const world = (over: Record<string, unknown> = {}) => ({
+      "trade_offers.select": offerReads([], [], [], [done]),
+      "trade_offer_items.select": { data: left },
+      "card_copies.select": stakedCopies(COPY_B_STD),
+      "secret_card_pulls.select": [
+        { data: [] },
+        { data: [{ id: PULL_ID, participant_id: ME, secret_card_id: SECRET_ID, tier: "mythic" }] },
+        { data: [{ participant_id: ME, secret_card_id: SECRET_ID }] },
+        { data: [] },
+      ],
+      "secret_cards.select": {
+        data: [secretCard(SECRET_ID, "Gary the Grill", "secrets/offer-face/art.webp", "pets")],
+      },
+      "storage.createSignedUrl": { data: { signedUrl: "https://signed/offer-face" } },
+      "trades.select": { data: [record] },
+      ...over,
+    });
+    const receipt = async (over?: Record<string, unknown>) => {
+      withDb(world(over) as Parameters<typeof withDb>[0]);
+      return (await offers()).recent[0];
+    };
+
+    it("names the card from what was written down when it happened, and only that one", async () => {
+      const seen = await receipt();
+      expect(seen.gone).toEqual({
+        proposerGave: [{ kind: "roster", name: "Alice Ace" }],
+        recipientGave: [],
+      });
+      expect(seen.complete).toBe(true);
+      expect(seen.proposerGives).toHaveLength(1);
+      expect(mock.callsFor("trades", "select")[0].filters).toContainEqual({
+        method: "in",
+        args: ["offer_id", ["o3"]],
+      });
+    });
+
+    it("misses the second of two copies of one card", async () => {
+      const twice = { kind: "roster", eventParticipantId: CARD_B };
+      const seen = await receipt({
+        "trades.select": { data: [{ ...record, recipient_gave: [twice, twice] }] },
+      });
+      expect(seen.gone?.recipientGave).toEqual([{ kind: "roster", name: "Bob Blitz" }]);
+    });
+
+    it("takes an old record's nameless secret for the one that is still there", async () => {
+      const seen = await receipt({
+        "trades.select": {
+          data: [{ ...record, proposer_gave: [record.proposer_gave[0], { kind: "secret" }] }],
+        },
+      });
+      expect(seen.gone?.proposerGave).toEqual([{ kind: "roster", name: "Alice Ace" }]);
+    });
+
+    it("says it could not be read, not that nothing came, when the record does not load", async () => {
+      const seen = await receipt({ "trades.select": { error: { message: "down" } } });
+      expect(seen.complete).toBe(false);
+      expect(seen.gone).toBeUndefined();
+    });
+
+    it.each([
+      ["one that still has all its cards", { ...done, staked_count: 2 }],
+      ["one that was declined, which moved nothing", { ...done, status: "declined" }],
+    ])("does not go looking for %s", async (_, row) => {
+      const seen = await receipt({ "trade_offers.select": offerReads([], [], [], [row]) });
+      expect(mock.callsFor("trades")).toHaveLength(0);
+      expect(seen.gone).toBeUndefined();
+      expect(seen.complete).toBe(true);
+    });
+  });
+
   /** For a card of the reader's, because an offer with one side bare is never drawn. */
   const stakedSecret = {
     data: [

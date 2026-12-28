@@ -289,6 +289,8 @@ function PackPage() {
    * every load rather than counting a card the reveal has just written.
    */
   const [localBefore, setLocalBefore] = useState<Record<string, LocalBefore>>({});
+  /** The name of the pack on screen as the stored row has it. Null on an ordinary day. */
+  const [keptTitle, setKeptTitle] = useState<string | null>(null);
   /**
    * Slots whose set-complete ceremony is still owed.
    *
@@ -460,6 +462,7 @@ function PackPage() {
     setFinishedHere(false);
     setPeeking(null);
     setLocalBefore({});
+    setKeptTitle(null);
     pendingCompletionsRef.current = [];
     setPendingCompletions([]);
     setDueCompletions([]);
@@ -544,6 +547,7 @@ function PackPage() {
           }
         }
         setLocalBefore(before);
+        setKeptTitle(s.title ?? null);
         storedIdsRef.current = s.cards.map((c) => c.id);
         pendingCompletionsRef.current = s.pendingCompletions ?? [];
         setPendingCompletions(s.pendingCompletions ?? []);
@@ -652,6 +656,13 @@ function PackPage() {
   const todays = todaysStatus(status.data, dayKey);
   const packSize = todays?.packSize ?? PACK_SIZE;
   const opensAt = early ? today.opensAt : null;
+  // Of this very day and no other: a pack still being looked at over midnight is not the next
+  // one, and the next one's name is not to be read off it.
+  const said = status.data?.day === dayKey ? status.data.title : null;
+  const issue = useMemo(
+    () => ({ day: dayKey, title: said ?? keptTitle }),
+    [dayKey, said, keptTitle],
+  );
   const head = sealedHead(today, todays);
   // Midnight has been here, and the server is just being asked about it. Torn now, the new day's
   // cards would be kept as yesterday's and sealed again halfway through.
@@ -728,6 +739,8 @@ function PackPage() {
     carriedAdoptedRef.current = [];
     dealtForRef.current = identity;
     dealtOnRef.current = dayKey;
+    // By the time it is turned over the status can be the next day's, which does not know it.
+    setKeptTitle(said ?? null);
     pendingCompletionsRef.current = [];
     setPendingCompletions([]);
     setDueCompletions([]);
@@ -741,7 +754,7 @@ function PackPage() {
     setOpening(!reduced);
     playTear();
     return true;
-  }, [canTear, identity, dayKey, reduced]);
+  }, [canTear, identity, dayKey, said, reduced]);
 
   const closeCeremony = useCallback(
     (from: PackHandoff | null) => {
@@ -1179,6 +1192,7 @@ function PackPage() {
     if (dealtForRef.current !== identity || dealtOnRef.current !== dayKey) return;
     void savePackState({
       dayKey,
+      title: issue.title ?? undefined,
       // The roster ids alone, in lockstep with `cards`: `carriedAdopted` and the
       // unrecorded row name roster ids, and the e2e suite reads this field.
       ids: slots.filter((s) => s.kind === "roster").map((s) => s.id),
@@ -1193,7 +1207,17 @@ function PackPage() {
       carriedAdopted: carriedFromRef.current ? [...carriedAdoptedRef.current] : undefined,
       pendingCompletions: pendingCompletions.length > 0 ? pendingCompletions : undefined,
     });
-  }, [slots, dayKey, revealed, stateLoaded, identity, cursor, pendingCompletions, localBefore]);
+  }, [
+    slots,
+    dayKey,
+    issue.title,
+    revealed,
+    stateLoaded,
+    identity,
+    cursor,
+    pendingCompletions,
+    localBefore,
+  ]);
 
   /**
    * Play the ceremonies that are due.
@@ -1245,10 +1269,11 @@ function PackPage() {
   // introductions for cards that were always there. Left to their own timers those are up to 45
   // minutes and three hours away, so they are asked for with every pack that can be opened: after
   // a wait, on a new day, and on arriving here. A phone that slept past the launch saw no wait.
+  // Afresh, over a request that is on its way: that one may have left before the launch.
   useEffect(() => {
     if (!ready) return;
     for (const queryKey of [eventCardBackKey(event?.id), cardUrlsKey(event?.id)]) {
-      void qc.invalidateQueries({ queryKey }, { cancelRefetch: false });
+      void qc.invalidateQueries({ queryKey });
     }
   }, [qc, ready, dayKey, event?.id]);
 
@@ -1402,7 +1427,11 @@ function PackPage() {
       )}
       <QuietDisplayAway quiet={quiet} cards={pulled} />
       <PackTop
-        title={stage === "complete" && (!dealing || recapDue) ? "Pack recap" : "Daily pack"}
+        title={
+          stage === "complete" && (!dealing || recapDue)
+            ? "Pack recap"
+            : (stage === "revealing" && issue.title) || "Daily pack"
+        }
         opening={stage === "opening"}
         covered={quiet.open !== null}
       />
@@ -1427,7 +1456,8 @@ function PackPage() {
             seed={`${dayKey}:${identity ?? ""}${packSize === PACK_SIZE ? "" : `:${packSize}`}`}
             backUrl={packBack.data?.urls ?? null}
             packSize={packSize}
-            year={String(event?.year ?? "")}
+            // The pack's own, which from January on is not the combine's.
+            year={dayKey.slice(0, 4)}
             // As many as the server deals today, and every one shows the same back.
             // Which of them is a secret is the stand's news to break.
             slots={packSize}
@@ -1552,7 +1582,7 @@ function PackPage() {
             justFinished={finishedHere}
             guest={!me}
             onLook={(id) => quiet.show(pulled.map(favouriteIdOf), id)}
-            eventYear={event?.year ?? null}
+            issue={issue}
             streak={streak}
             resetsAt={status.data?.resetsAt}
             waiting={rewards}

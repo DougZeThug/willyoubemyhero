@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -6,11 +14,12 @@ import {
   ChevronRight,
   IdCard,
   Pencil,
+  RectangleVertical,
   Rotate3d,
   type LucideIcon,
 } from "lucide-react";
 import { ViewerFace, type ViewerCard } from "@/components/card-viewer";
-import { CardNote } from "@/components/edition-note";
+import { CardNote, NoteToggle } from "@/components/edition-note";
 import { PresentationMode } from "@/components/presentation-mode";
 import { PrintImage } from "@/components/print-image";
 import { TierScope } from "@/components/tier-scope";
@@ -23,13 +32,12 @@ import type { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useCardLabels, useSetName } from "@/hooks/use-secret-collections";
 import { playFlip } from "@/lib/card-sfx";
 import { formatDay } from "@/lib/format";
+import { prefersReducedMotionNow } from "@/lib/motion";
 import { setSecretIntent } from "@/lib/secret-intent";
 import { stepIndex } from "@/lib/zoom";
 
 /** What the Showcase puts round the print, on top of what a single card has. */
 export type ShowcaseParts = {
-  /** What its owner calls the three together. Empty for the most part, and then not there. */
-  line: string;
   /** Choosing what stands here. Left out while there is nothing to choose from. */
   onEdit?: () => void;
   /** In place of a print, while there is none to show. */
@@ -41,6 +49,12 @@ export type ShowcaseParts = {
 };
 
 /**
+ * What has been taken off the glass: the buttons, by a tap, or everything that is not the print,
+ * by asking for it. Either way the next tap brings all of it back.
+ */
+type Cleared = "controls" | "art" | null;
+
+/**
  * One print, for somebody standing next to you.
  *
  * The viewer is for the person who owns the card: what it is, what it is worth, what to do
@@ -48,6 +62,9 @@ export type ShowcaseParts = {
  * that, because the phone is about to be turned round. The whole print fits whatever the
  * screen is, nothing on here asks anybody to do anything, and a tap clears the last of the
  * buttons away.
+ *
+ * It starts clean. A note somebody left with the card is for its owner to bring out, one card at
+ * a time: the next card and the next time start without it again.
  *
  * Cleared is not gone. The controls are still there for a keyboard or a screen reader and
  * come back into sight the moment one of them has the focus.
@@ -58,6 +75,7 @@ export function QuietStage({
   onStep,
   onClose,
   onDetails,
+  line,
   showcase,
 }: {
   /** Only cards that are face up to this person. */
@@ -67,10 +85,14 @@ export function QuietStage({
   onClose: () => void;
   /** To the card's own page, for whoever wants more than to look at it. */
   onDetails?: () => void;
+  /** What its owner calls the cards of a display together. Empty for the most part. */
+  line?: string;
   showcase?: ShowcaseParts;
 }) {
   const card = cards[index] ?? null;
-  const [bare, setBare] = useState(false);
+  const [cleared, setCleared] = useState<Cleared>(null);
+  const cardId = card ? favouriteIdOf(card) : null;
+  const note = useNoteOut(cardId);
   const covered = showcase?.covered ?? false;
   // As state, because the sheet over it is portalled into it: see CardViewer's menu.
   const [surface, setSurface] = useState<HTMLDivElement | null>(null);
@@ -79,14 +101,14 @@ export function QuietStage({
 
   if (!card && !showcase) return null;
 
-  const toggleBare = () => setBare((on) => !on);
+  const toggleBare = () => setCleared((now) => (now ? null : "controls"));
   return (
-    <Surface card={card} showcase={!!showcase} bare={bare && !!card} onNode={setSurface}>
+    <Surface card={card} showcase={!!showcase} cleared={card ? cleared : null} onNode={setSurface}>
       <PresentationMode active />
-      <div aria-hidden className="card-bg absolute inset-0" />
+      <div aria-hidden className="card-bg fixed inset-0" />
       {/* The dark round the card brings the buttons back, and clears them, like the card
           does. Not a control: everything it can do has a button of its own. */}
-      <div aria-hidden className="absolute inset-0" onClick={toggleBare} />
+      <div aria-hidden className="fixed inset-0" onClick={toggleBare} />
       {/* Which one this is, for whoever turned to it by ear. */}
       <p aria-live="polite" className="sr-only">
         {card && cards.length > 1 && `Card ${index + 1} of ${cards.length}, ${card.name}`}
@@ -97,6 +119,7 @@ export function QuietStage({
           <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
           Back
         </button>
+        {cardId && <NoteToggle id={cardId} shown={note.shown} onToggle={note.toggle} />}
         {onDetails && <TopButton icon={IdCard} label="Details" onClick={onDetails} />}
         {showcase?.onEdit && (
           <TopButton ref={editButton} icon={Pencil} label="Edit" onClick={showcase.onEdit} />
@@ -111,9 +134,11 @@ export function QuietStage({
           onStep={onStep}
           onClose={onClose}
           covered={covered}
-          tap={{ label: bare ? "Show controls" : "Hide controls", run: toggleBare }}
+          tap={{ label: cleared ? "Show controls" : "Hide controls", run: toggleBare }}
+          onArtOnly={() => setCleared("art")}
           strip={!!showcase}
-          line={showcase?.line}
+          line={line}
+          noted={note.shown}
         />
       ) : (
         showcase?.empty
@@ -121,6 +146,65 @@ export function QuietStage({
       {showcase?.editor(surface)}
     </Surface>
   );
+}
+
+/**
+ * Whether the card standing there has its note out.
+ *
+ * Reset while rendering, like the flip below, so no card is ever painted with the note its owner
+ * brought out for another one, and none has it still out when they come back to it.
+ */
+function useNoteOut(card: string | null) {
+  const [note, setNote] = useState({ card, shown: false });
+  if (note.card !== card) setNote({ card, shown: false });
+  return {
+    shown: note.card === card && note.shown,
+    toggle: () => setNote({ card, shown: !note.shown }),
+  };
+}
+
+/**
+ * A stage with more under the print than the glass can hold: a short phone, large text, a title
+ * and a note all at once. It scrolls then, and the print keeps a size worth looking at.
+ *
+ * Measured and not left to the overflow, because the light round the card is wider than the
+ * screen on every phone and would have all of them scroll.
+ */
+function useLongStage() {
+  const box = useRef<HTMLDivElement>(null);
+  const measure = useCallback(() => {
+    const room = box.current?.closest<HTMLElement>(".nf-quiet");
+    if (!box.current || !room) return;
+    // A display always keeps the bar's room above the print, and a single card only once it is
+    // long: counted for that one, it would come and go with its own answer.
+    const style = getComputedStyle(room);
+    const bar =
+      room.dataset.showcase === undefined
+        ? 0
+        : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    room.toggleAttribute("data-long", box.current.offsetHeight + bar > room.clientHeight + 1);
+  }, []);
+  // After every render: a note, a title or another card is one.
+  useLayoutEffect(measure);
+  useEffect(() => {
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [measure]);
+
+  /**
+   * To the end of it (-1) or back to the print (1), and whether there was anywhere to go. The
+   * print claims every finger that lands on it, so a throw is the way there.
+   */
+  const reach = (dir: -1 | 1) => {
+    const room = box.current?.closest<HTMLElement>(".nf-quiet[data-long]");
+    if (!room || (dir === 1 && room.scrollTop <= 0)) return false;
+    room.scrollTo({
+      top: dir === 1 ? 0 : room.scrollHeight,
+      behavior: prefersReducedMotionNow() ? "auto" : "smooth",
+    });
+    return true;
+  };
+  return { box, reach };
 }
 
 /** Escape puts it away and the arrows turn to the next one, while nothing lies over it. */
@@ -157,13 +241,13 @@ function useStageKeys({
 function Surface({
   card,
   showcase,
-  bare,
+  cleared,
   onNode,
   children,
 }: {
   card: ViewerCard | null;
   showcase: boolean;
-  bare: boolean;
+  cleared: Cleared;
   onNode: (node: HTMLDivElement | null) => void;
   children: ReactNode;
 }) {
@@ -186,7 +270,7 @@ function Surface({
       aria-modal="true"
       aria-label={showcase ? "Showcase" : card?.name}
       data-testid="quiet-stage"
-      data-bare={bare ? "" : undefined}
+      data-bare={cleared ?? undefined}
       data-showcase={showcase ? "" : undefined}
       className="nf-quiet"
     >
@@ -209,8 +293,10 @@ function Print({
   onClose,
   covered,
   tap,
+  onArtOnly,
   strip,
   line,
+  noted,
 }: {
   card: ViewerCard;
   cards: readonly ViewerCard[];
@@ -219,12 +305,16 @@ function Print({
   onClose: () => void;
   covered: boolean;
   tap: { label: string; run: () => void };
+  onArtOnly: () => void;
   /** The others small underneath, for a display that is a few cards and not a whole pack. */
   strip: boolean;
   /** What stands over the caption, about the display and not about this one card. */
   line?: string;
+  /** Its owner has brought its note out. */
+  noted: boolean;
 }) {
   const { gyro } = useCardGyro();
+  const { box, reach } = useLongStage();
 
   // A new card always lands face up. Reset while rendering, so it never paints turned over.
   const [flipped, setFlipped] = useState(false);
@@ -249,20 +339,22 @@ function Print({
   };
 
   return (
-    <div inert={covered} className="nf-quiet-card">
+    <div ref={box} inert={covered} className="nf-quiet-card">
       <div aria-hidden className="nf-aura" />
       <ZoomPanFrame
         subject={card.id}
         onSwipe={go}
         onVerticalSwipe={(dir) => {
-          if (dir === 1) onClose();
+          if (!reach(dir) && dir === 1) onClose();
         }}
         onTap={tap.run}
+        crowded
         note={
           <>
             <div className="nf-under">
               {line && !alone && <p className="nf-trio">{line}</p>}
-              <CardNote id={favouriteIdOf(card)} />
+              {/* Read out when it comes, because the button that brought it is up in the bar. */}
+              <div aria-live="polite">{noted && <CardNote id={favouriteIdOf(card)} />}</div>
             </div>
             <Caption card={card} />
           </>
@@ -277,6 +369,7 @@ function Print({
             onGo={go}
             flipped={flipped}
             onFlip={flip}
+            onArtOnly={onArtOnly}
           />
         }
       >
@@ -321,6 +414,7 @@ function PrintTools({
   onGo,
   flipped,
   onFlip,
+  onArtOnly,
 }: {
   /** Whose cards are on either side. Null where this is the only one. */
   before: string | null;
@@ -328,6 +422,7 @@ function PrintTools({
   onGo: (dir: -1 | 1) => void;
   flipped: boolean;
   onFlip: () => void;
+  onArtOnly: () => void;
 }) {
   return (
     <>
@@ -355,6 +450,10 @@ function PrintTools({
           <ChevronRight aria-hidden className="h-5 w-5" />
         </button>
       )}
+      <button type="button" onClick={onArtOnly} className="nf-turn">
+        <RectangleVertical aria-hidden className="h-[18px] w-[18px]" />
+        <span className="max-[345px]:sr-only">Art only</span>
+      </button>
     </>
   );
 }
@@ -437,6 +536,7 @@ export function QuietDisplay({
         if (card) step(favouriteIdOf(card));
       }}
       onClose={close}
+      line={open?.line}
       onDetails={
         onDetails &&
         (() => {

@@ -484,6 +484,20 @@ describe("what a card has beside its picture", () => {
     await waitFor(() => expect(introUpload).toHaveBeenCalledOnce());
   });
 
+  // Unpacked in the same moment, two files of one name and size are told apart by their folder.
+  it("keeps two files of one name in two folders of a zip apart", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1);
+    const film = new File([buildIntroFile()], "who.webp", { type: "image/webp" });
+    const zip = await storeZip(["a", "b"].map((folder) => ({ name: `${folder}/who.webp`, blob: film }))); // prettier-ignore
+    render(<CardBulkUpload eventId="event-1" targets={TARGETS} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File([zip], "films.zip")] } });
+    const [first, second] = await screen.findAllByRole("combobox", { name: "Player for who.webp" });
+    await userEvent.selectOptions(first!, "ep-bob");
+    expect(first).toHaveValue("ep-bob");
+    expect(second).toHaveValue("");
+  });
+
   it("does not count somebody with no card yet, and says nothing before there is one", () => {
     const { unmount } = show(front(), null);
     expect(
