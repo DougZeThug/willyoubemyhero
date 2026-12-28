@@ -61,6 +61,7 @@ export function createClip(clip: IntroClip, bytes: Uint8Array): ClipPlayer | nul
   let next = 0;
   let inside = 0;
   let failed = false;
+  let stopped = false;
   let first: (() => void) | null = null;
 
   function drop() {
@@ -100,6 +101,7 @@ export function createClip(clip: IntroClip, bytes: Uint8Array): ClipPlayer | nul
     });
     mine.configure(config);
     decoder = mine;
+    stopped = false;
     next = 0;
     inside = 0;
     feed();
@@ -107,6 +109,10 @@ export function createClip(clip: IntroClip, bytes: Uint8Array): ClipPlayer | nul
   function stop() {
     const old = decoder;
     decoder = null;
+    stopped = true;
+    // Whoever is still waiting for the first pictures is told, not left hanging.
+    first?.();
+    first = null;
     if (old && old.state !== "closed") old.close();
     drop();
   }
@@ -116,11 +122,12 @@ export function createClip(clip: IntroClip, bytes: Uint8Array): ClipPlayer | nul
       const { supported } = await VideoDecoder.isConfigSupported(config).catch(() => ({
         supported: false,
       }));
-      if (!supported) return false;
+      // The film may have been given up while the browser was asked.
+      if (!supported || stopped) return false;
       const some = new Promise<void>((done) => (first = done));
       start();
       await some;
-      return !failed;
+      return !failed && !stopped;
     },
     due(t) {
       const now = (t - clip.from) * 1e6;

@@ -23,6 +23,8 @@ export type Stage = {
   resize: (w: number, h: number, dpr: number, card: Place) => void;
   /** Brings the clip on to this moment. It only goes forwards. */
   advance: (t: number) => void;
+  /** Puts back the picture the clip starts from, for a film that is seen again. */
+  rewind: () => void;
   /** Any moment of the film, in seconds. Below 0 is the empty place waiting for it to start. */
   draw: (t: number) => void;
   /** Waits until everything asked for so far has really been drawn. */
@@ -46,8 +48,9 @@ function startPrograms(gl: WebGL2RenderingContext): Gear["programs"] {
   };
 }
 
+const art = { mip: true, premultiply: true };
+
 function loadTextures(gl: WebGL2RenderingContext, p: Pictures): Textures {
-  const art = { mip: true, premultiply: true };
   return {
     plate: texture(gl, p.plate, { mip: true, wrap: "mirror" }),
     "plate-soft": texture(gl, p["plate-soft"], { wrap: "mirror" }),
@@ -113,31 +116,44 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
   };
   let textures: Textures | null = null;
   let paint: ((t: number) => void) | null = null;
-  let moving: { player: ClipPlayer; into: WebGLTexture } | null = null;
+  /** `still` is the drawn picture the clip starts from, `into` is where its own pictures go. */
+  let moving: {
+    player: ClipPlayer;
+    prop: number;
+    still: WebGLTexture;
+    into: WebGLTexture;
+  } | null = null;
   /** Puts the clip's newest picture in the place of the last one. */
   const advance = (t: number) => {
     const frame = moving?.player.due(t);
     if (!moving || !frame) return;
-    gl.bindTexture(gl.TEXTURE_2D, moving.into);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
-    frame.close();
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, moving.into);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+      if (textures) textures.props[moving.prop] = moving.into;
+    } finally {
+      frame.close();
+    }
   };
   return {
     load(scene, pictures, clip) {
       if (!Object.values(programs).every((p) => linked(gl, p))) return false;
       if (textures) for (const t of Object.values(textures).flat()) gl.deleteTexture(t);
+      // One of the two is among those already; deleting it twice does nothing.
+      if (moving) for (const t of [moving.still, moving.into]) gl.deleteTexture(t);
+      moving = null;
       const { win } = scene.meta;
       lens.home = [350 + (win[0] + win[2]) / 2 - 356, 430, 1500];
       shown = "";
       textures = loadTextures(gl, pictures);
-      const into = clip && textures.props[clip.prop];
-      if (clip && into) {
+      const still = clip && textures.props[clip.prop];
+      const first = clip && pictures.props[clip.prop];
+      if (clip && still && first) {
         // A picture that changes all the time has no smaller copies of itself.
-        gl.bindTexture(gl.TEXTURE_2D, into);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        moving = { player: clip.player, into };
+        const into = texture(gl, first, { premultiply: true });
+        moving = { ...clip, still, into };
       }
       paint = createPainter(gear, scene, textures);
       // A picture with its end missing passes for a whole one everywhere but here.
@@ -151,6 +167,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
       canvas.height = Math.round(h * dpr);
     },
     advance,
+    rewind() {
+      if (moving && textures) textures.props[moving.prop] = moving.still;
+    },
     draw: (t) => paint?.(t),
     finish: () => gl.finish(),
     lost: () => gl.isContextLost(),

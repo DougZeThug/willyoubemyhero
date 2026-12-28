@@ -149,6 +149,22 @@ describe("a phone that cannot", () => {
     FakeDecoder.supported = false;
     expect(await createClip(clip, bytes)!.ready()).toBe(false);
   });
+  it("is not ready, and starts no decoder, when it is stopped before the answer is there", async () => {
+    const player = createClip(clip, bytes)!;
+    const asked = player.ready();
+    player.stop();
+    expect(await asked).toBe(false);
+    expect(FakeDecoder.made).toHaveLength(0);
+  });
+  it("does not leave anyone waiting when it is stopped before the first pictures", async () => {
+    vi.spyOn(FakeDecoder.prototype, "decode").mockImplementation(() => undefined);
+    const player = createClip(clip, bytes)!;
+    const asked = player.ready();
+    await turn();
+    player.stop();
+    expect(await asked).toBe(false);
+    vi.restoreAllMocks();
+  });
   it("is not ready when the decoder gives up on the first pictures", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.spyOn(FakeDecoder.prototype, "decode").mockImplementation(function (this: FakeDecoder) {

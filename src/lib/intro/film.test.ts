@@ -21,19 +21,34 @@ let decodes = { image: true, bytes: true };
 let breaks = false;
 let box = { w: 390, h: 760 };
 /** One per context asked for. */
-let contexts: { lost: boolean; clears: number }[] = [];
+let contexts: {
+  lost: boolean;
+  clears: number;
+  /** Every texture asked for since this was last emptied. */
+  bound: Set<unknown>;
+  /** The texture each picture went into. */
+  uploads: Map<unknown, unknown>;
+}[] = [];
 let resized: () => void = () => undefined;
 let watching = 0;
 const urls = new Set<string>();
 
 function fakeGl() {
-  const made = { lost: false, clears: 0 };
+  const made = {
+    lost: false,
+    clears: 0,
+    bound: new Set<unknown>(),
+    uploads: new Map<unknown, unknown>(),
+  };
   contexts.push(made);
+  let current: unknown = null;
   const own: Record<string, unknown> = {
     canvas: { width: 1, height: 1 },
     getProgramParameter: () => builds,
     getError: () => (uploads ? 1 : 2),
     isContextLost: () => made.lost,
+    bindTexture: (_: number, t: unknown) => made.bound.add((current = t)),
+    texImage2D: (...given: unknown[]) => made.uploads.set(given[given.length - 1], current),
     getExtension: () => ({ loseContext: () => (made.lost = true) }),
     clear: () => {
       if (breaks) throw new Error("the driver gave up");
@@ -350,15 +365,20 @@ describe("a film with drawn shots", () => {
   });
 
   it("asks for what is due at every picture it draws, and closes what it was given", async () => {
-    const close = vi.fn();
+    const given: { close: ReturnType<typeof vi.fn> }[] = [];
     const made = await opened({ file: moving });
-    player.due.mockReturnValue({ close } as unknown as VideoFrame);
+    player.due.mockImplementation(() => {
+      const frame = { close: vi.fn() };
+      given.push(frame);
+      return frame as unknown as VideoFrame;
+    });
     made.play();
     seconds(1);
     const asked = player.due.mock.calls.map(([t]) => t);
     expect(asked.length).toBeGreaterThan(30);
     expect(asked).toEqual([...asked].sort((a, b) => a - b));
-    expect(close.mock.calls.length).toBeGreaterThan(30);
+    expect(given.length).toBeGreaterThan(30);
+    for (const { close } of given) expect(close).toHaveBeenCalledOnce();
   });
 
   it("lets the decoder go at the end, and starts it over for the next time", async () => {
@@ -369,6 +389,34 @@ describe("a film with drawn shots", () => {
     expect(player.stop).toHaveBeenCalled();
     made.play();
     expect(player.rewind).toHaveBeenCalledOnce();
+  });
+
+  it("starts the decoder again when it was skipped before it ever played", async () => {
+    const made = await opened({ file: moving });
+    made.skip();
+    expect(player.rewind).not.toHaveBeenCalled();
+    made.play();
+    expect(player.rewind).toHaveBeenCalledOnce();
+  });
+
+  it("shows the drawn picture again, not the last one of the clip, until the clip is back", async () => {
+    const made = await opened({ file: moving });
+    const gl = contexts[0]!;
+    const frame = { close: vi.fn() } as unknown as VideoFrame;
+    player.due.mockReturnValue(frame);
+    made.play();
+    seconds(1);
+    const into = gl.uploads.get(frame);
+    expect(into).toBeDefined();
+    player.due.mockReturnValue(null);
+    gl.bound.clear();
+    seconds(1);
+    expect(gl.bound.has(into)).toBe(true);
+    made.skip();
+    made.play();
+    gl.bound.clear();
+    seconds(1);
+    expect(gl.bound.has(into)).toBe(false);
   });
 
   it("goes to the card when the decoder gives up on the way", async () => {
@@ -382,6 +430,8 @@ describe("a film with drawn shots", () => {
 
   it("is nothing where the shots cannot be decoded, and leaves nothing behind", async () => {
     player.ready.mockResolvedValueOnce(false);
+    expect(await open({ file: moving })).toBeNull();
+    player.ready.mockRejectedValueOnce(new Error("no such coding"));
     expect(await open({ file: moving })).toBeNull();
     expect(player.stop).toHaveBeenCalled();
     vi.mocked(createClip).mockReturnValueOnce(null);

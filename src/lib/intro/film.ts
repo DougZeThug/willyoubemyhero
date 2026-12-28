@@ -105,7 +105,8 @@ async function load(stage: Stage, scene: Scene, options: Options): Promise<Intro
       decodeIntroPictures(file),
       // A film without its sound is better than none.
       audio && renderSound(scene, undefined, recordingOf(file)).catch(() => null),
-      player?.ready() ?? true,
+      // Said as a no rather than thrown: the pictures beside it still have to be given back.
+      player?.ready().catch(() => false) ?? true,
     ]);
     try {
       const clip = player && file.clip && { player, prop: file.clip.prop };
@@ -220,7 +221,8 @@ function project(
   const size = { w: 0, h: 0, dpr: Math.min(2, devicePixelRatio || 1) };
   let raf = 0;
   let playing = false;
-  let played = false;
+  /** The clip has been stopped or has run, so the next time it has to start over. */
+  let used = false;
   let finished = false;
   /** Disposed, or lost. */
   let over = false;
@@ -282,6 +284,7 @@ function project(
     halt();
     if (skipped) clock.fade(0.12);
     clip?.stop();
+    used = true;
     if (!attempt(() => paint(end + AT_REST))) return;
     finished = true;
     onEnd();
@@ -326,8 +329,11 @@ function project(
     play() {
       if (over) return;
       halt();
-      if (played) clip?.rewind();
-      played = true;
+      if (used) {
+        clip?.rewind();
+        stage.rewind();
+      }
+      used = true;
       finished = false;
       playing = true;
       if (document.hidden) {
