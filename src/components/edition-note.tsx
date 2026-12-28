@@ -96,7 +96,8 @@ export function EditionNoteButton({
   /** Where the sheet is drawn: over the viewer, which has the screen and the focus. */
   container: HTMLElement | null;
 }) {
-  const { note, onPhone, keep } = useEditionNote(useSecretActor(), id);
+  const actor = useSecretActor();
+  const { note, onPhone, keep } = useEditionNote(actor, id);
   const button = useFocusBack(open);
   return (
     <>
@@ -112,8 +113,10 @@ export function EditionNoteButton({
         autoFocus
       >
         <DrawerContent className="max-h-[92dvh]">
-          {/* Mounted with the sheet, so a draft nobody kept is gone the next time it opens. */}
+          {/* Mounted with the sheet, so a draft nobody kept is gone the next time it opens. And
+              with whoever is using the phone: what one of them wrote is not kept as the next one's. */}
           <Editor
+            key={actor}
             name={name}
             note={note}
             onPhone={onPhone}

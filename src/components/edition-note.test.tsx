@@ -2,13 +2,14 @@
 // under the card when it is held up, and gone when it is erased. What is kept of it is
 // edition-notes.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CardViewer, type ViewerCard } from "./card-viewer";
 import { DeviceSettings } from "./device-settings";
 import { QuietStage } from "./quiet-stage";
 import { rarityStyle } from "@/lib/card-rarity";
 import { PAD } from "@/lib/edition-notes";
+import { clearMemberToken, setMemberToken } from "@/lib/member-token";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { createQueryWrapper } from "@/test/query";
 
@@ -362,6 +363,29 @@ describe("once there is one", () => {
     for (const spy of shut) spy.mockRestore();
     await press("Try again");
     expect(stored()).toBeNull();
+  });
+
+  it("does not hand it to whoever uses the phone next", async () => {
+    setMemberToken(`m.p-dana.${Date.now() + 60_000}.sig`, "Dana");
+    await keepOne();
+    view();
+    await userEvent.click(line());
+    await press("Erase it");
+    // The notes and nothing else: who is signed in can still be read.
+    const { getItem } = Storage.prototype;
+    const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+      this: Storage,
+      key,
+    ) {
+      if (key === STORAGE_KEYS.editionNotes) throw new DOMException("not allowed", "SecurityError");
+      return getItem.call(this, key);
+    });
+    await press("Yes, erase it");
+    expect(screen.getByRole("button", { name: "Keep the note after all" })).toBeInTheDocument();
+    act(clearMemberToken);
+    expect(screen.queryByText("Snores")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keep the note after all" })).toBeNull();
+    read.mockRestore();
   });
 
   it("can be found and erased from the settings, for a card that is no longer there", async () => {
