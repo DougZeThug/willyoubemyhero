@@ -30,6 +30,7 @@ vi.mock("@/components/holo-card", async (importOriginal) => {
 vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
 
 const toast = vi.hoisted(() => vi.fn());
+const navigate = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast }));
 
 const useEventBundle = vi.fn();
@@ -59,7 +60,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
         {props.children}
       </a>
     ),
-    useNavigate: () => vi.fn(),
+    useNavigate: () => navigate,
   };
 });
 
@@ -1113,6 +1114,77 @@ describe("finding a card by who is on it", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("dana");
     expect(names()).toHaveLength(4);
     expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  /** Turns the stage to the next card, this many times. */
+  const next = async (times: number) => {
+    for (let i = 0; i < times; i++)
+      await userEvent.click(screen.getByRole("button", { name: /^Next: / }));
+  };
+  const lineUp = async (query: string, count: number) => {
+    await search(query);
+    await userEvent.click(screen.getByRole("button", { name: `Show these ${count} cards` }));
+  };
+
+  it("keeps the place in a team while one card's details are read", async () => {
+    render(<PlayersPage />);
+    await lineUp("dana", 3);
+    await next(1);
+    await userEvent.click(screen.getByRole("button", { name: "Details" }));
+    const viewer = screen.getByTestId("card-viewer");
+    expect(viewer).toHaveAccessibleName("Bean D.Bag Returns");
+    expect(screen.queryByTestId("quiet-stage")).toBeNull();
+    await userEvent.click(within(viewer).getByRole("button", { name: "Back to 2 of 3" }));
+    const stage = screen.getByTestId("quiet-stage");
+    expect(stage).toHaveAccessibleName("Bean D.Bag Returns");
+    expect(stage).toHaveTextContent("Card 2 of 3");
+    await next(1);
+    expect(stage).toHaveAccessibleName("Loose Change");
+    await userEvent.click(within(stage).getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("dana");
+    expect(screen.getByRole("button", { name: "Show these 3 cards" })).toHaveFocus();
+  });
+
+  it("reads a player's card in the same line, and goes to the player from there", async () => {
+    render(<PlayersPage />);
+    await lineUp("kj", 3);
+    await next(2);
+    await userEvent.click(screen.getByRole("button", { name: "Details" }));
+    const viewer = screen.getByTestId("card-viewer");
+    expect(viewer).toHaveAccessibleName("KJ Rowe");
+    expect(within(viewer).getByRole("button", { name: "Back to 3 of 3" })).toBeInTheDocument();
+    // Nobody but the people who were lined up: not the eighteen others on the roster.
+    expect(within(viewer).getByRole("button", { name: "Next: Bean D.Bag" })).toBeInTheDocument();
+    navigate.mockClear();
+    await userEvent.click(within(viewer).getByRole("button", { name: /^Player details/ }));
+    expect(navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "/players/$id", params: { id: held!.id } }),
+    );
+    // On top of the stage and not in its place, and with nothing in it about the other cards.
+    expect(navigate.mock.calls[0]![0]).not.toHaveProperty("replace");
+    expect(JSON.stringify(navigate.mock.calls)).not.toMatch(/bean|dana/i);
+  });
+
+  it("goes on with the next one when a card leaves while its details are open", async () => {
+    const view = render(<PlayersPage />);
+    await lineUp("dana", 3);
+    await next(1);
+    await userEvent.click(screen.getByRole("button", { name: "Details" }));
+    const left = MINE.filter((c) => c.id !== "sequel");
+    useMySecrets.mockReturnValue({ data: { cards: left, pulled: left.length } });
+    view.rerender(<PlayersPage />);
+    expect(screen.queryByTestId("card-viewer")).toBeNull();
+    const stage = screen.getByTestId("quiet-stage");
+    expect(stage).toHaveAccessibleName("Loose Change");
+    expect(stage).toHaveTextContent("Card 2 of 2");
+    expect(stage).toHaveTextContent("The card that was up has left your Vault.");
+  });
+
+  it("leaves a card opened off its shelf with the way back it had", async () => {
+    render(<PlayersPage />);
+    await userEvent.click(screen.getByRole("button", { name: /^Captain Biscuit/ }));
+    const viewer = screen.getByTestId("card-viewer");
+    expect(within(viewer).getByRole("button", { name: "Vault" })).toBeInTheDocument();
   });
 
   it.each([

@@ -1018,11 +1018,17 @@ button.nf-plaque:active {
   color: var(--paper);
   font-size: 1rem;
   font-weight: 650;
+  /* "Back to 4 of 5" at twice the text size. */
+  line-height: 1.15;
+  text-align: left;
   cursor: pointer;
 }
 .nf-backlink:active {
   color: var(--gold);
   translate: -2px 0;
+}
+.nf-backlink > svg {
+  flex: none;
 }
 .nf-star-btn[aria-pressed="true"] svg {
   color: var(--gold);

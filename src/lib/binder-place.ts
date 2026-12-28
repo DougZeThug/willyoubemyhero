@@ -26,6 +26,8 @@ type Entry = {
   index: number;
   /** A card's page, opened from a binder. See `binder` in players.$id.tsx. */
   card: boolean;
+  /** Something the vault itself has up over its binder: the quiet stage, or details on it. */
+  over: boolean;
 };
 
 let kept: { entry: Entry; owner: string | null; place: BinderPlace } | null = null;
@@ -35,19 +37,29 @@ function entryHere(): Entry | null {
   if (typeof window === "undefined") return null;
   const state = window.history.state as ParsedLocation["state"] | null;
   return state?.__TSR_key
-    ? { key: state.__TSR_key, index: state.__TSR_index, card: !!state.binder }
+    ? {
+        key: state.__TSR_key,
+        index: state.__TSR_index,
+        card: !!state.binder,
+        over: !!state.quietStage,
+      }
     : null;
 }
 
+/** The binder is still there under a stage, so what is over it is the same place. */
+const stillThere = (here: Entry | null): here is Entry =>
+  !!kept && !!here && (kept.entry.key === here.key || (here.over && here.index > kept.entry.index));
+
 /** Called by the vault whenever one of these changes. `owner` is whose cards are on it. */
 export function keepPlace(owner: string | null, place: BinderPlace) {
-  const entry = entryHere();
+  const here = entryHere();
+  const entry = kept && stillThere(here) ? kept.entry : here;
   kept = entry && { entry, owner, place };
 }
 
 /** What the vault should open on. Null anywhere but where it was left, and for anybody else. */
 export function placeHere(owner: string | null): BinderPlace | null {
-  if (!kept || kept.owner !== owner || kept.entry.key !== entryHere()?.key) return null;
+  if (!kept || kept.owner !== owner || !stillThere(entryHere())) return null;
   return kept.place;
 }
 

@@ -35,7 +35,7 @@ import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import { IntroductionReplay } from "@/components/introduction-replay";
 import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
 import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
-import { displayCards, secretViewerCard } from "@/components/viewer-cards";
+import { displayCards, favouriteIdOf, secretViewerCard } from "@/components/viewer-cards";
 import { QuietDisplay } from "@/components/quiet-stage";
 import { useFocusBack } from "@/hooks/use-focus-back";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
@@ -868,13 +868,16 @@ function PlayersPage() {
   } = showcase;
   const display = useDisplayPin(showcase);
   const displayEdit = useDisplayEdit(showcase);
-  const quiet = useQuietStage();
+  const quiet = useQuietStage(actor);
   /** The Showcase has a way in on the fan as well, and that one keeps its own place. */
   const [shownFromView, setShownFromView] = useState(false);
   const viewButton = useFocusBack(
     viewSheetOpen || (shownFromView && quiet.open?.showcase === true),
   );
   const sortButton = useFocusBack(sortSheetOpen);
+  // Where a line-up began, also when it was left for a player's page on the way: this vault is
+  // a new one by then, and no longer knows which button it was.
+  const showButton = useFocusBack(quiet.open?.still === true && !quiet.open.showcase);
   const onShowcase = quiet.open?.showcase ?? false;
   const onDisplay = (ids: readonly string[]) =>
     displayCards(ids, {
@@ -887,6 +890,10 @@ function PlayersPage() {
       collected,
       completed: myCompleted,
     });
+  /** Whether what stands on either stage is all of it. */
+  const stageRead =
+    shelfWaiting || secrets.isLoading ? "waiting" : prints === null ? "failed" : "known";
+  const lineUp = quiet.open ? onDisplay(quiet.open.ids) : [];
   const cannotSay = (secrets.isError && !secrets.data) || (filter !== "all" && !mine.countKnown);
   const rereadCards = () => {
     if (!secrets.data) void secrets.refetch();
@@ -974,9 +981,23 @@ function PlayersPage() {
   // come back up by itself the next time its shelf did.
   if (openSecret && openSecretIndex === null) setOpenSecret(null);
   const viewerIntroduction = useViewerIntroduction(
-    openSecretIndex === null ? undefined : openSecretCards[openSecretIndex],
+    openSecretIndex !== null
+      ? openSecretCards[openSecretIndex]
+      : quiet.details
+        ? lineUp.find((c) => favouriteIdOf(c) === quiet.open?.id)
+        : undefined,
     ownedSecrets,
   );
+  /** Off to the Trading Post with a spare of this one already in mind. */
+  const offer = (card: ViewerCard | undefined) => {
+    if (!card) return;
+    setTradeIntent(
+      card.kind === "secret"
+        ? { side: "give", kind: "secret", secretCardId: card.id, name: card.name }
+        : { side: "give", kind: "roster", eventParticipantId: card.id },
+    );
+    void navigate({ to: "/players/trade" });
+  };
 
   /**
    * The secrets the "new since" strip is showing, in the order it shows them.
@@ -1485,17 +1506,7 @@ function PlayersPage() {
             if (!card) return setOpenSecret(null);
             return flyCard(secretFavouriteId(card.id), "close", () => setOpenSecret(null));
           }}
-          onOffer={() => {
-            const card = openSecretCards[openSecretIndex];
-            if (!card) return;
-            setTradeIntent({
-              side: "give",
-              kind: "secret",
-              secretCardId: card.id,
-              name: card.name,
-            });
-            void navigate({ to: "/players/trade" });
-          }}
+          onOffer={() => offer(openSecretCards[openSecretIndex])}
           display={display}
           {...viewerIntroduction}
         />
@@ -1507,26 +1518,34 @@ function PlayersPage() {
         missing={stageMissing}
         edit={displayEdit}
         onRetry={rereadCards}
-        read={shelfWaiting || secrets.isLoading ? "waiting" : prints === null ? "failed" : "known"}
+        read={stageRead}
       />
       <QuietDisplay
         quiet={quiet}
-        cards={quiet.open ? onDisplay(quiet.open.ids) : []}
-        onDetails={(card) => {
-          const secret = ownedSecrets.find((c) => c.id === card.id);
-          // Instead of the stage in both cases, so one Back from there is the vault.
-          if (secret) {
-            quiet.leave("drop");
-            setOpenSecret({ cards: [secret], index: 0, id: secret.id });
-          } else {
-            quiet.leave("keep");
-            void navigate({
-              to: "/players/$id",
-              params: { id: card.id },
-              search: { view: 1 },
-              replace: true,
-            });
-          }
+        cards={lineUp}
+        read={stageRead}
+        // Here for both kinds, and on the stage's own place in the history: a player's page is
+        // one step further, and Back from that one is this card again as well.
+        details={(viewer) => {
+          const card = viewer.cards[viewer.index];
+          return (
+            <CardViewer
+              {...viewer}
+              onDetails={
+                card?.kind === "roster"
+                  ? () =>
+                      void navigate({
+                        to: "/players/$id",
+                        params: { id: card.id },
+                        state: { binder: visibleRoster },
+                      })
+                  : undefined
+              }
+              onOffer={() => offer(card)}
+              display={display}
+              {...viewerIntroduction}
+            />
+          );
         }}
       />
       <div
@@ -1678,6 +1697,7 @@ function PlayersPage() {
                       className="nf-field mt-3"
                     />
                     <VaultResults
+                      showRef={showButton}
                       mine={answered ? answers.mine.length : 0}
                       missing={answered ? answers.missing : 0}
                       onShow={() => quiet.lineUp(answers.mine)}

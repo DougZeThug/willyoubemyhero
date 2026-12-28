@@ -190,6 +190,7 @@ export function CardViewer({
   introduction,
   display,
   backLabel = "Vault",
+  fromStage = false,
   over,
 }: {
   cards: ViewerCard[];
@@ -213,6 +214,11 @@ export function CardViewer({
   display?: DisplayPin;
   /** Where closing goes. */
   backLabel?: string;
+  /**
+   * Opened over the quiet stage, with the cards that stand on it. Closing is that stage again at
+   * the card that is up by then, so the way back says which one of them that is.
+   */
+  fromStage?: boolean;
   /**
    * Something that has the screen for now: the introduction playing. Drawn inside this
    * surface, so the viewer keeps its place, its dark room and the focus it has to give
@@ -302,6 +308,7 @@ export function CardViewer({
     card.kind === "roster" ? rosterFavouriteId(card.id) : secretFavouriteId(card.id);
   const pinned = favourites.isFavourite(favouriteId);
 
+  const backToPlace = cards.length > 1 ? `Back to ${index + 1} of ${cards.length}` : "Back";
   const go = (dir: -1 | 1) => {
     if (cards.length < 2) return;
     onStep(stepIndex(index, cards.length, dir));
@@ -390,10 +397,10 @@ export function CardViewer({
         <div className="nf-inspect-top">
           <button type="button" onClick={onClose} className="nf-backlink">
             <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
-            {backLabel}
+            {fromStage ? backToPlace : backLabel}
           </button>
           <span className="nf-mark text-muted-foreground">
-            {cards.length > 1 ? `${index + 1} / ${cards.length}` : ""}
+            {cards.length > 1 && !fromStage ? `${index + 1} / ${cards.length}` : ""}
           </span>
           <div>
             {/* Never on a locked slot: there is nothing to pin about a card you have not

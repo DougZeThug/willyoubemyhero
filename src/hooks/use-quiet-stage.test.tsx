@@ -25,10 +25,11 @@ const SECRET = "s:a-card-with-no-address";
 let quiet: ReturnType<typeof useQuietStage>;
 
 function Vault() {
-  const stage = useQuietStage();
+  const stage = useQuietStage("m:me");
   useLayoutEffect(() => {
     quiet = stage;
   });
+  if (stage.open && stage.details) return <p>details {stage.open.id}</p>;
   if (stage.open?.showcase) return <p>showcase {stage.open.id || "featured"}</p>;
   return <p>{stage.open ? `up ${stage.open.id}` : "vault"}</p>;
 }
@@ -42,6 +43,7 @@ async function openVault(
   const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => root, path: "/", component: () => <p>home</p> }),
     createRoute({ getParentRoute: () => root, path: "/players", component: Vault }),
+    createRoute({ getParentRoute: () => root, path: "/dana", component: () => <p>dana</p> }),
   ]);
   const history = createMemoryHistory({ initialEntries });
   if (state) history.replace("/players?sort=name", state);
@@ -147,6 +149,80 @@ describe("the quiet stage's place in the history", () => {
     await screen.findByText("vault");
     // A flight home ends with the page scrolled to that sleeve, and this began at a button.
     expect(flown).not.toHaveBeenCalled();
+  });
+
+  it("has the details on a step of their own, and Back is the same card on the stage", async () => {
+    const history = await openVault();
+    act(() => quiet.lineUp(["s:one", SECRET, "p:three"]));
+    await waitFor(() => expect(history.location.state.quietStage).toBe(true));
+    act(() => quiet.step(SECRET));
+    act(() => quiet.openDetails());
+    await screen.findByText(`details ${SECRET}`);
+    expect(history.length).toBe(4);
+    expect(history.location.href).toBe("/players?sort=name");
+    expect(written(history)).not.toContain("a-card-with-no-address");
+    act(() => history.back());
+    await screen.findByText(`up ${SECRET}`);
+    // Turned to the next one in there, and that is the one they come back to.
+    act(() => quiet.openDetails());
+    await screen.findByText(`details ${SECRET}`);
+    act(() => quiet.step("p:three"));
+    act(() => quiet.closeDetails());
+    await screen.findByText("up p:three");
+    act(() => quiet.close());
+    await screen.findByText("vault");
+    act(() => history.back());
+    await screen.findByText("home");
+  });
+
+  it("puts all of it away at once from the details", async () => {
+    const history = await openVault();
+    act(() => quiet.lineUp(["p:one"]));
+    await waitFor(() => expect(history.location.state.quietStage).toBe(true));
+    act(() => quiet.openDetails());
+    await screen.findByText("details p:one");
+    act(() => quiet.close());
+    await screen.findByText("vault");
+    act(() => history.back());
+    await screen.findByText("home");
+  });
+
+  it("finds the same card up on the way back from a page further on", async () => {
+    const history = await openVault();
+    act(() => quiet.lineUp(["p:one", "p:two"]));
+    await waitFor(() => expect(history.location.state.quietStage).toBe(true));
+    act(() => quiet.step("p:two"));
+    act(() => quiet.openDetails());
+    await screen.findByText("details p:two");
+    act(() => history.push("/dana"));
+    await screen.findByText("dana");
+    act(() => history.back());
+    await screen.findByText("details p:two");
+    act(() => history.back());
+    await screen.findByText("up p:two");
+    act(() => history.back());
+    await screen.findByText("vault");
+    // Put away for good: Forward does not bring it up again.
+    act(() => history.forward());
+    await waitFor(() => expect(history.location.state.quietStage).toBeUndefined());
+    expect(screen.getByText("vault")).toBeInTheDocument();
+  });
+
+  it("clears the details' entry as well as the stage's after a reload", async () => {
+    const entries = ["/", "/players?sort=name", "/players?sort=name", "/players?sort=name"];
+    const root = createRootRoute({ component: Outlet });
+    const history = createMemoryHistory({ initialEntries: entries, initialIndex: 2 });
+    history.replace("/players?sort=name", { quietStage: true });
+    history.push("/players?sort=name", { quietStage: true, quietDetails: true });
+    const routeTree = root.addChildren([
+      createRoute({ getParentRoute: () => root, path: "/", component: () => <p>home</p> }),
+      createRoute({ getParentRoute: () => root, path: "/players", component: Vault }),
+    ]);
+    render(<RouterProvider router={createRouter({ routeTree, history }) as never} />);
+    await waitFor(() => expect(history.location.state.quietStage).toBeUndefined());
+    expect(screen.getByText("vault")).toBeInTheDocument();
+    act(() => history.back());
+    await screen.findByText("home");
   });
 
   it("has nothing to stand up in an empty line", async () => {
