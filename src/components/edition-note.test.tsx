@@ -346,6 +346,24 @@ describe("once there is one", () => {
     expect(line()).toHaveTextContent("Leave a note");
   });
 
+  it("still says so when the phone will not even be read any more", async () => {
+    await keepOne();
+    view();
+    await userEvent.click(line());
+    await press("Erase it");
+    const no = () => {
+      throw new DOMException("not allowed", "SecurityError");
+    };
+    const shut = (["getItem", "removeItem"] as const).map((way) => vi.spyOn(Storage.prototype, way).mockImplementation(no)); // prettier-ignore
+    await press("Yes, erase it");
+    const up = await sheet();
+    expect(up.getByRole("heading", { name: "This phone didn't erase it" })).toBeInTheDocument();
+    expect(up.getByText("Snores")).toBeInTheDocument();
+    for (const spy of shut) spy.mockRestore();
+    await press("Try again");
+    expect(stored()).toBeNull();
+  });
+
   it("can be found and erased from the settings, for a card that is no longer there", async () => {
     const settings = render(<DeviceSettings />, { wrapper });
     expect(screen.queryByText("Edition notes")).toBeNull();

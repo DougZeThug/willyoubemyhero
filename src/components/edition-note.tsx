@@ -148,6 +148,9 @@ function Editor({
     if (!note) return onPhone ? "unerased" : "write";
     return sameNote(note, onPhone) ? "kept" : "refused";
   });
+  /** The one they had erased, for a phone that will not even say what it has any more. */
+  const [erased, setErased] = useState<EditionNote | null>(null);
+  const left = onPhone === undefined ? erased : onPhone;
   const [drawing, setDrawing] = useState(false);
   const [text, setText] = useState("");
   const [ink, setInk] = useState<readonly Stroke[]>([]);
@@ -203,22 +206,22 @@ function Editor({
     );
   }
 
-  if (step === "unerased" && !note && onPhone) {
+  if (step === "unerased" && !note && left) {
     return (
       <Refused
         title="This phone didn't erase it"
         says={`Its browser is full, or blocks storage. The note is off ${name} for now, and reloading or closing the app brings it back.`}
         still="Still not erased"
-        note={onPhone}
+        note={left}
         onRetry={() => {
-          const erased = keep(null);
-          if (erased) onClose();
-          return erased;
+          const gone = keep(null);
+          if (gone) onClose();
+          return gone;
         }}
         onLeave={onClose}
         drop="Keep the note after all"
         onDrop={() => {
-          keep(onPhone);
+          keep(left);
           onClose();
         }}
       />
@@ -237,7 +240,11 @@ function Editor({
           <button
             type="button"
             className="nf-btn nf-btn-alt w-full"
-            onClick={() => (keep(null) ? onClose() : setStep("unerased"))}
+            onClick={() => {
+              if (keep(null)) return onClose();
+              setErased(note);
+              setStep("unerased");
+            }}
           >
             Yes, erase it
           </button>
