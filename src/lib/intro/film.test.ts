@@ -437,6 +437,25 @@ describe("a film with drawn shots", () => {
     vi.mocked(createClip).mockReturnValueOnce(null);
     expect(await open({ file: moving })).toBeNull();
   });
+
+  it("does not wait for a decoder that never answers once nobody wants the film", async () => {
+    let answer = (_: boolean) => {};
+    player.ready.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    player.stop.mockImplementationOnce(() => answer(false));
+    const leaving = new AbortController();
+    const opening = open({ file: moving, signal: leaving.signal });
+    leaving.abort();
+    expect(await opening).toBeNull();
+    expect(contexts).toMatchObject([{ lost: true }]);
+    expect(urls.size).toBe(0);
+  });
+
+  it("leaves the decoder of a finished film alone when the wait for it is called off", async () => {
+    const leaving = new AbortController();
+    expect(await open({ file: moving, signal: leaving.signal })).not.toBeNull();
+    leaving.abort();
+    expect(player.stop).not.toHaveBeenCalled();
+  });
 });
 
 describe("losing the GPU", () => {
