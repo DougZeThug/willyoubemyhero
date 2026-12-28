@@ -352,7 +352,7 @@ function YouPage() {
                 line={stage.editor.line}
                 late={stage.missing}
                 onEdit={stage.editor.start ? () => setEditing(true) : undefined}
-                onOpen={(id) => quiet.show(stage.ids, id)}
+                onOpen={(id) => quiet.show(stage.ids, id, stage.editor.line)}
                 className="mt-6"
               />
             )}

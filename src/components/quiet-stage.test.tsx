@@ -143,10 +143,68 @@ describe("the quiet stage", () => {
   });
 });
 
+describe("the art and nothing else", () => {
+  it("is asked for by its own button, for as many cards as there are, and a tap ends it", async () => {
+    const { rerender, props } = stand({ line: "My emergency contacts" });
+    await userEvent.click(screen.getByRole("button", { name: "Art only" }));
+    expect(dialog()).toHaveAttribute("data-bare", "art");
+    rerender(<QuietStage {...props} index={1} line="My emergency contacts" />);
+    expect(dialog()).toHaveAttribute("data-bare", "art");
+    tapCard();
+    await waitFor(() => expect(dialog()).not.toHaveAttribute("data-bare"));
+    expect(screen.getByText("My emergency contacts")).toBeVisible();
+  });
+});
+
+describe("with more to read than the glass can hold", () => {
+  const size = (el: HTMLElement) => (el.matches(".nf-quiet") ? 568 : 700);
+  const scrollTo = vi.fn();
+  const fling = (dy: number) => {
+    const card = screen.getByTestId("card-viewer-card");
+    const at = (clientY: number, timeStamp: number) => {
+      const init = { pointerId: 1, isPrimary: true, clientX: 100, clientY };
+      return Object.assign(init, { timeStamp });
+    };
+    fireEvent.pointerDown(card, at(300, 0));
+    fireEvent.pointerMove(card, at(300 + dy / 2, 30));
+    fireEvent.pointerMove(card, at(300 + dy, 60));
+    fireEvent.pointerUp(card, at(300 + dy, 70));
+  };
+  beforeEach(() => {
+    scrollTo.mockClear();
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return size(this);
+    });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(568);
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(764);
+    HTMLElement.prototype.scrollTo = scrollTo;
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo;
+  });
+
+  it("scrolls, and a throw on the print goes to the words and back before it puts it away", () => {
+    const { props } = stand();
+    expect(dialog()).toHaveAttribute("data-long");
+    fling(-160);
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 764 })); // prettier-ignore
+    dialog().scrollTop = 120;
+    fling(160);
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 0 }));
+    expect(props.onClose).not.toHaveBeenCalled();
+    dialog().scrollTop = 0;
+    fling(160);
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("over a page", () => {
-  const quiet = (id: string | null) =>
+  const quiet = (id: string | null, line?: string) =>
     ({
-      open: id === null ? null : { ids: ["p:ep-alice", "s:pickles"], id, showcase: false },
+      open: id === null ? null : { ids: ["p:ep-alice", "s:pickles"], id, showcase: false, line },
       show: vi.fn(),
       present: vi.fn(),
       lineUp: vi.fn(),
@@ -161,6 +219,15 @@ describe("over a page", () => {
     expect(dialog()).toHaveAccessibleName("Alice Ace");
     fireEvent.click(screen.getByRole("button", { name: "Next: Pickles" }));
     expect(stage.step).toHaveBeenCalledWith("s:pickles");
+  });
+
+  it("has the title of the display they were picked up from, and none on any other line of cards", () => {
+    const named = quiet("s:pickles", "My emergency contacts");
+    const { rerender } = render(<QuietDisplay quiet={named} cards={[alice, pickles]} />, { wrapper }); // prettier-ignore
+    expect(dialog()).toHaveAccessibleName("Pickles");
+    expect(screen.getByText("My emergency contacts")).toBeInTheDocument();
+    rerender(<QuietDisplay quiet={quiet("s:pickles")} cards={[alice, pickles]} />);
+    expect(screen.queryByText("My emergency contacts")).toBeNull();
   });
 
   it("goes when its card does, so the page behind is not left out of reach", () => {

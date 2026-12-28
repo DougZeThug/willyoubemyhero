@@ -45,7 +45,7 @@ of the vault.
 With two or more on display their owner can say what they are together, in one line of 36
 characters: Edit asks "What are they together?" and suggests "My emergency contacts". The line
 takes the title's place over the display, in the vault and on You, and stands under the print while
-the showcase is held up. It is kept with the display on this phone, for whoever is using it, and it is not
+the showcase is held up, by Show or by a tap on one of its cards. Cards from a search or a pack have none. It is kept with the display on this phone, for whoever is using it, and it is not
 part of any picture that can be shared. Without one nothing is different.
 
 The sheet behind Edit marks the card that opens the showcase as **Featured**: the middle one of
@@ -56,7 +56,10 @@ keeps it on display: only taking it off takes it off.
 Tapping a card on the stage holds it up on a **quiet stage**: the whole print, the name of its
 set under it, and nothing about the account. The day it was pulled is there only when it is held
 up from the pack it came in: a card that came in a trade carries somebody else's day. A tap on the card clears
-the buttons too, for a phone that is being turned round, and another brings them back. Back,
+the buttons too, for a phone that is being turned round, and another brings them back. **Art only**
+takes the title, the set and an open note off as well, until the next tap. On a short phone, or with
+large text, the print stays at least 58% of the screen's width up to 200 pixels, and what is written under it scrolls:
+a throw upwards on the print goes there and one downwards comes back. Back,
 Escape, or a throw downwards puts the card away and leaves the vault exactly where it was. The
 same stage opens from the showcase on You and from every card and line of a pack's recap.
 A card with an [edition note](../cards/looking-closer.md) has Show note in the bar at the top. The

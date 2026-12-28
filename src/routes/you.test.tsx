@@ -283,7 +283,7 @@ describe("/you", () => {
     for (const guess of [MEMBER, FRIEND]) expect(screen.queryByText(guess)).toBeNull();
   });
 
-  it("has the owner's own line over the display, in the place of its title", () => {
+  it("has the owner's own line over the display, and over a card picked up from it", async () => {
     const owner = showcaseOwner("m:me", EVENT_ID);
     const pins = { [owner]: ["s:sec-gary", "s:sec-gazebo"] };
     const lines = { [owner]: "My emergency contacts" };
@@ -291,6 +291,10 @@ describe("/you", () => {
     render(<YouPage />);
     const display = within(screen.getByRole("region", { name: "On display" }));
     expect(display.getByRole("heading")).toHaveTextContent("My emergency contacts");
+    await userEvent.click(display.getByRole("button", { name: "Look at The Gazebo" }));
+    const stage = screen.getByTestId("quiet-stage");
+    expect(stage).toHaveAccessibleName("The Gazebo");
+    expect(stage).toHaveTextContent("My emergency contacts");
   });
 
   it("still lets the display be changed when none of the cards on it could be read", async () => {

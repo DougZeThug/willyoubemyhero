@@ -58,8 +58,8 @@ function Showcase({
         if (card) quiet.step(favouriteIdOf(card));
       }}
       onClose={quiet.close}
+      line={stage.line}
       showcase={{
-        line: stage.line,
         onEdit: edit,
         covered: editing,
         empty: (

@@ -15,6 +15,8 @@ type QuietOpen = {
   /** The one standing there. Empty for a Showcase nobody has turned yet: its featured print. */
   id: string;
   showcase: boolean;
+  /** What their owner calls these cards together, where they were picked up from a display. */
+  line?: string;
 };
 
 /**
@@ -68,10 +70,10 @@ export function useQuietStage() {
   }, [up, router, navigate, goHome]);
 
   const show = useCallback(
-    (ids: readonly string[], id: string) => {
+    (ids: readonly string[], id: string, line?: string) => {
       standing.current = id;
       still.current = false;
-      flyCard(id, "open", () => setOpen({ ids, id, showcase: false }));
+      flyCard(id, "open", () => setOpen({ ids, id, showcase: false, line }));
       void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
     },
     [navigate],

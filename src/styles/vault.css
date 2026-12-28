@@ -1416,12 +1416,22 @@ button.nf-plaque:active {
   z-index: 60;
   display: grid;
   overflow: hidden;
-  place-items: center;
+  /* Safe: too tall for the glass, it starts at the top and the rest is under it. */
+  place-items: safe center;
   /* Solid: what is behind it is somebody's account, and the phone is being turned round. */
   background: var(--ink);
 }
 .nf-quiet:focus {
   outline: none;
+}
+/* A short phone, large text, a title and a note (quiet-stage.tsx, useLongStage). */
+.nf-quiet[data-long] {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: calc(env(safe-area-inset-top) + 52px) 0 calc(env(safe-area-inset-bottom) + 12px);
+}
+.nf-quiet[data-long] .nf-quiet-card > .nf-aura {
+  inset-block: 0;
 }
 .nf-quiet-top {
   position: absolute;
@@ -1435,18 +1445,24 @@ button.nf-plaque:active {
     calc(env(safe-area-inset-left) + 20px);
 }
 /* As big as the glass allows with the buttons on it, so clearing them moves nothing. The room
-   for those stops growing with the phone's text where they do, or the print pays for it. */
+   for those stops growing with the phone's text where they do, or the print pays for it. And
+   never smaller than --least, whatever is said about it: the words go on below, and it is the
+   print they were handed the phone to see. */
 .nf-quiet-card {
+  --least: min(58vw, 200px);
   position: relative;
   z-index: 1;
-  width: min(
-    92vw,
-    34rem,
-    (
-        100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(11.5rem, 240px) -
-          var(--note, 0rem)
-      ) *
-      5 / 7
+  width: max(
+    var(--least),
+    min(
+      92vw,
+      34rem,
+      (
+          100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(11.5rem, 240px) -
+            var(--trio, 0rem) - var(--note, 0rem)
+        ) *
+        5 / 7
+    )
   );
   pointer-events: none;
 }
@@ -1473,6 +1489,28 @@ button.nf-plaque:active {
 }
 .nf-quiet:has(.nf-note) {
   --note: min(5.5rem, 124px);
+}
+/* Text at twice its size. The row under the print takes a second one, and the bar over it stays
+   one line: a second would lie on the print. */
+.nf-quiet .nf-turnbar {
+  flex-wrap: wrap;
+}
+.nf-quiet-bar {
+  container-type: inline-size;
+}
+.nf-quiet-bar > * {
+  flex-shrink: 0;
+}
+.nf-quiet-bar .nf-backlink {
+  font-size: min(1rem, 6vw);
+}
+.nf-quiet-bar .nf-turn {
+  font-size: min(0.875rem, 6vw);
+}
+@container (max-width: 14rem) {
+  .nf-quiet-bar .nf-turn svg {
+    display: none;
+  }
 }
 /* As wide as the glass and not as the print, which on a short phone is narrower than the joke,
    and than its own row of buttons. */
@@ -1560,14 +1598,17 @@ button.nf-plaque:active {
   padding: calc(env(safe-area-inset-top) + 52px) 0 calc(env(safe-area-inset-bottom) + 12px);
 }
 .nf-quiet[data-showcase] .nf-quiet-card {
-  width: min(
-    84vw,
-    34rem,
-    (
-        100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(14.75rem, 300px) -
-          var(--trio, 0rem) - var(--note, 0rem)
-      ) *
-      5 / 7
+  width: max(
+    var(--least),
+    min(
+      84vw,
+      34rem,
+      (
+          100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(14.75rem, 300px) -
+            var(--trio, 0rem) - var(--note, 0rem)
+        ) *
+        5 / 7
+    )
   );
 }
 .nf-quiet-empty {
@@ -1587,6 +1628,11 @@ button.nf-plaque:active {
 .nf-quiet[data-bare] :is(.nf-quiet-bar, .nf-turnbar, .nf-strip):not(:has(:focus-visible)) {
   opacity: 0;
   pointer-events: none;
+}
+/* The print and nothing else. Out of the page and not only out of sight: a note that is out is
+   not to be read to anybody from behind it. */
+.nf-quiet[data-bare="art"] :is(.nf-under, .nf-quiet-note) {
+  visibility: hidden;
 }
 /* Sideways there is no room for a card and its buttons one above the other. */
 @media (orientation: landscape) and (max-height: 540px) {

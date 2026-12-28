@@ -12,6 +12,8 @@ import { markVaultSeen } from "@/lib/vault-last-seen";
 import { setVaultLayout, type VaultFilter } from "@/lib/vault-layout";
 import { engine, loadIntroFilm, resetIntroductions } from "@/test/introductions";
 import { setMatchMedia } from "@/test/setup";
+import { showcaseOwner } from "@/lib/showcase";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { EVENT_ID, makeBundle, makeParticipant, resetFixtureIds } from "@/test/fixtures";
 
 /** The fronts handed to a full-size HoloCard, which stays the real one. */
@@ -1009,6 +1011,19 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     await userEvent.click(within(stage).getByRole("button", { name: "Details" }));
     expect(screen.queryByTestId("quiet-stage")).toBeNull();
     expect(screen.getByTestId("card-viewer")).toHaveAccessibleName("The Gazebo");
+  });
+
+  it("keeps the display's own line over a card tapped on it, and has none over a search", async () => {
+    const lines = { [showcaseOwner("m:me", EVENT_ID)]: "The lawyers" };
+    localStorage.setItem(STORAGE_KEYS.showcase, JSON.stringify({ v: 1, pins: {}, lines }));
+    render(<PlayersPage />);
+    const stage = () => screen.getByTestId("quiet-stage");
+    await userEvent.click(screen.getByRole("button", { name: "Look at The Gazebo" }));
+    expect(stage()).toHaveTextContent("The lawyers");
+    await userEvent.click(within(stage()).getByRole("button", { name: "Back" }));
+    await search("e");
+    await userEvent.click(screen.getByRole("button", { name: /^Show / }));
+    expect(stage()).not.toHaveTextContent("The lawyers");
   });
 });
 

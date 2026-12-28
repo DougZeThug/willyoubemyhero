@@ -11,7 +11,7 @@ export function useQuietStage(): ReturnType<typeof real> {
   const [open, setOpen] = useState<ReturnType<typeof real>["open"]>(null);
   return {
     open,
-    show: (ids, id) => setOpen({ ids, id, showcase: false }),
+    show: (ids, id, line) => setOpen({ ids, id, showcase: false, line }),
     present: () => setOpen({ ids: [], id: "", showcase: true }),
     lineUp: (ids) => setOpen({ ids, id: ids[0]!, showcase: false }),
     step: (id) => setOpen((now) => now && { ...now, id }),

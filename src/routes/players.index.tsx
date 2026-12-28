@@ -1596,7 +1596,7 @@ function PlayersPage() {
                         cards={staged}
                         line={stageEditor.line}
                         late={stageMissing}
-                        onOpen={(id) => quiet.show(stagedNow, id)}
+                        onOpen={(id) => quiet.show(stagedNow, id, stageEditor.line)}
                         onShow={() => {
                           setShownFromView(false);
                           quiet.present();
