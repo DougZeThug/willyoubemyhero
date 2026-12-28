@@ -14,11 +14,13 @@ import { guestIdentity, memberIdentity } from "./identity";
 import { hasDisplay } from "./showcase";
 import { STORAGE_KEYS } from "./storage-keys";
 
-/** `to` claimed as that guest. `done` once it is all copied, or they said to leave the rest. */
-type Claim = { to: string; done?: true };
+/** `to` claimed as that guest. `done` once they have said to leave the rest where it is. */
+type Claim = { to: string; done?: true; copied?: readonly string[] };
 type ClaimRecord = { v: 1; claims: Record<string, Claim> };
 
 const EMPTY: ClaimRecord = { v: 1, claims: {} };
+
+const NONE: readonly string[] = [];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -29,7 +31,14 @@ export function parseClaims(raw: string): ClaimRecord {
   const claims: Record<string, Claim> = {};
   for (const [guest, claim] of Object.entries(parsed.claims)) {
     if (!isRecord(claim) || typeof claim.to !== "string") continue;
-    claims[guest] = claim.done === true ? { to: claim.to, done: true } : { to: claim.to };
+    const copied = Array.isArray(claim.copied)
+      ? claim.copied.filter((key): key is string => typeof key === "string")
+      : [];
+    claims[guest] = {
+      to: claim.to,
+      ...(claim.done === true && { done: true as const }),
+      ...(copied.length > 0 && { copied }),
+    };
   }
   return { v: 1, claims };
 }
@@ -78,9 +87,30 @@ export function useStillTheirs(guest: string | null): boolean {
   return !guest || claims[guest] === undefined;
 }
 
-/** They have looked, and either copied everything or said that what is left can stay there. */
-export function leaveWithGuest(guest: string) {
+const change = (guest: string, how: (claim: Claim) => Claim) => {
   const { claims } = store.load();
   const claim = claims[guest];
-  if (claim) store.set({ v: 1, claims: { ...claims, [guest]: { to: claim.to, done: true } } });
+  if (claim) store.set({ v: 1, claims: { ...claims, [guest]: how(claim) } });
+};
+
+/** They have looked, and what is left can stay with the guest. */
+export function leaveWithGuest(guest: string) {
+  change(guest, ({ to }) => ({ to, done: true }));
+}
+
+/**
+ * These are theirs now, and what they do with them is not the guest's any more: without this the
+ * first change to a copy would bring the old one back as an offer. One by one, because a display
+ * belongs to an event, and the one of another event has not been shown to them.
+ */
+export function noteCopied(guest: string, keys: readonly string[]) {
+  change(guest, (claim) => ({
+    ...claim,
+    copied: [...new Set([...(claim.copied ?? []), ...keys])],
+  }));
+}
+
+/** What has been copied from this guest since the claim. */
+export function useCopied(guest: string): readonly string[] {
+  return store.useValue().claims[guest]?.copied ?? NONE;
 }

@@ -3,8 +3,10 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   leaveWithGuest,
+  noteCopied,
   noteGuestClaim,
   parseClaims,
+  useCopied,
   useGuestsBefore,
   useStillTheirs,
 } from "./left-behind";
@@ -79,6 +81,20 @@ describe("somebody who claims a name as the guest they were", () => {
     expect(before("m:dana")).toEqual(["g:2", "g:1"]);
     act(() => leaveWithGuest("g:2"));
     expect(before("m:dana")).toEqual(["g:1"]);
+  });
+
+  it("keeps what was copied, until they claim again", () => {
+    wrote("1");
+    claim("1", "dana");
+    act(() => noteCopied("g:1", ["p:a"]));
+    act(() => noteCopied("g:1", ["p:a", "g:1|event"]));
+    const copied = () => renderHook(() => useCopied("g:1")).result.current;
+    expect(copied()).toEqual(["p:a", "g:1|event"]);
+    expect(before("m:dana")).toEqual(["g:1"]);
+    const kept = localStorage.getItem(STORAGE_KEYS.guestClaims)!;
+    expect(parseClaims(kept).claims["g:1"]?.copied).toHaveLength(2);
+    claim("1", "dana");
+    expect(copied()).toEqual([]);
   });
 
   it("is not asked again once they have left it, until they claim again", () => {

@@ -16,7 +16,7 @@ import {
 import { useCardLabels } from "@/hooks/use-secret-collections";
 import { copyNotes, useNotesOf, type EditionNote } from "@/lib/edition-notes";
 import { listed, plural } from "@/lib/format";
-import { leaveWithGuest, useGuestsBefore } from "@/lib/left-behind";
+import { leaveWithGuest, noteCopied, useCopied, useGuestsBefore } from "@/lib/left-behind";
 import { copyDisplay, showcaseOwner, useDisplayOf, type Display } from "@/lib/showcase";
 import { cn } from "@/lib/utils";
 
@@ -24,17 +24,20 @@ type Thing =
   | { key: "display"; display: Display; mine: Display | null }
   | { key: string; note: EditionNote; mine: EditionNote | null };
 
-/** What is under the guest and not the same under their name already. */
+/** What is under the guest, was not copied before and is not the same under their name already. */
 function useThings(guest: string, actor: string, eventId: string | null): Thing[] {
   const notes = useNotesOf(guest);
   const myNotes = useNotesOf(actor);
   const display = useDisplayOf(showcaseOwner(guest, eventId));
+  const copied = useCopied(guest);
   const mine = useDisplayOf(showcaseOwner(actor, eventId));
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   return [
-    ...(display && !same(display, mine) ? [{ key: "display" as const, display, mine }] : []),
+    ...(display && !copied.includes(showcaseOwner(guest, eventId)) && !same(display, mine)
+      ? [{ key: "display" as const, display, mine }]
+      : []),
     ...Object.entries(notes)
-      .filter(([id, note]) => !same(note, myNotes[id]))
+      .filter(([id, note]) => !copied.includes(id) && !same(note, myNotes[id]))
       .map(([id, note]) => ({ key: id, note, mine: myNotes[id] ?? null })),
   ];
 }
@@ -119,12 +122,13 @@ function Offer({
               const stage =
                 !keys.includes("display") ||
                 copyDisplay(showcaseOwner(guest, eventId), showcaseOwner(actor, eventId));
-              const saved = notes && stage;
-              // Settled, or the first change to one of the copies would bring the old one back as an
-              // offer. Not without the event: a display could be there and not be seen.
-              if (saved && eventId && things.every(({ key }) => keys.includes(key)))
-                leaveWithGuest(guest);
-              return saved;
+              if (!notes || !stage) return false;
+              const shown = showcaseOwner(guest, eventId);
+              noteCopied(
+                guest,
+                keys.map((key) => (key === "display" ? shown : key)),
+              );
+              return true;
             }}
             onLeave={() => leaveWithGuest(guest)}
             onClose={() => setOpen(false)}

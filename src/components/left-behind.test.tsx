@@ -25,6 +25,11 @@ const put = (notes: Notes, showcase: { pins?: object; lines?: object } = {}) => 
     JSON.stringify({ v: 1, pins: {}, lines: {}, ...showcase }),
   );
 };
+/** The same, under an app that is open. */
+const now = (notes: Notes) => {
+  put(notes);
+  act(() => void window.dispatchEvent(new StorageEvent("storage", { key: null })));
+};
 const notes = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.editionNotes)!).notes as Notes;
 const showcase = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.showcase)!) as { pins: object; lines: object }; // prettier-ignore
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
@@ -73,8 +78,8 @@ describe("before a guest gets a name", () => {
 });
 
 describe("after it", () => {
-  const offer = (over: { actor?: string } = {}) =>
-    render(<LeftBehind actor={over.actor ?? "m:me"} name="Sam" eventId="event" held={HELD} />, {
+  const offer = (over: { actor?: string; eventId?: string | null } = {}) =>
+    render(<LeftBehind actor="m:me" name="Sam" eventId="event" held={HELD} {...over} />, {
       wrapper,
     });
   const open = async () => {
@@ -160,8 +165,7 @@ describe("after it", () => {
     put({ "g:1": { "p:kj": { text: "Cheats" } }, "g:2": { "p:dana": { text: "Snores" } } });
     claimed("1");
     claimed("2");
-    put({ "g:1": { "p:kj": { text: "Cheats" } } });
-    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: null })));
+    now({ "g:1": { "p:kj": { text: "Cheats" } } });
     offer();
     expect(screen.getByText(/1 edition note, from before/)).toBeInTheDocument();
   });
@@ -173,9 +177,35 @@ describe("after it", () => {
     const sheet = await open();
     await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 1" }));
     view.unmount();
-    put({ "g:1": { "p:dana": { text: "Snores" } }, "m:me": { "p:dana": { text: "A saint" } } });
-    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: null })));
+    now({ "g:1": { "p:dana": { text: "Snores" } }, "m:me": { "p:dana": { text: "A saint" } } });
     expect(offer().container).toBeEmptyDOMElement();
+  });
+
+  // Two guests wrote about the same card. Copying the second one's note must not bring the first
+  // one's back, also while the app has no event to look a display up for.
+  it("does not go round between two guests, with no event either", async () => {
+    put({ "g:1": { "p:dana": { text: "Cheats" } }, "g:2": { "p:dana": { text: "Snores" } } });
+    claimed("1");
+    claimed("2");
+    offer({ eventId: null });
+    let sheet = await open();
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 1" }));
+    sheet = await open();
+    await userEvent.click(sheet.getByRole("checkbox", { name: "The note on Dana" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 1" }));
+    expect(notes()["m:me"]).toEqual({ "p:dana": { text: "Cheats" } });
+    expect(screen.queryByRole("button", { name: "See what to copy" })).toBeNull();
+  });
+
+  it("still offers the display of another event once everything of this one is copied", async () => {
+    put({ "g:1": { "p:dana": { text: "Snores" } } }, { pins: { "g:1|last": ["p:kj"] } });
+    claimed();
+    const view = offer();
+    const sheet = await open();
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 1" }));
+    view.unmount();
+    offer({ eventId: "last" });
+    expect(screen.getByText(/A display, from before/)).toBeInTheDocument();
   });
 
   it("does not come back once they have said to leave it", async () => {
