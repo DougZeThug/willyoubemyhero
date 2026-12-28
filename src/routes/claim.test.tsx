@@ -354,6 +354,22 @@ describe("claiming a player", () => {
     );
   });
 
+  it("says that what was set up as a guest can be copied, to somebody who has any of it", async () => {
+    claimPlayer.mockResolvedValue({ ok: true, token: "m.tok", name: "Doug", guestId: "1" });
+    localStorage.setItem(
+      "wwbh:edition-notes",
+      JSON.stringify({ v: 1, notes: { "g:1": { "p:a": { text: "Snores" } } } }),
+    );
+    await claim();
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Welcome, Doug", {
+        description: "What you set up as a guest here can be copied from You.",
+      }),
+    );
+    // Offered, and not done.
+    expect(localStorage.getItem("wwbh:edition-notes")).not.toContain("m:");
+  });
+
   it("re-files the guest's ceremonies before the member token lands", async () => {
     // The claim banks the trophy before the token gives the host an id; in between, realtime could
     // queue a duplicate ceremony, so the carry now comes first.

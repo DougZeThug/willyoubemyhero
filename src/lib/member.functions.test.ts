@@ -76,6 +76,20 @@ describe("claimPlayer", () => {
     });
   });
 
+  it("answers with the guest it was claimed as, off the pass and never off the payload", async () => {
+    // The phone offers that guest's notes and display to this person alone (left-behind.ts).
+    withDb({
+      "member_codes.select": codeRow(),
+      ...NAMED,
+      "rpc.attach_device_to_player": { data: { name: "Doug", secrets: 2 } },
+    });
+    expect(await claim({ ...RIGHT, guestId: OTHER_ID }, asGuest())).toMatchObject({
+      ok: true,
+      guestId: GUEST_ID,
+    });
+    expect(await claim({ ...RIGHT, guestId: OTHER_ID })).toMatchObject({ ok: true, guestId: null });
+  });
+
   it("does not reach for guest secrets when the device never had a guest session", async () => {
     withDb({ "member_codes.select": codeRow(), ...NAMED });
     await claim(RIGHT);

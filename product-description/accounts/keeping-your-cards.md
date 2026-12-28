@@ -31,14 +31,32 @@ the phone in a pond, sign in on the replacement, and the collection is there.
 
 ## What moves, and when
 
-| Moment                               | What moves on the server                                                                 | What the device does                                                                                         | What does not move                                                             |
-| ------------------------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Becoming a guest                     | An identity is minted and signed                                                         | Stores the token                                                                                             | Nothing exists yet to move                                                     |
-| Claiming a player                    | Secrets, pack records and any streak milestone already paid are re-filed onto the player | Uploads the roster cards it holds, one copy of each you do not already own                                   | Starred cards and shelf order; they belong to the browser                      |
-| Signing in, first time on this phone | The account writes down whichever identity this phone already is                         | Uploads its roster cards again, if there is a player to file them against; the second run adopts nothing new | The identity itself — nothing is moved, it is adopted                          |
-| Signing in on a second phone         | Nothing                                                                                  | Receives the account's identity and fills the vault from the server                                          | A first-phone card that was never uploaded, because it was never on the server |
-| Picking a trading name               | A roster-less identity is created and any guest pulls fold into it                       | Uploads its roster cards                                                                                     | Nothing                                                                        |
-| Signing out                          | Nothing                                                                                  | Drops the member token, keeps the guest token, keeps the breadcrumb                                          | The collection; it is on the server                                            |
+| Moment                               | What moves on the server                                                                 | What the device does                                                                                         | What does not move                                                                |
+| ------------------------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| Becoming a guest                     | An identity is minted and signed                                                         | Stores the token                                                                                             | Nothing exists yet to move                                                        |
+| Claiming a player                    | Secrets, pack records and any streak milestone already paid are re-filed onto the player | Uploads the roster cards it holds, one copy of each you do not already own                                   | Starred cards and shelf order, the Showcase and notes; they belong to the browser |
+| Signing in, first time on this phone | The account writes down whichever identity this phone already is                         | Uploads its roster cards again, if there is a player to file them against; the second run adopts nothing new | The identity itself — nothing is moved, it is adopted                             |
+| Signing in on a second phone         | Nothing                                                                                  | Receives the account's identity and fills the vault from the server                                          | A first-phone card that was never uploaded, because it was never on the server    |
+| Picking a trading name               | A roster-less identity is created and any guest pulls fold into it                       | Uploads its roster cards                                                                                     | Nothing                                                                           |
+| Signing out                          | Nothing                                                                                  | Drops the member token, keeps the guest token, keeps the breadcrumb                                          | The collection; it is on the server                                               |
+
+### What stays on the phone
+
+The Showcase, the title over it and the edition notes are kept in the browser and nowhere else, under
+whoever set them up. No transition moves them.
+
+A guest who has any of them is told so before they save, on You, on both screens for getting a name and
+over the name box: what it is, and that it stays with the guest when they sign in to an account they
+already have. A guest with none of them is told nothing.
+
+Somebody who claims their player with a code, or picks a trading name, on the phone they were a guest on
+is then offered a copy on You. The server's answer to the claim names the guest it was made as, off the
+pass it checked, and nobody else gets the offer: not somebody who only signed in, and not the next
+account on the same phone, even one claimed with the same guest pass. **See what to copy** shows the
+display with its cards and title and every note, each with a tick. Where they already have one of their
+own under their name both are shown, and theirs stays unless they tick it. Nothing is copied before they
+press Copy, nothing is taken from the guest, and a copy the phone would not save is reported as that.
+**Leave them with the guest** ends the offer.
 
 ## The interaction, event by event
 

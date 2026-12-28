@@ -14,8 +14,10 @@ import {
   releaseAdoptionHold,
   snapshotLocalCollection,
 } from "@/lib/adopt-collection";
+import { LEFT_BEHIND_SAYS, StaysOnPhone } from "@/components/stays-on-phone";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errors";
+import { noteGuestClaim } from "@/lib/left-behind";
 import { throughDoor } from "@/lib/way-out";
 
 /**
@@ -98,12 +100,15 @@ export function CollectorSignup({
           return;
         }
       }
+      const left = res.guestIds.filter((guest) => noteGuestClaim(guest, res.participantId));
       await qc.invalidateQueries();
       // After the refetch above, which is the one the hold is waiting on.
       void releaseAdoptionHold(res.participantId, held, qc).catch(() => {
         // The hold simply stays: keeping it costs nothing, letting go early loses the card.
       });
-      toast.success(`You're in, ${res.name}`);
+      const hello = `You're in, ${res.name}`;
+      if (left.length > 0) toast.success(hello, { description: LEFT_BEHIND_SAYS });
+      else toast.success(hello);
       onNamed?.();
     } catch (err) {
       toast.error(errorMessage(err, "Could not set that up"));
@@ -158,6 +163,7 @@ export function CollectorSignup({
         aria-label="Your name"
         className="mt-3 min-h-11 w-full rounded-md border border-border-strong bg-white/[0.03] px-3 py-2 text-base text-foreground outline-none focus:border-primary/60 pointer-fine:min-h-0 pointer-fine:text-sm"
       />
+      <StaysOnPhone className="mt-3" />
       <button
         type="submit"
         disabled={busy || name.trim().length < 2}

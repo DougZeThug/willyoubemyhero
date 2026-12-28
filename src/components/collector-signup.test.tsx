@@ -79,7 +79,7 @@ beforeEach(() => {
   window.localStorage.clear();
   createCollectorIdentity
     .mockReset()
-    .mockResolvedValue({ token: TOKEN, name: "Jane Doe", participantId: PID });
+    .mockResolvedValue({ token: TOKEN, name: "Jane Doe", participantId: PID, guestIds: [] });
   adoptLocalCollection.mockReset().mockResolvedValue(undefined);
   holdForAdoption.mockReset().mockImplementation(() => Promise.resolve());
   releaseAdoptionHold.mockReset().mockImplementation(() => Promise.resolve());

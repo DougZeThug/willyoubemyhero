@@ -35,6 +35,8 @@ export const STORAGE_KEYS = {
   showcase: "wwbh:showcase",
   /** What friends wrote or drew for a card, per person (edition-notes.ts). */
   editionNotes: "wwbh:edition-notes",
+  /** Who claimed a name as which guest here (left-behind.ts). */
+  guestClaims: "wwbh:guest-claims",
   packDealt: "wwbh:pack-dealt",
   packUnrecorded: "wwbh:pack-unrecorded",
   activeRun: "wwbh-active-run",

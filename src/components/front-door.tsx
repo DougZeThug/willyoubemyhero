@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { KeyRound, UserRoundPlus } from "lucide-react";
 import { CollectorSignup } from "@/components/collector-signup";
+import { StaysOnPhone } from "@/components/stays-on-phone";
 import { useAuthUser } from "@/hooks/use-account";
 import { useWasMember } from "@/hooks/use-was-member";
 import { throughDoor } from "@/lib/way-out";
@@ -76,6 +77,7 @@ export function FrontDoor({
           This phone has been signed in before. Your cards are under your name, not on the phone.
           {asking && " Sign in, and the offer opens with this card in it."}
         </p>
+        <StaysOnPhone className="mt-3" />
         <div className="nf-doors">
           {code}
           <Link to="/auth" search={{ next }} state={throughDoor} className="nf-door">
@@ -99,6 +101,7 @@ export function FrontDoor({
       ) : (
         children && <p className="mt-1 text-muted-foreground">{children}</p>
       )}
+      <StaysOnPhone className="mt-3" />
       <div className="nf-doors">
         <Link to="/auth" search={{ mode: "signup", next }} state={throughDoor} className="nf-door">
           <UserRoundPlus aria-hidden />

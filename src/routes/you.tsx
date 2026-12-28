@@ -15,6 +15,7 @@ import { Medals, type Medal } from "@/components/medals";
 import { QuietDisplayAway } from "@/components/quiet-stage";
 import { ReadFailed } from "@/components/read-failed";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
+import { LeftBehind } from "@/components/left-behind";
 import { ShowcaseStage } from "@/components/showcase-stage";
 import { StreakLadder } from "@/components/streak-ladder";
 import { displayCards } from "@/components/viewer-cards";
@@ -320,6 +321,17 @@ function YouPage() {
               <FrontDoor title="Save your collection" next="/you" className="mt-6">
                 Your cards are only on this phone until there is a name on them.
               </FrontDoor>
+            )}
+
+            {/* Not before the cards are read: it says which card each note is on. */}
+            {member && stage.editor.late !== "loading" && (
+              <LeftBehind
+                actor={actor}
+                name={member.name ?? "your player"}
+                eventId={idOf(event)}
+                held={stage.held}
+                className="mt-6"
+              />
             )}
 
             <button type="button" className="nf-feature" onClick={() => setReading(true)}>

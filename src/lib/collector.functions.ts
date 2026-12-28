@@ -13,7 +13,10 @@ import type { CollectorIdentity } from "./collector.server";
 export const createCollectorIdentity = createServerFn({ method: "POST" })
   .validator((d: unknown) => z.object({ displayName: z.string().trim().min(2).max(32) }).parse(d))
   .middleware([requireSupabaseAuth])
-  .handler(async ({ data, context }): Promise<CollectorIdentity> => {
+  .handler(async ({ data, context }): Promise<CollectorIdentity & { guestIds: string[] }> => {
     const { createCollector } = await import("./collector.server");
-    return createCollector(context.userId, data.displayName, deviceIdentity().guestIds);
+    const { guestIds } = deviceIdentity();
+    const made = await createCollector(context.userId, data.displayName, guestIds);
+    // Which guests this name was made as, off the passes that were just checked: see claimPlayer.
+    return { ...made, guestIds };
   });

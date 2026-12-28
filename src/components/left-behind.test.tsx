@@ -1,0 +1,169 @@
+// Around the moment a guest gets a name: what they are told before, and the copy after.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { LeftBehind } from "./left-behind";
+import { StaysOnPhone } from "./stays-on-phone";
+import type { StageCard } from "./showcase-stage";
+import { noteGuestClaim } from "@/lib/left-behind";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { createQueryWrapper } from "@/test/query";
+
+const actor = vi.fn<() => string | null>(() => "g:1");
+vi.mock("@/hooks/use-daily-secret", () => ({ useSecretActor: () => actor() }));
+
+const { wrapper } = createQueryWrapper();
+const HELD: StageCard[] = [
+  { id: "p:dana", name: "Dana", url: null },
+  { id: "p:kj", name: "KJ", url: null },
+];
+type Notes = Record<string, Record<string, object>>;
+const put = (notes: Notes, showcase: { pins?: object; lines?: object } = {}) => {
+  localStorage.setItem(STORAGE_KEYS.editionNotes, JSON.stringify({ v: 1, notes }));
+  localStorage.setItem(
+    STORAGE_KEYS.showcase,
+    JSON.stringify({ v: 1, pins: {}, lines: {}, ...showcase }),
+  );
+};
+const notes = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.editionNotes)!).notes as Notes;
+const showcase = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.showcase)!) as { pins: object; lines: object }; // prettier-ignore
+const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+
+beforeEach(() => {
+  actor.mockReturnValue("g:1");
+  window.dispatchEvent(new StorageEvent("storage", { key: null }));
+  // The sheet is a vaul drawer, which claims the pointer on press; jsdom has no capture.
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+  HTMLElement.prototype.releasePointerCapture = vi.fn();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  for (const name of ["hasPointerCapture", "setPointerCapture", "releasePointerCapture"] as const)
+    delete (HTMLElement.prototype as Partial<HTMLElement>)[name];
+});
+
+describe("before a guest gets a name", () => {
+  const text = () => render(<StaysOnPhone />).container.textContent;
+
+  it("names what stays, and what signing in to an old account does to it", () => {
+    put(
+      { "g:1": { "p:dana": { text: "Snores" }, "p:kj": { text: "Cheats" } } },
+      { pins: { "g:1|event": ["p:dana"] }, lines: { "g:1|event": "The lawyers" } },
+    );
+    expect(text()).toMatch(
+      /^Your Showcase, its title and 2 edition notes stay in this browser\..*You then offers to copy them.*an account you already have, and they stay with the guest/,
+    );
+  });
+
+  it.each([
+    ["one note", { "g:1": { "p:dana": { text: "Snores" } } }, {}, "1 edition note stays"],
+    ["a display alone", {}, { pins: { "g:1|event": ["p:a"] } }, "Your Showcase stays"],
+  ])("says it in the singular for %s", (_, theirs, stage, says) => {
+    put(theirs, stage);
+    expect(text()).toContain(says);
+  });
+
+  it("says nothing to a guest with nothing, about somebody else's, or to a member", () => {
+    put({ "m:kj": { "p:dana": { text: "Snores" } } }, { pins: { "g:12|event": ["p:a"] } });
+    expect(text()).toBe("");
+    actor.mockReturnValue("m:kj");
+    expect(text()).toBe("");
+  });
+});
+
+describe("after it", () => {
+  const offer = (over: { actor?: string } = {}) =>
+    render(<LeftBehind actor={over.actor ?? "m:me"} name="Sam" eventId="event" held={HELD} />, {
+      wrapper,
+    });
+  const open = async () => {
+    await press("See what to copy");
+    return within(await screen.findByRole("dialog", { name: "Copy to Sam?" }));
+  };
+  const claimed = () => act(() => void noteGuestClaim("1", "me"));
+
+  it("offers nothing to somebody who only signed in, on the same phone", () => {
+    put({ "g:1": { "p:dana": { text: "Snores" } } });
+    expect(offer().container).toBeEmptyDOMElement();
+  });
+
+  it("offers nothing to the next account on it either", () => {
+    put({ "g:1": { "p:dana": { text: "Snores" } } });
+    claimed();
+    expect(offer({ actor: "m:next" }).container).toBeEmptyDOMElement();
+  });
+
+  it("copies what is ticked after it was looked at, and takes nothing from the guest", async () => {
+    put(
+      { "g:1": { "p:dana": { text: "Snores" }, "s:gone": { text: "Cheats" } } },
+      { pins: { "g:1|event": ["p:dana", "p:kj"] }, lines: { "g:1|event": "The lawyers" } },
+    );
+    claimed();
+    offer();
+    expect(screen.getByText(/A display and 2 edition notes, from before you were Sam/)).toBeInTheDocument(); // prettier-ignore
+    expect(notes()["m:me"]).toBeUndefined();
+    const sheet = await open();
+    expect(sheet.getByText("The lawyers")).toBeInTheDocument();
+    expect(sheet.getByText("Snores")).toBeInTheDocument();
+    await userEvent.click(
+      sheet.getByRole("checkbox", { name: "A note on a card that can't be shown now" }),
+    );
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 2 of 3" }));
+
+    expect(notes()["m:me"]).toEqual({ "p:dana": { text: "Snores" } });
+    expect(Object.keys(notes()["g:1"]!)).toHaveLength(2);
+    expect(showcase()).toMatchObject({
+      pins: { "g:1|event": ["p:dana", "p:kj"], "m:me|event": ["p:dana", "p:kj"] },
+      lines: { "g:1|event": "The lawyers", "m:me|event": "The lawyers" },
+    });
+    // The one that was not copied can still be.
+    expect(screen.getByText(/1 edition note, from before/)).toBeInTheDocument();
+  });
+
+  it("shows both where they have one of their own, and keeps theirs unless they tick it", async () => {
+    put(
+      { "g:1": { "p:dana": { text: "Snores" } }, "m:me": { "p:dana": { text: "A saint" } } },
+      { pins: { "g:1|event": ["p:kj"], "m:me|event": ["p:dana"] } },
+    );
+    claimed();
+    offer();
+    const sheet = await open();
+    const note = sheet.getByRole("checkbox", { name: "The note on Dana" });
+    expect(note).not.toBeChecked();
+    expect(note).toHaveAccessibleDescription(/one of your own, and it stays/);
+    expect(sheet.getByText("A saint")).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: "Copy 0 of 2" })).toBeDisabled();
+    await userEvent.click(note);
+    expect(note).toHaveAccessibleDescription(/This one of yours goes/);
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 2" }));
+    expect(notes()["m:me"]).toEqual({ "p:dana": { text: "Snores" } });
+    expect(showcase().pins).toMatchObject({ "m:me|event": ["p:dana"] });
+  });
+
+  it("does not come back once they have said to leave it", async () => {
+    put({ "g:1": { "p:dana": { text: "Snores" } } });
+    claimed();
+    const view = offer();
+    const sheet = await open();
+    await userEvent.click(sheet.getByRole("button", { name: "Leave them with the guest" }));
+    view.unmount();
+    expect(offer().container).toBeEmptyDOMElement();
+    expect(Object.keys(notes())).toEqual(["g:1"]);
+  });
+
+  it("says when the phone would not save the copies, and that the guest still has them", async () => {
+    put({ "g:1": { "p:dana": { text: "Snores" } } });
+    claimed();
+    offer();
+    const sheet = await open();
+    const no = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("no room", "QuotaExceededError");
+    });
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 1" }));
+    expect(sheet.getByRole("alert")).toHaveTextContent(/didn't save them.*still has the first/);
+    no.mockRestore();
+    await userEvent.click(sheet.getByRole("button", { name: "Try again" }));
+    expect(notes()["m:me"]).toEqual({ "p:dana": { text: "Snores" } });
+  });
+});

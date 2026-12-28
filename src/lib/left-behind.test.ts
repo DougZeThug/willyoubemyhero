@@ -1,0 +1,87 @@
+// Who may be offered what a guest made on this phone, and who may not.
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  leaveWithGuest,
+  noteGuestClaim,
+  parseClaims,
+  useGuestBefore,
+  useStillTheirs,
+} from "./left-behind";
+import { STORAGE_KEYS } from "./storage-keys";
+
+const before = (actor: string | null) => renderHook(() => useGuestBefore(actor)).result.current;
+/** A note under a guest, written the way the app leaves it. */
+const wrote = (guest: string) =>
+  localStorage.setItem(
+    STORAGE_KEYS.editionNotes,
+    JSON.stringify({ v: 1, notes: { [`g:${guest}`]: { "p:a": { text: "Snores" } } } }),
+  );
+const claim = (guest: string, player: string) => {
+  let offered = false;
+  act(() => {
+    offered = noteGuestClaim(guest, player);
+  });
+  return offered;
+};
+
+beforeEach(() => window.dispatchEvent(new StorageEvent("storage", { key: null })));
+
+describe("somebody who claims a name as the guest they were", () => {
+  it("is offered that guest's things, also after a reload, and nobody else on the phone is", () => {
+    wrote("1");
+    expect(claim("1", "dana")).toBe(true);
+    expect(before("m:dana")).toBe("g:1");
+    expect(before("m:kj")).toBeNull();
+    expect(before("g:1")).toBeNull();
+    expect(before(null)).toBeNull();
+    expect(parseClaims(localStorage.getItem(STORAGE_KEYS.guestClaims)!)).toEqual({
+      v: 1,
+      claims: { "g:1": { to: "m:dana" } },
+    });
+  });
+
+  it("is not told about anything when there was nothing", () => {
+    expect(claim("1", "dana")).toBe(false);
+    expect(localStorage.getItem(STORAGE_KEYS.guestClaims)).toBeNull();
+  });
+
+  it("counts a display as something, and an emptied one as nothing", () => {
+    const pins = (ids: string[]) =>
+      localStorage.setItem(
+        STORAGE_KEYS.showcase,
+        JSON.stringify({ v: 1, pins: { "g:1|event": ids }, lines: {} }),
+      );
+    pins([]);
+    expect(claim("1", "dana")).toBe(false);
+    pins(["p:a"]);
+    expect(claim("1", "dana")).toBe(true);
+  });
+
+  it("keeps it when the next person claims another name with the same guest pass", () => {
+    wrote("1");
+    claim("1", "dana");
+    expect(claim("1", "kj")).toBe(false);
+    expect(before("m:dana")).toBe("g:1");
+    expect(before("m:kj")).toBeNull();
+    expect(renderHook(() => useStillTheirs("g:1")).result.current).toBe(false);
+    expect(renderHook(() => useStillTheirs("g:2")).result.current).toBe(true);
+  });
+
+  it("is not asked again once they have left it, until they claim again", () => {
+    wrote("1");
+    claim("1", "dana");
+    act(() => leaveWithGuest("g:1"));
+    expect(before("m:dana")).toBeNull();
+    claim("1", "dana");
+    expect(before("m:dana")).toBe("g:1");
+  });
+});
+
+it.each([
+  ["another build's", { v: 2, claims: { "g:1": { to: "m:a" } } }],
+  ["a list", []],
+  ["junk in it", { v: 1, claims: { "g:1": { to: 4 }, "g:2": "m:a" } }],
+])("reads %s record as no claims", (_, record) =>
+  expect(parseClaims(JSON.stringify(record))).toEqual({ v: 1, claims: {} }),
+);

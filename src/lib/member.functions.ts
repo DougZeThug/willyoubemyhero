@@ -152,7 +152,15 @@ export const claimPlayer = createServerFn({ method: "POST" })
     }
 
     const { token, expiresAt } = signMemberToken(data.participantId);
-    return { ok: true as const, token, expiresAt, name: participant?.name ?? "Player" };
+    return {
+      ok: true as const,
+      token,
+      expiresAt,
+      name: participant?.name ?? "Player",
+      // Whose cards came along, off the pass that was just checked. The phone keeps a few things of
+      // its own under that guest and offers them to nobody else (left-behind.ts).
+      guestId,
+    };
   });
 
 /**

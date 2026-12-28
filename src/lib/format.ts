@@ -196,3 +196,7 @@ export function timeAgo(iso: string, now: number): string {
   const hours = Math.floor(minutes / 60);
   return hours < 24 ? `${hours} h ago` : formatDay(iso);
 }
+
+/** "a", "a and b", "a, b and c" */
+export const listed = (parts: readonly string[]) =>
+  parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
