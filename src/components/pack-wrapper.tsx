@@ -566,7 +566,9 @@ export function PackWrapper({
         // No overflow-hidden and no background: the torn pieces have to leave this
         // box, and the cards behind it have to be occluded by it in 3D rather than
         // clipped by it in 2D. Both live on the inner box below.
-        "relative mx-auto aspect-[2/3] w-full outline-offset-8",
+        // Not selectable: a pull that stopped short used to leave the lettering marked, and a mouse
+        // that took hold of marked lettering dragged that away instead of tearing.
+        "relative mx-auto aspect-[2/3] w-full select-none outline-offset-8",
         tearable && "cursor-grab touch-none active:cursor-grabbing",
       )}
       style={{

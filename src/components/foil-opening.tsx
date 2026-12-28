@@ -383,7 +383,7 @@ export function FoilOpening({
               stageRef.current.finger = null;
           }}
           className={cn(
-            "block aspect-[2/3] w-full touch-none rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            "block aspect-[2/3] w-full touch-none select-none rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-primary",
             !opening && "cursor-grab active:cursor-grabbing",
           )}
         >
