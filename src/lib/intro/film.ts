@@ -94,11 +94,19 @@ function recordingOf({ take, pictures }: IntroFile) {
   return take && pictures.take && { ...take, bytes: pictures.take };
 }
 
+/** A phone's decoder can stay silent for good, and stopping it is what ends the wait for it. */
+function stopOnAbort(signal: AbortSignal | undefined, player: ClipPlayer | null | undefined) {
+  const stop = () => player?.stop();
+  signal?.addEventListener("abort", stop, { once: true });
+  return () => signal?.removeEventListener("abort", stop);
+}
+
 async function load(stage: Stage, scene: Scene, options: Options): Promise<IntroFilm | null> {
   const { file, audio, signal } = options;
   const player = file.clip && createClip(file.clip, file.pictures.clip ?? new Uint8Array());
   // The drawn shots are the film: without them there is nothing to show but the card.
   if (file.clip && !player) return null;
+  const arrived = stopOnAbort(signal, player);
   let film: IntroFilm | null = null;
   try {
     const [{ pictures, release }, sound, moves] = await Promise.all([
@@ -117,6 +125,8 @@ async function load(stage: Stage, scene: Scene, options: Options): Promise<Intro
       release();
     }
   } finally {
+    // From here on the film itself is what lets go of it.
+    arrived();
     if (!film) player?.stop();
   }
 }
