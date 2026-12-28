@@ -2,6 +2,7 @@
 // with one has to read as "no film" and never as an error.
 import { describe, expect, it } from "vitest";
 import {
+  TINY_CLIP,
   TINY_PNG,
   TINY_WEBP,
   buildIntroFile,
@@ -82,6 +83,46 @@ describe("a whole film", () => {
 
   it("is recognised without being read", () => {
     expect(hasIntroChunk(buildIntroFile())).toBe(true);
+  });
+});
+
+describe("a film with drawn shots and a recording", () => {
+  const props = [[10, 20, 30, 40]] as IntroFile["meta"]["props"];
+  const coded = new Uint8Array([1, 2, 3, 4, 5, 6]);
+  const heard = new Uint8Array([0xff, 0xfb, 0x90]);
+  const film = (clip: unknown = TINY_CLIP, bytes = coded) =>
+    readIntroFile(
+      buildIntroFile({
+        opening: "swish",
+        meta: { ...meta, props },
+        clip: clip as IntroFile["clip"],
+        take: { from: 0.2, peak: 0.9 },
+        pictures: { clip: bytes, take: heard },
+      }),
+    );
+
+  it("gives both back, bytes and all", () => {
+    const read = film();
+    expect(read).toMatchObject({ clip: TINY_CLIP, take: { from: 0.2, peak: 0.9 } });
+    expect(read?.pictures.clip).toEqual(coded);
+    expect(read?.pictures.take).toEqual(heard);
+  });
+
+  it.each([
+    ["sizes that do not add up to its bytes", { sizes: [3, 2] }],
+    ["a piece the card does not have", { prop: 1 }],
+    ["a moment shown twice", { shown: [0, 0] }],
+    ["a moment past the end", { shown: [0, 2] }],
+    ["a beginning that does not stand on its own", { keys: [1] }],
+    ["no pictures at all", { sizes: [], shown: [], keys: [] }],
+    ["a coding nobody asked for", { codec: "text/html" }],
+    ["half a picture", { sizes: [2.5, 1.5] }],
+  ])("reads as no film with %s", (_what, wrong) => {
+    expect(film({ ...TINY_CLIP, ...wrong })).toBeNull();
+  });
+
+  it("reads as no film when the bytes are there and nothing says what they are", () => {
+    expect(film(null)).toBeNull();
   });
 });
 

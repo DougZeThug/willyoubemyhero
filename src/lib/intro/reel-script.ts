@@ -53,6 +53,8 @@ export type ReelThing = {
   r?: number;
   behind?: boolean;
   held?: boolean;
+  /** Its own colours whatever the light does: drawn shots come with their light in them. */
+  printed?: boolean;
   shade?: number;
   /** From when on it is swallowed by an opening: middle and radii. */
   hole?: { from: number; at: [number, number, number, number] };
@@ -204,6 +206,7 @@ function thing(v: unknown, pieces: number): ReelThing {
     r: maybe(o.r, (n) => number(n, 0, 400, "things")),
     behind: maybe(o.behind, (b) => yes(b, "things")),
     held: maybe(o.held, (b) => yes(b, "things")),
+    printed: maybe(o.printed, (b) => yes(b, "things")),
     shade: maybe(o.shade, (n) => number(n, 0, 4, "things")),
     hole: maybe(o.hole, (h) => {
       const it = object(h, "hole");

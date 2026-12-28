@@ -1,5 +1,5 @@
 // Makes introduction files for tests. Nothing in the app imports this.
-import { introPictureNames, type IntroFile } from "./intro-file";
+import { introPictureNames, type IntroClip, type IntroFile } from "./intro-file";
 import type { Reel } from "./reel-script";
 import type { Show } from "./show-script";
 
@@ -110,6 +110,7 @@ export const TINY_REEL: Reel = {
       alpha: [0.2, 0, 0.3, 1],
       light: 0.3,
       held: true,
+      printed: true,
       shadow: { x: 300, y: 500, z: -20, size: 40, k: 0.5 },
       wipe: { way: [1, 0], k: [0.2, 0, 1, 1], soft: 0.1 },
       bend: [
@@ -303,6 +304,20 @@ export const TINY_SHOW: Show = {
   ],
 };
 
+/** Two coded pictures on the first loose piece, and what the decoder needs before them. */
+export const TINY_CLIP: IntroClip = {
+  prop: 0,
+  codec: "avc1.640028",
+  w: 720,
+  h: 1440,
+  fps: 24,
+  from: 0.5,
+  setup: 2,
+  sizes: [3, 1],
+  shown: [0, 1],
+  keys: [0],
+};
+
 /** The header and the picture bytes of a valid film, before they are put together. */
 export function introParts(over: Partial<IntroFile> = {}) {
   const meta = over.meta ?? META;
@@ -328,6 +343,8 @@ export function introParts(over: Partial<IntroFile> = {}) {
     pictures: spans,
     reel: over.reel,
     show: over.show,
+    clip: over.clip,
+    take: over.take,
   };
   return { header, body: join(Object.values(pictures)) };
 }
