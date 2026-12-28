@@ -1267,10 +1267,11 @@ function PackPage() {
   // introductions for cards that were always there. Left to their own timers those are up to 45
   // minutes and three hours away, so they are asked for with every pack that can be opened: after
   // a wait, on a new day, and on arriving here. A phone that slept past the launch saw no wait.
+  // Afresh, over a request that is on its way: that one may have left before the launch.
   useEffect(() => {
     if (!ready) return;
     for (const queryKey of [eventCardBackKey(event?.id), cardUrlsKey(event?.id)]) {
-      void qc.invalidateQueries({ queryKey }, { cancelRefetch: false });
+      void qc.invalidateQueries({ queryKey });
     }
   }, [qc, ready, dayKey, event?.id]);
 

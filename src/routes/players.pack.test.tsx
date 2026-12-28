@@ -294,6 +294,8 @@ describe("midnight, on a page that was left open", () => {
     page.rerender(<PackPage />);
     expect(await title()).toHaveTextContent("Happy New Year");
     expect(artAsked()).toEqual(before.map((n) => n + 1));
+    // Afresh: a request that left before the launch would bring the old art, and count as new.
+    for (const call of qc.invalidateQueries.mock.calls) expect(call).toHaveLength(1);
   });
 
   // It is still yesterday on the server, and that is the pack a tear would open.
