@@ -81,7 +81,7 @@ describe("after it", () => {
     await press("See what to copy");
     return within(await screen.findByRole("dialog", { name: "Copy to Sam?" }));
   };
-  const claimed = () => act(() => void noteGuestClaim("1", "me"));
+  const claimed = (guest = "1") => act(() => void noteGuestClaim(guest, "me"));
 
   it("offers nothing to somebody who only signed in, on the same phone", () => {
     put({ "g:1": { "p:dana": { text: "Snores" } } });
@@ -139,6 +139,43 @@ describe("after it", () => {
     await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 2" }));
     expect(notes()["m:me"]).toEqual({ "p:dana": { text: "Snores" } });
     expect(showcase().pins).toMatchObject({ "m:me|event": ["p:dana"] });
+  });
+
+  it("goes on to what an earlier guest made, once the last one's is all copied", async () => {
+    put({ "g:1": { "p:kj": { text: "Cheats" } }, "g:2": { "p:dana": { text: "Snores" } } });
+    claimed("1");
+    claimed("2");
+    offer();
+    let sheet = await open();
+    expect(sheet.getByText("Snores")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 1" }));
+    sheet = await open();
+    expect(sheet.getByText("Cheats")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 1" }));
+    expect(notes()["m:me"]).toEqual({ "p:dana": { text: "Snores" }, "p:kj": { text: "Cheats" } });
+    expect(screen.queryByRole("button", { name: "See what to copy" })).toBeNull();
+  });
+
+  it("goes on to an earlier guest also when the last one has nothing any more", () => {
+    put({ "g:1": { "p:kj": { text: "Cheats" } }, "g:2": { "p:dana": { text: "Snores" } } });
+    claimed("1");
+    claimed("2");
+    put({ "g:1": { "p:kj": { text: "Cheats" } } });
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: null })));
+    offer();
+    expect(screen.getByText(/1 edition note, from before/)).toBeInTheDocument();
+  });
+
+  it("does not offer the first ones again when they change a copy", async () => {
+    put({ "g:1": { "p:dana": { text: "Snores" } } });
+    claimed();
+    const view = offer();
+    const sheet = await open();
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 1" }));
+    view.unmount();
+    put({ "g:1": { "p:dana": { text: "Snores" } }, "m:me": { "p:dana": { text: "A saint" } } });
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: null })));
+    expect(offer().container).toBeEmptyDOMElement();
   });
 
   it("does not come back once they have said to leave it", async () => {

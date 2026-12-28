@@ -14,7 +14,7 @@ import { guestIdentity, memberIdentity } from "./identity";
 import { hasDisplay } from "./showcase";
 import { STORAGE_KEYS } from "./storage-keys";
 
-/** `to` claimed as that guest. `done` once they have said to leave the rest where it is. */
+/** `to` claimed as that guest. `done` once it is all copied, or they said to leave the rest. */
 type Claim = { to: string; done?: true };
 type ClaimRecord = { v: 1; claims: Record<string, Claim> };
 
@@ -59,12 +59,17 @@ export function noteGuestClaim(guestId: string, participantId: string): boolean 
   return true;
 }
 
-/** The guest this person was before they claimed their name here, or null. */
-export function useGuestBefore(actor: string | null): string | null {
+/**
+ * The guests this person was before they claimed their name here, the last one first.
+ *
+ * All of them: one claim can answer for two guests, and one person can claim as another guest later.
+ */
+export function useGuestsBefore(actor: string | null): string[] {
   const { claims } = store.useValue();
-  if (!actor) return null;
-  const found = Object.entries(claims).filter(([, claim]) => claim.to === actor && !claim.done);
-  return found.at(-1)?.[0] ?? null;
+  return Object.entries(claims)
+    .filter(([, claim]) => claim.to === actor && !claim.done)
+    .map(([guest]) => guest)
+    .reverse();
 }
 
 /** Whether a claim as this guest would still be offered what they made. */
@@ -73,7 +78,7 @@ export function useStillTheirs(guest: string | null): boolean {
   return !guest || claims[guest] === undefined;
 }
 
-/** They have looked, and what is left can stay with the guest. */
+/** They have looked, and either copied everything or said that what is left can stay there. */
 export function leaveWithGuest(guest: string) {
   const { claims } = store.load();
   const claim = claims[guest];

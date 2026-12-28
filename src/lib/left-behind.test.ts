@@ -5,17 +5,18 @@ import {
   leaveWithGuest,
   noteGuestClaim,
   parseClaims,
-  useGuestBefore,
+  useGuestsBefore,
   useStillTheirs,
 } from "./left-behind";
 import { STORAGE_KEYS } from "./storage-keys";
 
-const before = (actor: string | null) => renderHook(() => useGuestBefore(actor)).result.current;
+const before = (actor: string | null) => renderHook(() => useGuestsBefore(actor)).result.current;
+const NOTE = { text: "Snores" };
 /** A note under a guest, written the way the app leaves it. */
 const wrote = (guest: string) =>
   localStorage.setItem(
     STORAGE_KEYS.editionNotes,
-    JSON.stringify({ v: 1, notes: { [`g:${guest}`]: { "p:a": { text: "Snores" } } } }),
+    JSON.stringify({ v: 1, notes: { [`g:${guest}`]: { "p:a": NOTE } } }),
   );
 const claim = (guest: string, player: string) => {
   let offered = false;
@@ -31,10 +32,10 @@ describe("somebody who claims a name as the guest they were", () => {
   it("is offered that guest's things, also after a reload, and nobody else on the phone is", () => {
     wrote("1");
     expect(claim("1", "dana")).toBe(true);
-    expect(before("m:dana")).toBe("g:1");
-    expect(before("m:kj")).toBeNull();
-    expect(before("g:1")).toBeNull();
-    expect(before(null)).toBeNull();
+    expect(before("m:dana")).toEqual(["g:1"]);
+    expect(before("m:kj")).toEqual([]);
+    expect(before("g:1")).toEqual([]);
+    expect(before(null)).toEqual([]);
     expect(parseClaims(localStorage.getItem(STORAGE_KEYS.guestClaims)!)).toEqual({
       v: 1,
       claims: { "g:1": { to: "m:dana" } },
@@ -62,19 +63,31 @@ describe("somebody who claims a name as the guest they were", () => {
     wrote("1");
     claim("1", "dana");
     expect(claim("1", "kj")).toBe(false);
-    expect(before("m:dana")).toBe("g:1");
-    expect(before("m:kj")).toBeNull();
+    expect(before("m:dana")).toEqual(["g:1"]);
+    expect(before("m:kj")).toEqual([]);
     expect(renderHook(() => useStillTheirs("g:1")).result.current).toBe(false);
     expect(renderHook(() => useStillTheirs("g:2")).result.current).toBe(true);
+  });
+
+  it("is offered every guest they were, the last one first", () => {
+    localStorage.setItem(
+      STORAGE_KEYS.editionNotes,
+      JSON.stringify({ v: 1, notes: { "g:1": { "p:a": NOTE }, "g:2": { "p:a": NOTE } } }),
+    );
+    claim("1", "dana");
+    claim("2", "dana");
+    expect(before("m:dana")).toEqual(["g:2", "g:1"]);
+    act(() => leaveWithGuest("g:2"));
+    expect(before("m:dana")).toEqual(["g:1"]);
   });
 
   it("is not asked again once they have left it, until they claim again", () => {
     wrote("1");
     claim("1", "dana");
     act(() => leaveWithGuest("g:1"));
-    expect(before("m:dana")).toBeNull();
+    expect(before("m:dana")).toEqual([]);
     claim("1", "dana");
-    expect(before("m:dana")).toBe("g:1");
+    expect(before("m:dana")).toEqual(["g:1"]);
   });
 });
 

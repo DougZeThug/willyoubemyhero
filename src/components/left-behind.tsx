@@ -16,7 +16,7 @@ import {
 import { useCardLabels } from "@/hooks/use-secret-collections";
 import { copyNotes, useNotesOf, type EditionNote } from "@/lib/edition-notes";
 import { listed, plural } from "@/lib/format";
-import { leaveWithGuest, useGuestBefore } from "@/lib/left-behind";
+import { leaveWithGuest, useGuestsBefore } from "@/lib/left-behind";
 import { copyDisplay, showcaseOwner, useDisplayOf, type Display } from "@/lib/showcase";
 import { cn } from "@/lib/utils";
 
@@ -45,17 +45,32 @@ function useThings(guest: string, actor: string, eventId: string | null): Thing[
  * It asks and never copies by itself, and everything is looked at first. Whatever they have made
  * under their own name since is shown beside it, and stays unless they say otherwise.
  */
-export function LeftBehind(props: {
+export function LeftBehind(props: Offered) {
+  const guests = useGuestsBefore(props.actor);
+  return <Offers {...props} guests={guests} />;
+}
+
+type Offered = {
   actor: string | null;
   name: string;
   eventId: string | null;
   held: readonly StageCard[];
   className?: string;
-}) {
-  const guest = useGuestBefore(props.actor);
-  return guest && props.actor ? (
-    <Offer key={guest} {...props} actor={props.actor} guest={guest} />
-  ) : null;
+};
+
+/** One guest at a time. One with nothing left to copy must not hide what another one made. */
+function Offers({ guests, ...props }: Offered & { guests: readonly string[] }) {
+  const [guest, ...others] = guests;
+  if (!guest || !props.actor) return null;
+  return (
+    <Offer
+      key={guest}
+      {...props}
+      actor={props.actor}
+      guest={guest}
+      otherwise={<Offers {...props} guests={others} />}
+    />
+  );
 }
 
 function Offer({
@@ -65,18 +80,12 @@ function Offer({
   eventId,
   held,
   className,
-}: {
-  guest: string;
-  actor: string;
-  name: string;
-  eventId: string | null;
-  held: readonly StageCard[];
-  className?: string;
-}) {
+  otherwise,
+}: Offered & { guest: string; actor: string; otherwise: ReactNode }) {
   const things = useThings(guest, actor, eventId);
   const [open, setOpen] = useState(false);
   // The sheet stays while it is open, also once everything in it has been copied.
-  if (things.length === 0 && !open) return null;
+  if (things.length === 0 && !open) return otherwise;
   const display = things.some((thing) => thing.key === "display");
   const notes = things.length - (display ? 1 : 0);
   return (
@@ -110,7 +119,12 @@ function Offer({
               const stage =
                 !keys.includes("display") ||
                 copyDisplay(showcaseOwner(guest, eventId), showcaseOwner(actor, eventId));
-              return notes && stage;
+              const saved = notes && stage;
+              // Settled, or the first change to one of the copies would bring the old one back as an
+              // offer. Not without the event: a display could be there and not be seen.
+              if (saved && eventId && things.every(({ key }) => keys.includes(key)))
+                leaveWithGuest(guest);
+              return saved;
             }}
             onLeave={() => leaveWithGuest(guest)}
             onClose={() => setOpen(false)}
