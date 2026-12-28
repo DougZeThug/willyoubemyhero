@@ -484,6 +484,22 @@ describe("the name of a day's pack", () => {
     expect(kept()).toBe("Happy New Year");
   });
 
+  // The opening is on the screen, and nothing is sealed again under it.
+  it("stays with a pack torn just before midnight", async () => {
+    said = { day: leagueDay(), title: "Happy New Year", dealable: true, openedToday: false };
+    loadPackState.mockResolvedValue(null);
+    openPack.mockResolvedValue({ ok: true, day: leagueDay(), fresh: true, packsOpened: 1, cards: PACK }); // prettier-ignore
+    const { rerender } = render(<PackPage />);
+    await pass(50);
+    fireEvent.click(screen.getByRole("button", { name: "Tear open" }));
+    await pass(50);
+    expect(kept()).toBe("Happy New Year");
+    said = { day: leagueDay(new Date(Date.now() + 864e5)) };
+    rerender(<PackPage />);
+    await pass(50);
+    expect(kept()).toBe("Happy New Year");
+  });
+
   it("is never the next day's, on a card still turning over midnight", async () => {
     said = { day: leagueDay() };
     const { rerender } = await onTheStand([secret("mythic"), roster("ep-1")]);

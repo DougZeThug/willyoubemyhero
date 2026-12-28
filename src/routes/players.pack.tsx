@@ -739,6 +739,8 @@ function PackPage() {
     carriedAdoptedRef.current = [];
     dealtForRef.current = identity;
     dealtOnRef.current = dayKey;
+    // By the time it is turned over the status can be the next day's, which does not know it.
+    setKeptTitle(said ?? null);
     pendingCompletionsRef.current = [];
     setPendingCompletions([]);
     setDueCompletions([]);
@@ -752,7 +754,7 @@ function PackPage() {
     setOpening(!reduced);
     playTear();
     return true;
-  }, [canTear, identity, dayKey, reduced]);
+  }, [canTear, identity, dayKey, said, reduced]);
 
   const closeCeremony = useCallback(
     (from: PackHandoff | null) => {
