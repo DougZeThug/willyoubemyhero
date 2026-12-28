@@ -67,6 +67,11 @@ describe("the set chip", () => {
     expect(screen.getByText("Pets")).toBeInTheDocument();
   });
 
+  it("says the whole name as a line, where a pill would cut it", () => {
+    render(<SetChip line collection="pets" />);
+    expect(screen.getByText(/pets/i).className).not.toMatch(/truncate|nowrap/);
+  });
+
   it("keeps a retired set legible rather than dropping it", () => {
     // An id nobody has a label for still has rows pointing at it, and a card that
     // silently loses its set reads as a bug.

@@ -15,22 +15,34 @@ last one.
 
 ## The simple case
 
-You are on [the Trading Post](the-trading-post.md), under "Make an offer". A row
-of names sits at the top of the panel; you tap one and it lights up with a dot
-beside it.
+You are on [the Trading Post](the-trading-post.md) and press **Offer**. It takes three screens:
+who, what, and one last look. You tap a name in the list of people, press Next, and there are two
+trays, "You give 0 / 4" and "You get 0 / 4".
 
-Two strips of cards open. The top one is headed "You give (0/4)" and holds your
-spares. The bottom is headed with their name and holds theirs. Tap a card in
-either strip and it lifts into a ring; the counter in the heading goes up. Tap it
-again and it drops out.
+**Add your cards** opens your side as a sheet. It starts with what is really spare: secrets first,
+rarest copy first, then roster cards, one tile per _copy_ and the copies of one card next to each
+other, each saying "2 copies". Your gold Alice and your standard Alice are two tiles, because which
+one you hand over is a choice and the finish travels with the card. A secret you hold once can go
+too, and is let in by **Include last copies**, with the number of them on it. Somebody with only a
+handful of cards, or with nothing spare, sees everything at once.
 
-Both strips lead with secrets, rarest copy first, because that is what anybody
-opening this panel is scrolling for. Roster cards follow, one tile per _copy_ —
-your gold Alice and your standard Alice are two separate tiles, because which one
-you hand over is a choice and the finish travels with the card.
+**Ask for Bob's cards** opens theirs, with **Missing from my Vault** to narrow it to what you do not
+have.
 
-Once there is at least one card on each side, Send offer wakes up. Press it, and
-a moment later a toast says the offer went to them, both strips empty, and the
+Over either list is a field that finds a card by its name and, for a card you have, by the people on
+it, its team or its set. A card of theirs that you never held answers to its name alone, which is all
+you are told about it. Tap a card and it lifts into a ring, and the count at the top goes up; tap it
+again and it drops out. The search, the filter and the place in the list stay as they were when you
+press Done, open the other side, go on to the last look and come back. Picking another person clears
+theirs and keeps yours.
+
+Once there is at least one card on each side **Review** wakes up and shows the deal: both cards, the
+finish of each copy, how many of each you hold before and after, whose last copy it is and who gets
+to know. The question "Does this look right?" takes the focus there, and Send offer, which stands
+where Review stood, only answers after a moment, so that a double tap on Review never sends.
+
+Press Send offer, and
+a moment later a toast says the offer went to them, the builder closes, and the
 offer appears in "Out there" with a Take it back button under it.
 
 ## The interaction, event by event
@@ -87,12 +99,13 @@ yet". The name and, for a secret, the level of that copy stay readable — you
 cannot judge an offer otherwise — but browsing somebody's spares is not a way to
 see art you have not earned. Your own strip is never concealed.
 
-Underneath your strip, if you have any, is a greyed row headed "Can't be traded",
+Underneath your cards, if you have any, is a greyed row headed "Can't be traded",
 with the reason under each card: **only copy** for a roster card you hold just
 one of. A secret that arrived in today's pack is stakeable straight away. They are
 shown rather than quietly omitted, because a card that simply vanishes from the
 picker reads as the app having lost it, and this is the single most common
-complaint the picker gets. That row is your business only: what a counterparty
+complaint the picker gets. With many cards the row waits behind Include last copies, and a card in it
+is found by name all the same. That row is your business only: what a counterparty
 cannot trade is never listed.
 
 ### Leave without acting
@@ -151,7 +164,7 @@ you can fix it and send again.
 | Who you are (guest · member · account · commissioner)             | A member composes. A guest never reaches this panel — see [the Trading Post](the-trading-post.md#arrive). An account holder who has named themselves is a member for every purpose here, including being offered to. A commissioner is whatever else they are; the console grants no trading powers. | A member token expiring mid-compose leaves the staged cards on screen and fails the send. Claiming a player mid-visit opens the panel with your own spares in it. |
 | The event's state (before the combine · running · finished)       | Decides what exists to stake. Outside an active combine both strips are empty for everybody, so nothing can be composed at all.                                                                                                                                                                      | A card's tier changing under you redraws its tile; the copy staked is still the copy staked.                                                                      |
 | Dust switched on or off                                           | No effect. A trade is cards for cards and never touches a balance.                                                                                                                                                                                                                                   | No effect.                                                                                                                                                        |
-| The device (phone · desktop · reduced motion · presentation mode) | Both strips scroll sideways under a thumb; tiles are small and close together, and the finish under each one is the only way to tell two copies of a card apart.                                                                                                                                     | No effect on composing. Presentation mode is never raised by this panel.                                                                                          |
+| The device (phone · desktop · reduced motion · presentation mode) | Both sheets stand on the lower part of the screen, three tiles across on most phones; the name, the finish and the whole name of the set are under each one.                                                                                                                                         | No effect on composing. Presentation mode is never raised by this panel.                                                                                          |
 
 ## Cancel and interrupt
 
@@ -210,8 +223,8 @@ is per-person and appears on all of them.
 **Accessibility.** Each tile is a toggle button reporting whether it is staged, so
 a screen reader announces the change on the control that was operated. A blocked
 card is marked disabled with its reason as text beside it rather than removed
-from the page. The counters in the two headings — "You give (2/4)" — are how the
-limit is announced before it is hit.
+from the page. The counters — "2 / 4 chosen" — are how the
+limit is announced before it is hit. Each screen of the three gives its question the focus.
 
 ## Edge cases
 

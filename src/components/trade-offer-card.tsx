@@ -59,6 +59,8 @@ type TradeItemTileProps = {
    * by scrolling somebody else's spares.
    */
   concealed?: boolean;
+  /** How many copies of it the person choosing has, where that is worth saying: from two. */
+  copies?: number;
   /** The event's universal back, for `concealed`. Falls back to the sealed pack face. */
   backUrl?: ImageUrlSet | string | null;
 };
@@ -88,6 +90,7 @@ export function TradeItemTile({
   blockedLabel,
   size = "sm",
   concealed = false,
+  copies = 1,
   backUrl = null,
 }: TradeItemTileProps) {
   const width = TILE_WIDTH[size];
@@ -137,7 +140,7 @@ export function TradeItemTile({
         <div
           className={cn(
             "font-bold leading-tight [overflow-wrap:anywhere]",
-            big ? "line-clamp-2 text-[0.875rem]" : "truncate text-meta",
+            big ? "line-clamp-3 text-[0.875rem]" : "truncate text-meta",
           )}
         >
           {name}
@@ -163,7 +166,14 @@ export function TradeItemTile({
             scoped to the card's NAME. A set is a different fact: it says which
             shelf of yours has something missing from it, which is the one thing
             the whole feature withholds. So the tile gates it here as well. */}
-        {!concealed && item.kind === "secret" && <SetChip collection={item.collection} />}
+        {/* On as many lines as it takes: half a set's name is not its name. */}
+        {!concealed && item.kind === "secret" && (
+          <SetChip
+            line
+            collection={item.collection}
+            className="-mx-1 mt-0.5 [overflow-wrap:anywhere]"
+          />
+        )}
         {/* Any secret copy is tradeable now, single or not, so this is the only
             thing standing between somebody and giving away their only mythic.
             A marker rather than a dialog: visible, not in the way. */}
@@ -183,6 +193,7 @@ export function TradeItemTile({
             {finish}
           </div>
         )}
+        {copies > 1 && <div className="text-meta text-muted-foreground">{copies} copies</div>}
       </div>
     </>
   );

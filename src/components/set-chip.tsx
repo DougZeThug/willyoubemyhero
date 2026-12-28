@@ -20,9 +20,12 @@ import { cn } from "@/lib/utils";
  */
 export function SetChip({
   collection,
+  line = false,
   className,
 }: {
   collection: string | null | undefined;
+  /** As a line of its own, on as many rows as it takes: for a card too narrow for a pill. */
+  line?: boolean;
   className?: string;
 }) {
   // The live list, or undefined while it is still in the air. An admin can HIDE a set, which
@@ -35,6 +38,16 @@ export function SetChip({
   // The shelf's own fallback, so a card from an untinted set wears the shared
   // secret green rather than going colourless on its own.
   const accent = setAccent(collection, list) ?? SECRET_RARITY.accent;
+  if (line) {
+    return (
+      <span
+        className={cn("block text-label font-semibold leading-tight", className)}
+        style={{ color: accent }}
+      >
+        {name}
+      </span>
+    );
+  }
   return (
     <span
       className={cn(

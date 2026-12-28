@@ -1,20 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, Plus, Send, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
 import { OfferButton } from "@/components/offer-button";
 import { ListError } from "@/components/list-error";
 import { LastCopyWarning, TradeTable, WhoSees } from "@/components/trade-table";
 import type { HeldOf } from "@/hooks/use-held";
+import type { KnownAs } from "@/hooks/use-known-as";
 import { ParticipantAvatar } from "@/components/participant-avatar";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
+import { FRESH_PICK, TradePicker, type PickerLook } from "@/components/trade-picker";
 import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
 import { useTradeSpares } from "@/hooks/use-trades";
 import { rarityRank } from "@/lib/card-rarity";
@@ -23,10 +18,7 @@ import type { TradeIntent } from "@/lib/trade-intent";
 import {
   BUILDER_STEPS,
   MAX_PER_SIDE,
-  blockedItems,
-  blockedKey,
   isIntended,
-  pickerItems,
   restaged,
   settledSide,
   spareForIntent,
@@ -37,7 +29,6 @@ import {
   type Staged,
 } from "@/lib/trade-staging";
 import {
-  BLOCKED_LABEL,
   tradeItemBareName,
   tradeItemsLabel,
   type TradeItemView,
@@ -61,6 +52,8 @@ type TradeBuilderProps = {
   backUrl: ImageUrlSet | null;
   /** How many of a card the viewer holds, for the last look before it is sent. */
   heldOf: HeldOf;
+  /** What a card can be found by besides its name. Only what the viewer may already read. */
+  knownAs: KnownAs;
   /** No active event: an empty tray is the season, not a bug. */
   outOfSeason: boolean;
   offline: boolean;
@@ -79,6 +72,12 @@ type TradeBuilderProps = {
 
 /** vaul's own slide-out, which the sheet is held on screen for. */
 const SHEET_EXIT_MS = 500;
+
+/**
+ * How long Send waits after Review was pressed. It stands where Review stood, so the second tap of
+ * a double one lands on it, and an offer is not something to send by accident.
+ */
+const REVIEW_SETTLES_MS = 600;
 
 const STEP_TITLE: Record<BuilderStep, string> = {
   who: "Who are you trading with?",
@@ -110,6 +109,7 @@ export function TradeBuilder({
   lookup,
   backUrl,
   heldOf,
+  knownAs,
   outOfSeason,
   offline,
   sending,
@@ -137,6 +137,12 @@ export function TradeBuilder({
   const [asked] = useState(intent);
   /** The same, until it is on the table. */
   const [intentLeft, setIntentLeft] = useState(asked);
+
+  /** What each side's list is narrowed to, and how far down each view of it somebody was. */
+  const [looks, setLooks] = useState({ give: FRESH_PICK, want: FRESH_PICK });
+  const [places] = useState(() => new Map<string, number>());
+  const lookAt = (side: "give" | "want") => (look: PickerLook) =>
+    setLooks((all) => ({ ...all, [side]: look }));
 
   const mySpares = useTradeSpares(me, me);
   const theirSpares = useTradeSpares(theirId, me);
@@ -180,6 +186,28 @@ export function TradeBuilder({
 
   useBodyScrollLock();
 
+  // A new step is a new screen: its question takes the focus, and the thing that was just pressed
+  // doesn't keep it. Review is read from the top; the others are where they were left.
+  const column = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const cameFrom = useRef(step);
+  useLayoutEffect(() => {
+    if (cameFrom.current === step) return;
+    cameFrom.current = step;
+    heading.current?.focus({ preventScroll: true });
+    if (column.current) column.current.scrollTop = places.get(step) ?? 0;
+  }, [step, places]);
+
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (step !== "review") return;
+    const t = setTimeout(() => setSettled(true), REVIEW_SETTLES_MS);
+    return () => {
+      clearTimeout(t);
+      setSettled(false);
+    };
+  }, [step]);
+
   const rosterRank = useCallback(
     (eventParticipantId: string) => rarityRank(lookup(eventParticipantId).rarity.tier),
     [lookup],
@@ -210,6 +238,9 @@ export function TradeBuilder({
     // counterparty does not own.
     setGive([]);
     setWant([]);
+    // Their list is another list now. Yours is still yours.
+    setLooks((all) => ({ ...all, want: FRESH_PICK }));
+    for (const view of [...places.keys()]) if (view.startsWith("want|")) places.delete(view);
     setIntentLeft(asked);
   }
 
@@ -262,11 +293,17 @@ export function TradeBuilder({
   const blocker = stepBlocker(step, { theirId, give, want });
   const theirName = theirId ? nameOf(theirId) : "";
 
+  const under = useRef(false);
   async function send() {
-    if (!theirId || give.length === 0 || want.length === 0) return;
-    await onSend({ recipientId: theirId, give, want });
-    // Nothing here on success: a sent offer unmounts this component, and a
-    // failed one must leave every staged card exactly where it was.
+    if (!theirId || give.length === 0 || want.length === 0 || under.current) return;
+    under.current = true;
+    try {
+      await onSend({ recipientId: theirId, give, want });
+      // Nothing here on success: a sent offer unmounts this component, and a
+      // failed one must leave every staged card exactly where it was.
+    } finally {
+      under.current = false;
+    }
   }
 
   return (
@@ -295,9 +332,19 @@ export function TradeBuilder({
         </span>
       </header>
 
-      <div className="flex-1 overflow-y-auto overscroll-contain px-page-x py-5">
+      <div
+        ref={column}
+        onScroll={(e) => step !== "review" && places.set(step, e.currentTarget.scrollTop)}
+        className="flex-1 overflow-y-auto overscroll-contain px-page-x py-5"
+      >
         <div className="mx-auto max-w-3xl">
-          <h2 className="nf-title mb-4 text-[clamp(1.875rem,8vw,2.75rem)]">{STEP_TITLE[step]}</h2>
+          <h2
+            ref={heading}
+            tabIndex={-1}
+            className="nf-title mb-4 text-[clamp(1.875rem,8vw,2.75rem)] outline-none"
+          >
+            {STEP_TITLE[step]}
+          </h2>
           {intentLine && (
             // Announced, not just drawn: somebody arrives here mid-thought from
             // a card they were looking at, and the screen has to pick that
@@ -383,10 +430,15 @@ export function TradeBuilder({
       <footer className="border-t border-line bg-ink px-page-x pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
         <div className="mx-auto max-w-3xl">
           {step === "review" ? (
+            // Two buttons in one place, and never one that changes its mind: with a key each,
+            // neither the focus nor a second tap carries over from Review to Send.
             <button
+              key="send"
               type="button"
               onClick={send}
-              disabled={sending || offline || !!stepBlocker("trays", { theirId, give, want })}
+              disabled={
+                !settled || sending || offline || !!stepBlocker("trays", { theirId, give, want })
+              }
               className="nf-btn nf-btn-lg w-full"
             >
               <Send aria-hidden className="h-4 w-4" />
@@ -394,6 +446,7 @@ export function TradeBuilder({
             </button>
           ) : (
             <button
+              key="on"
               type="button"
               onClick={() => setStep(nth(BUILDER_STEPS, BUILDER_STEPS.indexOf(step) + 1))}
               disabled={!!blocker}
@@ -419,11 +472,12 @@ export function TradeBuilder({
       </footer>
 
       {sheetFor !== null && (
-        <SparePickerDrawer
-          open={picking !== null}
-          onOpenChange={(open) => !open && setPicking(null)}
+        <TradePicker
           // Read off `sheetFor` rather than `picking`, so the sheet does not
           // blank out halfway through its own slide down.
+          side={sheetFor}
+          open={picking !== null}
+          onOpenChange={(open) => !open && setPicking(null)}
           title={sheetFor === "want" ? `${theirName}'s cards` : "Your cards"}
           spares={sheetFor === "want" ? theirSpares.data : mySpares.data}
           loading={sheetFor === "want" ? theirSpares.isPending : mySpares.isPending}
@@ -431,11 +485,14 @@ export function TradeBuilder({
           onRetry={() => void (sheetFor === "want" ? theirSpares : mySpares).refetch()}
           staged={sheetFor === "want" ? want : give}
           lookup={lookup}
+          knownAs={knownAs}
           rosterRank={rosterRank}
           backUrl={backUrl}
-          conceal={sheetFor === "want"}
           outOfSeason={outOfSeason}
           onToggle={(s) => toggle(sheetFor, s)}
+          look={looks[sheetFor]}
+          onLook={lookAt(sheetFor)}
+          places={places}
         />
       )}
     </div>
@@ -699,125 +756,6 @@ function Tray({
         </button>
       )}
     </section>
-  );
-}
-
-/** The picker, as a bottom sheet: the half of the screen a thumb reaches (§26). */
-function SparePickerDrawer({
-  open,
-  onOpenChange,
-  title,
-  spares,
-  loading,
-  failed,
-  onRetry,
-  staged,
-  lookup,
-  rosterRank,
-  backUrl,
-  conceal,
-  outOfSeason,
-  onToggle,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  spares: TradeSpares | undefined;
-  loading: boolean;
-  failed: boolean;
-  onRetry: () => void;
-  staged: Staged[];
-  lookup: RosterCardLookup;
-  rosterRank: (eventParticipantId: string) => number;
-  backUrl: ImageUrlSet | null;
-  conceal: boolean;
-  outOfSeason: boolean;
-  onToggle: (staged: Staged) => void;
-}) {
-  const items = pickerItems(spares, rosterRank);
-  const blocked = blockedItems(spares);
-
-  return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="max-h-[85dvh]">
-        <DrawerHeader>
-          <DrawerTitle>{title}</DrawerTitle>
-          {/* The cap where the choosing happens, not only on the tray behind. */}
-          <DrawerDescription>
-            {staged.length} / {MAX_PER_SIDE} chosen
-          </DrawerDescription>
-        </DrawerHeader>
-
-        <div className="overflow-y-auto px-5 pb-6">
-          {loading ? (
-            <p className="text-meta text-muted-foreground">Counting spares…</p>
-          ) : failed ? (
-            <div role="status">
-              <p className="text-meta text-warn">Couldn&apos;t count the spares.</p>
-              <button type="button" onClick={onRetry} className="nf-btn nf-btn-alt mt-2 w-full">
-                Try again
-              </button>
-            </div>
-          ) : items.length === 0 ? (
-            <p className="text-meta text-muted-foreground">
-              {outOfSeason ? "Trading opens with the next combine." : "No spares to trade."}
-            </p>
-          ) : (
-            // Tracks sized off the tile rather than a column count: a `lg` tile
-            // is a fixed 110px, and three of them plus the drawer's padding need
-            // 386px — so at 320 and 375 the old grid-cols-3 overflowed its cells
-            // and the tiles sat on each other, which `overflow-x: hidden` hid.
-            // auto-fill drops to two across on a narrow phone and back to three
-            // as soon as there is room.
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] justify-items-center gap-3">
-              {items.map((s) => (
-                <li key={s.key}>
-                  <TradeItemTile
-                    item={s.item}
-                    lookup={lookup}
-                    size="lg"
-                    selected={staged.some((x) => x.key === s.key)}
-                    onClick={() => onToggle(s)}
-                    concealed={conceal && s.item.viewerOwns === false}
-                    backUrl={backUrl}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {/* Only ever your own side: the server sends `blocked` empty for
-              anybody else. Shown so "where is my card?" has an answer on the
-              screen rather than reading as data loss. */}
-          {blocked.length > 0 && (
-            <>
-              <h4 className="nf-mark mt-6 text-muted-foreground">Can&apos;t be traded</h4>
-              <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] justify-items-center gap-3">
-                {blocked.map((b) => (
-                  <li key={blockedKey(b)}>
-                    <TradeItemTile
-                      item={b.item}
-                      lookup={lookup}
-                      size="lg"
-                      blockedLabel={BLOCKED_LABEL[b.reason]}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-
-        {/* Outside the scroller, so a long list cannot bury the way out of it.
-            The grab handle and a drag down close this too, but neither is
-            something a first-time reader knows is there. */}
-        <div className="border-t border-line px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
-          <button type="button" onClick={() => onOpenChange(false)} className="nf-btn w-full">
-            Done
-          </button>
-        </div>
-      </DrawerContent>
-    </Drawer>
   );
 }
 

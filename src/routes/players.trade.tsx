@@ -47,7 +47,7 @@ import { GuestTab, OfferExample } from "@/components/guest-tab";
 import { PageTabs } from "@/components/page-tabs";
 import { TradeTray } from "@/components/trade-tray";
 import { useHeld } from "@/hooks/use-held";
-import { playerKnownAs } from "@/hooks/use-known-as";
+import { playerKnownAs, useKnownAs } from "@/hooks/use-known-as";
 import { FeedDegradedBanner } from "@/components/feed-state";
 import { isOnlineNow, OFFLINE_MESSAGE, useIsOnline } from "@/hooks/use-online";
 import { cue } from "@/lib/card-sfx";
@@ -213,6 +213,8 @@ function TradePage() {
       };
     };
   }, [bundle, cards.data, rarities]);
+
+  const knownAs = useKnownAs(lookup);
 
   /** Everyone reachable on a device and not you — the only valid counterparties. */
   const counterparties = useMemo(
@@ -545,6 +547,7 @@ function TradePage() {
           lookup={lookup}
           backUrl={backUrl}
           heldOf={heldOf}
+          knownAs={knownAs}
           outOfSeason={!event}
           offline={offline}
           sending={pending === "compose"}
