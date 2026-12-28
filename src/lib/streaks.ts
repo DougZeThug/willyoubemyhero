@@ -155,6 +155,11 @@ export function waitingLine(waiting: readonly { label: string }[]): string | nul
   return `${next.label} is waiting${rest.length > 0 ? `, and ${rest.length} more after it` : ""}.`;
 }
 
+/** What collecting one hands over: "A bonus secret card: Rare or better." */
+export function rewardLine({ tierFloor }: Pick<StreakMilestone, "tierFloor">): string {
+  return `A bonus secret card${tierFloor ? `: ${secretTierFloorLabel(tierFloor)}` : ""}.`;
+}
+
 /** The next rung above this streak, or null once they are all behind you. */
 export function nextMilestone(streak: number): StreakMilestone | null {
   return STREAK_MILESTONES.find((m) => m.days > streak) ?? null;

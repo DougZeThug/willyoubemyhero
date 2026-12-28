@@ -141,7 +141,9 @@ block will be there next time. Leaving it until the streak dies does not.
 
 ### The tap that starts something
 
-**Claim.** Everything up to it is free.
+**Claim.** Everything up to it is free. Beside "Claim Three Days" stands what it hands over: _A bonus
+secret card._ and from day 7 on the least it can be, _A bonus secret card: Rare or better._ Somebody
+who has to sign in first reads the same line.
 
 The button offers the **highest** rung you have earned and not yet cashed, not
 the lowest, so somebody arriving at day 14 having never claimed collects the big

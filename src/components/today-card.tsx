@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftRight, ArrowRight, ChevronRight, Flame } from "lucide-react";
 import { StreakClaim } from "@/components/streak-claim";
@@ -110,6 +110,7 @@ export function TodayCard({
    */
   children?: ReactNode;
 }) {
+  const id = useId();
   const [ladderOpen, setLadderOpen] = useState(false);
   const running = !!streak && streak.current > 0;
   // Alive but not yet extended today. `walkStreak` anchors on today or yesterday
@@ -162,9 +163,10 @@ export function TodayCard({
             <Link
               to="/players/pack"
               className="nf-ticket-main"
-              // What the control does, in the words it has always had. The print on the
-              // ticket is a shout, and a shout is a poor thing to be read out.
-              aria-label={elsewhere ? "See today's cards again" : ticketLabel(pack)}
+              // Called what is printed on it, or whoever steers by voice says the words they
+              // see and nothing answers. How it stands and until when is the description.
+              aria-labelledby={`${id}-title`}
+              aria-describedby={`${id}-state`}
             >
               <span className="nf-ticket-pack" aria-hidden>
                 {done || elsewhere ? (
@@ -176,10 +178,11 @@ export function TodayCard({
                 )}
               </span>
               <span className="nf-ticket-says">
-                <b className="nf-ticket-title">
-                  {elsewhere ? "Already opened" : ticketTitle(pack)}
+                <b id={`${id}-title`} className="nf-ticket-title">
+                  {elsewhere ? "Replay today's pack" : ticketTitle(pack)}
                 </b>
-                <small className="block">
+                <small id={`${id}-state`} className="block">
+                  {elsewhere && "Already opened. "}
                   {done || elsewhere
                     ? nextPackLabel(nextPackAt, now)
                     : pack.state === "torn"
@@ -259,11 +262,4 @@ export function TodayCard({
 function ticketTitle(pack: TodayCardPack): string {
   if (pack.state === "done") return "View recap";
   return pack.state === "torn" ? "Finish pack" : "Daily pack";
-}
-
-/** Singular at one, like every count here. */
-function ticketLabel(pack: TodayCardPack): string {
-  if (pack.state === "done") return "View today's recap";
-  if (pack.state !== "torn") return "Open today's pack";
-  return `Finish your pack · ${pack.left} ${pack.left === 1 ? "card" : "cards"} left`;
 }

@@ -161,7 +161,7 @@ test.describe("buttons are printed, not lit", () => {
     server.set("getPackStatus", PACK_WAITING);
     await page.goto("/players");
     // Scoped to the page: the dock's pack wears the same cue.
-    const ticket = page.getByRole("main").getByRole("link", { name: /^open today's pack$/i });
+    const ticket = page.getByRole("main").getByRole("link", { name: "Daily pack" });
     await expect(ticket).toBeVisible();
     await expect(ticket.getByTestId("pack-waiting-dot")).toBeVisible();
     await expect(page.getByRole("link", { name: /today's pack is unopened/iu })).toBeVisible();

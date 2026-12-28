@@ -750,7 +750,7 @@ test.describe("the vault's secret shelf", () => {
     });
     await page.goto("/players");
     // Scoped to the page: the dock's pack wears the same cue.
-    const hero = page.getByRole("main").getByRole("link", { name: /^open today's pack$/i });
+    const hero = page.getByRole("main").getByRole("link", { name: "Daily pack" });
     await expect(hero).toBeVisible();
     await expect(hero.getByTestId("pack-waiting-dot")).toBeVisible();
   });
@@ -767,7 +767,7 @@ test.describe("the vault's secret shelf", () => {
       resetsAt: `${LEAGUE_DAY}T04:00:00Z`,
     });
     await page.goto("/players");
-    const hero = page.getByRole("main").getByRole("link", { name: "See today's cards again" });
+    const hero = page.getByRole("main").getByRole("link", { name: "Replay today's pack" });
     await expect(hero).toBeVisible();
     await expect(hero.getByTestId("pack-waiting-dot")).toHaveCount(0);
   });
@@ -826,9 +826,7 @@ test.describe("the vault's Today card", () => {
     await asMember(page);
     server.set("getMyCardStats", BEEN_BEFORE);
     await page.goto("/players");
-    await expect(
-      page.getByRole("main").getByRole("link", { name: /^open today's pack$/i }),
-    ).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "Daily pack" })).toBeVisible();
   });
 
   test("asks somebody new who they know, and leads them to their first pack", async ({ page }) => {
@@ -842,7 +840,7 @@ test.describe("the vault's Today card", () => {
     await expect(invitation.getByRole("listitem")).toHaveCount(0);
     // One thing to do up here. The shelf has nothing on it to arrange yet.
     await expect(page.getByRole("button", { name: /sort and filter/i })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /^open today's pack$/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Daily pack" })).toHaveCount(0);
     await invitation.getByRole("link", { name: /open your first pack/i }).click();
     await expect(page).toHaveURL(/\/players\/pack$/);
   });
@@ -850,7 +848,7 @@ test.describe("the vault's Today card", () => {
   test("asks somebody to finish a pack they walked away from", async ({ page }) => {
     await seedPack(page, [0]);
     await page.goto("/players");
-    await expect(page.getByRole("link", { name: "Finish your pack · 2 cards left" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Finish pack" })).toBeVisible();
   });
 
   test("counts down to the next one once today's is spent", async ({ page, server }) => {
@@ -874,8 +872,8 @@ test.describe("the vault's Today card", () => {
     await expect(page.getByText(/^next pack in \d+h$/i)).toBeVisible();
     // Nothing left to open, so what the ticket leads to is what was in it.
     const main = page.getByRole("main");
-    await expect(main.getByRole("link", { name: /open today's pack/i })).toHaveCount(0);
-    await expect(main.getByRole("link", { name: "View today's recap" })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Daily pack" })).toHaveCount(0);
+    await expect(main.getByRole("link", { name: "View recap" })).toBeVisible();
   });
 
   test("draws the streak ladder and claims a rung without leaving home", async ({

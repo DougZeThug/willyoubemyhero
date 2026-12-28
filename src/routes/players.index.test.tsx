@@ -1482,7 +1482,7 @@ describe("before there is a card", () => {
     packProgress.current = { state: "torn", left: 2, now: 0 };
     render(<PlayersPage />);
     expect(screen.queryByTestId("first-pack")).toBeNull();
-    expect(screen.getByRole("link", { name: /finish your pack/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Finish pack/ })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Showcase" })).toBeNull();
   });
 });

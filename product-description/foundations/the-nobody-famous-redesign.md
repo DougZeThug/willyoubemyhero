@@ -28,7 +28,9 @@ one table per area: what the old text calls a thing, and what a person sees now.
 
 At the top is the **daily pack** as a ticket, with the streak on its stub. Once the pack is
 open it is one quiet line, "View recap", with how long until the next one. "Finish pack" takes its
-place when a pack is half open. On a day with nothing to deal it says "No pack today" and leads
+place when a pack is half open, and "Replay today's pack" when it was opened on another phone. A
+screen reader and voice control get the ticket by the words printed on it, and how it stands as the
+description. On a day with nothing to deal it says "No pack today" and leads
 nowhere.
 
 Under it is the **showcase**: three cards you put on display, standing in the light. They are chosen
