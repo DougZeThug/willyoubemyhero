@@ -13,6 +13,8 @@ import {
   PLAYERS,
   rosterSlot,
   sealedPack,
+  SECRET_CARD,
+  secretSlot,
   serverFnName,
   stepOn,
   stubServerFns,
@@ -965,6 +967,78 @@ test.describe("opening a pack", () => {
     await expect(page.getByTestId("stand-step")).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('img[src$="/new.svg"]').first()).toBeAttached();
     await expect(page.locator('img[src$="/old.svg"]')).toHaveCount(0);
+  });
+
+  // January 1, on the screens: the day's five cards, held first because nothing of the promised
+  // set is out yet. Players and secrets are mixed on purpose, since the order has to survive that.
+  test("a stocked five-card pack keeps its words, order and layout from the tear to a reload", async ({
+    page,
+    server,
+  }) => {
+    const party = (id: string, name: string) =>
+      secretSlot({ id, pullId: `pull-${id}`, card: { ...SECRET_CARD, id, name } });
+    const slots = [
+      party("party-1", "Midnight Mo"),
+      rosterSlot("ep-bob"),
+      party("party-2", "Confetti Kit"),
+      party("party-3", "Bean D.Bag"),
+      rosterSlot("ep-carol"),
+    ];
+    const names = ["Midnight Mo", "Bob Blitz", "Confetti Kit", "Bean D.Bag", "Carol Crush"];
+    const day = {
+      claimed: true,
+      day: "2027-01-01",
+      openedToday: false,
+      dealable: true,
+      secretsOwned: 0,
+      resetsAt: null,
+      opensAt: null,
+      packSize: 5,
+      title: "Happy New Year",
+      line: "Five cards, today only.",
+    };
+    // Shut, and nobody can say for how long. The server keeps quiet about what is in it.
+    server.set("getPackStatus", {
+      ...day,
+      dealable: false,
+      held: true,
+      title: null,
+      line: null,
+      packSize: null,
+    });
+    await page.goto("/players/pack");
+    await expect(page.getByRole("heading", { name: "Today's pack is delayed" })).toBeVisible();
+    await expect(page.getByText("Your draw is safe. We'll keep checking here.")).toBeVisible();
+    await expect(sealedPack(page)).toHaveCount(0);
+
+    server.set("getPackStatus", day);
+    server.set("openPack", packResponse(slots, { day: day.day }));
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { name: "Happy New Year" })).toBeVisible();
+    await tearPack(page);
+    await expect(page.getByTestId("stand-step")).toHaveText(/1\s*\/\s*5/, { timeout: 20_000 });
+    await page.getByRole("button", { name: /reveal all/i }).click();
+
+    const recap = async () => {
+      const cards = page.getByTestId("summary-card");
+      await expect(cards).toHaveCount(5, { timeout: 30_000 });
+      for (const [i, name] of names.entries())
+        await expect(cards.nth(i)).toHaveAccessibleName(`Look at ${name}`);
+      await expect(page.getByRole("heading", { name: "Happy New Year", level: 1 })).toBeVisible();
+      await expect(page.getByText(/1 Jan 2027 · 5 cards/i)).toBeVisible();
+      // Three and then two, once the last of them has landed.
+      await expect
+        .poll(async () => {
+          const tops = await cards.evaluateAll((all) =>
+            all.map((card) => Math.round(card.getBoundingClientRect().top)),
+          );
+          return tops.map((top) => tops.filter((other) => other === top).length).join();
+        })
+        .toBe("3,3,3,2,2");
+    };
+    await recap();
+    await page.reload();
+    await recap();
   });
 
   test("a second phone picks up the pack the server already dealt", async ({ browser }) => {
