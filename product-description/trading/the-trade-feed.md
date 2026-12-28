@@ -2,8 +2,8 @@
 
 ## Summary
 
-When a trade completes, one sentence about it lands on every phone in the league.
-That sentence is the whole of what anybody outside the trade is told, and what it
+When a trade completes, a short entry about it lands on every phone in the league.
+That entry is the whole of what anybody outside the trade is told, and what it
 leaves out is more carefully decided than what it says.
 
 It names the two people. It counts the roster cards each of them handed over. It
@@ -164,8 +164,9 @@ this feed exists to start happens out loud, in a garden.
 
 **The second device.** Identical everywhere. Nothing about the feed is per-device.
 
-**Accessibility.** Each line is one list item and reads as one sentence; the
-colour on the named parts carries no meaning that the words do not. The panel is
+**Accessibility.** Each trade is one list item: the two names, with "traded with"
+between them, and then a list for each, called "Alice Ace gave" and "Bob Blitz
+gave". The colour on the cards carries no meaning that the words do not. The panel is
 an ordinary scrolling region.
 
 ## Edge cases
@@ -174,18 +175,16 @@ an ordinary scrolling region.
   was taught to name secrets at all, and a card whose catalogue entry has since
   been deleted. Both fall back to counting — "a secret", or "2 secrets" — which
   is why the older wording is still in the app rather than dead code.
-- **A mixed side.** Counts and names are joined with a plus: "2 cards + Gary the
-  Grill". The roster count always leads.
+- **A mixed side.** The count and each name have a line of their own under that
+  person's "Gave": "2 cards", then "Gary the Grill". The roster count always leads.
 - **An empty side.** If every roster card on one side has since been deleted, its
-  items are dropped when the record is written and that half of the sentence reads
-  "nothing". The line is still published.
+  items are dropped when the record is written and under that person's "Gave" stands
+  "Card details unavailable". The entry is still published.
 - **A card renamed after the fact.** The feed keeps the name the card had when it
   was traded. The vault shows the new one. Neither is wrong; they are answering
   different questions.
-- **A secret name containing a plus sign.** The sentence is assembled by joining
-  its parts with " + " and taken apart again on the same string to colour them, so
-  a card called "Salt + Pepper" reads as two separate highlighted pieces. Cosmetic
-  only, and noted below.
+- **A secret name containing a plus sign.** Nothing is joined and taken apart again
+  on the way to the screen, so a card called "Salt + Pepper" is one line like any other.
 - **No date on a line.** The feed says what happened and in what order, never
   when. A trade from three weeks ago sits under one from a minute ago with
   nothing on the page to tell them apart.

@@ -41,7 +41,8 @@ A duplicate is a duplicate, and a duplicate that beats the copy you hold is an
 
 A pack that was opened before, on another phone say, can be torn again to look at it: "Already
 opened. The same cards come out again. Nothing new is drawn.", and the button reads **Replay today's
-pack**. On the phone that opened it the screen goes straight to the recap.
+pack**. On the phone that opened it the screen goes straight to the recap, or back to the card they
+had got to when there are some still to turn.
 
 A day can have a pack of its own, with more cards in it, at least one of them from a set of the day
 and the rest from the sets it was made for. When those sets hold too few cards to fill it, others from

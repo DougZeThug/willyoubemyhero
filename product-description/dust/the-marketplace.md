@@ -23,8 +23,9 @@ feed — so your stall is the only place you will ever learn that your card sold
 You have two copies of the same card and you want dust for one. Under My stall you
 tap "List a spare". A drawer opens with a line for each card you hold more than
 one of: its name, its set and "2 copies, 1 to spare". Over it is how many copies
-that comes to, "4 spare copies, of 4 cards", and a field that finds a card by its
-name, the people on it, its team or its set.
+that comes to, "4 spare copies, of 4 cards". From seven cards on there is also a
+field that finds a card by its name, the people on it, its team or its set, and it
+stays for as long as something is typed in it.
 
 You tap a card and its copies open under it, each with its finish and what would
 stay: "Rare. You keep Mythic". Two copies of one finish are both there, as "copy 1"

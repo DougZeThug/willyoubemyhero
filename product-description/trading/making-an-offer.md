@@ -30,11 +30,12 @@ handful of cards, or with nothing spare, sees everything at once.
 have.
 
 Over either list is a field that finds a card by its name and, for a card you have, by the people on
-it, its team or its set. A card of theirs that you never held answers to its name alone, which is all
-you are told about it. Tap a card and it lifts into a ring, and the count at the top goes up; tap it
+it, its team or its set. A secret of theirs that you never held answers to its name alone, which is
+all you are told about it; a player's card answers to what the roster says of them, held or not. Tap a card and it lifts into a ring, and the count at the top goes up; tap it
 again and it drops out. The search, the filter and the place in the list stay as they were when you
-press Done, open the other side, go on to the last look and come back. Picking another person clears
-theirs and keeps yours.
+press Done, open the other side, go on to the last look and come back. Picking another person takes
+the chosen cards off both sides. The search, the filter and the place start over on their side, and
+stay as they were on yours.
 
 Once there is at least one card on each side **Review** wakes up and shows the deal: both cards, the
 finish of each copy, how many of each you hold before and after, whose last copy it is and who gets
