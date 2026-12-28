@@ -213,4 +213,5 @@ an ordinary scrolling region.
 - Assumption: no other screen in the app renders the completed-trades table. None
   was found at this commit.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; what each person gave, as the feed lists it now, was
+read again at `7092f67`.
