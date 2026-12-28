@@ -249,6 +249,37 @@ describe("after it", () => {
     expect(sheet.getByRole("button", { name: "Copy 0 of 1" })).toBeDisabled();
   });
 
+  it("puts nothing in the place of theirs once the guest's display was emptied there", async () => {
+    put({}, { pins: { "g:1|event": ["p:dana"] } });
+    claimed();
+    offer();
+    const sheet = await open();
+    now({}, { pins: { "g:1|event": [], "m:me|event": ["p:kj"] }, lines: { "m:me|event": "Mine" } });
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 1" }));
+    expect(showcase()).toMatchObject({
+      pins: { "m:me|event": ["p:kj"] },
+      lines: { "m:me|event": "Mine" },
+    });
+  });
+
+  it("leaves one alone that was copied there, and changed by them since", async () => {
+    const theirs = { "p:dana": { text: "Snores" }, "p:kj": { text: "Cheats" } };
+    put({ "g:1": theirs });
+    claimed();
+    offer();
+    const sheet = await open();
+    localStorage.setItem(
+      STORAGE_KEYS.guestClaims,
+      JSON.stringify({ v: 1, claims: { "g:1": { to: "m:me", copied: ["p:dana"] } } }),
+    );
+    now({ "g:1": theirs, "m:me": { "p:dana": { text: "Snores, and denies it" } } });
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 2 of 2" }));
+    expect(notes()["m:me"]).toEqual({
+      "p:dana": { text: "Snores, and denies it" },
+      "p:kj": { text: "Cheats" },
+    });
+  });
+
   it("counts an emptied Showcase with a title as one of their own", async () => {
     put(
       {},

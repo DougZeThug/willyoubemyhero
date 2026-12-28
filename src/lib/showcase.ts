@@ -176,8 +176,8 @@ function displayIn(record: ShowcaseRecord, actor: string | null) {
 export function copyDisplay(from: string, to: string): boolean {
   const { pins, lines } = store.get();
   const ids = pins[from];
-  // Gone since it was offered. Nothing is not to be put in the place of what they have.
-  if (!ids) return true;
+  // Gone or emptied since it was offered. Nothing is not to be put in the place of what they have.
+  if (!ids?.length) return true;
   const { [to]: _before, ...others } = lines;
   const line = lines[from];
   return store.set({

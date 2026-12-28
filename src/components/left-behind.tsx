@@ -178,8 +178,8 @@ function Review({
   const refused = trouble === "copy";
   const copy = () => {
     // They said yes to what they saw. In another tab one of these can have changed since, or they
-    // wrote one of their own there, and that is not what the tick was about. One that is not in
-    // the list any more needs nothing: it is the same under both names.
+    // wrote one of their own there, and that is not what the tick was about.
+    const offered = (key: string) => now.some((thing) => thing.key === key);
     const moved = things.filter((was) => {
       const is = now.find((thing) => thing.key === was.key);
       return is && !same(is, was);
@@ -188,11 +188,16 @@ function Review({
       const asked = moved.map((was) => was.key);
       setThings(now);
       setTicked([
-        ...ticked.filter((key) => !asked.includes(key) && now.some((thing) => thing.key === key)),
+        ...ticked.filter((key) => !asked.includes(key) && offered(key)),
         ...tickedAtFirst(now).filter((key) => asked.includes(key)),
       ]);
       setTrouble("changed");
-    } else if (onCopy(ticked)) onClose();
+      return;
+    }
+    // One that is not in the list any more needs nothing: it was copied in the other tab, or the
+    // guest's is gone, and what they have by now stays. After a refusal it is the other way round:
+    // the screen has the copies already, so none is listed, and all of them are still to be saved.
+    if (onCopy(refused ? ticked : ticked.filter(offered))) onClose();
     else setTrouble("copy");
   };
   const labelOf = useCardLabels(held);
