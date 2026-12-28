@@ -451,7 +451,9 @@ describe("the climb", () => {
 
   it("stops shoving the card the moment somebody asks for less motion", async () => {
     const cancel = vi.fn();
-    Element.prototype.animate = vi.fn(() => ({ cancel }) as unknown as Animation);
+    // On the div alone, which is what the shove moves. On Element, Motion would take it for a
+    // browser that animates and build its own, which jsdom has no Animation for.
+    HTMLDivElement.prototype.animate = vi.fn(() => ({ cancel }) as unknown as Animation);
     const props = { bundle: null, cursor: 0, cards: undefined, revealed: [], universalBack: null, pullCounts: undefined, peeking: true, busy: false, revealing: true, onReveal: () => {}, onAdvance: () => {} }; // prettier-ignore
     const { rerender } = render(<PackStand slots={[rare()]} {...props} />);
     await pass(100);
@@ -459,7 +461,7 @@ describe("the climb", () => {
     setMatchMedia((q) => q.includes("reduce"));
     rerender(<PackStand slots={[rare()]} {...props} />);
     expect(cancel).toHaveBeenCalledTimes(1);
-    Reflect.deleteProperty(Element.prototype, "animate");
+    Reflect.deleteProperty(HTMLDivElement.prototype, "animate");
   });
 });
 
