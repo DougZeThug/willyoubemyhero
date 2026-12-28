@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ViewerFace, type ViewerCard } from "@/components/card-viewer";
+import { CardNote } from "@/components/edition-note";
 import { PresentationMode } from "@/components/presentation-mode";
 import { PrintImage } from "@/components/print-image";
 import { TierScope } from "@/components/tier-scope";
@@ -259,7 +260,10 @@ function Print({
         onTap={tap.run}
         note={
           <>
-            <div className="nf-under">{line && !alone && <p className="nf-trio">{line}</p>}</div>
+            <div className="nf-under">
+              {line && !alone && <p className="nf-trio">{line}</p>}
+              <CardNote id={favouriteIdOf(card)} />
+            </div>
             <Caption card={card} />
           </>
         }

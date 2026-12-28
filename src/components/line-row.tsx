@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -50,10 +50,17 @@ export function LineButton({
   onClick,
   pressed,
   disabled,
+  ref,
   ...content
-}: Content & { onClick: () => void; pressed?: boolean; disabled?: boolean }) {
+}: Content & {
+  onClick: () => void;
+  pressed?: boolean;
+  disabled?: boolean;
+  ref?: Ref<HTMLButtonElement>;
+}) {
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onClick}
       aria-pressed={pressed}

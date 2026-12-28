@@ -28,6 +28,7 @@ import {
   secretPrintFacts,
 } from "@/components/print-details";
 import { peopleLine } from "@/lib/secret-cards";
+import { EditionNoteLine } from "@/components/edition-note";
 import { ShowcaseSpot } from "@/components/showcase-spot";
 import type { DisplayPin } from "@/hooks/use-display-pin";
 import {
@@ -229,7 +230,9 @@ export function CardViewer({
   // to it: Escape over an open menu means "shut the menu", and the arrow keys
   // mean "move down it" — neither of them means "leave the card".
   const [menuOpen, setMenuOpen] = useState(false);
-  const covered = Boolean(over);
+  /** The sheet a note is written on is up. */
+  const [noting, setNoting] = useState(false);
+  const covered = Boolean(over) || noting;
   const favourites = useVaultFavourites();
   const { gyro, toggle: toggleGyro } = useCardGyro();
   // role="dialog" and aria-modal describe an overlay; they do not confine one.
@@ -537,6 +540,15 @@ export function CardViewer({
               {!locked && (
                 <PrintDetails
                   facts={card.kind === "secret" ? secretPrintFacts(card) : rosterPrintFacts(card)}
+                />
+              )}
+              {!locked && (
+                <EditionNoteLine
+                  id={favouriteId}
+                  name={card.name}
+                  open={noting}
+                  onOpenChange={setNoting}
+                  container={surface}
                 />
               )}
             </div>

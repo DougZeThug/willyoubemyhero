@@ -58,6 +58,8 @@ up from the pack it came in: a card that came in a trade carries somebody else's
 the buttons too, for a phone that is being turned round, and another brings them back. Back,
 Escape, or a throw downwards puts the card away and leaves the vault exactly where it was. The
 same stage opens from the showcase on You and from every card and line of a pack's recap.
+A card with an [edition note](../cards/looking-closer.md) has it on a strip of paper under the
+print. The stage never asks for one.
 Details leads to the card's page. No address and no history entry says which card was up.
 
 Under the display comes what is only there sometimes: a streak reward to collect, an offer that is
@@ -241,6 +243,7 @@ pack screen. A phone that had already chosen keeps its choice. The rest is in
 | Kept on the phone | Since the redesign                                                                                                           |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Showcase          | New. Per person and event, with the line over it.                                                                            |
+| Edition notes     | New. Per person and card. On You, "This phone" says how many there are and erases them all.                                  |
 | Vault view        | The old choice of two or three a row is still read. The new views are stored beside it, so an older version still opens too. |
 | Reduce motion     | New. Off unless chosen.                                                                                                      |
 | Everything else   | Unchanged: favourites, order and folds, a pack in progress, sound, haptics, tilt.                                            |

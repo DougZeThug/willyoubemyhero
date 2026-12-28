@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 import { useCardSfx, useHaptics } from "@/lib/card-sfx";
 import { requestGyroAccess, setTiltWanted, useTiltWanted } from "@/lib/gyro";
+import { useAllNotes } from "@/lib/edition-notes";
 import { useMotionOff } from "@/lib/motion-pref";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +19,7 @@ export function DeviceSettings({ className }: { className?: string }) {
       <HapticsRow />
       <TiltRow />
       <MotionRow />
+      <NotesRow />
     </div>
   );
 }
@@ -133,6 +135,42 @@ function TiltRow() {
       on={wanted}
       onToggle={toggle}
     />
+  );
+}
+
+/**
+ * The way to every note on the phone, those under a card that has since been traded away and
+ * those a guest left behind when they signed in included. Not there while there are none.
+ */
+function NotesRow() {
+  const { count, eraseAll } = useAllNotes();
+  if (count === 0) return null;
+  return (
+    <div className="flex min-h-14 items-center gap-3 py-3">
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold tracking-tight">Edition notes</span>
+        <span className="block text-label text-muted-foreground">
+          {count === 1
+            ? "1 on this phone"
+            : `${count} on this phone, whoever's cards they are under`}
+          .
+        </span>
+      </span>
+      <button
+        type="button"
+        aria-label="Erase all edition notes on this phone"
+        className="nf-turn -mr-2.5"
+        onClick={() => {
+          const undo = eraseAll();
+          toast("Notes erased", {
+            id: "edition-note",
+            action: { label: "Undo", onClick: undo },
+          });
+        }}
+      >
+        Erase
+      </button>
+    </div>
   );
 }
 

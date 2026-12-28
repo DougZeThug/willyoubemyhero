@@ -109,11 +109,26 @@ or finish on a standard roll, and not the chance of drawing this card, and under
 a reward with a guaranteed level has better odds. A number nobody could read is left out. One holder is
 "1 current holder", and nobody is ever told they are the only one.
 
+**Edition note** is the last line. A friend types up to 60 characters there or draws with a finger, or
+the card's owner puts down a memory. Undo takes back the last line of a drawing. After Done the sheet
+asks "Keep this one?", for whoever the phone belongs to, and only Keep it keeps it. From then on it
+stands on a strip of paper under the card whenever the card is held up on the quiet stage. The line opens
+the note again, to write another or to erase it, and erasing asks first.
+
+It is a note and not a signature: nobody is named, and the app does not say who wrote it. It belongs
+to the card and not to one copy of it, because the vault knows how many of a card somebody holds and
+not which one was on the table. It is kept in this browser, under whoever is using the phone. No
+server gets it, and it is no part of the print, the back, a price, a trade or a shared picture. The sheet
+says so before anything is written, and says what loses it: clearing the browser, and signing in
+with another name. A guest's notes stay behind with the guest. If the card is traded away its note
+is out of sight, and there again if the card comes back. Every note on the phone, those included, can
+be erased under "This phone" on You and in the menu, with an Undo.
+
 ### Leave without acting
 
 Nothing is recorded. Tilting, zooming, flipping and reading Print details write nothing, tell
 nobody and are gone the moment you leave the screen. There is no "last viewed
-face" and no zoom that survives a reload. Only Add to Showcase and Remove keep anything.
+face" and no zoom that survives a reload. Only Add to Showcase, Remove and a kept note keep anything.
 
 ### The tap that starts something
 

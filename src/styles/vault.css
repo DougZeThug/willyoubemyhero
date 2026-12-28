@@ -1442,7 +1442,11 @@ button.nf-plaque:active {
   width: min(
     92vw,
     34rem,
-    (100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(11.5rem, 240px)) * 5 / 7
+    (
+        100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(11.5rem, 240px) -
+          var(--note, 0rem)
+      ) *
+      5 / 7
   );
   pointer-events: none;
 }
@@ -1461,10 +1465,14 @@ button.nf-plaque:active {
   color: var(--muted-foreground);
   text-align: center;
 }
-/* What there is to say about it that the print does not: what the three are together. It takes
-   its own height off the print, so a display without one is as big as it ever was. */
+/* What there is to say about it that the print does not: what the three are together, and what a
+   friend put on a strip of paper. Each takes its own height off the print (--trio, --note), so a
+   display that has neither is as big as it ever was. */
 .nf-quiet:has(.nf-trio) {
   --trio: min(2.25rem, 76px);
+}
+.nf-quiet:has(.nf-note) {
+  --note: min(5.5rem, 124px);
 }
 /* As wide as the glass and not as the print, which on a short phone is narrower than the joke,
    and than its own row of buttons. */
@@ -1477,6 +1485,50 @@ button.nf-plaque:active {
   font: 800 min(1.375rem, 8vw) / 1.1 var(--font-display);
   text-align: center;
   text-wrap: balance;
+}
+.nf-note {
+  display: grid;
+  width: fit-content;
+  min-width: 9rem;
+  max-width: min(100%, 24rem);
+  min-height: 68px;
+  margin: 14px auto 0;
+  padding: 8px 18px;
+  place-items: center;
+  rotate: -1.2deg;
+  border-radius: 2px;
+  background: var(--paper);
+  box-shadow: 0 6px 18px oklch(0.09 0.04 280 / 45%);
+  color: oklch(0.29 0.09 280);
+}
+.nf-note p {
+  /* Grows with the phone's text, up to where three lines of it would leave no print. */
+  font: italic 700 min(1.1875rem, 7.5vw) / 1.12 var(--font-display);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.nf-note svg {
+  width: 180px;
+  max-width: 100%;
+}
+.nf-note path,
+.nf-pad path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 7;
+}
+/* The same strip, as large as the sheet is wide. */
+.nf-pad {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  background: var(--paper);
+  color: oklch(0.29 0.09 280);
+  cursor: crosshair;
+  touch-action: none;
 }
 /* The rest of the display. As small as a thumb can still hit, because the print is the point. */
 .nf-strip {
@@ -1513,7 +1565,7 @@ button.nf-plaque:active {
     34rem,
     (
         100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(14.75rem, 300px) -
-          var(--trio, 0rem)
+          var(--trio, 0rem) - var(--note, 0rem)
       ) *
       5 / 7
   );
