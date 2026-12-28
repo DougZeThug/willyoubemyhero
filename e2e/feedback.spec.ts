@@ -81,10 +81,8 @@ test.describe("waiting", () => {
     // And no card at all yet — not a face-down one either.
     await expect(page.getByRole("img", { name: /Alice Ace/ })).toHaveCount(0);
 
-    // Then the real shelf, in the same boxes.
-    await expect(
-      page.getByRole("link", { name: /Alice Ace, missing from your Vault/ }),
-    ).toBeVisible();
+    // Then the real shelf. Nobody has opened a pack here, so it is the roster by name.
+    await expect(page.getByRole("link", { name: /^Alice Ace/ })).toBeVisible();
     await expect(skeletons).toHaveCount(0);
   });
 

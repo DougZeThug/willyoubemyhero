@@ -1278,6 +1278,44 @@ describe("before there is a card", () => {
     expect(screen.getByRole("heading", { name: "Roster" })).toBeInTheDocument();
   });
 
+  it("gives the names the room, and says once what it means that none of them is here", () => {
+    guest();
+    render(<PlayersPage />);
+    const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    const rows = within(shelf).getAllByRole("listitem");
+    // To a screen reader too: whose card it is, and not eighteen times that it is missing.
+    expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual(["Abe", "Bea"]);
+    expect(within(shelf).getAllByText(/none of them is in your Vault yet/)).toHaveLength(1);
+    expect(within(shelf).queryByText(/missing from your vault/i)).toBeNull();
+    // Beside each a back, which is a picture and a small one, and no binder page of them.
+    for (const row of rows) expect(row.querySelectorAll(".nf-who-back")).toHaveLength(1);
+    expect(shelf.querySelector(".nf-grid")).toBeNull();
+  });
+
+  it("draws no binder it would have to take away again while the pack is being looked up", () => {
+    guest();
+    packProgress.current = { state: "loading", left: 0, now: 0 };
+    const view = render(<PlayersPage />);
+    const shelf = () => screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    expect(within(shelf()).getAllByTestId("card-skeleton")).toHaveLength(2);
+    expect(shelf().querySelector(".nf-grid")).toBeNull();
+    packProgress.current = { state: "sealed", left: 0, now: 0 };
+    view.rerender(<PlayersPage />);
+    expect(within(shelf()).queryAllByTestId("card-skeleton")).toEqual([]);
+    expect(within(shelf()).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("is a binder again once there is a card in it", () => {
+    actor.current = "g:me";
+    useMemberSession.mockReturnValue(null);
+    useMySecrets.mockReturnValue({ data: { cards: PETS, pulled: 2 } });
+    packProgress.current = { state: "done", left: 0, now: 0 };
+    render(<PlayersPage />);
+    const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
+    expect(shelf.querySelector(".nf-who")).toBeNull();
+    expect(within(shelf).getAllByRole("link", { name: /missing from your Vault/ })).toHaveLength(2);
+  });
+
   it("finds a name on the roster for a guest, and says so when nobody has it", async () => {
     guest();
     render(<PlayersPage />);

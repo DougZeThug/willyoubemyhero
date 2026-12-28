@@ -1414,6 +1414,22 @@ button.nf-plaque:active {
   border-top: 2px dashed oklch(0.502 0.1 57 / 47%);
   text-align: center;
 }
+/* The roster by name, for somebody with nobody's card yet. A second column as soon as a name has
+   room beside another, and never a back that is bigger than the name it stands next to. */
+.nf-who {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  column-gap: 28px;
+}
+.nf-who-back {
+  flex: none;
+  width: 36px;
+  opacity: 0.75;
+}
+.nf-tile-name.nf-who-name {
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
 /* Two lines of whole names. What does not fit goes under the edge, a line at a time. */
 .nf-invite-names {
   display: flex;

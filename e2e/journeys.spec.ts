@@ -174,7 +174,14 @@ test.describe("results", () => {
     // nothing is collected and the whole set starts shut. The names stay
     // readable — the slot says which card it is hiding, just not what is on it.
     await page.goto("/players");
-    await expect(page.getByText("Missing from your Vault")).toHaveCount(PLAYERS.length);
+    const rows = page.locator(".nf-who a");
+    await expect(rows).toHaveCount(PLAYERS.length);
+    // Said once for all of them, and every back smaller than the name it stands beside.
+    await expect(page.getByText(/none of them is in your Vault yet/)).toHaveCount(1);
+    const back = (await rows.first().locator(".nf-who-back").boundingBox())!;
+    const name = (await rows.first().locator(".nf-who-name").boundingBox())!;
+    expect(back.width).toBeLessThan(48);
+    expect(name.width).toBeGreaterThan(back.width);
   });
 
   /**

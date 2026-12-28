@@ -41,8 +41,9 @@ import { useFocusBack } from "@/hooks/use-focus-back";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useAuthUser } from "@/hooks/use-account";
 import { FirstPack } from "@/components/first-pack";
+import { RosterNames, RosterNamesWaiting } from "@/components/roster-names";
 import { VaultEmpty } from "@/components/vault-empty";
-import { isFirstVisit } from "@/lib/first-visit";
+import { isFirstVisit, mayBeFirstVisit } from "@/lib/first-visit";
 import { setTradeIntent } from "@/lib/trade-intent";
 import { VaultResults } from "@/components/vault-results";
 import { VaultSection } from "@/components/vault-section";
@@ -895,7 +896,7 @@ function PlayersPage() {
     if (saved) toast("Display saved", { id: "vault-display" });
     return saved;
   };
-  const invited = isFirstVisit({
+  const visit = {
     roster: !shelfWaiting && !rosterFailed && rows.length > 0,
     online: !offline,
     offers: tradeUnread,
@@ -908,7 +909,10 @@ function PlayersPage() {
     dealt: packWaiting,
     prints,
     packsOpened: mine.statsKnown ? mine.packsOpened : null,
-  });
+  };
+  const invited = isFirstVisit(visit);
+  /** Nothing to draw the roster as yet: what they hold, or whether this is a first visit. */
+  const rosterWaiting = shelfWaiting || mayBeFirstVisit(visit);
   // For somebody who has not opened a pack, and is deciding by who is in it. There is no search
   // of the binder yet, because there is nothing in the binder.
   const someone = invited ? query.trim() : "";
@@ -927,9 +931,9 @@ function PlayersPage() {
   // so the card goes home rather than away. See card-flight.ts. And the focus with it, for
   // whoever went out with a keyboard and would otherwise be back at the top of the page.
   useLayoutEffect(() => {
-    if (shelfWaiting) return;
+    if (rosterWaiting) return;
     comeHome()?.closest("a")?.focus({ preventScroll: true });
-  }, [shelfWaiting]);
+  }, [rosterWaiting]);
 
   /**
    * The open shelf, or the strip's snapshot, as the viewer draws it.
@@ -1261,8 +1265,7 @@ function PlayersPage() {
           to="/players/$id"
           params={{ id: p.id }}
           search={{ view: 1 }}
-          // Only on to who is on the screen, for somebody who has looked a name up.
-          state={{ binder: someone ? found.map((other) => other.id) : visibleRoster }}
+          state={{ binder: visibleRoster }}
           onClick={() => takeOff(favourite)}
           className="nf-tile-link group"
           // One sentence, and the parts of it out of the way. Read piece by piece, a card back
@@ -1392,15 +1395,20 @@ function PlayersPage() {
             Try again
           </button>
         </div>
-      ) : shelfWaiting ? (
+      ) : rosterWaiting ? (
         <>
           <p role="status" className="sr-only">
             Counting your collection…
           </p>
-          {cardGrid(
-            Array.from({ length: rows.length || SKELETON_TILES }, (_, i) => (
-              <CardSkeleton key={i} />
-            )),
+          {/* Where no pack was ever opened, the names are what is coming. */}
+          {mayBeFirstVisit(visit) || (actor === null && !member) ? (
+            <RosterNamesWaiting count={rows.length || SKELETON_TILES} />
+          ) : (
+            cardGrid(
+              Array.from({ length: rows.length || SKELETON_TILES }, (_, i) => (
+                <CardSkeleton key={i} />
+              )),
+            )
           )}
         </>
       ) : rows.length === 0 ? (
@@ -1410,42 +1418,24 @@ function PlayersPage() {
         </div>
       ) : rosterRows.length === 0 ? (
         <p className="p-6 text-center text-muted-foreground">Everybody is in your favorites.</p>
+      ) : invited ? (
+        <RosterNames
+          query={query}
+          onQuery={setQuery}
+          players={found.map((p) => ({
+            id: p.id,
+            name: p.participant.name,
+            heldBy: heldByLabel(pullCounts.data?.[p.id]),
+            flight: rosterFavouriteId(p.id),
+          }))}
+          back={cardBack.data?.urls ?? null}
+          onOpen={takeOff}
+        />
       ) : (
-        // As tall as it was, near enough, or the field slides down the page as the names go.
-        <div className={cn(someone && "min-h-[70dvh]")}>
-          {invited && (
-            <>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                aria-label="Find a roster player"
-                placeholder="Find a roster player"
-                autoComplete="off"
-                className="nf-field mb-4"
-              />
-              <p
-                role="status"
-                className={cn(
-                  found.length > 0 ? "sr-only" : "p-4 text-center text-muted-foreground",
-                )}
-              >
-                {someone === ""
-                  ? ""
-                  : found.length === 0
-                    ? // The same words whether or not a hidden card has that name. Anything
-                      // more helpful here would be telling somebody that one does.
-                      `No roster match for “${someone}”. Packs also include teams, pets and friends.`
-                    : `${found.length} ${found.length === 1 ? "player" : "players"} called “${someone}”.`}
-              </p>
-            </>
-          )}
-          {found.length > 0 &&
-            cardGrid(
-              found.map((p) => rosterTile(p, found.length === 1)),
-              found.length === 1,
-            )}
-        </div>
+        cardGrid(
+          rosterRows.map((p) => rosterTile(p, rosterRows.length === 1)),
+          rosterRows.length === 1,
+        )
       )}
     </>
   );
