@@ -225,7 +225,7 @@ describe("the page-height token reserves the header that is really there", () =>
    * the notch or the tab bar's clearance, which are carried as env()/var() and
    * cancel against the header's own pt-safe and main's padding.
    */
-  const tokenLine = /--page-min-h:\s*calc\(100dvh([^)]*(?:\)[^)]*)*?)\);/.exec(css)?.[1] ?? "";
+  const tokenLine = /--page-min-h:\s*calc\(\s*100dvh([^)]*(?:\)[^)]*)*?)\);/.exec(css)?.[1] ?? "";
   const reservedPx = [...tokenLine.matchAll(/-\s*([\d.]+)(rem|px)\b/g)]
     .map(([, n, unit]) => Number(n) * (unit === "rem" ? 16 : 1))
     .reduce((a, b) => a + b, 0);
