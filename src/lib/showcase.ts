@@ -119,23 +119,6 @@ export function pinnedIds(
   return kept.length === staged.length ? staged : kept;
 }
 
-/**
- * One card onto the stage, or off it.
- *
- * A full stage gives up its last spot, and says which card that was: it is the one thing
- * here a person might not have meant.
- */
-export function togglePin(
-  current: readonly string[],
-  id: string,
-): { ids: string[]; on: boolean; dropped: string | null } {
-  if (current.includes(id)) {
-    return { ids: current.filter((pin) => pin !== id), on: false, dropped: null };
-  }
-  const kept = current.slice(0, SHOWCASE_SPOTS - 1);
-  return { ids: [...kept, id], on: true, dropped: current[SHOWCASE_SPOTS - 1] ?? null };
-}
-
 export function useShowcase(actor: string | null, eventId: string | null) {
   const record = store.useValue();
   const owner = showcaseOwner(actor, eventId);

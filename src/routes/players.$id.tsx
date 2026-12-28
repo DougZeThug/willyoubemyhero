@@ -167,6 +167,8 @@ function PlayerCardPage() {
   const replay = useIntroductionReplay(id, viewing);
   // The viewer or the introduction.
   const { covered } = replay;
+  /** Which card leaves the Showcase for this one is being asked. */
+  const [asking, setAsking] = useState(false);
   // Off while something is over this page: the card up there is the one in the
   // hand, and this one would be leaning behind it for nobody.
   const { gyro, toggle: toggleGyro } = useCardGyro(!covered);
@@ -218,13 +220,13 @@ function PlayerCardPage() {
       // The viewer keeps its own keyboard: `go` drops `?view=1`, so an arrow key
       // pressed over the full-screen card would step to the next player and shut
       // the viewer on the same keystroke. The introduction likewise.
-      if (covered) return;
+      if (covered || asking) return;
       if (e.key === "ArrowLeft") go(prev?.id);
       if (e.key === "ArrowRight") go(next?.id);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, prev?.id, next?.id, sharing, covered]);
+  }, [go, prev?.id, next?.id, sharing, covered, asking]);
 
   const rarities = useMemo(() => rarityMap(bundle), [bundle]);
 
@@ -245,12 +247,12 @@ function PlayerCardPage() {
     waiting: !mine.ready,
     rosterUnread: !mine.countKnown,
     roster: useMemo(() => roster.filter((p) => collection[p.id]), [roster, collection]),
-    faces: undefined,
+    faces: cards.data,
     collected: collection,
     secrets: useMySecrets(actor),
     suggested: favourites.ids,
   });
-  const display = useDisplayPin(stage.pins, stage.save);
+  const display = useDisplayPin(stage);
   const pack = usePackToday(actor);
 
   // Rarest card you hold. `rank` runs rarest-first, so the lowest wins.
@@ -885,7 +887,14 @@ function PlayerCardPage() {
                 missing
               ) : (
                 <div className="mt-4 flex min-h-12 flex-wrap gap-2">
-                  <ShowcaseSpot key={ep.id} display={display} id={favouriteId} name={name} />
+                  <ShowcaseSpot
+                    key={ep.id}
+                    display={display}
+                    id={favouriteId}
+                    name={name}
+                    asking={asking}
+                    onAsking={setAsking}
+                  />
                   {copies > 1 && (
                     <button
                       type="button"

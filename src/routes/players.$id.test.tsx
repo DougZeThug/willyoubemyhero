@@ -371,10 +371,23 @@ describe("putting this card in the Showcase", () => {
     delete (Element.prototype as Partial<Element>).scrollTo;
   });
 
-  it("joins the cards the vault was suggesting, and does not replace them", () => {
+  it("asks which of the three the vault was suggesting it stands in for", async () => {
     const id = openAlice(null);
     put();
-    expect(up()).toEqual([id("Dave"), id("Carol"), id("Alice")]);
+    expect(up()).toBeUndefined();
+    fireEvent.click(await screen.findByRole("button", { name: "Take Carol off" }));
+    expect(up()).toEqual([id("Dave"), id("Alice"), id("Bob")]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo", hidden: true }));
+    expect(up()).toEqual([id("Dave"), id("Carol"), id("Bob")]);
+  });
+
+  it("does not turn to the next player under that question", async () => {
+    openAlice(null);
+    put();
+    await screen.findByRole("dialog", { name: "Which card comes off?" });
+    navigate.mockClear();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("takes the place of a card since traded away, not of one that is still here", () => {

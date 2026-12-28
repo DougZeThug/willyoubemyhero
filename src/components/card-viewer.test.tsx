@@ -496,26 +496,48 @@ describe("CardViewer, what you can do with the card", () => {
     expect(onOffer).toHaveBeenCalledOnce();
   });
 
-  it("puts a card in the Showcase, says when it stands there, and takes it out on purpose", async () => {
-    const display = { ready: true, isOn: vi.fn(() => false), toggle: vi.fn() };
-    const { rerender, props } = renderViewer({ cards: [secret()], display });
-    await userEvent.click(screen.getByRole("button", { name: "Add to Showcase" }));
-    expect(display.toggle).toHaveBeenCalledWith("s:secret-gary", "Gary The Grill");
+  /** The Showcase with these on it. */
+  const display = (...ids: string[]) => ({
+    ready: true,
+    line: "",
+    spots: ids.map((id) => ({ id, card: { id, name: id, url: null, collection: null } })),
+    set: vi.fn(),
+  });
 
-    rerender(<CardViewer {...props} display={{ ...display, isOn: () => true }} />);
+  it("puts a card in the Showcase, says when it stands there, and takes it out on purpose", async () => {
+    const empty = display();
+    const { rerender, props } = renderViewer({ cards: [secret()], display: empty });
+    await userEvent.click(screen.getByRole("button", { name: "Add to Showcase" }));
+    expect(empty.set).toHaveBeenCalledWith(["s:secret-gary"], "cardPick");
+
+    // Next time.
+    const up = display("s:secret-gary");
+    rerender(<CardViewer {...props} cards={[secret({ id: "s2" })]} display={up} />);
+    rerender(<CardViewer {...props} display={up} />);
     // A state in words, and not a second gold button that undoes it when it is pressed.
     expect(screen.queryByRole("button", { name: /add to showcase/i })).toBeNull();
     expect(screen.getByText("In your Showcase").closest("button")).toBeNull();
     const out = screen.getByRole("button", { name: "Remove Gary The Grill from your Showcase" });
     expect(out).not.toHaveClass("nf-btn");
     await userEvent.click(out);
-    expect(display.toggle).toHaveBeenCalledTimes(2);
+    expect(up.set).toHaveBeenCalledWith([], "cardPut");
+  });
+
+  it("stands still, keys and all, while it asks which card comes off a full one", async () => {
+    const { props } = renderViewer({ cards: [secret(), secret({ id: "s2" })], display: display("a", "b", "c") }); // prettier-ignore
+    await userEvent.click(screen.getByRole("button", { name: "Add to Showcase" }));
+    const sheet = await screen.findByRole("dialog", { name: "Which card comes off?" });
+    // Inside the viewer, which has the focus and is over everything outside it.
+    expect(screen.getByTestId("card-viewer")).toContainElement(sheet);
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    expect(props.onStep).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 
   it("leaves the focus alone when the next card is in the Showcase and this one was not", () => {
-    const display = { ready: true, isOn: (id: string) => id === "s:s2", toggle: vi.fn() };
     const cards = [secret(), secret({ id: "s2", name: "The Gazebo" })];
-    const { rerender, props } = renderViewer({ cards, display });
+    const { rerender, props } = renderViewer({ cards, display: display("s:s2") });
     rerender(<CardViewer {...props} index={1} />);
     expect(
       screen.getByRole("button", { name: "Remove The Gazebo from your Showcase" }),
@@ -523,7 +545,7 @@ describe("CardViewer, what you can do with the card", () => {
   });
 
   it("neither pins nor displays a card nobody has packed", () => {
-    renderViewer({ cards: locked(), index: 0, display: { ready: true, isOn: () => false, toggle: vi.fn() } }); // prettier-ignore
+    renderViewer({ cards: locked(), index: 0, display: display() });
     expect(screen.queryByRole("button", { name: /pin|showcase/i })).toBeNull();
   });
 

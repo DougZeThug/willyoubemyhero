@@ -99,12 +99,7 @@ export function EditionNoteButton({
   const button = useFocusBack(open);
   return (
     <>
-      <button
-        ref={button}
-        type="button"
-        onClick={() => onOpenChange(true)}
-        className="nf-textlink px-2"
-      >
+      <button ref={button} type="button" onClick={() => onOpenChange(true)} className="nf-textlink">
         <PenLine aria-hidden className="h-4 w-4" />
         {note ? "View note" : "Leave a note"}
       </button>

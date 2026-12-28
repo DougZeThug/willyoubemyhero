@@ -842,15 +842,7 @@ function PlayersPage() {
 
   const [editingStage, setEditingStage] = useState(false);
   const faceUp = useMemo(() => rows.filter((p) => !isLocked(p.id)), [rows, isLocked]);
-  const {
-    held: heldCards,
-    staged,
-    ids: stagedNow,
-    pins,
-    save: savePins,
-    editor: stageEditor,
-    missing: stageMissing,
-  } = useStage({
+  const showcase = useStage({
     actor,
     eventId,
     waiting: shelfWaiting,
@@ -862,7 +854,15 @@ function PlayersPage() {
     // Nobody has chosen yet: their favourites first, then whatever came last.
     suggested: favouriteIds,
   });
-  const display = useDisplayPin(pins, savePins);
+  const {
+    held: heldCards,
+    staged,
+    ids: stagedNow,
+    save: savePins,
+    editor: stageEditor,
+    missing: stageMissing,
+  } = showcase;
+  const display = useDisplayPin(showcase);
   const quiet = useQuietStage();
   /** The Showcase has a way in on the fan as well, and that one keeps its own place. */
   const [shownFromView, setShownFromView] = useState(false);

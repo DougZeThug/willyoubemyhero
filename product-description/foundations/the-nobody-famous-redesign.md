@@ -34,8 +34,8 @@ nowhere.
 Under it is the **showcase**: three cards you put on display, standing in the light. They are chosen
 with "Add to Showcase" on a card or with Edit beside the title. **Show**, next to it, holds the
 whole display up. They are kept on this phone, for whoever is using it, and nobody else sees them. A
-card you no longer hold leaves the stage by itself. A fourth takes the place of the third, and a
-message offers Undo. With nothing chosen the stage shows your favorites, then your newest cards.
+card you no longer hold leaves the stage by itself. A fourth asks "Which card comes off?", with the
+three and their title in view, and takes the place of the one that is picked. Cancel changes nothing. With nothing chosen the stage shows your favorites, then your newest cards.
 Those of them that came out of the pack just opened stand in the order of its receipt. A pack never
 changes a display somebody has chosen, and one of more than three cards never makes the display
 bigger.
