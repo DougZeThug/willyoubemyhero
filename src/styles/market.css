@@ -248,6 +248,25 @@
 .nf-felt[data-compact] .nf-pile[data-count="1"] {
   max-width: min(27vw, 106px);
 }
+/* The two cards of the example a guest is shown, face down. */
+.nf-example-card {
+  max-width: min(27vw, 106px);
+  margin: 13px auto 0;
+  rotate: -4deg;
+}
+.nf-tray:last-child .nf-example-card {
+  rotate: 4deg;
+}
+.nf-example-name {
+  margin-top: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.nf-example-dust {
+  flex: none;
+  font: 700 1.0625rem var(--font-mono);
+}
 .nf-deal {
   display: grid;
   grid-template-columns: 1fr 2fr;

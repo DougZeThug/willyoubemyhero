@@ -193,9 +193,18 @@ plays over a card that is still face down.
 
 Wherever a screen needs a name, the two ways to get one stand side by side before any list:
 **Collect as a friend**, an account, and **I have a player code**. Sign in is under them. This
-is what a guest finds on Trade, Market, You and at the claim address, and each brings them back
-to where they were going. The roster to pick from comes after "I have a player code". A phone
-that has had a name before is offered its cards back and no new account.
+is what a guest finds on You and at the claim address, and each brings them back to where they were
+going. The roster to pick from comes after "I have a player code". A phone that has had a name
+before is offered its cards back and no new account.
+
+A guest on Trade or Market finds out first what the tab does. Trade lays out an example offer on the
+same table as a real one: a card they would have twice on the left, one they are missing on the
+right, how many of each are held before and after, and what happens on a yes and on a no. The names
+are two people from the roster and both cards lie face down. Market has a receipt: how many Rare
+secrets it takes to buy a bonus pull, what they pay, what the pull costs and what is left, worked out
+from the prices the Dust desk charges. Under either is one button, to the two ways above, and "I have
+a player code". Somebody who has an account and no name, whose phone has had a name before, or who
+came to ask for a card is past the example and gets the doors, or the name box, at once.
 
 Somebody who came by **Ask for this card** is told "You're asking for AJ Dewalt" on Trade, on the
 code form and on the sign-in page, and Trade then opens with that card asked for. Nothing is sent.
@@ -226,8 +235,8 @@ them and a swipe alike.
 
 **Market** has three parts. _Cards_ is the shelf with a price tag on each. _My stall_ is what
 you are selling. _Dust desk_ holds the bonus pull, burning a spare, selling a secret and
-re-rolling a finish. Somebody without a name is met by "Sell spare cards for Dust" and what Dust
-is for, over the same two ways in. Everything that spends or destroys now has a **review step** with the
+re-rolling a finish. Somebody without a name is met by "Sell spare cards for Dust" and the
+example above. Everything that spends or destroys now has a **review step** with the
 copies, the price and the balance before and after. If the signal drops after you have said
 yes, trying again can never charge twice. If the answer takes longer than six seconds the
 sheet can be closed.

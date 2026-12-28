@@ -44,7 +44,7 @@ stateDiagram-v2
     [*] --> firstPaint
     firstPaint --> gate : no member token on this device
     firstPaint --> post : a member token
-    gate --> accountScreen : no account either (sent away, replacing this page)
+    gate --> example : no account either (an example offer, and one way to a name)
     gate --> nameYourself : signed in but not on the roster
     nameYourself --> post : a name is taken (commit: a member identity)
     post --> post : an offer sent, accepted, declined or pulled
@@ -71,9 +71,10 @@ Three doors, depending on what the device holds:
   are a _collector_: nobody is ever going to hand you a paper code, and until you
   are named no offer can reach you. Naming yourself mints a member identity on
   the spot and the screen opens behind it.
-- **Neither.** The app sends you to the account screen, replacing this page
-  rather than stacking on it, with a line at the top saying trading needs an
-  account because it is how the other player knows who they are swapping with.
+- **Neither.** You stay on this screen and see an example offer between two
+  people on the roster: one card each way, how many of it are held before and
+  after, and what a yes and a no come to. One button leads to the two ways to get
+  a name, with "I have a player code" under it, and either brings you back here.
 
 Arriving is also what clears the dot on the Trade tab. Not a tap, not an
 acknowledgement — the ids of everything currently in your inbox are marked seen

@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useMemberSession } from "@/lib/member-token";
-import { FrontDoor } from "@/components/front-door";
+import { GuestTab, SaleExample } from "@/components/guest-tab";
 import { useAuthUser } from "@/hooks/use-account";
 import { useDustBalance } from "@/hooks/use-dust";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
@@ -205,10 +205,15 @@ function ShopPage() {
           </>
         ) : !participantId ? (
           !authLoading && (
-            <FrontDoor title="Sell spare cards for Dust" next="/players/shop" className="mt-4">
-              Spend it on a card or a bonus pull. Dust is kept under a name: an account works, and
-              so does a player code.
-            </FrontDoor>
+            <GuestTab
+              title="Sell spare cards for Dust"
+              door="Sell spare cards for Dust"
+              why="Dust is kept under a name: an account works, and so does a player code."
+              action="Save your cards and sell"
+              next="/players/shop"
+            >
+              <SaleExample />
+            </GuestTab>
           )
         ) : (
           <div className="nf-cols">
