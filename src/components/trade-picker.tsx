@@ -10,13 +10,13 @@ import { CardSearch } from "@/components/card-search";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
 import type { KnownAs } from "@/hooks/use-known-as";
 import type { ImageUrlSet } from "@/lib/media";
-import { titlesOf, type SpareTitle } from "@/lib/spare-titles";
 import {
   MAX_PER_SIDE,
   blockedItems,
   blockedKey,
-  pickerItems,
+  stagedTitles,
   type Staged,
+  type StagedTitle,
 } from "@/lib/trade-staging";
 import {
   BLOCKED_LABEL,
@@ -47,18 +47,13 @@ const GRID =
   // other. auto-fill drops to two across on a narrow phone. The gap is what lets three fit at 390.
   "grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] justify-items-center gap-x-2 gap-y-4";
 
-/** A copy with the id of its print, where this person may know it. */
-const whole = ({ item, cardId }: Staged): TradeItemView =>
-  item.kind === "secret" ? { ...item, cardId } : item;
-
 const lacking = (item: TradeItemView) => item.viewerOwns === false;
 
-type Title = SpareTitle<{ staged: Staged; item: TradeItemView }>;
-const isLacking = (title: Title) => lacking(title.copies[0].item);
+const isLacking = (title: StagedTitle) => lacking(title.copies[0].item);
 
 /** What of a side is showing, and the one thing it can be narrowed by. */
 function narrowed(
-  titles: readonly Title[],
+  titles: readonly StagedTitle[],
   blocked: readonly BlockedSpare[],
   {
     mine,
@@ -146,10 +141,7 @@ export function TradePicker(props: TradePickerProps) {
   const { spares, rosterRank, lookup, knownAs, look, places } = props;
   const mine = props.side === "give";
   // A card's copies next to each other, the card with the best of them first.
-  const titles = useMemo(
-    () => titlesOf(pickerItems(spares, rosterRank).map((s) => ({ staged: s, item: whole(s) }))),
-    [spares, rosterRank],
-  );
+  const titles = useMemo(() => stagedTitles(spares, rosterRank), [spares, rosterRank]);
   const blocked = blockedItems(spares);
   const many = titles.length + blocked.length >= WORTH_SEARCHING;
   const finds = vaultSearch(look.query);

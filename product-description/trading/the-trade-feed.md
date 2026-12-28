@@ -16,13 +16,15 @@ the obvious place for it to leak out. It does not.
 ## The simple case
 
 At the bottom of [the Trading Post](the-trading-post.md), under "Around the
-league", is a bordered panel that scrolls. Each line reads like this:
+league", is a list. Each trade reads like this:
 
-> **ALICE ACE** sent **2 cards** to **BOB BLITZ** for **Gary the Grill**
+> **Alice Ace** ⇄ **Bob Blitz**
+> Gave: **2 cards** · Gave: **Gary the Grill**
 
-The two names are the players. The parts in between are what moved, lit up in the
-accent colour so the sentence reads as three facts rather than one grey run of
-text. Newest at the top.
+The two names are the collectors, side by side on a line of their own. Under each
+of them is what that person gave, lit up in the accent colour, one card to a line.
+It used to be one sentence, and somebody trading the card that carries their own
+name stood in it twice. Newest at the top.
 
 That is the entire feature. Nothing on the line is tappable, nothing expands, and
 there is no way to ask it for more.
@@ -37,7 +39,7 @@ there is no way to ask it for more.
 The inversion in that table is worth saying out loud, because it reads backwards:
 the _public_ card is counted and the _secret_ one is named. A roster card is
 public data anybody can already browse, and it is counted only because the
-sentence is assembled without the roster in front of it — turning a card's
+list is assembled without the roster in front of it — turning a card's
 identity into a person's name is a lookup this particular piece of writing cannot
 do. A secret's name is written into the record at the moment the trade settles,
 by the one piece of the app that has both the card and the permission to read it.

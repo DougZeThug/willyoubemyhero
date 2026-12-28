@@ -478,7 +478,7 @@ test.describe("trading post", () => {
 
     await page.goto("/players/trade");
     await page.getByRole("button", { name: /^feed$/i }).click();
-    await expect(page.getByText(/sent a secret to/i)).toBeVisible();
+    await expect(page.getByText("a secret", { exact: true })).toBeVisible();
     await expect(page.locator("body")).not.toContainText(/gary/i);
   });
 
@@ -504,7 +504,7 @@ test.describe("trading post", () => {
     await page.getByRole("button", { name: /^feed$/i }).click();
     await expect(page.getByText(/gary the grill/i).first()).toBeVisible();
     // And the nameless wording stays out of the way when there is a name.
-    await expect(page.getByText(/sent a secret to/i)).toBeHidden();
+    await expect(page.getByText("a secret", { exact: true })).toBeHidden();
   });
 
   test("will not move a card until the accept is confirmed", async ({ page, server }) => {
@@ -525,14 +525,13 @@ test.describe("trading post", () => {
     expect(server.calls.filter((c) => /acceptTradeOffer/.test(c))).toHaveLength(0);
   });
 
-  test("an empty inbox says so and offers one way out of it", async ({ page, server }) => {
-    // One 12px sentence and no way forward was §10's problem 7; two controls for
-    // the one action, 600px apart on a screen that is nothing else, was §23 F13.
-    // The survivor is the fixed CTA, which is up without a scroll.
+  test("an empty inbox says so and offers a way out of it", async ({ page, server }) => {
+    // One 12px sentence and no way forward was §10's problem 7. The words under it count who can
+    // be sent an offer and what there is to send, and the button is beside them.
     await signIn(page);
     await page.goto("/players/trade");
 
-    await expect(page.getByText("Nobody wants your cards. Yet.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No offers yet" })).toBeVisible();
     await expect(page.getByRole("button", { name: /start the first offer/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /make an offer/i })).toHaveCount(1);
     await openBuilder(page);

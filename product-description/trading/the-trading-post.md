@@ -19,8 +19,12 @@ of their own: [making an offer](making-an-offer.md),
 You tap Trade. A band called "Waiting on you" sits at the top with a number
 beside it. If somebody has offered you something it is there, full width, one
 offer at a time — swipe sideways for the next, with a row of dots underneath
-saying how many there are. If nobody has, the band says "Nobody wants your
-cards. Yet."
+saying how many there are. If nobody has, it says "No offers yet" with what there
+is to know before making one: "15 collectors can receive an offer. You have 4
+spares." and a button, Find a trade. The first number counts everybody who has
+claimed a card or signed in. It says nothing about who is here: nobody knows that.
+With nobody to send one to it is "Nobody else can receive an offer yet." and no
+button.
 
 Under it, "Make an offer": a row of names, one per person you could trade with.
 Tap a name and two strips of cards open — yours and theirs — and a Send button
@@ -220,8 +224,8 @@ whether the cards are open or shut.
   "We couldn’t load every card in this trade. Try again." It can still be declined or taken back.
   See [answering an offer](answering-an-offer.md#arrive).
 - **Offers that could not be read.** "Loading your offers…" while they are on their way, and "Couldn't
-  read your offers just now." with Try again when they failed. "Nobody wants your cards. Yet." and "No
-  offers out" are only said out of an answer. Offers that were already on the screen stay on it while a
+  read your offers just now." with Try again when they failed. "No offers yet" and "No
+  offers out" are only said out of an answer, and the same goes for the two numbers. Offers that were already on the screen stay on it while a
   newer list can't be had, and with no signal at all it says so at once instead of loading for ever.
 - **Out of season.** With no active combine there are no spares, no feed and
   nothing to compose from, even though the rules would happily allow two people
@@ -244,7 +248,7 @@ whether the cards are open or shut.
   receipt is not an exception: nothing moved, so the other side's cards stay
   face-down, named and levelled but not shown.
 - **A card you have since milled or sold.** The receipt still names it, with
-  "That copy is no longer around." under it and no picture, and the line on the
+  "That copy is no longer around, and its finish is not on record." under it and no picture, and the line on the
   folded receipt still counts it. What was swapped does not change because one
   of the cards went later.
 
@@ -255,7 +259,8 @@ whether the cards are open or shut.
   > that case keeps its picture.
 
 - **A card that is gone from an offer nobody took.** There is no record of a swap
-  that did not happen, so that side says "What was on this side is gone since."
+  that did not happen, so that side says "Card details unavailable", and the line
+  still says how it ended: "Card details unavailable. No cards changed hands."
 - **A phone handed around.** The screen is whoever the browser says it is. Two
   people sharing one handset share one inbox and one dot.
 

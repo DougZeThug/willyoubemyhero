@@ -83,6 +83,8 @@ function renderPanel(over: Partial<React.ComponentProps<typeof TradeOffersPanel>
     onCancel: vi.fn(),
     highlightId: null,
     reachableCount: 3,
+    spareCount: 4,
+    onStart: vi.fn(),
     ...over,
   };
   return { props, ...render(<TradeOffersPanel {...props} />, { wrapper }) };
@@ -310,18 +312,31 @@ describe("the other two answers", () => {
 });
 
 describe("an empty inbox", () => {
-  it("keeps the line and says who could answer it", () => {
-    renderPanel({ inbox: [] });
-    expect(screen.getByText("Nobody wants your cards. Yet.")).toBeInTheDocument();
-    expect(screen.getByText("3 players are on their phones.")).toBeInTheDocument();
+  it.each([
+    [15, 4, "15 collectors can receive an offer.", "You have 4 spares."],
+    [1, 1, "1 collector can receive an offer.", "You have 1 spare."],
+    [2, 0, "2 collectors can receive an offer.", "You have no spares yet."],
+  ])("counts who can be sent one, and not who is here (%i, %i)", async (who, spare, a, b) => {
+    // Having claimed a card says that an offer would reach somebody. It said that they were on
+    // their phones, which nobody can know.
+    const { props } = renderPanel({ inbox: [], reachableCount: who, spareCount: spare });
+    expect(screen.getByRole("heading", { name: "No offers yet" })).toBeInTheDocument();
+    expect(screen.getByText(a)).toBeInTheDocument();
+    expect(screen.getByText(b)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Find a trade" }));
+    expect(props.onStart).toHaveBeenCalledOnce();
   });
 
-  it("offers no control of its own, because the route's sticky one is the way forward", () => {
-    // Two buttons for one action 600px apart (§23 F13); the sticky one survives, visible without
-    // scrolling.
-    renderPanel({ inbox: [] });
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  it("starts nothing where there is nobody to send it to", () => {
+    renderPanel({ inbox: [], reachableCount: 0 });
+    expect(screen.getByText("Nobody else can receive an offer yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("says no number it hasn't read", () => {
+    renderPanel({ inbox: [], reachableCount: null, spareCount: null });
+    expect(screen.getByRole("heading", { name: "No offers yet" })).toBeInTheDocument();
+    expect(screen.queryByText(/collector|spare/)).toBeNull();
   });
 });
 
@@ -516,7 +531,7 @@ describe("a settled offer", () => {
     expect(line).toContain("Standard Alice Ace for Gary The Grill");
     expect(sides[1].label).toBe("You got");
     expect(sides[1].cards).toContain("Gary The Grill");
-    expect(sides[1].cards).toContain("That copy is no longer around.");
+    expect(sides[1].cards).toContain("That copy is no longer around, and its finish is not on record."); // prettier-ignore
     expect(sides[1].cards).not.toMatch(/nothing/i);
   });
 
@@ -533,8 +548,21 @@ describe("a settled offer", () => {
 
   it("does not call an offer that came to nothing empty because a card is gone", async () => {
     const { line, sides } = await openReceipt(settled("declined", { proposerGives: [] }));
-    expect(line).toContain("Offered a card that is gone since, requested Standard Alice Ace.");
-    expect(sides[0].cards).toContain("What was on this side is gone since.");
+    expect(line).toContain(
+      "Offered: card details unavailable. Requested: Standard Alice Ace. No cards changed hands.",
+    );
+    expect(sides[0].cards).toContain("Card details unavailable");
+  });
+
+  it.each([
+    ["accepted", "Card details unavailable. The trade went through."],
+    ["cancelled", "Card details unavailable. No cards changed hands."],
+  ] as const)("says it once with both sides gone, and how a %s one ended", (status, line) => {
+    renderPanel({
+      show: "sent",
+      recent: [settled(status, { proposerGives: [], recipientGives: [] })],
+    });
+    expect(screen.getByText(line)).toBeInTheDocument();
   });
 
   it("still has nothing on it that answers an offer", () => {

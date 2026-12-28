@@ -1,6 +1,6 @@
 import { ArrowLeftRight } from "lucide-react";
 import { MascotPose } from "@/components/brand/brand-art";
-import { tradeSummaryParts, type TradeFeedEntry } from "@/lib/trades";
+import { tradeSummaryParts, UNKNOWN_CARDS, type TradeFeedEntry } from "@/lib/trades";
 
 /**
  * The league-wide record of what has actually changed hands.
@@ -59,19 +59,16 @@ export function TradeFeedPanel({
     <div>
       <ul>
         {entries.map((t) => (
-          <li key={t.id} className="nf-line">
-            <span aria-hidden className="nf-line-icon text-mint">
-              <ArrowLeftRight />
-            </span>
-            <p className="min-w-0 leading-normal">
-              <span className="font-bold">{nameOf(t.proposerId)}</span>{" "}
-              <span className="text-muted-foreground">sent</span>{" "}
-              <SummaryText items={t.proposerGave} />{" "}
-              <span className="text-muted-foreground">to</span>{" "}
-              <span className="font-bold">{nameOf(t.recipientId)}</span>{" "}
-              <span className="text-muted-foreground">for</span>{" "}
-              <SummaryText items={t.recipientGave} />
+          <li key={t.id} className="nf-swap">
+            {/* The two people first and on their own, and then what each let go of. In one sentence
+                a card that is named after a player read as one more person in it. */}
+            <p className="nf-swap-who">
+              <b>{nameOf(t.proposerId)}</b>
+              <ArrowLeftRight role="img" aria-label="traded with" className="h-5 w-5 text-mint" />
+              <b>{nameOf(t.recipientId)}</b>
             </p>
+            <Gave who={nameOf(t.proposerId)} items={t.proposerGave} />
+            <Gave who={nameOf(t.recipientId)} items={t.recipientGave} />
           </li>
         ))}
       </ul>
@@ -80,23 +77,24 @@ export function TradeFeedPanel({
 }
 
 /**
- * The feed's summary, with the traded card named in the accent colour.
+ * What one of the two handed over, a line to a card.
  *
- * `tradeSummaryParts` already decides the wording, piece by piece, so each one
- * can be lit up rather than reading as one grey run of text. It used to take the
- * joined label and split it back apart on " + ", which cut a secret named
- * "Salt + Pepper" in half.
+ * `tradeSummaryParts` already decides the wording, piece by piece. It used to take the joined label
+ * and split it back apart on " + ", which cut a secret named "Salt + Pepper" in half.
  */
-function SummaryText({ items }: { items: Parameters<typeof tradeSummaryParts>[0] }) {
+function Gave({ who, items }: { who: string; items: Parameters<typeof tradeSummaryParts>[0] }) {
   const parts = tradeSummaryParts(items);
   return (
-    <>
-      {parts.map((part, i) => (
-        <span key={i}>
-          {i > 0 && <span className="text-muted-foreground"> + </span>}
-          <span className="font-semibold text-primary">{part}</span>
-        </span>
-      ))}
-    </>
+    <div className="nf-swap-side">
+      <p className="nf-mark">Gave</p>
+      {parts.length === 0 && <p>{UNKNOWN_CARDS}</p>}
+      <ul aria-label={`${who} gave`}>
+        {parts.map((part, i) => (
+          <li key={i} className="font-semibold text-primary">
+            {part}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

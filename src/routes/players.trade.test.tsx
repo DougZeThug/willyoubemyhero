@@ -26,7 +26,10 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
 }));
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  useQuery: () => ({ data: [] }),
+  // The one read made here itself: who has claimed a card or signed in, the reader included.
+  useQuery: () => ({
+    data: ["me", "bob", "dana", "kit"].map((id) => ({ id, name: id, reachable: id !== "kit" })),
+  }),
   useQueryClient: () => ({ invalidateQueries: vi.fn(() => Promise.resolve()) }),
 }));
 vi.mock("@/hooks/use-account", () => ({ useAuthUser: () => ({ user: null, loading: false }) }));
@@ -41,6 +44,13 @@ const offers = vi.hoisted(() => ({ current: {} as object }));
 vi.mock("@/hooks/use-trades", () => ({
   useTradeOffers: () => ({ data: undefined, ...offers.current }),
   useTradeFeed: () => ({ data: undefined, isPending: false, isError: false }),
+  // A gold and a standard of one player, two of one secret and a secret held once.
+  useTradeSpares: () => ({
+    data: {
+      roster: ["gold", "standard"].map((edition) => ({ copyId: edition, eventParticipantId: "ep-1", edition })), // prettier-ignore
+      secrets: ["a", "a", "b"].map((cardId, i) => ({ pullId: `p-${i}`, cardId, name: "Kit Moss", tier: "rare", lastCopy: cardId === "b" })), // prettier-ignore
+    },
+  }),
 }));
 vi.mock("@/hooks/use-held", () => ({ useHeld: () => () => 0 }));
 vi.mock("@/hooks/use-trade-ask", () => ({ useTradeAsk: () => null }));
@@ -57,11 +67,14 @@ vi.mock("@/components/collection-complete", () => ({
 vi.mock("@/components/trade-offers", () => ({
   TradeOffersPanel: (on: {
     read: string;
+    reachableCount: number | null;
+    spareCount: number | null;
     onAccept: (id: string, reviewed: string[]) => void;
     onDecline: (id: string) => void;
   }) => (
     <>
       <p>read: {on.read}</p>
+      <p>{`can be asked: ${on.reachableCount}, to spare: ${on.spareCount}`}</p>
       <button onClick={() => on.onAccept("offer-1", REVIEWED)}>Accept</button>
       <button onClick={() => on.onDecline("offer-1")}>Decline</button>
     </>
@@ -150,6 +163,11 @@ describe("answering a trade", () => {
     expect(await screen.findByText("Declined")).toBeInTheDocument();
     expect(enter).not.toHaveBeenCalled();
   });
+});
+
+it("counts the others an offer can reach, and pairs of copies as one spare each", () => {
+  render(page());
+  expect(screen.getByText("can be asked: 2, to spare: 2")).toBeInTheDocument();
 });
 
 describe("what it knows of the offers", () => {
