@@ -77,6 +77,26 @@ test("a pull on the arrow that stops short opens nothing, and the next one does"
   expect(opened.count).toBe(1);
 });
 
+// With a real finger, because a mouse has no swipe back. It used to land on the Vault.
+test("a pull that starts beside the pack stays on the page", async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, "Only a finger swipes back.");
+  await page.goto("/players");
+  const { pack } = await atThePack(page);
+  const finger = await page.context().newCDPSession(page);
+  const touch = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    points: { x: number; y: number }[],
+  ) => finger.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  const y = pack.y + pack.height / 2;
+  await touch("touchStart", [{ x: 8, y }]);
+  for (let step = 1; step <= 12; step++) await touch("touchMove", [{ x: 8 + step * 26, y }]);
+  await touch("touchEnd", []);
+  // Long enough for a page to have gone, had it been going.
+  await page.waitForTimeout(700);
+  await expect(page).toHaveURL(/\/players\/pack$/);
+  await expect(sealedPack(page)).toBeVisible();
+});
+
 test("quick taps on the arrow open one pack", async ({ page }) => {
   const opened = openings(page);
   const { arrow } = await atThePack(page);

@@ -81,7 +81,9 @@ There is only ever one pack to tear, for a thumb, a keyboard or a screen reader.
 
 The gold arrow on the left end of the seam shows where to take hold. It stands on the edge of the foil
 and partly beside it, and it can be grabbed itself: 52 pixels round it belong to the pack, for a drag
-and for a tap.
+and for a tap. A sideways swipe that starts beside the pack does nothing, where the browser would
+otherwise take it as its own way back to the page before. That holds until the recap.
+
 Whichever of the two is torn is the pack from then on. If the browser loses its
 graphics while the pack is sealed, the plain one is back in its place.
 

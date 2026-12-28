@@ -19,6 +19,11 @@
     radial-gradient(ellipse 60% 42% at 50% 49%, oklch(0.31 0.12 291 / 50%), transparent),
     linear-gradient(165deg, oklch(0.21 0.045 285), oklch(0.165 0.045 283) 54%, var(--ink));
 }
+/* Until the recap a sideways finger is for the pack or the card, wherever it lands. Started a hair
+   beside them it was the browser's swipe back, which left the page. */
+.nf-pack[data-room]:not([data-room="complete"]) {
+  touch-action: pan-y pinch-zoom;
+}
 .nf-pack::before {
   content: "";
   position: absolute;
