@@ -16,7 +16,7 @@ type Props = {
   stage: StageEditor;
   /** Why some of what they pinned is not in `cards`, if it is not. */
   missing: StageEditor["late"];
-  onSave: (ids: string[], line: string) => void;
+  onSave: (ids: string[], line: string) => boolean;
   /** Whether that is an answer: still coming, or one that never came. */
   read: "waiting" | "failed" | "known";
   /** Read again whatever would not come. */

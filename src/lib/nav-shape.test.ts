@@ -153,6 +153,8 @@ describe("writeNavShape", () => {
     } finally {
       setItem.mockRestore();
     }
-    expect(readNavShape()).toBeNull();
+    // It used to come back empty here: the next screen read the refusing store over it.
+    expect(readNavShape()).toEqual({ dustOn: true, hidden: [] });
+    expect(window.localStorage.getItem(KEY)).toBeNull();
   });
 });

@@ -1,8 +1,19 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useSecretActor } from "@/hooks/use-daily-secret";
 import { useCardSfx, useHaptics } from "@/lib/card-sfx";
 import { requestGyroAccess, setTiltWanted, useTiltWanted } from "@/lib/gyro";
-import { useAllNotes } from "@/lib/edition-notes";
+import { useNotesOnPhone } from "@/lib/edition-notes";
 import { useMotionOff } from "@/lib/motion-pref";
 import { cn } from "@/lib/utils";
 
@@ -139,37 +150,78 @@ function TiltRow() {
 }
 
 /**
- * The way to every note on the phone, those under a card that has since been traded away and
- * those a guest left behind when they signed in included. Not there while there are none.
+ * Every note at once, for a card that is no longer there to erase it from. Not there while there
+ * are none.
+ *
+ * Somebody's own by default, with an Undo. What other people left on the phone is a decision of
+ * its own and asks first: one Erase used to take everybody's.
  */
 function NotesRow() {
-  const { count, eraseAll } = useAllNotes();
-  if (count === 0) return null;
+  const { mine, others, eraseMine, eraseAll } = useNotesOnPhone(useSecretActor());
+  const [asking, setAsking] = useState(false);
+  if (mine + others === 0) return null;
+  const refused = () =>
+    toast.error("This phone wouldn't erase them. Try again.", { id: "edition-note" });
   return (
-    <div className="flex min-h-14 items-center gap-3 py-3">
-      <span className="min-w-0 flex-1">
-        <span className="block font-bold tracking-tight">Edition notes</span>
-        <span className="block text-label text-muted-foreground">
-          {count === 1
-            ? "1 on this phone"
-            : `${count} on this phone, whoever's cards they are under`}
-          .
+    <div className="py-3">
+      <div className="flex min-h-8 items-center gap-3">
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold tracking-tight">Edition notes</span>
+          <span className="block text-label text-muted-foreground">
+            {mine > 0 ? `${mine} of yours, on this phone only.` : "None of yours on this phone."}
+          </span>
         </span>
-      </span>
-      <button
-        type="button"
-        aria-label="Erase all edition notes on this phone"
-        className="nf-turn -mr-2.5"
-        onClick={() => {
-          const undo = eraseAll();
-          toast("Notes erased", {
-            id: "edition-note",
-            action: { label: "Undo", onClick: undo },
-          });
-        }}
-      >
-        Erase
-      </button>
+        {mine > 0 && (
+          <button
+            type="button"
+            aria-label="Erase your edition notes"
+            className="nf-turn -mr-2.5"
+            onClick={() => {
+              const undo = eraseMine();
+              if (!undo) return refused();
+              toast("Your notes are erased", {
+                id: "edition-note",
+                action: { label: "Undo", onClick: undo },
+              });
+            }}
+          >
+            Erase
+          </button>
+        )}
+      </div>
+      {others > 0 && (
+        <div className="flex items-center gap-3">
+          <span className="min-w-0 flex-1 text-label text-muted-foreground">
+            {others} more, kept under other names on this phone.
+          </span>
+          <button type="button" className="nf-turn -mr-2.5" onClick={() => setAsking(true)}>
+            Erase everyone's
+          </button>
+        </div>
+      )}
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Erase everyone's notes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {mine > 0 ? `${mine} of yours and ` : ""}
+              {others} that {others === 1 ? "belongs" : "belong"} to others who used this phone.
+              They are nowhere else, so there is no getting them back.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Leave them</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (eraseAll()) toast("Every note is off this phone", { id: "edition-note" });
+                else refused();
+              }}
+            >
+              Erase everyone's
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

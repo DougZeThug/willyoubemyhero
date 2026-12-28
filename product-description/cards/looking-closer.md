@@ -116,6 +116,12 @@ for whoever the phone belongs to, and only Keep it keeps it. From then on the bu
 without a word of what is in it, and opens the note again, to write another or to erase it. Erasing asks
 first.
 
+A browser that is full, or blocks storage, can refuse to save it. The sheet then stays up with the note
+in it and says so: **Try again**, leave it under the card for now, or don't keep it. Left there it can be
+shown for as long as the page is open, reloading or closing the app loses it, and the sheet says that
+again the next time the note is opened. A note that was saved before is never given up for one that was
+not. The Showcase does the same with a display or a title it could not save.
+
 Held up on the quiet stage the card starts without its note. **Show note** in the bar at the top brings
 it out on a strip of paper under that one card, and Hide note puts it away. The next card, and the next
 time the card is held up, start without it again. Until it is asked for it is not on the page in any
@@ -126,9 +132,12 @@ to the card and not to one copy of it, because the vault knows how many of a car
 not which one was on the table. It is kept in this browser, under whoever is using the phone. No
 server gets it, and it is no part of the print, the back, a price, a trade or a shared picture. The sheet
 says so before anything is written, and says what loses it: clearing the browser, and signing in
-with another name. A guest's notes stay behind with the guest. If the card is traded away its note
-is out of sight, and there again if the card comes back. Every note on the phone, those included, can
-be erased under "This phone" on You and in the menu, with an Undo.
+with another name. A guest's notes stay behind with the guest, and
+[somebody who claims a name as that guest](../accounts/keeping-your-cards.md#what-stays-on-the-phone)
+is offered a copy. If the card is traded away its note is out of sight, and there again if the card
+comes back. Under "This phone" on You and in the menu Erase takes every note of whoever is using the
+phone, with an Undo. Notes kept under other names there are counted on a line of their own, and
+**Erase everyone's** asks before it takes them.
 
 ### Leave without acting
 

@@ -889,8 +889,9 @@ function PlayersPage() {
     if (!rosterRead) void refetch();
   };
   const saveDisplay = (ids: string[], line: string) => {
-    savePins(ids, line);
-    toast("Display saved", { id: "vault-display" });
+    const saved = savePins(ids, line);
+    if (saved) toast("Display saved", { id: "vault-display" });
+    return saved;
   };
   const invited = isFirstVisit({
     roster: !shelfWaiting && !rosterFailed && rows.length > 0,

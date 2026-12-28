@@ -448,8 +448,9 @@ function YouPage() {
         stage={stage.editor}
         onRetry={rereadCards}
         onSave={(ids, line) => {
-          stage.save(ids, line);
-          toast("Display saved", { id: "vault-display" });
+          const saved = stage.save(ids, line);
+          if (saved) toast("Display saved", { id: "vault-display" });
+          return saved;
         }}
       />
 

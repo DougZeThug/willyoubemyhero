@@ -15,7 +15,13 @@ export type DeviceStore<T> = {
   get(): T;
   /** Catch the module value up with storage. Call to hydrate before any hook mounts. */
   load(): T;
-  set(next: T): void;
+  /**
+   * True once storage holds it. False for a write the phone refused, because the browser is full
+   * or blocks storage: the value then stands for as long as this page does, and no longer.
+   */
+  set(next: T): boolean;
+  /** Whether the last write was kept. False means a reload loses what is on the screen. */
+  saved(): boolean;
   /**
    * Reactive view. Starts at `empty` so the server and the first client render
    * agree, then loads in an effect — SSR has no localStorage, and a mismatched
@@ -48,31 +54,41 @@ export function createDeviceStore<T>(config: {
   const useLoad = config.layout && typeof window !== "undefined" ? useLayoutEffect : useEffect;
   const changed = `${key}-changed`;
   let current = empty;
+  // What storage went on holding when it refused the last write. While it still holds that, the
+  // module value is the newer of the two: the next screen to load used to read the old one back
+  // over it, and a note somebody had just seen under their card was gone on the way to the next.
+  let refused: { over: string | null } | null = null;
 
-  function read(): T {
-    if (typeof window === "undefined") return empty;
+  function read(raw: string | null): T {
+    if (raw === null) return empty;
     try {
-      const raw = window.localStorage.getItem(key);
-      return raw === null ? empty : parse(raw);
+      return parse(raw);
     } catch {
       return empty;
     }
   }
 
   function load() {
-    current = read();
+    if (typeof window === "undefined") return empty;
+    const raw = readStored(key);
+    if (refused && refused.over === raw) return current;
+    refused = null;
+    current = read(raw);
     return current;
   }
 
   function set(next: T) {
-    if (equals?.(current, next)) return;
+    if (!refused && equals?.(current, next)) return true;
     current = next;
-    if (typeof window === "undefined") return;
-    // Blocked storage still holds the value for this page load, in `current`.
+    if (typeof window === "undefined") return false;
     const raw = serialize(next);
     if (raw === null) removeStored(key);
     else writeStored(key, raw);
+    // Looked at, not assumed: a full or a private browser throws, and some drop it silently.
+    const over = readStored(key);
+    refused = over === raw ? null : { over };
     emitLocal(changed);
+    return refused === null;
   }
 
   function useValue(options: { afterLoad?: (value: T) => void } = {}) {
@@ -96,7 +112,7 @@ export function createDeviceStore<T>(config: {
     return value;
   }
 
-  return { get: () => current, load, set, useValue };
+  return { get: () => current, load, set, saved: () => refused === null, useValue };
 }
 
 /** `{ ids: string[] }` as stored by the pinned/seen id lists; junk reads as an empty list. */

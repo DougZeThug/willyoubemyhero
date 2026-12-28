@@ -10,8 +10,8 @@ export type DisplayPin = {
   spots: readonly { id: string; card: StageCard | null }[];
   /** What its owner calls them together. */
   line: string;
-  /** These and no others, in this order. The line over them stays as it was. */
-  set: (ids: readonly string[], sound: "cardPick" | "cardPut") => void;
+  /** These and no others, in this order. The line over them stays. False when it was not saved. */
+  set: (ids: readonly string[], sound: "cardPick" | "cardPut") => boolean;
 };
 
 /**
@@ -35,9 +35,9 @@ export function useDisplayPin({
       spots: (pins ?? []).map((id) => ({ id, card: byId.get(id) ?? null })),
       line,
       set: (ids, sound) => {
-        if (!pins) return;
-        save(ids);
+        if (!pins) return false;
         cue(sound);
+        return save(ids);
       },
     };
   }, [pins, held, line, save]);

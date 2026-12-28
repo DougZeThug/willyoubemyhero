@@ -15,7 +15,13 @@ import { useCardLabels } from "@/hooks/use-secret-collections";
 import { featuredSpot, SHOWCASE_SPOTS } from "@/lib/showcase";
 
 /** What was just done to the display from here, and how it stood before. */
-type Change = { before: readonly string[]; after: readonly string[]; says: string };
+type Change = {
+  before: readonly string[];
+  after: readonly string[];
+  says: string;
+  /** The phone has it, and not only this page. */
+  saved: boolean;
+};
 
 const same = (a: readonly string[], b: readonly string[]) => a.join() === b.join();
 
@@ -63,9 +69,15 @@ export function ShowcaseSpot({
   // card was traded, there is nothing left to undo that would not undo that too.
   const done = change && same(change.after, now) ? change : null;
 
-  const put = (after: readonly string[], sound: "cardPick" | "cardPut", says: string) => {
-    display.set(after, sound);
-    setChange({ before: now, after, says });
+  const put = (
+    after: readonly string[],
+    sound: "cardPick" | "cardPut",
+    says: string,
+    /** What Undo goes back to, when that is not what is up there now. */
+    before: readonly string[] = now,
+  ) => {
+    const saved = display.set(after, sound);
+    setChange({ before, after, says, saved });
     setPresses((n) => n + 1);
   };
   const undo = (to: Change) => {
@@ -93,7 +105,17 @@ export function ShowcaseSpot({
           />
           <span role={done ? "status" : undefined} className="min-w-0 flex-1">
             {done ? done.says : "In your Showcase"}
+            {done && !done.saved && ". This phone didn't save it, and a reload loses it."}
           </span>
+          {done && !done.saved && (
+            <button
+              type="button"
+              onClick={() => put(done.after, "cardPick", done.says, done.before)}
+              className="nf-turn"
+            >
+              Try again
+            </button>
+          )}
           {done ? (
             <button
               key="undo"

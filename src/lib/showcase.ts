@@ -123,14 +123,17 @@ export function useShowcase(actor: string | null, eventId: string | null) {
   const record = store.useValue();
   const owner = showcaseOwner(actor, eventId);
   const save = useCallback(
-    /** `line` is left out by whoever only moves a card, and stays what it was. */
-    (ids: readonly string[], line?: string) => {
+    /**
+     * `line` is left out by whoever only moves a card, and stays what it was. False when the phone
+     * would not keep it: it stands until the page is loaded again, and its owner has to hear that.
+     */
+    (ids: readonly string[], line?: string): boolean => {
       // Off the stored value, not the render's: another tab may have set another
       // person's stage since.
       const now = store.get();
       const { [owner]: before = "", ...others } = now.lines;
       const next = line === undefined ? before : cleanLine(line);
-      store.set({
+      return store.set({
         v: 1,
         pins: { ...now.pins, [owner]: cleanPins([...ids]) },
         lines: next ? { ...others, [owner]: next } : others,
@@ -139,4 +142,41 @@ export function useShowcase(actor: string | null, eventId: string | null) {
     [owner],
   );
   return { chosen: record.pins[owner] ?? null, line: record.lines[owner] ?? "", save };
+}
+
+export type Display = { ids: readonly string[]; line: string };
+
+/** What one person has set up for one event, or null for somebody who never chose. */
+export function useDisplayOf(owner: string): Display | null {
+  const record = store.useValue();
+  const ids = record.pins[owner];
+  return ids?.length ? { ids, line: record.lines[owner] ?? "" } : null;
+}
+
+/** Whether somebody has a display of their own on this phone, for any event, and a title over it. */
+export function useHasDisplay(actor: string | null): { display: boolean; line: boolean } {
+  return displayIn(store.useValue(), actor);
+}
+
+/** The same outside a component. */
+export const hasDisplay = (actor: string) => displayIn(store.load(), actor).display;
+
+function displayIn(record: ShowcaseRecord, actor: string | null) {
+  const theirs = (owner: string) => owner.startsWith(`${actor ?? "device"}|`);
+  return {
+    display: Object.entries(record.pins).some(([owner, ids]) => theirs(owner) && ids.length > 0),
+    line: Object.keys(record.lines).some(theirs),
+  };
+}
+
+/** One display put in the place of another, title and all. The first keeps its own. */
+export function copyDisplay(from: string, to: string): boolean {
+  const { pins, lines } = store.get();
+  const { [to]: _before, ...others } = lines;
+  const line = lines[from];
+  return store.set({
+    v: 1,
+    pins: { ...pins, [to]: pins[from] ?? [] },
+    lines: line ? { ...others, [to]: line } : others,
+  });
 }

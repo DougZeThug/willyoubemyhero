@@ -24,7 +24,8 @@ export function ShowcaseSheet(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   stage: StageEditor;
-  onSave: (ids: string[], line: string) => void;
+  /** False when the phone would not save it. The sheet stays then, with the draft in it. */
+  onSave: (ids: string[], line: string) => boolean;
   /** Read again whatever would not come. */
   onRetry: () => void;
   /** Where it is drawn, when that is over a stage and not over the page. */
@@ -55,12 +56,13 @@ function Editor({
   onOpenChange,
 }: {
   stage: StageEditor;
-  onSave: (ids: string[], line: string) => void;
+  onSave: (ids: string[], line: string) => boolean;
   onRetry: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
   const [draft, setDraft] = useState<readonly string[]>(() => start ?? []);
   const [line, setLine] = useState(before);
+  const [refused, setRefused] = useState(false);
   const lineId = useId();
   const labelOf = useCardLabels(held);
   const byId = new Map(held.map((card) => [card.id, card]));
@@ -200,16 +202,28 @@ function Editor({
         </ul>
       </div>
       <DrawerFooter>
+        {refused && (
+          <p role="alert" className="text-label">
+            This phone didn't save it: its browser is full, or blocks storage. It is on the stage
+            for now, and reloading or closing the app loses it.
+          </p>
+        )}
         <button
           type="button"
-          onClick={() => {
-            onSave(pins, line);
-            onOpenChange(false);
-          }}
+          onClick={() => (onSave(pins, line) ? onOpenChange(false) : setRefused(true))}
           className="nf-btn nf-btn-lg w-full"
         >
-          Save display · {pins.length} / {SHOWCASE_SPOTS}
+          {refused ? "Try again" : "Save display"} · {pins.length} / {SHOWCASE_SPOTS}
         </button>
+        {refused && (
+          <button
+            type="button"
+            className="nf-btn nf-btn-alt w-full"
+            onClick={() => onOpenChange(false)}
+          >
+            Leave it there for now
+          </button>
+        )}
       </DrawerFooter>
     </>
   );

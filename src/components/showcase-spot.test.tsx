@@ -15,11 +15,14 @@ const card = (id: string) => ({ id, name: NAMES[id]!, url: null, collection: nul
 function Page({
   start,
   line = "",
+  saves = () => true,
   held = "abcd",
 }: {
   start: string;
   line?: string;
   held?: string;
+  /** Whether the phone keeps what it is given. */
+  saves?: () => boolean;
 }) {
   const [ids, setIds] = useState<readonly string[]>([...start]);
   const [asking, setAsking] = useState(false);
@@ -37,13 +40,16 @@ function Page({
           ready: true,
           line,
           spots: shown.map((id) => ({ id, card: id === "c" && line === "late" ? null : card(id) })),
-          set: setIds,
+          set: (next) => {
+            setIds(next);
+            return saves();
+          },
         }}
       />
     </>
   );
 }
-const stand = (start: string, over: { line?: string; held?: string } = {}) =>
+const stand = (start: string, over: { line?: string; held?: string; saves?: () => boolean } = {}) =>
   render(<Page start={start} {...over} />, { wrapper });
 const button = (name: string | RegExp) => screen.getByRole("button", { name, hidden: true });
 const press = (name: string | RegExp) => userEvent.click(button(name));
@@ -81,6 +87,25 @@ describe("with a spot free", () => {
     await press("Undo");
     expect(now()).toBe("adb");
     expect(button("Remove Mr Test from your Showcase")).toHaveFocus();
+  });
+});
+
+describe("on a phone that would not save it", () => {
+  it("says so, tries again when asked, and Undo still goes back to what stood there", async () => {
+    let room = false;
+    stand("ab", { saves: () => room });
+    await press("Add to Showcase");
+    expect(now()).toBe("abd");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "In your Showcase. This phone didn't save it, and a reload loses it.",
+    );
+    await press("Try again");
+    expect(screen.getByRole("status")).toHaveTextContent("didn't save it");
+    room = true;
+    await press("Try again");
+    expect(screen.getByRole("status")).toHaveTextContent(/^In your Showcase$/);
+    await press("Undo");
+    expect(now()).toBe("ab");
   });
 });
 

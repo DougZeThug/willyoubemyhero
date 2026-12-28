@@ -9,10 +9,11 @@
 // lose as anything a browser keeps. Whoever writes one is told that before they start.
 //
 // Keyed by whoever is holding the phone, so a handset that is passed around does not show one
-// person's friends to the next. Signing in makes a guest somebody else: their notes stay behind,
-// and the row in the settings (device-settings.tsx) erases those too.
-import { useCallback, useMemo } from "react";
-import { createDeviceStore } from "./device-store";
+// person's friends to the next. Signing in makes a guest somebody else, and their notes stay
+// behind: left-behind.ts offers a copy to somebody who claimed a name as that same guest, and the
+// row in the settings (device-settings.tsx) can erase what others left.
+import { useCallback } from "react";
+import { createDeviceStore, readStored } from "./device-store";
 import { STORAGE_KEYS } from "./storage-keys";
 
 /** A joke, not a letter: it has to fit on a strip of paper under a card. */
@@ -96,6 +97,42 @@ const store = createDeviceStore<NotesRecord>({
   serialize: (record) => (Object.keys(record.notes).length > 0 ? JSON.stringify(record) : null),
 });
 
+/** Who a note is filed under. Somebody the phone has no name or number for yet is the phone. */
+const shelfOf = (actor: string | null) => actor ?? "device";
+
+/** One card's note, put in or taken out. An empty shelf goes with its last note. */
+function withNote(owner: string, id: string, note: EditionNote | null) {
+  // Off the stored value, not the render's: another tab may have written one since.
+  const { [owner]: shelf = {}, ...others } = store.get().notes;
+  const { [id]: _before, ...rest } = shelf;
+  const mine = note ? { ...rest, [id]: note } : rest;
+  store.set({
+    v: 1,
+    notes: Object.keys(mine).length > 0 ? { ...others, [owner]: mine } : others,
+  });
+}
+
+/**
+ * The note the phone itself has for a card, which is not always the one on the screen.
+ *
+ * By the card and not by the last write: that one may have been about another card, and a note
+ * that was saved last week is not lost because today's was refused.
+ */
+function noteOnPhone(owner: string, id: string): EditionNote | null {
+  if (store.saved()) return store.get().notes[owner]?.[id] ?? null;
+  try {
+    const { notes } = parseNotes(readStored(STORAGE_KEYS.editionNotes) ?? "null");
+    return notes[owner]?.[id] ?? null;
+  } catch {
+    // Junk under the key holds no notes.
+    return null;
+  }
+}
+
+/** The same words, or the same lines. */
+export const sameNote = (a: EditionNote | null, b: EditionNote | null) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
 /** The path a stroke draws. A single touch is a dot, which a line of no length would not show. */
 export function strokePath(stroke: Stroke): string {
   const [x = 0, y = 0, ...rest] = stroke;
@@ -108,40 +145,71 @@ export function strokePath(stroke: Stroke): string {
 /**
  * The note on one card, for whoever is holding the phone.
  *
- * `id` is the vault's favourite id. `keep(null)` erases.
+ * `id` is the vault's favourite id. `keep(null)` erases. It answers whether the phone did as it was
+ * told: a browser that is full or blocks storage goes on showing the new note until the page is
+ * loaded again, and whoever wrote it has to hear that.
  */
 export function useEditionNote(actor: string | null, id: string) {
   const record = store.useValue();
-  const owner = actor ?? "device";
+  const owner = shelfOf(actor);
   const keep = useCallback(
-    (draft: EditionNote | null) => {
-      // Off the stored value, not the render's: another tab may have written one since.
-      const { [owner]: shelf = {}, ...others } = store.get().notes;
-      const { [id]: _before, ...rest } = shelf;
+    (draft: EditionNote | null): boolean => {
       const note = cleanNote(draft);
-      const mine = note ? { ...rest, [id]: note } : rest;
-      store.set({
-        v: 1,
-        notes: Object.keys(mine).length > 0 ? { ...others, [owner]: mine } : others,
-      });
+      withNote(owner, id, note);
+      return sameNote(note, noteOnPhone(owner, id));
     },
     [owner, id],
   );
-  return { note: record.notes[owner]?.[id] ?? null, keep };
+  const note = record.notes[owner]?.[id] ?? null;
+  return { note, onPhone: noteOnPhone(owner, id), keep };
 }
 
-/** Every note on the phone, whoever's card it is under, for the one place that erases them. */
-export function useAllNotes() {
-  const record = store.useValue();
-  const count = useMemo(
-    () => Object.values(record.notes).reduce((sum, shelf) => sum + Object.keys(shelf).length, 0),
-    [record],
-  );
-  /** Gone, and handed back to whoever offers an Undo. */
-  const eraseAll = useCallback(() => {
-    const before = store.get();
-    store.set(EMPTY);
-    return () => store.set(before);
-  }, []);
-  return { count, eraseAll };
+/** Somebody's notes, by the card they are under. */
+export function useNotesOf(actor: string | null): Readonly<Record<string, EditionNote>> {
+  return store.useValue().notes[shelfOf(actor)] ?? NONE;
+}
+
+/** The same outside a component. True for somebody with a note on any card. */
+export const hasNotes = (actor: string) => store.load().notes[actor] !== undefined;
+
+const NONE: Shelf = {};
+
+const countOf = (shelves: readonly Shelf[]) =>
+  shelves.reduce((sum, shelf) => sum + Object.keys(shelf).length, 0);
+
+/**
+ * How many notes the phone has, for the one place that erases more than one at a time.
+ *
+ * `mine` and `others` apart, because they are not one decision: a phone that went round holds
+ * notes of people who are not looking at this screen.
+ */
+export function useNotesOnPhone(actor: string | null) {
+  const { notes } = store.useValue();
+  const owner = shelfOf(actor);
+  const mine = countOf([notes[owner] ?? NONE]);
+  const others = countOf(Object.values(notes)) - mine;
+
+  /** Gone, and handed back to whoever offers an Undo. Null when the phone would not. */
+  const eraseMine = useCallback(() => {
+    const { [owner]: gone = NONE, ...rest } = store.get().notes;
+    if (!store.set({ v: 1, notes: rest })) return null;
+    return () => {
+      const now = store.get().notes;
+      // What was written since stays, also on a card that had one before.
+      store.set({ v: 1, notes: { ...now, [owner]: { ...gone, ...now[owner] } } });
+    };
+  }, [owner]);
+  const eraseAll = useCallback(() => store.set(EMPTY), []);
+  return { mine, others, eraseMine, eraseAll };
+}
+
+/** These cards' notes, from one shelf onto another, over whatever is there. The first keeps its own. */
+export function copyNotes(from: string, to: string, ids: readonly string[]): boolean {
+  const { notes } = store.get();
+  const picked = Object.entries(notes[from] ?? NONE).filter(([id]) => ids.includes(id));
+  if (picked.length === 0) return store.saved();
+  return store.set({
+    v: 1,
+    notes: { ...notes, [to]: { ...notes[to], ...Object.fromEntries(picked) } },
+  });
 }

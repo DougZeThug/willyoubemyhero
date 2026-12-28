@@ -252,13 +252,14 @@ pack screen. A phone that had already chosen keeps its choice. The rest is in
 
 ## What a phone keeps
 
-| Kept on the phone | Since the redesign                                                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Showcase          | New. Per person and event, with the line over it.                                                                            |
-| Edition notes     | New. Per person and card. On You, "This phone" says how many there are and erases them all.                                  |
-| Vault view        | The old choice of two or three a row is still read. The new views are stored beside it, so an older version still opens too. |
-| Reduce motion     | New. Off unless chosen.                                                                                                      |
-| Everything else   | Unchanged: favourites, order and folds, a pack in progress, sound, haptics, tilt.                                            |
+| Kept on the phone | Since the redesign                                                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Showcase          | New. Per person and event, with the line over it.                                                                             |
+| Edition notes     | New. Per person and card. On You, "This phone" says how many are yours and erases those. Everyone's is a question of its own. |
+| Guest claims      | New. Which name was claimed as which guest here, for the offer to copy that guest's Showcase and notes.                       |
+| Vault view        | The old choice of two or three a row is still read. The new views are stored beside it, so an older version still opens too.  |
+| Reduce motion     | New. Off unless chosen.                                                                                                       |
+| Everything else   | Unchanged: favourites, order and folds, a pack in progress, sound, haptics, tilt.                                             |
 
 ## Open questions and verification
 
