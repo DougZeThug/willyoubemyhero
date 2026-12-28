@@ -50,6 +50,12 @@ export type PackState = {
   /** The league day the pack was dealt for. A different key means a new pack. */
   dayKey: string;
   /**
+   * What that day called its pack, where it had a name for it.
+   *
+   * The server only ever says so about today, and a recap can be read where nobody can ask it.
+   */
+  title?: string;
+  /**
    * `event_participants.id` for each ROSTER card in the pack, in dealt order.
    *
    * Kept beside `cards` rather than replaced by it: `carriedAdopted` and the

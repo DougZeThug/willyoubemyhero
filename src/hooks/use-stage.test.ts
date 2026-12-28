@@ -124,7 +124,18 @@ describe("a display nobody has chosen", () => {
   it("goes by the newest again once there is more than one pack in it", () => {
     const later = { ...secret("olive"), firstPulledOn: "2026-12-09" };
     const secrets = { data: { cards: [secret("gary"), secret("duke"), later] }, isLoading: false };
-    expect(ids({ secrets })).toEqual(["s:olive", "s:duke", "s:gary"]);
+    expect(ids({ secrets })).toEqual(["s:olive", "s:gary", "s:duke"]);
+  });
+
+  it("has the pack just opened the way its receipt had it, with older cards behind it", () => {
+    const old = { ...secret("olive"), firstPulledOn: "2020-01-01" };
+    const secrets = { data: { cards: [old, secret("gary"), secret("duke")] }, isLoading: false };
+    // Each turned over, or filed, in a minute of its own.
+    const bob = { eventParticipantId: "ep-bob", count: 1, pulledAt: Date.parse("2026-12-02") };
+    const collected: Args["collected"] = { "ep-bob": { ...bob, tier: "base" } };
+    expect(ids({ secrets, collected })).toEqual(["s:gary", "p:ep-bob", "s:duke"]);
+    receipt.current = null;
+    expect(ids({ secrets, collected })).toEqual(["p:ep-bob", "s:duke", "s:gary"]);
   });
 
   it("puts nothing there that they no longer hold, and favorites before all of it", () => {

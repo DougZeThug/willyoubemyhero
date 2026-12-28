@@ -92,6 +92,20 @@ export function stagedIds(
 }
 
 /**
+ * The first few of `newest`, with those out of the last pack in the order its receipt has them.
+ *
+ * They were pulled together, and by the minute each was turned over or filed the second and the
+ * third came out the other way round from the receipt somebody had just read.
+ */
+export function asPulled(newest: readonly string[], receipt: readonly string[] | null): string[] {
+  const front = newest.slice(0, SHOWCASE_SPOTS);
+  const pulled = (receipt ?? []).filter((id) => front.includes(id));
+  let next = 0;
+  // A card that was there before the pack keeps its spot, and theirs are dealt out again.
+  return front.map((id) => (pulled.includes(id) ? (pulled[next++] ?? id) : id));
+}
+
+/**
  * What stands there as far as anybody can tell: the staged cards, and in their old places
  * the chosen ones that could not be looked up.
  */

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { SharePack, type SharePackCard } from "./share-pack-graphic";
+import type { PackIssue } from "@/lib/pack";
 
 const roster = (name: string): SharePackCard => ({
   id: name,
@@ -19,10 +20,37 @@ const secret = (name: string, set?: string): SharePackCard => ({
   set,
 });
 
-const draw = (cards: SharePackCard[], progress = { collected: 3, total: 13 }) =>
-  render(<SharePack data={{ eventYear: 2026, cards, progress }} />);
+const draw = (
+  cards: SharePackCard[],
+  progress = { collected: 3, total: 13 },
+  issue: PackIssue = { day: "2026-12-28", title: null },
+) => render(<SharePack data={{ issue, cards, progress }} />);
 
 describe("SharePack", () => {
+  it("says which day's pack it was, and what that day called it", () => {
+    const { unmount } = draw([roster("Beta")]);
+    expect(screen.getByText("Daily Pack")).toBeTruthy();
+    expect(screen.getByText("Nobody Famous · 28 Dec 2026")).toBeTruthy();
+    unmount();
+    draw([roster("Beta")], undefined, { day: "2027-01-01", title: "Happy New Year" });
+    expect(screen.getByText("Happy New Year")).toBeTruthy();
+    expect(screen.getByText("Nobody Famous · 1 Jan 2027")).toBeTruthy();
+    // The combine's own year, which it was not.
+    expect(document.body.textContent).not.toContain("2026");
+  });
+
+  it("keeps a long name for a day on its one line", () => {
+    const size = (name: string) => {
+      const { unmount } = draw([roster("Beta")], undefined, { day: "2027-01-01", title: name });
+      const px = Number.parseFloat(screen.getByText(name).style.fontSize);
+      unmount();
+      return px;
+    };
+    expect(size("Happy New Year")).toBe(62);
+    const long = "The Day After The Night Before, Slightly Late";
+    expect(size(long) * 0.55 * long.length).toBeLessThanOrEqual(1080 - 2 * 64);
+  });
+
   it("shows a roster-only pack without a secret heading", () => {
     draw([roster("Beta"), roster("Gamma"), roster("Delta")]);
     for (const name of ["Beta", "Gamma", "Delta"]) expect(screen.getByText(name)).toBeTruthy();

@@ -175,6 +175,12 @@ export function formatDay(iso: string | null | undefined): string {
   return `${Number(m[3])} ${month}`;
 }
 
+/** "1 Jan 2027": a day somebody may read a year later. */
+export function formatFullDay(iso: string | null | undefined): string {
+  const day = formatDay(iso);
+  return day === "—" ? day : `${day} ${iso?.slice(0, 4)}`;
+}
+
 /** "1 station", "2 stations". Regular plurals only: add an argument the day a noun needs one. */
 export function plural(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;

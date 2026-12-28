@@ -6,7 +6,8 @@ import { offlineReason } from "@/hooks/use-online";
 import { useSetName } from "@/hooks/use-secret-collections";
 import { heldByLabel } from "@/lib/card-pulls";
 import { EASE_OUT } from "@/lib/motion";
-import { copiesAfterSale } from "@/lib/pack";
+import { formatFullDay, plural } from "@/lib/format";
+import { copiesAfterSale, type PackIssue } from "@/lib/pack";
 import { slotDetail, slotName, slotNews } from "@/lib/pull-news";
 import type { StandSlot } from "@/lib/stand-view";
 
@@ -21,6 +22,7 @@ const STAMP = { new: "New", upgrade: "Upgrade", duplicate: "Spare" } as const;
  */
 export function PackReceipt({
   slots,
+  issue,
   revealed,
   pullCounts,
   progress,
@@ -30,6 +32,7 @@ export function PackReceipt({
   offline,
 }: {
   slots: StandSlot[];
+  issue: PackIssue;
   revealed: number[];
   pullCounts: Record<string, number> | undefined;
   /** Roster cards held out of how many there are, or null while either is unknown. */
@@ -52,7 +55,9 @@ export function PackReceipt({
       <section className="nf-receipt" aria-label="Pack record">
         <div className="nf-receipt-head">
           <span>Pack record</span>
-          <span>{slots.length} cards</span>
+          <span>
+            {formatFullDay(issue.day)} · {plural(slots.length, "card")}
+          </span>
         </div>
         <ul>
           {slots.map((stand, i) => {

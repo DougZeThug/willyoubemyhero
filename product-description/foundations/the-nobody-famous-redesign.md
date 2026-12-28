@@ -36,8 +36,9 @@ with "Add to Showcase" on a card or with Edit beside the title. **Show**, next t
 whole display up. They are kept on this phone, for whoever is using it, and nobody else sees them. A
 card you no longer hold leaves the stage by itself. A fourth takes the place of the third, and a
 message offers Undo. With nothing chosen the stage shows your favorites, then your newest cards.
-When the pack just opened is all there is, its cards stand in the order of the receipt. A pack never
-changes a display somebody has chosen.
+Those of them that came out of the pack just opened stand in the order of its receipt. A pack never
+changes a display somebody has chosen, and one of more than three cards never makes the display
+bigger.
 This is apart from [favorites](../cards/favourites.md), the star, which still pins a card to the top
 of the vault.
 
@@ -168,6 +169,14 @@ The pack screen has no bars. It holds the pack, a way back to the vault and a so
    number is known, because a secret print never fills a roster slot. After a first pack the
    button is See my three cards. Somebody without a name can save the collection from here.
    Share pack is in [sharing](../cross-cutting/sharing.md).
+   The receipt has the day the pack was for, New York time, and how many cards were in it. On a day
+   whose pack has a name of its own, that name stands over the cards while they are turned and over
+   the recap, with the tally under it. It is kept with the pack, so the recap has it for as long as it
+   can be opened again, and a name is never shown before its day. The empty pack has the year of its
+   day on it.
+   Up to three cards are a fan. More stand three to a line at the same size, with what is left over in
+   the middle of the next line, and the page scrolls. Seen, focused and read out, the order is the one
+   they were dealt in.
 
 Coming back to a recap on a slow connection shows a blank receipt and "Loading your recap…", never a
 card being dealt. A pack left halfway says "Getting your cards…". If the recap can't be fetched it

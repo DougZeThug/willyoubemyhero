@@ -22,7 +22,12 @@ export function PackRoll({
   onLook: (id: string) => void;
 }) {
   return (
-    <div className="nf-roll" data-count={slots.length}>
+    <div
+      className="nf-roll"
+      data-count={slots.length}
+      role="group"
+      aria-label="Your pack, in order"
+    >
       {slots.map((stand, i) => {
         const { slot } = stand;
         const turned = revealed.includes(i);

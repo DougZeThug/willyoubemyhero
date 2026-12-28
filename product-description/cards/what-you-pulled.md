@@ -13,7 +13,7 @@ This document owns the final stage of a pack. Getting there is
 ## The simple case
 
 You press Next on the last card. The stand gives way to a layout holding
-everything you just pulled: three cards in a row, each with its tier and its
+everything you just pulled: three cards in a fan, or on a day that deals more three to a line, each with its tier and its
 finish — or, for a secret, its prism edge and its level — and the stamp the stand
 gave it: NEW, ↑ GOLD, ×3.
 
@@ -35,6 +35,9 @@ one at a time. The same layout shown earlier would spend the payoff before it wa
 earned — which is the same reason the grid is a destination and never a stage.
 
 ## What is on it
+
+**The day.** The receipt says which day the pack was for and how many cards were in it. A day whose
+pack has a name of its own has that name as the title, with the tally under it.
 
 **The cards.** In dealt order, each with the tier it wears and the finish on
 your copy, and each with the stamp it earned on the stand. A secret sits in the

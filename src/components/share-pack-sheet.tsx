@@ -13,6 +13,8 @@ import {
   type ShareOutcome,
 } from "@/lib/share-card";
 import { labelsOf } from "@/lib/card-labels";
+import { formatFullDay } from "@/lib/format";
+import type { PackIssue } from "@/lib/pack";
 import { cn } from "@/lib/utils";
 
 const FILE_NAME = "nobody-famous-pack.png";
@@ -38,14 +40,14 @@ export function SharePackSheet({
   open,
   onClose,
   cards,
-  eventYear,
+  issue,
   progress,
 }: {
   open: boolean;
   onClose: () => void;
   /** Only prints that have been turned over. */
   cards: readonly SharePackCard[];
-  eventYear: number | null;
+  issue: PackIssue;
   progress: { collected: number; total: number } | null;
 }) {
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
@@ -55,7 +57,7 @@ export function SharePackSheet({
     open && kept.length > 0,
     // All that is on it, not only which prints: after a reload the sheet can be open before
     // the artwork and the roster count are here, and the picture stayed as it was without them.
-    JSON.stringify([kept, eventYear, progress]),
+    JSON.stringify([kept, issue, progress]),
   );
   // This picture is taken as the sheet opens and not on the press, so that is when he comes.
   // Once: leaving a print out draws it again, and he has gone by then.
@@ -124,7 +126,7 @@ export function SharePackSheet({
           {picture && (
             <img
               src={picture.url}
-              alt={`Your pack: ${kept.map((card) => labels.get(card.id)).join("; ")}`}
+              alt={`${issue.title ?? "Your pack"}, ${formatFullDay(issue.day)}: ${kept.map((card) => labels.get(card.id)).join("; ")}`}
             />
           )}
           {(drawing || failed || kept.length === 0) && (
@@ -196,7 +198,7 @@ export function SharePackSheet({
           somebody is looking at the sheet: the page above already says all of this once. */}
       {open && (
         <div aria-hidden inert className="pointer-events-none fixed -left-[9999px] top-0">
-          <SharePack ref={graphic} data={{ eventYear, cards: kept, progress }} />
+          <SharePack ref={graphic} data={{ issue, cards: kept, progress }} />
         </div>
       )}
     </>

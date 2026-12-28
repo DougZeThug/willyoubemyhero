@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import PackPage from "./players.pack";
 import { setMatchMedia } from "@/test/setup";
 import { leagueDay } from "@/lib/league-day";
-import type { PackRosterSlot, PackSecretSlot, PackSlot } from "@/lib/pack";
+import type { PackRosterSlot, PackSecretSlot, PackSlot, PackStatus } from "@/lib/pack";
 import { FIRST_STEP_MS, stepAt } from "@/lib/reveal-ladder";
 import { BEAT_MS, FACE_LANDS_AT, FLIP_MS, SECRET_FLIP_MS } from "@/lib/stand-view";
 
@@ -121,9 +121,11 @@ vi.mock("@/hooks/use-guest-session", () => ({
 }));
 vi.mock("@/hooks/use-print-settled", () => ({ usePrintSettled: () => true }));
 vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
+/** What the server says about today, on top of the collection. */
+let said: Partial<PackStatus> = {};
 vi.mock("@/hooks/use-pack-status", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, usePackStatus: () => ({ data: { secretsOwned: owned.secrets } }) };
+  return { ...actual, usePackStatus: () => ({ data: { secretsOwned: owned.secrets, ...said } }) };
 });
 vi.mock("@/hooks/use-streak", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -452,6 +454,46 @@ describe("the mascot over the recap", () => {
     await onTheStand([roster("ep-1"), roster("ep-2")], { revealed: [0, 1], cursor: 2 }, null);
     expect(screen.getByTestId("pack-tally")).toBeInTheDocument();
     expect(cheers()).toBe(0);
+  });
+});
+
+describe("the name of a day's pack", () => {
+  const PACK = [roster("ep-1"), roster("ep-2")];
+  const turned = { revealed: [0, 1], cursor: 2 };
+  const kept = () => vi.mocked(savePackState).mock.lastCall?.[0].title;
+  const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
+  afterEach(() => {
+    said = {};
+  });
+
+  it("stands over the cards, the recap and its tally, and is kept with the pack", async () => {
+    said = { day: leagueDay(), title: "Happy New Year" };
+    await onTheStand(PACK, { revealed: [0], cursor: 1 });
+    expect(document.querySelector(".nf-pack-top")).toHaveTextContent("Happy New Year");
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    for (let at = 0; at < 20_000 && step() !== null; at += 50) await pass(50);
+    await pass(100);
+    expect(heading()).toBe("Happy New Year");
+    expect(screen.getByTestId("pack-tally")).toHaveTextContent("2 new prints in your Vault");
+    expect(kept()).toBe("Happy New Year");
+  });
+
+  it("is still there when the recap is opened again and nobody says it any more", async () => {
+    await onTheStand(PACK, { ...turned, title: "Happy New Year" }, null);
+    expect(heading()).toBe("Happy New Year");
+    expect(kept()).toBe("Happy New Year");
+  });
+
+  it("is never the next day's, on a card still turning over midnight", async () => {
+    said = { day: leagueDay() };
+    const { rerender } = await onTheStand([secret("mythic"), roster("ep-1")]);
+    tap();
+    said = { day: leagueDay(new Date(Date.now() + 864e5)), title: "Happy New Year" };
+    rerender(<PackPage />);
+    await pass(100);
+    expect(holding()).toBe(true);
+    expect(document.querySelector(".nf-pack-top")).toHaveTextContent("Daily pack");
+    expect(kept()).toBeUndefined();
   });
 });
 

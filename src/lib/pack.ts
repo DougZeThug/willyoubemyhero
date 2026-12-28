@@ -108,6 +108,9 @@ export type PackStatus = {
   opensAt?: string | null;
 };
 
+/** A pack as an issue of something daily: the league's day, and the name it had, if it had one. */
+export type PackIssue = { day: string; title: string | null };
+
 /**
  * How many copies of a secret the member holds right now, or null when the
  * secrets query cannot say yet.

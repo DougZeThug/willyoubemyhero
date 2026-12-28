@@ -4,7 +4,7 @@ import type { MyCollection } from "@/hooks/use-my-collection";
 import { useReceiptOrder } from "@/hooks/use-receipt-order";
 import type { ImageUrlSet } from "@/lib/media";
 import type { OwnedSecret } from "@/lib/secret-cards";
-import { pinnedIds, stagedIds, useShowcase } from "@/lib/showcase";
+import { asPulled, pinnedIds, stagedIds, useShowcase } from "@/lib/showcase";
 import { isSecretFavourite, rosterFavouriteId, secretFavouriteId } from "@/lib/vault-favourites";
 
 /** What the sheet that changes the display is opened with. */
@@ -93,13 +93,14 @@ export function useStage({
 
   const staged = useMemo(() => {
     const byId = new Map(held.map((card) => [card.id, card]));
-    // A first pack comes back as its receipt had it. They all arrived at one moment, so there is
-    // no newest among them. After a second pack there is.
-    const first = held.every((card) => receipt?.includes(card.id)) ? (receipt ?? []) : [];
+    const newest = held.map((card) => card.id);
+    // Nothing here but one pack: as its receipt has it, from the top.
+    const first = newest.every((id) => receipt?.includes(id)) ? (receipt ?? []) : [];
     return stagedIds(chosen, new Set(byId.keys()), [
       ...(suggested ?? []),
       ...first,
-      ...held.map((card) => card.id),
+      ...asPulled(newest, receipt),
+      ...newest,
     ]).flatMap((id) => byId.get(id) ?? []);
   }, [held, chosen, suggested, receipt]);
   const ids = useMemo(() => staged.map((card) => card.id), [staged]);
