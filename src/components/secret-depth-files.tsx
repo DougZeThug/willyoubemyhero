@@ -10,6 +10,7 @@ import { useAdminAction } from "@/hooks/use-admin-action";
 import { errorMessage } from "@/lib/errors";
 import { snapshotFile, untouchedDataUrl } from "@/lib/image-encode";
 import { INTRO_PROBLEM, readIntroUpload } from "@/lib/intro-upload";
+import { unpack } from "@/lib/new-cards";
 import { secretCardsKey } from "@/lib/query-keys";
 import { saveBlob } from "@/lib/save-blob";
 import {
@@ -135,10 +136,11 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
   }
 
   async function addFiles(files: File[]) {
-    const { pairs, intros, problems: leftOut } = sortCardFiles(files, cards);
-    setProblems(leftOut);
     setProgress("Checking the files…");
     await run("Upload failed", async () => {
+      const unpacked = (await unpack(files)).map(({ file }) => file);
+      const { pairs, intros, problems: leftOut } = sortCardFiles(unpacked, cards);
+      setProblems(leftOut);
       const found = [...leftOut];
       const added = { depth: 0, intros: 0 };
       try {
@@ -175,7 +177,8 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
       <p className="text-meta leading-snug text-muted-foreground">
         Depth files make a card&apos;s subject stand out from its background. Download the art, make
         a <code>-maps</code> and a <code>-backdrop</code> WebP for each card, and keep the rest of
-        the filename as it is. An <code>-introduction</code> file is the film of a card.
+        the filename as it is. An <code>-introduction</code> file is the film of a card. A zip of
+        them works too.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button
@@ -204,7 +207,7 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
           ref={inputRef}
           type="file"
           multiple
-          accept=".webp,image/webp"
+          accept=".webp,image/webp,.zip,application/zip"
           aria-label="Depth files and introductions"
           className="hidden"
           onChange={(e) => {

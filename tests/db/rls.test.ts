@@ -54,6 +54,8 @@ const SERVER_ONLY = [
   "public.card_launch",
   // Which day has a special pack, and from which sets: the same surprise.
   "public.special_packs",
+  // Which cards have a new introduction coming with it.
+  "public.launch_films",
   // The secret card catalogue. Readable means one person with devtools reads the
   // whole set without opening a pack, and the feature is over.
   "public.secret_cards",
@@ -301,6 +303,12 @@ describe("server-only tables", () => {
       "public.card_launch",
       `INSERT INTO public.card_launch (goes_live_at) VALUES ($1::timestamptz)`,
       ["2099-01-01 05:01:00+00"],
+    ],
+    [
+      "an introduction that waits",
+      "public.launch_films",
+      `INSERT INTO public.launch_films (art_path, goes_live_at) VALUES ($1, now())`,
+      ["cards/alice.webp"],
     ],
     [
       "the day with a special pack",

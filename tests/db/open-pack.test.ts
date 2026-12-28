@@ -494,6 +494,7 @@ describe("pack_status", () => {
     expect(Object.keys(s).sort()).toEqual([
       "day",
       "dealable",
+      "held",
       "line",
       "openedToday",
       "opensAt",

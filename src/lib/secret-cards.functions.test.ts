@@ -3,7 +3,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
-import { bucketWith, extraFiles, introFile, layerFiles, layersOf } from "@/test/layer-bucket";
+import {
+  bucketWith,
+  extraFiles,
+  introFile,
+  launchIntroFile,
+  layerFiles,
+  layersOf,
+} from "@/test/layer-bucket";
 import { buildIntroFile, TINY_WEBP } from "./intro/build-intro-file";
 import { MAX_INTRO_BYTES } from "./media";
 import { signAdminToken, signGuestToken, signMemberToken } from "./session.server";
@@ -817,6 +824,7 @@ describe("the admin catalogue", () => {
     expect(mock.storageBucket.remove).toHaveBeenCalledWith([
       "secrets/x/art-old.webp",
       ...extraFiles("secrets/x/art-old.webp"),
+      launchIntroFile("secrets/x/art-old.webp"),
     ]);
     // Ordering is the point: the update is recorded before the remove happens.
     const removeOrder = mock.storageBucket.remove.mock.invocationCallOrder[0];
@@ -912,6 +920,7 @@ describe("the admin catalogue", () => {
     expect(mock.storageBucket.remove).toHaveBeenCalledWith([
       "secrets/x/art-1.webp",
       ...extraFiles("secrets/x/art-1.webp"),
+      launchIntroFile("secrets/x/art-1.webp"),
     ]);
   });
 });
@@ -988,6 +997,14 @@ describe("uploadSecretCardLayers", () => {
   });
 });
 
+describe("deleteSecretCollection", () => {
+  it("keeps an empty set that a special pack promises a card of", async () => {
+    withDb({ "secret_collections.delete": { error: { code: "23503", message: "still referenced" } } }); // prettier-ignore
+    const res = await call("deleteSecretCollection", { id: "party" }, asAdmin());
+    expect(res).toEqual({ ok: false, reason: "promised" });
+  });
+});
+
 describe("uploadSecretCardIntro", () => {
   const ART = `secrets/${CARD_ID}/art-1767225600000.webp`;
   const webp = (bytes: Uint8Array) =>
@@ -1010,6 +1027,12 @@ describe("uploadSecretCardIntro", () => {
     expect(mock.eqValue(mock.callsFor("secret_cards")[0], "id")).toBe(CARD_ID);
     expect(mock.callsFor("secret_cards", "update")).toEqual([]);
     expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+  });
+
+  it("keeps it where the published app does not look while a launch is planned", async () => {
+    withDb({ "secret_cards.select": { data: { art_path: ART } }, "rpc.hold_film": { data: true } });
+    await expect(upload()).resolves.toEqual({ ok: true });
+    expect(stored().map(([path]) => path)).toEqual([launchIntroFile(ART)]);
   });
 
   it.each([

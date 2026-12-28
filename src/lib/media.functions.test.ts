@@ -46,6 +46,8 @@ const cardRow = (id: string, front: string | null, back: string | null = null) =
 const layerFiles = (cardPath: string) => [`${cardPath}.maps.webp`, `${cardPath}.backdrop.webp`];
 /** Those, and the introduction film. */
 const frontFiles = (cardPath: string) => [...layerFiles(cardPath), `${cardPath}.intro.webp`];
+/** The film again, when it was added ahead of a launch. */
+const launchFilm = (cardPath: string) => `${cardPath}.intro-launch.webp`;
 const signed = (url: string) => ({ data: { signedUrl: url }, error: null });
 const urlSet = (url: string) => ({ thumb: url, medium: url, large: url });
 
@@ -570,6 +572,44 @@ describe("AC 12: uploadCardIntro", () => {
     expect(mock.storageBucket.remove).toHaveBeenCalledExactlyOnceWith([FILM_PATH]);
   });
 
+  // The published app can be older than this one, and plays whatever lies at FILM_PATH.
+  it("keeps it where nobody looks while a launch is planned, and takes that back too", async () => {
+    const held = { ...OK_STORAGE, "rpc.hold_film": { data: true } };
+    withDb({ ...held, "event_participants.select": { data: { card_path: FRONT } } });
+    await expect(upload()).resolves.toEqual({ ok: true });
+    expect(mock.client.rpc).toHaveBeenCalledWith("hold_film", { _art_path: FRONT });
+    expect(mock.storageBucket.upload.mock.calls.map(([path]) => path)).toEqual([launchFilm(FRONT)]);
+
+    withDb({
+      ...held,
+      "event_participants.select": { data: { card_path: FRONT } },
+      "event_participants.update": { data: [] },
+    });
+    await expect(upload()).rejects.toThrow("That card changed");
+    expect(mock.storageBucket.remove).toHaveBeenCalledExactlyOnceWith([launchFilm(FRONT)]);
+  });
+
+  it("stores nothing when nobody can say whether it has to wait", async () => {
+    withDb({
+      ...OK_STORAGE,
+      "event_participants.select": { data: { card_path: FRONT } },
+      "rpc.hold_film": { error: { message: "no such function" } },
+    });
+    await expect(upload()).rejects.toThrow("Nothing was added");
+    nothingStored();
+  });
+
+  it("takes the place of one that came with an earlier launch", async () => {
+    withDb({
+      ...OK_STORAGE,
+      "event_participants.select": { data: { card_path: FRONT } },
+      "launch_films.delete": { data: [{ art_path: FRONT }] },
+    });
+    await expect(upload()).resolves.toEqual({ ok: true });
+    expect(mock.storageBucket.upload.mock.calls.map(([path]) => path)).toEqual([FILM_PATH]);
+    expect(mock.storageBucket.remove).toHaveBeenCalledExactlyOnceWith([launchFilm(FRONT)]);
+  });
+
   it("does not touch the row when storage refuses the file", async () => {
     withDb({
       ...OK_STORAGE,
@@ -768,7 +808,7 @@ describe("deletes", () => {
       row: { id: CARD_ID, ...columns("card_path", OLD), ...sized("card_back_path", null) },
       prefix: "card_path",
       // A front takes its extras with it. See "layers and introduction leave with the front".
-      files: [...OLD, ...frontFiles(OLD[0])],
+      files: [...OLD, ...frontFiles(OLD[0]), launchFilm(OLD[0])],
     },
     {
       fn: "deleteEventCardBack",
@@ -962,7 +1002,11 @@ describe("replacing art reclaims the files it replaced", () => {
   };
 
   /** What a front takes with it, beyond its own three sizes. */
-  const ALSO = { photo: [], card_front: frontFiles(REPLACED.card_front[0]), card_back: [] };
+  const ALSO = {
+    photo: [],
+    card_front: [...frontFiles(REPLACED.card_front[0]), launchFilm(REPLACED.card_front[0])],
+    card_back: [],
+  };
 
   beforeEach(() => withDb({ "event_participants.select": { data: FULL_ROW }, ...OK_STORAGE }));
 

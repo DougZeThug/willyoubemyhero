@@ -5,7 +5,10 @@ export const layerFiles = (artPath: string) => [`${artPath}.maps.webp`, `${artPa
 
 export const introFile = (artPath: string) => `${artPath}.intro.webp`;
 
-/** Everything a front may have beside it. In the bucket, so a film sent to the wrong person shows. */
+/** The same film while it waits for a launch, and from then on. */
+export const launchIntroFile = (artPath: string) => `${artPath}.intro-launch.webp`;
+
+/** Everything a front may have beside it but a launch's film. In the bucket, so a film sent to the wrong person shows. */
 export const extraFiles = (artPath: string) => [...layerFiles(artPath), introFile(artPath)];
 
 /** What a card with depth carries when storage answers through `bucketWith`. */

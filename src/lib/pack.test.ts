@@ -371,7 +371,14 @@ describe("what today's pack is good for, on every button that points at it", () 
       sealed,
       status({ dealable: false, opensAt: "2026-09-08T04:01:00Z", title: "Happy New Year" }),
       false,
-      { kind: "none", opensAt: "2026-09-08T04:01:00Z" },
+      { kind: "early", opensAt: "2026-09-08T04:01:00Z" },
+    ],
+    [
+      "nobody can say when today's pack will be ready",
+      sealed,
+      status({ dealable: false, held: true, title: "Happy New Year" }),
+      false,
+      { kind: "early", opensAt: null },
     ],
     // Nobody to ask about: a phone that has never pulled anything has its first pack waiting.
     ["nobody has pulled anything on this phone", sealed, undefined, false, { kind: "open" }],
@@ -441,7 +448,8 @@ describe("sealedHead", () => {
   it.each([
     ["invites a tear", { kind: "open" }, null, "Ready to rip?", /one's yours/],
     ["lets a special pack speak for itself", { kind: "open" }, special, "Happy New Year", /today only/], // prettier-ignore
-    ["says when it opens, and not what for", { kind: "none", opensAt: "2027-01-01T05:01:00Z" }, special, "Almost time", /^Today's pack opens at 12:01 AM\.$/], // prettier-ignore
+    ["says when it opens, and not what for", { kind: "early", opensAt: "2027-01-01T05:01:00Z" }, special, "Almost time", /^Today's pack opens at 12:01 AM\.$/], // prettier-ignore
+    ["says it is not lost when nobody can say when", { kind: "early", opensAt: null }, special, "Almost time", /not ready yet\. Nothing is used up/], // prettier-ignore
     ["does not invite a tear with nothing inside", { kind: "none" }, null, "Nothing to rip yet", /One pack a day/], // prettier-ignore
     // A special pack is one pack too: its name would invite a second.
     ["says it is spent, special or not", { kind: "spent", elsewhere: true }, special, "Already opened", /same cards/], // prettier-ignore

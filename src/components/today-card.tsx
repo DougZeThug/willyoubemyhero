@@ -13,8 +13,7 @@ import {
 import { PackCardBack } from "@/components/pack-card-back";
 import { PACK_FOIL_MINI } from "@/lib/brand";
 import type { ImageUrlSet } from "@/lib/media";
-import { leagueTime } from "@/lib/league-day";
-import { nextPackLabel, type PackStep } from "@/lib/pack";
+import { earlyLine, nextPackLabel, type PackStep } from "@/lib/pack";
 import type { StreakMilestoneStatus } from "@/lib/streaks";
 import type { StreakStatus } from "@/lib/streaks.functions";
 import { cn } from "@/lib/utils";
@@ -115,11 +114,11 @@ export function TodayCard({
   const running = !!streak && streak.current > 0;
   // Alive but not yet extended today. `walkStreak` anchors on today or yesterday
   // and returns a dead run otherwise, so `current > 0` IS alive and `openedToday`
-  // is the whole at-risk question.
-  const atRisk = running && !streak.openedToday;
+  // is the whole at-risk question. Not while nobody can open one: there is nothing to do yet.
+  const atRisk = running && !streak.openedToday && step?.kind !== "early";
   const done = pack.state === "done";
-  const none = step?.kind === "none" && pack.state === "sealed";
-  const opensAt = step?.kind === "none" ? step.opensAt : null;
+  const early = step?.kind === "early" ? step : null;
+  const none = (step?.kind === "none" || !!early) && pack.state === "sealed";
   const elsewhere = step?.kind === "spent" && step.elsewhere;
   const spent = done || none || elsewhere;
 
@@ -151,10 +150,10 @@ export function TodayCard({
           ) : none ? (
             <p className="nf-ticket-main pl-4">
               <span className="nf-ticket-says">
-                <b className="nf-ticket-title">{opensAt ? "Almost time" : "No pack today"}</b>
+                <b className="nf-ticket-title">{early ? "Almost time" : "No pack today"}</b>
                 <small className="block">
-                  {opensAt
-                    ? `Today's pack opens at ${leagueTime(opensAt)}.`
+                  {early
+                    ? earlyLine(early.opensAt)
                     : "Nothing is in the packs right now. Look again tomorrow."}
                 </small>
               </span>

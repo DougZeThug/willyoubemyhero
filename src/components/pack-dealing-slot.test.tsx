@@ -20,9 +20,15 @@ describe("a pack with nothing to deal", () => {
 
   // Torn at 12:00:30 on a phone that had not heard the pack opens at 12:01.
   it("says the pack is still sealed when it was only a minute early", () => {
-    show({ opensAt: "2027-01-01T05:01:00Z" });
+    show({ early: true, opensAt: "2027-01-01T05:01:00Z" });
     expect(screen.getByText("Opens at 12:01 AM")).toBeInTheDocument();
     expect(screen.getByText(/still sealed/)).toBeInTheDocument();
     expect(screen.queryByText("Nothing to deal today")).toBeNull();
+  });
+
+  it("says the same when nobody can say until when", () => {
+    show({ early: true });
+    expect(screen.getByText("Not ready yet")).toBeInTheDocument();
+    expect(screen.getByText(/still sealed/)).toBeInTheDocument();
   });
 });

@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftRight, PackageOpen } from "lucide-react";
-import { leagueTime } from "@/lib/league-day";
-import { nextPackLabel, type PackStep } from "@/lib/pack";
+import { earlyLine, nextPackLabel, type PackStep } from "@/lib/pack";
 import { cn } from "@/lib/utils";
 
 type Ask = { go: () => void; canTrade: boolean };
@@ -57,11 +56,11 @@ export function MissingCard({
   const settled = ask !== "checking" && step.kind !== "checking";
   const pack = PACK_ACTION[step.kind];
   const note =
-    step.kind !== "none"
-      ? null
-      : step.opensAt
-        ? `Today's pack opens at ${leagueTime(step.opensAt)}.`
-        : "Nothing is in the packs right now.";
+    step.kind === "early"
+      ? earlyLine(step.opensAt)
+      : step.kind === "none"
+        ? "Nothing is in the packs right now."
+        : null;
   return (
     <div className={className}>
       <p className="nf-story">

@@ -58,7 +58,8 @@ its art. **Depth** is the effect where a card's subject stands out in front of i
 [the card](../foundations/the-card.md#how-a-full-size-card-catches-the-light)); it takes two
 files, a depth map and a backdrop. An **introduction** is the card's own film, and is one
 file. "Download art" saves every card's artwork as one zip, you make the files from it
-somewhere else, and "Add files" takes the whole pile back at once, both kinds together.
+somewhere else, and "Add files" takes the whole pile back at once, both kinds together, as files or
+as a zip.
 Beside the buttons it says how far you have got: "Depth on 3 of 12 cards · Introductions on
 1".
 
@@ -77,8 +78,16 @@ it.
 - **Put them into packs now** is the switch by hand. It asks first, because a card somebody has pulled
   cannot be taken back.
 - **A new card back** can wait too. The one in use stays until then.
+- **Introductions for cards that are already out** wait too, and this panel counts them. One that is
+  added while a launch is planned starts to play in that same second. Until then nobody sees it, and
+  a film the card already has plays on. The counts beside the upload boxes include it.
 - **A day with a pack of its own** is listed here with what it will really be dealt from: how many
-  cards the promised set holds now, and a warning while it holds none.
+  cards the promised set holds now, and when the pack opens if it has to wait for them.
+- **A promise that cannot be kept** is a warning there. While no card of the promised set can be in a
+  pack by that day (none added, switched off, without art, at odds of nought, or due on a later day),
+  nobody can open that day's pack, and it opens by itself once there is one. **Open it without one**
+  takes the promise back, together with the line on the wrapper that tells people of it. It asks
+  first, because this screen has no way to put the promise back.
 
 The drop box also takes a **zip**. A folder in it is a set, by the name the set has here, and files
 that start with a card's name go with it: `Gary the Grill.webp`, `Gary the Grill-maps.webp` and

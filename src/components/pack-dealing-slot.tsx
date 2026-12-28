@@ -39,6 +39,7 @@ export function SlowSignal({ says = "Slow signal — it's yours either way" }: {
 export function PackDealingSlot({
   state,
   again = false,
+  early = false,
   opensAt = null,
   art,
   onRetry,
@@ -46,7 +47,9 @@ export function PackDealingSlot({
   state: "idle" | "pending" | "failed" | "unavailable";
   /** Back in a pack they were halfway through. It was dealt before, and is not dealt twice. */
   again?: boolean;
-  /** Torn in the minute before a special pack is ready: when it will be. */
+  /** Torn before a special pack was ready, on a phone that had not heard. */
+  early?: boolean;
+  /** When it will be, if anybody can say. */
   opensAt?: string | null;
   art: ImageUrlSet | null;
   onRetry: () => void;
@@ -55,9 +58,11 @@ export function PackDealingSlot({
     state === "failed"
       ? "No signal"
       : state === "unavailable"
-        ? opensAt
-          ? `Opens at ${leagueTime(opensAt)}`
-          : "Nothing to deal today"
+        ? !early
+          ? "Nothing to deal today"
+          : opensAt
+            ? `Opens at ${leagueTime(opensAt)}`
+            : "Not ready yet"
         : again
           ? "Getting your cards…"
           : "Dealing…";
@@ -68,7 +73,7 @@ export function PackDealingSlot({
         {state === "failed" && (
           <p className="mt-1.5 text-sm text-muted-foreground">Today&apos;s pack is still yours.</p>
         )}
-        {state === "unavailable" && opensAt && (
+        {state === "unavailable" && early && (
           <p className="mt-1.5 text-sm text-muted-foreground">
             You&apos;re early. Your pack is still sealed, and comes back by itself.
           </p>

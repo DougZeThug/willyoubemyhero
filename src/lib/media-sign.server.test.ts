@@ -2,7 +2,14 @@
 // roster's own use of it is in media.functions.test.ts.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
-import { bucketWith, extraFiles, introFile, layerFiles, layersOf } from "@/test/layer-bucket";
+import {
+  bucketWith,
+  extraFiles,
+  introFile,
+  launchIntroFile,
+  layerFiles,
+  layersOf,
+} from "@/test/layer-bucket";
 
 let mock = createSupabaseMock();
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -58,6 +65,32 @@ describe("startFrontExtras", () => {
     expect(await extrasOf(null)).toBeUndefined();
     expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
   });
+
+  it("plays a launch's film once its time has come, before the one the card had", async () => {
+    const [waits, out] = ["a/art-1.webp", "b/art-1.webp"] as const;
+    withStorage({
+      ...bucketWith(introFile(waits), launchIntroFile(waits), introFile(out), launchIntroFile(out)),
+      "launch_films.select": { data: [{ art_path: out }] },
+    });
+    const { startFrontExtras } = await fresh();
+    const extrasOf = startFrontExtras([waits, out]);
+    expect(await extrasOf(waits)).toEqual({ intro: `https://signed/${introFile(waits)}` });
+    expect(await extrasOf(out)).toEqual({ intro: `https://signed/${launchIntroFile(out)}` });
+    // Only the past ones are asked for, and one that waits is not so much as signed.
+    expect(mock.callsFor("launch_films")[0].filters[0].method).toBe("lte");
+    const asked = mock.storageBucket.createSignedUrls.mock.calls.flatMap(([paths]) => paths);
+    expect(asked).not.toContain(launchIntroFile(waits));
+  });
+
+  it("plays none of them when the list cannot be read", async () => {
+    const art = "a/art-1.webp";
+    withStorage({
+      ...bucketWith(launchIntroFile(art)),
+      "launch_films.select": { error: { message: "no such table" } },
+    });
+    const { startFrontExtras } = await fresh();
+    expect(await startFrontExtras([art])(art)).toEqual({});
+  });
 });
 
 describe("startCardLayers", () => {
@@ -74,15 +107,18 @@ describe("startCardLayers", () => {
 });
 
 describe("cardsWithExtras", () => {
-  const [deep, half, flat] = ["a/art-1.webp", "b/art-1.webp", "c/art-1.webp"];
+  const [deep, half, early, flat] = ["a", "b", "c", "d"].map((card) => `${card}/art-1.webp`);
 
   it("counts depth only with both files, and a film by itself, from one call", async () => {
-    withStorage(bucketWith(...layerFiles(deep), layerFiles(half)[0], introFile(half)));
+    withStorage(
+      bucketWith(...layerFiles(deep), layerFiles(half)[0], introFile(half), launchIntroFile(early)),
+    );
     const { cardsWithExtras } = await fresh();
-    expect(await cardsWithExtras([deep, half, flat])).toEqual(
+    expect(await cardsWithExtras([deep, half, early, flat])).toEqual(
       new Map([
         [deep, { depth: true, intro: false }],
         [half, { depth: false, intro: true }],
+        [early, { depth: false, intro: true }],
         [flat, { depth: false, intro: false }],
       ]),
     );

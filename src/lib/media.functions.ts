@@ -12,7 +12,7 @@ import {
   type CardUrls,
   type SizedPhotoUrls,
 } from "./media";
-import { cardIntroPath, extraPaths, signFrontExtras, signPath, signSet } from "./media-sign.server";
+import { extraPaths, signFrontExtras, signPath, signSet } from "./media-sign.server";
 import {
   decodeCardLayers,
   decodeIntro,
@@ -426,7 +426,7 @@ export const uploadCardIntro = createServerFn({ method: "POST" })
     if (!row.card_path)
       throw new Error("Upload that athlete's card front before the introduction.");
 
-    await storeIntro(supabaseAdmin, row.card_path, bytes);
+    const stored = await storeIntro(supabaseAdmin, row.card_path, bytes);
 
     // The same value written back. Open screens only sign their cards again when a
     // roster row changes, and nothing else here would tell them there is a film now.
@@ -441,7 +441,7 @@ export const uploadCardIntro = createServerFn({ method: "POST" })
     // A new front arrived meanwhile and its clean-up may already have run, so this file
     // is ours to take away: it was cut from a card that is gone.
     if (touched.length === 0) {
-      await removePaths(supabaseAdmin, [cardIntroPath(row.card_path)]);
+      await removePaths(supabaseAdmin, [stored]);
       throw new Error("That card changed while the introduction was going up. Send it again.");
     }
     return { ok: true };

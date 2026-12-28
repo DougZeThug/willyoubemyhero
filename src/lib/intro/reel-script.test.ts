@@ -101,6 +101,7 @@ describe("a part out of place", () => {
       { things: [{ ...piece, bend: Array.from({ length: 17 }, () => bend) }] },
     ],
     ["a yes that is a one", { things: [{ ...piece, held: 1 }] }],
+    ["printed that is not a yes", { things: [{ ...piece, printed: "yes" }] }],
     ["too many things", { things: Array.from({ length: 61 }, () => piece) }],
     ["half a speck", { sprays: [{ ...spray, n: 2.5 }] }],
     ["a cloud of specks", { sprays: [{ ...spray, n: 5000 }] }],

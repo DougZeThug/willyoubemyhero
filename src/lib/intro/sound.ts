@@ -400,6 +400,20 @@ function ownSound(desk: Desk, show: Show) {
     chord(desk, c.at, c.notes, c.dur, c.peak, c.bright, c.type, c.attack);
 }
 
+export type Recording = { bytes: Uint8Array; from: number; peak: number };
+
+/** A film whose recording will not decode has its own sounds left. */
+async function recorded(ac: OfflineAudioContext, { bytes, from, peak }: Recording) {
+  const heard = await ac.decodeAudioData(bytes.slice().buffer).catch(() => null);
+  if (!heard) return;
+  const source = ac.createBufferSource();
+  source.buffer = heard;
+  const gain = ac.createGain();
+  gain.gain.value = peak;
+  source.connect(gain).connect(ac.destination);
+  source.start(from);
+}
+
 /** Where everything lands at once a peak can go past full: then all of it a touch quieter. */
 function settle(heard: AudioBuffer) {
   const sides = [heard.getChannelData(0), heard.getChannelData(1)];
@@ -414,9 +428,11 @@ function settle(heard: AudioBuffer) {
 export async function renderSound(
   { act, look, show }: Pick<Scene, "act" | "look" | "show">,
   rate = 44100,
+  take?: Recording,
 ): Promise<AudioBuffer> {
   const ac = new OfflineAudioContext(2, LENGTH * rate, rate);
   const desk = createDesk(ac, rate);
+  if (take) await recorded(ac, take);
   const { plip } = act.open;
   const key = 2 ** (look.tone / 12);
   act.open.sound(desk);

@@ -8,6 +8,7 @@ import { MAX_IMAGE_BYTES } from "@/components/admin/image-limits";
 import { MAX_INTRO_BYTES, MAX_LAYER_BYTES } from "@/lib/media";
 import { buildIntroFile, TINY_WEBP, wrapIntroPayload } from "@/lib/intro/build-intro-file";
 import { encodeUploadImageVariants } from "@/lib/image-encode";
+import { storeZip } from "@/lib/zip-store";
 import { CardBulkUpload } from "./card-bulk-upload";
 
 const bulkUpload = vi.fn();
@@ -22,6 +23,10 @@ vi.mock("@/lib/media.functions", () => ({
 
 const cardUrls = vi.hoisted(() => ({ data: undefined as Record<string, unknown> | undefined }));
 vi.mock("@/hooks/use-photo-urls", () => ({ useEventCardUrls: () => cardUrls }));
+const launch = vi.hoisted(() => ({
+  data: undefined as { films: { players: string[] } } | undefined,
+}));
+vi.mock("@/hooks/use-card-launch", () => ({ useCardLaunch: () => launch }));
 
 vi.mock("@/lib/image-encode", async (importOriginal) => ({
   // Real for the layers: what they send has to be the file's own bytes.
@@ -79,6 +84,7 @@ async function stage(files: File[]) {
 
 beforeEach(() => {
   revoked.length = 0;
+  launch.data = undefined;
   bulkUpload.mockReset();
   layerUpload.mockReset().mockResolvedValue({ ok: true });
   introUpload.mockReset().mockResolvedValue({ ok: true });
@@ -244,9 +250,9 @@ describe("depth files", () => {
       expect(toast.error).toHaveBeenCalledWith(says);
     });
 
-    it("says only that when nothing else was dropped", () => {
+    it("says only that when nothing else was dropped", async () => {
       pick(webp(`${SECRET}-maps.webp`));
-      expect(toast.error).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
       expect(toast.error).not.toHaveBeenCalledWith("No PNG, JPEG, or WebP files found");
     });
 
@@ -454,6 +460,28 @@ describe("what a card has beside its picture", () => {
     expect(
       screen.getByText("Layered look on 2 of 2 cards. Introductions on 1 of 2: missing Bob Bison."),
     ).toBeInTheDocument();
+  });
+
+  // Up, and in no player's answer until the launch: read as missing, it would be sent again.
+  it("counts an introduction that waits for the launch, and says that it waits", () => {
+    launch.data = { films: { players: ["ep-bob"] } };
+    show(front({ ...LAYERS, ...INTRO }), front(LAYERS));
+    expect(
+      screen.getByText(
+        "Layered look on 2 of 2 cards. Introductions on 2 of 2. 1 waiting for the launch.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("takes a zip of them", async () => {
+    const film = new File([buildIntroFile()], "alice-introduction.webp", { type: "image/webp" });
+    const zip = await storeZip([{ name: film.name, blob: film }]);
+    render(<CardBulkUpload eventId="event-1" targets={TARGETS} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File([zip], "films.zip")] } });
+    expect(await screen.findByText(film.name)).toBeInTheDocument();
+    await userEvent.click(uploadButton());
+    await waitFor(() => expect(introUpload).toHaveBeenCalledOnce());
   });
 
   it("does not count somebody with no card yet, and says nothing before there is one", () => {

@@ -106,6 +106,8 @@ export type PackStatus = {
   line?: string | null;
   /** When it can be opened, while the cards it is made of are not out yet. */
   opensAt?: string | null;
+  /** Shut until then, or until somebody adds the card it promises: then there is no `opensAt`. */
+  held?: boolean;
 };
 
 /** A pack as an issue of something daily: the league's day, and the name it had, if it had one. */
@@ -204,8 +206,22 @@ export type PackStep =
   | { kind: "finish"; left: number }
   /** Spent. `elsewhere` when it was opened on another phone: this one can still show it. */
   | { kind: "spent"; elsewhere: boolean }
-  /** The server has said there is nothing to deal, or not before `opensAt`. */
-  | { kind: "none"; opensAt?: string | null };
+  /** The server has said there is nothing to deal. */
+  | { kind: "none" }
+  /** Today's pack is on its way and nothing is spent. `opensAt` when anybody can say when. */
+  | { kind: "early"; opensAt: string | null };
+
+/** Is today's pack one that opens later, by itself? A database from before `held` says only when. */
+export function packHeld(status: PackStatus | null | undefined): boolean {
+  return !!status && !status.openedToday && (!!status.held || !!status.opensAt);
+}
+
+/** When a pack that is not open yet will be, in the words every screen has for it. */
+export function earlyLine(opensAt: string | null): string {
+  return opensAt
+    ? `Today's pack opens at ${leagueTime(opensAt)}.`
+    : "Today's pack is not ready yet. Nothing is used up, and it opens by itself.";
+}
 
 /**
  * What the server said, if it still holds for `today`.
@@ -238,9 +254,8 @@ export function packStep(args: {
   // signal. The pack screen asks again as it opens, and has words for both.
   if (!now) return { kind: asking ? "checking" : "open" };
   if (now.openedToday) return { kind: "spent", elsewhere: true };
-  if (now.claimed && !now.dealable) {
-    return now.opensAt ? { kind: "none", opensAt: now.opensAt } : { kind: "none" };
-  }
+  if (packHeld(now)) return { kind: "early", opensAt: now.opensAt ?? null };
+  if (now.claimed && !now.dealable) return { kind: "none" };
   return now.title ? { kind: "open", title: now.title } : { kind: "open" };
 }
 
@@ -255,13 +270,12 @@ export function sealedHead(
       line: "Today's pack has been opened. The same cards come out again.",
     };
   }
+  if (step.kind === "early") return { title: "Almost time", line: earlyLine(step.opensAt) };
   if (step.kind === "none") {
-    return step.opensAt
-      ? { title: "Almost time", line: `Today's pack opens at ${leagueTime(step.opensAt)}.` }
-      : {
-          title: "Nothing to rip yet",
-          line: "One pack a day, once there are cards to put in it.",
-        };
+    return {
+      title: "Nothing to rip yet",
+      line: "One pack a day, once there are cards to put in it.",
+    };
   }
   return {
     title: status?.title ?? "Ready to rip?",

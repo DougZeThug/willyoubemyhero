@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Rect } from "./intro-file";
-import { createLens, depthOf, throughEye, type Lens } from "./lens";
+import { aim, createLens, depthOf, throughEye, type Lens } from "./lens";
+import type { IntroMeta, Rect } from "./intro-file";
+import type { Frame } from "./timeline";
 
 const SOMEONE: Rect = [180, 60, 340, 640];
 const from = (x: number, y: number, z = 1500): Lens => ({ ...createLens(), eye: [x, y, z] });
@@ -35,5 +36,30 @@ describe("how deep someone is drawn", () => {
     const lens = from(900, 800, 900);
     expect(slide(lens, -60, 150)).toBeGreaterThan(40);
     expect(slide(lens, -60, 150 * depthOf(lens, SOMEONE, -60, 150))).toBeLessThan(10);
+  });
+});
+
+describe("where the camera points", () => {
+  const card = { x: 24, y: 160, w: 364, h: 510 };
+  const camera = { fx: 200, fy: 300, zoom: 0.4, roll: 0.2, jx: 0, jy: 0, eye: [350, 430, 1500] };
+  const seen = (whole: boolean | undefined, closing: number) => {
+    const lens: Lens = { ...createLens(), w: 412, h: 892, card };
+    aim(lens, { camera, closing } as unknown as Frame, { W: 700, H: 980, whole } as IntroMeta);
+    return { middle: lens.view.slice(0, 2), zoom: lens.view[2], screen: lens.screen.slice(0, 2) };
+  };
+  const atTheCard = { middle: [350, 490], zoom: 0.52, screen: [206, 415] };
+
+  it("goes where the film says until the card closes", () => {
+    expect(seen(undefined, 0)).not.toEqual(atTheCard);
+    expect(seen(undefined, 1).zoom).toBeCloseTo(atTheCard.zoom);
+  });
+
+  it("never leaves the card's place in a film shot for it", () => {
+    for (const closing of [0, 0.4, 1]) {
+      const { middle, zoom, screen } = seen(true, closing);
+      expect(middle).toEqual(atTheCard.middle);
+      expect(zoom).toBeCloseTo(atTheCard.zoom);
+      expect(screen).toEqual(atTheCard.screen);
+    }
   });
 });

@@ -294,6 +294,49 @@ const SPECIAL_PACK = {
   },
 };
 
+/** The January pack as Admin lists it: five cards, one of them promised from the party. */
+const LAUNCH_PACK = { day: "2999-01-01", cardCount: 5, promisedSet: "party", sets: ["party", "pets"], title: "Happy New Year", heldUntil: "2999-01-01T05:01:00Z" }; // prettier-ignore
+const launchPlan = (pack: object) => ({ ready: true, goesLiveAt: "2999-01-01T05:01:00Z", backUrl: BACK_URL, packs: [{ ...LAUNCH_PACK, ...pack }], films: { players: ["ep-alice"], secrets: 11 } }); // prettier-ignore
+
+/** The switch, with cards waiting behind it, and the box that takes a zip of new ones. */
+const CARD_LAUNCH = {
+  name: "card-launch",
+  admin: true,
+  path: "/admin",
+  arrange: (server: ServerFnMock) => {
+    const row = (id: string, name: string, collection: string, hasIntro: boolean) => ({ ...SECRET_CARD, id, name, collection, active: true, weight: 100, hasArt: true, artUrl: ART_URL, hasDepth: true, hasIntro, waiting: true, ownerCount: 0 }); // prettier-ignore
+    server.set("getCardLaunch", launchPlan({}));
+    server.set("listSecretCards", {
+      cards: [
+        row("secret-gary", "Gary The Grill", "party", true),
+        row("secret-gazebo", "The Gazebo", "pets", false),
+        row("secret-barks", "Sir Barks A Lot", "pets", false),
+      ],
+      collections: [
+        { id: "party", label: "Garden Party", accent: null, active: true },
+        { id: "pets", label: "Garden Pets", accent: null, active: true },
+        { id: "chairs", label: "Lawn Chairs", accent: null, active: true },
+      ],
+      participants: [],
+      claimedMembers: 0,
+      exhausted: false,
+    });
+    server.set("listCardPromptTemplates", { templates: [] });
+    server.set("listCardPromptRuns", { runs: [] });
+    server.set("listMemberClaims", []);
+    server.set("getAwardTally", { tally: {}, totalVotes: 0 });
+    server.set("getOwnershipAudit", { players: [], stranded: [] });
+  },
+  ready: async (page: Page) => {
+    await expect(page.getByText(/^3 cards are waiting/)).toBeVisible({ timeout: 40_000 });
+  },
+  act: async (page: Page) => {
+    await page
+      .getByRole("heading", { name: "Card Launch" })
+      .evaluate((el) => el.scrollIntoView({ block: "start" }));
+  },
+};
+
 // The dust shop. Dust on is the commissioner's switch, carried on the event.
 const DUST_ON = (server: ServerFnMock, balance: number) => {
   server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: true });
@@ -950,56 +993,50 @@ const SCENES: Scene[] = [
       server.set("getPackStatus", {
         ...SPECIAL_STATUS,
         dealable: false,
-        opensAt: `${leagueDay()}T17:01:00Z`,
+        // The next 12:01 AM in New York, in winter: one that has passed would not be waited for.
+        opensAt: `${leagueDay(new Date(Date.now() + 86_400_000))}T05:01:00Z`,
       }),
     ready: async (page) => {
       await expect(page.getByRole("heading", { name: "Almost time" })).toBeVisible({ timeout: 40_000 }); // prettier-ignore
     },
   },
   {
-    // The switch, with cards waiting behind it, and the box that takes a zip of new ones.
-    name: "card-launch",
-    admin: true,
-    path: "/admin",
-    arrange: (server) => {
-      const row = (id: string, name: string, collection: string, hasIntro: boolean) => ({ ...SECRET_CARD, id, name, collection, active: true, weight: 100, hasArt: true, artUrl: ART_URL, hasDepth: true, hasIntro, waiting: true, ownerCount: 0 }); // prettier-ignore
-      server.set("getCardLaunch", {
-        ready: true,
-        goesLiveAt: "2999-01-01T05:01:00Z",
-        backUrl: BACK_URL,
-        packs: [
-          { day: "2999-01-01", cardCount: 5, promisedSet: "party", sets: ["party", "pets"], title: "Happy New Year" }, // prettier-ignore
-        ],
-      });
-      server.set("listSecretCards", {
-        cards: [
-          row("secret-gary", "Gary The Grill", "party", true),
-          row("secret-gazebo", "The Gazebo", "pets", false),
-          row("secret-barks", "Sir Barks A Lot", "pets", false),
-        ],
-        collections: [
-          { id: "party", label: "Garden Party", accent: null, active: true },
-          { id: "pets", label: "Garden Pets", accent: null, active: true },
-        ],
-        participants: [],
-        claimedMembers: 0,
-        exhausted: false,
-      });
-      server.set("listCardPromptTemplates", { templates: [] });
-      server.set("listCardPromptRuns", { runs: [] });
-      server.set("listMemberClaims", []);
-      server.set("getAwardTally", { tally: {}, totalVotes: 0 });
-      server.set("getOwnershipAudit", { players: [], stranded: [] });
-    },
+    // Past its time, and still nobody has added a card of the set it promises one from.
+    ...SPECIAL_PACK,
+    name: "special-pack-held",
+    arrange: (server: ServerFnMock) =>
+      server.set("getPackStatus", { ...SPECIAL_STATUS, dealable: false, held: true }),
     ready: async (page) => {
-      await expect(page.getByText(/^3 cards are waiting/)).toBeVisible({ timeout: 40_000 });
-    },
-    act: async (page) => {
-      await page
-        .getByRole("heading", { name: "Card Launch" })
-        .evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await expect(page.getByRole("heading", { name: /^(Almost time|Nothing to rip yet)$/ })).toBeVisible({ timeout: 40_000 }); // prettier-ignore
     },
   },
+  {
+    // The same phone, never touched: the pack is ready and has the new reverse on its cards.
+    ...SPECIAL_PACK,
+    name: "special-pack-by-itself",
+    arrange: (server: ServerFnMock) => {
+      SPECIAL_PACK.arrange(server);
+      server.set("getPackStatus", { ...SPECIAL_STATUS, dealable: false, opensAt: new Date(Date.now() - 5_000).toISOString() }); // prettier-ignore
+    },
+    ready: async (page) => {
+      await expect(page.getByRole("heading", { name: "Almost time" })).toBeVisible({ timeout: 40_000 }); // prettier-ignore
+    },
+    act: async (page, server) => {
+      withBack(server);
+      server.set("getPackStatus", SPECIAL_STATUS);
+      await toStand(page, 5);
+    },
+  },
+  {
+    // The set it promises one from is empty, which shuts it for everybody.
+    ...CARD_LAUNCH,
+    name: "card-launch-empty",
+    arrange: (server: ServerFnMock) => {
+      CARD_LAUNCH.arrange(server);
+      server.set("getCardLaunch", launchPlan({ promisedSet: "chairs", sets: ["chairs", "pets"], heldUntil: "infinity" })); // prettier-ignore
+    },
+  },
+  CARD_LAUNCH,
   {
     ...PACK,
     name: "pack-retry",

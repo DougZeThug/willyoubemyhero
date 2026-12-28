@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import PackPage from "./players.pack";
 import type { PackStatus } from "@/lib/pack";
 import { leagueDay } from "@/lib/league-day";
-import { eventCardBackKey } from "@/lib/query-keys";
+import { cardUrlsKey, eventCardBackKey, packStatusKey } from "@/lib/query-keys";
 import { EVENT_ID, makeBundle } from "@/test/fixtures";
 
 const useEventBundle = vi.fn();
@@ -68,6 +68,14 @@ vi.mock("@/hooks/use-pack-status", async (importOriginal) => {
 const streak = vi.hoisted(() => ({ current: { data: null } as object }));
 vi.mock("@/hooks/use-streak", () => ({ useStreakStatus: () => streak.current }));
 vi.mock("@/hooks/use-card-pulls", () => ({ useCardPullCounts: () => ({ data: undefined }) }));
+
+/** How often the page asked for one answer again. */
+const timesAsked = (key: readonly unknown[]) =>
+  qc.invalidateQueries.mock.calls.filter(
+    ([filter]) => JSON.stringify(filter.queryKey) === JSON.stringify(key),
+  ).length;
+/** The card back, and the cards with their introductions. */
+const artAsked = () => [eventCardBackKey(EVENT_ID), cardUrlsKey(EVENT_ID)].map(timesAsked);
 
 /** What `useMyCollection` was handed as its "no event is coming" argument. */
 const noEventComingArg = () => useMyCollection.mock.calls.at(-1)?.[2];
@@ -217,18 +225,32 @@ describe("what stands over a pack nobody has torn on this phone", () => {
     expect(screen.queryByRole("button", { name: /rip|open|tear|try again/i })).toBeNull();
   });
 
-  // The new card back can come out in the same second, and its own timer is 45 minutes.
-  it("asks for the card back again once the pack it waited for is ready", async () => {
-    const back = { queryKey: eventCardBackKey(EVENT_ID) };
-    const opensAt = new Date(`${leagueDay()}T17:01:00Z`).toISOString();
-    answer({ dealable: false, opensAt });
+  it("holds a pack that is still short of a card, and lets people ask again", async () => {
+    refetch.mockClear();
+    answer({ dealable: false, held: true, packSize: 5, title: "Happy New Year" });
+    render(<PackPage />);
+    expect(await title()).toHaveTextContent("Almost time");
+    expect(screen.getByText(/is not ready yet\. Nothing is used up/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Happy New Year");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  // A new card back and introductions can come out in the same second, and their own timers are
+  // up to three hours.
+  it.each([
+    ["at a set time", { opensAt: `${leagueDay()}T17:01:00Z` }],
+    ["when somebody adds its card", { held: true, opensAt: null }],
+  ])("asks for the art again once the pack is ready, %s", async (_, wait) => {
+    qc.invalidateQueries.mockClear();
+    answer({ dealable: false, ...wait });
     const page = render(<PackPage />);
     expect(await title()).toHaveTextContent("Almost time");
-    expect(qc.invalidateQueries).not.toHaveBeenCalledWith(back);
+    expect(artAsked()).toEqual([0, 0]);
     answer({});
     page.rerender(<PackPage />);
     expect(await title()).toHaveTextContent("Ready to rip?");
-    expect(qc.invalidateQueries).toHaveBeenCalledWith(back);
+    expect(artAsked()).toEqual([1, 1]);
   });
 });
 
@@ -240,7 +262,7 @@ describe("midnight, on a page that was left open", () => {
       toFake: ["Date", "setInterval", "clearInterval"],
     });
   const minutes = (n: number) => act(async () => void vi.advanceTimersByTime(n * 60_000));
-  const asked = () => qc.invalidateQueries.mock.calls.length;
+  const asked = () => timesAsked(packStatusKey("m:me"));
 
   beforeEach(() => qc.invalidateQueries.mockClear());
   afterEach(() => vi.useRealTimers());
@@ -258,6 +280,20 @@ describe("midnight, on a page that was left open", () => {
     expect(await title()).toHaveTextContent("Happy New Year");
     await minutes(3);
     expect(asked()).toBe(1);
+  });
+
+  // It never saw the minute in which the pack was shut, so nothing had it waiting.
+  it("asks for the art again on a phone that slept through the launch", async () => {
+    at(-3600);
+    answer({ day: "2026-12-31" });
+    const page = render(<PackPage />);
+    expect(await title()).toHaveTextContent("Ready to rip?");
+    const before = artAsked();
+    at(1800);
+    answer({ day: "2027-01-01", packSize: 5, title: "Happy New Year" });
+    page.rerender(<PackPage />);
+    expect(await title()).toHaveTextContent("Happy New Year");
+    expect(artAsked()).toEqual(before.map((n) => n + 1));
   });
 
   // It is still yesterday on the server, and that is the pack a tear would open.
