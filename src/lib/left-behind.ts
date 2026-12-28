@@ -51,8 +51,8 @@ const store = createDeviceStore<ClaimRecord>({
 });
 
 /**
- * Somebody has just claimed a name as this guest. True when there is something to offer them. Call only with a guest id the server answered
- * the claim with, never with one read off the phone.
+ * Somebody has just claimed a name as this guest. True when there is something to offer them. Call
+ * only with a guest id the server answered the claim with, never with one read off the phone.
  *
  * The first name keeps it. A guest pass can outlive a claim, and whoever claims another name with
  * it afterwards is somebody else picking up the phone. Unless there was nothing to keep: then what
@@ -67,6 +67,9 @@ export function noteGuestClaim(guestId: string, participantId: string): boolean 
   store.set({ v: 1, claims: { ...claims, [guest]: { to } } });
   return true;
 }
+
+/** False when the phone would not write down whose it was: a reload then takes the offer away. */
+export const claimsSaved = () => store.saved();
 
 /**
  * The guests this person was before they claimed their name here, the last one first.
@@ -87,15 +90,18 @@ export function useStillTheirs(guest: string | null): boolean {
   return !guest || claims[guest] === undefined;
 }
 
-const change = (guest: string, how: (claim: Claim) => Claim) => {
+const changed = (guest: string, how: (claim: Claim) => Claim): ClaimRecord => {
   const { claims } = store.load();
   const claim = claims[guest];
-  if (claim) store.set({ v: 1, claims: { ...claims, [guest]: how(claim) } });
+  return claim ? { v: 1, claims: { ...claims, [guest]: how(claim) } } : { v: 1, claims };
 };
 
-/** They have looked, and what is left can stay with the guest. */
-export function leaveWithGuest(guest: string) {
-  change(guest, ({ to }) => ({ to, done: true }));
+/**
+ * They have looked, and what is left can stay with the guest. False when the phone would not save
+ * that, and then the offer stays too: gone from the screen alone, it is back with the next reload.
+ */
+export function leaveWithGuest(guest: string): boolean {
+  return store.setOrStay(changed(guest, ({ to }) => ({ to, done: true })));
 }
 
 /**
@@ -104,10 +110,12 @@ export function leaveWithGuest(guest: string) {
  * belongs to an event, and the one of another event has not been shown to them.
  */
 export function noteCopied(guest: string, keys: readonly string[]) {
-  change(guest, (claim) => ({
-    ...claim,
-    copied: [...new Set([...(claim.copied ?? []), ...keys])],
-  }));
+  store.set(
+    changed(guest, (claim) => ({
+      ...claim,
+      copied: [...new Set([...(claim.copied ?? []), ...keys])],
+    })),
+  );
 }
 
 /** What has been copied from this guest since the claim. */

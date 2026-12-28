@@ -1,7 +1,8 @@
 // Who may be offered what a guest made on this phone, and who may not.
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  claimsSaved,
   leaveWithGuest,
   noteCopied,
   noteGuestClaim,
@@ -104,6 +105,36 @@ describe("somebody who claims a name as the guest they were", () => {
     expect(before("m:dana")).toEqual([]);
     claim("1", "dana");
     expect(before("m:dana")).toEqual(["g:1"]);
+  });
+});
+
+describe("on a phone that would not write it down", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const full = () =>
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("no room", "QuotaExceededError");
+    });
+
+  it("still offers it, and says that a reload will not", () => {
+    wrote("1");
+    const no = full();
+    expect(claim("1", "dana")).toBe(true);
+    expect(claimsSaved()).toBe(false);
+    expect(before("m:dana")).toEqual(["g:1"]);
+    no.mockRestore();
+    claim("1", "dana");
+    expect(claimsSaved()).toBe(true);
+  });
+
+  it("goes on offering what they said to leave", () => {
+    wrote("1");
+    claim("1", "dana");
+    const no = full();
+    act(() => void expect(leaveWithGuest("g:1")).toBe(false));
+    expect(before("m:dana")).toEqual(["g:1"]);
+    no.mockRestore();
+    act(() => void expect(leaveWithGuest("g:1")).toBe(true));
+    expect(before("m:dana")).toEqual([]);
   });
 });
 

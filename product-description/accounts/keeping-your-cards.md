@@ -56,8 +56,11 @@ account on the same phone, even one claimed with the same guest pass. **See what
 display with its cards and title and every note, each with a tick. Where they already have one of their
 own under their name both are shown, and theirs stays unless they tick it. Nothing is copied before they
 press Copy, nothing is taken from the guest, and a copy the phone would not save is reported as that.
+If one of them changes in another tab while the sheet is up, Copy shows how it is now and waits for
+another press. A Showcase they have emptied is one of their own as well.
 What has been copied is not offered again, whatever they do with it afterwards, and **Leave them with
-the guest** ends the offer for the rest. Somebody who was more than one guest here is offered the last
+the guest** ends the offer for the rest, unless the phone will not save that: then it says so and the
+offer stays. Somebody who was more than one guest here is offered the last
 one's things first, and then the ones before.
 
 ## The interaction, event by event

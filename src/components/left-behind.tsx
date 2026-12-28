@@ -24,6 +24,8 @@ type Thing =
   | { key: "display"; display: Display; mine: Display | null }
   | { key: string; note: EditionNote; mine: EditionNote | null };
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 /** What is under the guest, was not copied before and is not the same under their name already. */
 function useThings(guest: string, actor: string, eventId: string | null): Thing[] {
   const notes = useNotesOf(guest);
@@ -31,9 +33,10 @@ function useThings(guest: string, actor: string, eventId: string | null): Thing[
   const display = useDisplayOf(showcaseOwner(guest, eventId));
   const copied = useCopied(guest);
   const mine = useDisplayOf(showcaseOwner(actor, eventId));
-  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   return [
-    ...(display && !copied.includes(showcaseOwner(guest, eventId)) && !same(display, mine)
+    ...(display?.ids.length &&
+    !copied.includes(showcaseOwner(guest, eventId)) &&
+    !same(display, mine)
       ? [{ key: "display" as const, display, mine }]
       : []),
     ...Object.entries(notes)
@@ -139,6 +142,18 @@ function Offer({
   );
 }
 
+const TROUBLE = {
+  copy: "This phone didn't save them: its browser is full, or blocks storage. They are in place for now, and reloading the app loses the copies. The guest still has the first ones.",
+  leave:
+    "This phone didn't save that: its browser is full, or blocks storage. The offer stays for now.",
+  changed:
+    "One of these has changed since you opened this. Have another look: this is how it is now.",
+};
+
+/** Nothing of their own is replaced unless they tick it. */
+const tickedAtFirst = (things: readonly Thing[]) =>
+  things.filter((thing) => !thing.mine).map((thing) => thing.key);
+
 function Review({
   things: now,
   name,
@@ -152,16 +167,34 @@ function Review({
   held: readonly StageCard[];
   /** False when the phone would not save them. */
   onCopy: (keys: readonly string[]) => boolean;
-  onLeave: () => void;
+  /** The same. */
+  onLeave: () => boolean;
   onClose: () => void;
 }) {
   // As they were when the sheet came up: what has been copied is no longer among them.
-  const [things] = useState(now);
-  // Nothing of their own is replaced unless they tick it.
-  const [ticked, setTicked] = useState<readonly string[]>(() =>
-    things.filter((thing) => !thing.mine).map((thing) => thing.key),
-  );
-  const [refused, setRefused] = useState(false);
+  const [things, setThings] = useState(now);
+  const [ticked, setTicked] = useState(() => tickedAtFirst(things));
+  const [trouble, setTrouble] = useState<"copy" | "leave" | "changed" | null>(null);
+  const refused = trouble === "copy";
+  const copy = () => {
+    // They said yes to what they saw. In another tab one of these can have changed since, or they
+    // wrote one of their own there, and that is not what the tick was about. One that is not in
+    // the list any more needs nothing: it is the same under both names.
+    const moved = things.filter((was) => {
+      const is = now.find((thing) => thing.key === was.key);
+      return is && !same(is, was);
+    });
+    if (moved.some((was) => ticked.includes(was.key))) {
+      const asked = moved.map((was) => was.key);
+      setThings(now);
+      setTicked([
+        ...ticked.filter((key) => !asked.includes(key) && now.some((thing) => thing.key === key)),
+        ...tickedAtFirst(now).filter((key) => asked.includes(key)),
+      ]);
+      setTrouble("changed");
+    } else if (onCopy(ticked)) onClose();
+    else setTrouble("copy");
+  };
   const labelOf = useCardLabels(held);
   const byId = new Map(held.map((card) => [card.id, card]));
   const titleOf = (thing: Thing) => {
@@ -203,10 +236,7 @@ function Review({
             <button
               type="button"
               className="nf-textlink"
-              onClick={() => {
-                onLeave();
-                onClose();
-              }}
+              onClick={() => (onLeave() ? onClose() : setTrouble("leave"))}
             >
               Leave them with the guest
             </button>
@@ -214,17 +244,16 @@ function Review({
         </div>
       </div>
       <DrawerFooter>
-        {refused && (
+        {trouble && (
           <p role="alert" className="text-label">
-            This phone didn't save them: its browser is full, or blocks storage. They are in place
-            for now, and reloading the app loses the copies. The guest still has the first ones.
+            {TROUBLE[trouble]}
           </p>
         )}
         <button
           type="button"
           disabled={ticked.length === 0}
           className="nf-btn nf-btn-lg w-full disabled:opacity-50"
-          onClick={() => (onCopy(ticked) ? onClose() : setRefused(true))}
+          onClick={copy}
         >
           {refused ? "Try again" : `Copy ${ticked.length} of ${things.length}`}
         </button>
@@ -292,6 +321,14 @@ function Shown({
   }
   const display = own ? thing.mine : thing.display;
   if (!display) return null;
+  if (display.ids.length === 0) {
+    return (
+      <>
+        {display.line && <p>{display.line}</p>}
+        <p className="text-label text-muted-foreground">No cards in it.</p>
+      </>
+    );
+  }
   const there = display.ids.flatMap((id) => cards.get(id) ?? []);
   const away = display.ids.length - there.length;
   return (

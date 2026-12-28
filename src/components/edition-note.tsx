@@ -138,7 +138,7 @@ function Editor({
   name: string;
   note: EditionNote | null;
   /** The one the phone has saved. Another one than `note` while it would not save that. */
-  onPhone: EditionNote | null;
+  onPhone: EditionNote | null | undefined;
   /** False when the phone would not. */
   keep: (note: EditionNote | null) => boolean;
   onClose: () => void;
@@ -192,7 +192,7 @@ function Editor({
         }}
         onLeave={onClose}
         onDrop={() => {
-          keep(onPhone);
+          keep(onPhone ?? null);
           onClose();
         }}
       />

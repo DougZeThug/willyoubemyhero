@@ -14,7 +14,7 @@ import {
   releaseAdoptionHold,
   snapshotLocalCollection,
 } from "@/lib/adopt-collection";
-import { LEFT_BEHIND_SAYS, StaysOnPhone } from "@/components/stays-on-phone";
+import { leftBehindSays, StaysOnPhone } from "@/components/stays-on-phone";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errors";
 import { noteGuestClaim } from "@/lib/left-behind";
@@ -67,6 +67,9 @@ export function CollectorSignup({
       // guest's base cards live only on this handset until they are adopted.
       const held = await snapshotLocalCollection();
       const res = await createFn({ data: { displayName } });
+      // Before anything below can fail. The name exists by now, and the guest pass that proves who
+      // they were is about to go: signing in again later could not say it any more.
+      const left = res.guestIds.filter((guest) => noteGuestClaim(guest, res.participantId));
       clearGuestToken();
       clearAccountHandoff();
       // The claim screen's rule, which this door used to be the only one to
@@ -100,14 +103,13 @@ export function CollectorSignup({
           return;
         }
       }
-      const left = res.guestIds.filter((guest) => noteGuestClaim(guest, res.participantId));
       await qc.invalidateQueries();
       // After the refetch above, which is the one the hold is waiting on.
       void releaseAdoptionHold(res.participantId, held, qc).catch(() => {
         // The hold simply stays: keeping it costs nothing, letting go early loses the card.
       });
       const hello = `You're in, ${res.name}`;
-      if (left.length > 0) toast.success(hello, { description: LEFT_BEHIND_SAYS });
+      if (left.length > 0) toast.success(hello, { description: leftBehindSays() });
       else toast.success(hello);
       onNamed?.();
     } catch (err) {

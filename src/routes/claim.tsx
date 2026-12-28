@@ -18,7 +18,7 @@ import { deviceId } from "@/lib/device-id";
 import { sanitizeNext } from "@/lib/auth-next";
 import { FeedError } from "@/components/feed-state";
 import { MascotPose } from "@/components/brand/brand-art";
-import { LEFT_BEHIND_SAYS, StaysOnPhone } from "@/components/stays-on-phone";
+import { leftBehindSays, StaysOnPhone } from "@/components/stays-on-phone";
 import { BackArrow, PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -176,7 +176,7 @@ function ClaimPage() {
         }
       }
 
-      toast.success(`Welcome, ${res.name}`, left ? { description: LEFT_BEHIND_SAYS } : undefined);
+      toast.success(`Welcome, ${res.name}`, left ? { description: leftBehindSays() } : undefined);
       leave();
     } catch (err) {
       toast.error(errorMessage(err, "Could not claim"));

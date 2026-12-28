@@ -189,6 +189,40 @@ describe("a note the phone would not save", () => {
     expect(other.result.current.onPhone).toBeNull();
   });
 
+  it("stays on the screen as well when it is an erasing the phone refused, to be tried again", () => {
+    const mine = renderHook(() => useEditionNote("m:me", "p:a"));
+    act(() => void mine.result.current.keep({ text: "Snores" }));
+    const phone = renderHook(() => useNotesOnPhone("m:me"));
+    const no = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    act(() => void expect(phone.result.current.eraseMine()).toBeNull());
+    act(() => void expect(phone.result.current.eraseAll()).toBe(false));
+    expect(phone.result.current).toMatchObject({ mine: 1, others: 0 });
+    no.mockRestore();
+    act(() => void expect(phone.result.current.eraseMine()).not.toBeNull());
+    expect(stored()).toBeNull();
+  });
+
+  it("does not pass for erased where the phone will not say", () => {
+    const { result } = renderHook(() => useEditionNote("m:me", "p:a"));
+    act(() => void result.current.keep({ text: "Snores" }));
+    for (const call of ["getItem", "removeItem"] as const) {
+      vi.spyOn(Storage.prototype, call).mockImplementation(() => {
+        throw new DOMException("blocked", "SecurityError");
+      });
+    }
+    act(() => void expect(result.current.keep(null)).toBe(false));
+  });
+
+  it("does not fail a copy that has no note in it", () => {
+    const { result } = renderHook(() => useEditionNote("g:1", "p:a"));
+    full();
+    act(() => void result.current.keep({ text: "Snores" }));
+    expect(copyNotes("g:1", "m:me", ["display"])).toBe(true);
+    act(() => void expect(copyNotes("g:1", "m:me", ["p:a"])).toBe(false));
+  });
+
   it("goes in with the next try, once there is room", () => {
     const { result } = renderHook(() => useEditionNote("m:me", "p:a"));
     const no = full();

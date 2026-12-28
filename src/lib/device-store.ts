@@ -20,6 +20,11 @@ export type DeviceStore<T> = {
    * or blocks storage: the value then stands for as long as this page does, and no longer.
    */
   set(next: T): boolean;
+  /**
+   * The same, and as if it had not been asked for when the phone refuses. For whatever takes its
+   * own button away with it: erased on the screen only, a note leaves nothing to press again.
+   */
+  setOrStay(next: T): boolean;
   /** Whether the last write was kept. False means a reload loses what is on the screen. */
   saved(): boolean;
   /**
@@ -57,7 +62,7 @@ export function createDeviceStore<T>(config: {
   // What storage went on holding when it refused the last write. While it still holds that, the
   // module value is the newer of the two: the next screen to load used to read the old one back
   // over it, and a note somebody had just seen under their card was gone on the way to the next.
-  let refused: { over: string | null } | null = null;
+  let refused: { over: string | null | undefined } | null = null;
 
   function read(raw: string | null): T {
     if (raw === null) return empty;
@@ -70,8 +75,9 @@ export function createDeviceStore<T>(config: {
 
   function load() {
     if (typeof window === "undefined") return empty;
-    const raw = readStored(key);
-    if (refused && refused.over === raw) return current;
+    const raw = lookUp(key);
+    // Unreadable is not empty: what this page has is still the best anybody knows.
+    if (raw === undefined || (refused && refused.over === raw)) return current;
     refused = null;
     current = read(raw);
     return current;
@@ -85,10 +91,17 @@ export function createDeviceStore<T>(config: {
     if (raw === null) removeStored(key);
     else writeStored(key, raw);
     // Looked at, not assumed: a full or a private browser throws, and some drop it silently.
-    const over = readStored(key);
+    const over = lookUp(key);
     refused = over === raw ? null : { over };
     emitLocal(changed);
     return refused === null;
+  }
+
+  function setOrStay(next: T) {
+    const before = current;
+    if (set(next)) return true;
+    set(before);
+    return false;
   }
 
   function useValue(options: { afterLoad?: (value: T) => void } = {}) {
@@ -112,7 +125,7 @@ export function createDeviceStore<T>(config: {
     return value;
   }
 
-  return { get: () => current, load, set, saved: () => refused === null, useValue };
+  return { get: () => current, load, set, setOrStay, saved: () => refused === null, useValue };
 }
 
 /** `{ ids: string[] }` as stored by the pinned/seen id lists; junk reads as an empty list. */
@@ -124,15 +137,18 @@ export function parseIdList(raw: string): readonly string[] {
 /** True for a string-valued boolean flag stored as "1". */
 export const parseFlag = (raw: string) => raw === "1";
 
-/** `localStorage.getItem` that reads as absent where storage is blocked or there is no window. */
-export function readStored(key: string): string | null {
-  if (typeof window === "undefined") return null;
+/** What is under a key: null where there is nothing, undefined where the phone will not say. */
+export function lookUp(key: string): string | null | undefined {
+  if (typeof window === "undefined") return undefined;
   try {
     return window.localStorage.getItem(key);
   } catch {
-    return null;
+    return undefined;
   }
 }
+
+/** `localStorage.getItem` that reads as absent where storage is blocked or there is no window. */
+export const readStored = (key: string): string | null => lookUp(key) ?? null;
 
 /** Guarded `localStorage.setItem`: where storage is blocked the write is simply lost. */
 export function writeStored(key: string, value: string) {

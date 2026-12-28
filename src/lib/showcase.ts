@@ -146,11 +146,14 @@ export function useShowcase(actor: string | null, eventId: string | null) {
 
 export type Display = { ids: readonly string[]; line: string };
 
-/** What one person has set up for one event, or null for somebody who never chose. */
+/**
+ * What one person has set up for one event, or null for somebody who never chose. An emptied one is
+ * theirs as well, and can still have its title.
+ */
 export function useDisplayOf(owner: string): Display | null {
   const record = store.useValue();
   const ids = record.pins[owner];
-  return ids?.length ? { ids, line: record.lines[owner] ?? "" } : null;
+  return ids ? { ids, line: record.lines[owner] ?? "" } : null;
 }
 
 /** Whether somebody has a display of their own on this phone, for any event, and a title over it. */
@@ -172,11 +175,14 @@ function displayIn(record: ShowcaseRecord, actor: string | null) {
 /** One display put in the place of another, title and all. The first keeps its own. */
 export function copyDisplay(from: string, to: string): boolean {
   const { pins, lines } = store.get();
+  const ids = pins[from];
+  // Gone since it was offered. Nothing is not to be put in the place of what they have.
+  if (!ids) return true;
   const { [to]: _before, ...others } = lines;
   const line = lines[from];
   return store.set({
     v: 1,
-    pins: { ...pins, [to]: pins[from] ?? [] },
+    pins: { ...pins, [to]: ids },
     lines: line ? { ...others, [to]: line } : others,
   });
 }

@@ -3,12 +3,15 @@
 import { useSecretActor } from "@/hooks/use-daily-secret";
 import { useNotesOf } from "@/lib/edition-notes";
 import { listed, plural } from "@/lib/format";
-import { useStillTheirs } from "@/lib/left-behind";
+import { claimsSaved, useStillTheirs } from "@/lib/left-behind";
 import { useHasDisplay } from "@/lib/showcase";
 import { cn } from "@/lib/utils";
 
 /** Said with the welcome, which is the last thing anybody reads before the vault. */
-export const LEFT_BEHIND_SAYS = "What you set up as a guest here can be copied from You.";
+export const leftBehindSays = () =>
+  claimsSaved()
+    ? "What you set up as a guest here can be copied from You."
+    : "What you set up as a guest here can be copied from You. Do it before you reload the app: this phone's browser is full, or blocks storage, and forgets whose it was.";
 
 /**
  * Before a name is put to the cards: what is not coming with them.

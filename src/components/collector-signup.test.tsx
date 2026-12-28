@@ -8,6 +8,7 @@ import type { User } from "@supabase/supabase-js";
 import { createQueryWrapper } from "@/test/query";
 import { getMemberToken, setMemberToken } from "@/lib/member-token";
 import { snapshotLocalCollection } from "@/lib/adopt-collection";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 const createCollectorIdentity = vi.fn();
 const toastError = vi.fn();
@@ -243,6 +244,18 @@ describe("when the cards can't be uploaded", () => {
     // query client, because there is no refetch to wait for.
     expect(releaseAdoptionHold).toHaveBeenCalledTimes(1);
     expect(releaseAdoptionHold.mock.calls[0]).toHaveLength(2);
+  });
+
+  // The guest pass is gone by then, so nothing could say it any more once they sign in again.
+  it("has written down by then which guest they were", async () => {
+    window.localStorage.setItem(
+      STORAGE_KEYS.editionNotes,
+      JSON.stringify({ v: 1, notes: { "g:1": { "p:a": { text: "Snores" } } } }),
+    );
+    createCollectorIdentity.mockResolvedValue({ token: TOKEN, name: "Jane Doe", participantId: PID, guestIds: ["1"] }); // prettier-ignore
+    adoptLocalCollection.mockRejectedValue(new Error("network"));
+    await submitUntil(toastError, expect.stringMatching(/couldn't be transferred/i));
+    expect(window.localStorage.getItem(STORAGE_KEYS.guestClaims)).toContain(`"to":"m:${PID}"`);
   });
 
   it("sets nothing up when this handset's cards could not be read", async () => {

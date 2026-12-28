@@ -13,7 +13,7 @@
 // behind: left-behind.ts offers a copy to somebody who claimed a name as that same guest, and the
 // row in the settings (device-settings.tsx) can erase what others left.
 import { useCallback } from "react";
-import { createDeviceStore, readStored } from "./device-store";
+import { createDeviceStore, lookUp } from "./device-store";
 import { STORAGE_KEYS } from "./storage-keys";
 
 /** A joke, not a letter: it has to fit on a strip of paper under a card. */
@@ -116,12 +116,15 @@ function withNote(owner: string, id: string, note: EditionNote | null) {
  * The note the phone itself has for a card, which is not always the one on the screen.
  *
  * By the card and not by the last write: that one may have been about another card, and a note
- * that was saved last week is not lost because today's was refused.
+ * that was saved last week is not lost because today's was refused. Undefined where the phone
+ * will not even say, which must not pass for a note that was erased.
  */
-function noteOnPhone(owner: string, id: string): EditionNote | null {
+function noteOnPhone(owner: string, id: string): EditionNote | null | undefined {
   if (store.saved()) return store.get().notes[owner]?.[id] ?? null;
+  const raw = lookUp(STORAGE_KEYS.editionNotes);
+  if (raw === undefined) return undefined;
   try {
-    const { notes } = parseNotes(readStored(STORAGE_KEYS.editionNotes) ?? "null");
+    const { notes } = parseNotes(raw ?? "null");
     return notes[owner]?.[id] ?? null;
   } catch {
     // Junk under the key holds no notes.
@@ -130,7 +133,7 @@ function noteOnPhone(owner: string, id: string): EditionNote | null {
 }
 
 /** The same words, or the same lines. */
-export const sameNote = (a: EditionNote | null, b: EditionNote | null) =>
+export const sameNote = (a: EditionNote | null, b: EditionNote | null | undefined) =>
   JSON.stringify(a) === JSON.stringify(b);
 
 /** The path a stroke draws. A single touch is a dot, which a line of no length would not show. */
@@ -192,22 +195,25 @@ export function useNotesOnPhone(actor: string | null) {
   /** Gone, and handed back to whoever offers an Undo. Null when the phone would not. */
   const eraseMine = useCallback(() => {
     const { [owner]: gone = NONE, ...rest } = store.get().notes;
-    if (!store.set({ v: 1, notes: rest })) return null;
+    if (!store.setOrStay({ v: 1, notes: rest })) return null;
     return () => {
       const now = store.get().notes;
       // What was written since stays, also on a card that had one before.
       store.set({ v: 1, notes: { ...now, [owner]: { ...gone, ...now[owner] } } });
     };
   }, [owner]);
-  const eraseAll = useCallback(() => store.set(EMPTY), []);
+  const eraseAll = useCallback(() => store.setOrStay(EMPTY), []);
   return { mine, others, eraseMine, eraseAll };
 }
 
-/** These cards' notes, from one shelf onto another, over whatever is there. The first keeps its own. */
+/**
+ * These cards' notes, from one shelf onto another, over whatever is there. The first keeps its own.
+ * False when the phone would not save them, and never for a copy without a note in it.
+ */
 export function copyNotes(from: string, to: string, ids: readonly string[]): boolean {
   const { notes } = store.get();
   const picked = Object.entries(notes[from] ?? NONE).filter(([id]) => ids.includes(id));
-  if (picked.length === 0) return store.saved();
+  if (picked.length === 0) return true;
   return store.set({
     v: 1,
     notes: { ...notes, [to]: { ...notes[to], ...Object.fromEntries(picked) } },

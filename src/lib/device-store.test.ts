@@ -93,6 +93,33 @@ describe("a write the phone refused", () => {
     expect(store.saved()).toBe(true);
   });
 
+  it("is not taken for a deletion where the phone will not say what it holds", () => {
+    const store = fresh();
+    store.set(["a"]);
+    for (const call of ["getItem", "removeItem"] as const) {
+      vi.spyOn(Storage.prototype, call).mockImplementation(() => {
+        throw new DOMException("blocked", "SecurityError");
+      });
+    }
+    expect(store.set([])).toBe(false);
+    expect(store.saved()).toBe(false);
+    vi.restoreAllMocks();
+    expect(stored()).toBe('{"ids":["a"]}');
+  });
+
+  it("leaves everything as it was when that is what was asked", () => {
+    const store = fresh();
+    store.set(["old"]);
+    const { result } = renderHook(() => store.useValue());
+    const no = full();
+    act(() => void expect(store.setOrStay(["new"])).toBe(false));
+    expect(result.current).toEqual(["old"]);
+    expect(store.saved()).toBe(true);
+    no.mockRestore();
+    act(() => void expect(store.setOrStay(["new"])).toBe(true));
+    expect(result.current).toEqual(["new"]);
+  });
+
   it("is the same where storage cannot even be read", () => {
     const store = fresh();
     full();

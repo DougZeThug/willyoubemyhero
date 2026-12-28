@@ -26,8 +26,8 @@ const put = (notes: Notes, showcase: { pins?: object; lines?: object } = {}) => 
   );
 };
 /** The same, under an app that is open. */
-const now = (notes: Notes) => {
-  put(notes);
+const now = (notes: Notes, stage?: { pins?: object; lines?: object }) => {
+  put(notes, stage);
   act(() => void window.dispatchEvent(new StorageEvent("storage", { key: null })));
 };
 const notes = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.editionNotes)!).notes as Notes;
@@ -217,6 +217,69 @@ describe("after it", () => {
     view.unmount();
     expect(offer().container).toBeEmptyDOMElement();
     expect(Object.keys(notes())).toEqual(["g:1"]);
+  });
+
+  it("asks again about one they wrote in another tab while the sheet was up", async () => {
+    const theirs = { "p:dana": { text: "Snores" }, "p:kj": { text: "Cheats" } };
+    put({ "g:1": theirs });
+    claimed();
+    offer();
+    const sheet = await open();
+    now({ "g:1": theirs, "m:me": { "p:dana": { text: "A saint" } } });
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 2 of 2" }));
+
+    expect(notes()["m:me"]).toEqual({ "p:dana": { text: "A saint" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent(/has changed since you opened this/);
+    expect(sheet.getByRole("checkbox", { name: "The note on Dana" })).not.toBeChecked();
+    expect(sheet.getByText("A saint")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 2" }));
+    expect(notes()["m:me"]).toEqual({ "p:dana": { text: "A saint" }, "p:kj": { text: "Cheats" } });
+  });
+
+  it("asks again about a display that was changed there too", async () => {
+    const pins = { "g:1|event": ["p:dana"] };
+    put({}, { pins });
+    claimed();
+    offer();
+    const sheet = await open();
+    now({}, { pins: { ...pins, "m:me|event": ["p:kj"] }, lines: { "m:me|event": "Mine" } });
+    await userEvent.click(sheet.getByRole("button", { name: "Copy 1 of 1" }));
+    expect(showcase().pins).toMatchObject({ "m:me|event": ["p:kj"] });
+    expect(sheet.getByText("Mine")).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: "Copy 0 of 1" })).toBeDisabled();
+  });
+
+  it("counts an emptied Showcase with a title as one of their own", async () => {
+    put(
+      {},
+      {
+        pins: { "g:1|event": ["p:dana"], "m:me|event": [] },
+        lines: { "m:me|event": "Coming soon" },
+      },
+    );
+    claimed();
+    offer();
+    const sheet = await open();
+    const box = sheet.getByRole("checkbox", { name: "Your Showcase" });
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(/one of your own, and it stays/);
+    expect(sheet.getByText("Coming soon")).toBeInTheDocument();
+    expect(sheet.getByText("No cards in it.")).toBeInTheDocument();
+  });
+
+  it("stays up, and says so, when the phone would not save that they leave it", async () => {
+    put({ "g:1": { "p:dana": { text: "Snores" } } });
+    claimed();
+    const view = offer();
+    const sheet = await open();
+    const no = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("no room", "QuotaExceededError");
+    });
+    await userEvent.click(sheet.getByRole("button", { name: "Leave them with the guest" }));
+    expect(sheet.getByRole("alert")).toHaveTextContent(/The offer stays for now/);
+    no.mockRestore();
+    await userEvent.click(sheet.getByRole("button", { name: "Leave them with the guest" }));
+    expect(view.container).toBeEmptyDOMElement();
   });
 
   it("says when the phone would not save the copies, and that the guest still has them", async () => {
