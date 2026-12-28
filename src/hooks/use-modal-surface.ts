@@ -79,16 +79,17 @@ export function useModalSurface<T extends HTMLElement>(active = true) {
       const first = nth(focusable, 0);
       const last = nth(focusable, focusable.length - 1);
       const current = document.activeElement;
-      if (e.shiftKey && (current === first || current === surface)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && current === last) {
+      if (!current || !surface.contains(current)) {
         e.preventDefault();
         first.focus();
-      } else if (!surface.contains(current)) {
-        e.preventDefault();
-        first.focus();
+        return;
       }
+      // By where the focus is and not by which control has it: a heading that was given it is none
+      // of these, and Tab from there leaves the surface when nothing in it comes after.
+      const way = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+      if (focusable.some((el) => current.compareDocumentPosition(el) & way)) return;
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);

@@ -64,6 +64,29 @@ describe("useModalSurface", () => {
     expect(screen.getByText("first")).toHaveFocus();
   });
 
+  it("keeps Tab in from a heading that was given the focus and has nothing after it", () => {
+    function LastLook({ settled }: { settled: boolean }) {
+      const ref = useModalSurface<HTMLDivElement>(true);
+      return (
+        <div ref={ref} tabIndex={-1}>
+          <button>Back</button>
+          <h2 tabIndex={-1}>Does this look right?</h2>
+          <button disabled={!settled}>Send offer</button>
+        </div>
+      );
+    }
+    const { rerender } = render(<LastLook settled={false} />);
+    const heading = screen.getByRole("heading");
+    heading.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(screen.getByText("Back")).toHaveFocus();
+    // With something after it the browser's own Tab goes there, and nothing is in its way.
+    rerender(<LastLook settled />);
+    heading.focus();
+    expect(fireEvent.keyDown(document, { key: "Tab" })).toBe(true);
+    expect(fireEvent.keyDown(document, { key: "Tab", shiftKey: true })).toBe(true);
+  });
+
   it("wraps Shift+Tab from the surface to the last control", () => {
     render(<Surface />);
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
