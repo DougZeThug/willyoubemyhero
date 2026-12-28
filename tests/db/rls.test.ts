@@ -317,12 +317,14 @@ describe("server-only tables", () => {
       [IDS.event, IDS.alice, IDS.bob],
     ],
   ] satisfies [string, string, string, unknown[]][])(
-    "keeps %s out of anon's reach",
+    "keeps %s out of a browser's reach",
     async (_, table, seed, params) => {
       await sql(seed, params);
       expect(await count(`FROM ${table}`)).toBeGreaterThan(0);
-      const visible = await visibleRows("anon", table);
-      expect(visible === null || visible === 0).toBe(true);
+      for (const role of ["anon", "authenticated"] as const) {
+        const visible = await visibleRows(role, table);
+        expect(visible === null || visible === 0, role).toBe(true);
+      }
     },
   );
 
