@@ -93,6 +93,12 @@ and the ladder use the same words. The ladder says the day you are on once, over
 rung has its day on the badge and what is left of the way on the right: "Tomorrow", or "4 more
 days".
 
+You has the same five on one ribbon under "Days in a row", in even steps, gold as far as the run
+has got. Each has its days, its name and one word on it: "Earned", "Waiting" for one that can be
+claimed, or what is left of the way. One that an earlier run earned stays gold beyond the end of
+the gold ribbon. "What each one pays" opens the ladder. With large text the ribbon hangs down the
+side of the names.
+
 ## The interaction, event by event
 
 ```mermaid

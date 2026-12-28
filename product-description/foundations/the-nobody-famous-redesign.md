@@ -266,7 +266,7 @@ opened and the day of the first, when that day is on record. A count that is not
 never a zero, here and at the top of the vault, and a read that failed has Try again. The mascot on
 it fans his cards and raises an eyebrow, once every five minutes at the most. Spares are
 counted from the cards themselves, so a guest sees them too. Under it are the streak, your
-showcase, medals for sets and milestones, the clubhouse (Market, Draft Combine, League,
+showcase, a medal with its own emblem for every finished set, the five streak rewards on one ribbon, the clubhouse (Market, Draft Combine, League,
 Awards; not there at all when none of them is), your player and account, and this phone's switches. "Switch player" and the line about a
 claimed code are for somebody on the roster. A friend who only saved a name is told that their
 cards are under that name, and that a code opens the collection of the player it was given to. While the

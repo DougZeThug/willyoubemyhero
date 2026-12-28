@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { trophySizeLabel, type CollectionTrophy } from "@/lib/collection-trophies";
+import { hasDate, trophySizeLabel, type CollectionTrophy } from "@/lib/collection-trophies";
 import { formatDay } from "@/lib/format";
 
 type Emblem = (set: CollectionTrophy) => ReactNode;
@@ -97,11 +97,3 @@ export function SetList({ sets, emblem, shelfOf, onOpen }: Parameters<typeof Set
     </ul>
   );
 }
-
-/**
- * Whether the day a set was finished is known.
- *
- * The ones from before anybody wrote it down carry the day the list was made, and a traded card
- * keeps the day it was pulled by the other person, so there is nothing to work it out from.
- */
-const hasDate = (set: CollectionTrophy) => set.via !== "backfill";

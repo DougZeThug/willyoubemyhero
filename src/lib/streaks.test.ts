@@ -5,6 +5,7 @@ import {
   nextMilestone,
   nextMilestoneLine,
   asOf,
+  ribbonAt,
   rungAway,
   streakClaimNeeds,
   previousDay,
@@ -22,6 +23,28 @@ import { SECRET_TIER_ORDER, isSecretTier, secretTierRank } from "./secret-rarity
 function walkStreakOfLength(current: number): Streak {
   return { current, startedOn: null, lastOpenedOn: null, openedToday: true };
 }
+
+describe("ribbonAt", () => {
+  it("is on a reward the day it is reached, and between two of them before that", () => {
+    // Five even columns, each reward in the middle of its own.
+    expect(STREAK_MILESTONES.map((m) => ribbonAt(m.days).toFixed(2))).toEqual([
+      "0.10",
+      "0.30",
+      "0.50",
+      "0.70",
+      "1.00",
+    ]);
+    expect(ribbonAt(0)).toBe(0);
+    expect(ribbonAt(5)).toBeCloseTo(0.2);
+    expect(ribbonAt(45)).toBeCloseTo(0.8);
+    expect(ribbonAt(400)).toBe(1);
+  });
+
+  it("never goes back as the days go up", () => {
+    const run = Array.from({ length: 80 }, (_, day) => ribbonAt(day));
+    expect(run).toEqual([...run].sort((a, b) => a - b));
+  });
+});
 
 describe("STREAK_MILESTONES", () => {
   it("is ascending, unique and positive", () => {

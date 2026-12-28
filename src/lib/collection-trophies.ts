@@ -96,6 +96,14 @@ export function trophySizeLabel(size: number): string {
   return `${size} card${size === 1 ? "" : "s"}`;
 }
 
+/**
+ * Whether the day a set was finished is known.
+ *
+ * The ones from before anybody wrote it down carry the day the list was made, and a traded card
+ * keeps the day it was pulled by the other person, so there is nothing to work it out from.
+ */
+export const hasDate = (trophy: Pick<CollectionTrophy, "via">) => trophy.via !== "backfill";
+
 /** Trophies belonging to one person, newest first — the order a shelf reads in. */
 export function trophiesFor(
   trophies: readonly CollectionTrophy[],

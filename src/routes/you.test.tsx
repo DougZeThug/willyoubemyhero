@@ -76,8 +76,9 @@ vi.mock("@/hooks/use-secret-collections", () => ({
   useSetName: () => () => null,
   useCardLabels: () => (card: { name: string }) => card.name,
 }));
+const trophies = vi.hoisted(() => ({ current: [] as unknown[] }));
 vi.mock("@/hooks/use-collection-trophies", () => ({
-  useCollectionTrophies: () => ({ data: { trophies: [] } }),
+  useCollectionTrophies: () => ({ data: { trophies: trophies.current } }),
 }));
 // Only the hook is stubbed; streakHistoryKey stays real so this key matches the one the claim
 // invalidates.
@@ -666,13 +667,36 @@ describe("/you", () => {
     expect(screen.queryByText("Reading your streak…")).not.toBeInTheDocument();
   });
 
-  it("hangs a medal for every rung reached, and leaves the rest in grey", () => {
+  it("has every streak reward on one ribbon, in words and in order", async () => {
     render(<YouPage />);
-    const shelf = screen.getByRole("region", { name: "Milestones" });
-    const won = STREAK_MILESTONES.filter((rung) => rung.days <= 4).length;
-    expect(within(shelf).getByText(`${won} earned`)).toBeInTheDocument();
-    expect(within(shelf).getAllByText("Earned")).toHaveLength(won);
-    expect(shelf.querySelectorAll("li")).toHaveLength(STREAK_MILESTONES.length);
+    const shelf = within(screen.getByRole("region", { name: "Milestones" }));
+    expect(shelf.getByText("1 earned")).toBeInTheDocument();
+    expect(shelf.queryByRole("heading", { name: "Complete sets" })).toBeNull();
+    expect(shelf.getAllByRole("listitem").map((li) => li.lastChild!.textContent)).toEqual([
+      "Three Days Waiting",
+      "One Week 3 more days",
+      "Two Weeks 10 more days",
+      "Thirty Days 26 more days",
+      "Sixty Days 56 more days",
+    ]);
+    await userEvent.click(shelf.getByRole("button", { name: "What each one pays" }));
+    expect(await screen.findByRole("dialog", { name: "Daily streak" })).toBeVisible();
+  });
+
+  it("gives every finished set an emblem and its day", () => {
+    const set = { participantId: "p-me", size: 9, completedOn: "2026-12-04", via: "pull" };
+    trophies.current = [
+      { ...set, collection: "pets", label: "Pets" },
+      { ...set, collection: "porch", label: "Porch Lights", via: "backfill" },
+    ];
+    render(<YouPage />);
+    const shelf = within(screen.getByRole("region", { name: "Milestones" }));
+    expect(shelf.getByText("3 earned")).toBeInTheDocument();
+    const [sets] = shelf.getAllByRole("list");
+    expect(sets!.querySelectorAll(".nf-medal > .nf-emblem")).toHaveLength(2);
+    expect(within(sets!).getByText("Pets").closest("li")).toHaveTextContent("4 Dec");
+    expect(within(sets!).getByText("Porch Lights").closest("li")).toHaveTextContent("9 cards");
+    trophies.current = [];
   });
 
   it("keeps a medal a broken streak once paid for", () => {
@@ -689,6 +713,11 @@ describe("/you", () => {
     render(<YouPage />);
     const shelf = screen.getByRole("region", { name: "Milestones" });
     expect(within(shelf).getByText("1 earned")).toBeInTheDocument();
+    // Gold, but the gold ribbon does not reach it: this run has yet to start.
+    const [three, week] = within(shelf).getAllByRole("listitem");
+    expect(three).toHaveTextContent("Three Days Earned");
+    expect(week!.lastChild).toHaveTextContent(/^One Week$/);
+    expect(three!.parentElement!.style.getPropertyValue("--at")).toBe("0");
   });
 
   it("mutes the sound, and gives haptics the switch they have never had anywhere", async () => {
