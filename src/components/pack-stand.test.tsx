@@ -56,6 +56,7 @@ function roster(
   const ep = PACK[i];
   const { slot, ...rest } = over;
   return {
+    place: ep.id,
     slot: {
       kind: "roster",
       id: ep.id,
@@ -82,6 +83,7 @@ function secret(
 ): StandSlot {
   const { slot, ...rest } = over;
   return {
+    place: "sec-1",
     slot: {
       kind: "secret",
       id: "sec-1",

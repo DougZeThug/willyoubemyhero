@@ -508,6 +508,37 @@ describe("CardViewer, what you can do with the card", () => {
     expect(onOffer).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["gone", "No longer in your Vault", false],
+    ["checking", "Checking…", false],
+    ["unread", "Can’t check right now", false],
+    ["offer", "In a pending offer", true],
+    ["market", "Up for sale", true],
+    ["held", null, true],
+  ] as const)("offers what can be done with a copy that is %s, and no more", (now, says, more) => {
+    // Out of a pack, with another copy of the same print in the vault.
+    const card = secret({ tier: "common", copies: 2, now, pulledOn: "2026-12-28" });
+    renderViewer({ cards: [card], display: display(), onOffer: vi.fn() });
+    if (says) expect(screen.getByText(says)).toBeInTheDocument();
+    for (const name of [/favorites/, /Showcase/, /^Trade/, /note/i])
+      expect(screen.queryAllByRole("button", { name })).toHaveLength(more ? 1 : 0);
+    // What it was, and the day it was pulled, stand whatever has become of it.
+    expect(screen.getAllByText("Common")).not.toHaveLength(0);
+    expect(screen.getByText("28 Dec")).toBeInTheDocument();
+    expect(screen.queryByText("Oldest copy pulled")).toBeNull();
+    expect(screen.queryAllByText("2 copies")).toHaveLength(now === "gone" ? 0 : 1);
+  });
+
+  it("gives up the sheet of a copy that goes while it is up, and can be left again", async () => {
+    const { rerender, props } = renderViewer({ cards: [secret({ now: "held" })], display: display("a", "b", "c") }); // prettier-ignore
+    await userEvent.click(screen.getByRole("button", { name: "Add to Showcase" }));
+    await screen.findByRole("dialog", { name: "Which card comes off?" });
+    rerender(<CardViewer {...props} cards={[secret({ now: "gone" })]} />);
+    expect(screen.getByText("No longer in your Vault").closest("[inert]")).toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
   /** The Showcase with these on it. */
   const display = (...ids: string[]) => ({
     owner: "m:me@e1",

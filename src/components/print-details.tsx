@@ -113,10 +113,14 @@ function Fold({ icon, title, children }: { icon: ReactNode; title: string; child
   );
 }
 
-const copiesFact = (copies: number): PrintFact => ({
-  term: "Yours",
-  value: copies === 1 ? "1 copy" : `${copies} copies`,
-});
+/** A copy off a pack's receipt: the day it came out of it, and whether it has left since. */
+type Dealt = { pulledOn?: string | null; now?: string | null };
+
+/** Not next to a copy that has left, where the count is of others. Nought is nobody can say. */
+const copiesFact = ({ copies, now }: { copies: number } & Dealt): PrintFact | null =>
+  copies < 1 || now === "gone"
+    ? null
+    : { term: "Yours", value: copies === 1 ? "1 copy" : `${copies} copies` };
 
 /** Nobody could say, and nobody holds it, are both a line left out and never a nought. */
 const holdersFact = (count: number | null | undefined): PrintFact | null => {
@@ -125,18 +129,26 @@ const holdersFact = (count: number | null | undefined): PrintFact | null => {
 };
 
 /**
- * A secret's, which is deliberately less than a roster card's: never a denominator, never a
- * set size. "Oldest copy" and not "you", because a copy that came in a trade keeps the day its
- * first owner pulled it.
+ * The day of the very copy where a pack is there to say so, and else of the oldest one held.
+ * "Oldest copy" and not "you", because a copy that came in a trade keeps the day its first owner
+ * pulled it.
  */
-export function secretPrintFacts(card: {
-  tier: string;
-  copies: number;
-  firstPulledOn: string;
-  ownerCount: number | null;
-}): (PrintFact | null)[] {
+const dayFact = (oldest: string | null, { copies, pulledOn }: { copies: number } & Dealt) => {
+  const day = formatDay(pulledOn ?? oldest);
+  if (day === "—") return null;
+  return { term: copies > 1 && !pulledOn ? "Oldest copy pulled" : "Pulled", value: day };
+};
+
+/** A secret's, which is deliberately less than a roster card's: never a denominator or a set size. */
+export function secretPrintFacts(
+  card: {
+    tier: string;
+    copies: number;
+    firstPulledOn: string;
+    ownerCount: number | null;
+  } & Dealt,
+): (PrintFact | null)[] {
   const level = secretTierStyle(card.tier);
-  const day = formatDay(card.firstPulledOn);
   return [
     {
       term: "Level",
@@ -150,17 +162,15 @@ export function secretPrintFacts(card: {
         `Base chance of this level on a standard secret roll: ${secretTierOddsLabel(card.tier)}. ` +
         "A reward with a guaranteed level has better odds. This is not the chance of drawing this card.",
     },
-    copiesFact(card.copies),
-    day === "—" ? null : { term: card.copies > 1 ? "Oldest copy pulled" : "Pulled", value: day },
+    copiesFact(card),
+    dayFact(card.firstPulledOn, card),
     holdersFact(card.ownerCount),
   ];
 }
 
-export function rosterPrintFacts(card: {
-  edition: Edition;
-  copies: number;
-  ownerCount?: number;
-}): (PrintFact | null)[] {
+export function rosterPrintFacts(
+  card: { edition: Edition; copies: number; ownerCount?: number } & Dealt,
+): (PrintFact | null)[] {
   const finish = editionStyle(card.edition);
   return [
     {
@@ -176,7 +186,8 @@ export function rosterPrintFacts(card: {
         `Base chance of this finish on a standard roll: ${editionBaseChance(card.edition)}. ` +
         "This is not the chance of drawing this card.",
     },
-    copiesFact(card.copies),
+    copiesFact(card),
+    dayFact(null, card),
     holdersFact(card.ownerCount),
   ];
 }

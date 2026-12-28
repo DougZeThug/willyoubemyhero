@@ -473,6 +473,75 @@ test.describe("a secret in the pack", () => {
     await expect(prices).toHaveCount(1);
   });
 
+  test("keeps its place in the recap through a card's details, and shows the copy it held", async ({
+    page,
+    server,
+  }) => {
+    await asMember(page);
+    const ids = ["sec-a", "sec-b", "sec-c"];
+    const names = ["Bean Ashby", "Dana Brook", "Kit Cobble"];
+    withSecret(server);
+    const card = (i: number, tier: string) => ({ ...SECRET_CARD, id: ids[i]!, name: names[i]!, tier }); // prettier-ignore
+    server.set(
+      "openPack",
+      packResponse(
+        ids.map((id, i) => ({
+          ...secretSlot({ duplicate: true, tierBefore: "rare", card: card(i, "common") }),
+          id,
+          pullId: `pull-${id}`,
+        })),
+      ),
+    );
+    // The common one of the second has gone, and an older rare one is still there.
+    server.set("getMySecrets", {
+      pulled: 5,
+      cards: ids.map((_, i) => ({ ...card(i, "rare"), levels: i === 1 ? ["rare"] : ["rare", "common"], firstPulledOn: "2026-05-01", count: i === 1 ? 1 : 2, ownerCount: 1 })), // prettier-ignore
+    });
+    server.set(
+      "getTradeSpares",
+      holding(
+        ...ids.map((id) => spareOf(id, `older-${id}`, "rare")),
+        spareOf("sec-a", "pull-sec-a"),
+        spareOf("sec-c", "pull-sec-c"),
+      ),
+    );
+    await page.goto("/players/pack");
+    await tearPack(page);
+    await revealAll(page);
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
+    const draws = () => server.calls.filter((c) => c.includes("openPack")).length;
+    const drawn = draws();
+
+    await packRecord(page).getByRole("button", { name: /Dana Brook/ }).click(); // prettier-ignore
+    const stage = page.getByTestId("quiet-stage");
+    const details = page.getByTestId("card-viewer");
+    await expect(stage).toContainText("Card 2 of 3");
+    await page.getByRole("button", { name: "Details" }).click();
+    // The common one, as it was dealt, and nothing to do with a copy that has left.
+    await expect(details).toHaveAccessibleName("Dana Brook");
+    const facts = details.getByRole("region", { name: "About the card" });
+    await expect(facts.getByText("Common", { exact: true }).first()).toBeVisible();
+    await expect(facts.getByText("Rare", { exact: true })).toHaveCount(0);
+    await expect(details.getByText("No longer in your Vault")).toBeVisible();
+    for (const name of [/favorites/, /Showcase/, /^Trade/, /edition note/i])
+      await expect(details.getByRole("button", { name })).toHaveCount(0);
+
+    await details.getByRole("button", { name: "Back to 2 of 3" }).click();
+    await expect(stage).toContainText("Card 2 of 3");
+    await page.getByRole("button", { name: "Next: Kit Cobble" }).click();
+    await expect(stage).toContainText("Card 3 of 3");
+    // The phone's own way, out of the next one's details and then out of the recap's stage.
+    await page.getByRole("button", { name: "Details" }).click();
+    await expect(details.getByRole("button", { name: /^Trade a spare/ })).toBeVisible();
+    await page.goBack();
+    await expect(stage).toContainText("Card 3 of 3");
+    await page.goBack();
+    await expect(stage).toBeHidden();
+    await expect(packRecap(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/players\/pack$/);
+    expect(draws()).toBe(drawn);
+  });
+
   test("the fan gives nothing away, whatever the pack holds", async ({ page, server }) => {
     await asMember(page);
     withSecret(server);

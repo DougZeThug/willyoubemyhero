@@ -40,6 +40,7 @@ import {
 import { useCardGyro } from "@/hooks/use-card-gyro";
 import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
 import type { Edition } from "@/lib/card-edition";
+import { NOW_SAYS, type CopyNow } from "@/lib/pack-now";
 import { TierScope } from "@/components/tier-scope";
 import { FLIGHT_NAME } from "@/lib/card-flight";
 import { useSetName } from "@/hooks/use-secret-collections";
@@ -57,7 +58,15 @@ import { stepIndex } from "@/lib/zoom";
  * no edition and a roster card has no level, and the two vocabularies are kept
  * apart on purpose — see the headers of card-edition.ts and secret-rarity.ts.
  */
-export type ViewerCard =
+export type ViewerCard = {
+  /** Which card of a line-up this is, where the print does not say: its place in a pack. */
+  place?: string;
+  /**
+   * Where the very copy a pack dealt is today. Left out where the card is off a shelf, which
+   * holds nothing but what is there, and null for a copy nobody can follow.
+   */
+  now?: CopyNow | null;
+} & (
   | {
       kind: "roster";
       /** `event_participants.id`. */
@@ -72,7 +81,7 @@ export type ViewerCard =
       /** Drawn on the back when there is no uploaded back art. */
       back: ReactNode;
       locked: boolean;
-      /** Copies you hold. 0 while locked. */
+      /** Copies you hold. 0 while locked, and where nobody can say. */
       copies: number;
       /**
        * The league day this copy came out of a pack in these hands. Only the pack it was in
@@ -106,7 +115,16 @@ export type ViewerCard =
       backUrl: ImageUrlSet | null;
       back: ReactNode;
       copies: number;
-    };
+    }
+);
+
+/** Whether that copy is still theirs, as far as anybody has said. */
+export const stillHere = ({ now }: ViewerCard) =>
+  now !== "gone" && now !== "checking" && now !== "unread";
+
+/** What there is to know about where it is. A copy that is simply there needs no word. */
+const whereabouts = ({ now }: ViewerCard) =>
+  now && now !== "held" && now !== "confirming" && now !== "last" ? NOW_SAYS[now] : null;
 
 /**
  * The print itself, at full size: turned by its owner, lit by the hand holding it.
@@ -163,6 +181,8 @@ export function ViewerFace({
 /** Which print is up. A secret at another level is another one: a line-up can hold both. */
 const printOf = (card: ViewerCard) =>
   card.kind === "secret" ? `${card.id} ${card.tier}` : card.id;
+/** And which place it has, where a pack holds the same one twice. */
+const standing = (card: ViewerCard) => `${card.place ?? ""} ${printOf(card)}`;
 
 /**
  * The card, as big as the phone allows, before anything else.
@@ -242,6 +262,10 @@ export function CardViewer({
   const [menuOpen, setMenuOpen] = useState(false);
   /** The sheet that is up: a note being written, or which card leaves the Showcase for this one. */
   const [sheet, setSheet] = useState<"note" | "spot" | null>(null);
+  // Nothing to do with a copy that has left, or that nobody can find: it is looked at, and no more.
+  // The sheet that was up for it goes too, or it would go on holding the viewer still.
+  const theirs = card !== null && !(card.kind === "roster" && card.locked) && stillHere(card);
+  if (!theirs && sheet) setSheet(null);
   const covered = Boolean(over) || sheet !== null;
   const favourites = useVaultFavourites();
   const { gyro, toggle: toggleGyro } = useCardGyro();
@@ -269,7 +293,7 @@ export function CardViewer({
 
   // A new card always lands face up, however the last one was left.
   // Reset during render when the card changes, so the new one never paints flipped.
-  const print = card && printOf(card);
+  const print = card && standing(card);
   const [flippedFor, setFlippedFor] = useState(print);
   if (flippedFor !== print) {
     setFlippedFor(print);
@@ -303,6 +327,7 @@ export function CardViewer({
   if (!card) return null;
 
   const locked = card.kind === "roster" && card.locked;
+  const where = whereabouts(card);
   // The withholding is structural, exactly as in locked-card.tsx: a card you have
   // not packed wears the locked tier here, never its own. §6 flags the details
   // page's ribbon for printing "DNF" over art nobody has seen, which is the one
@@ -413,7 +438,7 @@ export function CardViewer({
           <div>
             {/* Never on a locked slot: there is nothing to pin about a card you have not
                 seen, and no copy to draw on the shelf if you did. */}
-            {!locked && (
+            {theirs && (
               <button
                 type="button"
                 aria-pressed={pinned}
@@ -466,7 +491,7 @@ export function CardViewer({
         <div className="nf-duo">
           <CardStage prev={turn(-1)} next={turn(1)}>
             <ZoomPanFrame
-              subject={printOf(card)}
+              subject={standing(card)}
               onSwipe={go}
               // Down to leave, up for more. The one gesture reader owns both, so
               // there is no second layer contending for the same pointer.
@@ -507,6 +532,7 @@ export function CardViewer({
               {card.name}
             </h2>
             <CardFacts card={card} locked={locked} />
+            {where && <p className="mt-2 text-muted-foreground">{where}</p>}
             {locked ? (
               missing
             ) : (
@@ -514,39 +540,41 @@ export function CardViewer({
                 {card.kind === "secret" && card.flavour && (
                   <p className="nf-story">&ldquo;{card.flavour}&rdquo;</p>
                 )}
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {display && (
-                    <ShowcaseSpot
-                      key={card.id}
-                      display={display}
+                {theirs && (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {display && (
+                      <ShowcaseSpot
+                        key={card.id}
+                        display={display}
+                        id={favouriteId}
+                        name={card.name}
+                        asking={sheet === "spot"}
+                        onAsking={(up) => setSheet(up ? "spot" : null)}
+                        container={surface}
+                      />
+                    )}
+                    {/* Spares, not copies: handing over the only one you hold is a decision the
+                      trade screen makes you look at, not something to start from a button. */}
+                    {onOffer && card.copies > 1 && (
+                      <button
+                        type="button"
+                        onClick={onOffer}
+                        aria-label={`Trade a spare ${card.name}`}
+                        className="nf-btn nf-btn-alt"
+                      >
+                        <ArrowLeftRight aria-hidden className="h-4 w-4" />
+                        Trade
+                      </button>
+                    )}
+                    <EditionNoteButton
                       id={favouriteId}
                       name={card.name}
-                      asking={sheet === "spot"}
-                      onAsking={(up) => setSheet(up ? "spot" : null)}
+                      open={sheet === "note"}
+                      onOpenChange={(up) => setSheet(up ? "note" : null)}
                       container={surface}
                     />
-                  )}
-                  {/* Spares, not copies: handing over the only one you hold is a decision the
-                      trade screen makes you look at, not something to start from a button. */}
-                  {onOffer && card.copies > 1 && (
-                    <button
-                      type="button"
-                      onClick={onOffer}
-                      aria-label={`Trade a spare ${card.name}`}
-                      className="nf-btn nf-btn-alt"
-                    >
-                      <ArrowLeftRight aria-hidden className="h-4 w-4" />
-                      Trade
-                    </button>
-                  )}
-                  <EditionNoteButton
-                    id={favouriteId}
-                    name={card.name}
-                    open={sheet === "note"}
-                    onOpenChange={(up) => setSheet(up ? "note" : null)}
-                    container={surface}
-                  />
-                </div>
+                  </div>
+                )}
               </>
             )}
             <div className="mt-3">

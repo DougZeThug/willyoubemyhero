@@ -277,6 +277,16 @@ test.describe("the full-screen card viewer", () => {
     await page.keyboard.press("Escape");
     await expect(viewer(page)).toBeHidden();
     await expect(page).toHaveURL(/\/players\/?$/);
+
+    // The phone's own Back puts the card away as well, and not the vault with it.
+    const tile = page.getByRole("button", { name: /^Gary The Grill/ }).first();
+    await expect(tile).toBeFocused();
+    await tile.click();
+    await expect(viewer(page)).toBeVisible();
+    await page.goBack();
+    await expect(viewer(page)).toBeHidden();
+    await expect(tile).toBeVisible();
+    await expect(page).toHaveURL(/\/players\/?$/);
   });
 
   // An installed app on a phone this tall has the widest card there is room for, and the arrows

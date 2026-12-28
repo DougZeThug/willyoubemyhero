@@ -56,6 +56,7 @@ function roster(
   const ep = PACK[i];
   const { slot, ...rest } = over;
   return {
+    place: ep.id,
     slot: {
       kind: "roster",
       id: ep.id,
@@ -81,6 +82,7 @@ function secret(
 ): StandSlot {
   const { slot, ...rest } = over;
   return {
+    place: "sec-1",
     slot: {
       kind: "secret",
       id: "sec-1",
@@ -261,9 +263,9 @@ describe("a card held up", () => {
     const onLook = vi.fn();
     renderSummary({ slots: [roster(0), secret(), roster(2)], onLook });
     await userEvent.click(screen.getByRole("button", { name: "Look at Pickles" }));
-    expect(onLook).toHaveBeenLastCalledWith("s:sec-1");
+    expect(onLook).toHaveBeenLastCalledWith("sec-1");
     await userEvent.click(within(line(2)).getByRole("button", { name: /^Carol Crush/ }));
-    expect(onLook).toHaveBeenLastCalledWith("p:ep-3");
+    expect(onLook).toHaveBeenLastCalledWith("ep-3");
   });
 
   it("is not offered for a player who has left the roster", () => {

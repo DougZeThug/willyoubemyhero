@@ -169,9 +169,12 @@ export function PackReceipt({
           name={slotName(target)}
           value={selling.value}
           copiesLeft={copiesAfterSale(target)}
-          // The other phone can take it away under the question.
+          // The other phone can take it away under the question. Gone by this very sale is not that.
           standing={
-            target.now === "held" || target.now === "confirming" || target.now === null
+            target.now === "held" ||
+            target.now === "confirming" ||
+            target.now === null ||
+            sold?.[selling.slot] != null
               ? null
               : NOW_SAYS[target.now]
           }

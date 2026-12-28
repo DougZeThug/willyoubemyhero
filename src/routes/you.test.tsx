@@ -353,9 +353,13 @@ describe("/you", () => {
     const stage = screen.getByTestId("quiet-stage");
     expect(stage).toHaveAccessibleName("Gary The Grill");
     expect(screen.getByText("Bob Blitz").closest("[inert]")).not.toBeNull();
-    // Its own page is the vault, since a secret has no address to go to.
+    // The details lie over it, and the way back is the stage at the card that is up by then.
     await userEvent.click(within(stage).getByRole("button", { name: "Details" }));
-    expect(navigate).toHaveBeenCalledWith({ to: "/players", replace: true });
+    const viewer = screen.getByTestId("card-viewer");
+    expect(viewer).toHaveAccessibleName("Gary The Grill");
+    await userEvent.click(within(viewer).getByRole("button", { name: /^Back/ }));
+    expect(screen.getByTestId("quiet-stage")).toHaveAccessibleName("Gary The Grill");
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("offers a phone with nobody on it both ways to a name", () => {

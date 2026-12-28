@@ -88,6 +88,40 @@ test("a full Showcase takes a searched card for a named one, and keeps it over a
   expect(writes(server)).toEqual([]);
 });
 
+test("Details from the display on You goes back to it, and to You after that", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  await page.goto("/you");
+  const look = page.getByRole("button", { name: /^Look at / });
+  await look.first().scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  await look.first().click();
+
+  const stage = page.getByTestId("quiet-stage");
+  const details = page.getByTestId("card-viewer");
+  await page.keyboard.press("ArrowRight");
+  await expect(stage).toContainText("Card 2 of 3");
+  const name = (await stage.getAttribute("aria-label")) ?? "";
+  await page.getByRole("button", { name: "Details" }).click();
+  await expect(details).toHaveAccessibleName(name);
+  await details.getByRole("button", { name: "Back to 2 of 3" }).click();
+  await expect(stage).toContainText("Card 2 of 3");
+  // And the phone's own Back is the same way back, one step at a time.
+  await page.getByRole("button", { name: "Details" }).click();
+  await expect(details).toBeVisible();
+  await page.goBack();
+  await expect(stage).toHaveAccessibleName(name);
+  await page.getByRole("button", { name: /^Next: / }).click();
+  await expect(stage).toContainText("Card 3 of 3");
+  await page.goBack();
+  await expect(stage).toBeHidden();
+  await expect(page).toHaveURL(/\/you$/);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  expect(writes(server)).toEqual([]);
+});
+
 test("Details from the fourth of five goes back to the fourth of five", async ({
   page,
   server,
@@ -113,5 +147,9 @@ test("Details from the fourth of five goes back to the fourth of five", async ({
   await expect(stage).toContainText("Card 4 of 5");
   await page.keyboard.press("ArrowRight");
   await expect(stage).toContainText("Card 5 of 5");
+  await page.goBack();
+  await expect(stage).toBeHidden();
+  await expect(page.getByRole("searchbox")).toHaveValue("porch");
+  await expect(page.getByRole("button", { name: /^Show / }).first()).toBeFocused();
   expect(writes(server)).toEqual([]);
 });

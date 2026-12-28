@@ -25,13 +25,16 @@ const SECRET = "s:a-card-with-no-address";
 let quiet: ReturnType<typeof useQuietStage>;
 
 let signIn: (as: string) => void;
+let turnTo: (event: string) => void;
 
 function Vault() {
   const [me, setMe] = useState("m:me");
-  const stage = useQuietStage(me);
+  const [event, setEvent] = useState<string | null>(null);
+  const stage = useQuietStage(me, event);
   useLayoutEffect(() => {
     quiet = stage;
     signIn = setMe;
+    turnTo = setEvent;
   });
   if (stage.open && stage.details) return <p>details {stage.open.id}</p>;
   if (stage.open?.showcase) return <p>showcase {stage.open.id || "featured"}</p>;
@@ -233,6 +236,25 @@ describe("the quiet stage's place in the history", () => {
       await screen.findByText("home");
     },
   );
+
+  it("comes down with the event its cards are of, and not when that is only just known", async () => {
+    const history = await openVault();
+    act(() => turnTo("combine"));
+    act(() => quiet.lineUp(["p:one"]));
+    await waitFor(() => expect(history.location.state.quietStage).toBe(true));
+    act(() => turnTo("next-combine"));
+    await screen.findByText("vault");
+    await waitFor(() => expect(history.location.state.quietStage).toBeUndefined());
+  });
+
+  it("stays up when the event it was opened ahead of comes in", async () => {
+    const history = await openVault();
+    act(() => quiet.lineUp([SECRET]));
+    await waitFor(() => expect(history.location.state.quietStage).toBe(true));
+    act(() => turnTo("combine"));
+    expect(screen.getByText(`up ${SECRET}`)).toBeInTheDocument();
+    expect(history.location.state.quietStage).toBe(true);
+  });
 
   it("clears the details' entry as well as the stage's after a reload", async () => {
     const entries = ["/", "/players?sort=name", "/players?sort=name", "/players?sort=name"];

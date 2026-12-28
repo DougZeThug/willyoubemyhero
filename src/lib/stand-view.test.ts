@@ -29,6 +29,7 @@ function roster(
 ): StandSlot {
   const { slot, ...rest } = over;
   return {
+    place: "ep-1",
     slot: {
       kind: "roster",
       id: "ep-1",
@@ -53,6 +54,7 @@ function secret(
 ): StandSlot {
   const { slot, ...rest } = over;
   return {
+    place: "sec-1",
     slot: {
       kind: "secret",
       id: "sec-1",

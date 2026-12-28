@@ -97,8 +97,8 @@ import {
 } from "@/lib/pack-ceremony";
 import { PackDealingSlot } from "@/components/pack-dealing-slot";
 import { PackRecapWaiting } from "@/components/pack-recap-waiting";
-import { QuietDisplayAway } from "@/components/quiet-stage";
-import { favouriteIdOf, pulledCards } from "@/components/viewer-cards";
+import { RecapStage } from "@/components/recap-stage";
+import { pulledCards, standIdOf } from "@/components/viewer-cards";
 import { useIsOnline } from "@/hooks/use-online";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
 import { buildStandSlots, type SoldSlot } from "@/lib/pack-stand-slots";
@@ -258,7 +258,7 @@ function PackPage() {
   const guestSession = useEnsureGuestSession(true);
   const online = useIsOnline();
   const actor = useSecretActor();
-  const quiet = useQuietStage(actor);
+  const quiet = useQuietStage(actor, event?.id ?? null);
   const streakQuery = useStreakStatus(actor);
   const status = usePackStatus(actor);
   const mySecrets = useMySecrets(actor);
@@ -1414,9 +1414,24 @@ function PackPage() {
     stage === "complete"
       ? pulledCards(
           standSlots.filter((_, i) => revealed.includes(i)),
-          { bundle, art: cards.data, eventBack: universalBack(packBack.data?.urls), day: dayKey },
+          {
+            bundle,
+            art: cards.data,
+            eventBack: universalBack(packBack.data?.urls),
+            day: dealt.day ?? dayKey,
+          },
         )
       : [];
+  /**
+   * Whether that is all of it. Back here from a player's page the pack is asked for again, and
+   * until it has come the card that was up is on its way and not gone.
+   */
+  const pulledRead =
+    stage !== "complete" || (slots !== null && !eventLoading)
+      ? "known"
+      : openState === "pending" || openState === "idle" || eventLoading
+        ? "waiting"
+        : "failed";
 
   return (
     <div className="nf-pack" data-room={stage}>
@@ -1440,7 +1455,24 @@ function PackPage() {
           onDone={dismissMilestone}
         />
       )}
-      <QuietDisplayAway quiet={quiet} cards={pulled} />
+      {quiet.open && (
+        <RecapStage
+          quiet={quiet}
+          cards={pulled}
+          read={pulledRead}
+          onRetry={askAgain}
+          display={{
+            actor,
+            eventId: event?.id ?? null,
+            waiting: !mine.ready || eventLoading,
+            rosterUnread: !mine.countKnown || eventFailed,
+            roster: (bundle?.participants ?? []).filter((p) => mine.collection[p.id]),
+            faces: cards.data,
+            collected: mine.collection,
+            secrets: mySecrets,
+          }}
+        />
+      )}
       <PackTop
         title={
           stage === "complete" && (!dealing || recapDue)
@@ -1597,7 +1629,7 @@ function PackPage() {
             }
             justFinished={finishedHere}
             guest={!me}
-            onLook={(id) => quiet.show(pulled.map(favouriteIdOf), id)}
+            onLook={(id) => quiet.show(pulled.map(standIdOf), id)}
             issue={issue}
             streak={streak}
             resetsAt={status.data?.resetsAt}

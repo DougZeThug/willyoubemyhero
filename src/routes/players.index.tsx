@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Fragment,
   useCallback,
@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Check, X } from "lucide-react";
 import { toast } from "sonner";
+import { useBackStep } from "@/hooks/use-back-step";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { HoloCard } from "@/components/holo-card";
@@ -39,11 +40,9 @@ import { useStreakStatus } from "@/hooks/use-streak";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { heldByLabel } from "@/lib/card-pulls";
 import { ReadFailed } from "@/components/read-failed";
-import { CardViewer, type ViewerCard } from "@/components/card-viewer";
-import { IntroductionReplay } from "@/components/introduction-replay";
-import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
-import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
-import { displayCards, favouriteIdOf, secretViewerCard } from "@/components/viewer-cards";
+import type { ViewerCard } from "@/components/card-viewer";
+import { HeldCardViewer } from "@/components/held-card-viewer";
+import { displayCards, secretViewerCard } from "@/components/viewer-cards";
 import { QuietDisplay } from "@/components/quiet-stage";
 import { useFocusBack } from "@/hooks/use-focus-back";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
@@ -52,7 +51,6 @@ import { FirstPack } from "@/components/first-pack";
 import { RosterNames, RosterNamesWaiting } from "@/components/roster-names";
 import { VaultEmpty } from "@/components/vault-empty";
 import { isFirstVisit, mayBeFirstVisit } from "@/lib/first-visit";
-import { setTradeIntent } from "@/lib/trade-intent";
 import { VaultResults } from "@/components/vault-results";
 import { SetEmblem } from "@/components/set-emblem";
 import { SetIndex, SetList } from "@/components/set-index";
@@ -66,7 +64,6 @@ import { ShowcaseSheet } from "@/components/showcase-sheet";
 import { ShowcaseStage } from "@/components/showcase-stage";
 import { comeHome, flyCard, takeOff } from "@/lib/card-flight";
 import { keepPlace, placeHere } from "@/lib/binder-place";
-import { takeSecretIntent } from "@/lib/secret-intent";
 import { useStage } from "@/hooks/use-stage";
 import { TodayCard } from "@/components/today-card";
 import {
@@ -186,30 +183,6 @@ function useVaultStreak(actor: string | null) {
 }
 
 /**
- * The introduction of the secret in the viewer: the button that plays it, and the film
- * over the viewer while it does. Neither on a card without one, nor on a phone that
- * cannot draw it.
- */
-function useViewerIntroduction(card: ViewerCard | undefined, mine: readonly OwnedSecret[]) {
-  const canPlay = useCanPlayIntroductions();
-  const replay = useIntroductionReplay(card?.id ?? "", true);
-  if (!card) return null;
-  const film = canPlay ? introOf(mine, card.id) : undefined;
-  return {
-    introduction: film ? { ref: replay.chipRef, play: () => replay.play(film) } : undefined,
-    over: replay.playing && (
-      <IntroductionReplay
-        replay={replay}
-        name={card.name}
-        card={{ front: card.frontUrl, back: card.backUrl }}
-        rarity={card.rarity}
-        backContent={card.back}
-      />
-    ),
-  };
-}
-
-/**
  * What a filter makes of a card you may or may not hold, on whichever shelf it stands.
  *
  * "Missing" can only ever be a roster card: who is on the roster is public, and what else
@@ -274,7 +247,6 @@ function PlayersPage() {
   // player's — see the note on useEventCardBack. A player's own back on their
   // locked slot would be half the reveal, printed on the thing hiding it.
   const cardBack = useEventCardBack(eventId);
-  const navigate = useNavigate();
   /**
    * The SEED is ephemeral on purpose while the sort itself is stored: a frozen
    * shuffle is not a shuffle, so a device that reloads on it gets a fresh deal.
@@ -375,6 +347,11 @@ function PlayersPage() {
     /** The card that index meant when it was set — see `openSecretIndex`. */
     id: string;
   } | null>(null);
+  /** Back to its sleeve, whichever way it was sent. */
+  const cardStep = useBackStep("vaultCard", () => {
+    const id = openSecret?.id;
+    if (id) flyCard(secretFavouriteId(id), "close", () => setOpenSecret(null));
+  });
   // Reorder mode. Off by default and never persisted: it is a thing you turn on
   // for a moment, not a preference — and while it is off a shelf header has one
   // job, which is what stops the arrows being mistapped for the chevron.
@@ -891,7 +868,7 @@ function PlayersPage() {
   } = showcase;
   const display = useDisplayPin(showcase);
   const displayEdit = useDisplayEdit(showcase);
-  const quiet = useQuietStage(actor);
+  const quiet = useQuietStage(actor, eventId);
   /** The Showcase has a way in on the fan as well, and that one keeps its own place. */
   const [shownFromView, setShownFromView] = useState(false);
   const viewButton = useFocusBack(
@@ -946,14 +923,6 @@ function PlayersPage() {
   const looking = vaultSearch(someone);
   const found = looking ? rosterRows.filter((p) => looking(p.participant.name)) : rosterRows;
 
-  // Sent here from the display on your own page, to look at one secret.
-  useEffect(() => {
-    if (ownedSecrets.length === 0) return;
-    const wanted = takeSecretIntent();
-    const card = ownedSecrets.find((c) => c.id === wanted);
-    if (card) setOpenSecret({ cards: [card], index: 0, id: card.id });
-  }, [ownedSecrets]);
-
   // Back from a card's page: name its sleeve before the browser takes its second picture,
   // so the card goes home rather than away. See card-flight.ts. And the focus with it, for
   // whoever went out with a keyboard and would otherwise be back at the top of the page.
@@ -1004,26 +973,11 @@ function PlayersPage() {
   })();
   // Gone from the list is closed, and not merely out of sight: a card left open here would
   // come back up by itself the next time its shelf did.
-  if (openSecret && openSecretIndex === null) setOpenSecret(null);
-  const viewerIntroduction = useViewerIntroduction(
-    openSecretIndex !== null
-      ? openSecretCards[openSecretIndex]
-      : quiet.details
-        ? lineUp.find((c) => favouriteIdOf(c) === quiet.open?.id)
-        : undefined,
-    ownedSecrets,
-  );
-  /** Off to the Trading Post with a spare of this one already in mind. */
-  const offer = (card: ViewerCard | undefined) => {
-    if (!card) return;
-    setTradeIntent(
-      card.kind === "secret"
-        ? { side: "give", kind: "secret", secretCardId: card.id, name: card.name }
-        : { side: "give", kind: "roster", eventParticipantId: card.id },
-    );
-    void navigate({ to: "/players/trade" });
-  };
-
+  const secretGone = openSecret !== null && openSecretIndex === null;
+  const { back: closeSecret } = cardStep;
+  useEffect(() => {
+    if (secretGone) closeSecret();
+  }, [secretGone, closeSecret]);
   /**
    * The secrets the "new since" strip is showing, in the order it shows them.
    *
@@ -1122,6 +1076,7 @@ function PlayersPage() {
   /** Acted on, so there is nothing new any more. A look alone never does this. */
   const dismissNew = useCallback(() => markVaultSeen(), []);
 
+  const takeCardStep = cardStep.take;
   const openNewCard = useCallback(
     (item: NewSinceItem) => {
       // Before opening, not after: a roster tap navigates away, and a write that
@@ -1137,10 +1092,11 @@ function PlayersPage() {
           index: both ? 0 : index,
           id: item.id,
         });
+        takeCardStep();
       }
       markVaultSeen();
     },
-    [stripSecrets],
+    [stripSecrets, takeCardStep],
   );
 
   const setsDone = {
@@ -1188,6 +1144,7 @@ function PlayersPage() {
             flyCard(favourite, "open", () =>
               setOpenSecret({ cards: null, index: visibleSecrets.indexOf(s), id: s.id }),
             );
+            cardStep.take();
           }}
           // One sentence again: the art and the caption both say the name.
           aria-label={[s.name, people, foundBy, wanted && IN_VAULT, caption, copies, held]
@@ -1479,7 +1436,7 @@ function PlayersPage() {
           goes `inert` while this is up: every shelf behind a full-screen card is
           still in the tab order and the accessibility tree otherwise. */}
       {openSecretIndex !== null && (
-        <CardViewer
+        <HeldCardViewer
           cards={openSecretCards}
           index={openSecretIndex}
           // The list travels with the index, so a swipe out of a card opened from
@@ -1492,14 +1449,9 @@ function PlayersPage() {
               id: openSecretCards[index]?.id ?? prev?.id ?? "",
             }))
           }
-          onClose={() => {
-            const card = openSecretCards[openSecretIndex];
-            if (!card) return setOpenSecret(null);
-            return flyCard(secretFavouriteId(card.id), "close", () => setOpenSecret(null));
-          }}
-          onOffer={() => offer(openSecretCards[openSecretIndex])}
+          onClose={cardStep.back}
           display={display}
-          {...viewerIntroduction}
+          mine={ownedSecrets}
         />
       )}
       <ShowcaseDisplay
@@ -1518,27 +1470,14 @@ function PlayersPage() {
         onRetry={rereadCards}
         // Here for both kinds, and on the stage's own place in the history: a player's page is
         // one step further, and Back from that one is this card again as well.
-        details={(viewer) => {
-          const card = viewer.cards[viewer.index];
-          return (
-            <CardViewer
-              {...viewer}
-              onDetails={
-                card?.kind === "roster"
-                  ? () =>
-                      void navigate({
-                        to: "/players/$id",
-                        params: { id: card.id },
-                        state: { binder: visibleRoster },
-                      })
-                  : undefined
-              }
-              onOffer={() => offer(card)}
-              display={display}
-              {...viewerIntroduction}
-            />
-          );
-        }}
+        details={(viewer) => (
+          <HeldCardViewer
+            {...viewer}
+            display={display}
+            mine={ownedSecrets}
+            binder={visibleRoster}
+          />
+        )}
       />
       <div
         className="mx-auto max-w-[1270px] px-page-x pb-8 pt-3 wide:pt-7"

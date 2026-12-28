@@ -31,6 +31,11 @@ export type StandParticipant = {
  */
 export type StandSlot = {
   slot: PackSlot;
+  /**
+   * Which card of which pack this is. What the stage goes by when it is held up: the print's own
+   * name says neither, and the copy somebody has of it today can be another one.
+   */
+  place: string;
   /** The tier for a roster card; `secretFoil(...)` for a secret. */
   rarity: Rarity;
   /** The finish Postgres minted. Null is "not decided", never "standard". */

@@ -15,9 +15,11 @@ type Holding<T> = { data: T; fetching: boolean; errored: boolean };
 
 type Vault = { member: boolean; day: string | null; mySpares: HeldCopies };
 
-/** Where the copy of one slot is. Sold from this screen, it is the receipt that says so. */
-const standing = (slot: PackSlot, sold: boolean, { member, day, mySpares }: Vault) =>
-  member && !sold ? copyNow(slot, day, mySpares) : null;
+/** Where the copy of one slot is. Sold from this screen, it has gone before the vault hears of it. */
+const standing = (slot: PackSlot, sold: boolean, { member, day, mySpares }: Vault) => {
+  if (sold) return "gone";
+  return member ? copyNow(slot, day, mySpares) : null;
+};
 
 /** A guest's collection is on this phone and nowhere else, so the count at the deal is the count. */
 const heldRoster = (slot: PackSlot, sold: boolean, { member, mySpares }: Vault) => {
@@ -54,6 +56,7 @@ export function buildStandSlots(input: {
   const { slots, participants, rarities, localBefore, mySecrets, sold, pricing } = input;
   return (slots ?? []).map((slot, i) => {
     const now = standing(slot, i in sold, input);
+    const place = `pack:${input.day ?? ""}:${i + 1}`;
     if (slot.kind === "secret") {
       const outcome = slotOutcome(slot);
       // The ribbon's count is about THIS pull, so it never falls below two for a
@@ -79,6 +82,7 @@ export function buildStandSlots(input: {
           });
       return {
         slot,
+        place,
         rarity: secretFoil(slot.card.foil, slot.card.borderFx, slot.card.tier),
         edition: null,
         outcome,
@@ -108,6 +112,7 @@ export function buildStandSlots(input: {
         : null;
     return {
       slot,
+      place,
       rarity: rarities.get(slot.id) ?? rarityStyle("base"),
       edition: slot.edition,
       outcome,

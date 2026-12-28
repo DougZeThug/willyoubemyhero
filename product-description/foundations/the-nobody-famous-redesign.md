@@ -76,14 +76,22 @@ Escape, or a throw downwards puts the card away and leaves the vault exactly whe
 same stage opens from the showcase on You and from every card and line of a pack's recap.
 A card with an [edition note](../cards/looking-closer.md) has Show note in the bar at the top. The
 stage starts without it, on every card and every time, and never asks for one.
-In the vault **Details** opens the full card over the stage, with the same cards in the same order, and
-its way back says where that is: "Back to 4 of 5". That button and the phone's Back lead to the stage
-again, at the card that was up last, so the next one is still the next one. From a player's page
-opened out of there, Back is the same place too. Leaving the stage is then the search it came from,
-with its words and the focus on "Show these 5 cards". A card that leaves the vault meanwhile, in a
-trade from another phone, hands its place to the next one, and the stage says so. From You and from a
-pack's recap Details goes to the card in the vault or the player's page, and Back is You or the recap.
-No address and no history entry says which card was up, and a reload starts on the page underneath.
+**Details** opens the full card over the stage, with the same cards in the same order, and its way back
+says where that is: "Back to 4 of 5". That button and the phone's Back lead to the stage again, at the
+card that was up last, so the next one is still the next one. From a player's page opened out of there,
+Back is the same place too. It is the same in the vault, on You and in a pack's recap, and leaving the
+stage is the page it came from as it was: the search with its words and the focus on "Show these 5
+cards", your own page at the same height, the recap with its receipt. No pack is asked for again. In
+the vault and on You a card that leaves meanwhile, in a trade from another phone, hands its place to
+the next one, and the stage says so. A card of a recap keeps its place, because the pack did hold it:
+its details show the copy that was dealt, at the level it was dealt at. When that copy has left they
+say "No longer in your Vault" and offer nothing to do with it, no star, note, Showcase or trade.
+Nobody else gets to see a stage that was left up: it goes when another person is signed in, and with
+the event. No address and no history entry says which card was up, and a reload starts on the page
+underneath.
+
+A secret opened from its shelf has a step of its own in the history too, so the phone's Back puts the
+card away and leaves the vault standing.
 
 Under the display comes what is only there sometimes: a streak reward to collect, an offer that is
 waiting, and what arrived since last time. They are heard of late, so they are below the cards and

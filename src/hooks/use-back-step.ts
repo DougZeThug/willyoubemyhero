@@ -1,0 +1,79 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** A secret is up over the vault. Which one is nobody's business but the page's. */
+    vaultCard?: true;
+  }
+}
+
+type Step = "vaultCard";
+
+/**
+ * An entry of its own in the history for something that opens over a page, so that the phone's
+ * own Back puts that away and leaves the page standing.
+ *
+ * The entry says no more than that something is up. What it is stays with whoever opened it, and
+ * goes with a reload: a secret must not have an address, and an entry is one.
+ *
+ * `onBack` is told once it has gone, by whichever way back.
+ */
+export function useBackStep(step: Step, onBack: () => void) {
+  const router = useRouter();
+  const navigate = useNavigate();
+  const up = useRouterState({ select: (s) => s.location.state[step] === true });
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  /** The page it stands over. */
+  const [page] = useState(path);
+  /** Taken by this very screen, and not left over from before a reload or another page. */
+  const taken = useRef(false);
+  const wasUp = useRef(false);
+  /** A step back that is still on its way. A second one would be out of the page. */
+  const leaving = useRef(false);
+  const gone = useRef(onBack);
+  useEffect(() => {
+    gone.current = onBack;
+  });
+
+  const stepBack = useCallback(() => {
+    if (leaving.current) return;
+    leaving.current = true;
+    if (router.history.canGoBack()) router.history.back();
+    else void navigate({ to: ".", search: true, state: {}, replace: true, resetScroll: false });
+  }, [router, navigate]);
+
+  useEffect(() => {
+    if (up) {
+      // Nothing is up for it any more, so it would be a Back that does nothing.
+      if (!taken.current) return stepBack();
+      wasUp.current = true;
+      return;
+    }
+    leaving.current = false;
+    // On to another page, which the router says before this one goes.
+    if (path !== page || !wasUp.current) return;
+    wasUp.current = false;
+    taken.current = false;
+    gone.current();
+  }, [up, path, page, stepBack]);
+
+  const take = useCallback(() => {
+    taken.current = true;
+    void navigate({
+      to: ".",
+      search: true,
+      state: (old) => ({ ...old, [step]: true }),
+      resetScroll: false,
+    });
+  }, [navigate, step]);
+
+  const back = useCallback(() => {
+    if (router.history.location.state[step]) return stepBack();
+    // Its entry never landed. Back from here would be back from the page.
+    taken.current = false;
+    gone.current();
+  }, [router, step, stepBack]);
+
+  return { up, take, back };
+}

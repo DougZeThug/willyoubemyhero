@@ -10,7 +10,6 @@ import { rarityStyle } from "@/lib/card-rarity";
 import { secretFoil } from "@/lib/secret-cards";
 import { createQueryWrapper } from "@/test/query";
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/lib/card-sfx", () => ({ playFlip: vi.fn() }));
 
 const { wrapper } = createQueryWrapper();
@@ -216,12 +215,13 @@ describe("over a page", () => {
       close: vi.fn(),
       openDetails: vi.fn(),
       closeDetails: vi.fn(),
-      leave: vi.fn(),
     }) satisfies ReturnType<typeof useQuietStage>;
+
+  const about = () => <p>about it</p>;
 
   it("stands up the card that was tapped and steps by the page's own ids", () => {
     const stage = quiet("p:ep-alice");
-    render(<QuietDisplay quiet={stage} cards={[alice, pickles]} />, { wrapper });
+    render(<QuietDisplay quiet={stage} cards={[alice, pickles]} details={about} />, { wrapper });
     expect(dialog()).toHaveAccessibleName("Alice Ace");
     fireEvent.click(screen.getByRole("button", { name: "Next: Pickles" }));
     expect(stage.step).toHaveBeenCalledWith("s:pickles");
@@ -229,10 +229,10 @@ describe("over a page", () => {
 
   it("has the title of the display they were picked up from, and none on any other line of cards", () => {
     const named = quiet("s:pickles", "My emergency contacts");
-    const { rerender } = render(<QuietDisplay quiet={named} cards={[alice, pickles]} />, { wrapper }); // prettier-ignore
+    const { rerender } = render(<QuietDisplay quiet={named} cards={[alice, pickles]} details={about} />, { wrapper }); // prettier-ignore
     expect(dialog()).toHaveAccessibleName("Pickles");
     expect(screen.getByText("My emergency contacts")).toBeInTheDocument();
-    rerender(<QuietDisplay quiet={quiet("s:pickles")} cards={[alice, pickles]} />);
+    rerender(<QuietDisplay quiet={quiet("s:pickles")} cards={[alice, pickles]} details={about} />);
     expect(screen.queryByText("My emergency contacts")).toBeNull();
   });
 
@@ -262,11 +262,13 @@ describe("over a page", () => {
   ])("hands the place to %s when its card goes", (_, up, left, heir) => {
     const stage = quiet(up);
     const all = [alice, pickles, mabel];
-    const { rerender } = render(<QuietDisplay quiet={stage} cards={all} />, { wrapper });
-    rerender(<QuietDisplay quiet={stage} cards={left} />);
+    const { rerender } = render(<QuietDisplay quiet={stage} cards={all} details={about} />, {
+      wrapper,
+    });
+    rerender(<QuietDisplay quiet={stage} cards={left} details={about} />);
     expect(stage.step).toHaveBeenCalledWith(heir);
     expect(stage.close).not.toHaveBeenCalled();
-    rerender(<QuietDisplay quiet={quiet(heir)} cards={left} />);
+    rerender(<QuietDisplay quiet={quiet(heir)} cards={left} details={about} />);
     expect(screen.getByText("The card that was up has left your Vault.")).toBeInTheDocument();
     // Said once, about this one: the next card did not replace anything.
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
@@ -275,20 +277,21 @@ describe("over a page", () => {
 
   it("puts away the details of a card that has gone, and says why on the stage", () => {
     const stage = quiet("s:pickles", undefined, true);
-    const details = () => <p>about it</p>;
-    const { rerender } = render(<QuietDisplay quiet={stage} cards={[alice, pickles, mabel]} details={details} />, { wrapper }); // prettier-ignore
-    rerender(<QuietDisplay quiet={stage} cards={[alice, mabel]} details={details} />);
+    const { rerender } = render(<QuietDisplay quiet={stage} cards={[alice, pickles, mabel]} details={about} />, { wrapper }); // prettier-ignore
+    rerender(<QuietDisplay quiet={stage} cards={[alice, mabel]} details={about} />);
     expect(stage.closeDetails).toHaveBeenCalledTimes(1);
-    rerender(<QuietDisplay quiet={quiet("s:mabel")} cards={[alice, mabel]} details={details} />);
+    rerender(<QuietDisplay quiet={quiet("s:mabel")} cards={[alice, mabel]} details={about} />);
     expect(dialog()).toHaveAccessibleName("Mabel");
     expect(screen.getByText("The card that was up has left your Vault.")).toBeInTheDocument();
   });
 
   it("goes with the last of its cards, so the page behind is not left out of reach", () => {
     const stage = quiet("s:pickles");
-    const { rerender } = render(<QuietDisplay quiet={stage} cards={[pickles]} />, { wrapper });
+    const { rerender } = render(<QuietDisplay quiet={stage} cards={[pickles]} details={about} />, {
+      wrapper,
+    });
     expect(stage.close).not.toHaveBeenCalled();
-    rerender(<QuietDisplay quiet={stage} cards={[]} />);
+    rerender(<QuietDisplay quiet={stage} cards={[]} details={about} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(stage.close).toHaveBeenCalledTimes(1);
   });
@@ -296,7 +299,7 @@ describe("over a page", () => {
   it("waits for cards still being read, on the way back from another page", () => {
     const stage = quiet("s:pickles");
     const show = (cards: ViewerCard[], read: "waiting" | "known") => (
-      <QuietDisplay quiet={stage} cards={cards} read={read} />
+      <QuietDisplay quiet={stage} cards={cards} read={read} details={about} />
     );
     const { rerender } = render(show([], "waiting"), { wrapper });
     expect(screen.getByRole("status")).toHaveTextContent("Getting your cards out…");
@@ -311,7 +314,7 @@ describe("over a page", () => {
 
   it("goes away with Escape while they are still being read", () => {
     const stage = quiet("s:pickles");
-    render(<QuietDisplay quiet={stage} cards={[]} read="waiting" />, { wrapper });
+    render(<QuietDisplay quiet={stage} cards={[]} read="waiting" details={about} />, { wrapper });
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(stage.close).toHaveBeenCalledTimes(1);
   });
@@ -320,7 +323,7 @@ describe("over a page", () => {
     const stage = quiet("s:pickles");
     const onRetry = vi.fn();
     const show = (cards: ViewerCard[], read: "failed" | "known") => (
-      <QuietDisplay quiet={stage} cards={cards} read={read} onRetry={onRetry} />
+      <QuietDisplay quiet={stage} cards={cards} read={read} onRetry={onRetry} details={about} />
     );
     const { rerender } = render(show([alice], "failed"), { wrapper });
     expect(screen.getByRole("status")).toHaveTextContent("Couldn't get your cards out");
@@ -333,9 +336,22 @@ describe("over a page", () => {
     expect(screen.queryByText(/has left your Vault/)).toBeNull();
   });
 
+  it("goes by the place in the pack where a line of cards has one", () => {
+    // The same print twice, at two levels: its own name would find the first of them.
+    const twice: ViewerCard[] = [
+      { ...pickles, place: "pack:1", now: "gone" },
+      { ...pickles, place: "pack:2", tier: "rare" },
+    ];
+    const stage = quiet("pack:2");
+    render(<QuietDisplay quiet={stage} cards={twice} details={about} />, { wrapper });
+    expect(screen.getByText("Card 2 of 2, Pickles")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    expect(stage.step).toHaveBeenCalledWith("pack:1");
+  });
+
   it("is not there while nothing is up", () => {
     const stage = quiet(null);
-    render(<QuietDisplay quiet={stage} cards={[alice]} />, { wrapper });
+    render(<QuietDisplay quiet={stage} cards={[alice]} details={about} />, { wrapper });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(stage.close).not.toHaveBeenCalled();
   });

@@ -24,6 +24,5 @@ export function useQuietStage(): ReturnType<typeof real> {
     close,
     openDetails: () => setDetails(true),
     closeDetails: () => setDetails(false),
-    leave: close,
   };
 }

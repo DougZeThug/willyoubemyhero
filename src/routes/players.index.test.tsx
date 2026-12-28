@@ -65,6 +65,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 
 vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
+vi.mock("@/hooks/use-back-step", () => import("@/test/back-step"));
 vi.mock("@tanstack/react-start", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, useServerFn: (fn: unknown) => fn };
