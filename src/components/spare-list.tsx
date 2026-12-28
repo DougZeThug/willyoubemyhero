@@ -36,6 +36,23 @@ export type SpareLook = {
 };
 export const FRESH_LOOK: SpareLook = { query: "", last: false, open: null, at: null };
 
+export type SpareListProps<Copy extends SpareCopy> = {
+  /** In the order they should be read. */
+  copies: readonly Copy[];
+  faceOf: (item: TradeItemView) => { name: string; url: ImageUrlSet | string | null };
+  knownAs: KnownAs;
+  look: SpareLook;
+  onLook: (look: SpareLook) => void;
+  onPick: (copy: Copy) => void;
+  /** What letting go of the only copy means here, or nothing where the list is of every card. */
+  once?: string;
+  /** Whether to say which finish stays behind. */
+  keeps?: boolean;
+  movesClass?: string;
+  /** What a card held more than once could move, beside its line. */
+  titleMoves?: (copies: readonly Copy[]) => ReactNode;
+};
+
 /** Fewer cards than this are read faster than a field is typed in. */
 const WORTH_SEARCHING = 7;
 
@@ -56,20 +73,8 @@ export function SpareList<Copy extends SpareCopy>({
   once,
   keeps = true,
   movesClass = "text-mint",
-}: {
-  /** In the order they should be read. */
-  copies: readonly Copy[];
-  faceOf: (item: TradeItemView) => { name: string; url: ImageUrlSet | string | null };
-  knownAs: KnownAs;
-  look: SpareLook;
-  onLook: (look: SpareLook) => void;
-  onPick: (copy: Copy) => void;
-  /** What letting go of the only copy means here, or nothing where the list is of every card. */
-  once?: string;
-  /** Whether to say which finish stays behind. */
-  keeps?: boolean;
-  movesClass?: string;
-}) {
+  titleMoves,
+}: SpareListProps<Copy>) {
   const setName = useSetName();
   const list = useBackAt(look.at);
   const all = useMemo(() => titlesOf(copies), [copies]);
@@ -97,7 +102,8 @@ export function SpareList<Copy extends SpareCopy>({
       <li key={title.key} data-spare={title.spare || undefined}>
         <button
           type="button"
-          className={cn("nf-line", open && "border-transparent")}
+          // At twice the text size the numbers go under the name instead of squeezing it.
+          className={cn("nf-line flex-wrap gap-y-1", open && "border-transparent")}
           data-row={title.key}
           aria-expanded={single ? undefined : open}
           onClick={() =>
@@ -105,7 +111,7 @@ export function SpareList<Copy extends SpareCopy>({
           }
         >
           <CardThumb {...face} />
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 flex-[1_1_6rem]">
             <span className="block font-bold leading-tight [overflow-wrap:anywhere]">
               {face.name}
             </span>
@@ -123,8 +129,10 @@ export function SpareList<Copy extends SpareCopy>({
               </span>
             )}
           </span>
-          {single && first.moves && (
-            <span className={cn("nf-moves", movesClass)}>{first.moves}</span>
+          {(single ? first.moves : titleMoves) && (
+            <span className={cn("nf-moves", movesClass)}>
+              {single ? first.moves : titleMoves?.(title.copies)}
+            </span>
           )}
           {single ? (
             <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -142,8 +150,12 @@ export function SpareList<Copy extends SpareCopy>({
           <ul aria-label={`Your copies of ${face.name}`} className="mb-2 ml-[58px]">
             {title.copies.map((copy) => (
               <li key={copy.key}>
-                <button type="button" className="nf-line min-h-[52px]" onClick={() => pick(copy)}>
-                  <span className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  className="nf-line min-h-[52px] flex-wrap gap-y-1"
+                  onClick={() => pick(copy)}
+                >
+                  <span className="min-w-0 flex-[1_1_6rem]">
                     <CopyLine copy={copy} place={placeAmongAlike(title.copies, copy)} />
                     {keeps && (
                       <span className="block text-meta text-muted-foreground">

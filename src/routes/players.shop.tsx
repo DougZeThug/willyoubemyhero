@@ -239,6 +239,7 @@ function ShopPage() {
                   nameFor={nameFor}
                   lookup={lookup}
                   heldOf={heldOf}
+                  knownAs={knownAs}
                   backUrl={cardBack.data?.urls ?? null}
                 />
               ) : (
