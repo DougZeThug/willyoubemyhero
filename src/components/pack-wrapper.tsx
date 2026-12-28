@@ -19,7 +19,7 @@ import {
   TEAR_SEGMENTS,
   type TearPoint,
 } from "@/lib/pack-tear";
-import { SeamGrip } from "@/components/seam-grip";
+import { GripHold, SeamGrip } from "@/components/seam-grip";
 import { BRAND_NAME } from "@/lib/brand";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { cn, nth } from "@/lib/utils";
@@ -907,7 +907,12 @@ export function PackWrapper({
 
       {/* Where to start, until somebody has. Faded by the front rather than unmounted, because
           unmounting it would need the drag to go through React. */}
-      {tearable && <SeamGrip opacity={hintOpacity} />}
+      {tearable && (
+        <>
+          <SeamGrip opacity={hintOpacity} />
+          <GripHold />
+        </>
+      )}
     </motion.div>
   );
 }

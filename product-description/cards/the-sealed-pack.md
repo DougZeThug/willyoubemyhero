@@ -39,6 +39,10 @@ not, three distinct cards at a time. There is no guaranteed-new slot any more.
 A duplicate is a duplicate, and a duplicate that beats the copy you hold is an
 [upgrade](opening-a-pack.md#new-better-or-another-one).
 
+A pack that was opened before, on another phone say, can be torn again to look at it: "Already
+opened. The same cards come out again. Nothing new is drawn.", and the button reads **Replay today's
+pack**. On the phone that opened it the screen goes straight to the recap.
+
 A day can have a pack of its own, with more cards in it, at least one of them from a set of the day
 and the rest from the sets it was made for. When those sets hold too few cards to fill it, others from
 the hat join in. It has its own title over the wrapper, and "5 prints in
@@ -73,6 +77,10 @@ place between one frame and the next, at the same size and on the same spot. It
 never does that under a finger.
 
 There is only ever one pack to tear, for a thumb, a keyboard or a screen reader.
+
+The gold arrow on the left end of the seam shows where to take hold. It stands on the edge of the foil
+and partly beside it, and it can be grabbed itself: 52 pixels round it belong to the pack, for a drag
+and for a tap.
 Whichever of the two is torn is the pack from then on. If the browser loses its
 graphics while the pack is sealed, the plain one is back in its place.
 

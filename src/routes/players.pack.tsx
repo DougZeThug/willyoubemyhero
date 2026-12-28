@@ -1463,6 +1463,7 @@ function PackPage() {
             slots={packSize}
             ready={canTear && online}
             hold={hold}
+            replay={today.kind === "spent"}
             onTear={tearOpen}
             onDone={closeCeremony}
             // Faded rather than unmounted. Removing the words at the moment the rip

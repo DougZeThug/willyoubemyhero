@@ -267,7 +267,7 @@ export function sealedHead(
   if (step.kind === "spent") {
     return {
       title: "Already opened",
-      line: "Today's pack has been opened. The same cards come out again.",
+      line: "The same cards come out again. Nothing new is drawn.",
     };
   }
   if (step.kind === "early") return { title: "Almost time", line: earlyLine(step.opensAt) };

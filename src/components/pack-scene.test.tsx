@@ -482,6 +482,12 @@ describe("a pack that is not ready", () => {
     expect(screen.getByRole("button", { name: "Tear open" })).toBeEnabled();
   });
 
+  it("says when the pack is only being looked at again", () => {
+    renderScene({ replay: true });
+    fireEvent.click(screen.getByRole("button", { name: "Replay today's pack" }));
+    expect(screen.queryByRole("button", { name: "Tear open" })).toBeNull();
+  });
+
   it("does not go back to waiting once it is torn", async () => {
     const { container, update, onDone } = renderScene();
     openIt();
@@ -489,5 +495,49 @@ describe("a pack that is not ready", () => {
     expect(container.querySelector(".nf-pack-scene")).not.toHaveAttribute("data-unprinted");
     await pass(LONGEST);
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The arrow stands half beside the foil, so a finger that went for it landed next to the pack.
+describe("the arrow on the seam", () => {
+  const hold = (root: HTMLElement) => [
+    ...root.querySelectorAll<HTMLElement>('[data-testid="grip-hold"]'),
+  ];
+  const at = (x: number) => ({ pointerId: 1, clientX: x, clientY: PACK_BOX.top + 40 });
+
+  it.each(["plain", "foil"])("can be pulled itself, on the %s pack", async (which) => {
+    const { container, onTear } = renderScene();
+    if (which === "foil") await settle(50);
+    expect(onScreen()).toBe(which);
+    // One, and inside what handles the tear.
+    expect(hold(container)).toHaveLength(1);
+    const [arrow] = hold(container);
+    expect(pack()).toContainElement(arrow);
+
+    // Starting left of the pack's own box, which is where the arrow is painted.
+    fireEvent.pointerDown(arrow, at(PACK_BOX.left - 20));
+    fireEvent.pointerMove(pack(), at(PACK_BOX.left + 60));
+    fireEvent.pointerCancel(pack(), at(PACK_BOX.left + 60));
+    expect(onTear).not.toHaveBeenCalled();
+
+    if (which === "plain") await pass(400);
+    expect(onScreen()).toBe(which === "plain" ? "foil" : which);
+  });
+
+  it("opens the pack once, however often it is tapped", async () => {
+    const { container, onTear } = renderScene();
+    await settle(50);
+    const [arrow] = hold(container);
+    for (let i = 0; i < 3; i++) {
+      fireEvent.pointerDown(arrow, at(PACK_BOX.left - 10));
+      fireEvent.pointerUp(arrow, at(PACK_BOX.left - 10));
+    }
+    expect(onTear).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes with the pack once that is torn", () => {
+    const { container } = renderScene();
+    openIt();
+    expect(hold(container)).toHaveLength(0);
   });
 });

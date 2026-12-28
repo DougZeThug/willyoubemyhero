@@ -320,6 +320,17 @@
     0 0 0 3px oklch(0.2 0.06 316),
     0 3px 0 3px oklch(0.2 0.06 293);
 }
+/* 52px round the middle of the arrow's way: 38px of it, and the 6px it nudges. */
+.nf-grip-hold {
+  position: absolute;
+  top: 10.2%;
+  left: calc(-8% + 22px);
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  pointer-events: auto;
+  translate: -50% -50%;
+}
 .nf-grip svg {
   width: 23px;
   height: 23px;

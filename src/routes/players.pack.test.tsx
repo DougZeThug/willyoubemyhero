@@ -203,6 +203,8 @@ describe("what stands over a pack nobody has torn on this phone", () => {
     render(<PackPage />);
     expect(await title()).toHaveTextContent("Already opened");
     expect(screen.getByText(/the same cards come out again/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Replay today's pack" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tear open" })).toBeNull();
   });
 
   it("gives a special day's pack its own words", async () => {
