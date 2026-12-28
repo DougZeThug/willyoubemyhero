@@ -193,7 +193,7 @@ export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventNa
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <div className="md:col-span-2">
-        <CardLaunchPanel eventId={eventId} />
+        <CardLaunchPanel />
       </div>
 
       <div className="md:col-span-2">

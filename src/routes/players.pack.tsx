@@ -2,6 +2,7 @@ import {
   cardPullCountsKey,
   collectionTrophiesKey,
   dustSparesKey,
+  eventCardBackKey,
   myCardStatsKey,
   mySecretsKey,
   packStatusKey,
@@ -648,6 +649,16 @@ function PackPage() {
   // Yesterday's answer can still be in hand just after midnight, and a special day is one day.
   const todays = todaysStatus(status.data, dayKey);
   const packSize = todays?.packSize ?? PACK_SIZE;
+  const opensAt = todays?.opensAt;
+  const waitedRef = useRef(false);
+  // A new card back can come out together with the pack this page was waiting for, and the first
+  // phone to ask puts it in place for everybody. Left to its own timer, that is 45 minutes away.
+  useEffect(() => {
+    if (!opensAt && waitedRef.current) {
+      void qc.invalidateQueries({ queryKey: eventCardBackKey(event?.id) });
+    }
+    waitedRef.current = !!opensAt;
+  }, [qc, opensAt, event?.id]);
   const head = sealedHead(today, todays);
   const canTear =
     !torn && !nothingIn && !!identity && !!actor && !!status.data && !!bundle && collectionLoaded;
@@ -1449,7 +1460,7 @@ function PackPage() {
           <PackDealingSlot
             state={openState}
             again={openRequest?.kind === "resume"}
-            opensAt={todays?.opensAt}
+            opensAt={opensAt}
             art={universalBack(packBack.data?.urls)}
             onRetry={askAgain}
           />

@@ -79,7 +79,7 @@ function PackDay({
 }
 
 /** The card back that takes over with the cards. The one in use stays on screen until then. */
-function WaitingBack({ eventId, url }: { eventId: string; url: string | null }) {
+function WaitingBack({ url }: { url: string | null }) {
   const qc = useQueryClient();
   const uploadFn = useServerFn(uploadLaunchCardBack);
   const deleteFn = useServerFn(deleteLaunchCardBack);
@@ -97,7 +97,7 @@ function WaitingBack({ eventId, url }: { eventId: string; url: string | null }) 
       return;
     }
     await run("Upload failed", async () => {
-      await uploadFn({ data: { eventId, dataUrls: await encodeUploadImageVariants(file) } });
+      await uploadFn({ data: { dataUrls: await encodeUploadImageVariants(file) } });
       await refresh();
       return "The new card back is waiting";
     });
@@ -105,7 +105,7 @@ function WaitingBack({ eventId, url }: { eventId: string; url: string | null }) 
 
   function onRemove() {
     return run("Remove failed", async () => {
-      await deleteFn({ data: { eventId } });
+      await deleteFn();
       await refresh();
       return "The waiting card back is gone. The one in use stays";
     });
@@ -232,7 +232,7 @@ function headline({ ready }: CardLaunch, goesLiveAt: string | null): string {
  * Nothing on this screen has to be open when the time comes, and nobody has to press anything.
  * The button is for doing it by hand, earlier.
  */
-export function CardLaunchPanel({ eventId }: { eventId: string }) {
+export function CardLaunchPanel() {
   const launch = useCardLaunch();
   const listFn = useServerFn(listSecretCards);
   // The same key and options as SecretCardsPanel, which is on the same page: one request.
@@ -276,7 +276,7 @@ export function CardLaunchPanel({ eventId }: { eventId: string }) {
             <PackDay key={pack.day} pack={pack} cards={cards} sets={list.data?.collections ?? []} />
           ))}
           {plan.ready && <LaunchTime goesLiveAt={goesLiveAt} waiting={waiting.length} />}
-          {goesLiveAt && <WaitingBack eventId={eventId} url={plan.backUrl} />}
+          {goesLiveAt && <WaitingBack url={plan.backUrl} />}
         </>
       )}
     </AdminSection>

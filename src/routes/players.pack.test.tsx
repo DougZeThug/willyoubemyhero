@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import PackPage from "./players.pack";
 import type { PackStatus } from "@/lib/pack";
 import { leagueDay } from "@/lib/league-day";
+import { eventCardBackKey } from "@/lib/query-keys";
 import { EVENT_ID, makeBundle } from "@/test/fixtures";
 
 const useEventBundle = vi.fn();
@@ -214,6 +215,20 @@ describe("what stands over a pack nobody has torn on this phone", () => {
     // What it is made of stays a surprise, and it opens by itself.
     expect(document.body).not.toHaveTextContent("Happy New Year");
     expect(screen.queryByRole("button", { name: /rip|open|tear|try again/i })).toBeNull();
+  });
+
+  // The new card back can come out in the same second, and its own timer is 45 minutes.
+  it("asks for the card back again once the pack it waited for is ready", async () => {
+    const back = { queryKey: eventCardBackKey(EVENT_ID) };
+    const opensAt = new Date(`${leagueDay()}T17:01:00Z`).toISOString();
+    answer({ dealable: false, opensAt });
+    const page = render(<PackPage />);
+    expect(await title()).toHaveTextContent("Almost time");
+    expect(qc.invalidateQueries).not.toHaveBeenCalledWith(back);
+    answer({});
+    page.rerender(<PackPage />);
+    expect(await title()).toHaveTextContent("Ready to rip?");
+    expect(qc.invalidateQueries).toHaveBeenCalledWith(back);
   });
 });
 

@@ -64,7 +64,7 @@ function mount(launch: CardLaunch, cards: object[] = []) {
       { id: "pets", label: "Pets" },
     ],
   });
-  render(<CardLaunchPanel eventId="event" />, { wrapper: createQueryWrapper().wrapper });
+  render(<CardLaunchPanel />, { wrapper: createQueryWrapper().wrapper });
 }
 
 beforeEach(() => {
@@ -151,12 +151,10 @@ describe("changing it", () => {
     await userEvent.upload(input, new File(["x"], "back.png", { type: "image/png" }));
     await waitFor(() =>
       expect(fns.uploadLaunchCardBack).toHaveBeenCalledWith({
-        data: { eventId: "event", dataUrls: { thumb: "t", medium: "m", large: "l" } },
+        data: { dataUrls: { thumb: "t", medium: "m", large: "l" } },
       }),
     );
     await userEvent.click(await screen.findByRole("button", { name: /remove/i }));
-    await waitFor(() =>
-      expect(fns.deleteLaunchCardBack).toHaveBeenCalledWith({ data: { eventId: "event" } }),
-    );
+    await waitFor(() => expect(fns.deleteLaunchCardBack).toHaveBeenCalledOnce());
   });
 });

@@ -9,8 +9,6 @@ import { MAX_IMAGE_DATA_URL_LENGTH } from "./media";
 import { signPath } from "./media-sign.server";
 import { removePaths, uploadSized } from "./media-store.server";
 import { noStore } from "./no-store.server";
-import { requireAdmin } from "./require-auth.server";
-import { uuid as zuuid } from "./zod-uuid";
 
 type SpecialPackRow = {
   day: string;
@@ -112,23 +110,18 @@ async function replaceWaitingBack(back: Record<keyof typeof NO_BACK, string | nu
 export const uploadLaunchCardBack = createServerFn({ method: "POST" })
   .validator((d: unknown) => {
     const image = z.string().min(32).max(MAX_IMAGE_DATA_URL_LENGTH);
-    return z
-      .object({
-        eventId: zuuid(),
-        dataUrls: z.object({ thumb: image, medium: image, large: image }),
-      })
-      .parse(d);
+    return z.object({ dataUrls: z.object({ thumb: image, medium: image, large: image }) }).parse(d);
   })
   .handler(async ({ data }) => {
-    await requireAdmin(data.eventId);
+    const eventId = await requireLeagueAdmin();
     const db = await adminDb();
     const paths = await uploadSized(
       db,
-      `cards/${data.eventId}/universal-back-${Date.now()}`,
+      `cards/${eventId}/universal-back-${Date.now()}`,
       data.dataUrls,
     );
     const stored = await replaceWaitingBack({
-      back_event_id: data.eventId,
+      back_event_id: eventId,
       back_path: paths.large,
       back_path_thumb: paths.thumb,
       back_path_medium: paths.medium,
@@ -140,10 +133,8 @@ export const uploadLaunchCardBack = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-export const deleteLaunchCardBack = createServerFn({ method: "POST" })
-  .validator((d: unknown) => z.object({ eventId: zuuid() }).parse(d))
-  .handler(async ({ data }) => {
-    await requireAdmin(data.eventId);
-    await replaceWaitingBack(NO_BACK);
-    return { ok: true as const };
-  });
+export const deleteLaunchCardBack = createServerFn({ method: "POST" }).handler(async () => {
+  await requireLeagueAdmin();
+  await replaceWaitingBack(NO_BACK);
+  return { ok: true as const };
+});

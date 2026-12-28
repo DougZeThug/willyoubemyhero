@@ -52,11 +52,8 @@ describe("who may touch the launch", () => {
     getCardLaunch: undefined,
     setCardLaunch: { newYorkTime: "2027-01-01T00:01" },
     launchCardsNow: undefined,
-    uploadLaunchCardBack: {
-      eventId: EVENT_ID,
-      dataUrls: { thumb: PNG, medium: PNG, large: PNG },
-    },
-    deleteLaunchCardBack: { eventId: EVENT_ID },
+    uploadLaunchCardBack: { dataUrls: { thumb: PNG, medium: PNG, large: PNG } },
+    deleteLaunchCardBack: undefined,
   } satisfies Record<keyof Mod, unknown>;
   const callers = [
     ["an anonymous caller", {}],
@@ -166,7 +163,6 @@ describe("the time and the switch", () => {
 describe("the card back that waits", () => {
   const upload = () =>
     call("uploadLaunchCardBack", {
-      eventId: EVENT_ID,
       dataUrls: { thumb: PNG, medium: PNG, large: PNG },
     });
 
@@ -204,7 +200,7 @@ describe("the card back that waits", () => {
       "card_launch.select": { data: { goes_live_at: LATER, ...back("first") } },
       "card_launch.update": { data: [{ back_path: null }] },
     });
-    await call("deleteLaunchCardBack", { eventId: EVENT_ID });
+    await call("deleteLaunchCardBack");
     expect(mock.callsFor("card_launch", "update")[0].payload).toEqual(noBack);
     expect(removed()).toContain("cards/first-large.webp");
   });
