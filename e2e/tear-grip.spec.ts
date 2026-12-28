@@ -4,7 +4,15 @@
 // about was a drag that began on it and landed next to the button. An event sent straight to the
 // button is one no finger can send.
 import type { Page } from "@playwright/test";
-import { expect, FOIL_MODULE, sealedPack, serverFnName, test, type ServerFnMock } from "./fixtures";
+import {
+  expect,
+  FOIL_MODULE,
+  LEAGUE_DAY,
+  sealedPack,
+  serverFnName,
+  test,
+  type ServerFnMock,
+} from "./fixtures";
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -139,6 +147,7 @@ test("a pack opened on another phone is replayed, and says so", async ({ page, s
 function openedElsewhere(server: ServerFnMock) {
   server.set("getPackStatus", {
     claimed: true,
+    day: LEAGUE_DAY,
     openedToday: true,
     dealable: true,
     secretsOwned: 0,
