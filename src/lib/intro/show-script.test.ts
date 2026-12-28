@@ -46,11 +46,19 @@ describe("a film that brings its second half along", () => {
     expect(printed).toBeDefined();
     expect(film({ ...rest, figure: stance })?.show).toEqual({ ...rest, figure: stance });
   });
+
+  it("may say that it goes on from its opening in one take", () => {
+    const oneTake = { ...TINY_SHOW, join: true };
+    expect(film(oneTake)?.show).toEqual(oneTake);
+    // every film made before there was such a thing
+    expect(film(TINY_SHOW)?.show?.join).toBeUndefined();
+  });
 });
 
 describe("a part out of place", () => {
   const cases: [string, object][] = [
     ["a start after the opening is over", { from: 3 }],
+    ["one take that may be two", { join: "maybe" }],
     ["no beats", { beats: undefined }],
     ["a card that is closed before it closes", { beats: { ...beats, close: [6.8, 6] } }],
     ["a name that lands after the end", { beats: { ...beats, stamp: 9.5 } }],

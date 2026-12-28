@@ -8,7 +8,7 @@ import { cameraFlashes, nameSparks, type Bit } from "./specks";
 import { beatsOf, frameOf, piecesAt, seamAt } from "./show";
 import { T, clamp, mix, ramp, smooth, type Frame } from "./timeline";
 import { trackAt } from "./tracks";
-import type { Opening, Scene, Speck, Thing } from "./types";
+import type { Bend, Opening, Scene, Speck, Thing } from "./types";
 
 export type Layer =
   | "plate"
@@ -157,6 +157,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform1f(p.u("uCut"), 1e5);
     gl.uniform4f(p.u("uHole"), 0, 0, 0, 0);
     gl.uniform3f(p.u("uWipe"), 0, 0, 0);
+    gl.uniform1i(p.u("uBends"), 0);
   }
   /** The light in front of them. */
   function keyLight({ key, keyLight: { k, color, from, way, round } }: Frame) {
@@ -278,6 +279,18 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
       return mix(0.08, 1, Math.max(clamp((f.key - 0.2) / 0.45), real));
     return 1;
   }
+  /** Its soft places, one row of numbers each. */
+  function bendIt(bend: readonly Bend[] = []) {
+    if (!bend.length) return;
+    gl.uniform1i(lit.u("uBends"), bend.length);
+    gl.uniform4fv(lit.u("uBendAt[0]"), new Float32Array(bend.flatMap((b) => [...b.at, ...b.by])));
+    gl.uniform4fv(lit.u("uBendReach[0]"), new Float32Array(bend.flatMap((b) => b.reach)));
+    gl.uniform4fv(
+      lit.u("uBendSway[0]"),
+      new Float32Array(bend.flatMap((b) => [...b.sway, ...b.way])),
+    );
+    gl.uniform2fv(lit.u("uBendMore[0]"), new Float32Array(bend.flatMap((b) => [b.core, b.phase])));
+  }
   function drawPiece(o: Thing, f: Frame) {
     const { rect, t } = pieceOf(o);
     if (!rect || !t) return;
@@ -302,6 +315,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
       gl.uniform3f(lit.u("uWipe"), o.wipe.k, o.wipe.soft, 0);
       gl.uniform2fv(lit.u("uWay"), o.wipe.way);
     }
+    bendIt(o.bend);
     const z = o.held ? mix(-60, o.z, depthNow(f)) : o.z;
     layer(lit, rect, o.held ? f.player.at : BLACK, [z, 0, 0]);
   }

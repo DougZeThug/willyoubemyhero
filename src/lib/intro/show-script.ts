@@ -2,7 +2,7 @@
 // name lands and how the card closes. A film without one has all of that the way `timeline.ts`
 // tells it. Everything ends on the printed card whatever is written here: the reader refuses a
 // track that would not.
-import { list, maybe, need, number, object } from "./checks";
+import { list, maybe, need, number, object, yes } from "./checks";
 import { readSounds, readSpots, readSprays } from "./reel-script";
 import type { ReelSound, ReelSpot, ReelSpray } from "./reel-script";
 import { AT_REST } from "./timeline";
@@ -70,6 +70,11 @@ const WAVES = ["sine", "square", "sawtooth", "triangle"] as const;
 export type Show = {
   /** When it takes over from the opening. */
   from: number;
+  /**
+   * One take: the opening's last moment and this one's first are the same shot in the same light, so
+   * the change needs no dark to hide in. The file answers for that; nothing here can check it.
+   */
+  join?: boolean;
   beats: Beats;
   /** 0 is the shot, 1 the card in its place on the screen. */
   closing: Track;
@@ -299,6 +304,7 @@ export function readShow(v: unknown, letters: number): Show {
   need(pieces.length === PIECES, "pieces");
   const made: Show = {
     from: number(o.from, 0.5, 2.7, "from"),
+    join: maybe(o.join, (b) => yes(b, "join")),
     beats: times,
     closing: moving("closing")(o.closing),
     real: moving("real")(o.real),

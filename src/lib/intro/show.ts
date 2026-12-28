@@ -82,10 +82,11 @@ function shown(t: number, scene: Scene, show: Show): Frame {
 
 /**
  * How much of the picture shows where the opening hands over to the show. Camera, light and paper all
- * change there at once, so the one goes dark and the other comes out of the same dark.
+ * change there at once, so the one goes dark and the other comes out of the same dark. A film whose
+ * two halves are one take says so, and nothing goes dark.
  */
 export function seamAt(t: number, { show }: Pick<Scene, "show">): number {
-  if (!show) return 1;
+  if (!show || show.join) return 1;
   const gone = smooth(ramp(t, show.from - 0.26, show.from - 0.02));
   const back = smooth(ramp(t, show.from, show.from + 0.12));
   return t < show.from ? 1 - gone : back;

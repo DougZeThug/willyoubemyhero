@@ -1,10 +1,18 @@
 // Plays an opening that is written down in the film's own file.
-import type { Reel, ReelPool, ReelSound, ReelSpot, ReelSpray, ReelThing } from "../reel-script";
+import type {
+  Reel,
+  ReelBend,
+  ReelPool,
+  ReelSound,
+  ReelSpot,
+  ReelSpray,
+  ReelThing,
+} from "../reel-script";
 import type { Show } from "../show-script";
 import type { Kit } from "../sound";
 import { clamp, lastPassed, mix, nth, ramp, rnd, smooth } from "../timeline";
 import { trackAt, type Track } from "../tracks";
-import type { Act, Pool, Put, Spot, Thing, V3 } from "../types";
+import type { Act, Bend, Pool, Put, Spot, Thing, V3 } from "../types";
 
 const poolAt = (p: ReelPool, t: number): Required<Pool> => ({
   x: trackAt(p.x, t),
@@ -16,6 +24,19 @@ const poolAt = (p: ReelPool, t: number): Required<Pool> => ({
 
 const spotsAt = (spots: readonly ReelSpot[], t: number) =>
   spots.map((s): Spot => ({ ...poolAt(s, t), color: s.color, edge: s.edge }));
+
+function bendAt({ at, reach, core, x, y, sway }: ReelBend, t: number): Bend {
+  const k = sway ? trackAt(sway.k, t) : 0;
+  return {
+    at,
+    reach,
+    core,
+    by: [trackAt(x, t), trackAt(y, t)],
+    sway: sway ? [sway.by[0] * k, sway.by[1] * k] : [0, 0],
+    way: sway?.way ?? [0, 0],
+    phase: sway ? trackAt(sway.phase, t) : 0,
+  };
+}
 
 function thingAt(o: ReelThing, t: number): Thing {
   const now = (track: Track | undefined) => (track === undefined ? undefined : trackAt(track, t));
@@ -49,6 +70,7 @@ function thingAt(o: ReelThing, t: number): Thing {
       k: trackAt(o.shadow.k, t),
     },
     wipe: o.wipe && { way: o.wipe.way, k: trackAt(o.wipe.k, t), soft: o.wipe.soft },
+    bend: o.bend?.map((b) => bendAt(b, t)),
   };
 }
 

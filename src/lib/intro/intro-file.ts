@@ -136,7 +136,7 @@ export function introPictureNames(
   ];
 }
 
-const MAX_HEADER_BYTES = 128 * 1024;
+const MAX_HEADER_BYTES = 192 * 1024;
 const MAX_PIECES = 48;
 /** The name picture marks each letter with a tenth of a byte, so there is no 27th. */
 const MAX_LETTERS = 26;
