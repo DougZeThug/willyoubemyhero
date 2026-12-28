@@ -35,6 +35,7 @@ const editor = (over: Partial<StageEditor> = {}): StageEditor => ({
   start: HELD.map((card) => card.id),
   unread: () => false,
   late: null,
+  line: "",
   ...over,
 });
 const NONE = editor({ held: [], start: [] });
@@ -119,6 +120,14 @@ describe("the Showcase", () => {
     await present({ cards: THREE.slice(0, 1) });
     expect(stage().queryByRole("group", { name: "On display" })).toBeNull();
     expect(stage().getByRole("button", { name: "Flip" })).toBeInTheDocument();
+  });
+
+  it("says over them what they are together, when their owner has, and not over one alone", async () => {
+    const line = "My emergency contacts";
+    const { rerender } = await present({ stage: editor({ line }) });
+    expect(stage().getByText(line)).toBeInTheDocument();
+    rerender(<Screen stage={editor({ line })} cards={THREE.slice(0, 1)} />);
+    expect(stage().queryByText(line)).toBeNull();
   });
 
   it("goes back to the featured one when the card up there has left the display", async () => {
@@ -213,6 +222,24 @@ describe("the sheet the display is chosen on", () => {
     expect(featured()).toEqual([false, false, false]);
   });
 
+  it("takes a line for the three, once there is more than one, and says where it stays", async () => {
+    const { sheet, onSave, save } = await open({ stage: editor({ line: "The lawyers" }) });
+    const field = () => sheet.queryByRole("textbox", { name: "What are they together?" });
+    expect(field()).toHaveValue("The lawyers");
+    expect(field()).toHaveAccessibleDescription(/never part of a share/);
+    await userEvent.clear(field()!);
+    await userEvent.type(field()!, "My emergency contacts");
+    await userEvent.click(sheet.getByRole("button", { name: "Take Alice off the stage" }));
+    await save();
+    expect(onSave).toHaveBeenCalledWith(["p:b", "p:c"], "My emergency contacts");
+  });
+
+  it("does not open on a field, which would bring up the keyboard", async () => {
+    await present({ cards: [], stage: editor({ start: [] }) });
+    await userEvent.click(stage().getByRole("button", { name: "Choose cards" }));
+    expect(within(await stage().findByRole("dialog")).queryByRole("textbox")).toBeNull();
+  });
+
   it("tells two editions of one person apart", async () => {
     const twins: StageCard[] = [
       { id: "p:a", name: "Alice", url: null },
@@ -232,7 +259,7 @@ describe("the sheet the display is chosen on", () => {
   it("saves a display nobody touched just as it was, with a card on it still unread", async () => {
     const { onSave, save } = await open({ stage: late("failed"), cards: THREE.slice(1) });
     await save();
-    expect(onSave).toHaveBeenCalledWith(["p:a", "p:b", "p:c"]);
+    expect(onSave).toHaveBeenCalledWith(["p:a", "p:b", "p:c"], "");
   });
 
   it("will not take a card down that nobody can see yet, and will one that would not come", async () => {
@@ -245,14 +272,14 @@ describe("the sheet the display is chosen on", () => {
     expect(onRetry).toHaveBeenCalledOnce();
     await userEvent.click(within(spots()[0]!).getByRole("button", { name: /could not be read/ }));
     await save();
-    expect(onSave).toHaveBeenCalledWith(["p:b", "p:c"]);
+    expect(onSave).toHaveBeenCalledWith(["p:b", "p:c"], "");
   });
 
   it("lets go of a late card that turns out to have been traded away", async () => {
     const { rerender, onSave, save } = await open({ stage: late("loading") });
     rerender(<Screen stage={editor({ held: HELD.slice(1) })} onSave={onSave} />);
     await save();
-    expect(onSave).toHaveBeenCalledWith(["p:b", "p:c"]);
+    expect(onSave).toHaveBeenCalledWith(["p:b", "p:c"], "");
   });
 
   it("says the cards would not come, and not that the stage is empty, when none of the pinned ones did", async () => {

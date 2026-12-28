@@ -41,6 +41,12 @@ changes a display somebody has chosen.
 This is apart from [favorites](../cards/favourites.md), the star, which still pins a card to the top
 of the vault.
 
+With two or more on display their owner can say what they are together, in one line of 36
+characters: Edit asks "What are they together?" and suggests "My emergency contacts". The line
+takes the title's place over the display, in the vault and on You, and stands under the print while
+the showcase is held up. It is kept with the display on this phone, for whoever is using it, and it is not
+part of any picture that can be shared. Without one nothing is different.
+
 The sheet behind Edit marks the card that opens the showcase as **Featured**: the middle one of
 three, the first of two. The mark moves with the order. A card the phone cannot read just now
 keeps its place on the sheet, as "Loading…" or "Couldn't read this one" with Try again, and saving
@@ -234,7 +240,7 @@ pack screen. A phone that had already chosen keeps its choice. The rest is in
 
 | Kept on the phone | Since the redesign                                                                                                           |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Showcase          | New. Per person and event.                                                                                                   |
+| Showcase          | New. Per person and event, with the line over it.                                                                            |
 | Vault view        | The old choice of two or three a row is still read. The new views are stored beside it, so an older version still opens too. |
 | Reduce motion     | New. Off unless chosen.                                                                                                      |
 | Everything else   | Unchanged: favourites, order and folds, a pack in progress, sound, haptics, tilt.                                            |

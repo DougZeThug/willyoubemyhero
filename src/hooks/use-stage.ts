@@ -21,6 +21,8 @@ export type StageEditor = {
   unread: (id: string) => boolean;
   /** Why some of `held` is missing, if it is: on its way, or a read that broke. */
   late: "loading" | "failed" | null;
+  /** What they call the three together. Empty until they do. */
+  line: string;
 };
 
 /**
@@ -60,7 +62,7 @@ export function useStage({
   /** Ids to stand there while nobody has chosen, before the newest cards do. */
   suggested?: readonly string[];
 }) {
-  const { chosen, save } = useShowcase(actor, eventId);
+  const { chosen, line, save } = useShowcase(actor, eventId);
   const receipt = useReceiptOrder();
   const mySecrets = secrets.data?.cards;
   /** Everything held, newest first. */
@@ -129,8 +131,9 @@ export function useStage({
       start: waiting || (loading && !chosen) ? null : standing,
       unread,
       late,
+      line,
     }),
-    [held, waiting, loading, chosen, standing, unread, late],
+    [held, waiting, loading, chosen, standing, unread, late, line],
   );
 
   return { held, staged, ids, pins, save, editor, missing };

@@ -1434,14 +1434,15 @@ button.nf-plaque:active {
   padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 0
     calc(env(safe-area-inset-left) + 20px);
 }
-/* As big as the glass allows with the buttons on it, so clearing them moves nothing. */
+/* As big as the glass allows with the buttons on it, so clearing them moves nothing. The room
+   for those stops growing with the phone's text where they do, or the print pays for it. */
 .nf-quiet-card {
   position: relative;
   z-index: 1;
   width: min(
     92vw,
     34rem,
-    (100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 11.5rem) * 5 / 7
+    (100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(11.5rem, 240px)) * 5 / 7
   );
   pointer-events: none;
 }
@@ -1459,6 +1460,23 @@ button.nf-plaque:active {
   margin-top: 14px;
   color: var(--muted-foreground);
   text-align: center;
+}
+/* What there is to say about it that the print does not: what the three are together. It takes
+   its own height off the print, so a display without one is as big as it ever was. */
+.nf-quiet:has(.nf-trio) {
+  --trio: min(2.25rem, 76px);
+}
+/* As wide as the glass and not as the print, which on a short phone is narrower than the joke,
+   and than its own row of buttons. */
+.nf-quiet-card :is(.nf-under, .nf-turnbar) {
+  margin-inline: calc((100% - 88vw) / 2);
+}
+.nf-trio {
+  margin: 14px 0 -4px;
+  color: var(--paper);
+  font: 800 min(1.375rem, 8vw) / 1.1 var(--font-display);
+  text-align: center;
+  text-wrap: balance;
 }
 /* The rest of the display. As small as a thumb can still hit, because the print is the point. */
 .nf-strip {
@@ -1493,7 +1511,11 @@ button.nf-plaque:active {
   width: min(
     84vw,
     34rem,
-    (100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 14.75rem) * 5 / 7
+    (
+        100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(14.75rem, 300px) -
+          var(--trio, 0rem)
+      ) *
+      5 / 7
   );
 }
 .nf-quiet-empty {
@@ -1527,6 +1549,17 @@ button.nf-plaque:active {
   }
   .nf-quiet .nf-turnbar {
     margin-top: 0;
+  }
+  /* What is said about it stands on its left. */
+  .nf-quiet-card .nf-under {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 24px);
+    width: min(20vw, 180px);
+    margin-inline: 0;
+  }
+  .nf-trio {
+    margin: 0;
   }
   /* And none at all for the others under it, so they stand beside it. */
   .nf-quiet[data-showcase] {

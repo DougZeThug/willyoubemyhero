@@ -349,6 +349,7 @@ function YouPage() {
               <ShowcaseStage
                 cards={stage.staged}
                 title="On display"
+                line={stage.editor.line}
                 late={stage.missing}
                 onEdit={stage.editor.start ? () => setEditing(true) : undefined}
                 onOpen={(id) => quiet.show(stage.ids, id)}
@@ -446,8 +447,8 @@ function YouPage() {
         onOpenChange={setEditing}
         stage={stage.editor}
         onRetry={rereadCards}
-        onSave={(ids) => {
-          stage.save(ids);
+        onSave={(ids, line) => {
+          stage.save(ids, line);
           toast("Display saved", { id: "vault-display" });
         }}
       />

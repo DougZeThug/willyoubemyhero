@@ -283,6 +283,16 @@ describe("/you", () => {
     for (const guess of [MEMBER, FRIEND]) expect(screen.queryByText(guess)).toBeNull();
   });
 
+  it("has the owner's own line over the display, in the place of its title", () => {
+    const owner = showcaseOwner("m:me", EVENT_ID);
+    const pins = { [owner]: ["s:sec-gary", "s:sec-gazebo"] };
+    const lines = { [owner]: "My emergency contacts" };
+    localStorage.setItem(STORAGE_KEYS.showcase, JSON.stringify({ v: 1, pins, lines }));
+    render(<YouPage />);
+    const display = within(screen.getByRole("region", { name: "On display" }));
+    expect(display.getByRole("heading")).toHaveTextContent("My emergency contacts");
+  });
+
   it("still lets the display be changed when none of the cards on it could be read", async () => {
     localStorage.setItem(
       STORAGE_KEYS.showcase,

@@ -27,6 +27,7 @@ export type StageCard = {
 export function ShowcaseStage({
   cards,
   title = "Showcase",
+  line = "",
   late = null,
   onShow,
   onEdit,
@@ -35,6 +36,8 @@ export function ShowcaseStage({
 }: {
   cards: readonly StageCard[];
   title?: string;
+  /** What their owner calls the three together, in the title's place. */
+  line?: string;
   /** Some of what is pinned is not in `cards`: still on its way, or it could not be read. */
   late?: StageEditor["late"];
   /** All of them held up at once, with the rest of the app away. */
@@ -48,6 +51,7 @@ export function ShowcaseStage({
   const stage = useRef<HTMLElement>(null);
   const reduced = usePrefersReducedMotion();
   const labelOf = useCardLabels(cards);
+  const own = cards.length > 1 ? line : "";
 
   // Every card that stands here is one of those. Room for them, or the reason: "an empty
   // stage" would be news to whoever filled it.
@@ -107,14 +111,25 @@ export function ShowcaseStage({
       onPointerLeave={() => stage.current?.style.setProperty("--look", "0")}
     >
       <div aria-hidden className="nf-beams" />
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2">
-        <h2 className="nf-mark flex items-center gap-2 text-paper">
+      <div
+        className={cn(
+          "flex min-h-11 items-center justify-between gap-x-2",
+          // A line of their own wraps where it stands. It may not push the buttons down.
+          !own && "flex-wrap",
+        )}
+      >
+        <h2
+          className={cn(
+            "flex min-w-0 items-center gap-2 text-paper",
+            own ? "text-label leading-tight font-bold" : "nf-mark",
+          )}
+        >
           <span aria-hidden className="text-base text-gold">
             ✦
           </span>
-          {title}
+          {own ? <span className="min-w-0 [overflow-wrap:anywhere]">{own}</span> : title}
         </h2>
-        <div className="-mr-2 flex">
+        <div className="-mr-2 flex shrink-0">
           {onShow && (
             <button
               type="button"

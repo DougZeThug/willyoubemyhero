@@ -888,8 +888,8 @@ function PlayersPage() {
     if (!mine.countKnown) mine.recount();
     if (!rosterRead) void refetch();
   };
-  const saveDisplay = (ids: string[]) => {
-    savePins(ids);
+  const saveDisplay = (ids: string[], line: string) => {
+    savePins(ids, line);
     toast("Display saved", { id: "vault-display" });
   };
   const invited = isFirstVisit({
@@ -1594,6 +1594,7 @@ function PlayersPage() {
                     heldCards.length > 0 && (
                       <ShowcaseStage
                         cards={staged}
+                        line={stageEditor.line}
                         late={stageMissing}
                         onOpen={(id) => quiet.show(stagedNow, id)}
                         onShow={() => {

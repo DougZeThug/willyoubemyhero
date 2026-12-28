@@ -3,8 +3,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  cleanLine,
   cleanPins,
   featuredSpot,
+  LINE_LENGTH,
   parseShowcase,
   pinnedIds,
   stagedIds,
@@ -29,7 +31,23 @@ describe("what is read back", () => {
     ["a record without pins", { v: 1 }],
     ["a list", ["a"]],
   ])("reads %s as a stage nobody has set", (_, stored) => {
-    expect(parseShowcase(JSON.stringify(stored))).toEqual({ v: 1, pins: {} });
+    expect(parseShowcase(JSON.stringify(stored))).toEqual({ v: 1, pins: {}, lines: {} });
+  });
+});
+
+describe("the line over the three", () => {
+  it.each([
+    ["nothing", undefined, ""],
+    ["something that is not text", 4, ""],
+    ["spaces and a line break", "  My \n emergency  contacts ", "My emergency contacts"],
+    ["one that is too long, by the character", "🍺".repeat(50), "🍺".repeat(LINE_LENGTH)],
+  ])("makes %s into one short line", (_, stored, line) => {
+    expect(cleanLine(stored)).toBe(line);
+  });
+
+  it("is not there in a record from before there were any", () => {
+    const old = { v: 1, pins: { "m:me|e1": ["a"] } };
+    expect(parseShowcase(JSON.stringify(old))).toEqual({ ...old, lines: {} });
   });
 });
 
@@ -102,5 +120,19 @@ describe("useShowcase", () => {
     expect(theirs.result.current.chosen).toEqual([]);
     const kept = window.localStorage.getItem(STORAGE_KEYS.showcase);
     expect(parseShowcase(kept ?? "").pins).toEqual({ "m:me|e1": ["a", "b"], "m:them|e1": [] });
+  });
+
+  it("keeps the line over them while cards come and go, until it is taken away", () => {
+    const mine = renderHook(() => useShowcase("m:me", "e1"));
+    const theirs = renderHook(() => useShowcase("m:them", "e1"));
+    expect(mine.result.current.line).toBe("");
+    act(() => mine.result.current.save(["a", "b"], "My emergency contacts"));
+    act(() => mine.result.current.save(["a"]));
+    act(() => theirs.result.current.save(["c"], "The lawyers"));
+    expect(mine.result.current.line).toBe("My emergency contacts");
+    act(() => mine.result.current.save(["a", "b"], " "));
+    expect(mine.result.current.line).toBe("");
+    const kept = window.localStorage.getItem(STORAGE_KEYS.showcase);
+    expect(parseShowcase(kept ?? "").lines).toEqual({ "m:them|e1": "The lawyers" });
   });
 });

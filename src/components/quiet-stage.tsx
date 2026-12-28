@@ -27,6 +27,8 @@ import { stepIndex } from "@/lib/zoom";
 
 /** What the Showcase puts round the print, on top of what a single card has. */
 export type ShowcaseParts = {
+  /** What its owner calls the three together. Empty for the most part, and then not there. */
+  line: string;
   /** Choosing what stands here. Left out while there is nothing to choose from. */
   onEdit?: () => void;
   /** In place of a print, while there is none to show. */
@@ -110,6 +112,7 @@ export function QuietStage({
           covered={covered}
           tap={{ label: bare ? "Show controls" : "Hide controls", run: toggleBare }}
           strip={!!showcase}
+          line={showcase?.line}
         />
       ) : (
         showcase?.empty
@@ -206,6 +209,7 @@ function Print({
   covered,
   tap,
   strip,
+  line,
 }: {
   card: ViewerCard;
   cards: readonly ViewerCard[];
@@ -216,6 +220,8 @@ function Print({
   tap: { label: string; run: () => void };
   /** The others small underneath, for a display that is a few cards and not a whole pack. */
   strip: boolean;
+  /** What stands over the caption, about the display and not about this one card. */
+  line?: string;
 }) {
   const { gyro } = useCardGyro();
 
@@ -251,7 +257,12 @@ function Print({
           if (dir === 1) onClose();
         }}
         onTap={tap.run}
-        note={<Caption card={card} />}
+        note={
+          <>
+            <div className="nf-under">{line && !alone && <p className="nf-trio">{line}</p>}</div>
+            <Caption card={card} />
+          </>
+        }
         foot={
           strip && !alone && <Strip cards={cards} index={index} onStep={onStep} labelOf={labelOf} />
         }
