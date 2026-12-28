@@ -365,13 +365,16 @@ export function CardViewer({
       onSelect: onCompare,
     });
   }
-  const turn = (dir: -1 | 1) =>
-    cards.length > 1
-      ? {
-          label: `${dir === 1 ? "Next" : "Previous"}: ${cards[stepIndex(index, cards.length, dir)]?.name ?? ""}`,
-          go: () => go(dir),
-        }
-      : undefined;
+  const turn = (dir: -1 | 1) => {
+    const to = cards.length > 1 ? cards[stepIndex(index, cards.length, dir)] : undefined;
+    if (!to) return undefined;
+    // The same card at its other level is told apart by nothing but that.
+    const level = to.kind === "secret" && to.id === card.id ? `, ${secretTierLabel(to.tier)}` : "";
+    return {
+      label: `${dir === 1 ? "Next" : "Previous"}: ${to.name}${level}`,
+      go: () => go(dir),
+    };
+  };
 
   return (
     // Outside the details page's subtree, so the viewer is a tier scope of its own.

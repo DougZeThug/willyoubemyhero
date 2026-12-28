@@ -1002,6 +1002,31 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     acquired.current = undefined;
   });
 
+  it("says which levels they have now, and View both turns from the one to the other", async () => {
+    markVaultSeen("2026-07-02T00:00:00Z");
+    acquired.current = {
+      roster: [],
+      secrets: [{ id: "sec-gary", acquiredAt: "2026-07-20T00:00:00Z" }],
+    };
+    useMySecrets.mockReturnValue({
+      data: {
+        cards: [{ ...PETS[0], tier: "mythic", count: 2, levels: ["rare", "mythic"] }, PETS[1]],
+        pulled: 2,
+      },
+    });
+    render(<PlayersPage />);
+    const strip = within(screen.getByTestId("new-since-strip"));
+    await userEvent.click(
+      strip.getByRole("button", {
+        name: "2 copies Gary The Grill You now have Rare and Mythic View both",
+      }),
+    );
+    // One card and one name on both of them, so the arrows say the level.
+    await userEvent.click(screen.getByRole("button", { name: "Next: Gary The Grill, Rare" }));
+    expect(screen.getByRole("button", { name: "Next: Gary The Grill, Mythic" })).toBeVisible();
+    acquired.current = undefined;
+  });
+
   it("puts a displayed card on the quiet stage, and Details takes it to the viewer", async () => {
     render(<PlayersPage />);
     await userEvent.click(screen.getByRole("button", { name: "Look at The Gazebo" }));

@@ -9,8 +9,9 @@ import { LOCKED_EDITION, LockedCard } from "@/components/locked-card";
 import { MysterySlot } from "@/components/mystery-slot";
 import { SetChip } from "@/components/set-chip";
 import { CardSkeleton } from "@/components/card-skeleton";
-import { rarityMap, rarityStyle } from "@/lib/card-rarity";
-import { cardBadge, editionRank, toEdition } from "@/lib/card-edition";
+import { rarityMap, rarityStyle, type Rarity } from "@/lib/card-rarity";
+import { cardBadge, editionRank, editionStyle, toEdition } from "@/lib/card-edition";
+import type { RosterAcquisition } from "@/lib/acquisitions.functions";
 import { useMemberSession } from "@/lib/member-token";
 import { useWasMember } from "@/hooks/use-was-member";
 import { useTransientId } from "@/hooks/use-transient-id";
@@ -59,7 +60,12 @@ import { keepPlace, placeHere } from "@/lib/binder-place";
 import { takeSecretIntent } from "@/lib/secret-intent";
 import { useStage } from "@/hooks/use-stage";
 import { TodayCard } from "@/components/today-card";
-import { NewSinceStrip, type NewSinceItem } from "@/components/new-since-strip";
+import {
+  NewSinceStrip,
+  manyLooks,
+  type NewLook,
+  type NewSinceItem,
+} from "@/components/new-since-strip";
 import { VaultSortSheet, VaultSortTool } from "@/components/vault-sort-sheet";
 import { MilestoneReveal } from "@/components/milestone-reveal";
 import { PresentationMode } from "@/components/presentation-mode";
@@ -73,6 +79,7 @@ import {
   SECRET_RARITY,
   VAULT_UNSORTED_LABEL,
   type OwnedSecret,
+  atEachLevel,
 } from "@/lib/secret-cards";
 import {
   FAVOURITES_SECTION,
@@ -225,6 +232,26 @@ function shelfCount(shown: number, filter: VaultFilter, searching: boolean): str
   if (searching) return `${shown} ${shown === 1 ? "match" : "matches"}`;
   return filter === "spares" ? `${shown} with spares` : `${shown} found`;
 }
+
+/** The finishes of the copies that arrived, and not the best one ever held, which the shelf wears. */
+const finishesOf = (arrivals: readonly RosterAcquisition[], rarity: Rarity): NewLook[] =>
+  [...new Set(arrivals.map((a) => toEdition(a.edition)))]
+    .sort((a, b) => editionRank(b) - editionRank(a))
+    .map((edition) => ({ ...editionStyle(edition), rarity }));
+
+const secretArrival = (card: OwnedSecret): NewSinceItem => ({
+  kind: "secret",
+  id: card.id,
+  name: card.name,
+  url: card.artUrl,
+  copies: card.count,
+  known: card.count === 1 || card.levels?.length === card.count ? "all" : "best",
+  looks: atEachLevel(card).map(({ tier }) => ({
+    label: secretTierLabel(tier),
+    accent: secretTierStyle(tier).accent,
+    rarity: secretFoil(card.foil, card.borderFx, tier),
+  })),
+});
 
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function PlayersPage() {
@@ -974,6 +1001,8 @@ function PlayersPage() {
    */
   const openSecretIndex = (() => {
     if (!openSecret) return null;
+    // The same card can be in there twice, once at each of its levels.
+    if (openSecretCards[openSecret.index]?.id === openSecret.id) return openSecret.index;
     const at = openSecretCards.findIndex((c) => c.id === openSecret.id);
     return at >= 0 ? at : null;
   })();
@@ -1031,8 +1060,8 @@ function PlayersPage() {
   /**
    * The strip itself, shaped for drawing.
    *
-   * EVERY LABEL IS COMPUTED HERE, from the collection this page has already
-   * reconciled: "×3" is `collected[id].count` for a roster card and
+   * EVERY COUNT IS TAKEN HERE, from the collection this page has already
+   * reconciled: `collected[id].count` for a roster card and
    * `OwnedSecret.count` for a secret. The server sends neither, and it must not —
    * a count on that response is one careless addition away from being a count of
    * the set. §12 asks for exactly these two predicates.
@@ -1051,29 +1080,30 @@ function PlayersPage() {
     // interleaved, so a secret pulled after a trade still read as older.
     const entries: { at: string; item: NewSinceItem }[] = [];
 
-    const seen = new Set<string>();
+    // Several copies of one player inside the window are one arrival, at its newest.
+    const landed = new Map<string, RosterAcquisition[]>();
     for (const a of data.roster) {
       // The "since you looked" half, applied here rather than in the query: it is
       // what makes dismissing the strip instant and free, and what stops the open
       // secret sheet losing the card underneath it when somebody does.
       if (!isNewSince(a.acquiredAt, lastSeen)) continue;
-      if (seen.has(a.eventParticipantId)) continue;
-      seen.add(a.eventParticipantId);
-      const p = bundle?.participants.find((x) => x.id === a.eventParticipantId);
+      landed.set(a.eventParticipantId, [...(landed.get(a.eventParticipantId) ?? []), a]);
+    }
+    for (const [id, arrivals] of landed) {
+      const p = bundle?.participants.find((x) => x.id === id);
       if (!p) continue;
-      const copies = collected[a.eventParticipantId]?.count ?? 1;
+      const copies = collected[id]?.count ?? 1;
       entries.push({
-        at: a.acquiredAt,
+        at: arrivals[0]!.acquiredAt,
         item: {
           kind: "roster",
-          id: a.eventParticipantId,
+          id,
           name: p.participant.name,
-          urls: cards.data?.[a.eventParticipantId]?.front ?? null,
-          rarity: rarities.get(a.eventParticipantId) ?? rarityStyle("base"),
-          // The finish of THIS copy, which is the one that just arrived — not the
-          // best one held, which is what the shelf tile wears.
-          edition: toEdition(a.edition),
-          label: copies > 1 ? `×${copies}` : "NEW",
+          url: cards.data?.[id]?.front ?? null,
+          copies,
+          // What the older copies wear is only known if there are none.
+          known: arrivals.length >= copies ? "all" : "new",
+          looks: finishesOf(arrivals, rarities.get(id) ?? rarityStyle("base")),
         },
       });
     }
@@ -1087,18 +1117,7 @@ function PlayersPage() {
       if (!arrivedAt.has(a.id)) arrivedAt.set(a.id, a.acquiredAt);
     }
     for (const c of stripSecrets) {
-      entries.push({
-        at: arrivedAt.get(c.id) ?? "",
-        item: {
-          kind: "secret",
-          id: c.id,
-          name: c.name,
-          artUrl: c.artUrl,
-          rarity: secretFoil(c.foil, c.borderFx, c.tier),
-          tier: c.tier,
-          label: c.count > 1 ? `×${c.count}` : "NEW",
-        },
-      });
+      entries.push({ at: arrivedAt.get(c.id) ?? "", item: secretArrival(c) });
     }
 
     return entries.sort((a, b) => b.at.localeCompare(a.at)).map((e) => e.item);
@@ -1113,8 +1132,15 @@ function PlayersPage() {
       // waited for the next render would never happen.
       const index = stripSecrets.findIndex((c) => c.id === item.id);
       // Snapshot before the mark, because the mark is what empties `stripSecrets`.
-      if (item.kind === "secret" && index >= 0) {
-        setOpenSecret({ cards: stripSecrets, index, id: item.id });
+      const card = stripSecrets[index];
+      if (card) {
+        // "View both" is that card at both of its levels, the better one up first.
+        const both = manyLooks(item);
+        setOpenSecret({
+          cards: both ? atEachLevel(card).reverse() : stripSecrets,
+          index: both ? 0 : index,
+          id: item.id,
+        });
       }
       markVaultSeen();
     },

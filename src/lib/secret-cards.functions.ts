@@ -27,7 +27,7 @@ import {
   SECRET_FOIL_OPTIONS,
   SET_ACCENT_IDS,
 } from "./secret-cards";
-import { bestSecretTier, toSecretTier } from "./secret-rarity";
+import { bestSecretTier, secretTierRank, toSecretTier, type SecretTier } from "./secret-rarity";
 import { uuid as zuuid } from "./zod-uuid";
 import { sqlNull } from "./rpc-null";
 import { adminDb } from "./admin-db.server";
@@ -147,7 +147,7 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
   // Ownership comes from the non-duplicate rows; duplicates only bump the count.
   const owned = new Map<
     string,
-    { firstPulledOn: string; acquiredAt: string; count: number; tier: string }
+    { firstPulledOn: string; acquiredAt: string; count: number; tier: string; levels: SecretTier[] }
   >();
   for (const p of pulls) {
     const seen = owned.get(p.secret_card_id);
@@ -162,12 +162,14 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
       // by trade or purchase can still sit as a duplicate under a worse owner,
       // and the vault should show the level actually held.
       seen.tier = bestSecretTier(seen.tier, p.tier);
+      seen.levels.push(toSecretTier(p.tier));
     } else {
       owned.set(p.secret_card_id, {
         firstPulledOn: p.pulled_on,
         acquiredAt: p.acquired_at,
         count: 1,
         tier: toSecretTier(p.tier),
+        levels: [toSecretTier(p.tier)],
       });
     }
   }
@@ -245,6 +247,8 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
         firstPulledOn: mine.firstPulledOn,
         acquiredAt: mine.acquiredAt,
         count: mine.count,
+        // By level and not by day: which copy came first is no part of the answer.
+        levels: mine.levels.sort((a, b) => secretTierRank(b) - secretTierRank(a)),
         // How many people have found this one. A count of 1 means you are the only
         // person who ever has — a statement about your card, which leaks nothing
         // about the cards you have not seen. Null when nobody could count: "only you"

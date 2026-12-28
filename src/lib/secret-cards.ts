@@ -4,7 +4,7 @@
 // secret cards exist — the set size is the one number the whole feature withholds.
 import type { BorderFx, Rarity } from "./card-rarity";
 import type { CardLayers, ImageUrlSet } from "./media";
-import { toSecretTier } from "./secret-rarity";
+import { secretTierRank, toSecretTier, type SecretTier } from "./secret-rarity";
 
 /**
  * The look of a secret card.
@@ -86,6 +86,8 @@ export type OwnedSecret = SecretCardView & {
   acquiredAt?: string;
   /** Pulls including duplicates. 1 means you have found it once. */
   count: number;
+  /** The level of each of those copies, the plainest first. Left out by an older server. */
+  levels?: SecretTier[];
   /**
    * How many people have found this card. Deliberately on OwnedSecret and not on
    * SecretCardView: a count only ever appears on a card you already own, and
@@ -113,6 +115,16 @@ export type OwnedSecret = SecretCardView & {
   /** What the card says, typed out, for whoever cannot read it off the picture. */
   cardText?: string;
 };
+
+/**
+ * A card once for each level its owner holds it at, the plainest first. Two copies at one level
+ * are the same print, and with no word on the others it is the one at its best level.
+ */
+export function atEachLevel(card: OwnedSecret): (OwnedSecret & { tier: SecretTier })[] {
+  return [...new Set([...(card.levels ?? []), toSecretTier(card.tier)])]
+    .sort((a, b) => secretTierRank(b) - secretTierRank(a))
+    .map((tier) => ({ ...card, tier }));
+}
 
 /** The limits the database holds these to as well. */
 export const MAX_CARD_PEOPLE = 12;

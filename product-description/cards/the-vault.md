@@ -135,6 +135,18 @@ The people on a card and its team are the ones [an admin wrote down](../admin/se
 they come with the card: whoever does not hold it never gets them, and somebody who trades their only
 copy away stops finding it by them. A team nobody holds a card of finds nothing and says nothing. A card nobody wrote anything down for is still found by its name.
 
+### What is new
+
+A card that came in since you last acted on this row, and in the last day at most, stands above
+your shelves under "New since your last visit". Each one says what is different now. A first copy
+says "New", the name and its level or finish. A card you had already says "2 copies" and then what
+those copies are: "You now have Rare and Mythic", "Both Rare", or for a player whose older copies
+wear a finish nobody kept, "New one: Gold". The levels always read from the plainest to the best. That
+is not the order they came in, and nothing says which came first.
+
+"View both" opens the card at its better level with the other one a throw away. "View card" opens
+the one card. Either of them, or the cross, clears the row.
+
 ### Leave without acting
 
 Nothing is written to the server while you only look at it. Recent acquisitions

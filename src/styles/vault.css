@@ -556,6 +556,63 @@ a.nf-ticket-main:active {
   background: var(--surface);
 }
 
+/* What arrived since the last visit: one after the other, the edge of the next one in sight. */
+.nf-news {
+  display: flex;
+  gap: 8px;
+  padding-block: 2px 4px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+}
+.nf-news > li {
+  flex: 0 0 min(86%, 21rem);
+  scroll-snap-align: start;
+}
+.nf-news > li:only-child {
+  flex-basis: 100%;
+}
+/* The words go under the prints once the type is too large to stand beside them. */
+.nf-news-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 8px 12px;
+  width: 100%;
+  height: 100%;
+  min-height: 104px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+.nf-news-item:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.nf-news-words {
+  min-width: 0;
+  flex: 1 1 6.5rem;
+}
+.nf-news-prints {
+  display: flex;
+  flex: none;
+}
+.nf-news-prints > span {
+  width: 58px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1.5px var(--ring);
+}
+/* The second leans over the first, as two cards held in one hand do. */
+.nf-news-prints > span + span {
+  margin-left: -16px;
+  translate: 0 4px;
+  rotate: 5deg;
+}
+
 /* Where a guest's cards are, with the way to keep them at the end of it. */
 .nf-guest-line {
   display: flex;

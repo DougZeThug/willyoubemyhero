@@ -1,12 +1,20 @@
+import { Fragment, type CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
-import { X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { HoloCard } from "@/components/holo-card";
-import { LevelPips } from "@/components/level-pips";
-import { secretTierLabel } from "@/lib/secret-rarity";
 import type { Edition } from "@/lib/card-edition";
 import type { ImageUrlSet } from "@/lib/media";
 import type { Rarity } from "@/lib/card-rarity";
 import { cn } from "@/lib/utils";
+
+/** One finish or level of a card, with the look a print has at it. */
+export type NewLook = {
+  label: string;
+  accent: string;
+  rarity: Rarity;
+  /** Roster cards only: a player's finish is a frame around the print. */
+  edition?: Edition;
+};
 
 /**
  * One card that arrived since the last visit.
@@ -15,32 +23,24 @@ import { cn } from "@/lib/utils";
  * query and no store, so it can be drawn in a test from a bag of values and cannot
  * mount a second copy of the vault's data.
  *
- * `label` is the whole point of the tile and is deliberately a string rather than
- * a number: "NEW" and "×3" are the two things §12 asks for, and neither of them is
- * a denominator. The count behind a "×3" is computed by the vault from the
- * collection it already holds — it never crosses the wire from the server.
+ * `copies` is counted by the vault from the collection it already holds. It never crosses the
+ * wire from the server, and it is never a denominator.
  */
-export type NewSinceItem =
-  | {
-      kind: "roster";
-      /** event_participants.id — what /players/$id is addressed by. */
-      id: string;
-      name: string;
-      urls: ImageUrlSet | string | null;
-      rarity: Rarity;
-      edition: Edition;
-      label: string;
-    }
-  | {
-      kind: "secret";
-      id: string;
-      name: string;
-      artUrl: string | null;
-      rarity: Rarity;
-      /** The level of your copy, for the pips. */
-      tier: string;
-      label: string;
-    };
+export type NewSinceItem = {
+  /** event_participants.id, which /players/$id is addressed by, or a secret's own. */
+  id: string;
+  kind: "roster" | "secret";
+  name: string;
+  url: ImageUrlSet | string | null;
+  copies: number;
+  /** Each finish or level once, from the plainest to the best. */
+  looks: readonly NewLook[];
+  /** Whose looks those are: every copy they have, the ones that arrived, or the best one. */
+  known: "all" | "new" | "best";
+};
+
+/** Two levels are two prints to look at. Two copies at one level are the same print twice. */
+export const manyLooks = (item: NewSinceItem) => item.kind === "secret" && item.looks.length > 1;
 
 /**
  * What arrived since you last looked, as a row you can swipe.
@@ -50,10 +50,8 @@ export type NewSinceItem =
  * there is no persistent state here — the strip is a function of one timestamp,
  * and tapping anything in it moves that timestamp.
  *
- * Deliberately narrow tiles. This lives at the bottom of a card the audit already
- * faults for its height (§3, §17), and a row of full-width cards would push the
- * binder off a 390px screen again — which is the thing PR 5 spent its whole budget
- * buying back.
+ * Each of them says what is different now. It used to be a small print with "×2" on its corner
+ * and the level of the better copy under it, which read as two of that level.
  */
 export function NewSinceStrip({
   items,
@@ -88,15 +86,9 @@ export function NewSinceStrip({
         </button>
       </div>
 
-      {/* snap-x so a thumb flick lands on a card rather than between two, and
-          -mx-1/px-1 so the first and last tiles are not clipped by the panel's
-          own padding. */}
-      <ul
-        className="-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-1"
-        data-testid="new-since-strip"
-      >
+      <ul className="nf-news" data-testid="new-since-strip">
         {items.map((item) => (
-          <li key={`${item.kind}:${item.id}`} className="w-20 shrink-0 snap-start">
+          <li key={`${item.kind}:${item.id}`}>
             {item.kind === "roster" ? (
               <Link
                 to="/players/$id"
@@ -106,57 +98,16 @@ export function NewSinceStrip({
                 // somebody tapping it came to see (§6).
                 search={{ view: 1 }}
                 onClick={() => onOpen(item)}
-                className={TILE_FOCUS}
-                aria-label={`${item.name} — ${item.label}`}
+                className="group nf-news-item"
               >
-                <Tile
-                  label={item.label}
-                  card={
-                    <HoloCard
-                      frontUrl={item.urls}
-                      backUrl={null}
-                      name={item.name}
-                      rarity={item.rarity}
-                      edition={item.edition}
-                      intensity="subtle"
-                      interactive={false}
-                    />
-                  }
-                />
-                <Caption name={item.name} />
+                <Arrival item={item} />
               </Link>
             ) : (
               // A button and not a link, deliberately: a secret has no URL, which
               // is the one thing about it that must not change. See the header of
               // card-viewer.tsx.
-              <button
-                type="button"
-                onClick={() => onOpen(item)}
-                className={cn(TILE_FOCUS, "w-full text-left")}
-                // The level is on the card as pips and in their own label, but a
-                // screen reader moving by control hears only the button — and the
-                // level is the whole reason one secret is worth more of a look
-                // than another.
-                // The LABEL, not the caption: the caption appends the base pull
-                // rate, and "8%" read aloud is the odds of a thing that
-                // already happened.
-                aria-label={`${item.name} — ${secretTierLabel(item.tier)} — ${item.label}`}
-              >
-                <Tile
-                  label={item.label}
-                  card={
-                    <HoloCard
-                      frontUrl={item.artUrl}
-                      backUrl={null}
-                      name={item.name}
-                      rarity={item.rarity}
-                      intensity="subtle"
-                      interactive={false}
-                    />
-                  }
-                />
-                <Caption name={item.name} />
-                <LevelPips tier={item.tier} className="mt-0.5 justify-center" />
+              <button type="button" onClick={() => onOpen(item)} className="group nf-news-item">
+                <Arrival item={item} />
               </button>
             )}
           </li>
@@ -166,35 +117,72 @@ export function NewSinceStrip({
   );
 }
 
-/**
- * Focus has to be visible on both tiles.
- *
- * `focus:outline-none` on its own is how a keyboard user loses their place: the
- * browser's ring goes and nothing replaces it. The ring is drawn on the tile
- * rather than tight to the anchor because the anchor wraps a card and a caption.
- */
-const TILE_FOCUS =
-  "group block rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background";
-
-/** The card with its corner label. `aria-hidden` on the label — it is in the link's name. */
-function Tile({ label, card }: { label: string; card: React.ReactNode }) {
+function Arrival({ item }: { item: NewSinceItem }) {
   return (
-    <div className="relative">
-      {card}
-      <span
-        aria-hidden
-        className="absolute -right-1 -top-1 rounded-full bg-primary px-1.5 py-0.5 text-badge font-semibold leading-none tabular-nums text-background"
-      >
-        {label}
+    <>
+      <span aria-hidden className="nf-news-prints">
+        {/* Two are enough to see that they differ. A third would leave no room for the words. */}
+        {item.looks.slice(-2).map((look) => (
+          // Ringed in the colour of the word beside it: at this size the foil alone does not
+          // tell two levels of one print apart.
+          <span key={look.label} style={{ "--ring": look.accent } as CSSProperties}>
+            <HoloCard
+              frontUrl={item.url}
+              backUrl={null}
+              name={item.name}
+              rarity={look.rarity}
+              edition={look.edition}
+              intensity="subtle"
+              interactive={false}
+            />
+          </span>
+        ))}
       </span>
-    </div>
+      <span className="nf-news-words">
+        <span className="nf-mark block text-mint">
+          {item.copies > 1 ? `${item.copies} copies` : "New"}
+        </span>{" "}
+        <span className="line-clamp-2 font-bold leading-tight [overflow-wrap:anywhere] group-hover:text-primary">
+          {item.name}
+        </span>{" "}
+        <span className="block text-label text-muted-foreground">
+          <WhatChanged item={item} />
+        </span>{" "}
+        <span className="mt-0.5 inline-flex items-center gap-0.5 text-label font-semibold text-mint">
+          {!manyLooks(item) ? "View card" : item.looks.length === 2 ? "View both" : "View them"}
+          <ChevronRight aria-hidden className="h-4 w-4" />
+        </span>
+      </span>
+    </>
   );
 }
 
-function Caption({ name }: { name: string }) {
+/**
+ * What they have now that they did not have before, in the names of the finishes.
+ *
+ * From the plainest to the best and never in the order they came, and only what is known.
+ */
+function WhatChanged({ item: { copies, looks, known } }: { item: NewSinceItem }) {
+  const names = looks.map(({ label, accent }, i) => (
+    <Fragment key={label}>
+      {i > 0 && (i === looks.length - 1 ? " and " : ", ")}
+      <b className="font-semibold" style={{ color: accent }}>
+        {label}
+      </b>
+    </Fragment>
+  ));
+  if (copies === 1) return <>{names}</>;
+  if (known === "best") return <>Your best is {names}</>;
+  if (known === "new")
+    return (
+      <>
+        {looks.length > 1 ? "The new ones are" : "New one:"} {names}
+      </>
+    );
+  if (looks.length > 1) return <>You now have {names}</>;
   return (
-    <div className="mt-1 truncate text-center text-badge font-semibold text-foreground group-hover:text-primary">
-      {name}
-    </div>
+    <>
+      {copies === 2 ? "Both" : "All"} {names}
+    </>
   );
 }
