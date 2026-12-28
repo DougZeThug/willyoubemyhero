@@ -63,3 +63,27 @@ export function vaultSearch(query: string): Answers | null {
     return known.length > 0 && asked.every((word) => all.some((w) => w.startsWith(word)));
   };
 }
+
+/**
+ * Which of a card's other names brought it up, for whoever sees it there and wonders why.
+ *
+ * One that answers the whole question, and one that answers the part of it nothing else on the card
+ * does: "kit loose" finds Kit Moss of Loose Change by both.
+ */
+export function namesFoundBy(
+  query: string,
+  {
+    name,
+    people,
+    aliases,
+  }: { name: string; people: readonly string[]; aliases: readonly string[] },
+): string[] {
+  const matches = vaultSearch(query);
+  if (!matches) return [];
+  const begins = (spoken: string[], word: string) => spoken.some((one) => one.startsWith(word));
+  const printed = [name, ...people].flatMap(words);
+  const left = matches(name, people) ? [] : words(query).filter((word) => !begins(printed, word));
+  return aliases.filter(
+    (one) => matches("", [one]) || left.some((word) => begins(words(one), word)),
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { vaultSearch } from "./vault-search";
+import { namesFoundBy, vaultSearch } from "./vault-search";
 
 const finds = (query: string, name: string, people?: string[]) =>
   vaultSearch(query)?.(name, people) ?? null;
@@ -75,6 +75,19 @@ describe("vaultSearch", () => {
     expect(finds("alt and pep", "Kit Moss", ["Salt & Pepper"])).toBe(false);
     expect(finds("and", "Team One", ["Andy"])).toBe(true);
     expect(finds("and", "Team One", ["Salt & Pepper"])).toBe(false);
+  });
+
+  it.each([
+    ["the whole of one", "loose change", ["Loose Change"]],
+    ["the part of it that nothing else on the card answers", "kit loose", ["Loose Change"]],
+    ["the same, after a name on the card", "dana sun", ["Sunday Club"]],
+    ["nothing, for what the card itself says", "kit moss", []],
+    ["nothing, for who is on it", "dana kit", []],
+    ["nothing from the middle of one", "oose", []],
+    ["nothing", " ", []],
+  ])("says which of its other names brought a card up: %s", (_what, query, names) => {
+    const aliases = ["Loose Change", "Sunday Club"];
+    expect(namesFoundBy(query, { name: "Kit Moss", people: ["Dana"], aliases })).toEqual(names);
   });
 
   it("goes by the name alone where nobody has written down who is on it", () => {

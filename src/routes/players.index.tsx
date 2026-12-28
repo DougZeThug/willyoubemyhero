@@ -109,7 +109,7 @@ import { useAccountSyncState } from "@/lib/account-sync-state";
 import { useMilestoneClaim } from "@/hooks/use-milestone-claim";
 import { useIsOnline } from "@/hooks/use-online";
 import { packWaiting as packStillSealed } from "@/lib/pack";
-import { vaultSearch } from "@/lib/vault-search";
+import { namesFoundBy, vaultSearch } from "@/lib/vault-search";
 import { ownedLine, rosterKnown } from "@/lib/vault-summary";
 import {
   acquisitionWindow,
@@ -1169,7 +1169,11 @@ function PlayersPage() {
     const held = heldByLabel(s.ownerCount);
     const people = peopleLine(s.people);
     // The reason it is here, when what was typed is neither its name nor anybody on it.
-    const foundBy = wanted ? (s.aliases ?? []).filter((a) => matches(a)).join(", ") : "";
+    const foundBy = namesFoundBy(asking, {
+      name: s.name,
+      people: s.people ?? [],
+      aliases: s.aliases ?? [],
+    }).join(", ");
     return (
       <div key={s.id} className="nf-tile relative">
         {/* The caption and what is left over open the card as well as the art does. Beside a
