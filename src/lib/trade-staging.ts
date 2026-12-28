@@ -248,6 +248,57 @@ export function settledSide(
   });
 }
 
+/**
+ * The player cards of which every copy is on the table.
+ *
+ * One of those always stays with its owner, on both sides and whatever comes back for it: that
+ * is `trade_leaves_a_copy`, which refuses the whole offer. A secret knows no such rule, its last
+ * copy may go, and what that means is said by `settledSide`. The two are never mixed.
+ *
+ * Only out of an answer that names the card. Of one it doesn't name, sending has to say.
+ */
+export function mustKeep(list: readonly Staged[], spares: TradeSpares | undefined): string[] {
+  const cards = (items: readonly TradeItemView[]) =>
+    items.flatMap((item) => (item.kind === "roster" ? [item.eventParticipantId] : []));
+  const held = [
+    ...(spares?.roster ?? []).map((r) => r.eventParticipantId),
+    ...cards(blockedItems(spares).map((b) => b.item)),
+  ];
+  const going = cards(list.map((s) => s.item));
+  const count = (ids: readonly string[], id: string) => ids.filter((x) => x === id).length;
+  return [...new Set(going)].filter((id) => {
+    const has = count(held, id);
+    return has > 0 && count(going, id) >= has;
+  });
+}
+
+/** Whether there is an answer yet to go by. An empty one that is being asked again is none. */
+export const counted = (read: { data?: TradeSpares; isFetching: boolean }): boolean =>
+  !!read.data &&
+  !(
+    read.isFetching &&
+    read.data.roster.length + read.data.secrets.length + blockedItems(read.data).length === 0
+  );
+
+/**
+ * What the Trading Post says back to somebody who arrived from a card to give it away.
+ *
+ * "Spare" is a claim about their collection, and so is "last": neither is made before the answer
+ * is in, and a card that is held once is never called a spare.
+ */
+export function offeringLine(
+  what: string,
+  them: string | null,
+  /** The copy that would go, null when there is none, undefined while nobody has said. */
+  copy: Staged | null | undefined,
+): string {
+  if (copy === null) return `You have no spare ${what} to offer.`;
+  const last = copy?.item.kind === "secret" && copy.item.lastCopy;
+  if (them) return `Offering ${what} to ${them}${last ? " · Your last copy" : "."}`;
+  if (last) return `Offer ${what} · Your last copy`;
+  return `Offering ${copy ? "your spare " : ""}${what} — pick who to send it to.`;
+}
+
 export type BuilderStep = "who" | "trays" | "review";
 
 /** Who → trays → review, and back. Linear, so the order is the array. */
@@ -262,10 +313,17 @@ export const BUILDER_STEPS: readonly BuilderStep[] = ["who", "trays", "review"];
  */
 export function stepBlocker(
   step: BuilderStep,
-  state: { theirId: string | null; give: readonly Staged[]; want: readonly Staged[] },
+  state: {
+    theirId: string | null;
+    give: readonly Staged[];
+    want: readonly Staged[];
+    /** What `mustKeep` means for either side, in words. */
+    keep?: string | null;
+  },
 ): string | null {
   if (step === "who") return state.theirId ? null : "Pick who to trade with.";
   if (step === "trays") {
+    if (state.keep) return state.keep;
     if (state.give.length === 0) return "Add at least one of your cards.";
     if (state.want.length === 0) return "Ask for at least one of theirs.";
   }

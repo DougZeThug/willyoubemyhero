@@ -62,6 +62,8 @@ type TradeItemTileProps = {
   concealed?: boolean;
   /** How many copies of it the person choosing has, where that is worth saying: from two. */
   copies?: number;
+  /** The same, once some of them are chosen: what there is now, and what would be left. */
+  held?: { now: number; after: number } | null;
   /** The event's universal back, for `concealed`. Falls back to the sealed pack face. */
   backUrl?: ImageUrlSet | string | null;
 };
@@ -92,6 +94,7 @@ export function TradeItemTile({
   size = "sm",
   concealed = false,
   copies = 1,
+  held = null,
   backUrl = null,
 }: TradeItemTileProps) {
   const width = TILE_WIDTH[size];
@@ -194,7 +197,17 @@ export function TradeItemTile({
             {finish}
           </div>
         )}
-        {copies > 1 && <div className="text-meta text-muted-foreground">{copies} copies</div>}
+        {/* The one line for both, so choosing a copy moves nothing. */}
+        {copies > 1 && (
+          <div
+            className={cn(
+              "text-meta",
+              held?.after === 0 ? "font-bold text-warn" : "text-muted-foreground",
+            )}
+          >
+            {held ? `${held.now} → ${held.after} held` : `${copies} copies`}
+          </div>
+        )}
       </div>
     </>
   );

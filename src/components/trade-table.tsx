@@ -3,28 +3,18 @@ import { ArrowLeftRight, Eye, TriangleAlert } from "lucide-react";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
 import type { HeldOf } from "@/hooks/use-held";
 import type { ImageUrlSet } from "@/lib/media";
-import { printsLost, tradeItemsLabel, type TradeItemView } from "@/lib/trades";
+import { heldAfter, printsLost, tradeItemsLabel, type TradeItemView } from "@/lib/trades";
 
 const keyOf = (item: TradeItemView) => (item.kind === "secret" ? item.pullId : item.copyId);
 
-/** The same card, whichever copy of it: what a held count is a count of. */
-const cardOf = (item: TradeItemView) =>
-  item.kind === "roster"
-    ? `r|${item.eventParticipantId}`
-    : (item.cardId ?? `s|${item.collection ?? ""}|${item.name}`);
-
 /** "3 → 2 held": what is in the vault now, and what will be. */
-function heldLine(
-  item: TradeItemView,
-  heldOf: HeldOf | undefined,
-  leaving: readonly TradeItemView[],
-  arriving: readonly TradeItemView[],
-): string | null {
-  const now = heldOf?.(item) ?? null;
-  if (now === null) return null;
-  const same = (list: readonly TradeItemView[]) =>
-    list.filter((other) => cardOf(other) === cardOf(item)).length;
-  return `${now} → ${Math.max(0, now - same(leaving) + same(arriving))} held`;
+export function HeldDelta({ held }: { held: ReturnType<typeof heldAfter> }) {
+  if (!held) return null;
+  return (
+    <span className="nf-delta" data-none={held.after === 0 || undefined}>
+      {held.now} → {held.after} held
+    </span>
+  );
 }
 
 /**
@@ -61,7 +51,6 @@ export function TradeTable({
       ) : (
         <ul className="nf-pile" data-count={items.length}>
           {items.map((item) => {
-            const held = heldLine(item, heldOf, give, get);
             return (
               <li key={keyOf(item)}>
                 <TradeItemTile
@@ -73,7 +62,7 @@ export function TradeTable({
                   concealed={conceal && item.viewerOwns === false}
                   backUrl={backUrl}
                 />
-                {held && <span className="nf-delta">{held}</span>}
+                <HeldDelta held={heldAfter(item, heldOf?.(item), give, get)} />
               </li>
             );
           })}
@@ -92,6 +81,17 @@ export function TradeTable({
   );
 }
 
+/** Which prints a side leaves its owner with none of, in the one set of words there is for it. */
+export function LeavesNone({ who, items }: { who: string; items: readonly TradeItemView[] }) {
+  const lost = printsLost(items);
+  if (lost.length === 0) return null;
+  return (
+    <span className="block">
+      {who} will have no copy of <b>{lost.join(" or ")}</b> left.
+    </span>
+  );
+}
+
 /**
  * Said once and in words, before anybody says yes: which prints a deal would leave somebody
  * with none of. The same words over an offer being built and over one being answered.
@@ -105,20 +105,11 @@ export function LastCopyWarning({
   get: readonly TradeItemView[];
   theirName: string;
 }) {
-  const [mine, theirs] = [printsLost(give), printsLost(get)];
-  if (mine.length + theirs.length === 0) return null;
+  if (printsLost([...give, ...get]).length === 0) return null;
   return (
     <DealWarning>
-      {mine.length > 0 && (
-        <span className="block">
-          You will have no copy of <b>{mine.join(" or ")}</b> left.
-        </span>
-      )}
-      {theirs.length > 0 && (
-        <span className="block">
-          {theirName} will have no copy of <b>{theirs.join(" or ")}</b> left.
-        </span>
-      )}
+      <LeavesNone who="You" items={give} />
+      <LeavesNone who={theirName} items={get} />
     </DealWarning>
   );
 }

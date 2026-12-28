@@ -8,6 +8,8 @@ import {
   isIntended,
   pickerItems,
   restaged,
+  counted,
+  mustKeep,
   settledSide,
   spareForIntent,
   stagedRoster,
@@ -284,6 +286,41 @@ describe("settledSide", () => {
   });
 });
 
+describe("mustKeep", () => {
+  const copies = (ep: string, n: number) =>
+    Array.from({ length: n }, (_, i) => roster({ copyId: `${ep}-${i}`, eventParticipantId: ep }));
+  const [alice, bob] = [copies("ep-alice", 3), copies("ep-bob", 2)];
+  const held = spares({ roster: [...alice, ...bob] });
+
+  it("names a player's card once every copy of it is going, and not before", () => {
+    expect(mustKeep(alice.slice(1).map(stagedRoster), held)).toEqual([]);
+    expect(mustKeep(alice.map(stagedRoster), held)).toEqual(["ep-alice"]);
+    expect(mustKeep([...bob, alice[0]!].map(stagedRoster), held)).toEqual(["ep-bob"]);
+  });
+
+  it("knows the one that is left when the other has gone another way", () => {
+    const { item } = stagedRoster(bob[0]!);
+    const now = spares({ blocked: [{ item, reason: "only-copy" }] });
+    expect(mustKeep([stagedRoster(bob[0]!)], now)).toEqual(["ep-bob"]);
+  });
+
+  it("has nothing to say about a secret, or without an answer that names the card", () => {
+    const last = secret({ lastCopy: true });
+    expect(mustKeep([stagedSecret(last)], spares({ secrets: [last] }))).toEqual([]);
+    expect(mustKeep([stagedRoster(bob[0]!)], undefined)).toEqual([]);
+    expect(mustKeep([stagedRoster(bob[0]!)], spares())).toEqual([]);
+  });
+});
+
+describe("counted", () => {
+  it("takes nothing for an answer while an empty one is being asked again", () => {
+    expect(counted({ data: undefined, isFetching: true })).toBe(false);
+    expect(counted({ data: spares(), isFetching: true })).toBe(false);
+    expect(counted({ data: spares(), isFetching: false })).toBe(true);
+    expect(counted({ data: spares({ roster: [roster()] }), isFetching: true })).toBe(true);
+  });
+});
+
 describe("stepBlocker", () => {
   const none = { theirId: null, give: [], want: [] };
   const card = stagedRoster(roster());
@@ -297,6 +334,11 @@ describe("stepBlocker", () => {
     expect(stepBlocker("trays", { theirId: "p-2", give: [], want: [card] })).toMatch(/your cards/);
     expect(stepBlocker("trays", { theirId: "p-2", give: [card], want: [] })).toMatch(/theirs/);
     expect(stepBlocker("trays", { theirId: "p-2", give: [card], want: [card] })).toBeNull();
+  });
+
+  it("puts a rule somebody would break before a side that is still empty", () => {
+    const keep = "Keep one copy of Alice.";
+    expect(stepBlocker("trays", { theirId: "p-2", give: [card], want: [], keep })).toBe(keep);
   });
 
   it("blocks nothing on review — by then everything it could ask for is there", () => {

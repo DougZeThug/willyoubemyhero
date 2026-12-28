@@ -61,7 +61,7 @@ test("the Market starts with the four that can go, and says which copy stays", a
 
   await sheet.getByRole("button", { name: new RegExp(secrets[38]!.name) }).click();
   await sheet.getByRole("button", { name: /Rare.*You keep Mythic/ }).click();
-  await expect(page.getByRole("dialog", { name: "Price your spare" })).toContainText("Mythic");
+  await expect(page.getByRole("dialog", { name: "Set a price" })).toContainText("Mythic");
   expect(writes(server)).toEqual([]);
 });
 
@@ -212,4 +212,75 @@ test("the binder is searched by the name of a set, like the Showcase", async ({ 
   await expect(page.locator(".nf-tile")).toHaveCount(inSet.length);
   await expect(page.getByText(`${inSet.length} prints · ${copies} copies`)).toBeVisible();
   await expect(page.getByRole("heading", { name: /Sunday Club/ })).toBeVisible();
+});
+
+test("the last copies of a card are said to be that while they are chosen, and a player card keeps one", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  // And one player's card twice, in two finishes. Both sides of the table get this one answer.
+  server.set("getTradeSpares", {
+    ...spares,
+    roster: ["gold", "standard"].map((edition) => ({
+      copyId: `copy-${edition}`,
+      eventParticipantId: "ep-alice",
+      edition,
+      assertedBy: "server",
+      viewerOwns: true,
+    })),
+  });
+  server.set(
+    "getClaimRoster",
+    [
+      ["p-alice", "Alice Ace"],
+      ["p-bob", "Bob Blitz"],
+    ].map(([id, name]) => ({ id, name, nickname: null, hasCode: true, claimed: true, reachable: true })), // prettier-ignore
+  );
+  await page.goto("/players/trade?make=1");
+  await page.getByRole("button", { name: /^Bob Blitz/ }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+
+  const pair = secrets[38]!;
+  const give = page.getByRole("region", { name: "You give" });
+  const next = page.getByRole("button", { name: "Review" });
+  await give.getByRole("button", { name: "Add your cards" }).click();
+  const sheet = page.getByRole("dialog", { name: "Your cards" });
+  const says = sheet.getByRole("status");
+  await sheet.getByRole("searchbox").fill(pair.name);
+  const copies = sheet.getByRole("button", { name: new RegExp(`^${pair.name}`) });
+  await expect(copies).toHaveCount(2);
+  await copies.first().click();
+  await expect(sheet.getByText("2 → 1 held")).toHaveCount(2);
+  await expect(says).toBeEmpty();
+  const under = await copies.nth(1).boundingBox();
+  await copies.nth(1).click();
+  await expect(sheet.getByText("2 → 0 held")).toHaveCount(2);
+  await expect(says).toHaveText(`You will have no copy of ${pair.name} left.`);
+  // What it says takes its room off the end of the list, and not out from under the thumb.
+  expect(await copies.nth(1).boundingBox()).toEqual(under);
+
+  // A player's card is another rule: of that one always stays.
+  await sheet.getByRole("searchbox").fill("alice");
+  for (const finish of [/Gold/, /^Alice Ace(?!.*Gold)/]) {
+    await sheet.getByRole("button", { name: finish }).first().click();
+  }
+  await expect(says).toHaveText("Keep one copy of Alice Ace.");
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await expect(give.getByText(`You will have no copy of ${pair.name} left.`)).toBeVisible();
+
+  await page.getByRole("button", { name: /^Ask for/ }).click();
+  const theirs = page.getByRole("dialog", { name: "Bob Blitz's cards" });
+  await theirs.getByRole("searchbox").fill(secrets[0]!.name);
+  await theirs.locator("button[aria-pressed]").last().click();
+  await theirs.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("Keep one copy of Alice Ace.")).toBeVisible();
+  await expect(next).toBeDisabled();
+  await give.getByRole("button", { name: "Remove Alice Ace" }).first().click();
+  await next.click();
+  // The secret's last copies may go, and Review has the same words for it.
+  await expect(page.getByText(`You will have no copy of ${pair.name} left.`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Does this look right?" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Send offer" })).toBeEnabled();
+  expect(writes(server)).toEqual([]);
 });

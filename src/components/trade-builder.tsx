@@ -1,24 +1,48 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ArrowLeft, Check, Plus, Send, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
 import { OfferButton } from "@/components/offer-button";
 import { ListError } from "@/components/list-error";
-import { LastCopyWarning, TradeTable, WhoSees } from "@/components/trade-table";
+import {
+  DealWarning,
+  HeldDelta,
+  LastCopyWarning,
+  LeavesNone,
+  TradeTable,
+  WhoSees,
+} from "@/components/trade-table";
 import type { HeldOf } from "@/hooks/use-held";
 import type { KnownAs } from "@/hooks/use-known-as";
 import { ParticipantAvatar } from "@/components/participant-avatar";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
-import { FRESH_PICK, TradePicker, type PickerLook } from "@/components/trade-picker";
+import {
+  FRESH_PICK,
+  TradePicker,
+  type PickerHeld,
+  type PickerLook,
+} from "@/components/trade-picker";
 import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
 import { useTradeSpares } from "@/hooks/use-trades";
 import { rarityRank } from "@/lib/card-rarity";
+import { listed } from "@/lib/format";
 import type { ImageUrlSet } from "@/lib/media";
 import type { TradeIntent } from "@/lib/trade-intent";
 import {
   BUILDER_STEPS,
   MAX_PER_SIDE,
+  counted,
   isIntended,
+  mustKeep,
+  offeringLine,
   restaged,
   settledSide,
   spareForIntent,
@@ -29,6 +53,7 @@ import {
   type Staged,
 } from "@/lib/trade-staging";
 import {
+  heldAfter,
   tradeItemBareName,
   tradeItemsLabel,
   type TradeItemView,
@@ -257,26 +282,26 @@ export function TradeBuilder({
     if (!asked) return null;
     const what = tradeItemBareName(asked, (id) => lookup(id).name);
     const giving = asked.side === "give";
-    if (!theirId) {
-      return giving
-        ? `Offering your spare ${what} — pick who to send it to.`
-        : `Asking for ${what} — pick who to ask.`;
+    const them = theirId && nameOf(theirId);
+    const read = giving ? mySpares : theirSpares;
+    // The copy it is about, which is undefined for as long as nobody has said.
+    const copy = counted(read) ? spareForIntent(asked, read.data) : undefined;
+    if (!them) {
+      return giving ? offeringLine(what, null, copy) : `Asking for ${what} — pick who to ask.`;
     }
-    const them = nameOf(theirId);
     if (askUnread) {
       return giving
         ? `Couldn't check your spares for ${what}.`
         : `Couldn't check whether ${them} has a spare ${what}.`;
     }
-    const spares = (giving ? mySpares : theirSpares).data;
-    if (intentLeft && spares && !spareForIntent(intentLeft, spares)) {
-      return giving ? `You have no spare ${what} to offer.` : `${them} has no spare ${what}.`;
+    if (intentLeft && copy === null) {
+      return giving ? offeringLine(what, them, null) : `${them} has no spare ${what}.`;
     }
     // On the table by then, which says it better. Over the list it stays, because the names
     // under it would all move up as one of them was pressed.
     const staged = (giving ? give : want).some((s) => isIntended(asked, s));
     if (!intentLeft && (step !== "who" || !staged)) return null;
-    return giving ? `Offering ${what} to ${them}.` : `Asking ${them} for ${what}.`;
+    return giving ? offeringLine(what, them, copy ?? undefined) : `Asking ${them} for ${what}.`;
   }, [asked, askUnread, intentLeft, lookup, mySpares, theirSpares, theirId, nameOf, step, give, want]); // prettier-ignore
 
   function toggle(side: "give" | "want", staged: Staged) {
@@ -290,8 +315,24 @@ export function TradeBuilder({
     set(next);
   }
 
-  const blocker = stepBlocker(step, { theirId, give, want });
   const theirName = theirId ? nameOf(theirId) : "";
+  // What the whole deal leaves behind, from the first card that is picked. Not only at the end.
+  const giving = settledSide(give, want, mySpares.data);
+  const getting = settledSide(want, give, theirSpares.data);
+  /** The one rule a side can break here, in words: of a player's card one always stays. */
+  const keeps = {
+    give: keepLine("Keep", mustKeep(give, mySpares.data), lookup),
+    want: keepLine(`${theirName} has to keep`, mustKeep(want, theirSpares.data), lookup),
+  };
+  // Review is as good as the trays under it: another trade can land while it is being read.
+  const blocker = stepBlocker(step === "review" ? "trays" : step, {
+    theirId,
+    give,
+    want,
+    keep: keeps.give ?? keeps.want,
+  });
+
+  const sheetRead = sheetFor === "want" ? theirSpares : mySpares;
 
   const under = useRef(false);
   async function send() {
@@ -385,8 +426,11 @@ export function TradeBuilder({
               <Tray
                 label="You give"
                 staged={give}
+                settled={giving}
+                leaves={<LeavesNone who="You" items={giving} />}
+                heldOf={(item) => heldAfter(item, heldOf(item), giving, getting)}
                 spares={mySpares.data}
-                loading={mySpares.isPending}
+                loading={!mySpares.isError && !counted(mySpares)}
                 failed={mySpares.isError}
                 onRetry={() => void mySpares.refetch()}
                 lookup={lookup}
@@ -399,8 +443,10 @@ export function TradeBuilder({
               <Tray
                 label="You get"
                 staged={want}
+                settled={getting}
+                leaves={<LeavesNone who={theirName} items={getting} />}
                 spares={theirSpares.data}
-                loading={theirSpares.isPending}
+                loading={!theirSpares.isError && !counted(theirSpares)}
                 failed={theirSpares.isError}
                 onRetry={() => void theirSpares.refetch()}
                 lookup={lookup}
@@ -416,8 +462,8 @@ export function TradeBuilder({
 
           {step === "review" && (
             <Review
-              giving={settledSide(give, want, mySpares.data)}
-              getting={settledSide(want, give, theirSpares.data)}
+              giving={giving}
+              getting={getting}
               lookup={lookup}
               backUrl={backUrl}
               heldOf={heldOf}
@@ -436,9 +482,7 @@ export function TradeBuilder({
               key="send"
               type="button"
               onClick={send}
-              disabled={
-                !settled || sending || offline || !!stepBlocker("trays", { theirId, give, want })
-              }
+              disabled={!settled || sending || offline || !!blocker}
               className="nf-btn nf-btn-lg w-full"
             >
               <Send aria-hidden className="h-4 w-4" />
@@ -458,7 +502,7 @@ export function TradeBuilder({
           {/* The reason, in words, under the control it disables. A disabled
               button that says nothing is the thing the offline banner work
               already rejected. */}
-          {blocker && step !== "review" && (
+          {blocker && (
             <p role="status" className="mt-2 text-center text-meta text-muted-foreground">
               {blocker}
             </p>
@@ -479,11 +523,24 @@ export function TradeBuilder({
           open={picking !== null}
           onOpenChange={(open) => !open && setPicking(null)}
           title={sheetFor === "want" ? `${theirName}'s cards` : "Your cards"}
-          spares={sheetFor === "want" ? theirSpares.data : mySpares.data}
-          loading={sheetFor === "want" ? theirSpares.isPending : mySpares.isPending}
-          failed={sheetFor === "want" ? theirSpares.isError : mySpares.isError}
-          onRetry={() => void (sheetFor === "want" ? theirSpares : mySpares).refetch()}
+          spares={sheetRead.data}
+          loading={!sheetRead.isError && !counted(sheetRead)}
+          failed={sheetRead.isError}
+          onRetry={() => void sheetRead.refetch()}
           staged={sheetFor === "want" ? want : give}
+          heldOf={
+            sheetFor === "give"
+              ? (item) => heldAfter(item, heldOf(item), giving, getting)
+              : undefined
+          }
+          says={
+            keeps[sheetFor] ?? (
+              <LeavesNone
+                who={sheetFor === "want" ? theirName : "You"}
+                items={sheetFor === "want" ? getting : giving}
+              />
+            )
+          }
           lookup={lookup}
           knownAs={knownAs}
           rosterRank={rosterRank}
@@ -635,6 +692,12 @@ function WhoRow({
   );
 }
 
+/** "Keep one copy of Alice Ace.", or null while nobody has to be told. */
+function keepLine(who: string, cards: readonly string[], lookup: RosterCardLookup): string | null {
+  if (cards.length === 0) return null;
+  return `${who} one copy ${listed(cards.map((id) => `of ${lookup(id).name}`))}.`;
+}
+
 /**
  * One side of the table, as a tray rather than a strip.
  *
@@ -645,6 +708,9 @@ function WhoRow({
 function Tray({
   label,
   staged,
+  settled,
+  leaves,
+  heldOf,
   spares,
   loading,
   lookup,
@@ -659,6 +725,12 @@ function Tray({
 }: {
   label: string;
   staged: Staged[];
+  /** The same cards, each knowing what the whole deal leaves behind. */
+  settled: TradeItemView[];
+  /** What this side would be left without, if anything. */
+  leaves: ReactNode;
+  /** Your own side: how many of a card there are now, and would be. */
+  heldOf?: PickerHeld;
   spares: TradeSpares | undefined;
   loading: boolean;
   lookup: RosterCardLookup;
@@ -695,7 +767,7 @@ function Tray({
       {staged.length > 0 && (
         <ul className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2">
           <AnimatePresence initial={false}>
-            {staged.map((s) => (
+            {staged.map((s, i) => (
               <motion.li
                 key={s.key}
                 initial={{ opacity: 0, scale: 0.96 }}
@@ -704,12 +776,13 @@ function Tray({
                 className="flex flex-col items-center"
               >
                 <TradeItemTile
-                  item={s.item}
+                  item={settled[i] ?? s.item}
                   lookup={lookup}
                   size="lg"
                   concealed={conceal && s.item.viewerOwns === false}
                   backUrl={backUrl}
                 />
+                {heldOf && <HeldDelta held={heldOf(settled[i] ?? s.item)} />}
                 <button
                   type="button"
                   onClick={() => onRemove(s)}
@@ -722,6 +795,12 @@ function Tray({
             ))}
           </AnimatePresence>
         </ul>
+      )}
+
+      {settled.some((item) => item.kind === "secret" && item.lastCopy) && (
+        <div className="mb-3">
+          <DealWarning>{leaves}</DealWarning>
+        </div>
       )}
 
       {/* The reason lives on the TRAY, not inside the drawer. An empty tray whose

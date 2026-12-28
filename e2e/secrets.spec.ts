@@ -64,6 +64,19 @@ function withSecret(
     "openPack",
     packResponse([rosterSlot("ep-alice"), secretSlot(over.slot ?? {}), rosterSlot("ep-bob")]),
   );
+  // And it is theirs: what the receipt says about a copy is what this list says.
+  server.set("getTradeSpares", {
+    ...holding(spareOf(SECRET_CARD.id, "pull-today")),
+    ownedRoster: ["ep-alice", "ep-bob"].map((ep) => ({
+      copyId: `copy-${ep}`,
+      eventParticipantId: ep,
+      edition: "standard",
+      assertedBy: "server",
+      source: "pull",
+      pulledOn: LEAGUE_DAY,
+      viewerOwns: true,
+    })),
+  });
 }
 
 /** Today's pack row out of IndexedDB, for the parts of it the server never sees. */

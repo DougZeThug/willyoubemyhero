@@ -289,6 +289,25 @@ describe("create_trade_offer", () => {
       /keep a copy/i,
     ],
     [
+      // The other side of the table is held to the same, and the builder says so for both.
+      "an offer that asks for every copy of one of their cards",
+      async () => {
+        const { mine, theirs } = await deal();
+        return [IDS.alice, IDS.bob, [copy(mine[0])], theirs.map(copy)];
+      },
+      /keep a copy/i,
+    ],
+    [
+      // One staying behind is one of theirs that never left, and not one that comes back.
+      "every copy of a card, even with the same card coming back",
+      async () => {
+        const { aliceCard, mine } = await deal();
+        const bobs = await giveRoster(IDS.bob, aliceCard);
+        return [IDS.alice, IDS.bob, mine.map(copy), [copy(bobs[0])]];
+      },
+      /keep a copy/i,
+    ],
+    [
       "an item that names neither kind of card",
       async () => {
         const { theirs } = await deal();
@@ -340,6 +359,19 @@ describe("create_trade_offer", () => {
         const card = await addCard("Gary the Grill");
         const todays = await giveSecret(IDS.alice, card, { granted: false, day: leagueDay() });
         return [IDS.alice, IDS.bob, [secret(todays)], [copy(theirs[0])]];
+      },
+    ],
+    [
+      // Keeping one is a rule about player cards. Of a secret every copy may go at once.
+      "every copy of a secret in one go",
+      async () => {
+        const { theirs } = await deal();
+        const card = await addCard("Gary the Grill");
+        const both = [
+          await giveSecret(IDS.alice, card),
+          await giveSecret(IDS.alice, card, { duplicate: true, tier: "rare" }),
+        ];
+        return [IDS.alice, IDS.bob, both.map(secret), [copy(theirs[0])]];
       },
     ],
     [

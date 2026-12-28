@@ -18,6 +18,8 @@ type Line = {
   name: string;
   url: ImageUrlSet | string | null;
   detail: string;
+  /** Whether it is the only one they have. */
+  last: boolean;
   intent: TradeIntent;
 };
 
@@ -43,6 +45,7 @@ function linesOf(items: readonly Staged[], cardIds: Map<string, string>, lookup:
         name: card.name,
         url: card.frontUrl,
         detail: editionLabel(item.edition) ?? "",
+        last: false,
         intent: { side: "give", kind: "roster", eventParticipantId: item.eventParticipantId },
       });
       continue;
@@ -62,6 +65,7 @@ function linesOf(items: readonly Staged[], cardIds: Map<string, string>, lookup:
       name: item.name,
       url: item.artUrl,
       detail: item.lastCopy ? "Last copy" : secretTierStyle(item.tier).label,
+      last: item.lastCopy,
       intent: { side: "give", kind: "secret", secretCardId: cardId, name: item.name },
     });
   }
@@ -92,9 +96,7 @@ export function TradeTray({
     );
     const items = pickerItems(spares.data, (id) => rarityRank(lookup(id).rarity.tier));
     // A real spare before anybody's only one.
-    return linesOf(items, cardIds, lookup).sort(
-      (a, b) => Number(a.detail === "Last copy") - Number(b.detail === "Last copy"),
-    );
+    return linesOf(items, cardIds, lookup).sort((a, b) => Number(a.last) - Number(b.last));
   }, [spares.data, lookup]);
 
   if (outOfSeason || lines.length === 0) return null;
@@ -107,7 +109,7 @@ export function TradeTray({
             <button
               type="button"
               className="nf-line"
-              aria-label={`Offer ${line.name}`}
+              aria-label={`Offer ${line.name}${line.last ? ", your last copy" : ""}`}
               onClick={() => onPick(line.intent)}
             >
               <CardThumb url={line.url} name={line.name} />

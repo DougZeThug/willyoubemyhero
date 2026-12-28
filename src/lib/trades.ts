@@ -349,6 +349,25 @@ export function printsLost(items: readonly TradeItemView[]): string[] {
   );
 }
 
+/** The same card, whichever copy of it: what a held count is a count of. */
+const cardOf = (item: TradeItemView) =>
+  item.kind === "roster"
+    ? `r|${item.eventParticipantId}`
+    : (item.cardId ?? `s|${item.collection ?? ""}|${item.name}`);
+
+/** What a deal does to the number of a card somebody holds, out of how many they hold now. */
+export function heldAfter(
+  item: TradeItemView,
+  now: number | null | undefined,
+  leaving: readonly TradeItemView[],
+  arriving: readonly TradeItemView[],
+): { now: number; after: number } | null {
+  if (now === null || now === undefined) return null;
+  const same = (list: readonly TradeItemView[]) =>
+    list.filter((other) => cardOf(other) === cardOf(item)).length;
+  return { now, after: Math.max(0, now - same(leaving) + same(arriving)) };
+}
+
 /**
  * How long a declined or pulled-back offer can still be put back.
  *
