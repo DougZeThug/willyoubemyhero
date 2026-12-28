@@ -47,6 +47,7 @@ import { GuestTab, OfferExample } from "@/components/guest-tab";
 import { PageTabs } from "@/components/page-tabs";
 import { TradeTray } from "@/components/trade-tray";
 import { useHeld } from "@/hooks/use-held";
+import { playerKnownAs } from "@/hooks/use-known-as";
 import { FeedDegradedBanner } from "@/components/feed-state";
 import { isOnlineNow, OFFLINE_MESSAGE, useIsOnline } from "@/hooks/use-online";
 import { cue } from "@/lib/card-sfx";
@@ -208,6 +209,7 @@ function TradePage() {
         name: ep?.participant.name ?? "—",
         frontUrl: cards.data?.[eventParticipantId]?.front ?? null,
         rarity: rarities.get(eventParticipantId) ?? rarityStyle("base"),
+        known: ep ? playerKnownAs(ep.participant) : [],
       };
     };
   }, [bundle, cards.data, rarities]);

@@ -34,6 +34,8 @@ export type RosterCardLookup = (eventParticipantId: string) => {
   /** Whatever HoloCard takes — a srcset from useEventCardUrls, or a bare url. */
   frontUrl: ImageUrlSet | string | null;
   rarity: Rarity;
+  /** What else it is looked up by: a nickname, a fantasy team. */
+  known?: readonly string[];
 };
 
 type TradeItemTileProps = {
