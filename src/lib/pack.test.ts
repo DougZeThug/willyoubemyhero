@@ -449,7 +449,7 @@ describe("sealedHead", () => {
     ["invites a tear", { kind: "open" }, null, "Ready to rip?", /one's yours/],
     ["lets a special pack speak for itself", { kind: "open" }, special, "Happy New Year", /today only/], // prettier-ignore
     ["says when it opens, and not what for", { kind: "early", opensAt: "2027-01-01T05:01:00Z" }, special, "Almost time", /^Today's pack opens at 12:01 AM\.$/], // prettier-ignore
-    ["says it is not lost when nobody can say when", { kind: "early", opensAt: null }, special, "Almost time", /not ready yet\. Nothing is used up/], // prettier-ignore
+    ["calls it delayed, and nothing lost, when nobody can say when", { kind: "early", opensAt: null }, special, "Today's pack is delayed", /^Your draw is safe\. We'll keep checking here\.$/], // prettier-ignore
     ["does not invite a tear with nothing inside", { kind: "none" }, null, "Nothing to rip yet", /One pack a day/], // prettier-ignore
     // A special pack is one pack too: its name would invite a second.
     ["says it is spent, special or not", { kind: "spent", elsewhere: true }, special, "Already opened", /same cards/], // prettier-ignore

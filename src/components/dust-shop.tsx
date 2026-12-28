@@ -23,12 +23,20 @@ import { CardThumb, MarketSheet, QuotePanel } from "@/components/quote-panel";
 import { DealWarning } from "@/components/trade-table";
 import type { RosterCardLookup } from "@/components/trade-offer-card";
 import type { HeldOf } from "@/hooks/use-held";
+import type { KnownAs } from "@/hooks/use-known-as";
 import { settleDustMutation, useDustSpares } from "@/hooks/use-dust-cache";
 import { cardAudio, cue } from "@/lib/card-sfx";
 import { SetChip } from "@/components/set-chip";
+import {
+  FRESH_LOOK,
+  SpareList,
+  type SpareCopy,
+  type SpareListProps,
+} from "@/components/spare-list";
 import { PresentationMode } from "@/components/presentation-mode";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
 import { useOverdue } from "@/hooks/use-overdue";
+import { cardKeyOf } from "@/lib/spare-titles";
 import { spendId, spendLanded } from "@/lib/spend-id";
 import type { OwnedSecret } from "@/lib/secret-cards";
 import { memberIdentityOrNull } from "@/lib/identity";
@@ -63,6 +71,53 @@ type Counter = "bonus" | "burn" | "sell" | "roll";
 /** The card whose terms are being read, at the counter it was picked from. */
 type Picked = { at: "burn" | "roll"; copy: RosterSpare } | { at: "sell"; copy: SecretSpare };
 
+/** A copy as the counter it lies on sees it. */
+type DeskCopy = SpareCopy & { worth: number; pick: Picked };
+
+function onTheDesk(copy: RosterSpare, at: "burn" | "roll"): DeskCopy {
+  const worth = millValue(copy.edition, copy.assertedBy);
+  return {
+    key: copy.copyId,
+    item: {
+      kind: "roster",
+      copyId: copy.copyId,
+      eventParticipantId: copy.eventParticipantId,
+      edition: toEdition(copy.edition),
+    },
+    // A finish from before the server decided them. It pays the flat rate.
+    note: copy.assertedBy !== "server" && <span>unsettled</span>,
+    worth,
+    moves: at === "burn" ? `+${worth}` : `${DUST_PRICES.reroll}`,
+    pick: { at, copy },
+  };
+}
+
+/**
+ * The card that can pay the most at the top of the thumb, and of one card the plainest copy
+ * first: that is the one most people let go of, and none of these can be taken back.
+ */
+function bestCardFirst(
+  copies: DeskCopy[],
+  nameFor: (eventParticipantId: string) => string,
+): DeskCopy[] {
+  const best = new Map<string, number>();
+  for (const { item, worth } of copies) {
+    best.set(cardKeyOf(item), Math.max(best.get(cardKeyOf(item)) ?? 0, worth));
+  }
+  const name = ({ item }: DeskCopy) =>
+    item.kind === "roster" ? nameFor(item.eventParticipantId) : item.name;
+  return copies.sort(
+    (a, b) =>
+      (best.get(cardKeyOf(b.item)) ?? 0) - (best.get(cardKeyOf(a.item)) ?? 0) ||
+      name(a).localeCompare(name(b)) ||
+      cardKeyOf(a.item).localeCompare(cardKeyOf(b.item)) ||
+      a.worth - b.worth ||
+      a.key.localeCompare(b.key),
+  );
+}
+
+const byNameOnly: KnownAs = () => [];
+
 /**
  * What dust buys, and what it is made of.
  *
@@ -90,6 +145,7 @@ export function DustShopPanel({
   nameFor,
   lookup,
   heldOf,
+  knownAs = byNameOnly,
   backUrl = null,
 }: {
   balance: number | undefined;
@@ -101,6 +157,8 @@ export function DustShopPanel({
   lookup: RosterCardLookup;
   /** How many of a card are in the vault, for the "3 → 2" on the terms. */
   heldOf?: HeldOf;
+  /** Who and what a card can be searched for by, besides its name. */
+  knownAs?: KnownAs;
   /**
    * The event's universal card back, for the reveal a purchase ends on. Taken as
    * a prop rather than fetched: the route already holds it, and secrets carry no
@@ -114,6 +172,8 @@ export function DustShopPanel({
   /** The counter that is open, and the card on it. */
   const [counter, setCounter] = useState<Counter | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
+  /** Where in that counter's list somebody was, for when they pick another. */
+  const [look, setLook] = useState(FRESH_LOOK);
   /** What a re-roll came to, shown where the terms were. */
   const [rolled, setRolled] = useState<{ copy: RosterSpare; from: string; to: string } | null>(
     null,
@@ -186,13 +246,11 @@ export function DustShopPanel({
 
   const spares = useDustSpares(participantId);
 
-  // Rarest first, so the biggest payout is the one at the top of the thumb.
   const burnable = useMemo(
     () =>
-      [...(spares.data?.roster ?? [])].sort(
-        (a, b) =>
-          millValue(b.edition, b.assertedBy) - millValue(a.edition, a.assertedBy) ||
-          nameFor(a.eventParticipantId).localeCompare(nameFor(b.eventParticipantId)),
+      bestCardFirst(
+        (spares.data?.roster ?? []).map((copy) => onTheDesk(copy, "burn")),
+        nameFor,
       ),
     [spares.data, nameFor],
   );
@@ -217,28 +275,22 @@ export function DustShopPanel({
     onError: () => toast("Could not burn that one"),
   });
 
-  // `secrets` is already exactly the right subset — every copy you hold, today's
-  // pull included, which is precisely what sell_secret_card accepts — so this
-  // needs no query of its own. Copies of one card stay together, so a duplicate
-  // reads as one card held several times; cards order by their best copy so the
-  // biggest payout is still at the top of the thumb.
-  const sparesData = spares.data;
-  const sellable = useMemo(() => {
-    // By the card's id where the server gave one (names are not unique), else by name.
-    const keyOf = (s: SecretSpare) => s.cardId ?? `name:${s.name}`;
-    const best = new Map<string, number>();
-    for (const s of sparesData?.secrets ?? []) {
-      best.set(keyOf(s), Math.max(best.get(keyOf(s)) ?? 0, secretSellValue(s.tier)));
-    }
-    return [...(sparesData?.secrets ?? [])].sort(
-      (a, b) =>
-        (best.get(keyOf(b)) ?? 0) - (best.get(keyOf(a)) ?? 0) ||
-        a.name.localeCompare(b.name) ||
-        keyOf(a).localeCompare(keyOf(b)) ||
-        secretSellValue(b.tier) - secretSellValue(a.tier) ||
-        a.pullId.localeCompare(b.pullId),
-    );
-  }, [sparesData]);
+  // `secrets` is already exactly the right subset: every copy you hold, today's pull included,
+  // which is precisely what sell_secret_card accepts. So this needs no query of its own.
+  const sellable = useMemo(
+    () =>
+      bestCardFirst(
+        (spares.data?.secrets ?? []).map((copy) => ({
+          key: copy.pullId,
+          item: { kind: "secret" as const, ...copy },
+          worth: secretSellValue(copy.tier),
+          moves: `+${secretSellValue(copy.tier)}`,
+          pick: { at: "sell" as const, copy },
+        })),
+        nameFor,
+      ),
+    [spares.data, nameFor],
+  );
 
   const sellFn = useServerFn(sellSecretCard);
   const sell = useMutation({
@@ -262,11 +314,13 @@ export function DustShopPanel({
   // because that is what the section is for.
   const rerollable = useMemo(
     () =>
-      [...(spares.data?.ownedRoster ?? [])].sort(
-        (a, b) =>
-          Number(a.assertedBy === "server") - Number(b.assertedBy === "server") ||
-          nameFor(a.eventParticipantId).localeCompare(nameFor(b.eventParticipantId)),
-      ),
+      [...(spares.data?.ownedRoster ?? [])]
+        .sort(
+          (a, b) =>
+            Number(a.assertedBy === "server") - Number(b.assertedBy === "server") ||
+            nameFor(a.eventParticipantId).localeCompare(nameFor(b.eventParticipantId)),
+        )
+        .map((copy) => onTheDesk(copy, "roll")),
     [spares.data, nameFor],
   );
 
@@ -338,51 +392,36 @@ export function DustShopPanel({
   });
 
   /** One counter's cards, or why there are none. */
-  function list<Copy>({
-    copies,
-    empty,
-    what,
-    row,
-  }: {
-    copies: Copy[];
-    empty: string;
-    what: string;
-    row: (copy: Copy) => {
-      key: string;
-      face: { name: string; url: ImageUrlSet | string | null };
-      detail: ReactNode;
-      moves: string;
-      pick: Picked;
-    };
-  }) {
+  function list(
+    copies: DeskCopy[],
+    { empty, what, ...rest }: { empty: string; what: string } & Partial<SpareListProps<DeskCopy>>,
+  ) {
     if (spares.isLoading)
       return <p className="text-meta text-muted-foreground">Counting your cards…</p>;
     if (spares.isError) return <ListError what={what} onRetry={() => void spares.refetch()} />;
     if (copies.length === 0) return <p className="text-meta text-muted-foreground">{empty}</p>;
     return (
-      <ul>
-        {copies.map((copy) => {
-          const { key, face, detail, moves, pick } = row(copy);
-          return (
-            <li key={key}>
-              <button type="button" className="nf-line" onClick={() => setPicked(pick)}>
-                <CardThumb {...face} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold">{face.name}</span>
-                  {detail}
-                </span>
-                <span
-                  className={pick.at === "roll" ? "nf-moves text-primary" : "nf-moves text-mint"}
-                >
-                  {moves}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <SpareList
+        copies={copies}
+        faceOf={(item) =>
+          item.kind === "roster"
+            ? { name: nameFor(item.eventParticipantId), url: lookup(item.eventParticipantId).frontUrl } // prettier-ignore
+            : { name: item.name, url: item.artUrl }
+        }
+        knownAs={knownAs}
+        look={look}
+        onLook={setLook}
+        onPick={(copy) => setPicked(copy.pick)}
+        {...rest}
+      />
     );
   }
+  const upTo = (copies: readonly DeskCopy[]) => (
+    <>
+      <span className="block text-xs text-muted-foreground">up to</span>+
+      {Math.max(...copies.map((c) => c.worth))}
+    </>
+  );
 
   const confirmButton = (label: string, waiting: string, onClick: () => void, able = true) => (
     <button
@@ -530,31 +569,20 @@ export function DustShopPanel({
       );
     }
     if (counter === "burn") {
-      return list({
-        copies: burnable,
+      return list(burnable, {
         what: "your spares",
         empty: "No spares yet.",
-        row: (copy) => ({
-          key: copy.copyId,
-          face: rosterFace(copy),
-          detail: finishOf(copy),
-          moves: `+${millValue(copy.edition, copy.assertedBy)}`,
-          pick: { at: "burn", copy },
-        }),
+        // None of these is anybody's last: the server lists no player card that is held once.
+        once: "You always keep one.",
+        titleMoves: upTo,
       });
     }
     if (counter === "sell") {
-      return list({
-        copies: sellable,
+      return list(sellable, {
         what: "your secrets",
         empty: "No secrets yet.",
-        row: (copy) => ({
-          key: copy.pullId,
-          face: { name: copy.name, url: copy.artUrl },
-          detail: levelOf(copy),
-          moves: `+${secretSellValue(copy.tier)}`,
-          pick: { at: "sell", copy },
-        }),
+        once: "The house takes your only copy of a secret too. It leaves your vault, and a sale cannot be taken back.", // prettier-ignore
+        titleMoves: upTo,
       });
     }
     return (
@@ -563,17 +591,11 @@ export function DustShopPanel({
         {shortOf(DUST_PRICES.reroll) && (
           <p className="mb-2 text-meta text-muted-foreground">{shortOf(DUST_PRICES.reroll)}</p>
         )}
-        {list({
-          copies: rerollable,
+        {list(rerollable, {
           what: "your cards",
           empty: "No cards yet.",
-          row: (copy) => ({
-            key: copy.copyId,
-            face: rosterFace(copy),
-            detail: finishOf(copy),
-            moves: `${DUST_PRICES.reroll}`,
-            pick: { at: "roll", copy },
-          }),
+          keeps: false,
+          movesClass: "text-primary",
         })}
       </>
     );
@@ -602,7 +624,7 @@ export function DustShopPanel({
       icon: <Flame />,
       title: "Burn a spare",
       detail: "Player cards. You always keep one.",
-      moves: best(burnable.map((c) => millValue(c.edition, c.assertedBy))),
+      moves: best(burnable.map((c) => c.worth)),
       pays: true,
     },
     {
@@ -610,7 +632,7 @@ export function DustShopPanel({
       icon: <Gem />,
       title: "Sell a secret",
       detail: "Any copy, even your last.",
-      moves: best(sellable.map((c) => secretSellValue(c.tier))),
+      moves: best(sellable.map((c) => c.worth)),
       pays: true,
     },
     {
@@ -630,7 +652,14 @@ export function DustShopPanel({
         <ul>
           {counters.map((c) => (
             <li key={c.key}>
-              <button type="button" className="nf-line py-4" onClick={() => setCounter(c.key)}>
+              <button
+                type="button"
+                className="nf-line py-4"
+                onClick={() => {
+                  setCounter(c.key);
+                  setLook(FRESH_LOOK);
+                }}
+              >
                 <span aria-hidden className="nf-bullet">
                   {c.icon}
                 </span>

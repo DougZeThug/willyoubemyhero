@@ -1,6 +1,6 @@
 // The league's trade ledger: empty and unreadable look alike from outside, and are tested apart.
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { TradeFeedPanel } from "./trade-feed";
 import type { TradeFeedEntry } from "@/lib/trades";
 
@@ -26,6 +26,24 @@ describe("TradeFeedPanel", () => {
     // The secret is named, which the summary has carried since the
     // trade-feed-secret-names migration.
     expect(screen.getByText("Gary The Grill")).toBeInTheDocument();
+  });
+
+  it("keeps the two people apart from the cards, also when a card is named after one", () => {
+    // Bob gives away the card with Bob on it. In one sentence that was a third Bob.
+    render(
+      <TradeFeedPanel
+        entries={[
+          entry({ recipientGave: [{ kind: "secret", secretCardId: "sc-2", name: "Bob Blitz" }] }),
+        ]}
+        nameOf={nameOf}
+      />,
+    );
+    const [who] = screen.getAllByText("Bob Blitz");
+    expect(who!.closest("p")).toHaveTextContent(/^Alice AceBob Blitz$/);
+    expect(screen.getByRole("img", { name: "traded with" })).toBeInTheDocument();
+    const gave = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem"); // prettier-ignore
+    expect(gave("Alice Ace gave").map((li) => li.textContent)).toEqual(["1 card"]);
+    expect(gave("Bob Blitz gave").map((li) => li.textContent)).toEqual(["Bob Blitz"]);
   });
 
   it("counts a secret the summary could not name", () => {

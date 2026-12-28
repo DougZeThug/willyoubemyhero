@@ -76,54 +76,48 @@ function renderCard(over: Partial<React.ComponentProps<typeof TodayCard>> = {}) 
 }
 
 describe("the pack, as a state", () => {
-  it("offers today's pack when it is still sealed", () => {
-    // Byte-identical to what this control has always said: the e2e suite matches
-    // it exactly, and so does anyone who has learned the screen by its shape.
-    renderCard();
-    expect(screen.getByRole("link", { name: "Open today's pack" })).toHaveAttribute(
-      "href",
-      "/players/pack",
-    );
-  });
+  it.each<[string, Partial<React.ComponentProps<typeof TodayCard>>, string, string]>([
+    ["sealed", {}, "Daily pack", "Ready to open"],
+    [
+      "special",
+      { step: { kind: "open", title: "Happy New Year" } },
+      "Daily pack",
+      "Happy New Year",
+    ],
+    ["half open", { pack: { state: "torn", left: 2 } }, "Finish pack", "2 cards left"],
+    ["one short", { pack: { state: "torn", left: 1 } }, "Finish pack", "1 card left"],
+    ["done", { pack: { state: "done", left: 0 } }, "View recap", "Next pack in 6h"],
+    [
+      "opened on another phone",
+      { step: { kind: "spent", elsewhere: true } },
+      "Replay today's pack",
+      "Already opened. Next pack in 6h",
+    ],
+  ])(
+    "is called what is printed on it, and described by how it stands: %s",
+    (_, over, name, state) => {
+      renderCard({ nextPackAt: "2026-09-04T23:50:00Z", ...over });
+      const ticket = screen.getByRole("link");
+      expect(ticket).toHaveAttribute("href", "/players/pack");
+      expect(ticket).toHaveAccessibleName(name);
+      expect(ticket).toHaveAccessibleDescription(state);
+      // The name is not only like the words on it, it is them.
+      expect(within(ticket).getByText(name)).toBeVisible();
+      expect(within(ticket).getByText(state)).toBeVisible();
+    },
+  );
 
   it("marks an unopened pack with a dot and keeps the label as it was", () => {
     // The dot says "unopened", and nothing else: whether a secret is in the
     // pack is the pack's news to break, not this button's.
     renderCard({ packWaiting: true });
-    expect(screen.getByRole("link", { name: "Open today's pack" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Daily pack" })).toBeInTheDocument();
     expect(screen.getByTestId("pack-waiting-dot")).toBeInTheDocument();
   });
 
   it("shows no dot once today's pack has been opened", () => {
     renderCard({ packWaiting: false });
     expect(screen.queryByTestId("pack-waiting-dot")).toBeNull();
-  });
-
-  it("asks somebody to finish a pack they left half open", () => {
-    renderCard({ pack: { state: "torn", left: 2 } });
-    expect(
-      screen.getByRole("link", { name: "Finish your pack · 2 cards left" }),
-    ).toBeInTheDocument();
-  });
-
-  it("counts one card in the singular", () => {
-    renderCard({ pack: { state: "torn", left: 1 } });
-    expect(screen.getByRole("link", { name: /1 card left$/ })).toBeInTheDocument();
-  });
-
-  it("counts down to the next one when today's is spent", () => {
-    renderCard({ pack: { state: "done", left: 0 }, nextPackAt: "2026-09-04T23:50:00Z" });
-    expect(screen.getByText("Next pack in 6h")).toBeInTheDocument();
-  });
-
-  it("leads back to the recap once the pack is done, and never says Open", () => {
-    // The ticket stays a ticket: what it opens onto is the pack you already had.
-    renderCard({ pack: { state: "done", left: 0 } });
-    expect(screen.getByRole("link", { name: "View today's recap" })).toHaveAttribute(
-      "href",
-      "/players/pack",
-    );
-    expect(screen.queryByRole("link", { name: /open/i })).not.toBeInTheDocument();
   });
 
   it("sells no ticket for a pack the server does not have", () => {
@@ -139,29 +133,17 @@ describe("the pack, as a state", () => {
     expect(screen.queryByText("No pack today")).toBeNull();
   });
 
-  it("calls a pack nobody can time yet almost ready, not missing", () => {
+  it("calls a pack nobody can time delayed, and neither close nor missing", () => {
     renderCard({ step: { kind: "early", opensAt: null } });
     expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.getByText("Almost time")).toBeInTheDocument();
-    expect(screen.getByText(/is not ready yet\. Nothing is used up/)).toBeInTheDocument();
-  });
-
-  it("puts a special pack's own name on the ticket, and still opens it by the same words", () => {
-    renderCard({ step: { kind: "open", title: "Happy New Year" } });
-    expect(screen.getByText("Happy New Year")).toBeInTheDocument();
-    expect(screen.queryByText("Ready to open")).toBeNull();
-    expect(screen.getByRole("link", { name: "Open today's pack" })).toBeInTheDocument();
+    expect(screen.getByText("Today's pack is delayed")).toBeInTheDocument();
+    expect(screen.getByText("Your draw is safe. We'll keep checking here.")).toBeInTheDocument();
+    expect(screen.queryByText(/almost|opens at|soon/i)).toBeNull();
   });
 
   it("still leads to a pack that is open, whatever the server says of today", () => {
     renderCard({ step: { kind: "none" }, pack: { state: "torn", left: 2 } });
-    expect(screen.getByRole("link", { name: /finish your pack/i })).toBeInTheDocument();
-  });
-
-  it("does not offer a pack again that was opened on another phone", () => {
-    renderCard({ step: { kind: "spent", elsewhere: true } });
-    expect(screen.getByText("Already opened")).toBeInTheDocument();
-    expect(screen.getByRole("link")).toHaveAccessibleName("See today's cards again");
+    expect(screen.getByRole("link", { name: "Finish pack" })).toBeInTheDocument();
   });
 
   it("puts this event's own back on the stub of an opened pack", () => {
@@ -181,7 +163,7 @@ describe("the pack, as a state", () => {
     // A guest has no actor, so no secret cue and no streak — but the pack is
     // local, and it is theirs.
     renderCard({ pack: { state: "torn", left: 3 }, streak: null, packWaiting: false });
-    expect(screen.getByRole("link", { name: /finish your pack/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Finish pack" })).toBeInTheDocument();
     expect(screen.queryByTestId("streak-flame")).not.toBeInTheDocument();
   });
 });
@@ -270,6 +252,19 @@ describe("claiming a rung from home", () => {
     expect(screen.getByRole("button", { name: "Claim Three Days" })).toBeInTheDocument();
   });
 
+  it.each([
+    [3, "A bonus secret card."],
+    [7, "A bonus secret card: Rare or better."],
+    [14, "A bonus secret card: Epic or better."],
+    [30, "A bonus secret card: Legendary or better."],
+    [60, "A bonus secret card: Mythic, guaranteed."],
+  ])("says what day %i hands over, beside the button and to a screen reader", (days, pays) => {
+    const reward = streak({ current: 60 }).milestones.find((m) => m.days === days)!;
+    renderCard({ streak: streak(), waiting: [reward], canClaim: true });
+    expect(screen.getByText(pays)).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Claim/ })).toHaveAccessibleDescription(pays);
+  });
+
   it("hands the rung back when it is pressed", async () => {
     const onClaim = vi.fn();
     renderCard({ streak: streak(), waiting: [claimable], canClaim: true, onClaim });
@@ -296,7 +291,10 @@ describe("claiming a rung from home", () => {
 
   it("will not spend a claim with no connection behind it", () => {
     renderCard({ streak: streak(), waiting: [claimable], canClaim: true, offline: true });
-    expect(screen.getByRole("button", { name: /claim three days/i })).toBeDisabled();
+    const claim = screen.getByRole("button", { name: /claim three days/i });
+    expect(claim).toBeDisabled();
+    // Why it can't be pressed goes before what it would pay.
+    expect(claim).toHaveAccessibleDescription(/offline/i);
   });
 
   it("asks a guest for an account, and says which reward is waiting", () => {
@@ -305,6 +303,7 @@ describe("claiming a rung from home", () => {
     const link = screen.getByRole("link", { name: "Sign in to claim" });
     expect(link).toHaveAttribute("href", "/auth");
     expect(screen.getByText(/three days is waiting/i)).toBeInTheDocument();
+    expect(screen.getByText("A bonus secret card.")).toBeVisible();
     expect(screen.queryByRole("button", { name: /claim/i })).not.toBeInTheDocument();
   });
 

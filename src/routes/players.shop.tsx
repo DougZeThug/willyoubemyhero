@@ -18,6 +18,7 @@ import type { RosterCardLookup } from "@/components/trade-offer-card";
 import { DustShopPanel } from "@/components/dust-shop";
 import { PageTabs } from "@/components/page-tabs";
 import { useHeld } from "@/hooks/use-held";
+import { playerKnownAs, useKnownAs } from "@/hooks/use-known-as";
 import { MarketPanel } from "@/components/market-panel";
 import { FeedDegradedBanner, FeedError, FeedLoading } from "@/components/feed-state";
 import { dustLive } from "@/lib/dust";
@@ -121,9 +122,11 @@ function ShopPage() {
         name: ep?.participant.name ?? "—",
         frontUrl: cards.data?.[eventParticipantId]?.front ?? null,
         rarity: rarities.get(eventParticipantId) ?? rarityStyle("base"),
+        known: ep ? playerKnownAs(ep.participant) : [],
       };
     };
   }, [bundle, cards.data, rarities]);
+  const knownAs = useKnownAs(lookup);
 
   if (loading && !bundle) {
     return (
@@ -236,6 +239,7 @@ function ShopPage() {
                   nameFor={nameFor}
                   lookup={lookup}
                   heldOf={heldOf}
+                  knownAs={knownAs}
                   backUrl={cardBack.data?.urls ?? null}
                 />
               ) : (
@@ -248,6 +252,7 @@ function ShopPage() {
                   lookup={lookup}
                   heldOf={heldOf}
                   backUrl={cardBack.data?.urls ?? null}
+                  knownAs={knownAs}
                   show={area}
                   listing={listing}
                   onListing={setListing}

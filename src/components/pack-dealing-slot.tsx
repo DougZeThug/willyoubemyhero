@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { PackCardBack } from "@/components/pack-card-back";
 import { PackLight } from "@/components/pack-light";
 import { leagueTime } from "@/lib/league-day";
+import { heldHead } from "@/lib/pack";
 import type { ImageUrlSet } from "@/lib/media";
 
 /** How long the dealing slot stays wordless before it says the signal is slow. */
@@ -62,7 +63,7 @@ export function PackDealingSlot({
           ? "Nothing to deal today"
           : opensAt
             ? `Opens at ${leagueTime(opensAt)}`
-            : "Not ready yet"
+            : heldHead(null).title
         : again
           ? "Getting your cards…"
           : "Dealing…";
@@ -75,7 +76,9 @@ export function PackDealingSlot({
         )}
         {state === "unavailable" && early && (
           <p className="mt-1.5 text-sm text-muted-foreground">
-            You&apos;re early. Your pack is still sealed, and comes back by itself.
+            {opensAt
+              ? "You're early. Your pack is still sealed, and comes back by itself."
+              : heldHead(null).line}
           </p>
         )}
       </div>

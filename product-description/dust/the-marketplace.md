@@ -20,12 +20,25 @@ feed — so your stall is the only place you will ever learn that your card sold
 
 ## The simple case
 
-You have two copies of the same player and you want dust for one. Under Your
-stall you tap "List a card". A drawer opens with a grid of your spares. You tap
-one; a price box appears, already filled in with what the house would pay, and a
-line under it saying "The house would pay 40." You change it to 60 and tap "List
-for 60". The drawer closes, a toast says "Up for 60 dust", and the card appears
-in your stall.
+You have two copies of the same card and you want dust for one. Under My stall you
+tap "List a spare". A drawer opens with a line for each card you hold more than
+one of: its name, its set and "2 copies, 1 to spare". Over it is how many copies
+that comes to, "4 spare copies, of 4 cards". From seven cards on there is also a
+field that finds a card by its name, the people on it, its team or its set, and it
+stays for as long as something is typed in it.
+
+You tap a card and its copies open under it, each with its finish and what would
+stay: "Rare. You keep Mythic". Two copies of one finish are both there, as "copy 1"
+and "copy 2". You tap one; the price is already filled in with what the house would
+pay, and over it stands "You keep Mythic" again. You change it to 60 and tap "List
+for 60 dust". The drawer closes, a toast says "Up for 60 dust", and the card
+appears in your stall. Back goes to the list as it was left: the search, the open
+card and the place in it.
+
+A secret you hold once can be sold too, and is not in the list until it is asked
+for. Under the spares is **Include last copies** with how many that is, off every
+time the drawer opens, and what it means: the card leaves your vault. Somebody
+without a single spare reads "No spare copies yet." over the same button.
 
 Somebody else, on their own phone, sees that tile in the market with your name
 under it and a button reading "Buy · 60". They tap it. The card moves to them,

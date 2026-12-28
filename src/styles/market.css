@@ -10,6 +10,8 @@
 }
 .nf-page-head {
   display: flex;
+  /* At twice the text size the button goes under the title and not off the edge. */
+  flex-wrap: wrap;
   min-height: 48px;
   align-items: center;
   justify-content: space-between;
@@ -95,6 +97,31 @@
 .nf-blank > img {
   width: 116px;
   margin-bottom: 10px;
+}
+
+/* ---- The feed: two people, and under each what they let go of ----------------- */
+
+.nf-swap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.25rem minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 12px;
+  padding: 14px 2px;
+  border-bottom: 1px solid var(--line);
+}
+/* Its three parts are the first row of the same three columns, so each name stands over its own. */
+.nf-swap-who {
+  display: contents;
+}
+.nf-swap-who > b,
+.nf-swap-side {
+  overflow-wrap: anywhere;
+}
+.nf-swap-side {
+  grid-column: 1;
+}
+.nf-swap-side + .nf-swap-side {
+  grid-column: 3;
 }
 
 /* ---- An offer --------------------------------------------------------------- */

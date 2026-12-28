@@ -29,6 +29,36 @@ const closed = (text: string) => plain(text).replace(PUNCTUATION, "").trim().rep
 const words = (text: string) =>
   withoutAnd(plain(text).replace(PUNCTUATION, " ").trim().split(/\s+/)).filter(Boolean);
 
+/** "A.J." as "AJ", for a question: points between two letters say that they are one name. */
+const POINTED = /(^|[^\p{L}\p{N}])(\p{L}(?:\.\s?\p{L}(?![\p{L}\p{N}]))+)/gu;
+const askedWords = (query: string) =>
+  words(
+    plain(query).replace(POINTED, (_, before, pair: string) => before + pair.replace(/[.\s]/g, "")),
+  );
+
+/**
+ * The same words with the letters that stand alone put together again: "a", "j" as "aj". A pair of
+ * initials is one name, printed "A.J." on one card, "AJ" on the next, and typed either way.
+ */
+function withInitials(list: readonly string[]): string[] {
+  const out: string[] = [];
+  let run = "";
+  for (const word of list) {
+    if (word.length === 1) {
+      run += word;
+      continue;
+    }
+    if (run) out.push(run);
+    run = "";
+    out.push(word);
+  }
+  return run ? [...out, run] : out;
+}
+
+/** Everything a card's names can be said to begin with, its initials apart and together. */
+const beginnings = (names: readonly string[]) =>
+  names.map(words).flatMap((spoken) => [...spoken, ...withInitials(spoken)]);
+
 /** Whether the words from some point on, run together, begin with `run`. */
 const beginsWithin = (spoken: readonly string[], run: string) =>
   spoken.some((_, i) => spoken.slice(i).join("").startsWith(run));
@@ -45,7 +75,7 @@ type Answers = (name: string, known?: readonly string[]) => boolean;
 export function vaultSearch(query: string): Answers | null {
   const raw = query.trim().toLowerCase();
   if (raw === "") return null;
-  const asked = words(query);
+  const asked = askedWords(query);
   // Nothing in it is a letter or a figure. It may still be on a card.
   if (asked.length === 0) return (name) => name.toLowerCase().includes(raw);
 
@@ -59,8 +89,10 @@ export function vaultSearch(query: string): Answers | null {
     if (spoken.some((one) => beginsWithin(one, run))) return true;
     // "aj ryan", "toss aj": each word begins one that is on the card, in whatever order. Only
     // where such names are written down, or "the box" would start to find "The Big Ox Band".
-    const all = [...words(name), ...spoken.flat()];
-    return known.length > 0 && asked.every((word) => all.some((w) => w.startsWith(word)));
+    const all = beginnings([name, ...known]);
+    const each = (list: readonly string[]) =>
+      list.every((word) => all.some((w) => w.startsWith(word)));
+    return known.length > 0 && (each(asked) || each(withInitials(asked)));
   };
 }
 
@@ -81,9 +113,11 @@ export function namesFoundBy(
   const matches = vaultSearch(query);
   if (!matches) return [];
   const begins = (spoken: string[], word: string) => spoken.some((one) => one.startsWith(word));
-  const printed = [name, ...people].flatMap(words);
-  const left = matches(name, people) ? [] : words(query).filter((word) => !begins(printed, word));
+  const printed = beginnings([name, ...people]);
+  const left = matches(name, people)
+    ? []
+    : withInitials(askedWords(query)).filter((word) => !begins(printed, word));
   return aliases.filter(
-    (one) => matches("", [one]) || left.some((word) => begins(words(one), word)),
+    (one) => matches("", [one]) || left.some((word) => begins(beginnings([one]), word)),
   );
 }

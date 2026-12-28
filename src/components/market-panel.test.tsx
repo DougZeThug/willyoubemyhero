@@ -17,6 +17,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { useState } from "react";
+import type { TradeItemView } from "@/lib/trades";
+import { bigCollection } from "@/test/big-collection";
 import { createQueryWrapper } from "@/test/query";
 import { useIsPresenting } from "@/hooks/use-presentation";
 import { MarketPanel, type MarketPanelProps } from "./market-panel";
@@ -615,6 +617,123 @@ describe("failed reads", () => {
     sparesFn.mockClear();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(sparesFn).toHaveBeenCalledTimes(1));
+  });
+});
+
+// 105 rows used to stand here, 97 of them somebody's only copy and the first real spare in 39th
+// place. It starts with what is spare now.
+describe("a returning collector's spares", () => {
+  const { spares, secrets } = bigCollection();
+  const card = (place: number) => secrets[place]!;
+  beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    sparesFn.mockResolvedValue(spares);
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  });
+  const knownAs = (item: TradeItemView): string[] =>
+    item.kind === "secret" ? (secrets.find((c) => c.id === item.cardId)?.aliases ?? []) : [];
+
+  async function opened() {
+    renderStall({ knownAs });
+    await userEvent.click(await screen.findByRole("button", { name: /list a spare/i }));
+    return within(await screen.findByRole("dialog", { name: "List a spare" }));
+  }
+  const cards = (sheet: ReturnType<typeof within>) =>
+    sheet.queryAllByRole("button", { expanded: false });
+
+  it("starts with the four that can go and leave one behind", async () => {
+    const sheet = await opened();
+    expect(sheet.getByText("4 spare copies, of 4 cards.")).toBeInTheDocument();
+    expect(cards(sheet)).toHaveLength(4);
+    for (const row of cards(sheet)) expect(row).toHaveTextContent("2 copies, 1 to spare");
+    expect(sheet.queryByText("Last copy")).toBeNull();
+    // Another set than the next one, so two cards of one name can be told apart.
+    expect(cards(sheet)[0]).toHaveTextContent(/Sunday Club|Loose Change|Founders Cookout/);
+  });
+
+  it("asks which copy goes, and says which one stays", async () => {
+    const sheet = await opened();
+    await userEvent.click(sheet.getByRole("button", { name: new RegExp(card(38).name) }));
+    const copies = within(sheet.getByRole("list", { name: `Your copies of ${card(38).name}` }));
+    await userEvent.click(copies.getByRole("button", { name: /^.*Rare.*You keep Mythic/ }));
+
+    const price = within(await screen.findByRole("dialog", { name: "Price your spare" }));
+    expect(price.getByText("You keep").nextSibling).toHaveTextContent("Mythic");
+    expect(price.queryByText(/leaves your vault/)).toBeNull();
+    listFn.mockResolvedValue({ ok: true, listingId: LISTING, price: 9 });
+    await userEvent.click(price.getByRole("button", { name: /list for/i }));
+    const rare = spares.secrets.find((s) => s.cardId === card(38).id && s.tier === "rare")!;
+    expect(listFn).toHaveBeenCalledWith({
+      data: { kind: "secret", pullId: rare.pullId, price: expect.any(Number) },
+    });
+  });
+
+  it("offers both of two that are alike, each as itself", async () => {
+    const sheet = await opened();
+    await userEvent.click(sheet.getByRole("button", { name: new RegExp(card(69).name) }));
+    const copies = within(sheet.getByRole("list", { name: `Your copies of ${card(69).name}` }));
+    expect(copies.getAllByRole("button")).toHaveLength(2);
+    await userEvent.click(copies.getByRole("button", { name: /copy 2/ }));
+    const price = within(await screen.findByRole("dialog", { name: "Price your spare" }));
+    listFn.mockResolvedValue({ ok: true, listingId: LISTING, price: 9 });
+    await userEvent.click(price.getByRole("button", { name: /list for/i }));
+    const [, second] = spares.secrets.filter((s) => s.cardId === card(69).id);
+    expect(listFn.mock.lastCall![0].data.pullId).toBe(second!.pullId);
+  });
+
+  it("lets last copies in only when asked, and warns before one is priced", async () => {
+    const sheet = await opened();
+    const include = sheet.getByRole("button", { name: /include last copies/i });
+    expect(include).toHaveAttribute("aria-pressed", "false");
+    expect(sheet.getByText(/then it leaves your vault/)).toBeInTheDocument();
+    await userEvent.click(include);
+    const last = within(sheet.getByRole("region", { name: "Last copies" }));
+    expect(last.getAllByText("Last copy")).toHaveLength(97);
+    await userEvent.click(last.getByRole("button", { name: new RegExp(`${card(0).name}.*Last copy`) })); // prettier-ignore
+    expect(await screen.findByText(/When it sells, it leaves your vault/)).toBeInTheDocument();
+  });
+
+  it("finds a card by its team, and says where the match is when no spare is one", async () => {
+    const sheet = await opened();
+    const field = sheet.getByRole("searchbox", { name: "Find a card" });
+    await userEvent.type(field, "salt pepper");
+    expect(sheet.getByText("No spare goes by that.")).toBeInTheDocument();
+    const include = sheet.getByRole("button", { name: /include last copies/i });
+    expect(include).toHaveTextContent("12");
+    await userEvent.click(include);
+    expect(sheet.getAllByText("Last copy")).toHaveLength(12);
+    await userEvent.clear(field);
+    await userEvent.type(field, "zzz");
+    expect(sheet.getByText("None of these cards goes by that.")).toBeInTheDocument();
+  });
+
+  it("comes back from the price to the card it was left at", async () => {
+    const sheet = await opened();
+    await userEvent.type(sheet.getByRole("searchbox"), card(38).name);
+    await userEvent.click(sheet.getByRole("button", { name: new RegExp(`${card(38).name}.*2 copies`) })); // prettier-ignore
+    await userEvent.click(sheet.getByRole("button", { name: /You keep Rare/ }));
+    const price = within(await screen.findByRole("dialog", { name: "Price your spare" }));
+    await userEvent.click(price.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("searchbox")).toHaveValue(card(38).name);
+    const row = screen.getByRole("button", { expanded: true });
+    expect(row).toHaveTextContent(card(38).name);
+    expect(row).toHaveFocus();
+    expect(listFn).not.toHaveBeenCalled();
+  });
+
+  it("explains the choice to somebody without a single spare", async () => {
+    sparesFn.mockResolvedValue({ ...spares, secrets: spares.secrets.filter((s) => s.lastCopy) });
+    const sheet = await opened();
+    expect(sheet.getByText("No spare copies yet.")).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: /include last copies/i })).toBeInTheDocument();
+    expect(cards(sheet)).toHaveLength(0);
+  });
+
+  it("stays as short for a Vault that has grown by fifty", async () => {
+    sparesFn.mockResolvedValue(bigCollection(169).spares);
+    expect(cards(await opened())).toHaveLength(4);
   });
 });
 

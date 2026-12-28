@@ -1,11 +1,13 @@
 // The Showcase: which card it opens on, how to get to the others, and what it says when there is
 // nothing to put on it. That Back puts it away is use-quiet-stage.test.tsx.
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ViewerCard } from "./card-viewer";
 import { ShowcaseDisplay } from "./showcase-display";
 import type { StageCard } from "./showcase-stage";
+import { useDisplayEdit } from "@/hooks/use-display-change";
 import type { StageEditor } from "@/hooks/use-stage";
 import { rarityStyle } from "@/lib/card-rarity";
 import { createQueryWrapper } from "@/test/query";
@@ -29,8 +31,16 @@ const player = (id: string, name: string): ViewerCard => ({
 });
 const THREE = [player("a", "Alice"), player("b", "Bob"), player("c", "Cal")];
 const HELD: StageCard[] = THREE.map((card) => ({ id: `p:${card.id}`, name: card.name, url: null }));
+/** More than anybody looks through without a field to type in. */
+const MANY: StageCard[] = [
+  ...HELD,
+  { id: "s:t", name: "Mr Test", url: null, collection: "pets", known: ["Dana", "Sunday Side"] },
+  { id: "s:ada", name: "Ada", url: null, collection: "pets", known: [] },
+  ...["Kit", "Moss", "Pip"].map((name) => ({ id: `s:${name}`, name, url: null, collection: null })),
+];
 /** Everything read, and all of it on the stage unless a test says otherwise. */
 const editor = (over: Partial<StageEditor> = {}): StageEditor => ({
+  owner: "m:me@e1",
   held: HELD,
   start: HELD.map((card) => card.id),
   unread: () => false,
@@ -40,9 +50,25 @@ const editor = (over: Partial<StageEditor> = {}): StageEditor => ({
 });
 const NONE = editor({ held: [], start: [] });
 
-type Props = React.ComponentProps<typeof ShowcaseDisplay>;
-function Screen(props: Partial<Props>) {
+type Props = Omit<React.ComponentProps<typeof ShowcaseDisplay>, "edit"> & {
+  /** Whether the phone keeps what it is given. */
+  onSave: (ids: readonly string[], line?: string) => boolean;
+};
+/** With a display of the real kind under it: what is saved is what stands there. */
+function Screen({ onSave = () => true, stage = editor(), ...props }: Partial<Props>) {
   const quiet = useQuietStage();
+  const [now, setNow] = useState<Partial<StageEditor>>({});
+  const edit = useDisplayEdit({
+    held: stage.held,
+    editor: { ...stage, ...now },
+    save: (start, line = "") => {
+      setNow({ start, line });
+      return onSave(start, line);
+    },
+  });
+  const up = now.start?.map(
+    (id) => THREE.find((card) => `p:${card.id}` === id) ?? player(id, `print ${id}`),
+  );
   return (
     <>
       <button type="button" onClick={quiet.present}>
@@ -50,10 +76,10 @@ function Screen(props: Partial<Props>) {
       </button>
       <ShowcaseDisplay
         quiet={quiet}
-        cards={THREE}
-        stage={editor()}
+        cards={up ?? THREE}
+        stage={{ ...stage, ...now }}
         missing={null}
-        onSave={vi.fn(() => true)}
+        edit={edit}
         onRetry={vi.fn()}
         read="known"
         {...props}
@@ -264,6 +290,122 @@ describe("the sheet the display is chosen on", () => {
     expect(sheet.getByRole("button", { name: "Take Bob off the stage" })).toBeEnabled();
   });
 
+  describe("with all three spots taken", () => {
+    const full = (over: Partial<Props> = {}) =>
+      open({ stage: editor({ held: MANY, line: "The lawyers" }), ...over });
+    const find = (sheet: ReturnType<typeof within>) =>
+      sheet.getByRole("searchbox", { name: "Find one of your cards" });
+    const question = () => screen.findByRole("heading", { name: "Which card comes off?" });
+    const words = (spots: () => HTMLElement[]) => spots().map((li) => li.textContent);
+    const put = (name: string) => screen.getByRole("button", { name: `Put ${name} on the stage` });
+
+    it("leaves every other card alive, and says each by name and by set", async () => {
+      const { sheet } = await full();
+      const rest = sheet.getAllByRole("button", { name: /^Put / });
+      expect(rest).toHaveLength(5);
+      for (const card of rest) expect(card).toBeEnabled();
+      expect(put("Mr Test, Pets")).toHaveTextContent("Mr TestPets");
+    });
+
+    it("finds a card by who is on it, then asks whose spot it gets, and only Save changes the stage", async () => {
+      const { sheet, spots, save, onSave } = await full();
+      await userEvent.type(find(sheet), "sunday side");
+      expect(sheet.getAllByRole("button", { name: /^Put / })).toHaveLength(1);
+      await userEvent.click(put("Mr Test, Pets"));
+      expect(await question()).toBeInTheDocument();
+      expect(sheet.getByText("Mr Test takes its place.")).toBeInTheDocument();
+      expect(sheet.getByText("The lawyers")).toBeInTheDocument();
+      await userEvent.click(sheet.getByRole("button", { name: "Take Alice off" }));
+      // The very spot, with the others and the featured one where they were.
+      expect(words(spots)).toEqual(["MTMr TestPets", "FeaturedBBobRosterLeft", "CCalRosterLeft"]);
+      expect(sheet.getByRole("status")).toHaveTextContent("Mr Test in, Alice out.");
+      expect(sheet.getByRole("status")).toHaveFocus();
+      expect(onSave).not.toHaveBeenCalled();
+      await save();
+      expect(onSave).toHaveBeenCalledWith(["s:t", "p:b", "p:c"], "The lawyers");
+    });
+
+    it("is back at the same card in the same answers when the question is called off", async () => {
+      const { sheet, spots } = await full();
+      const before = words(spots);
+      await userEvent.type(find(sheet), "test");
+      await userEvent.click(put("Mr Test, Pets"));
+      await question();
+      await userEvent.click(sheet.getByRole("button", { name: "Cancel" }));
+      expect(words(spots)).toEqual(before);
+      expect(find(sheet)).toHaveValue("test");
+      expect(put("Mr Test, Pets")).toHaveFocus();
+    });
+
+    it("changes nothing on Cancel, and starts from what stands there the next time", async () => {
+      const { sheet, onSave } = await full();
+      await userEvent.click(sheet.getByRole("button", { name: "Take Alice off the stage" }));
+      await userEvent.click(sheet.getByRole("button", { name: "Cancel" }));
+      expect(onSave).not.toHaveBeenCalled();
+      expect(stage().getByText("Card 2 of 3, Bob")).toBeInTheDocument();
+    });
+
+    it("says so when nothing goes by that, and when what does is up there already", async () => {
+      const { sheet } = await full();
+      await userEvent.type(find(sheet), "zzz");
+      expect(sheet.getByRole("status")).toHaveTextContent("None of your cards goes by that.");
+      await userEvent.clear(find(sheet));
+      await userEvent.type(find(sheet), "cal");
+      expect(sheet.getByRole("status")).toHaveTextContent("Already on the stage.");
+    });
+
+    /** Bob's spot goes to the card called Mr Test, and it is saved. */
+    const swap = async (onSave?: Props["onSave"]) => {
+      const { sheet } = await full(onSave ? { onSave } : {});
+      await userEvent.click(put("Mr Test, Pets"));
+      await question();
+      await userEvent.click(sheet.getByRole("button", { name: "Take Bob off" }));
+      await userEvent.click(sheet.getByRole("button", { name: /^Save display/ }));
+      return sheet;
+    };
+    const said = () => within(stage().getByTestId("under")).getByRole("status", { hidden: true });
+    const press = (name: string) =>
+      userEvent.click(screen.getByRole("button", { name, hidden: true }));
+
+    it("says by name what it saved, on the stage itself, and Undo puts all of it back", async () => {
+      const onSave = vi.fn((..._: unknown[]) => true);
+      await swap(onSave);
+      expect(said()).toHaveTextContent("Mr Test in, Bob out");
+      await press("Undo");
+      expect(onSave).toHaveBeenLastCalledWith(["p:a", "p:b", "p:c"], "The lawyers");
+      expect(said()).toHaveTextContent("Back as it was");
+      expect(said()).toHaveFocus();
+      expect(screen.queryByRole("button", { name: "Undo", hidden: true })).toBeNull();
+    });
+
+    it("goes back to the first display with Undo when it took two tries to save the second", async () => {
+      const onSave = vi.fn((..._: unknown[]) => true).mockReturnValueOnce(false);
+      const sheet = await swap(onSave);
+      await userEvent.click(sheet.getByRole("button", { name: /^Try again/ }));
+      expect(said()).toHaveTextContent("Mr Test in, Bob out");
+      await press("Undo");
+      expect(onSave).toHaveBeenLastCalledWith(["p:a", "p:b", "p:c"], "The lawyers");
+    });
+
+    it("says it when the phone would not save the Undo, and tries again when asked", async () => {
+      const onSave = vi.fn((..._: unknown[]) => true);
+      await swap(onSave);
+      onSave.mockReturnValueOnce(false);
+      await press("Undo");
+      expect(said()).toHaveTextContent(/^Back as it was\. This phone didn't save it/);
+      expect(screen.queryByRole("button", { name: "Undo", hidden: true })).toBeNull();
+      await press("Try again");
+      expect(onSave).toHaveBeenLastCalledWith(["p:a", "p:b", "p:c"], "The lawyers");
+      expect(said()).toHaveTextContent(/^Back as it was$/);
+    });
+
+    it("stops offering it once they turn to the next card for somebody", async () => {
+      await swap();
+      fireEvent.keyDown(document, { key: "ArrowRight" });
+      expect(screen.queryByRole("button", { name: "Undo", hidden: true })).toBeNull();
+    });
+  });
+
   /** Alice's card is pinned first, and her shelf has not answered. */
   const late = (why: "loading" | "failed") =>
     editor({ held: HELD.slice(1), unread: (id) => id === "p:a", late: why });
@@ -285,6 +427,36 @@ describe("the sheet the display is chosen on", () => {
     await userEvent.click(within(spots()[0]!).getByRole("button", { name: /could not be read/ }));
     await save();
     expect(onSave).toHaveBeenCalledWith(["p:b", "p:c"], "");
+  });
+
+  it("does not offer to swap a card out either while nobody can see which one it is", async () => {
+    const one = { id: "s:t", name: "Mr Test", url: null, collection: "pets" };
+    const stage = (why: "loading" | "failed") => ({ ...late(why), held: [...HELD.slice(1), one] });
+    const { sheet, rerender } = await open({ stage: stage("loading") });
+    await userEvent.click(sheet.getByRole("button", { name: /^Put Mr Test/ }));
+    const up = () => within(screen.getByRole("list", { name: "In your Showcase now" }));
+    expect(up().getByText("Loading…")).toBeInTheDocument();
+    expect(up().getAllByRole("button")).toHaveLength(2);
+    // Not coming at all is something else: then it can be let go of unseen.
+    rerender(<Screen stage={stage("failed")} />);
+    expect(up().getAllByRole("button")).toHaveLength(3);
+  });
+
+  it("goes away for the next person, and starts over once their display is known", async () => {
+    const { sheet, rerender, onSave } = await open({});
+    await userEvent.click(sheet.getByRole("button", { name: /^Take Bob off/ }));
+    expect(sheet.getByRole("button", { name: /^Put Bob/ })).toBeInTheDocument();
+    // Nobody knows yet what is on theirs, and there was a Save under an empty list here.
+    rerender(<Screen stage={editor({ owner: "m:dana@e1", held: [], start: null })} onSave={onSave} />); // prettier-ignore
+    const down = () => expect(stage().getByRole("dialog", { hidden: true })).toHaveAttribute("data-state", "closed"); // prettier-ignore
+    down();
+    expect(screen.queryByRole("button", { name: /^Save display/, hidden: true })).toBeNull();
+    // It is not up again by itself either, once theirs is there.
+    rerender(<Screen stage={editor({ owner: "m:dana@e1" })} onSave={onSave} />);
+    down();
+    await userEvent.click(stage().getByRole("button", { name: "Edit", hidden: true }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Save display/ }));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(["p:a", "p:b", "p:c"], "");
   });
 
   it("lets go of a late card that turns out to have been traded away", async () => {

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftRight, PackageOpen } from "lucide-react";
-import { earlyLine, nextPackLabel, type PackStep } from "@/lib/pack";
+import { heldHead, nextPackLabel, type PackStep } from "@/lib/pack";
 import { cn } from "@/lib/utils";
 
 type Ask = { go: () => void; canTrade: boolean };
@@ -57,7 +57,7 @@ export function MissingCard({
   const pack = PACK_ACTION[step.kind];
   const note =
     step.kind === "early"
-      ? earlyLine(step.opensAt)
+      ? heldNote(step.opensAt)
       : step.kind === "none"
         ? "Nothing is in the packs right now."
         : null;
@@ -108,4 +108,10 @@ function Actions({ pack, ask }: { pack: string | undefined; ask: Ask | null }) {
       {!askLeads && askButton}
     </div>
   );
+}
+
+/** The whole of it in one line, where there is no heading. The one with a time says it all. */
+function heldNote(opensAt: string | null): string {
+  const { title, line } = heldHead(opensAt);
+  return opensAt ? line : `${title}. ${line}`;
 }

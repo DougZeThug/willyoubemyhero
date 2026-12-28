@@ -82,6 +82,23 @@ describe("the picture", () => {
     expect(card.shareFile).toHaveBeenCalledExactlyOnceWith(await card.renderCardPng.mock.results[1]!.value); // prettier-ignore
   });
 
+  it("has the cards in one order: on the picture, on the switches and in the description", async () => {
+    // A special, a player, a special. The picture used to put the player first.
+    const names = ["Pickles", "Alice Ace", "Bob Blitz"];
+    const mixed = names.map((name) => ({ ...cards.find((c) => c.name === name)!, secret: name !== "Alice Ace" })); // prettier-ignore
+    render(<SharePackSheet open onClose={vi.fn()} cards={mixed} issue={ISSUE} progress={null} />);
+    await ready();
+    const described = () => screen.getByRole("img").getAttribute("alt")!.split(": ")[1]!.split("; "); // prettier-ignore
+    const switches = () => screen.getAllByRole("switch").map((s) => s.getAttribute("aria-label")!.replace("Show ", "")); // prettier-ignore
+    const source = document.querySelector<HTMLElement>('[inert][aria-hidden="true"]')!;
+    const pictured = () => [...names].sort((a, b) => source.textContent.indexOf(a) - source.textContent.indexOf(b)).filter((n) => source.textContent.includes(n)); // prettier-ignore
+    for (const order of [described(), switches(), pictured()]) expect(order).toEqual(names);
+    await leaveOut("Alice Ace");
+    await ready();
+    for (const order of [described(), pictured()]) expect(order).toEqual(["Pickles", "Bob Blitz"]);
+    expect(switches()).toEqual(names);
+  });
+
   it("cannot go anywhere with nothing on it", async () => {
     open();
     await ready();

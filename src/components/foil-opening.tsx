@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { PackCardBack } from "@/components/pack-card-back";
-import { SeamGrip } from "@/components/seam-grip";
+import { GripHold, SeamGrip } from "@/components/seam-grip";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { cue, playTearTick } from "@/lib/card-sfx";
 import {
@@ -102,6 +102,8 @@ export function FoilOpening({
   const doneRef = useRef(false);
   const [opening, setOpening] = useState(false);
   const shut = !opening && (standby || waiting);
+  /** It is the pack on the stand, and can be torn. */
+  const ripe = !opening && !shut;
   const reduced = usePrefersReducedMotion();
   // Read by the frame loop, which outlives the render that started it.
   const callbacks = useRef({ onTear, onDone, onReady, onFail });
@@ -364,8 +366,8 @@ export function FoilOpening({
           ref={packRef}
           type="button"
           // Named only while it is the pack: there is never a second one to tear.
-          aria-label={opening || shut ? undefined : "Tear the pack open"}
-          aria-hidden={opening || shut || undefined}
+          aria-label={ripe ? "Tear the pack open" : undefined}
+          aria-hidden={!ripe || undefined}
           tabIndex={opening ? -1 : 0}
           onKeyDown={(e) => {
             if (e.key !== "Enter" && e.key !== " ") return;
@@ -381,10 +383,12 @@ export function FoilOpening({
               stageRef.current.finger = null;
           }}
           className={cn(
-            "block aspect-[2/3] w-full touch-none rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            "block aspect-[2/3] w-full touch-none select-none rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-primary",
             !opening && "cursor-grab active:cursor-grabbing",
           )}
-        />
+        >
+          {ripe && <GripHold className="-rotate-4" />}
+        </button>
         {Array.from({ length: slots }, (_, i) => (
           <div
             key={i}
@@ -409,7 +413,7 @@ export function FoilOpening({
           standby && "invisible",
         )}
       />
-      {!opening && !shut && (
+      {ripe && (
         <div className="nf-pack-here pointer-events-none relative z-30 aspect-[2/3] w-(--pk-unit) -rotate-4">
           <SeamGrip ref={gripRef} />
         </div>

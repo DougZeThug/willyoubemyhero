@@ -155,9 +155,31 @@ export function waitingLine(waiting: readonly { label: string }[]): string | nul
   return `${next.label} is waiting${rest.length > 0 ? `, and ${rest.length} more after it` : ""}.`;
 }
 
+/** What collecting one hands over: "A bonus secret card: Rare or better." */
+export function rewardLine({ tierFloor }: Pick<StreakMilestone, "tierFloor">): string {
+  return `A bonus secret card${tierFloor ? `: ${secretTierFloorLabel(tierFloor)}` : ""}.`;
+}
+
 /** The next rung above this streak, or null once they are all behind you. */
 export function nextMilestone(streak: number): StreakMilestone | null {
   return STREAK_MILESTONES.find((m) => m.days > streak) ?? null;
+}
+
+/**
+ * How far along the ribbon of rewards a run is, from 0 to 1.
+ *
+ * The rewards stand at even steps on it, though the days between them double: drawn to scale the
+ * first three would be on top of one another. So a run is as far past one of them as it has got
+ * towards the next.
+ */
+export function ribbonAt(streak: number): number {
+  const next = STREAK_MILESTONES.findIndex((m) => m.days > streak);
+  if (next < 0) return 1;
+  const from = STREAK_MILESTONES[next - 1]?.days ?? 0;
+  const part = (streak - from) / (STREAK_MILESTONES[next]!.days - from);
+  // Each has a column of its own and stands in the middle of it, so the first step is half as long.
+  const steps = next === 0 ? part / 2 : next - 0.5 + part;
+  return steps / STREAK_MILESTONES.length;
 }
 
 /**

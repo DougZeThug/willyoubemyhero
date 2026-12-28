@@ -1,3 +1,5 @@
+import type { Ref } from "react";
+
 /**
  * What a search of the binder came to, and the way to look at the cards themselves.
  *
@@ -8,11 +10,13 @@ export function VaultResults({
   mine,
   missing,
   onShow,
+  showRef,
 }: {
   mine: number;
   missing: number;
   /** Stands the ones they hold up, one after the other. */
   onShow: () => void;
+  showRef?: Ref<HTMLButtonElement>;
 }) {
   const says = [mine > 0 && `${mine} yours`, missing > 0 && `${missing} missing`].filter(Boolean);
   return (
@@ -23,7 +27,7 @@ export function VaultResults({
         {says.join(" · ")}
       </p>
       {mine > 0 && (
-        <button type="button" className="nf-textlink" onClick={onShow}>
+        <button ref={showRef} type="button" className="nf-textlink" onClick={onShow}>
           {mine === 1 ? "Show this card" : `Show these ${mine} cards`}
         </button>
       )}

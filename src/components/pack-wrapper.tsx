@@ -19,7 +19,7 @@ import {
   TEAR_SEGMENTS,
   type TearPoint,
 } from "@/lib/pack-tear";
-import { SeamGrip } from "@/components/seam-grip";
+import { GripHold, SeamGrip } from "@/components/seam-grip";
 import { BRAND_NAME } from "@/lib/brand";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { cn, nth } from "@/lib/utils";
@@ -566,7 +566,9 @@ export function PackWrapper({
         // No overflow-hidden and no background: the torn pieces have to leave this
         // box, and the cards behind it have to be occluded by it in 3D rather than
         // clipped by it in 2D. Both live on the inner box below.
-        "relative mx-auto aspect-[2/3] w-full outline-offset-8",
+        // Not selectable: a pull that stopped short used to leave the lettering marked, and a mouse
+        // that took hold of marked lettering dragged that away instead of tearing.
+        "relative mx-auto aspect-[2/3] w-full select-none outline-offset-8",
         tearable && "cursor-grab touch-none active:cursor-grabbing",
       )}
       style={{
@@ -907,7 +909,12 @@ export function PackWrapper({
 
       {/* Where to start, until somebody has. Faded by the front rather than unmounted, because
           unmounting it would need the drag to go through React. */}
-      {tearable && <SeamGrip opacity={hintOpacity} />}
+      {tearable && (
+        <>
+          <SeamGrip opacity={hintOpacity} />
+          <GripHold />
+        </>
+      )}
     </motion.div>
   );
 }

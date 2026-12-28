@@ -160,6 +160,10 @@ export function ViewerFace({
   );
 }
 
+/** Which print is up. A secret at another level is another one: a line-up can hold both. */
+const printOf = (card: ViewerCard) =>
+  card.kind === "secret" ? `${card.id} ${card.tier}` : card.id;
+
 /**
  * The card, as big as the phone allows, before anything else.
  *
@@ -190,6 +194,7 @@ export function CardViewer({
   introduction,
   display,
   backLabel = "Vault",
+  fromStage = false,
   over,
 }: {
   cards: ViewerCard[];
@@ -213,6 +218,11 @@ export function CardViewer({
   display?: DisplayPin;
   /** Where closing goes. */
   backLabel?: string;
+  /**
+   * Opened over the quiet stage, with the cards that stand on it. Closing is that stage again at
+   * the card that is up by then, so the way back says which one of them that is.
+   */
+  fromStage?: boolean;
   /**
    * Something that has the screen for now: the introduction playing. Drawn inside this
    * surface, so the viewer keeps its place, its dark room and the focus it has to give
@@ -259,9 +269,10 @@ export function CardViewer({
 
   // A new card always lands face up, however the last one was left.
   // Reset during render when the card changes, so the new one never paints flipped.
-  const [flippedFor, setFlippedFor] = useState(card?.id);
-  if (flippedFor !== card?.id) {
-    setFlippedFor(card?.id);
+  const print = card && printOf(card);
+  const [flippedFor, setFlippedFor] = useState(print);
+  if (flippedFor !== print) {
+    setFlippedFor(print);
     setFlipped(false);
   }
 
@@ -302,6 +313,7 @@ export function CardViewer({
     card.kind === "roster" ? rosterFavouriteId(card.id) : secretFavouriteId(card.id);
   const pinned = favourites.isFavourite(favouriteId);
 
+  const backToPlace = cards.length > 1 ? `Back to ${index + 1} of ${cards.length}` : "Back";
   const go = (dir: -1 | 1) => {
     if (cards.length < 2) return;
     onStep(stepIndex(index, cards.length, dir));
@@ -358,13 +370,16 @@ export function CardViewer({
       onSelect: onCompare,
     });
   }
-  const turn = (dir: -1 | 1) =>
-    cards.length > 1
-      ? {
-          label: `${dir === 1 ? "Next" : "Previous"}: ${cards[stepIndex(index, cards.length, dir)]?.name ?? ""}`,
-          go: () => go(dir),
-        }
-      : undefined;
+  const turn = (dir: -1 | 1) => {
+    const to = cards.length > 1 ? cards[stepIndex(index, cards.length, dir)] : undefined;
+    if (!to) return undefined;
+    // The same card at its other level is told apart by nothing but that.
+    const level = to.kind === "secret" && to.id === card.id ? `, ${secretTierLabel(to.tier)}` : "";
+    return {
+      label: `${dir === 1 ? "Next" : "Previous"}: ${to.name}${level}`,
+      go: () => go(dir),
+    };
+  };
 
   return (
     // Outside the details page's subtree, so the viewer is a tier scope of its own.
@@ -390,10 +405,10 @@ export function CardViewer({
         <div className="nf-inspect-top">
           <button type="button" onClick={onClose} className="nf-backlink">
             <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
-            {backLabel}
+            {fromStage ? backToPlace : backLabel}
           </button>
           <span className="nf-mark text-muted-foreground">
-            {cards.length > 1 ? `${index + 1} / ${cards.length}` : ""}
+            {cards.length > 1 && !fromStage ? `${index + 1} / ${cards.length}` : ""}
           </span>
           <div>
             {/* Never on a locked slot: there is nothing to pin about a card you have not
@@ -451,7 +466,7 @@ export function CardViewer({
         <div className="nf-duo">
           <CardStage prev={turn(-1)} next={turn(1)}>
             <ZoomPanFrame
-              subject={card.id}
+              subject={printOf(card)}
               onSwipe={go}
               // Down to leave, up for more. The one gesture reader owns both, so
               // there is no second layer contending for the same pointer.

@@ -1,0 +1,117 @@
+// A collector who has been at this for months: 119 different prints, four of them held twice.
+//
+// Every list here was drawn for nine cards and tested with nine, and each of them went wrong at a
+// hundred in its own way. The unit tests hold the rules; what only a browser proves is that the
+// screens join up: the short list to the price, the swap to a reload, the presentation to the card
+// behind Details and back. None of it may write anything, so every test ends by saying so.
+import { bigCollection, BIG_SETS } from "../src/test/big-collection";
+import { BUNDLE, expect, test, type ServerFnMock } from "./fixtures";
+import type { Page } from "@playwright/test";
+
+const { secrets, spares } = bigCollection(119, "p-alice");
+/** The cards of one made-up household, for a search that leaves five of the 119. */
+const PORCH = ["Ada Porch", "Ben Porch", "Cy Porch", "Kit Moss", "Porch Lights"];
+
+async function collector(page: Page, server: ServerFnMock) {
+  const event = { ...BUNDLE.event, dust_enabled: true };
+  server.set("getActiveEvent", event);
+  server.set("getEventBundle", { ...BUNDLE, event });
+  server.set("getSecretCollections", { collections: BIG_SETS });
+  server.set("getDustBalance", { balance: 40 });
+  server.set("getTradeSpares", spares);
+  server.set("getMySecrets", {
+    pulled: spares.secrets.length,
+    cards: secrets.map((card, i) =>
+      i % 3 === 0 && i / 3 < PORCH.length
+        ? { ...card, name: PORCH[i / 3]!, aliases: ["Porch Lights"] }
+        : card,
+    ),
+  });
+  server.set("getMyCardStats", { cards: [], packsOpened: 41, firstPackOn: "2025-10-28" });
+  await page.addInitScript(
+    (token) => {
+      localStorage.setItem("wwbh:member-token", token);
+      localStorage.setItem("wwbh:member-name", "Alice Ace");
+    },
+    `m.p-alice.${Date.now() + 60 * 60_000}.signature`,
+  );
+}
+
+/** What the page asked the server to change. Reading, and keeping a session going, is no change. */
+const writes = (server: ServerFnMock) =>
+  server.calls.filter((name) => !/^(get|list|startGuestSession|renewMemberSession)/.test(name));
+
+test("the Market starts with the four that can go, and says which copy stays", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  await page.goto("/players/shop");
+  await page.getByRole("button", { name: "My stall" }).click();
+  await page.getByRole("button", { name: "List a spare" }).first().click();
+
+  const sheet = page.getByRole("dialog", { name: "List a spare" });
+  await expect(sheet.getByText("4 spare copies, of 4 cards.")).toBeVisible();
+  await expect(sheet.getByText("Last copy")).toHaveCount(0);
+  const titles = sheet.getByRole("button", { name: /2 copies, 1 to spare/ });
+  await expect(titles).toHaveCount(4);
+  // The first of them without scrolling anything, where it used to be the 39th row.
+  await expect(titles.first()).toBeInViewport();
+
+  await sheet.getByRole("button", { name: new RegExp(secrets[38]!.name) }).click();
+  await sheet.getByRole("button", { name: /Rare.*You keep Mythic/ }).click();
+  await expect(page.getByRole("dialog", { name: "Price your spare" })).toContainText("Mythic");
+  expect(writes(server)).toEqual([]);
+});
+
+test("a full Showcase takes a searched card for a named one, and keeps it over a reload", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  await page.goto("/players");
+  await page.getByRole("button", { name: "Edit showcase" }).click();
+  const sheet = page.getByRole("dialog", { name: "Edit showcase" });
+  await sheet.getByRole("searchbox").fill("Porch");
+  const card = sheet.getByRole("button", { name: /Ben Porch/ });
+  await expect(card).toBeEnabled();
+  await card.click();
+  // The three on the stage, each by its name. The sheet is called by the question it asks now.
+  const off = page.getByRole("dialog").getByRole("button", { name: /^Take .* off$/ });
+  await expect(off).toHaveCount(3);
+  await off.nth(1).click();
+  await sheet.getByRole("button", { name: /^Save display/ }).click();
+  await expect(sheet).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.locator(".nf-fan").getByRole("button", { name: /Ben Porch/ })).toBeVisible();
+  expect(writes(server)).toEqual([]);
+});
+
+test("Details from the fourth of five goes back to the fourth of five", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  await page.goto("/players");
+  // The collection is in, so the page is listening: a press before that is a press on a picture.
+  await expect(page.getByRole("button", { name: "Edit showcase" })).toBeVisible();
+  await page.getByRole("button", { name: "Find in your vault" }).click();
+  await page.getByRole("searchbox").fill("porch");
+  await page
+    .getByRole("button", { name: /^Show / })
+    .first()
+    .click();
+
+  const stage = page.getByTestId("quiet-stage");
+  await expect(stage).toBeVisible();
+  for (let step = 0; step < 3; step++) await page.keyboard.press("ArrowRight");
+  await expect(stage).toContainText("Card 4 of 5");
+  await page.getByRole("button", { name: "Details" }).click();
+  const back = page.getByTestId("card-viewer").getByRole("button", { name: "Back to 4 of 5" });
+  await back.click();
+  await expect(stage).toContainText("Card 4 of 5");
+  await page.keyboard.press("ArrowRight");
+  await expect(stage).toContainText("Card 5 of 5");
+  expect(writes(server)).toEqual([]);
+});

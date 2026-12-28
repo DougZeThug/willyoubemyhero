@@ -31,11 +31,12 @@ import {
   declineTradeOffer,
   reopenTradeOffer,
 } from "@/lib/trades.functions";
-import { useTradeFeed, useTradeOffers } from "@/hooks/use-trades";
+import { useTradeFeed, useTradeOffers, useTradeSpares } from "@/hooks/use-trades";
 import { markTradeOffersSeen } from "@/hooks/use-trade-badge";
 import { takeTradeIntent, type TradeIntent } from "@/lib/trade-intent";
 import { useTradeAsk } from "@/hooks/use-trade-ask";
-import type { Staged } from "@/lib/trade-staging";
+import { stagedTitles, type Staged } from "@/lib/trade-staging";
+import { sparesIn } from "@/lib/spare-titles";
 import { rarityMap, rarityStyle } from "@/lib/card-rarity";
 import { arrivalRarity, OFFER_CHANGED, OFFER_UNREAD } from "@/lib/trades";
 import { burst } from "@/lib/card-confetti";
@@ -47,6 +48,7 @@ import { GuestTab, OfferExample } from "@/components/guest-tab";
 import { PageTabs } from "@/components/page-tabs";
 import { TradeTray } from "@/components/trade-tray";
 import { useHeld } from "@/hooks/use-held";
+import { playerKnownAs, useKnownAs } from "@/hooks/use-known-as";
 import { FeedDegradedBanner } from "@/components/feed-state";
 import { isOnlineNow, OFFLINE_MESSAGE, useIsOnline } from "@/hooks/use-online";
 import { cue } from "@/lib/card-sfx";
@@ -208,14 +210,24 @@ function TradePage() {
         name: ep?.participant.name ?? "—",
         frontUrl: cards.data?.[eventParticipantId]?.front ?? null,
         rarity: rarities.get(eventParticipantId) ?? rarityStyle("base"),
+        known: ep ? playerKnownAs(ep.participant) : [],
       };
     };
   }, [bundle, cards.data, rarities]);
+
+  const knownAs = useKnownAs(lookup);
 
   /** Everyone reachable on a device and not you — the only valid counterparties. */
   const counterparties = useMemo(
     () => (roster.data ?? []).filter((p) => p.reachable && p.id !== myId),
     [roster.data, myId],
+  );
+
+  // Four pairs are four spares, as the Market counts them too.
+  const mySpares = useTradeSpares(myId, myId).data;
+  const spareCount = useMemo(
+    () => (mySpares ? sparesIn(stagedTitles(mySpares)) : null),
+    [mySpares],
   );
 
   const rosterIds = useMemo(() => (bundle?.participants ?? []).map((p) => p.id), [bundle]);
@@ -543,6 +555,7 @@ function TradePage() {
           lookup={lookup}
           backUrl={backUrl}
           heldOf={heldOf}
+          knownAs={knownAs}
           outOfSeason={!event}
           offline={offline}
           sending={pending === "compose"}
@@ -591,7 +604,9 @@ function TradePage() {
                 onDecline={(id) => void resolve(id, "decline")}
                 onCancel={(id) => void resolve(id, "cancel")}
                 highlightId={highlightId}
-                reachableCount={counterparties.length}
+                reachableCount={roster.data ? counterparties.length : null}
+                spareCount={spareCount}
+                onStart={openBuilder}
               />
             ) : (
               <TradeFeedPanel

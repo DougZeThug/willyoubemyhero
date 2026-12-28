@@ -151,10 +151,17 @@ test.describe("selling a secret", () => {
   }
 
   /** The counter, the copy, and the terms it would go on. */
-  async function openTerms(page: Page) {
+  async function openTerms(page: Page, { lastCopy = false } = {}) {
     await page.getByRole("button", { name: /^sell a secret/i }).click();
     const counter = page.getByRole("dialog", { name: "Sell a secret" });
     const row = counter.getByRole("button", { name: /gary the grill/i });
+    if (lastCopy) {
+      // A last copy stands behind its own button, never among the spares.
+      const include = counter.getByRole("button", { name: /include last copies/i });
+      await expect(include).toBeVisible();
+      await expect(row).toHaveCount(0);
+      await include.click();
+    }
     await expect(row).toContainText("+120");
     await row.click();
     await expect(counter.getByText("Dust balance")).toBeVisible();
@@ -183,7 +190,7 @@ test.describe("selling a secret", () => {
   }) => {
     await shopWithSecret(page, server, { lastCopy: true });
 
-    const terms = await openTerms(page);
+    const terms = await openTerms(page, { lastCopy: true });
     await expect(terms.getByText(/it leaves your vault/i)).toBeVisible();
     await terms.getByRole("button", { name: "Pick another" }).click();
     await page.keyboard.press("Escape");
@@ -197,7 +204,7 @@ test.describe("selling a secret", () => {
   test("goes through once the last copy is confirmed", async ({ page, server }) => {
     await shopWithSecret(page, server, { lastCopy: true });
 
-    const terms = await openTerms(page);
+    const terms = await openTerms(page, { lastCopy: true });
     await terms.getByRole("button", { name: "Sell for 120 dust" }).click();
 
     await expect(page.getByText(/you have 120/i)).toBeVisible();

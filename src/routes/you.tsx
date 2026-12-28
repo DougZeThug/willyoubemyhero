@@ -3,8 +3,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, Award, Flame, Gem, Settings, Trophy, UserRound } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowRight, Award, Gem, Settings, UserRound } from "lucide-react";
 import { AccountPanel } from "@/components/account-panel";
 import { MascotPose } from "@/components/brand/brand-art";
 import { CollectorPass } from "@/components/collector-pass";
@@ -12,12 +11,15 @@ import { DeviceSettings } from "@/components/device-settings";
 import { FrontDoor } from "@/components/front-door";
 import { LineLink } from "@/components/line-row";
 import { Medals, type Medal } from "@/components/medals";
+import { DisplayEdited } from "@/components/display-saved";
 import { QuietDisplayAway } from "@/components/quiet-stage";
 import { ReadFailed } from "@/components/read-failed";
+import { SetEmblem } from "@/components/set-emblem";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
 import { LeftBehind } from "@/components/left-behind";
 import { ShowcaseStage } from "@/components/showcase-stage";
 import { StreakLadder } from "@/components/streak-ladder";
+import { StreakRibbon } from "@/components/streak-ribbon";
 import { displayCards } from "@/components/viewer-cards";
 import {
   Drawer,
@@ -33,13 +35,14 @@ import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
+import { useDisplayEdit } from "@/hooks/use-display-change";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
-import { useSetName } from "@/hooks/use-secret-collections";
+import { useSecretCollections, useSetName } from "@/hooks/use-secret-collections";
 import { useStage } from "@/hooks/use-stage";
 import { useStreakStatus } from "@/hooks/use-streak";
 import { useWasMember } from "@/hooks/use-was-member";
 import { useAccountSyncState } from "@/lib/account-sync-state";
-import { completedIds, trophiesFor } from "@/lib/collection-trophies";
+import { completedIds, hasDate, trophiesFor, trophySizeLabel } from "@/lib/collection-trophies";
 import { rarityMap } from "@/lib/card-rarity";
 import { packsSoFar } from "@/lib/card-pulls";
 import {
@@ -52,10 +55,11 @@ import {
   universalBack,
 } from "@/lib/collection-view";
 import { dustLive } from "@/lib/dust";
+import { formatDay } from "@/lib/format";
 import { useMemberSession } from "@/lib/member-token";
 import { eventTabs, navTabs } from "@/lib/nav";
 import { useNavShape } from "@/lib/nav-shape";
-import { nextMilestoneLine, streakClaimNeeds, STREAK_MILESTONES } from "@/lib/streaks";
+import { nextMilestoneLine, streakClaimNeeds } from "@/lib/streaks";
 import { getStreakHistory } from "@/lib/streaks.functions";
 import { useVaultFavourites } from "@/lib/vault-favourites";
 import { rosterKnown } from "@/lib/vault-summary";
@@ -148,6 +152,7 @@ function YouPage() {
 
   const secrets = useMySecrets(actor);
   const setName = useSetName();
+  const sets = useSecretCollections();
   const allTrophies = useCollectionTrophies();
   const rosterIds = useMemo(() => (bundle?.participants ?? []).map((p) => p.id), [bundle]);
   // Third argument as the vault passes it, and for the same reason: without it
@@ -195,7 +200,7 @@ function YouPage() {
   };
   const cards = useEventCardUrls(idOf(event));
   const cardBack = useEventCardBack(idOf(event));
-  const quiet = useQuietStage();
+  const quiet = useQuietStage(actor);
   const { loading: accountLoading } = useAuthUser();
   const faceUp = useMemo(
     () => (bundle?.participants ?? []).filter((p) => mine.collection[p.id]),
@@ -223,6 +228,7 @@ function YouPage() {
   const onRoster = rosterKnown(roster)
     ? (bundle?.participants.some((p) => p.participant_id === member?.participantId) ?? false)
     : null;
+  const displayEdit = useDisplayEdit(stage);
   const [editing, setEditing] = useState(false);
   const [reading, setReading] = useState(false);
   const gameDay = eventTabs(navTabs(useNavShape(event)));
@@ -233,28 +239,25 @@ function YouPage() {
   const hasClubhouse = balance != null || gameDay.length > 0;
 
   const streak = actor ? streakQuery.data : undefined;
-  const claimedDays = new Set((history.data ?? []).map((entry) => entry.milestone));
-  const medals: Medal[] = [
-    ...myTrophies.map((trophy) => ({
-      key: `set-${trophy.collection}`,
-      icon: <Trophy />,
-      title: setName(trophy.collection) ?? trophy.label,
-      note: "Set complete",
-      won: true,
-    })),
-    ...STREAK_MILESTONES.map((rung) => {
-      const now = streak?.milestones.find((m) => m.days === rung.days);
-      // A rung reached in any run stays reached: a streak that broke in July still paid.
-      const won = Boolean(now?.earned || now?.claimed || claimedDays.has(rung.days));
-      return {
-        key: `days-${rung.days}`,
-        icon: <Flame />,
-        title: rung.label,
-        note: won ? "Earned" : `${rung.days} days`,
-        won,
-      };
-    }),
-  ];
+  // A rung reached in any run stays reached: a streak that broke in July still paid.
+  const rungs = new Set((history.data ?? []).map((entry) => entry.milestone));
+  for (const m of streak?.milestones ?? []) if (m.earned || m.claimed) rungs.add(m.days);
+  const medals: Medal[] = myTrophies.map((trophy) => {
+    const title = setName(trophy.collection) ?? trophy.label;
+    return {
+      key: trophy.collection,
+      icon: (
+        <SetEmblem
+          collection={trophy.collection}
+          name={title}
+          cards={ownedSecrets ?? []}
+          sets={sets}
+        />
+      ),
+      title,
+      note: hasDate(trophy) ? formatDay(trophy.completedOn) : trophySizeLabel(trophy.size),
+    };
+  });
 
   // The packs behind the prints. Said to be none only once the stats have answered: a read
   // that failed settles too, and its zero is a number nobody counted. And nothing under the
@@ -365,6 +368,7 @@ function YouPage() {
                 late={stage.missing}
                 onEdit={stage.editor.start ? () => setEditing(true) : undefined}
                 onOpen={(id) => quiet.show(stage.ids, id, stage.editor.line)}
+                edited={<DisplayEdited edit={displayEdit} />}
                 className="mt-6"
               />
             )}
@@ -374,11 +378,16 @@ function YouPage() {
             <section aria-label="Milestones">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="nf-heading text-section">Milestones</h2>
-                <span className="nf-mark text-mint">
-                  {medals.filter((m) => m.won).length} earned
-                </span>
+                <span className="nf-mark text-mint">{medals.length + rungs.size} earned</span>
               </div>
-              <Medals medals={medals} />
+              {medals.length > 0 && (
+                <>
+                  <h3 className="mt-3 text-label font-semibold text-primary">Complete sets</h3>
+                  <Medals medals={medals} />
+                </>
+              )}
+              <h3 className="mt-5 text-label font-semibold text-primary">Days in a row</h3>
+              <StreakRibbon streak={streak} won={rungs} onOpen={() => setReading(true)} />
             </section>
 
             {hasClubhouse && (
@@ -459,11 +468,7 @@ function YouPage() {
         onOpenChange={setEditing}
         stage={stage.editor}
         onRetry={rereadCards}
-        onSave={(ids, line) => {
-          const saved = stage.save(ids, line);
-          if (saved) toast("Display saved", { id: "vault-display" });
-          return saved;
-        }}
+        onSave={displayEdit.onSave}
       />
 
       <Drawer open={reading} onOpenChange={setReading}>

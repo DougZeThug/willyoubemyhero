@@ -11,7 +11,7 @@ const keyOf = (item: TradeItemView) => (item.kind === "secret" ? item.pullId : i
 const cardOf = (item: TradeItemView) =>
   item.kind === "roster"
     ? `r|${item.eventParticipantId}`
-    : `s|${item.collection ?? ""}|${item.name}`;
+    : (item.cardId ?? `s|${item.collection ?? ""}|${item.name}`);
 
 /** "3 → 2 held": what is in the vault now, and what will be. */
 function heldLine(

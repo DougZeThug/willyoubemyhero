@@ -4,10 +4,14 @@ import type { useStage } from "@/hooks/use-stage";
 import { cue } from "@/lib/card-sfx";
 
 export type DisplayPin = {
+  /** Whose Showcase it is, and of which event. */
+  owner: string;
   /** False while nobody knows yet what is up there, and nothing may be changed. */
   ready: boolean;
   /** What stands there now, in its order. No card for one that could not be looked up. */
   spots: readonly { id: string; card: StageCard | null }[];
+  /** One of the cards they hold, to call it by its name and its set. */
+  cardOf: (id: string) => StageCard | undefined;
   /** What its owner calls them together. */
   line: string;
   /** These and no others, in this order. The line over them stays. False when it was not saved. */
@@ -25,14 +29,16 @@ export type DisplayPin = {
 export function useDisplayPin({
   pins,
   held,
-  editor: { line },
+  editor: { owner, line },
   save,
 }: Pick<ReturnType<typeof useStage>, "pins" | "held" | "editor" | "save">): DisplayPin {
   return useMemo(() => {
     const byId = new Map(held.map((card) => [card.id, card]));
     return {
+      owner,
       ready: pins !== null,
       spots: (pins ?? []).map((id) => ({ id, card: byId.get(id) ?? null })),
+      cardOf: (id) => byId.get(id),
       line,
       set: (ids, sound) => {
         if (!pins) return false;
@@ -40,5 +46,5 @@ export function useDisplayPin({
         return save(ids);
       },
     };
-  }, [pins, held, line, save]);
+  }, [owner, pins, held, line, save]);
 }

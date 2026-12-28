@@ -15,6 +15,7 @@
 // server accepts.
 import { editionRank } from "./card-edition";
 import { secretTierRank } from "./secret-rarity";
+import { titlesOf, type SpareTitle } from "./spare-titles";
 import type { TradeIntent } from "./trade-intent";
 import type { BlockedSpare, RosterSpare, SecretSpare, TradeItemView, TradeSpares } from "./trades";
 
@@ -100,6 +101,21 @@ export function pickerItems(
       .map(stagedRoster),
   ];
 }
+
+/** One card of theirs and every copy of it that can go, next to each other. */
+export type StagedTitle = SpareTitle<{ staged: Staged; item: TradeItemView }>;
+
+/** The same list as cards rather than copies, each item with its print's id where that is known. */
+export const stagedTitles = (
+  spares: TradeSpares | undefined,
+  rosterRank: (eventParticipantId: string) => number = () => 0,
+): StagedTitle[] =>
+  titlesOf(
+    pickerItems(spares, rosterRank).map((staged) => {
+      const { item, cardId } = staged;
+      return { staged, item: item.kind === "secret" ? { ...item, cardId } : item };
+    }),
+  );
 
 /**
  * The cards this person owns and cannot stake, with the reason.

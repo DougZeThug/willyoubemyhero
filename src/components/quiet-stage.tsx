@@ -27,7 +27,7 @@ import { favouriteIdOf } from "@/components/viewer-cards";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
 import { useCardGyro } from "@/hooks/use-card-gyro";
 import { useFocusBack } from "@/hooks/use-focus-back";
-import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
+import { useBodyScrollLock, useEscape, useModalSurface } from "@/hooks/use-modal-surface";
 import type { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useCardLabels, useSetName } from "@/hooks/use-secret-collections";
 import { playFlip } from "@/lib/card-sfx";
@@ -46,6 +46,8 @@ export type ShowcaseParts = {
   editor: (surface: HTMLElement | null) => ReactNode;
   /** That sheet is up, so the stage is not to be reached and does not answer the keys. */
   covered: boolean;
+  /** What was just changed on it, and the way back. Messages stay away while this has the screen. */
+  edited: ReactNode;
 };
 
 /**
@@ -76,6 +78,7 @@ export function QuietStage({
   onClose,
   onDetails,
   line,
+  said,
   showcase,
 }: {
   /** Only cards that are face up to this person. */
@@ -87,6 +90,8 @@ export function QuietStage({
   onDetails?: () => void;
   /** What its owner calls the cards of a display together. Empty for the most part. */
   line?: string;
+  /** Why it is another card than a moment ago, when nobody here turned to it. */
+  said?: string;
   showcase?: ShowcaseParts;
 }) {
   const card = cards[index] ?? null;
@@ -115,10 +120,7 @@ export function QuietStage({
       </p>
 
       <div inert={covered} className="nf-quiet-top nf-quiet-bar">
-        <button type="button" onClick={onClose} className="nf-backlink">
-          <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
-          Back
-        </button>
+        <BackButton onClick={onClose} />
         {cardId && <NoteToggle id={cardId} shown={note.shown} onToggle={note.toggle} />}
         {onDetails && <TopButton icon={IdCard} label="Details" onClick={onDetails} />}
         {showcase?.onEdit && (
@@ -135,10 +137,22 @@ export function QuietStage({
           onClose={onClose}
           covered={covered}
           tap={{ label: cleared ? "Show controls" : "Hide controls", run: toggleBare }}
-          onArtOnly={() => setCleared("art")}
+          onArtOnly={() => {
+            // Asked for the print and nothing else. The tap that brings the buttons back is
+            // often somebody else's, and what the owner wrote is not theirs to bring back.
+            note.putAway();
+            setCleared("art");
+          }}
           strip={!!showcase}
           line={line}
           noted={note.shown}
+          news={
+            showcase?.edited ?? (
+              <p role="status" className="nf-quiet-note text-balance empty:hidden">
+                {said}
+              </p>
+            )
+          }
         />
       ) : (
         showcase?.empty
@@ -151,6 +165,7 @@ export function QuietStage({
 /**
  * Whether the card standing there has its note out.
  *
+ * Art only puts it away for good, and a plain clearing of the buttons only for as long as that lasts.
  * Reset while rendering, like the flip below, so no card is ever painted with the note its owner
  * brought out for another one, and none has it still out when they come back to it.
  */
@@ -160,6 +175,7 @@ function useNoteOut(card: string | null) {
   return {
     shown: note.card === card && note.shown,
     toggle: () => setNote({ card, shown: !note.shown }),
+    putAway: () => setNote({ card, shown: false }),
   };
 }
 
@@ -240,22 +256,24 @@ function useStageKeys({
 /** The room it is all in, which has the screen and the keyboard to itself. */
 function Surface({
   card,
+  label = card?.name,
   showcase,
   cleared,
   onNode,
   children,
 }: {
   card: ViewerCard | null;
+  label?: string;
   showcase: boolean;
   cleared: Cleared;
-  onNode: (node: HTMLDivElement | null) => void;
+  onNode?: (node: HTMLDivElement | null) => void;
   children: ReactNode;
 }) {
   const surfaceRef = useModalSurface<HTMLDivElement>();
   const take = useCallback(
     (node: HTMLDivElement | null) => {
       surfaceRef.current = node;
-      onNode(node);
+      onNode?.(node);
     },
     [surfaceRef, onNode],
   );
@@ -268,7 +286,7 @@ function Surface({
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label={showcase ? "Showcase" : card?.name}
+      aria-label={showcase ? "Showcase" : label}
       data-testid="quiet-stage"
       data-bare={cleared ?? undefined}
       data-showcase={showcase ? "" : undefined}
@@ -297,6 +315,7 @@ function Print({
   strip,
   line,
   noted,
+  news,
 }: {
   card: ViewerCard;
   cards: readonly ViewerCard[];
@@ -312,6 +331,8 @@ function Print({
   line?: string;
   /** Its owner has brought its note out. */
   noted: boolean;
+  /** What has just changed about what stands here. */
+  news: ReactNode;
 }) {
   const { gyro } = useCardGyro();
   const { box, reach } = useLongStage();
@@ -351,10 +372,11 @@ function Print({
         crowded
         note={
           <>
-            <div className="nf-under">
+            <div className="nf-under" data-testid="under">
               {line && !alone && <p className="nf-trio">{line}</p>}
               {/* Read out when it comes, because the button that brought it is up in the bar. */}
               <div aria-live="polite">{noted && <CardNote id={favouriteIdOf(card)} />}</div>
+              {news}
             </div>
             <Caption card={card} />
           </>
@@ -385,6 +407,15 @@ function Print({
         )}
       </ZoomPanFrame>
     </div>
+  );
+}
+
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="nf-backlink">
+      <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
+      Back
+    </button>
   );
 }
 
@@ -502,49 +533,142 @@ function Caption({ card }: { card: ViewerCard }) {
   return <p className="nf-quiet-note nf-mark">{line}</p>;
 }
 
+/** What the details of a card are handed, by the stage they are opened over. */
+export type StageDetails = {
+  cards: ViewerCard[];
+  index: number;
+  onStep: (next: number) => void;
+  /** Back to the stage, at the card that is up by then. */
+  onClose: () => void;
+  fromStage: true;
+};
+
+/**
+ * Who stands there once the one that did has gone: the next of them, or else the last there is.
+ * In the order they were lined up, so it is the place that is kept and not only the show.
+ */
+function heirOf(ids: readonly string[], gone: string, cards: readonly ViewerCard[]) {
+  const left = new Set(cards.map(favouriteIdOf));
+  const at = ids.indexOf(gone);
+  const others = [...ids.slice(at + 1), ...ids.slice(0, Math.max(at, 0)).reverse()];
+  return others.find((id) => left.has(id));
+}
+
+type Read = "waiting" | "failed" | "known";
+
+/**
+ * Which of `cards` the history entry is standing up, and who takes over when that one has gone.
+ *
+ * Gone is only what a whole answer says: with some of the cards still on their way, or a read that
+ * broke, one that is missing may well be theirs.
+ */
+function useStanding(
+  { open: standing, step, close, closeDetails }: ReturnType<typeof useQuietStage>,
+  cards: readonly ViewerCard[],
+  read: Read,
+) {
+  // The Showcase is a stage of its own: see showcase-display.tsx.
+  const open = standing?.showcase ? null : standing;
+  const index = open ? cards.findIndex((card) => favouriteIdOf(card) === open.id) : -1;
+  // Traded away from another phone while it stood here, or while somebody read its details.
+  const gone = open !== null && read === "known" && index < 0 ? open.id : null;
+  const heir = open && gone ? heirOf(open.ids, gone, cards) : undefined;
+  /** The card that took over, for as long as it is the one that is up. */
+  const [tookOver, setTookOver] = useState<string | null>(null);
+  useEffect(() => {
+    if (gone === null) return;
+    // The page behind is inert as long as the stage is up, so one with nobody on it has to go.
+    if (heir === undefined) return close();
+    setTookOver(heir);
+    step(heir);
+    closeDetails();
+  }, [gone, heir, step, close, closeDetails]);
+  const onStep = (next: number) => {
+    const to = cards[next];
+    setTookOver(null);
+    if (to) step(favouriteIdOf(to));
+  };
+  const lacks =
+    open !== null &&
+    ((read === "waiting" && cards.length < open.ids.length) || (read === "failed" && index < 0));
+  return { open, index, card: cards[index], onStep, lacks, replaced: tookOver === open?.id };
+}
+
 /**
  * The stage a page opens over itself: whichever of `cards` its history entry is standing up.
  *
- * `cards` is everything that can be swiped to from there, in the order it was on the page.
+ * `cards` is everything that can be swiped to from there, in the order it was on the page. The
+ * details lie over it with the same cards in the same order, and Back from them is the stage
+ * again: somebody halfway through showing a team has not finished because they read one card.
  */
 export function QuietDisplay({
   quiet,
   cards,
+  read = "known",
+  onRetry,
+  details,
   onDetails,
 }: {
   quiet: ReturnType<typeof useQuietStage>;
   cards: readonly ViewerCard[];
+  /** Whether `cards` is all of them. Not yet, on the way back from another page. */
+  read?: Read;
+  /** For a read that failed. */
+  onRetry?: () => void;
+  /** The viewer to open over the stage. */
+  details?: (viewer: StageDetails) => ReactNode;
+  /** Or another page to go to, from a page that cannot open one. */
   onDetails?: (card: ViewerCard) => void;
 }) {
-  const { open: standing, step, close } = quiet;
-  // The Showcase is a stage of its own: see showcase-display.tsx.
-  const open = standing?.showcase ? null : standing;
-  const index = open ? cards.findIndex((card) => favouriteIdOf(card) === open.id) : -1;
-  // Traded away from another phone while it stood here. The page behind is inert as long as
-  // the stage is up, so a stage with nothing on it has to go.
-  const lost = open !== null && index < 0;
-  useEffect(() => {
-    if (lost) close();
-  }, [lost, close]);
-  if (index < 0) return null;
+  const { close, closeDetails } = quiet;
+  const { open, index, card, onStep, lacks, replaced } = useStanding(quiet, cards, read);
+  if (lacks) return <StageWaiting failed={read === "failed"} onRetry={onRetry} onClose={close} />;
+  if (!open || !card) return null;
+  if (quiet.details && details) {
+    return details({ cards: [...cards], index, onStep, onClose: closeDetails, fromStage: true });
+  }
   return (
     <QuietStage
       cards={cards}
       index={index}
-      onStep={(next) => {
-        const card = cards[next];
-        if (card) step(favouriteIdOf(card));
-      }}
+      onStep={onStep}
       onClose={close}
-      line={open?.line}
-      onDetails={
-        onDetails &&
-        (() => {
-          const card = cards[index];
-          if (card) onDetails(card);
-        })
-      }
+      line={open.line}
+      said={replaced ? "The card that was up has left your Vault." : undefined}
+      onDetails={details ? quiet.openDetails : onDetails && (() => onDetails(card))}
     />
+  );
+}
+
+/** Back from another page, and what was on the stage is still being read, or could not be. */
+function StageWaiting({
+  failed,
+  onRetry,
+  onClose,
+}: {
+  failed: boolean;
+  onRetry?: () => void;
+  onClose: () => void;
+}) {
+  useEscape(onClose);
+  return (
+    <Surface card={null} label="Your cards" showcase={false} cleared={null}>
+      <PresentationMode active />
+      <div aria-hidden className="card-bg fixed inset-0" />
+      <div className="nf-quiet-top nf-quiet-bar">
+        <BackButton onClick={onClose} />
+      </div>
+      <div className="nf-quiet-empty">
+        <p role="status" className="text-muted-foreground">
+          {failed ? "Couldn't get your cards out" : "Getting your cards out…"}
+        </p>
+        {failed && onRetry && (
+          <button type="button" onClick={onRetry} className="nf-btn mt-5 w-full">
+            Try again
+          </button>
+        )}
+      </div>
+    </Surface>
   );
 }
 
@@ -563,7 +687,7 @@ export function QuietDisplayAway(props: {
     <QuietDisplay
       {...props}
       onDetails={(card) => {
-        props.quiet.leave("keep");
+        props.quiet.leave();
         if (card.kind === "secret") {
           // The vault opens it. A secret has no address to be sent to.
           setSecretIntent(card.id);

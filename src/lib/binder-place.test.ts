@@ -31,6 +31,18 @@ describe("the vault's place", () => {
     expect(placeHere("m:me")).toEqual(PLACE);
   });
 
+  it("is the same place with a card held up over it, or its details, from any page after those", () => {
+    at("details", 5, { quietStage: true, quietDetails: true });
+    expect(placeHere("m:me")).toEqual(PLACE);
+    // The vault that has just come back writes it down again from up there.
+    keepPlace("m:me", PLACE);
+    at("vault", 3);
+    expect(placeHere("m:me")).toEqual(PLACE);
+    // A stage under the vault it was left in belongs to an older one.
+    at("older", 2, { quietStage: true });
+    expect(placeHere("m:me")).toBeNull();
+  });
+
   it("is not for the next person on this phone, nor for a vault opened afresh", () => {
     expect(placeHere("m:somebody-else")).toBeNull();
     expect(placeHere(null)).toBeNull();

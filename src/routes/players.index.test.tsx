@@ -30,6 +30,7 @@ vi.mock("@/components/holo-card", async (importOriginal) => {
 vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
 
 const toast = vi.hoisted(() => vi.fn());
+const navigate = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast }));
 
 const useEventBundle = vi.fn();
@@ -59,7 +60,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
         {props.children}
       </a>
     ),
-    useNavigate: () => vi.fn(),
+    useNavigate: () => navigate,
   };
 });
 
@@ -445,7 +446,7 @@ describe("the mystery slot on a set shelf", () => {
 
   it("says nothing at the end of a set you have finished", () => {
     // The trophy has already told you the size, so there is no horizon left to
-    // point at — and a slot after it would contradict the plaque.
+    // point at — and a slot after it would contradict it.
     useCollectionTrophies.mockReturnValue({
       data: {
         trophies: [
@@ -464,6 +465,8 @@ describe("the mystery slot on a set shelf", () => {
 
     expect(screen.queryByRole("img", { name: "Unknown cards remain" })).toBeNull();
     expect(screen.queryByText("More in this set")).toBeNull();
+    // One line in place of the panel, and it can still be moved with the other shelves.
+    expect(screen.getByRole("button", { name: "1 complete set Pets" })).toBeVisible();
   });
 
   it("says nothing to a guest, who has no way of knowing a set is done", () => {
@@ -984,20 +987,56 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     );
   });
 
-  it("has what arrived since last time under everything else up there", () => {
-    // It comes late and it pushes, so nothing a thumb could be on its way to may be below it.
-    markVaultSeen("2026-07-01T00:00:00Z");
+  it.each([
+    ["the ticket of the finished sets", [{ participantId: ME, collection: "pets", label: "Pets", size: 2, completedOn: "2026-07-28", via: "pull" }], ["1 complete set Pets"], "2026-07-01T00:00:00Z"], // prettier-ignore
+    ["My Vault", [], [], "2026-07-01T01:00:00Z"],
+  ])(
+    "has what arrived since last time under %s, and over the cards",
+    async (_, trophies, sets, seen) => {
+      // It comes late and it pushes, so nothing a thumb could be on its way to may be below it.
+      useCollectionTrophies.mockReturnValue({ data: { trophies } });
+      markVaultSeen(seen);
+      acquired.current = {
+        roster: [{ eventParticipantId: people[0]!.id, acquiredAt: "2026-07-20T00:00:00Z" }],
+        secrets: [],
+      };
+      render(<PlayersPage />);
+      const strip = screen.getByTestId("new-since-strip");
+      for (const above of ["Edit showcase", "Find in your vault", "View", ...sets])
+        expect(screen.getByRole("button", { name: above }).compareDocumentPosition(strip)).toBe(
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      const card = screen.getByRole("button", { name: /^Gary The Grill/ });
+      expect(strip.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      // Under the search field comes what it found.
+      await userEvent.click(screen.getByRole("button", { name: "Find in your vault" }));
+      expect(screen.queryByTestId("new-since-strip")).toBeNull();
+      acquired.current = undefined;
+    },
+  );
+
+  it("says which levels they have now, and View both turns from the one to the other", async () => {
+    markVaultSeen("2026-07-02T00:00:00Z");
     acquired.current = {
-      roster: [{ eventParticipantId: people[0]!.id, acquiredAt: "2026-07-20T00:00:00Z" }],
-      secrets: [],
+      roster: [],
+      secrets: [{ id: "sec-gary", acquiredAt: "2026-07-20T00:00:00Z" }],
     };
+    useMySecrets.mockReturnValue({
+      data: {
+        cards: [{ ...PETS[0], tier: "mythic", count: 2, levels: ["rare", "mythic"] }, PETS[1]],
+        pulled: 2,
+      },
+    });
     render(<PlayersPage />);
-    const strip = screen.getByTestId("new-since-strip");
-    expect(strip.closest(".nf-rail")!.lastElementChild!.contains(strip)).toBe(true);
-    for (const above of ["Look at The Gazebo", "Show your Showcase", "Edit showcase"])
-      expect(screen.getByRole("button", { name: above }).compareDocumentPosition(strip)).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
+    const strip = within(screen.getByTestId("new-since-strip"));
+    await userEvent.click(
+      strip.getByRole("button", {
+        name: "2 copies Gary The Grill You now have Rare and Mythic View both",
+      }),
+    );
+    // One card and one name on both of them, so the arrows say the level.
+    await userEvent.click(screen.getByRole("button", { name: "Next: Gary The Grill, Rare" }));
+    expect(screen.getByRole("button", { name: "Next: Gary The Grill, Mythic" })).toBeVisible();
     acquired.current = undefined;
   });
 
@@ -1113,6 +1152,77 @@ describe("finding a card by who is on it", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("dana");
     expect(names()).toHaveLength(4);
     expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  /** Turns the stage to the next card, this many times. */
+  const next = async (times: number) => {
+    for (let i = 0; i < times; i++)
+      await userEvent.click(screen.getByRole("button", { name: /^Next: / }));
+  };
+  const lineUp = async (query: string, count: number) => {
+    await search(query);
+    await userEvent.click(screen.getByRole("button", { name: `Show these ${count} cards` }));
+  };
+
+  it("keeps the place in a team while one card's details are read", async () => {
+    render(<PlayersPage />);
+    await lineUp("dana", 3);
+    await next(1);
+    await userEvent.click(screen.getByRole("button", { name: "Details" }));
+    const viewer = screen.getByTestId("card-viewer");
+    expect(viewer).toHaveAccessibleName("Bean D.Bag Returns");
+    expect(screen.queryByTestId("quiet-stage")).toBeNull();
+    await userEvent.click(within(viewer).getByRole("button", { name: "Back to 2 of 3" }));
+    const stage = screen.getByTestId("quiet-stage");
+    expect(stage).toHaveAccessibleName("Bean D.Bag Returns");
+    expect(stage).toHaveTextContent("Card 2 of 3");
+    await next(1);
+    expect(stage).toHaveAccessibleName("Loose Change");
+    await userEvent.click(within(stage).getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("dana");
+    expect(screen.getByRole("button", { name: "Show these 3 cards" })).toHaveFocus();
+  });
+
+  it("reads a player's card in the same line, and goes to the player from there", async () => {
+    render(<PlayersPage />);
+    await lineUp("kj", 3);
+    await next(2);
+    await userEvent.click(screen.getByRole("button", { name: "Details" }));
+    const viewer = screen.getByTestId("card-viewer");
+    expect(viewer).toHaveAccessibleName("KJ Rowe");
+    expect(within(viewer).getByRole("button", { name: "Back to 3 of 3" })).toBeInTheDocument();
+    // Nobody but the people who were lined up: not the eighteen others on the roster.
+    expect(within(viewer).getByRole("button", { name: "Next: Bean D.Bag" })).toBeInTheDocument();
+    navigate.mockClear();
+    await userEvent.click(within(viewer).getByRole("button", { name: /^Player details/ }));
+    expect(navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "/players/$id", params: { id: held!.id } }),
+    );
+    // On top of the stage and not in its place, and with nothing in it about the other cards.
+    expect(navigate.mock.calls[0]![0]).not.toHaveProperty("replace");
+    expect(JSON.stringify(navigate.mock.calls)).not.toMatch(/bean|dana/i);
+  });
+
+  it("goes on with the next one when a card leaves while its details are open", async () => {
+    const view = render(<PlayersPage />);
+    await lineUp("dana", 3);
+    await next(1);
+    await userEvent.click(screen.getByRole("button", { name: "Details" }));
+    const left = MINE.filter((c) => c.id !== "sequel");
+    useMySecrets.mockReturnValue({ data: { cards: left, pulled: left.length } });
+    view.rerender(<PlayersPage />);
+    expect(screen.queryByTestId("card-viewer")).toBeNull();
+    const stage = screen.getByTestId("quiet-stage");
+    expect(stage).toHaveAccessibleName("Loose Change");
+    expect(stage).toHaveTextContent("Card 2 of 2");
+    expect(stage).toHaveTextContent("The card that was up has left your Vault.");
+  });
+
+  it("leaves a card opened off its shelf with the way back it had", async () => {
+    render(<PlayersPage />);
+    await userEvent.click(screen.getByRole("button", { name: /^Captain Biscuit/ }));
+    const viewer = screen.getByTestId("card-viewer");
+    expect(within(viewer).getByRole("button", { name: "Vault" })).toBeInTheDocument();
   });
 
   it.each([
@@ -1383,7 +1493,7 @@ describe("before there is a card", () => {
     packProgress.current = { state: "torn", left: 2, now: 0 };
     render(<PlayersPage />);
     expect(screen.queryByTestId("first-pack")).toBeNull();
-    expect(screen.getByRole("link", { name: /finish your pack/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Finish pack/ })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Showcase" })).toBeNull();
   });
 });

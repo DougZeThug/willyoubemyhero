@@ -37,8 +37,9 @@ something on it:
 
 - **Favourites** — cards you have starred. Absent until you star one. See
   [favourites](favourites.md).
-- **Complete** — a plaque for each secret set you have finished, newest first.
-  Absent until you finish one. This is the only shelf entitled to print a set
+- **Complete sets** — one shut ticket, "6 complete sets" and the latest of them, that opens to a
+  line for each secret set you have finished, newest first. Absent until you finish one. While
+  you move shelves about it is a shelf like the others. This is the only place here entitled to print a set
   size, because it only ever describes something already done. See
   [collection trophies](collection-trophies.md).
 - **One shelf per secret set** you own a card from, in the order the commissioner
@@ -114,6 +115,9 @@ Everybody else has a field called "Find a card or a person". It looks through th
 they hold, the people who are on it, its team when that was written down, and the public roster. Points, apostrophes, accents and capitals
 do not matter, and an "&" on a print is the same as a typed "and". Any part of a card's name will do, and a person's name counts from the start of a word,
 so two letters that are somebody's whole name do not bring up everybody who has them in the middle.
+"AJ", "A.J." and "A J" are one name, on the print and in the field, alone or beside another one.
+A name that is printed one way and spelled another is found by both once the other spelling stands
+under "Also found by" on the card in Admin. The print keeps its own lettering.
 
 - What they hold comes first and the roster last, wherever its owner keeps it, and on the roster what
   they hold before what they have not. Their own order is back when the field is empty.
@@ -131,6 +135,19 @@ so two letters that are somebody's whole name do not bring up everybody who has 
 The people on a card and its team are the ones [an admin wrote down](../admin/secret-card-sets.md), and
 they come with the card: whoever does not hold it never gets them, and somebody who trades their only
 copy away stops finding it by them. A team nobody holds a card of finds nothing and says nothing. A card nobody wrote anything down for is still found by its name.
+
+### What is new
+
+A card that came in since you last acted on this row, and in the last day at most, stands over your
+first cards under "New since your last visit": below the ticket of your complete sets, or right
+below "My Vault" without one. It is away while you search. Each one says what is different now. A first copy
+says "New", the name and its level or finish. A card you had already says "2 copies" and then what
+those copies are: "You now have Rare and Mythic", "Both Rare", or for a player whose older copies
+wear a finish nobody kept, "New one: Gold". The levels always read from the plainest to the best. That
+is not the order they came in, and nothing says which came first.
+
+"View both" opens the card at its better level with the other one a throw away. "View card" opens
+the one card. Either of them, or the cross, clears the row.
 
 ### Leave without acting
 

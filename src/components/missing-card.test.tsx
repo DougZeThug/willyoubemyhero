@@ -106,6 +106,14 @@ describe("a card nobody here has packed", () => {
     expect(screen.getByText("Today's pack opens at 12:01 AM.")).toBeInTheDocument();
     expect(actions()).not.toContain("Open today's pack");
   });
+
+  it("calls the pack delayed while nobody can say until when", () => {
+    show({ step: { kind: "early", opensAt: null } });
+    expect(
+      screen.getByText("Today's pack is delayed. Your draw is safe. We'll keep checking here."),
+    ).toBeInTheDocument();
+    expect(actions()).not.toContain("Open today's pack");
+  });
 });
 
 describe("before anybody knows whether it is missing", () => {

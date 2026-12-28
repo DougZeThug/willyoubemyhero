@@ -20,13 +20,16 @@ import { CardThumb, MarketSheet, QuoteLine, QuotePanel } from "@/components/quot
 import type { RosterCardLookup } from "@/components/trade-offer-card";
 import { DealWarning } from "@/components/trade-table";
 import { LevelPips } from "@/components/level-pips";
+import { FRESH_LOOK, SpareList, type SpareCopy } from "@/components/spare-list";
 import { settleDustMutation, useDustSpares } from "@/hooks/use-dust-cache";
 import { ListError } from "@/components/list-error";
 import { useMarketListings, useMyStall } from "@/hooks/use-market";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
 import { useOverdue } from "@/hooks/use-overdue";
+import { cardKeyOf, keptFinishes } from "@/lib/spare-titles";
 import { spendId, spendLanded } from "@/lib/spend-id";
 import type { HeldOf } from "@/hooks/use-held";
+import type { KnownAs } from "@/hooks/use-known-as";
 import { editionLabel, editionStyle, toEdition } from "@/lib/card-edition";
 import { secretTierStyle } from "@/lib/secret-rarity";
 import { houseFloor, marketStatusLabel, MARKET_PRICE_MAX, MARKET_PRICE_MIN } from "@/lib/market";
@@ -68,6 +71,8 @@ export type MarketPanelProps = {
   backUrl: ImageUrlSet | string | null;
   /** How many of a card the viewer holds, for the terms of a purchase. */
   heldOf?: HeldOf;
+  /** Who and what a card can be searched for by, besides its name. */
+  knownAs?: KnownAs;
   /** Which half is on the screen. The other keeps its data and draws nothing. */
   show: "cards" | "stall";
   /** Whether the "List a spare" sheet is open. The page opens it from beside the shelf too. */
@@ -145,7 +150,12 @@ function itemMeta(item: MarketListingItem | TradeItemView): {
 }
 
 /** One of the viewer's own cards that could go on the shelf, and what the house pays for it. */
-type Sellable = { item: TradeItemView; floor: number };
+type Sellable = SpareCopy & { floor: number };
+
+/** Said under the button that lets somebody's only copy into the list. */
+const LAST_COPIES = "A secret can go even when it's your only one, and then it leaves your vault. A player card always leaves a copy with you."; // prettier-ignore
+
+const byNameOnly: KnownAs = () => [];
 
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function MarketPanel({
@@ -157,6 +167,7 @@ export function MarketPanel({
   lookup,
   backUrl,
   heldOf,
+  knownAs = byNameOnly,
   dustOn,
   show,
   listing = false,
@@ -192,6 +203,7 @@ export function MarketPanel({
   const [pulling, setPulling] = useState<string | null>(null);
   const [staged, setStaged] = useState<Sellable | null>(null);
   const [price, setPrice] = useState("");
+  const [look, setLook] = useState(FRESH_LOOK);
   /**
    * One id per purchase, reused until it lands: see spend-id.ts. The listing's own status
    * cannot key it — a retry finds it already sold, to this very caller. Per listing, so two
@@ -315,12 +327,14 @@ export function MarketPanel({
   const active = stall.data?.active ?? [];
   const recent = stall.data?.recent ?? [];
 
-  /** Your spares, as tiles the picker can stage. */
+  /** Your spares, in the order the picker reads them. */
   const sellable: Sellable[] = useMemo(() => {
     const data = spares.data;
     if (!data) return [];
-    return [
+    const copies: Sellable[] = [
       ...data.roster.map((r) => ({
+        key: r.copyId,
+        note: r.assertedBy === "server" ? undefined : <span>unsettled</span>,
         item: {
           kind: "roster" as const,
           copyId: r.copyId,
@@ -335,9 +349,12 @@ export function MarketPanel({
         }),
       })),
       ...data.secrets.map((s) => ({
+        key: s.pullId,
         item: {
           kind: "secret" as const,
           pullId: s.pullId,
+          // Two cards can share a name, and their copies must not end up under one line.
+          cardId: s.cardId,
           name: s.name,
           artUrl: s.artUrl,
           tier: s.tier,
@@ -350,7 +367,11 @@ export function MarketPanel({
         floor: houseFloor({ kind: "secret", name: s.name, artUrl: s.artUrl, tier: s.tier, concealed: false }), // prettier-ignore
       })),
     ];
-  }, [spares.data]);
+    const name = ({ item }: Sellable) =>
+      item.kind === "roster" ? nameFor(item.eventParticipantId) : item.name;
+    // By name, and of one card the plainest copy first: it is the one most people let go of.
+    return copies.sort((a, b) => name(a).localeCompare(name(b)) || a.floor - b.floor);
+  }, [spares.data, nameFor]);
 
   const asking = Number(price);
   const priceOk =
@@ -367,6 +388,7 @@ export function MarketPanel({
     onListing?.(false);
     setStaged(null);
     setPrice("");
+    setLook(FRESH_LOOK);
   }
 
   /** What a card on the market looks like to this viewer. */
@@ -620,7 +642,7 @@ export function MarketPanel({
           description={
             staged
               ? "It waits in your stall until it sells or you withdraw it."
-              : "Pick a card, then name your price."
+              : "Pick a card, then which copy goes, then your price."
           }
         >
           {staged ? (
@@ -628,6 +650,10 @@ export function MarketPanel({
               staged={staged}
               face={faceOf(staged.item)}
               held={heldOf?.(staged.item) ?? null}
+              keeps={keptFinishes(
+                sellable.filter((s) => cardKeyOf(s.item) === cardKeyOf(staged.item)),
+                staged,
+              )}
               price={price}
               onPrice={setPrice}
               ok={priceOk}
@@ -643,23 +669,15 @@ export function MarketPanel({
               Nothing spare to sell yet. Player cards need a second copy; any secret will do.
             </p>
           ) : (
-            <ul>
-              {sellable.map((entry) => {
-                const face = faceOf(entry.item);
-                return (
-                  <li key={entry.item.kind === "roster" ? entry.item.copyId : entry.item.pullId}>
-                    <button type="button" className="nf-line" onClick={() => stage(entry)}>
-                      <CardThumb {...face} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-bold">{face.name}</span>
-                        <ItemMeta item={entry.item} />
-                      </span>
-                      <Plus aria-hidden className="h-5 w-5 shrink-0 text-mint" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <SpareList
+              copies={sellable}
+              faceOf={faceOf}
+              knownAs={knownAs}
+              look={look}
+              onLook={setLook}
+              onPick={stage}
+              once={LAST_COPIES}
+            />
           )}
         </MarketSheet>
       )}
@@ -686,6 +704,7 @@ function ListingForm({
   staged,
   face,
   held,
+  keeps,
   price,
   onPrice,
   ok,
@@ -697,6 +716,8 @@ function ListingForm({
   staged: Sellable;
   face: { name: string; url: ImageUrlSet | string | null };
   held: number | null;
+  /** The finishes that stay behind, or null when this is the only copy. */
+  keeps: string | null;
   price: string;
   onPrice: (price: string) => void;
   ok: boolean;
@@ -718,6 +739,7 @@ function ListingForm({
         {held !== null && held > 0 && (
           <QuoteLine label="Copies held">{`${held} → ${held - 1}`}</QuoteLine>
         )}
+        {keeps && <QuoteLine label="You keep">{keeps}</QuoteLine>}
         {/* A hint, never a rule. Undercutting the mill is a legitimate thing to do for a
             card you would rather see in somebody's collection than burn. */}
         <QuoteLine label="The house would pay">{`${staged.floor} dust`}</QuoteLine>

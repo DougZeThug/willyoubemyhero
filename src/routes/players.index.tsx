@@ -1,6 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, Medal, X } from "lucide-react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
@@ -9,8 +17,9 @@ import { LOCKED_EDITION, LockedCard } from "@/components/locked-card";
 import { MysterySlot } from "@/components/mystery-slot";
 import { SetChip } from "@/components/set-chip";
 import { CardSkeleton } from "@/components/card-skeleton";
-import { rarityMap, rarityStyle } from "@/lib/card-rarity";
-import { cardBadge, editionRank, toEdition } from "@/lib/card-edition";
+import { rarityMap, rarityStyle, type Rarity } from "@/lib/card-rarity";
+import { cardBadge, editionRank, editionStyle, toEdition } from "@/lib/card-edition";
+import type { RosterAcquisition } from "@/lib/acquisitions.functions";
 import { useMemberSession } from "@/lib/member-token";
 import { useWasMember } from "@/hooks/use-was-member";
 import { useTransientId } from "@/hooks/use-transient-id";
@@ -30,12 +39,11 @@ import { useStreakStatus } from "@/hooks/use-streak";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { heldByLabel } from "@/lib/card-pulls";
 import { ReadFailed } from "@/components/read-failed";
-import { formatDay } from "@/lib/format";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import { IntroductionReplay } from "@/components/introduction-replay";
 import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
 import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
-import { displayCards, secretViewerCard } from "@/components/viewer-cards";
+import { displayCards, favouriteIdOf, secretViewerCard } from "@/components/viewer-cards";
 import { QuietDisplay } from "@/components/quiet-stage";
 import { useFocusBack } from "@/hooks/use-focus-back";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
@@ -46,10 +54,13 @@ import { VaultEmpty } from "@/components/vault-empty";
 import { isFirstVisit, mayBeFirstVisit } from "@/lib/first-visit";
 import { setTradeIntent } from "@/lib/trade-intent";
 import { VaultResults } from "@/components/vault-results";
+import { SetEmblem } from "@/components/set-emblem";
+import { SetIndex, SetList } from "@/components/set-index";
 import { VaultSection } from "@/components/vault-section";
 import { VaultHero, VaultNotices } from "@/components/vault-hero";
 import { VaultViewSheet } from "@/components/vault-view-sheet";
 import { MascotPose } from "@/components/brand/brand-art";
+import { DisplayEdited } from "@/components/display-saved";
 import { ShowcaseDisplay } from "@/components/showcase-display";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
 import { ShowcaseStage } from "@/components/showcase-stage";
@@ -58,7 +69,12 @@ import { keepPlace, placeHere } from "@/lib/binder-place";
 import { takeSecretIntent } from "@/lib/secret-intent";
 import { useStage } from "@/hooks/use-stage";
 import { TodayCard } from "@/components/today-card";
-import { NewSinceStrip, type NewSinceItem } from "@/components/new-since-strip";
+import {
+  NewSinceStrip,
+  manyLooks,
+  type NewLook,
+  type NewSinceItem,
+} from "@/components/new-since-strip";
 import { VaultSortSheet, VaultSortTool } from "@/components/vault-sort-sheet";
 import { MilestoneReveal } from "@/components/milestone-reveal";
 import { PresentationMode } from "@/components/presentation-mode";
@@ -72,6 +88,7 @@ import {
   SECRET_RARITY,
   VAULT_UNSORTED_LABEL,
   type OwnedSecret,
+  atEachLevel,
 } from "@/lib/secret-cards";
 import {
   FAVOURITES_SECTION,
@@ -84,14 +101,10 @@ import {
   type VaultFilter,
   type VaultSort,
 } from "@/lib/vault-layout";
+import { useDisplayEdit } from "@/hooks/use-display-change";
 import { useDisplayPin } from "@/hooks/use-display-pin";
 import { useCollectionTrophies } from "@/hooks/use-collection-trophies";
-import {
-  completedIds,
-  trophiesFor,
-  trophySizeLabel,
-  type CollectionTrophy,
-} from "@/lib/collection-trophies";
+import { completedIds, trophiesFor, type CollectionTrophy } from "@/lib/collection-trophies";
 import {
   rosterFavouriteId,
   secretFavouriteId,
@@ -223,6 +236,26 @@ function shelfCount(shown: number, filter: VaultFilter, searching: boolean): str
   if (searching) return `${shown} ${shown === 1 ? "match" : "matches"}`;
   return filter === "spares" ? `${shown} with spares` : `${shown} found`;
 }
+
+/** The finishes of the copies that arrived, and not the best one ever held, which the shelf wears. */
+const finishesOf = (arrivals: readonly RosterAcquisition[], rarity: Rarity): NewLook[] =>
+  [...new Set(arrivals.map((a) => toEdition(a.edition)))]
+    .sort((a, b) => editionRank(b) - editionRank(a))
+    .map((edition) => ({ ...editionStyle(edition), rarity }));
+
+const secretArrival = (card: OwnedSecret): NewSinceItem => ({
+  kind: "secret",
+  id: card.id,
+  name: card.name,
+  url: card.artUrl,
+  copies: card.count,
+  known: card.count === 1 || card.levels?.length === card.count ? "all" : "best",
+  looks: atEachLevel(card).map(({ tier }) => ({
+    label: secretTierLabel(tier),
+    accent: secretTierStyle(tier).accent,
+    rarity: secretFoil(card.foil, card.borderFx, tier),
+  })),
+});
 
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function PlayersPage() {
@@ -666,9 +699,8 @@ function PlayersPage() {
             {
               kind: "trophies" as const,
               id: TROPHIES_SECTION,
-              title: "Complete",
+              title: "Complete sets",
               meta: myTrophies.length,
-              trophies: myTrophies,
             },
           ]
         : []),
@@ -756,14 +788,7 @@ function PlayersPage() {
     [wanted, collapsed],
   );
 
-  /**
-   * Take a finished-set plaque to the shelf holding that set's cards.
-   *
-   * The trophy is a badge, not a replacement for the cards, but it reads like one
-   * when the only thing on screen under "Complete" is a medal — a player finished
-   * Legacy Pets and reported his four cards had gone. So the plaque now points at
-   * the shelf they are actually on.
-   */
+  /** Take a finished set to the shelf its cards are on. */
   const shelfRefs = useRef(new Map<string, HTMLDivElement | null>());
   const [flashed, setFlashed] = useTransientId(1600);
   const reducedMotion = usePrefersReducedMotion();
@@ -861,18 +886,21 @@ function PlayersPage() {
     held: heldCards,
     staged,
     ids: stagedNow,
-    save: savePins,
     editor: stageEditor,
     missing: stageMissing,
   } = showcase;
   const display = useDisplayPin(showcase);
-  const quiet = useQuietStage();
+  const displayEdit = useDisplayEdit(showcase);
+  const quiet = useQuietStage(actor);
   /** The Showcase has a way in on the fan as well, and that one keeps its own place. */
   const [shownFromView, setShownFromView] = useState(false);
   const viewButton = useFocusBack(
     viewSheetOpen || (shownFromView && quiet.open?.showcase === true),
   );
   const sortButton = useFocusBack(sortSheetOpen);
+  // Where a line-up began, also when it was left for a player's page on the way: this vault is
+  // a new one by then, and no longer knows which button it was.
+  const showButton = useFocusBack(quiet.open?.still === true && !quiet.open.showcase);
   const onShowcase = quiet.open?.showcase ?? false;
   const onDisplay = (ids: readonly string[]) =>
     displayCards(ids, {
@@ -885,16 +913,15 @@ function PlayersPage() {
       collected,
       completed: myCompleted,
     });
+  /** Whether what stands on either stage is all of it. */
+  const stageRead =
+    shelfWaiting || secrets.isLoading ? "waiting" : prints === null ? "failed" : "known";
+  const lineUp = quiet.open ? onDisplay(quiet.open.ids) : [];
   const cannotSay = (secrets.isError && !secrets.data) || (filter !== "all" && !mine.countKnown);
   const rereadCards = () => {
     if (!secrets.data) void secrets.refetch();
     if (!mine.countKnown) mine.recount();
     if (!rosterRead) void refetch();
-  };
-  const saveDisplay = (ids: string[], line: string) => {
-    const saved = savePins(ids, line);
-    if (saved) toast("Display saved", { id: "vault-display" });
-    return saved;
   };
   const visit = {
     roster: !shelfWaiting && !rosterFailed && rows.length > 0,
@@ -970,6 +997,8 @@ function PlayersPage() {
    */
   const openSecretIndex = (() => {
     if (!openSecret) return null;
+    // The same card can be in there twice, once at each of its levels.
+    if (openSecretCards[openSecret.index]?.id === openSecret.id) return openSecret.index;
     const at = openSecretCards.findIndex((c) => c.id === openSecret.id);
     return at >= 0 ? at : null;
   })();
@@ -977,9 +1006,23 @@ function PlayersPage() {
   // come back up by itself the next time its shelf did.
   if (openSecret && openSecretIndex === null) setOpenSecret(null);
   const viewerIntroduction = useViewerIntroduction(
-    openSecretIndex === null ? undefined : openSecretCards[openSecretIndex],
+    openSecretIndex !== null
+      ? openSecretCards[openSecretIndex]
+      : quiet.details
+        ? lineUp.find((c) => favouriteIdOf(c) === quiet.open?.id)
+        : undefined,
     ownedSecrets,
   );
+  /** Off to the Trading Post with a spare of this one already in mind. */
+  const offer = (card: ViewerCard | undefined) => {
+    if (!card) return;
+    setTradeIntent(
+      card.kind === "secret"
+        ? { side: "give", kind: "secret", secretCardId: card.id, name: card.name }
+        : { side: "give", kind: "roster", eventParticipantId: card.id },
+    );
+    void navigate({ to: "/players/trade" });
+  };
 
   /**
    * The secrets the "new since" strip is showing, in the order it shows them.
@@ -1013,8 +1056,8 @@ function PlayersPage() {
   /**
    * The strip itself, shaped for drawing.
    *
-   * EVERY LABEL IS COMPUTED HERE, from the collection this page has already
-   * reconciled: "×3" is `collected[id].count` for a roster card and
+   * EVERY COUNT IS TAKEN HERE, from the collection this page has already
+   * reconciled: `collected[id].count` for a roster card and
    * `OwnedSecret.count` for a secret. The server sends neither, and it must not —
    * a count on that response is one careless addition away from being a count of
    * the set. §12 asks for exactly these two predicates.
@@ -1033,29 +1076,30 @@ function PlayersPage() {
     // interleaved, so a secret pulled after a trade still read as older.
     const entries: { at: string; item: NewSinceItem }[] = [];
 
-    const seen = new Set<string>();
+    // Several copies of one player inside the window are one arrival, at its newest.
+    const landed = new Map<string, RosterAcquisition[]>();
     for (const a of data.roster) {
       // The "since you looked" half, applied here rather than in the query: it is
       // what makes dismissing the strip instant and free, and what stops the open
       // secret sheet losing the card underneath it when somebody does.
       if (!isNewSince(a.acquiredAt, lastSeen)) continue;
-      if (seen.has(a.eventParticipantId)) continue;
-      seen.add(a.eventParticipantId);
-      const p = bundle?.participants.find((x) => x.id === a.eventParticipantId);
+      landed.set(a.eventParticipantId, [...(landed.get(a.eventParticipantId) ?? []), a]);
+    }
+    for (const [id, arrivals] of landed) {
+      const p = bundle?.participants.find((x) => x.id === id);
       if (!p) continue;
-      const copies = collected[a.eventParticipantId]?.count ?? 1;
+      const copies = collected[id]?.count ?? 1;
       entries.push({
-        at: a.acquiredAt,
+        at: arrivals[0]!.acquiredAt,
         item: {
           kind: "roster",
-          id: a.eventParticipantId,
+          id,
           name: p.participant.name,
-          urls: cards.data?.[a.eventParticipantId]?.front ?? null,
-          rarity: rarities.get(a.eventParticipantId) ?? rarityStyle("base"),
-          // The finish of THIS copy, which is the one that just arrived — not the
-          // best one held, which is what the shelf tile wears.
-          edition: toEdition(a.edition),
-          label: copies > 1 ? `×${copies}` : "NEW",
+          url: cards.data?.[id]?.front ?? null,
+          copies,
+          // What the older copies wear is only known if there are none.
+          known: arrivals.length >= copies ? "all" : "new",
+          looks: finishesOf(arrivals, rarities.get(id) ?? rarityStyle("base")),
         },
       });
     }
@@ -1069,18 +1113,7 @@ function PlayersPage() {
       if (!arrivedAt.has(a.id)) arrivedAt.set(a.id, a.acquiredAt);
     }
     for (const c of stripSecrets) {
-      entries.push({
-        at: arrivedAt.get(c.id) ?? "",
-        item: {
-          kind: "secret",
-          id: c.id,
-          name: c.name,
-          artUrl: c.artUrl,
-          rarity: secretFoil(c.foil, c.borderFx, c.tier),
-          tier: c.tier,
-          label: c.count > 1 ? `×${c.count}` : "NEW",
-        },
-      });
+      entries.push({ at: arrivedAt.get(c.id) ?? "", item: secretArrival(c) });
     }
 
     return entries.sort((a, b) => b.at.localeCompare(a.at)).map((e) => e.item);
@@ -1095,65 +1128,33 @@ function PlayersPage() {
       // waited for the next render would never happen.
       const index = stripSecrets.findIndex((c) => c.id === item.id);
       // Snapshot before the mark, because the mark is what empties `stripSecrets`.
-      if (item.kind === "secret" && index >= 0) {
-        setOpenSecret({ cards: stripSecrets, index, id: item.id });
+      const card = stripSecrets[index];
+      if (card) {
+        // "View both" is that card at both of its levels, the better one up first.
+        const both = manyLooks(item);
+        setOpenSecret({
+          cards: both ? atEachLevel(card).reverse() : stripSecrets,
+          index: both ? 0 : index,
+          id: item.id,
+        });
       }
       markVaultSeen();
     },
     [stripSecrets],
   );
 
-  /**
-   * A finished set, as a plaque rather than a card.
-   *
-   * Deliberately not a HoloCard: a set is not a card, and drawing it as one puts
-   * a fourteenth thing on a shelf of thirteen. The size is printed here and
-   * nowhere else on this page — this is the one shelf entitled to a denominator,
-   * because it only ever describes something already finished.
-   */
-  const trophyTile = (t: CollectionTrophy) => {
-    const shelf = shelfForTrophy(t.collection);
-    const body = (
-      <>
-        <span className="nf-rosette" aria-hidden>
-          <Medal className="h-7 w-7" />
-        </span>
-        <span className="min-w-[min(8rem,100%)] flex-1">
-          <span className="block font-bold break-words">{t.label}</span>
-          <span className="nf-mark block text-paper">{trophySizeLabel(t.size)}</span>
-          {/* Backfilled trophies carry the day this table came into existence, not the
-              day the set was finished — nothing in the schema records when a given
-              person acquired a given card, and a traded row keeps the GIVER's pull
-              date. Better to say nothing than to state a date the data cannot
-              support, and better than eight people appearing to finish the same
-              afternoon. */}
-          {t.via !== "backfill" && (
-            <span className="block text-meta text-muted-foreground">
-              {formatDay(t.completedOn)}
-            </span>
-          )}
-        </span>
-        {shelf && <span className="text-label font-semibold text-mint">View set</span>}
-      </>
-    );
-    if (!shelf) {
-      return (
-        <div key={t.collection} className="nf-plaque">
-          {body}
-        </div>
-      );
-    }
-    return (
-      <button
-        key={t.collection}
-        type="button"
-        onClick={() => openShelf(shelf)}
-        aria-label={`Show your ${t.label} cards`}
-        className="nf-plaque"
-      >
-        {body}
-      </button>
-    );
+  const setsDone = {
+    sets: myTrophies,
+    emblem: (set: CollectionTrophy) => (
+      <SetEmblem
+        collection={set.collection}
+        name={set.label}
+        cards={ownedSecrets}
+        sets={collections}
+      />
+    ),
+    shelfOf: shelfForTrophy,
+    onOpen: openShelf,
   };
 
   // Beside its text instead of on the art, the star goes to the bottom corner: the name is the
@@ -1458,6 +1459,14 @@ function PlayersPage() {
   // own stage, and a second stage behind it would dim the room twice.
   const presenting = milestone.milestoneReveal !== null;
 
+  // Under the set ticket, or first under "My Vault" when there is none or it was put further down.
+  // It arrives late, so everything somebody may be reaching for stands above it: what it moves is
+  // cards. Gone while searching, where the next thing under the field is what was found.
+  const news = searching ? null : (
+    <NewSinceStrip items={newCards} onOpen={openNewCard} onDismiss={dismissNew} className="mt-4" />
+  );
+  const newsUnderSets = order[0] === TROPHIES_SECTION && !rearranging;
+
   return (
     <div className="card-bg min-h-[var(--page-min-h)]">
       {/* The same viewer a roster card opens into, and deliberately WITHOUT a
@@ -1488,17 +1497,7 @@ function PlayersPage() {
             if (!card) return setOpenSecret(null);
             return flyCard(secretFavouriteId(card.id), "close", () => setOpenSecret(null));
           }}
-          onOffer={() => {
-            const card = openSecretCards[openSecretIndex];
-            if (!card) return;
-            setTradeIntent({
-              side: "give",
-              kind: "secret",
-              secretCardId: card.id,
-              name: card.name,
-            });
-            void navigate({ to: "/players/trade" });
-          }}
+          onOffer={() => offer(openSecretCards[openSecretIndex])}
           display={display}
           {...viewerIntroduction}
         />
@@ -1508,28 +1507,37 @@ function PlayersPage() {
         cards={onShowcase ? onDisplay(stagedNow) : []}
         stage={stageEditor}
         missing={stageMissing}
-        onSave={saveDisplay}
+        edit={displayEdit}
         onRetry={rereadCards}
-        read={shelfWaiting || secrets.isLoading ? "waiting" : prints === null ? "failed" : "known"}
+        read={stageRead}
       />
       <QuietDisplay
         quiet={quiet}
-        cards={quiet.open ? onDisplay(quiet.open.ids) : []}
-        onDetails={(card) => {
-          const secret = ownedSecrets.find((c) => c.id === card.id);
-          // Instead of the stage in both cases, so one Back from there is the vault.
-          if (secret) {
-            quiet.leave("drop");
-            setOpenSecret({ cards: [secret], index: 0, id: secret.id });
-          } else {
-            quiet.leave("keep");
-            void navigate({
-              to: "/players/$id",
-              params: { id: card.id },
-              search: { view: 1 },
-              replace: true,
-            });
-          }
+        cards={lineUp}
+        read={stageRead}
+        onRetry={rereadCards}
+        // Here for both kinds, and on the stage's own place in the history: a player's page is
+        // one step further, and Back from that one is this card again as well.
+        details={(viewer) => {
+          const card = viewer.cards[viewer.index];
+          return (
+            <CardViewer
+              {...viewer}
+              onDetails={
+                card?.kind === "roster"
+                  ? () =>
+                      void navigate({
+                        to: "/players/$id",
+                        params: { id: card.id },
+                        state: { binder: visibleRoster },
+                      })
+                  : undefined
+              }
+              onOffer={() => offer(card)}
+              display={display}
+              {...viewerIntroduction}
+            />
+          );
         }}
       />
       <div
@@ -1612,6 +1620,7 @@ function PlayersPage() {
                           quiet.present();
                         }}
                         onEdit={stageEditor.start ? () => setEditingStage(true) : undefined}
+                        edited={<DisplayEdited edit={displayEdit} />}
                       />
                     )
                   )}
@@ -1622,11 +1631,6 @@ function PlayersPage() {
                   wasMember={wasMember}
                   syncError={sync.status === "error" ? sync.message : null}
                 />
-                {/* THE ONE THING HERE THAT ARRIVES LATE AND PUSHES. A strip of cards is empty on
-                    almost every load, and holding ~150px open for it would cost every visit to save
-                    one shift on the few with news. It is last, below every control up here, so what
-                    it moves is never under a thumb already reaching for one of them. */}
-                <NewSinceStrip items={newCards} onOpen={openNewCard} onDismiss={dismissNew} />
               </>
             )}
           </aside>
@@ -1680,6 +1684,7 @@ function PlayersPage() {
                       className="nf-field mt-3"
                     />
                     <VaultResults
+                      showRef={showButton}
                       mine={answered ? answers.mine.length : 0}
                       missing={answered ? answers.missing : 0}
                       onShow={() => quiet.lineUp(answers.mine)}
@@ -1726,61 +1731,65 @@ function PlayersPage() {
             sit as peers, the accent on their headers is what says so. Nothing is
             rendered at zero — no header, no slots, no silhouettes. An unpulled
             secret is not "missing", it is unknown. */}
+            {!newsUnderSets && news}
             {order.map((id, i) => {
               const section = sectionsById.get(id);
               if (!section) return null;
               return (
-                // Scroll target for the Complete plaques, plus a brief ring so it is
-                // obvious which shelf you just landed on.
-                <div
-                  key={id}
-                  ref={(el) => {
-                    shelfRefs.current.set(id, el);
-                  }}
-                  className={cn(
-                    // Clears the sticky site header (4rem + its safe-area inset) plus
-                    // a little air: scrollIntoView({block:"start"}) otherwise lands the
-                    // shelf's title underneath it.
-                    "scroll-mt-[calc(4rem+env(safe-area-inset-top)+1rem)] rounded-xl transition-shadow wide:scroll-mt-24",
-                    flashed === id && "ring-2 ring-primary/60",
-                  )}
-                >
-                  <VaultSection
-                    title={section.title}
-                    meta={section.meta}
-                    accent={section.kind === "secrets" ? section.accent : undefined}
-                    open={shelfOpen(id)}
-                    onOpenChange={() => toggle(id)}
-                    canMoveUp={i > 0}
-                    canMoveDown={i < order.length - 1}
-                    onMove={(delta) => move(id, delta)}
-                    // The order of two shelves out of five says nothing about the other three.
-                    rearranging={rearranging && whole}
-                    heldOpen={wanted !== ""}
+                <Fragment key={id}>
+                  {/* Scroll target for the finished sets, plus a brief ring so it is
+                    obvious which shelf you just landed on. */}
+                  <div
+                    ref={(el) => {
+                      shelfRefs.current.set(id, el);
+                    }}
+                    className={cn(
+                      // Clears the sticky site header (4rem + its safe-area inset) plus
+                      // a little air: scrollIntoView({block:"start"}) otherwise lands the
+                      // shelf's title underneath it.
+                      "scroll-mt-[calc(4rem+env(safe-area-inset-top)+1rem)] rounded-xl transition-shadow wide:scroll-mt-24",
+                      flashed === id && "ring-2 ring-primary/60",
+                    )}
                   >
-                    {section.kind === "roster" ? (
-                      renderRosterBody()
-                    ) : section.kind === "trophies" ? (
-                      <div className="nf-plaques">{section.trophies.map(trophyTile)}</div>
-                    ) : section.kind === "favourites" ? (
-                      // Both kinds of card land on one shelf, each drawn by the
-                      // renderer it would have had downstairs, so a pinned card
-                      // looks like itself rather than like a third thing.
-                      cardGrid(
-                        section.items.map((f) =>
-                          f.kind === "roster"
-                            ? rosterTile(f.row, section.items.length === 1)
-                            : secretTile(f.card, false, section.items.length === 1),
-                        ),
-                        section.items.length === 1,
-                      )
+                    {section.kind === "trophies" && !rearranging ? (
+                      <SetIndex {...setsDone} />
                     ) : (
-                      cardGrid(
-                        <>
-                          {section.items.map((card) =>
-                            secretTile(card, true, section.items.length === 1 && !section.more),
-                          )}
-                          {/* The one exception to this feature's silence, and only
+                      <VaultSection
+                        title={section.title}
+                        meta={section.meta}
+                        accent={section.kind === "secrets" ? section.accent : undefined}
+                        open={shelfOpen(id)}
+                        onOpenChange={() => toggle(id)}
+                        canMoveUp={i > 0}
+                        canMoveDown={i < order.length - 1}
+                        onMove={(delta) => move(id, delta)}
+                        // The order of two shelves out of five says nothing about the other three.
+                        rearranging={rearranging && whole}
+                        heldOpen={wanted !== ""}
+                      >
+                        {section.kind === "roster" ? (
+                          renderRosterBody()
+                        ) : section.kind === "trophies" ? (
+                          <SetList {...setsDone} />
+                        ) : section.kind === "favourites" ? (
+                          // Both kinds of card land on one shelf, each drawn by the
+                          // renderer it would have had downstairs, so a pinned card
+                          // looks like itself rather than like a third thing.
+                          cardGrid(
+                            section.items.map((f) =>
+                              f.kind === "roster"
+                                ? rosterTile(f.row, section.items.length === 1)
+                                : secretTile(f.card, false, section.items.length === 1),
+                            ),
+                            section.items.length === 1,
+                          )
+                        ) : (
+                          cardGrid(
+                            <>
+                              {section.items.map((card) =>
+                                secretTile(card, true, section.items.length === 1 && !section.more),
+                              )}
+                              {/* The one exception to this feature's silence, and only
                                 in this exact shape: ONE tile at the end of an open
                                 set, whether one card is left in it or twenty.
 
@@ -1806,13 +1815,16 @@ function PlayersPage() {
                                 that does not exist. There is no client-side way to
                                 know, and a horizon that might be a lie is worse
                                 than no horizon. */}
-                          {section.more && <MysterySlot back={cardBack.data?.urls ?? null} />}
-                        </>,
-                        section.items.length === 1 && !section.more,
-                      )
+                              {section.more && <MysterySlot back={cardBack.data?.urls ?? null} />}
+                            </>,
+                            section.items.length === 1 && !section.more,
+                          )
+                        )}
+                      </VaultSection>
                     )}
-                  </VaultSection>
-                </div>
+                  </div>
+                  {i === 0 && newsUnderSets && news}
+                </Fragment>
               );
             })}
             {/* Silent over a read that failed: that has its own words above, and "none" would
@@ -1865,7 +1877,7 @@ function PlayersPage() {
           open={editingStage}
           onOpenChange={setEditingStage}
           stage={stageEditor}
-          onSave={saveDisplay}
+          onSave={displayEdit.onSave}
           onRetry={rereadCards}
         />
       </div>

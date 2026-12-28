@@ -28,7 +28,9 @@ one table per area: what the old text calls a thing, and what a person sees now.
 
 At the top is the **daily pack** as a ticket, with the streak on its stub. Once the pack is
 open it is one quiet line, "View recap", with how long until the next one. "Finish pack" takes its
-place when a pack is half open. On a day with nothing to deal it says "No pack today" and leads
+place when a pack is half open, and "Replay today's pack" when it was opened on another phone. A
+screen reader and voice control get the ticket by the words printed on it, and how it stands as the
+description. On a day with nothing to deal it says "No pack today" and leads
 nowhere.
 
 Under it is the **showcase**: three cards you put on display, standing in the light. They are chosen
@@ -53,18 +55,35 @@ three, the first of two. The mark moves with the order. A card the phone cannot 
 keeps its place on the sheet, as "Loading…" or "Couldn't read this one" with Try again, and saving
 keeps it on display: only taking it off takes it off.
 
+Under the three are all the other cards, each with its name and its set, and from seven cards on a
+search over them that goes by card, person, team or set. None is ever greyed out. With a spot free a
+tap puts the card up. With all three taken the sheet asks "Which card comes off?", the same question
+as on a card's own screen, and the new card gets the very spot of the one that is picked. Cancel there
+goes back to the same card in the same list. All of this is a draft: **Save display** keeps it, and
+Cancel, or pulling the sheet down, leaves the display as it was. After Save a line under the display
+says what changed, such as "Kit in, Dana out", with an Undo that brings back the cards, their order and
+the title. It goes when the display changes again or when somebody turns to the next card. If the
+phone would not keep a save or an Undo, the same place says so and has Try again.
+
 Tapping a card on the stage holds it up on a **quiet stage**: the whole print, the name of its
 set under it, and nothing about the account. The day it was pulled is there only when it is held
 up from the pack it came in: a card that came in a trade carries somebody else's day. A tap on the card clears
 the buttons too, for a phone that is being turned round, and another brings them back. **Art only**
-takes the title, the set and an open note off as well, until the next tap. On a short phone, or with
+takes the title and the set off as well until the next tap, and an open note until Show note. On a short phone, or with
 large text, the print stays at least 58% of the screen's width up to 200 pixels, and what is written under it scrolls:
 a throw upwards on the print goes there and one downwards comes back. Back,
 Escape, or a throw downwards puts the card away and leaves the vault exactly where it was. The
 same stage opens from the showcase on You and from every card and line of a pack's recap.
 A card with an [edition note](../cards/looking-closer.md) has Show note in the bar at the top. The
 stage starts without it, on every card and every time, and never asks for one.
-Details leads to the card's page. No address and no history entry says which card was up.
+In the vault **Details** opens the full card over the stage, with the same cards in the same order, and
+its way back says where that is: "Back to 4 of 5". That button and the phone's Back lead to the stage
+again, at the card that was up last, so the next one is still the next one. From a player's page
+opened out of there, Back is the same place too. Leaving the stage is then the search it came from,
+with its words and the focus on "Show these 5 cards". A card that leaves the vault meanwhile, in a
+trade from another phone, hands its place to the next one, and the stage says so. From You and from a
+pack's recap Details goes to the card in the vault or the player's page, and Back is You or the recap.
+No address and no history entry says which card was up, and a reload starts on the page underneath.
 
 Under the display comes what is only there sometimes: a streak reward to collect, an offer that is
 waiting, and what arrived since last time. They are heard of late, so they are below the cards and
@@ -249,7 +268,7 @@ opened and the day of the first, when that day is on record. A count that is not
 never a zero, here and at the top of the vault, and a read that failed has Try again. The mascot on
 it fans his cards and raises an eyebrow, once every five minutes at the most. Spares are
 counted from the cards themselves, so a guest sees them too. Under it are the streak, your
-showcase, medals for sets and milestones, the clubhouse (Market, Draft Combine, League,
+showcase, a medal with its own emblem for every finished set, the five streak rewards on one ribbon, the clubhouse (Market, Draft Combine, League,
 Awards; not there at all when none of them is), your player and account, and this phone's switches. "Switch player" and the line about a
 claimed code are for somebody on the roster. A friend who only saved a name is told that their
 cards are under that name, and that a code opens the collection of the player it was given to. While the

@@ -243,7 +243,7 @@ describe("a pack that was torn and refused", () => {
 
   it.each([
     [/^Opens at \d+:01/, { opensAt: `${leagueDay()}T17:01:00Z` }],
-    ["Not ready yet", { held: true, opensAt: null }],
+    ["Today's pack is delayed", { held: true, opensAt: null }],
   ])("is sealed again once the pack it was too early for is ready: %s", async (name, wait) => {
     pack.status = says({ dealable: false, ...wait });
     const page = render(<PackPage />);

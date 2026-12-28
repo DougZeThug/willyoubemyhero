@@ -104,8 +104,8 @@ test.describe("new since your last visit", () => {
 
     await expect(arrived(page)).toBeVisible();
     await expect(arrived(page).locator("> li")).toHaveCount(2);
-    await expect(page.getByRole("link", { name: "Alice Ace — NEW" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Gary The Grill — .+ — NEW$/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^New Alice Ace Gold/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^New Gary The Grill Epic/ })).toBeVisible();
   });
 
   test("says nothing at all on a device's first ever visit", async ({ page, server }) => {
@@ -127,7 +127,7 @@ test.describe("new since your last visit", () => {
     await page.goto("/players");
     await expect(arrived(page)).toBeVisible();
 
-    await page.getByRole("link", { name: "Alice Ace — NEW" }).click();
+    await page.getByRole("link", { name: /^New Alice Ace Gold/ }).click();
     // `?view=1` since §7: the strip opens the full-screen viewer, the same as a
     // tap on the shelf below it. Pinned exactly, because a looser pattern also
     // matches the bare details URL — and would go on passing on the day the
@@ -149,7 +149,7 @@ test.describe("new since your last visit", () => {
     await withArrivals(page, server);
     await page.goto("/players");
 
-    await page.getByRole("button", { name: /^Gary The Grill — .+ — NEW$/ }).click();
+    await page.getByRole("button", { name: /^New Gary The Grill Epic/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect(page).toHaveURL(/\/players\/?$/);
 

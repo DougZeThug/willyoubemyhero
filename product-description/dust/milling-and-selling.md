@@ -20,28 +20,31 @@ not decide pays a flat 5 however rare it claims to be.
 
 ## The simple case
 
-You are on the Shop screen with two spare cards you do not want. Under "Burn a
-spare" there is a list, rarest first, each row naming the player, the finish on
-that copy, and a button reading "Burn +40". You tap it. The row disappears, a
-toast says "+40 dust", and the number in the header goes up by forty.
+You are at the Dust desk with two spare cards you do not want. Behind "Burn a
+spare" there is a line for each player you hold more than once, with "up to +40"
+beside it. You tap one and its copies open under it, the plainest first, each with
+its finish, what would stay and what it pays: "Bronze. You keep Gold. +10". You tap
+a copy and read the terms, then "Burn for 10 dust". A toast says "Burned Alice Ace ·
++10 dust", and the number in the header goes up by ten.
 
-Under "Sell a secret" the same shape: the card's name, its level beside it in
-that level's colour, and "Sell +120". If that copy is the only one you hold, the
-row says "last copy" and the tap asks first — "Sell your only Gary The Grill for
-120? It leaves your vault." — because it genuinely does.
+"Sell a secret" has the same shape and takes secrets only. Cards you hold more than
+once are in it from the start. Your only copy of a card is let in by **Include last
+copies**, off every time the counter opens, with a line saying that the card then
+leaves your vault. Its row says "Last copy", and so do the terms.
 
-Both lists are sorted by payout, biggest at the top, so the most valuable thing
-you could part with is the thing under your thumb.
+Both lists put the card that can pay the most at the top. With seven cards or more
+there is a field over the list, here and at the re-roll, that finds a card by its
+name, the people on it, its team or its set. "Pick another" goes back to the list
+as it was left.
 
 ## The interaction, event by event
 
 ```mermaid
 stateDiagram-v2
     [*] --> listed : the copy is on the counter
-    listed --> confirming : tap Sell on your last copy
-    confirming --> listed : dismissed
-    confirming --> inFlight : confirmed
-    listed --> inFlight : tap Burn, or Sell a spare copy
+    listed --> confirming : tap a copy, and read its terms
+    confirming --> listed : Pick another
+    confirming --> inFlight : Burn or Sell
     inFlight --> paid : Postgres accepts (commit: the copy is gone, the dust is banked)
     inFlight --> listed : refused, with a reason
     paid --> [*]
@@ -55,15 +58,16 @@ why a card already staked on a pending offer or already up for sale never appear
 as burnable in the first place.
 
 The burnable list is roster copies beyond the first of a card. The sellable list
-is every secret copy you hold, including ones you own exactly one of — a secret
-has no last-copy rule, and that is the feature rather than an omission. Nothing
-public rides on you holding a secret, so there is no count to protect.
+is every secret copy you hold, and the ones you own exactly one of wait behind
+**Include last copies**. A secret has no last-copy rule, and that is the feature
+rather than an omission. Nothing public rides on you holding a secret, so there is
+no count to protect. It is only kept out of the way until you ask for it.
 
 Today's own pull is on both lists the moment it lands. A card you pulled an hour
 ago burns or sells like any other.
 
-Each row prints its own payout on the button before anything is tapped. The
-number the button shows is the number the ledger will file, because the two
+Each copy prints its own payout before anything is tapped, and a card with several
+prints the most it could pay. The number the button shows is the number the ledger will file, because the two
 ladders are the same table on both sides of the wire — a disagreement would be a
 sheet promising one payout while the record files another.
 
@@ -74,9 +78,10 @@ nothing. Nothing is reserved and no card is marked.
 
 ### The tap that starts something
 
-The tap is the whole commitment. There is no basket, no review step and no undo.
-For a secret you hold only one copy of there is a confirm in front of it; for
-everything else the tap is the confirm.
+Choosing a copy only opens its terms: the card, what leaves, what you keep and what
+comes back. "Burn for 10 dust" or "Sell for 120 dust" is the commitment. There is
+no basket and no undo. For a secret you hold only one copy of, the terms open with
+"Last copy" and say that it leaves your vault.
 
 What is decided at that instant, and decided in Postgres rather than on the
 phone:

@@ -14,7 +14,6 @@ import { EASE_OUT } from "@/lib/motion";
 import { useSetName } from "@/hooks/use-secret-collections";
 import { nextPackLabel, packResetAt, type PackIssue } from "@/lib/pack";
 import { packHeadline, slotNews } from "@/lib/pull-news";
-import { secretTierFloorLabel, secretTierStyle } from "@/lib/secret-rarity";
 import type { StandSlot } from "@/lib/stand-view";
 import { nextMilestoneLine, streakClaimNeeds, streakState, type Streak } from "@/lib/streaks";
 import type { StreakMilestoneStatus } from "@/lib/streaks";
@@ -122,8 +121,8 @@ export function PackSummary({
     return kind === "new" || kind === "upgrade";
   });
 
-  // In dealt order, exactly as the row below, and only what has been turned. A secret is
-  // marked so the graphic can frame it, and names nothing about which secret it is beyond the
+  // In dealt order, exactly as the row below, and only what has been turned. The picture, its
+  // switches and its description all go by this one list. A secret names nothing beyond the
   // name the person has already seen.
   const turnedSlots = slots.filter((_, i) => revealed.includes(i));
   const shareCards: SharePackCard[] = turnedSlots.map(({ slot, rarity, ep }) =>
@@ -274,19 +273,6 @@ function StreakSlip({
         <Flame aria-hidden className="h-4 w-4" />
         <span className="nf-heading text-base text-gold">Day {streak.current}</span>
       </span>
-
-      {/* What the rung about to be cashed pays. The whole point of the ladder
-          is that a longer run buys a better level — a promise nobody can see
-          is not a reason to keep a streak alive, and it is the answer to
-          breaking one on purpose to re-farm day 3. */}
-      {claimable?.tierFloor && (
-        <span
-          className="text-badge font-semibold"
-          style={{ color: secretTierStyle(claimable.tierFloor).accent }}
-        >
-          {secretTierFloorLabel(claimable.tierFloor)}
-        </span>
-      )}
 
       {claimable || claimError ? (
         <StreakClaim

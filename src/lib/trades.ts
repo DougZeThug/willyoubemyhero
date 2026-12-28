@@ -119,6 +119,9 @@ export type TradeOfferView = {
  */
 export type GoneCard = { kind: "roster" | "secret"; name: string };
 
+/** For a side of a settled swap whose copies are gone and which no record of a trade names. */
+export const UNKNOWN_CARDS = "Card details unavailable";
+
 /** Said wherever an offer stands whose cards could not all be read. */
 export const OFFER_UNREAD = "We couldn’t load every card in this trade. Try again.";
 /** Said to somebody whose yes was to a deal that is not the one on the table any more. */

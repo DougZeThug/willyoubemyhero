@@ -11,6 +11,8 @@ import { rarityStyle } from "@/lib/card-rarity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { TradeItemView } from "@/lib/trades";
+import { bigCollection } from "@/test/big-collection";
 import { createQueryWrapper } from "@/test/query";
 import { DUST_PRICES, SELL_BY_SECRET_TIER } from "@/lib/dust";
 import { toast } from "sonner";
@@ -68,7 +70,10 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
 vi.mock("sonner", () => ({ toast: vi.fn() }));
 
 // null, not undefined, for "still loading": undefined would pick up the default.
-function renderShop(given: number | null = DUST_PRICES.bonusPull) {
+function renderShop(
+  given: number | null = DUST_PRICES.bonusPull,
+  more: Partial<React.ComponentProps<typeof DustShopPanel>> = {},
+) {
   const { wrapper: Wrapper, client } = createQueryWrapper();
   const invalidate = vi.spyOn(client, "invalidateQueries") as unknown as Invalidate;
   const { unmount } = render(
@@ -80,6 +85,7 @@ function renderShop(given: number | null = DUST_PRICES.bonusPull) {
         nameFor={() => "Alice Ace"}
         lookup={() => ({ name: "Alice Ace", frontUrl: null, rarity: rarityStyle("base") })}
         heldOf={() => 3}
+        {...more}
       />
     </Wrapper>,
   );
@@ -106,6 +112,7 @@ const rosterCopy = (copyId: string, assertedBy = "server") => ({
 });
 const secretCopy = (pullId: string, name: string, tier: string, over: object = {}) => ({
   pullId,
+  cardId: `card of ${name}`,
   name,
   artUrl: null,
   tier,
@@ -134,12 +141,14 @@ beforeEach(() => {
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
   HTMLElement.prototype.setPointerCapture = vi.fn();
   HTMLElement.prototype.releasePointerCapture = vi.fn();
+  HTMLElement.prototype.scrollIntoView = vi.fn();
 });
 
 afterEach(() => {
   delete (HTMLElement.prototype as Partial<HTMLElement>).hasPointerCapture;
   delete (HTMLElement.prototype as Partial<HTMLElement>).setPointerCapture;
   delete (HTMLElement.prototype as Partial<HTMLElement>).releasePointerCapture;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
 });
 
 describe("buying a pull", () => {
@@ -366,10 +375,13 @@ describe("selling a secret", () => {
     withSecret({ lastCopy: true });
     renderShop();
     const sheet = await at("Sell a secret");
+    // Not in the list until it is asked for: nobody should burn their way into an only copy.
+    expect(sheet.queryByRole("button", { name: /gary the grill/i })).toBeNull();
+    await pick(sheet, /include last copies/i);
     await pick(sheet, /gary the grill/i);
-    expect(sheet.getByText(/it leaves your vault/i)).toBeInTheDocument();
+    expect(sheet.getByText(/^Last copy of/)).toHaveTextContent(/it leaves your vault/i);
     await pick(sheet, "Pick another");
-    expect(sheet.queryByText(/it leaves your vault/i)).toBeNull();
+    expect(sheet.queryByText(/^Last copy of/)).toBeNull();
     expect(sellFn).not.toHaveBeenCalled();
   });
 
@@ -486,10 +498,10 @@ describe("the secrets on the counter", () => {
   }
   const v = SELL_BY_SECRET_TIER;
 
-  it("keeps copies of one card together, best card first", async () => {
+  it("puts one line to a card, best card first, and its copies behind it", async () => {
     // Interleaved on purpose: a flat sort by value would put Loose Leaf's rare
     // between two Gary copies.
-    const { items } = await rows(
+    const { sheet, items } = await rows(
       secretCopy("p1", "Gary The Grill", "common"),
       secretCopy("p2", "Loose Leaf", "rare"),
       secretCopy("p3", "Gary The Grill", "legendary"),
@@ -497,19 +509,17 @@ describe("the secrets on the counter", () => {
       secretCopy("p5", "Gary The Grill", "rare"),
       secretCopy("p6", "Sir Barks A Lot", "common"),
     );
-    const said = items.map((li) => {
-      const [, name, value] = /(Gary The Grill|Loose Leaf|Sir Barks A Lot).*\+(\d+)/.exec(
-        li.textContent,
-      )!;
-      return [name, Number(value)];
-    });
-    expect(said).toEqual([
-      ["Gary The Grill", v.legendary],
-      ["Gary The Grill", v.rare],
-      ["Gary The Grill", v.common],
-      ["Sir Barks A Lot", v.epic],
-      ["Sir Barks A Lot", v.common],
-      ["Loose Leaf", v.rare],
+    expect(
+      items.map((li) => /(Gary The Grill|Loose Leaf|Sir Barks A Lot)/.exec(li.textContent)?.[1]),
+    ).toEqual(["Gary The Grill", "Sir Barks A Lot", "Loose Leaf"]);
+    expect(items[0]).toHaveTextContent(`3 copies, 2 to spareup to+${v.legendary}`);
+    await userEvent.click(within(items[0]).getByRole("button"));
+    // The plainest first: it is the one most people let go of, and none of it comes back.
+    const copies = within(sheet.getByRole("list", { name: "Your copies of Gary The Grill" }));
+    expect(copies.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      `CommonYou keep Rare and Legendary+${v.common}`,
+      `RareYou keep Common and Legendary+${v.rare}`,
+      `LegendaryYou keep Common and Rare+${v.legendary}`,
     ]);
   });
 
@@ -519,7 +529,8 @@ describe("the secrets on the counter", () => {
       secretCopy("p1", "Gary The Grill", "legendary"),
       secretCopy("p2", "Gary The Grill", "common"),
     );
-    await userEvent.click(within(items[1]).getByRole("button"));
+    await userEvent.click(within(items[0]).getByRole("button"));
+    await pick(sheet, /Common.*You keep Legendary/);
     await pick(sheet, `Sell for ${v.common} dust`);
     await waitFor(() => expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: "p2" } }));
   });
@@ -530,21 +541,57 @@ describe("the secrets on the counter", () => {
       secretCopy("p2", "Gary The Grill", "epic", { cardId: "card-b" }),
       secretCopy("p3", "Gary The Grill", "common", { cardId: "card-a" }),
     );
-    expect(items.map((li) => Number(/\+(\d+)/.exec(li.textContent)?.[1]))).toEqual([
-      v.legendary,
-      v.common,
-      v.epic,
-    ]);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("2 copies");
+    expect(items[1]).toHaveTextContent("Epic");
   });
 
   it("marks a last copy and the set on the row itself", async () => {
-    const { items } = await rows(
+    const { sheet } = await rows(
       secretCopy("p1", "Gary The Grill", "legendary", { collection: "cornhole", lastCopy: true }),
       secretCopy("p2", "Loose Leaf", "rare"),
     );
-    expect(items[0]).toHaveTextContent(/last copy/i);
-    expect(items[0]).toHaveTextContent("Cornhole Collection");
-    expect(items[1]).not.toHaveTextContent(/last copy|collection/i);
+    await pick(sheet, /include last copies/i);
+    const row = (name: RegExp) => sheet.getByRole("button", { name });
+    expect(row(/gary/i)).toHaveTextContent(/last copy/i);
+    expect(row(/gary/i)).toHaveTextContent("Cornhole Collection");
+    expect(row(/loose leaf/i)).not.toHaveTextContent(/last copy|collection/i);
+  });
+});
+
+// A returning collector, at each of the three counters that take a card.
+describe("a long list on the desk", () => {
+  const { spares, secrets } = bigCollection();
+  const known = (item: TradeItemView) =>
+    item.kind === "secret" ? (secrets.find((c) => c.id === item.cardId)?.people ?? []) : ["Big Ox"];
+  beforeEach(() => holding(spares));
+
+  it("sells from the four that are spare before anybody's only copy", async () => {
+    renderShop();
+    const sheet = await at("Sell a secret");
+    expect(await sheet.findByText("4 spare copies, of 4 cards.")).toBeInTheDocument();
+    expect(sheet.getAllByRole("listitem")).toHaveLength(4);
+    expect(sheet.getByText(/It leaves your vault/)).toBeInTheDocument();
+  });
+
+  it("finds a player by the team at the re-roll", async () => {
+    renderShop(500, { knownAs: known });
+    const sheet = await at("Re-roll a finish");
+    expect(await sheet.findAllByRole("listitem")).toHaveLength(18);
+    // A finish is not lost with the card, so there is nothing to keep apart here.
+    expect(sheet.queryByRole("button", { name: /last copies/i })).toBeNull();
+    await userEvent.type(sheet.getByRole("searchbox"), "ox");
+    expect(sheet.getAllByRole("listitem")).toHaveLength(18);
+    await userEvent.type(sheet.getByRole("searchbox"), "zz");
+    expect(sheet.queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("finds the person on a secret", async () => {
+    renderShop(500, { knownAs: known });
+    const sheet = await at("Sell a secret");
+    await sheet.findAllByRole("listitem");
+    await userEvent.type(sheet.getByRole("searchbox"), secrets[38]!.people![0]!);
+    expect(sheet.getByRole("button", { name: new RegExp(secrets[38]!.name) })).toBeInTheDocument();
   });
 });
 

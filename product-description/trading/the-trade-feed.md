@@ -2,8 +2,8 @@
 
 ## Summary
 
-When a trade completes, one sentence about it lands on every phone in the league.
-That sentence is the whole of what anybody outside the trade is told, and what it
+When a trade completes, a short entry about it lands on every phone in the league.
+That entry is the whole of what anybody outside the trade is told, and what it
 leaves out is more carefully decided than what it says.
 
 It names the two people. It counts the roster cards each of them handed over. It
@@ -16,13 +16,15 @@ the obvious place for it to leak out. It does not.
 ## The simple case
 
 At the bottom of [the Trading Post](the-trading-post.md), under "Around the
-league", is a bordered panel that scrolls. Each line reads like this:
+league", is a list. Each trade reads like this:
 
-> **ALICE ACE** sent **2 cards** to **BOB BLITZ** for **Gary the Grill**
+> **Alice Ace** ⇄ **Bob Blitz**
+> Gave: **2 cards** · Gave: **Gary the Grill**
 
-The two names are the players. The parts in between are what moved, lit up in the
-accent colour so the sentence reads as three facts rather than one grey run of
-text. Newest at the top.
+The two names are the collectors, side by side on a line of their own. Under each
+of them is what that person gave, lit up in the accent colour, one card to a line.
+It used to be one sentence, and somebody trading the card that carries their own
+name stood in it twice. Newest at the top.
 
 That is the entire feature. Nothing on the line is tappable, nothing expands, and
 there is no way to ask it for more.
@@ -37,7 +39,7 @@ there is no way to ask it for more.
 The inversion in that table is worth saying out loud, because it reads backwards:
 the _public_ card is counted and the _secret_ one is named. A roster card is
 public data anybody can already browse, and it is counted only because the
-sentence is assembled without the roster in front of it — turning a card's
+list is assembled without the roster in front of it — turning a card's
 identity into a person's name is a lookup this particular piece of writing cannot
 do. A secret's name is written into the record at the moment the trade settles,
 by the one piece of the app that has both the card and the permission to read it.
@@ -162,8 +164,9 @@ this feed exists to start happens out loud, in a garden.
 
 **The second device.** Identical everywhere. Nothing about the feed is per-device.
 
-**Accessibility.** Each line is one list item and reads as one sentence; the
-colour on the named parts carries no meaning that the words do not. The panel is
+**Accessibility.** Each trade is one list item: the two names, with "traded with"
+between them, and then a list for each, called "Alice Ace gave" and "Bob Blitz
+gave". The colour on the cards carries no meaning that the words do not. The panel is
 an ordinary scrolling region.
 
 ## Edge cases
@@ -172,18 +175,16 @@ an ordinary scrolling region.
   was taught to name secrets at all, and a card whose catalogue entry has since
   been deleted. Both fall back to counting — "a secret", or "2 secrets" — which
   is why the older wording is still in the app rather than dead code.
-- **A mixed side.** Counts and names are joined with a plus: "2 cards + Gary the
-  Grill". The roster count always leads.
+- **A mixed side.** The count and each name have a line of their own under that
+  person's "Gave": "2 cards", then "Gary the Grill". The roster count always leads.
 - **An empty side.** If every roster card on one side has since been deleted, its
-  items are dropped when the record is written and that half of the sentence reads
-  "nothing". The line is still published.
+  items are dropped when the record is written and under that person's "Gave" stands
+  "Card details unavailable". The entry is still published.
 - **A card renamed after the fact.** The feed keeps the name the card had when it
   was traded. The vault shows the new one. Neither is wrong; they are answering
   different questions.
-- **A secret name containing a plus sign.** The sentence is assembled by joining
-  its parts with " + " and taken apart again on the same string to colour them, so
-  a card called "Salt + Pepper" reads as two separate highlighted pieces. Cosmetic
-  only, and noted below.
+- **A secret name containing a plus sign.** Nothing is joined and taken apart again
+  on the way to the screen, so a card called "Salt + Pepper" is one line like any other.
 - **No date on a line.** The feed says what happened and in what order, never
   when. A trade from three weeks ago sits under one from a minute ago with
   nothing on the page to tell them apart.
@@ -212,4 +213,5 @@ an ordinary scrolling region.
 - Assumption: no other screen in the app renders the completed-trades table. None
   was found at this commit.
 
-Verified against willyoubemyhero commit `b46f330`.
+Verified against willyoubemyhero commit `b46f330`; what each person gave, as the feed lists it now, was
+read again at `7092f67`.

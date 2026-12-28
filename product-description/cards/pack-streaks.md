@@ -93,6 +93,12 @@ and the ladder use the same words. The ladder says the day you are on once, over
 rung has its day on the badge and what is left of the way on the right: "Tomorrow", or "4 more
 days".
 
+You has the same five on one ribbon under "Days in a row", in even steps, gold as far as the run
+has got. Each has its days, its name and one word on it: "Earned", "Waiting" for one that can be
+claimed, or what is left of the way. One that an earlier run earned stays gold beyond the end of
+the gold ribbon. "What each one pays" opens the ladder. With large text the ribbon hangs down the
+side of the names.
+
 ## The interaction, event by event
 
 ```mermaid
@@ -135,7 +141,9 @@ block will be there next time. Leaving it until the streak dies does not.
 
 ### The tap that starts something
 
-**Claim.** Everything up to it is free.
+**Claim.** Everything up to it is free. Beside "Claim Three Days" stands what it hands over: _A bonus
+secret card._ and from day 7 on the least it can be, _A bonus secret card: Rare or better._ Somebody
+who has to sign in first reads the same line.
 
 The button offers the **highest** rung you have earned and not yet cashed, not
 the lowest, so somebody arriving at day 14 having never claimed collects the big

@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import type { StageCard } from "@/components/showcase-stage";
+import { playerKnownAs } from "@/hooks/use-known-as";
 import type { MyCollection } from "@/hooks/use-my-collection";
 import { useReceiptOrder } from "@/hooks/use-receipt-order";
 import type { ImageUrlSet } from "@/lib/media";
@@ -9,6 +10,8 @@ import { isSecretFavourite, rosterFavouriteId, secretFavouriteId } from "@/lib/v
 
 /** What the sheet that changes the display is opened with. */
 export type StageEditor = {
+  /** Whose it is, and of which event. */
+  owner: string;
   /** Everything they could put there, as far as it has been read. */
   held: readonly StageCard[];
   /**
@@ -54,7 +57,10 @@ export function useStage({
    */
   rosterUnread: boolean;
   /** The roster cards that are face up here, and no others. */
-  roster: readonly { id: string; participant: { name: string } }[];
+  roster: readonly {
+    id: string;
+    participant: { name: string } & Parameters<typeof playerKnownAs>[0];
+  }[];
   faces: Record<string, { front?: ImageUrlSet | null } | undefined> | undefined;
   collected: MyCollection["collection"];
   /** The secrets query, whole: "none", "not yet" and "could not say" are three answers here. */
@@ -62,7 +68,7 @@ export function useStage({
   /** Ids to stand there while nobody has chosen, before the newest cards do. */
   suggested?: readonly string[];
 }) {
-  const { chosen, line, save } = useShowcase(actor, eventId);
+  const { owner, chosen, line, save } = useShowcase(actor, eventId);
   const receipt = useReceiptOrder();
   const mySecrets = secrets.data?.cards;
   /** Everything held, newest first. */
@@ -74,6 +80,7 @@ export function useStage({
         id: rosterFavouriteId(p.id),
         name: p.participant.name,
         url: faces?.[p.id]?.front ?? null,
+        known: playerKnownAs(p.participant),
       },
     }));
     const secret = (mySecrets ?? []).map((s) => ({
@@ -83,6 +90,7 @@ export function useStage({
         name: s.name,
         url: s.artUrl,
         collection: s.collection ?? null,
+        known: [...(s.people ?? []), ...(s.aliases ?? [])],
       },
     }));
     // By id where two arrived together, so every page that asks suggests the same three.
@@ -126,6 +134,7 @@ export function useStage({
 
   const editor = useMemo<StageEditor>(
     () => ({
+      owner,
       held,
       // Nobody has chosen yet, so what stands there is a suggestion, and half of what it is
       // made from is still on its way.
@@ -134,7 +143,7 @@ export function useStage({
       late,
       line,
     }),
-    [held, waiting, loading, chosen, standing, unread, late, line],
+    [owner, held, waiting, loading, chosen, standing, unread, late, line],
   );
 
   return { held, staged, ids, pins, save, editor, missing };

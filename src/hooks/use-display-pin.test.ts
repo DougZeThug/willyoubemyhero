@@ -10,6 +10,7 @@ const alice = { id: "a", name: "Alice Ace", url: null };
 const pin = (pins: string[] | null) => {
   const save = vi.fn();
   const editor = {
+    owner: "m:me@e1",
     held: [alice],
     start: pins,
     unread: () => false,

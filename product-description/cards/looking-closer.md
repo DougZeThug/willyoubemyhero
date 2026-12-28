@@ -122,12 +122,15 @@ A browser that is full, or blocks storage, can refuse to save it. The sheet then
 in it and says so: **Try again**, leave it under the card for now, or don't keep it. Left there it can be
 shown for as long as the page is open, reloading or closing the app loses it, and the sheet says that
 again the next time the note is opened. A note that was saved before is never given up for one that was
-not. The Showcase does the same with a display or a title it could not save.
+not. A note the phone will not erase is off the card for now and comes back when the app is closed: the
+sheet says that too, with Try again. The Showcase does the same with a display or a title it could not save.
 
 Held up on the quiet stage the card starts without its note. **Show note** in the bar at the top brings
 it out on a strip of paper under that one card, and Hide note puts it away. The next card, and the next
 time the card is held up, start without it again. Until it is asked for it is not on the page in any
-form, a screen reader's included. Clearing the buttons with a tap leaves it as it was.
+form, a screen reader's included. Clearing the buttons with a tap leaves it as it was. Art only puts it
+away: the tap that brings the buttons back does not bring the note, and Show note does. That is about
+what is on the glass and no lock, because whoever holds the phone can press Show note.
 
 It is a note and not a signature: nobody is named, and the app does not say who wrote it. It belongs
 to the card and not to one copy of it, because the vault knows how many of a card somebody holds and
@@ -140,6 +143,12 @@ is offered a copy. If the card is traded away its note is out of sight, and ther
 comes back. Under "This phone" on You and in the menu Erase takes every note of whoever is using the
 phone, with an Undo. Notes kept under other names there are counted on a line of their own, and
 **Erase everyone's** asks before it takes them.
+
+Coming back to the held-up card from a page further on, the same card is up again, face up and at its
+own size. While the cards are still being read it says "Getting your cards out…", and when they would
+not come "Couldn't get your cards out" with **Try again**: a read that failed is never taken for a card
+that has left the vault. Back and Escape put it away from either. If somebody else has signed in on the
+phone meanwhile, from another tab, it goes away by itself.
 
 ### Leave without acting
 
@@ -207,7 +216,7 @@ the screen resets everything.
 
 | Modifier                                                          | At arrival                                                                                                                                                                                                                                                                                                                                                          | Changed during                                                                                                                                                         |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Who you are (guest · member · account · commissioner)             | No effect. Handling a card asks for no identity. What identity decides is whether there is a face-up card to handle — a card you have not pulled has no magnifier around it at all, because there is nothing to pinch.                                                                                                                                              | No effect.                                                                                                                                                             |
+| Who you are (guest · member · account · commissioner)             | No effect. Handling a card asks for no identity. What identity decides is whether there is a face-up card to handle — a card you have not pulled has no magnifier around it at all, because there is nothing to pinch.                                                                                                                                              | A held-up card goes away when somebody else signs in, from another tab.                                                                                                |
 | The event's state (before the combine · running · finished)       | The tier decides the foil pattern, the bezel, the resting crawl and the chime, so a card's behaviour changes as its tier does.                                                                                                                                                                                                                                      | A tier changing mid-combine redraws the card without interrupting a gesture in progress.                                                                               |
 | Dust switched on or off                                           | No effect.                                                                                                                                                                                                                                                                                                                                                          | No effect.                                                                                                                                                             |
 | The device (phone · desktop · reduced motion · presentation mode) | On a mouse, hover alone tilts and there is no permission prompt anywhere. On a phone the card must be touched, and a thumb's travel is amplified because a thumb wiggles a centimetre where a mouse sweeps the whole card. Reduced motion switches off the tilt, the resting crawl, the foil bloom and the turn's animation — a card still changes face, instantly. | Reduced motion is a live subscription: flipping the OS setting while a card is on screen takes effect immediately, and does not itself count as the card turning over. |
@@ -227,7 +236,7 @@ of these happens, and stays.
 | The request fails or times out              | Not applicable. Where the artwork itself fails, the card steps down through smaller renditions before giving up, so a stalled fetch is usually invisible.                                  | Not applicable.                                           |
 | The token expires or is cleared             | No effect on the gestures. A member's card can become a face-down slot underneath them, which removes the magnifier because there is nothing to look at.                                   | Not applicable.                                           |
 | Changed by someone else                     | A tier arriving over realtime restyles the card mid-gesture. It does not interrupt a drag, a pinch or a turn.                                                                              | Not applicable.                                           |
-| A second tab or device                      | Nothing is shared. Two tabs handle their own cards independently; the sound setting is the only thing that crosses between them.                                                           | Not applicable.                                           |
+| A second tab or device                      | Two tabs handle their own cards, and only the sound setting crosses between them. Somebody else signing in from the other tab puts a held-up card away.                                    | Not applicable.                                           |
 | Reduced motion or presentation mode changes | Reduced motion switching on mid-drag stops the card responding and it stays where the last frame put it until released. A ceremony taking the screen leaves the card as it was underneath. | Not applicable.                                           |
 
 ## Interactions with other systems

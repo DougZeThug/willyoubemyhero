@@ -5,7 +5,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { TradeBuilder } from "./trade-builder";
 import { rarityStyle } from "@/lib/card-rarity";
-import type { RosterSpare, SecretSpare, TradeSpares } from "@/lib/trades";
+import type { RosterSpare, SecretSpare, TradeItemView, TradeSpares } from "@/lib/trades";
+import { bigCollection } from "@/test/big-collection";
 import { createQueryWrapper } from "@/test/query";
 import { finishSheetExit } from "@/test/sheet";
 
@@ -93,6 +94,7 @@ function renderBuilder(over: Partial<React.ComponentProps<typeof TradeBuilder>> 
     lookup: (id) => ({ name: NAMES[id] ?? "—", frontUrl: null, rarity: rarityStyle("base") }),
     backUrl: null,
     heldOf: () => 2,
+    knownAs: () => [],
     outOfSeason: false,
     offline: false,
     sending: false,
@@ -440,7 +442,7 @@ describe("review", () => {
       "Only you and Bob Blitz can see this offer. If it is accepted, the trade is public: the whole league can see both your names and “Gary The Grill for 1 card” in its event’s trade feed.",
     );
 
-    await userEvent.click(screen.getByRole("button", { name: /send offer/i }));
+    await send();
     expect(props.onSend).toHaveBeenCalledOnce();
     const sent = vi.mocked(props.onSend).mock.calls[0][0];
     expect(sent.recipientId).toBe(THEM);
@@ -453,10 +455,31 @@ describe("review", () => {
   it("stays open when the send fails, so nothing built is lost", async () => {
     const { props } = renderBuilder({ onSend: vi.fn(async () => null) });
     await toReview(/Alice Ace/);
-    await userEvent.click(screen.getByRole("button", { name: /send offer/i }));
+    await send();
 
+    expect(props.onSend).toHaveBeenCalledOnce();
     expect(props.onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: /does this look right/i })).toBeInTheDocument();
+  });
+
+  it("takes the focus to its question, and never a second tap for a yes", async () => {
+    const { props } = renderBuilder();
+    await toReview(/Alice Ace/);
+    expect(screen.getByRole("heading", { name: /does this look right/i })).toHaveFocus();
+    // Send stands where Review stood. The rest of a double tap, or a key still held down.
+    for (let i = 0; i < 3; i++) await userEvent.click(screen.getByRole("button", { name: /send offer/i })); // prettier-ignore
+    await userEvent.keyboard("{Enter}{Enter} ");
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  it("sends once, however fast it is pressed", async () => {
+    const { props } = renderBuilder({ onSend: vi.fn(() => new Promise<string>(() => {})) });
+    await toReview(/Alice Ace/);
+    const button = screen.getByRole("button", { name: /send offer/i });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(props.onSend).toHaveBeenCalledOnce();
   });
 
   it("goes quiet offline, with the reason on the screen", async () => {
@@ -464,6 +487,177 @@ describe("review", () => {
     await toReview(/Alice Ace/);
     expect(screen.getByRole("button", { name: /send offer/i })).toBeDisabled();
     expect(screen.getByText(/you are offline/i)).toBeInTheDocument();
+  });
+});
+
+// Somebody who has been at it since October, on both sides of the table.
+describe("finding a card among a hundred", () => {
+  const { spares, secrets } = bigCollection(119, ME);
+  /** Three of Bob's special cards: one I hold, and two I never did, which came without their set. */
+  const theirSecrets = [
+    secret({ pullId: "t-held", cardId: secrets[4]!.id, name: secrets[4]!.name, tier: "rare" }),
+    secret({ pullId: "t-new", name: "Loose Leaf", collection: null, viewerOwns: false }),
+    secret({ pullId: "t-only", name: "The Gazebo", collection: null, viewerOwns: false, lastCopy: true }), // prettier-ignore
+  ];
+  const people = (item: TradeItemView) =>
+    item.kind === "secret" ? (secrets.find((c) => c.id === item.cardId)?.people ?? []) : [];
+
+  beforeEach(() => {
+    SPARES.current[ME] = spares;
+    SPARES.current[THEM]!.secrets = theirSecrets;
+  });
+
+  const open = async (side: "give" | "want") => {
+    await userEvent.click(
+      within(tray(side === "give" ? "You give" : "You get")).getByRole("button", {
+        name: opener(side),
+      }),
+    );
+    return within(openPicker());
+  };
+  const done = async () => {
+    await userEvent.click(within(openPicker()).getByRole("button", { name: /^done$/i }));
+    await sheetGone();
+  };
+  /** jsdom lays nothing out, so it is told where somebody scrolled to. */
+  const scroller = () => openPicker().querySelector<HTMLElement>(".overflow-y-auto")!;
+  const cards = (sheet: Awaited<ReturnType<typeof open>>) => sheet.queryAllByRole("listitem");
+
+  it("opens your side on what is spare, and lets the only copies in when asked", async () => {
+    renderBuilder();
+    await pickPartner();
+    const mine = await open("give");
+    // Four pairs, each pair together. It was 105 tiles, and 18 greyed ones after them.
+    expect(cards(mine)).toHaveLength(8);
+    expect(mine.getAllByText("2 copies")).toHaveLength(8);
+    expect(mine.queryByText("Last copy")).toBeNull();
+    const last = mine.getByRole("button", { name: /include last copies/i });
+    expect(last).toHaveAttribute("aria-pressed", "false");
+    expect(last).toHaveTextContent("97");
+    await userEvent.click(last);
+    expect(cards(mine)).toHaveLength(105 + 18);
+    // The spares are still the first of them.
+    expect(within(cards(mine)[7]!).queryByText("Last copy")).toBeNull();
+    expect(within(cards(mine)[8]!).getByText("Last copy")).toBeInTheDocument();
+  });
+
+  it("finds a person, and says which of the answers is a last copy", async () => {
+    renderBuilder({ knownAs: people });
+    await pickPartner();
+    const mine = await open("give");
+    const pair = secrets[38]!;
+    await userEvent.type(mine.getByRole("searchbox"), `${pair.name} ${pair.people![0]!}`);
+    expect(cards(mine)).toHaveLength(2);
+    await userEvent.clear(mine.getByRole("searchbox"));
+    await userEvent.type(mine.getByRole("searchbox"), secrets[0]!.name);
+    expect(mine.getByText("No spare goes by that.")).toBeInTheDocument();
+    await userEvent.click(mine.getByRole("button", { name: /include last copies/i }));
+    expect(within(cards(mine)[0]!).getByText("Last copy")).toBeInTheDocument();
+  });
+
+  it("answers for a card that can't go, by name", async () => {
+    SPARES.current[ME] = { ...spares, blocked: [BLOCKED] };
+    renderBuilder();
+    await pickPartner();
+    const mine = await open("give");
+    await userEvent.type(mine.getByRole("searchbox"), "dave");
+    expect(mine.getByText("Nothing you can trade goes by that.")).toBeInTheDocument();
+    expect(mine.getByText("only copy")).toBeInTheDocument();
+  });
+
+  it("narrows their side to what your Vault doesn't have, and tells no more than it shows", async () => {
+    // Asked about a card without an id, the real thing knows nothing. So does this one.
+    const knownAs = vi.fn(people);
+    renderBuilder({ knownAs });
+    await pickPartner();
+    const theirs = await open("want");
+    expect(cards(theirs)).toHaveLength(13);
+    await userEvent.click(theirs.getByRole("button", { name: /missing from my vault/i }));
+    expect(cards(theirs)).toHaveLength(2);
+    expect(theirs.getAllByText("Not yours yet")).toHaveLength(2);
+    await userEvent.type(theirs.getByRole("searchbox"), "gaz");
+    expect(cards(theirs)).toHaveLength(1);
+    const asked = knownAs.mock.calls.map(([item]) => item);
+    expect(asked.some((i) => i.kind === "secret" && i.name === "The Gazebo")).toBe(true);
+    for (const item of asked) {
+      if (item.viewerOwns === false) expect(item).toMatchObject({ cardId: undefined, collection: null }); // prettier-ignore
+    }
+  });
+
+  it("keeps the search, the choice and the place through sides, Done and Back", async () => {
+    renderBuilder();
+    await pickPartner();
+    let mine = await open("give");
+    await userEvent.click(mine.getByRole("button", { name: /include last copies/i }));
+    fireEvent.scroll(scroller(), { target: { scrollTop: 840 } });
+    await userEvent.click(within(cards(mine)[20]!).getByRole("button"));
+    // A search begins at its own top, and clearing it goes back to where the list was.
+    await userEvent.type(mine.getByRole("searchbox"), "wren");
+    expect(scroller().scrollTop).toBe(0);
+    await userEvent.click(mine.getByRole("button", { name: "Clear the search" }));
+    expect(scroller().scrollTop).toBe(840);
+    await done();
+
+    const theirs = await open("want");
+    expect(scroller().scrollTop).toBe(0);
+    await userEvent.type(theirs.getByRole("searchbox"), "bob");
+    await userEvent.click(within(cards(theirs)[0]!).getByRole("button"));
+    await done();
+    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    mine = await open("give");
+    expect(scroller().scrollTop).toBe(840);
+    expect(within(cards(mine)[20]!).getByRole("button")).toHaveAttribute("aria-pressed", "true");
+    expect(openPicker()).toHaveTextContent("1 / 4 chosen");
+    await done();
+    expect((await open("want")).getByRole("searchbox")).toHaveValue("bob");
+  });
+
+  it("forgets their list with them, and keeps yours", async () => {
+    SPARES.current[OTHER] = { ...SPARES.current[THEM]!, participantId: OTHER };
+    renderBuilder();
+    await pickPartner();
+    await userEvent.type((await open("give")).getByRole("searchbox"), "wren");
+    await done();
+    await userEvent.type((await open("want")).getByRole("searchbox"), "bob");
+    await done();
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await pickPartner("Carol Crush");
+    expect((await open("want")).getByRole("searchbox")).toHaveValue("");
+    await done();
+    expect((await open("give")).getByRole("searchbox")).toHaveValue("wren");
+  });
+
+  it("keeps two prints of one name apart, down to the copy that is sent", async () => {
+    // The same name and the same set. Only the id says that they are two.
+    const twin = (cardId: string, tier: SecretSpare["tier"], over: Partial<SecretSpare> = {}) =>
+      secret({ pullId: `${cardId}-${tier}`, cardId, name: "Doppel Ganger", tier, ...over });
+    SPARES.current[ME] = {
+      ...spares,
+      secrets: [twin("one", "epic"), twin("one", "rare"), twin("two", "epic", { lastCopy: true })],
+    };
+    const { props } = renderBuilder({
+      heldOf: (item) => (item.kind === "secret" && item.cardId === "one" ? 2 : 1),
+    });
+    await pickPartner();
+    const mine = await open("give");
+    // One card with two copies to choose from, and not three copies of one.
+    expect(cards(mine)).toHaveLength(2);
+    await userEvent.click(mine.getByRole("button", { name: /include last copies/i }));
+    await userEvent.click(within(cards(mine)[2]!).getByRole("button", { name: /Last copy/ }));
+    await userEvent.click(within(cards(mine)[1]!).getByRole("button", { name: /Rare/ }));
+    await done();
+    await stage("want", /Bob Blitz/);
+    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    const [first, second] = within(tray("You give")).getAllByRole("listitem");
+    expect(first).toHaveTextContent(/Epic.*Last copy.*1 → 0 held/);
+    expect(second).toHaveTextContent(/Rare.*2 → 1 held/);
+    await send();
+    expect(vi.mocked(props.onSend).mock.calls[0]![0].give.map((s) => s.payload)).toEqual([
+      { kind: "secret", secretPullId: "two-epic" },
+      { kind: "secret", secretPullId: "one-rare" },
+    ]);
   });
 });
 
@@ -622,6 +816,13 @@ async function stage(side: "give" | "want", card: RegExp) {
   await userEvent.click(within(picker).getAllByRole("button", { name: card })[0]);
   await userEvent.click(within(picker).getByRole("button", { name: /^done$/i }));
   await sheetGone();
+}
+
+/** Press Send, once it answers. */
+async function send() {
+  const button = screen.getByRole("button", { name: /send offer/i });
+  await waitFor(() => expect(button).toBeEnabled());
+  await userEvent.click(button);
 }
 
 const opener = (side: "give" | "want") => (side === "give" ? /add your cards/i : /ask for/i);

@@ -29,6 +29,7 @@ import {
   type TradeOfferView,
 } from "@/lib/trades";
 import type { ImageUrlSet } from "@/lib/media";
+import { plural } from "@/lib/format";
 import { prefersReducedMotionNow } from "@/lib/motion";
 import { OfferButton } from "@/components/offer-button";
 
@@ -61,8 +62,14 @@ type TradeOffersPanelProps = {
   onCancel: (offerId: string) => void;
   /** The offer just sent, rung for a few seconds so it can be found. */
   highlightId: string | null;
-  /** How many people could actually answer an offer, for the empty state's hint. */
-  reachableCount: number;
+  /**
+   * How many people an offer can be sent to, for the empty inbox. Not how many are here: nobody
+   * knows that. Null until the list of them has been read.
+   */
+  reachableCount: number | null;
+  /** How many copies the viewer could let go of and still have the card. Null until it is known. */
+  spareCount: number | null;
+  onStart: () => void;
 };
 
 /**
@@ -131,6 +138,8 @@ export function TradeOffersPanel({
   onCancel,
   highlightId,
   reachableCount,
+  spareCount,
+  onStart,
 }: TradeOffersPanelProps) {
   const { asked, ask, close, reviewed } = useQuestion(inbox);
   const known = read === "ready";
@@ -141,7 +150,7 @@ export function TradeOffersPanel({
         <section aria-label="Waiting on you" className="mb-7">
           <ReadLine read={read} retry={retry} />
           {inbox.length === 0 ? (
-            known && <NothingWaiting reachableCount={reachableCount} />
+            known && <NothingWaiting {...{ reachableCount, spareCount, onStart }} />
           ) : (
             <OfferCarousel label="Offers waiting on you">
               {inbox.map((offer) => (
@@ -273,16 +282,34 @@ export function TradeOffersPanel({
   );
 }
 
-function NothingWaiting({ reachableCount }: { reachableCount: number }) {
+/** An empty inbox, and the two numbers that say whether there is a trade to be had. */
+function NothingWaiting({
+  reachableCount,
+  spareCount,
+  onStart,
+}: Pick<TradeOffersPanelProps, "reachableCount" | "spareCount" | "onStart">) {
   return (
     <div className="nf-blank">
       <MascotPose pose="read" />
-      <h2 className="nf-heading">Nothing waiting</h2>
-      <p className="mt-2 text-muted-foreground">Nobody wants your cards. Yet.</p>
-      {reachableCount > 0 && (
-        <p className="mt-1 text-meta text-muted-foreground">
-          {reachableCount} {reachableCount === 1 ? "player is" : "players are"} on their phones.
+      <h2 className="nf-heading">No offers yet</h2>
+      {reachableCount !== null && (
+        <p className="mt-2 text-muted-foreground">
+          {reachableCount === 0
+            ? "Nobody else can receive an offer yet."
+            : `${plural(reachableCount, "collector")} can receive an offer.`}
         </p>
+      )}
+      {spareCount !== null && (
+        <p className="mt-1 text-muted-foreground">
+          {spareCount === 0
+            ? "You have no spares yet."
+            : `You have ${plural(spareCount, "spare")}.`}
+        </p>
+      )}
+      {reachableCount !== 0 && (
+        <button type="button" onClick={onStart} className="nf-btn nf-btn-outline nf-btn-sm mt-4">
+          Find a trade
+        </button>
       )}
     </div>
   );

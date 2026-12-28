@@ -2,13 +2,14 @@
 // under the card when it is held up, and gone when it is erased. What is kept of it is
 // edition-notes.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CardViewer, type ViewerCard } from "./card-viewer";
 import { DeviceSettings } from "./device-settings";
 import { QuietStage } from "./quiet-stage";
 import { rarityStyle } from "@/lib/card-rarity";
 import { PAD } from "@/lib/edition-notes";
+import { clearMemberToken, setMemberToken } from "@/lib/member-token";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { createQueryWrapper } from "@/test/query";
 
@@ -163,7 +164,7 @@ describe("on a phone that would not save it", () => {
     await press("Done");
     full();
     await press("Keep it");
-    await press("Leave it there for now");
+    await press("Leave it for now");
     second.unmount();
 
     // Another screen of the same visit: it is still there, and still not saved.
@@ -298,6 +299,21 @@ describe("once there is one", () => {
     expect(slip()).toHaveTextContent("Snores");
   });
 
+  it("stays away after Art only, until its owner asks for it again", async () => {
+    await keepOne();
+    hold();
+    await press("Show note");
+    expect(slip()).toHaveTextContent("Snores");
+    await press("Art only");
+    fireEvent.click(screen.getByRole("button", { name: /Show controls$/ }));
+    expect(slip()).toBeNull();
+    expect(glass()).not.toContain("Snores");
+    await press("Show note");
+    expect(slip()).toHaveTextContent("Snores");
+    // It is kept as it was: this is about what is on the glass.
+    expect(stored()).toContain("Snores");
+  });
+
   it("is erased only after being asked, and then it is off the phone", async () => {
     await keepOne();
     view();
@@ -309,6 +325,67 @@ describe("once there is one", () => {
     await press("Yes, erase it");
     expect(stored()).toBeNull();
     expect(line()).toHaveTextContent("Leave a note");
+  });
+
+  it("says so when the phone will not erase it, and that it comes back", async () => {
+    await keepOne();
+    view();
+    const no = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new DOMException("not allowed", "SecurityError");
+    });
+    await userEvent.click(line());
+    await press("Erase it");
+    await press("Yes, erase it");
+    const up = await sheet();
+    expect(up.getByRole("heading", { name: "This phone didn't erase it" })).toBeInTheDocument();
+    expect(up.getByText(/off Dana for now.*brings it back/)).toBeInTheDocument();
+    await press("Try again");
+    expect(up.getByRole("status")).toHaveTextContent("Still not erased, after another try.");
+    no.mockRestore();
+    await press("Try again");
+    expect(stored()).toBeNull();
+    expect(line()).toHaveTextContent("Leave a note");
+  });
+
+  it("still says so when the phone will not even be read any more", async () => {
+    await keepOne();
+    view();
+    await userEvent.click(line());
+    await press("Erase it");
+    const no = () => {
+      throw new DOMException("not allowed", "SecurityError");
+    };
+    const shut = (["getItem", "removeItem"] as const).map((way) => vi.spyOn(Storage.prototype, way).mockImplementation(no)); // prettier-ignore
+    await press("Yes, erase it");
+    const up = await sheet();
+    expect(up.getByRole("heading", { name: "This phone didn't erase it" })).toBeInTheDocument();
+    expect(up.getByText("Snores")).toBeInTheDocument();
+    for (const spy of shut) spy.mockRestore();
+    await press("Try again");
+    expect(stored()).toBeNull();
+  });
+
+  it("does not hand it to whoever uses the phone next", async () => {
+    setMemberToken(`m.p-dana.${Date.now() + 60_000}.sig`, "Dana");
+    await keepOne();
+    view();
+    await userEvent.click(line());
+    await press("Erase it");
+    // The notes and nothing else: who is signed in can still be read.
+    const { getItem } = Storage.prototype;
+    const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+      this: Storage,
+      key,
+    ) {
+      if (key === STORAGE_KEYS.editionNotes) throw new DOMException("not allowed", "SecurityError");
+      return getItem.call(this, key);
+    });
+    await press("Yes, erase it");
+    expect(screen.getByRole("button", { name: "Keep the note after all" })).toBeInTheDocument();
+    act(clearMemberToken);
+    expect(screen.queryByText("Snores")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keep the note after all" })).toBeNull();
+    read.mockRestore();
   });
 
   it("can be found and erased from the settings, for a card that is no longer there", async () => {

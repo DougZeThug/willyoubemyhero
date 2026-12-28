@@ -1,10 +1,9 @@
 import { forwardRef } from "react";
 import { formatFullDay, initialsOf } from "@/lib/format";
 import { urlFromSet } from "@/lib/media";
-import { sharePackLayout, SHARE_H, SHARE_PER_LINE, SHARE_W } from "@/lib/share-pack-layout";
+import { sharePackWidth, SHARE_H, SHARE_PER_LINE, SHARE_W } from "@/lib/share-pack-layout";
 import type { ImageUrlSet } from "@/lib/media";
 import type { PackIssue } from "@/lib/pack";
-import { nth } from "@/lib/utils";
 import { SHARE_INK, SHARE_MARK, SHARE_ROOM, SHARE_TITLE } from "@/lib/share-look";
 
 /**
@@ -17,7 +16,9 @@ import { SHARE_INK, SHARE_MARK, SHARE_ROOM, SHARE_TITLE } from "@/lib/share-look
  *
  * A pack, not a card. The per-card export already exists and is the right thing
  * for showing off one pull; this is the thing you put in the group chat to say
- * what you opened, so every card is in it and the secrets are printed bigger.
+ * what you opened, so every card is in it, one as big as the other and in the order it is
+ * given them. It used to sort the players to the top, and the switches and the words that
+ * describe the picture named them in another order than the picture had.
  */
 
 export type SharePackCard = {
@@ -27,20 +28,11 @@ export type SharePackCard = {
   rarityLabel: string;
   rarityColor: string;
   artUrl?: ImageUrlSet | string | null;
-  /** A secret, which is printed larger and on its own row. A pack can hold several. */
+  /** Not a player. The roster count under the picture is about players only. */
   secret?: boolean;
   /** The set it is out of, as this person already sees it. Null where it has none. */
   set?: string | null;
 };
-
-/**
- * What stands over the secrets. "One more" is one more than the players above it, so a secret
- * that is alone in the picture goes under its own set's name.
- */
-function secretsHeading(secrets: readonly SharePackCard[], withPlayers: boolean): string {
-  if (secrets.length > 1) return "Secret Cards";
-  return withPlayers ? "One More Card" : (secrets[0]?.set ?? "Secret Card");
-}
 
 type SharePackData = {
   /** Which pack this was: a picture is looked at long after the day it was sent. */
@@ -50,10 +42,10 @@ type SharePackData = {
   progress: { collected: number; total: number } | null;
 };
 
-/** One card in the row, sized by the caller so the secret can be bigger. */
+/** One card of the pack. */
 function Slot({ card, width }: { card: SharePackCard; width: number }) {
   const art = urlFromSet(card.artUrl);
-  const nameSize = card.secret ? 34 : 28;
+  const nameSize = 30;
   return (
     <div style={{ width, display: "flex", flexDirection: "column", gap: 12 }}>
       <div
@@ -104,7 +96,7 @@ function Slot({ card, width }: { card: SharePackCard; width: number }) {
         </div>
         <div
           style={{
-            fontSize: card.secret ? 20 : 17,
+            fontSize: 18,
             fontWeight: 800,
             textTransform: "uppercase",
             letterSpacing: "0.2em",
@@ -127,31 +119,12 @@ function Slot({ card, width }: { card: SharePackCard; width: number }) {
 const titleSize = (title: string) =>
   Math.min(62, Math.floor((SHARE_W - 2 * 64) / (title.length * 0.55)));
 
-/** A row of cards that starts a second line after its third. */
-const line = (width: number) =>
-  ({
-    display: "flex",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    gap: 28,
-    maxWidth: SHARE_PER_LINE * width + (SHARE_PER_LINE - 1) * 28,
-    margin: "0 auto",
-  }) as const;
-
 export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(function SharePack(
   { data },
   ref,
 ) {
-  const roster = data.cards.filter((c) => !c.secret);
-  // Every one of them, not the first: a pack is dealt from one pool and can hold
-  // two or three secrets, and the image is for showing off what was opened.
-  const secrets = data.cards.filter((c) => c.secret);
-  // Solved against the canvas rather than chosen, because the canvas is fixed and
-  // its root clips: a pack with a secret in it has two card rows to fit into one
-  // height, so the roster row has to give up the room the secrets take. Sized for
-  // three and then given a secret 34% wider underneath, this overflowed by about
-  // 170px and cut the collection counter off the bottom of the image.
-  const size = sharePackLayout(roster.length, secrets.length);
+  const { cards } = data;
+  const width = sharePackWidth(cards.length);
   const title = data.issue.title ?? "Daily Pack";
 
   return (
@@ -185,60 +158,26 @@ export const SharePack = forwardRef<HTMLDivElement, { data: SharePackData }>(fun
 
       {/* The cards stand in the middle of what is left. One row of three used to hang under
           the title with half a picture of nothing below it. */}
-      <div
-        style={{
-          flex: 1,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          gap: 28,
-        }}
-      >
-        {/* Left out when empty: an all-secret pack has no roster, and an empty row
-          would still cost a flex gap the layout did not budget for. */}
-        {roster.length > 0 && (
-          <div style={line(size.roster)}>
-            {roster.map((card) => (
-              <Slot key={card.id} card={card} width={size.roster} />
-            ))}
-          </div>
-        )}
-
-        {secrets.length > 0 && (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 10,
-              marginTop: 4,
-            }}
-          >
-            <div
-              style={{
-                fontSize: 22,
-                fontWeight: 900,
-                textTransform: "uppercase",
-                letterSpacing: "0.35em",
-                color: nth(secrets, 0).rarityColor,
-              }}
-            >
-              {secretsHeading(secrets, roster.length > 0)}
-            </div>
-            {/* Bigger than the roster cards where there is room, which is the whole
-              point of them. */}
-            <div style={line(size.secret)}>
-              {secrets.map((card) => (
-                <Slot key={card.id} card={card} width={size.secret} />
-              ))}
-            </div>
-          </div>
-        )}
+      <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "center",
+            gap: 28,
+            // A fourth card starts a second line.
+            maxWidth: SHARE_PER_LINE * width + (SHARE_PER_LINE - 1) * 28,
+          }}
+        >
+          {cards.map((card) => (
+            <Slot key={card.id} card={card} width={width} />
+          ))}
+        </div>
       </div>
 
       {/* The receipt's own rule: under a picture of secrets this count is about cards that
           are not in it. */}
-      {roster.length > 0 && data.progress && (
+      {cards.some((card) => !card.secret) && data.progress && (
         <div
           style={{
             display: "flex",

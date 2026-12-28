@@ -140,6 +140,21 @@ describe("getMySecrets", () => {
     ]);
   });
 
+  it("names the level of every copy they hold, the plainest first and not the order they came", async () => {
+    withDb({
+      "secret_card_pulls.select": [
+        { data: ["rare", "mythic", "rare"].map((tier) => ({ ...pull(), tier })) },
+        { data: owners(CARD_ID) },
+      ],
+      "secret_cards.select": { data: [card(CARD_ID)] },
+    });
+    expect((await vault()).cards[0]).toMatchObject({
+      count: 3,
+      tier: "mythic",
+      levels: ["rare", "rare", "mythic"],
+    });
+  });
+
   it("says who is on a card and what it says, and only of the ones they hold", async () => {
     const written = {
       people: ["Dana", "KJ"],

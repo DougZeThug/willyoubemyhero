@@ -16,6 +16,7 @@ import { SetChip } from "@/components/set-chip";
 import { OfferButton } from "@/components/offer-button";
 import {
   OFFER_UNREAD,
+  UNKNOWN_CARDS,
   offerPerspective,
   offerStatusLabel,
   offerStatusTone,
@@ -34,6 +35,8 @@ export type RosterCardLookup = (eventParticipantId: string) => {
   /** Whatever HoloCard takes — a srcset from useEventCardUrls, or a bare url. */
   frontUrl: ImageUrlSet | string | null;
   rarity: Rarity;
+  /** What else it is looked up by: a nickname, a fantasy team. */
+  known?: readonly string[];
 };
 
 type TradeItemTileProps = {
@@ -57,6 +60,8 @@ type TradeItemTileProps = {
    * by scrolling somebody else's spares.
    */
   concealed?: boolean;
+  /** How many copies of it the person choosing has, where that is worth saying: from two. */
+  copies?: number;
   /** The event's universal back, for `concealed`. Falls back to the sealed pack face. */
   backUrl?: ImageUrlSet | string | null;
 };
@@ -86,6 +91,7 @@ export function TradeItemTile({
   blockedLabel,
   size = "sm",
   concealed = false,
+  copies = 1,
   backUrl = null,
 }: TradeItemTileProps) {
   const width = TILE_WIDTH[size];
@@ -135,7 +141,7 @@ export function TradeItemTile({
         <div
           className={cn(
             "font-bold leading-tight [overflow-wrap:anywhere]",
-            big ? "line-clamp-2 text-[0.875rem]" : "truncate text-meta",
+            big ? "line-clamp-3 text-[0.875rem]" : "truncate text-meta",
           )}
         >
           {name}
@@ -161,7 +167,14 @@ export function TradeItemTile({
             scoped to the card's NAME. A set is a different fact: it says which
             shelf of yours has something missing from it, which is the one thing
             the whole feature withholds. So the tile gates it here as well. */}
-        {!concealed && item.kind === "secret" && <SetChip collection={item.collection} />}
+        {/* On as many lines as it takes: half a set's name is not its name. */}
+        {!concealed && item.kind === "secret" && (
+          <SetChip
+            line
+            collection={item.collection}
+            className="-mx-1 mt-0.5 [overflow-wrap:anywhere]"
+          />
+        )}
         {/* Any secret copy is tradeable now, single or not, so this is the only
             thing standing between somebody and giving away their only mythic.
             A marker rather than a dialog: visible, not in the way. */}
@@ -181,6 +194,7 @@ export function TradeItemTile({
             {finish}
           </div>
         )}
+        {copies > 1 && <div className="text-meta text-muted-foreground">{copies} copies</div>}
       </div>
     </>
   );
@@ -238,7 +252,12 @@ function CardStrip({
   if (items.length + since.length === 0) {
     // An item whose card has since been deleted is dropped on the way out, so a
     // side can arrive empty and must still render as something.
-    return <p className="text-meta text-muted-foreground">What was on this side is gone since.</p>;
+    return (
+      <p className="text-meta">
+        {UNKNOWN_CARDS}
+        <span className="block text-muted-foreground">What was here is no longer around.</span>
+      </p>
+    );
   }
   return (
     <>
@@ -259,8 +278,11 @@ function CardStrip({
       {since.length > 0 && (
         <p className="text-meta">
           {listed(since.map((card) => card.name))}
+          {/* The record of a trade has the names. Which finish it was went with the copy. */}
           <span className="block text-muted-foreground">
-            {since.length === 1 ? "That copy is" : "Those copies are"} no longer around.
+            {since.length === 1
+              ? "That copy is no longer around, and its finish is not on record."
+              : "Those copies are no longer around, and their finishes are not on record."}
           </span>
         </p>
       )}
@@ -311,7 +333,8 @@ type Side = { items: TradeItemView[]; since: readonly GoneCard[] };
  * different kinds of thing.
  *
  * "This for that" is a swap, and only one that happened. The rest says what was offered and what
- * was asked for, and that it came to nothing.
+ * was asked for, and that it came to nothing. A side nobody has a record of is said to be one, and
+ * then how the offer ended is the part that is left to say.
  */
 function summaryOf(
   { iAmProposer, iGive, iGet }: { iAmProposer: boolean; iGive: Side; iGet: Side },
@@ -322,15 +345,23 @@ function summaryOf(
   const size = ({ items, since }: Side) => items.length + since.length;
   const byName = named && size(iGive) <= 1 && size(iGet) <= 1;
   const say = ({ items, since }: Side) => {
-    // Only on an offer that came to nothing, which leaves no record of what was in it.
-    if (size({ items, since }) === 0) return "a card that is gone since";
     if (!byName) return tradeItemsLabel(items, since);
     return items[0] ? tradeItemName(items[0], rosterName) : nth(since, 0).name;
   };
-  if (tone === "live" || tone === "won") return `${say(iGive)} for ${say(iGet)}`;
-  const [offered, asked] = iAmProposer ? [iGive, iGet] : [iGet, iGive];
-  const what = `Offered ${say(offered)}, requested ${say(asked)}.`;
-  return tone === "dead" ? `${what} No cards changed hands.` : what;
+  const won = tone === "live" || tone === "won";
+  const [first, second] = won || iAmProposer ? [iGive, iGet] : [iGet, iGive];
+  const [before, after] = won ? ["You gave", "You got"] : ["Offered", "Requested"];
+  const end = tone === "dead" ? " No cards changed hands." : "";
+  if (size(first) + size(second) === 0) {
+    return `${UNKNOWN_CARDS}.${tone === "won" ? " The trade went through." : end}`;
+  }
+  if (size(first) === 0 || size(second) === 0) {
+    const known = (side: Side) => (size(side) === 0 ? UNKNOWN_CARDS.toLowerCase() : say(side));
+    return `${before}: ${known(first)}. ${after}: ${known(second)}.${end}`;
+  }
+  return won
+    ? `${say(first)} for ${say(second)}`
+    : `Offered ${say(first)}, requested ${say(second)}.${end}`;
 }
 
 /**

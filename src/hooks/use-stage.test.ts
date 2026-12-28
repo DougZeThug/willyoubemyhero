@@ -19,7 +19,7 @@ const BASE: Args = {
   eventId: "e1",
   waiting: false,
   rosterUnread: false,
-  roster: [{ id: "ep-bob", participant: { name: "Bob" } }],
+  roster: [{ id: "ep-bob", participant: { name: "Bob", nickname: null, fantasy_team_name: null } }],
   faces: undefined,
   collected: {},
   secrets: { data: { cards: [secret("gary"), secret("duke")] }, isLoading: false },

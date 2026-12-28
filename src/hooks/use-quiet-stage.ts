@@ -6,10 +6,14 @@ declare module "@tanstack/react-router" {
   interface HistoryState {
     /** A card is standing on the quiet stage. Which one is nobody's business but the page's. */
     quietStage?: true;
+    /** And its details are open over it, so the first Back is the stage again. */
+    quietDetails?: true;
   }
 }
 
 type QuietOpen = {
+  /** Whose cards they are: see `owner` of the hook. */
+  owner?: string | null;
   /** What can be swiped to, as it stood when the stage went up. Empty for the Showcase. */
   ids: readonly string[];
   /** The one standing there. Empty for a Showcase nobody has turned yet: its featured print. */
@@ -17,7 +21,17 @@ type QuietOpen = {
   showcase: boolean;
   /** What their owner calls these cards together, where they were picked up from a display. */
   line?: string;
+  /** Whether it came from a button, so there is no sleeve for a card to fly out of or home to. */
+  still?: boolean;
 };
+
+/**
+ * The stage as it stood when its page was left for one deeper, so that Back finds the same
+ * card up. In memory and never in the history entry, for the reason below: a reload forgets it.
+ *
+ * `keys` are the entries it stood on.
+ */
+let kept: { keys: readonly string[]; open: QuietOpen } | null = null;
 
 /**
  * The quiet stage's place in the history, so the phone's own Back puts the card away.
@@ -28,27 +42,47 @@ type QuietOpen = {
  * and it has to stay a card without one.
  *
  * `ids` are the vault's favourite ids, which is what the sleeves are named after.
+ *
+ * `owner` is whoever is using the phone. The way back from a page deeper finds the stage as it was
+ * left, for them and for nobody else.
  */
-export function useQuietStage() {
+export function useQuietStage(owner: string | null) {
   const router = useRouter();
   const navigate = useNavigate();
   const up = useRouterState({ select: (s) => s.location.state.quietStage === true });
-  const [open, setOpen] = useState<QuietOpen | null>(null);
+  const details = useRouterState({ select: (s) => s.location.state.quietDetails === true });
+  const key = useRouterState({ select: (s) => s.location.state.__TSR_key ?? "" });
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  /** The page it stands over. */
+  const [page] = useState(path);
+  const [raised, setOpen] = useState<QuietOpen | null>(() =>
+    up && kept && kept.open.owner === owner && kept.keys.includes(key) ? kept.open : null,
+  );
+  // Somebody else is signed in by now, from another tab. The line-up and its title were not theirs.
+  const stale = raised !== null && raised.owner !== owner;
+  const open = stale ? null : raised;
   // Ahead of the state above: a flight changes the screen a frame late, and the entry can
   // land in between.
-  const standing = useRef<string | null>(null);
-  /** Whether it came from a button, so there is no sleeve for a card to fly out of or home to. */
-  const still = useRef(false);
+  const standing = useRef<string | null>(open?.id ?? null);
+  const still = useRef(open?.still ?? false);
   const wasUp = useRef(false);
-  const stepping = useRef(false);
+  /** The entry a step back was already asked for from. */
+  const stepping = useRef<string | null>(null);
 
   const goHome = useCallback(() => {
     const id = standing.current;
     standing.current = null;
+    kept = null;
     if (id === null) return;
     if (still.current) setOpen(null);
     else flyCard(id, "close", () => setOpen(null));
   }, []);
+
+  useEffect(() => {
+    if (!open || !up) return;
+    const before = kept?.open.owner === owner ? kept.keys : [];
+    kept = { keys: before.includes(key) ? before : [...before, key], open };
+  }, [open, up, key, owner]);
 
   useEffect(() => {
     if (up) {
@@ -56,27 +90,32 @@ export function useQuietStage() {
       // A reload, or Forward: the entry outlived the card it was for. Back over it, since the
       // page it was opened from is the entry before, and a second one of those is a Back that
       // does nothing.
-      // Once: Back is a moment on its way, and a second one before it lands is out of the app.
-      if (standing.current !== null || stepping.current) return;
-      stepping.current = true;
+      // Once from each: Back is a moment on its way, and a second one before it lands is out of
+      // the app. The details have an entry of their own, so a reload in there is two steps.
+      if (standing.current !== null || stepping.current === key) return;
+      stepping.current = key;
       if (router.history.canGoBack()) router.history.back();
       else void navigate({ to: ".", search: true, state: {}, replace: true, resetScroll: false });
       return;
     }
+    // On to another page, which the router says before this one goes: left as it stands, for
+    // the way back.
+    if (path !== page) return;
     // Its entry has gone, by whichever way back.
     if (wasUp.current) goHome();
     wasUp.current = false;
-    stepping.current = false;
-  }, [up, router, navigate, goHome]);
+    stepping.current = null;
+  }, [up, key, path, page, router, navigate, goHome]);
 
   const show = useCallback(
     (ids: readonly string[], id: string, line?: string) => {
+      kept = null;
       standing.current = id;
       still.current = false;
-      flyCard(id, "open", () => setOpen({ ids, id, showcase: false, line }));
+      flyCard(id, "open", () => setOpen({ owner, ids, id, showcase: false, line }));
       void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
     },
-    [navigate],
+    [navigate, owner],
   );
 
   /**
@@ -84,11 +123,12 @@ export function useQuietStage() {
    * of its own: what stands there is whatever is staged, and that can be changed from in here.
    */
   const present = useCallback(() => {
+    kept = null;
     standing.current = "";
     still.current = true;
-    setOpen({ ids: [], id: "", showcase: true });
+    setOpen({ owner, ids: [], id: "", showcase: true, still: true });
     void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
-  }, [navigate]);
+  }, [navigate, owner]);
 
   /**
    * These cards and no others, from a button. Nothing flies, and that matters on the way back
@@ -99,12 +139,13 @@ export function useQuietStage() {
     (ids: readonly string[]) => {
       const [first] = ids;
       if (first === undefined) return;
+      kept = null;
       standing.current = first;
       still.current = true;
-      setOpen({ ids, id: first, showcase: false });
+      setOpen({ owner, ids, id: first, showcase: false, still: true });
       void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
     },
-    [navigate],
+    [navigate, owner],
   );
 
   const step = useCallback((id: string) => {
@@ -112,25 +153,50 @@ export function useQuietStage() {
     setOpen((now) => now && { ...now, id });
   }, []);
 
+  /** Away with all of it, from the stage or from the details over it. */
   const close = useCallback(() => {
     // Asked of the history itself. Going back from a stage whose entry never landed would
     // be going back from the page.
-    if (router.history.location.state.quietStage) router.history.back();
+    const { quietStage, quietDetails } = router.history.location.state;
+    if (quietStage) router.history.go(quietDetails ? -2 : -1);
     else goHome();
   }, [router, goHome]);
+  useEffect(() => {
+    if (stale) close();
+  }, [stale, close]);
 
-  /**
-   * Gone at once, for another screen that is about to stand where it stood. The caller
-   * replaces the entry, or asks for it to be taken out of the history here.
-   */
-  const leave = useCallback(
-    (entry: "keep" | "drop") => {
-      standing.current = null;
-      setOpen(null);
-      if (entry === "drop" && router.history.location.state.quietStage) router.history.back();
-    },
-    [router],
-  );
+  /** The card that is up, to read about. The same cards in the same order lie under it. */
+  const openDetails = useCallback(() => {
+    void navigate({
+      to: ".",
+      search: true,
+      state: { quietStage: true, quietDetails: true },
+      resetScroll: false,
+    });
+  }, [navigate]);
 
-  return { open, show, present, lineUp, step, close, leave };
+  /** And back to the stage, at whichever card was up last. */
+  const closeDetails = useCallback(() => {
+    if (router.history.location.state.quietDetails) router.history.back();
+  }, [router]);
+
+  /** Gone at once, for another screen that takes the entry it stood on. */
+  const leave = useCallback(() => {
+    standing.current = null;
+    kept = null;
+    setOpen(null);
+  }, []);
+
+  return {
+    open,
+    details: open !== null && details,
+    show,
+    present,
+    lineUp,
+    step,
+    close,
+    openDetails,
+    closeDetails,
+    leave,
+  };
 }

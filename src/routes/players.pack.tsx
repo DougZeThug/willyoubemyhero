@@ -255,8 +255,8 @@ function PackPage() {
   // member already has one.
   const guestSession = useEnsureGuestSession(true);
   const online = useIsOnline();
-  const quiet = useQuietStage();
   const actor = useSecretActor();
+  const quiet = useQuietStage(actor);
   const streakQuery = useStreakStatus(actor);
   const status = usePackStatus(actor);
   const mySecrets = useMySecrets(actor);
@@ -692,7 +692,7 @@ function PackPage() {
     if (nothingIn) {
       return {
         says: early
-          ? "This page keeps looking for you."
+          ? "It checks once a minute."
           : "Nothing is in the packs right now. Look again tomorrow.",
         retry: () => void status.refetch(),
       };
@@ -1463,6 +1463,7 @@ function PackPage() {
             slots={packSize}
             ready={canTear && online}
             hold={hold}
+            replay={today.kind === "spent"}
             onTear={tearOpen}
             onDone={closeCeremony}
             // Faded rather than unmounted. Removing the words at the moment the rip

@@ -69,11 +69,14 @@ export function PackScene({
   wrapUrl = PACK_FOIL,
   ready,
   hold = null,
+  replay = false,
   ...props
 }: Omit<React.ComponentProps<typeof PackOpening>, "openRef" | "wrapUrl" | "waiting"> & {
   /** The server has a pack for whoever is holding the phone, and `onTear` will take. */
   ready: boolean;
   hold?: PackHold | null;
+  /** Today's pack was opened before, so this shows it again and draws nothing. */
+  replay?: boolean;
   /** What stands over the pack, and what is said under its button. */
   head?: ReactNode;
   foot?: ReactNode;
@@ -157,6 +160,7 @@ export function PackScene({
         torn={!!torn}
         waiting={waiting}
         hold={hold}
+        replay={replay}
         // Read on the press: whichever pack is on the stand fills it.
         onOpen={() => openRef.current?.()}
       >
@@ -171,12 +175,14 @@ function PackFoot({
   torn,
   waiting,
   hold,
+  replay,
   onOpen,
   children,
 }: {
   torn: boolean;
   waiting: boolean;
   hold: PackHold | null;
+  replay: boolean;
   onOpen: () => void;
   children: ReactNode;
 }) {
@@ -205,7 +211,8 @@ function PackFoot({
             "Getting your pack…"
           ) : (
             <>
-              Tear open <ArrowRight aria-hidden className="h-5 w-5" />
+              {replay ? "Replay today's pack" : "Tear open"}{" "}
+              <ArrowRight aria-hidden className="h-5 w-5" />
             </>
           )}
         </button>

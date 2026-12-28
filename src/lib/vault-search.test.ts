@@ -46,6 +46,36 @@ describe("vaultSearch", () => {
     expect(finds("kj", "Team Two", ["K.J."])).toBe(true);
   });
 
+  it.each(["K.J.", "KJ", "K. J."])(
+    "takes a pair of initials for one name: %s on the card",
+    (kj) => {
+      for (const query of ["kj", "k.j.", "k.j", "k j", "K. J."]) {
+        expect(finds(query, "Bean D.Bag", ["Dana", kj])).toBe(true);
+        expect(finds(`Dana & ${query}`, "Bean D.Bag", ["Dana", kj])).toBe(true);
+        expect(finds(`${query} and Dana`, "Bean D.Bag", ["Dana", kj])).toBe(true);
+      }
+      // One of the two letters is not the other name, and neither is a word with them in it.
+      expect(finds("dana & k.b.", "Bean D.Bag", ["Dana", kj])).toBe(false);
+      expect(finds("dana kjell", "Bean D.Bag", ["Dana", kj])).toBe(false);
+      expect(finds("dana & k.j.", "Team Two", ["Dana", "Rakjel"])).toBe(false);
+    },
+  );
+
+  it("goes by an approved spelling without touching the one that is printed", () => {
+    // The print says one thing and its owner spells it another way: both are written down.
+    const known = ["Remy Costello", "Remy Costella"];
+    for (const query of ["costello", "costella", "remy costello", "Remy Costella"])
+      expect(finds(query, "Costello's Corner", known)).toBe(true);
+    expect(
+      namesFoundBy("costella", { name: "Costello's Corner", people: ["Remy Costello"], aliases: ["Remy Costella"] }), // prettier-ignore
+    ).toEqual(["Remy Costella"]);
+  });
+
+  it("does not take the second letter of a pair for the start of another name", () => {
+    const card = { name: "Bean D.Bag", people: ["Dana", "KJ"], aliases: ["Jolly Few", "Loose Change"] }; // prettier-ignore
+    expect(namesFoundBy("loose k.j.", card)).toEqual(["Loose Change"]);
+  });
+
   it("finds a person by any of their names", () => {
     expect(finds("moss", "Team One", ["Kit Moss Sr."])).toBe(true);
     expect(finds("kit moss sr", "Team One", ["Kit Moss Sr."])).toBe(true);
