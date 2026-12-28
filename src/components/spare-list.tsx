@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { CardSearch, useBackAt } from "@/components/card-search";
+import { CardSearch, useBackAt, WORTH_SEARCHING } from "@/components/card-search";
 import { LevelPips } from "@/components/level-pips";
 import { CardThumb } from "@/components/quote-panel";
 import type { KnownAs } from "@/hooks/use-known-as";
@@ -52,9 +52,6 @@ export type SpareListProps<Copy extends SpareCopy> = {
   /** What a card held more than once could move, beside its line. */
   titleMoves?: (copies: readonly Copy[]) => ReactNode;
 };
-
-/** Fewer cards than this are read faster than a field is typed in. */
-const WORTH_SEARCHING = 7;
 
 /**
  * Cards to let one copy go of: a line for each card, and its copies behind the line.

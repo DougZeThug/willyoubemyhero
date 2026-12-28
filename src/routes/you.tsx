@@ -4,7 +4,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, Award, Flame, Gem, Settings, Trophy, UserRound } from "lucide-react";
-import { toast } from "sonner";
 import { AccountPanel } from "@/components/account-panel";
 import { MascotPose } from "@/components/brand/brand-art";
 import { CollectorPass } from "@/components/collector-pass";
@@ -12,6 +11,7 @@ import { DeviceSettings } from "@/components/device-settings";
 import { FrontDoor } from "@/components/front-door";
 import { LineLink } from "@/components/line-row";
 import { Medals, type Medal } from "@/components/medals";
+import { DisplayEdited } from "@/components/display-saved";
 import { QuietDisplayAway } from "@/components/quiet-stage";
 import { ReadFailed } from "@/components/read-failed";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
@@ -33,6 +33,7 @@ import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
+import { useDisplayEdit } from "@/hooks/use-display-change";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useSetName } from "@/hooks/use-secret-collections";
 import { useStage } from "@/hooks/use-stage";
@@ -223,6 +224,7 @@ function YouPage() {
   const onRoster = rosterKnown(roster)
     ? (bundle?.participants.some((p) => p.participant_id === member?.participantId) ?? false)
     : null;
+  const displayEdit = useDisplayEdit(stage);
   const [editing, setEditing] = useState(false);
   const [reading, setReading] = useState(false);
   const gameDay = eventTabs(navTabs(useNavShape(event)));
@@ -365,6 +367,7 @@ function YouPage() {
                 late={stage.missing}
                 onEdit={stage.editor.start ? () => setEditing(true) : undefined}
                 onOpen={(id) => quiet.show(stage.ids, id, stage.editor.line)}
+                edited={<DisplayEdited edit={displayEdit} />}
                 className="mt-6"
               />
             )}
@@ -459,11 +462,7 @@ function YouPage() {
         onOpenChange={setEditing}
         stage={stage.editor}
         onRetry={rereadCards}
-        onSave={(ids, line) => {
-          const saved = stage.save(ids, line);
-          if (saved) toast("Display saved", { id: "vault-display" });
-          return saved;
-        }}
+        onSave={displayEdit.onSave}
       />
 
       <Drawer open={reading} onOpenChange={setReading}>

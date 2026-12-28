@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ViewerCard } from "@/components/card-viewer";
 import { MascotPose } from "@/components/brand/brand-art";
+import { DisplayEdited } from "@/components/display-saved";
 import { QuietStage } from "@/components/quiet-stage";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
 import { favouriteIdOf } from "@/components/viewer-cards";
+import type { DisplayEdit } from "@/hooks/use-display-change";
 import type { useQuietStage } from "@/hooks/use-quiet-stage";
 import type { StageEditor } from "@/hooks/use-stage";
 import { featuredSpot } from "@/lib/showcase";
@@ -16,7 +18,8 @@ type Props = {
   stage: StageEditor;
   /** Why some of what they pinned is not in `cards`, if it is not. */
   missing: StageEditor["late"];
-  onSave: (ids: string[], line: string) => boolean;
+  /** Saving another display, and what was last done to it. */
+  edit: DisplayEdit;
   /** Whether that is an answer: still coming, or one that never came. */
   read: "waiting" | "failed" | "known";
   /** Read again whatever would not come. */
@@ -40,7 +43,7 @@ function Showcase({
   cards,
   stage,
   missing,
-  onSave,
+  edit: change,
   read,
   onRetry,
   standing,
@@ -55,6 +58,8 @@ function Showcase({
       index={at < 0 ? featuredSpot(cards.length) : at}
       onStep={(next) => {
         const card = cards[next];
+        // Turned to the next one, they are showing it by now, and an Undo is not part of that.
+        change.forget();
         if (card) quiet.step(favouriteIdOf(card));
       }}
       onClose={quiet.close}
@@ -62,12 +67,14 @@ function Showcase({
       showcase={{
         onEdit: edit,
         covered: editing,
+        edited: <DisplayEdited edit={change} />,
         empty: (
           <NothingUp
             read={missing === "failed" ? "failed" : read}
             onEdit={missing ? undefined : edit}
             onRetry={onRetry}
             onBack={quiet.close}
+            edited={<DisplayEdited edit={change} />}
           />
         ),
         editor: (surface) => (
@@ -75,7 +82,7 @@ function Showcase({
             open={editing}
             onOpenChange={setEditing}
             stage={stage}
-            onSave={onSave}
+            onSave={change.onSave}
             onRetry={onRetry}
             container={surface}
           />
@@ -90,11 +97,13 @@ function NothingUp({
   onEdit,
   onRetry,
   onBack,
+  edited,
 }: {
   read: Props["read"];
   onEdit?: () => void;
   onRetry: () => void;
   onBack: () => void;
+  edited: ReactNode;
 }) {
   if (read === "waiting") {
     return (
@@ -115,6 +124,7 @@ function NothingUp({
       <MascotPose pose="cards" className="mx-auto w-[132px]" />
       <h2 className="nf-heading mt-4">{title}</h2>
       <p className="mt-1 text-muted-foreground">{line}</p>
+      {edited}
       <div className="mt-5 grid gap-2">
         {onEdit && (
           <button type="button" onClick={onEdit} className="nf-btn">

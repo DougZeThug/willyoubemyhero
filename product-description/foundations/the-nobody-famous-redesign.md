@@ -53,6 +53,16 @@ three, the first of two. The mark moves with the order. A card the phone cannot 
 keeps its place on the sheet, as "Loading…" or "Couldn't read this one" with Try again, and saving
 keeps it on display: only taking it off takes it off.
 
+Under the three are all the other cards, each with its name and its set, and from seven cards on a
+search over them that goes by card, person, team or set. None is ever greyed out. With a spot free a
+tap puts the card up. With all three taken the sheet asks "Which card comes off?", the same question
+as on a card's own screen, and the new card gets the very spot of the one that is picked. Cancel there
+goes back to the same card in the same list. All of this is a draft: **Save display** keeps it, and
+Cancel, or pulling the sheet down, leaves the display as it was. After Save a line under the display
+says what changed, such as "Kit in, Dana out", with an Undo that brings back the cards, their order and
+the title. It goes when the display changes again or when somebody turns to the next card. If the
+phone would not keep a save or an Undo, the same place says so and has Try again.
+
 Tapping a card on the stage holds it up on a **quiet stage**: the whole print, the name of its
 set under it, and nothing about the account. The day it was pulled is there only when it is held
 up from the pack it came in: a card that came in a trade carries somebody else's day. A tap on the card clears

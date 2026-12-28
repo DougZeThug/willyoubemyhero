@@ -163,7 +163,7 @@ describe("on a phone that would not save it", () => {
     await press("Done");
     full();
     await press("Keep it");
-    await press("Leave it there for now");
+    await press("Leave it for now");
     second.unmount();
 
     // Another screen of the same visit: it is still there, and still not saved.
@@ -307,6 +307,26 @@ describe("once there is one", () => {
     expect(stored()).toContain("Snores");
     await press("Erase it");
     await press("Yes, erase it");
+    expect(stored()).toBeNull();
+    expect(line()).toHaveTextContent("Leave a note");
+  });
+
+  it("says so when the phone will not erase it, and that it comes back", async () => {
+    await keepOne();
+    view();
+    const no = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new DOMException("not allowed", "SecurityError");
+    });
+    await userEvent.click(line());
+    await press("Erase it");
+    await press("Yes, erase it");
+    const up = await sheet();
+    expect(up.getByRole("heading", { name: "This phone didn't erase it" })).toBeInTheDocument();
+    expect(up.getByText(/off Dana for now.*brings it back/)).toBeInTheDocument();
+    await press("Try again");
+    expect(up.getByRole("status")).toHaveTextContent("Still not erased, after another try.");
+    no.mockRestore();
+    await press("Try again");
     expect(stored()).toBeNull();
     expect(line()).toHaveTextContent("Leave a note");
   });

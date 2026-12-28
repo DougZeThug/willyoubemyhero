@@ -2,6 +2,9 @@ import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+/** Fewer cards than this are read faster than a field is typed in or a list is narrowed. */
+export const WORTH_SEARCHING = 7;
+
 /**
  * The field over a list of cards inside a sheet. It stays put while the list goes by under it, so
  * the way to the next card is never a screen away.

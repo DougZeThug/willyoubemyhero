@@ -122,7 +122,8 @@ A browser that is full, or blocks storage, can refuse to save it. The sheet then
 in it and says so: **Try again**, leave it under the card for now, or don't keep it. Left there it can be
 shown for as long as the page is open, reloading or closing the app loses it, and the sheet says that
 again the next time the note is opened. A note that was saved before is never given up for one that was
-not. The Showcase does the same with a display or a title it could not save.
+not. A note the phone will not erase is off the card for now and comes back when the app is closed: the
+sheet says that too, with Try again. The Showcase does the same with a display or a title it could not save.
 
 Held up on the quiet stage the card starts without its note. **Show note** in the bar at the top brings
 it out on a strip of paper under that one card, and Hide note puts it away. The next card, and the next

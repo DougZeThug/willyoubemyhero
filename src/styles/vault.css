@@ -20,6 +20,10 @@
   .nf-rail .nf-stage {
     margin-bottom: -6px;
   }
+  /* Not while something is said there. */
+  .nf-rail .nf-stage:has(.nf-staged) {
+    margin-bottom: 6px;
+  }
   .nf-rail .nf-stage-waiting::before {
     height: calc(var(--fan) + 39px);
   }
@@ -1135,12 +1139,18 @@ button.nf-plaque:active {
 /* A state and not an offer, so none of the gold the way in has. */
 .nf-staged {
   display: flex;
-  flex-basis: 100%;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 44px;
   color: var(--mint);
   font-weight: 700;
+}
+/* The buttons go under it rather than have it one word to a line. */
+.nf-staged > span {
+  flex: 1 1 min(10.5rem, 100% - 1rem - 9px);
+  min-width: 0;
 }
 .nf-print > summary {
   list-style: none;
@@ -1545,7 +1555,7 @@ button.nf-plaque:active {
       34rem,
       (
           100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(11.5rem, 240px) -
-            var(--trio, 0rem) - var(--note, 0rem)
+            var(--trio, 0rem) - var(--note, 0rem) - var(--edited, 0rem)
         ) *
         5 / 7
     )
@@ -1575,6 +1585,13 @@ button.nf-plaque:active {
 }
 .nf-quiet:has(.nf-note) {
   --note: min(5.5rem, 124px);
+}
+.nf-quiet:has(.nf-under .nf-staged) {
+  --edited: min(3.25rem, 104px);
+}
+.nf-under .nf-staged {
+  max-width: 27rem;
+  margin: 8px auto 0;
 }
 /* Text at twice its size. The row under the print takes a second one, and the bar over it stays
    one line: a second would lie on the print. */
@@ -1691,7 +1708,7 @@ button.nf-plaque:active {
       34rem,
       (
           100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(14.75rem, 300px) -
-            var(--trio, 0rem) - var(--note, 0rem)
+            var(--trio, 0rem) - var(--note, 0rem) - var(--edited, 0rem)
         ) *
         5 / 7
     )
@@ -1711,7 +1728,8 @@ button.nf-plaque:active {
   transition: opacity 180ms var(--ease-out);
 }
 /* Cleared, and still there for a keyboard: the moment one has the focus it is back. */
-.nf-quiet[data-bare] :is(.nf-quiet-bar, .nf-turnbar, .nf-strip):not(:has(:focus-visible)) {
+.nf-quiet[data-bare]
+  :is(.nf-quiet-bar, .nf-turnbar, .nf-strip, .nf-under .nf-staged):not(:has(:focus-visible)) {
   opacity: 0;
   pointer-events: none;
 }

@@ -501,6 +501,7 @@ describe("CardViewer, what you can do with the card", () => {
     ready: true,
     line: "",
     spots: ids.map((id) => ({ id, card: { id, name: id, url: null, collection: null } })),
+    cardOf: () => undefined,
     set: vi.fn(),
   });
 

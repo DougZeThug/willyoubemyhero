@@ -8,6 +8,8 @@ export type DisplayPin = {
   ready: boolean;
   /** What stands there now, in its order. No card for one that could not be looked up. */
   spots: readonly { id: string; card: StageCard | null }[];
+  /** One of the cards they hold, to call it by its name and its set. */
+  cardOf: (id: string) => StageCard | undefined;
   /** What its owner calls them together. */
   line: string;
   /** These and no others, in this order. The line over them stays. False when it was not saved. */
@@ -33,6 +35,7 @@ export function useDisplayPin({
     return {
       ready: pins !== null,
       spots: (pins ?? []).map((id) => ({ id, card: byId.get(id) ?? null })),
+      cardOf: (id) => byId.get(id),
       line,
       set: (ids, sound) => {
         if (!pins) return false;

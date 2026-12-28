@@ -46,6 +46,8 @@ export type ShowcaseParts = {
   editor: (surface: HTMLElement | null) => ReactNode;
   /** That sheet is up, so the stage is not to be reached and does not answer the keys. */
   covered: boolean;
+  /** What was just changed on it, and the way back. Messages stay away while this has the screen. */
+  edited: ReactNode;
 };
 
 /**
@@ -139,6 +141,7 @@ export function QuietStage({
           strip={!!showcase}
           line={line}
           noted={note.shown}
+          edited={showcase?.edited}
         />
       ) : (
         showcase?.empty
@@ -297,6 +300,7 @@ function Print({
   strip,
   line,
   noted,
+  edited,
 }: {
   card: ViewerCard;
   cards: readonly ViewerCard[];
@@ -312,6 +316,7 @@ function Print({
   line?: string;
   /** Its owner has brought its note out. */
   noted: boolean;
+  edited?: ReactNode;
 }) {
   const { gyro } = useCardGyro();
   const { box, reach } = useLongStage();
@@ -351,10 +356,11 @@ function Print({
         crowded
         note={
           <>
-            <div className="nf-under">
+            <div className="nf-under" data-testid="under">
               {line && !alone && <p className="nf-trio">{line}</p>}
               {/* Read out when it comes, because the button that brought it is up in the bar. */}
               <div aria-live="polite">{noted && <CardNote id={favouriteIdOf(card)} />}</div>
+              {edited}
             </div>
             <Caption card={card} />
           </>

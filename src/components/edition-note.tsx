@@ -126,7 +126,7 @@ export function EditionNoteButton({
   );
 }
 
-type Step = "kept" | "erase" | "write" | "check" | "refused";
+type Step = "kept" | "erase" | "unerased" | "write" | "check" | "refused";
 
 function Editor({
   name,
@@ -144,7 +144,8 @@ function Editor({
   onClose: () => void;
 }) {
   const [step, setStep] = useState<Step>(() => {
-    if (!note) return "write";
+    // Gone from the card and still on the phone, which would not let go of it the last time.
+    if (!note) return onPhone ? "unerased" : "write";
     return sameNote(note, onPhone) ? "kept" : "refused";
   });
   const [drawing, setDrawing] = useState(false);
@@ -183,7 +184,9 @@ function Editor({
   if (step === "refused" && note) {
     return (
       <Refused
-        name={name}
+        title="This phone didn't save it"
+        says={`Its browser is full, or blocks storage. The note is under ${name} for now, and reloading or closing the app loses it.`}
+        still="Still not saved"
         note={note}
         onRetry={() => {
           const kept = keep(note);
@@ -191,8 +194,31 @@ function Editor({
           return kept;
         }}
         onLeave={onClose}
+        drop="Don't keep it"
         onDrop={() => {
           keep(onPhone ?? null);
+          onClose();
+        }}
+      />
+    );
+  }
+
+  if (step === "unerased" && !note && onPhone) {
+    return (
+      <Refused
+        title="This phone didn't erase it"
+        says={`Its browser is full, or blocks storage. The note is off ${name} for now, and reloading or closing the app brings it back.`}
+        still="Still not erased"
+        note={onPhone}
+        onRetry={() => {
+          const erased = keep(null);
+          if (erased) onClose();
+          return erased;
+        }}
+        onLeave={onClose}
+        drop="Keep the note after all"
+        onDrop={() => {
+          keep(onPhone);
           onClose();
         }}
       />
@@ -211,10 +237,7 @@ function Editor({
           <button
             type="button"
             className="nf-btn nf-btn-alt w-full"
-            onClick={() => {
-              keep(null);
-              onClose();
-            }}
+            onClick={() => (keep(null) ? onClose() : setStep("unerased"))}
           >
             Yes, erase it
           </button>
@@ -306,33 +329,40 @@ function Editor({
 }
 
 /**
- * The phone would not save it: the browser is full, or blocks storage.
+ * The phone would not do as it was told, with a note or with taking one away: the browser is full,
+ * or blocks storage.
  *
- * The sheet used to close as if it had. The note was under the card, and gone on the next screen.
+ * The sheet used to close as if it had. The note was under the card, and gone on the next screen,
+ * or gone, and back the next morning.
  */
 function Refused({
-  name,
+  title,
+  says,
+  still,
   note,
   onRetry,
   onLeave,
+  drop,
   onDrop,
 }: {
-  name: string;
+  title: string;
+  /** Why, and what the app being closed makes of it. */
+  says: string;
+  /** What another try that came to nothing is called. */
+  still: string;
   note: EditionNote;
   onRetry: () => boolean;
   onLeave: () => void;
+  /** Giving it up, and going by what the phone has. */
+  drop: string;
   onDrop: () => void;
 }) {
   const [tries, setTries] = useState(0);
   return (
-    <Sheet
-      title="This phone didn't save it"
-      says={`Its browser is full, or blocks storage. The note is under ${name} for now, and reloading or closing the app loses it.`}
-    >
+    <Sheet title={title} says={says}>
       <NoteSlip note={note} />
       <p role="status" className="mt-3 min-h-5 text-label text-muted-foreground">
-        {tries > 0 &&
-          `Still not saved, after ${tries === 1 ? "another try" : `${tries} more tries`}.`}
+        {tries > 0 && `${still}, after ${tries === 1 ? "another try" : `${tries} more tries`}.`}
       </p>
       <DrawerFooter className="px-0">
         <button
@@ -345,10 +375,10 @@ function Refused({
           Try again
         </button>
         <button type="button" className="nf-btn nf-btn-alt w-full" onClick={onLeave}>
-          Leave it there for now
+          Leave it for now
         </button>
         <button type="button" className="nf-textlink justify-center" onClick={onDrop}>
-          Don't keep it
+          {drop}
         </button>
       </DrawerFooter>
     </Sheet>

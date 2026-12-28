@@ -50,6 +50,7 @@ import { VaultSection } from "@/components/vault-section";
 import { VaultHero, VaultNotices } from "@/components/vault-hero";
 import { VaultViewSheet } from "@/components/vault-view-sheet";
 import { MascotPose } from "@/components/brand/brand-art";
+import { DisplayEdited } from "@/components/display-saved";
 import { ShowcaseDisplay } from "@/components/showcase-display";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
 import { ShowcaseStage } from "@/components/showcase-stage";
@@ -84,6 +85,7 @@ import {
   type VaultFilter,
   type VaultSort,
 } from "@/lib/vault-layout";
+import { useDisplayEdit } from "@/hooks/use-display-change";
 import { useDisplayPin } from "@/hooks/use-display-pin";
 import { useCollectionTrophies } from "@/hooks/use-collection-trophies";
 import {
@@ -861,11 +863,11 @@ function PlayersPage() {
     held: heldCards,
     staged,
     ids: stagedNow,
-    save: savePins,
     editor: stageEditor,
     missing: stageMissing,
   } = showcase;
   const display = useDisplayPin(showcase);
+  const displayEdit = useDisplayEdit(showcase);
   const quiet = useQuietStage();
   /** The Showcase has a way in on the fan as well, and that one keeps its own place. */
   const [shownFromView, setShownFromView] = useState(false);
@@ -890,11 +892,6 @@ function PlayersPage() {
     if (!secrets.data) void secrets.refetch();
     if (!mine.countKnown) mine.recount();
     if (!rosterRead) void refetch();
-  };
-  const saveDisplay = (ids: string[], line: string) => {
-    const saved = savePins(ids, line);
-    if (saved) toast("Display saved", { id: "vault-display" });
-    return saved;
   };
   const visit = {
     roster: !shelfWaiting && !rosterFailed && rows.length > 0,
@@ -1508,7 +1505,7 @@ function PlayersPage() {
         cards={onShowcase ? onDisplay(stagedNow) : []}
         stage={stageEditor}
         missing={stageMissing}
-        onSave={saveDisplay}
+        edit={displayEdit}
         onRetry={rereadCards}
         read={shelfWaiting || secrets.isLoading ? "waiting" : prints === null ? "failed" : "known"}
       />
@@ -1612,6 +1609,7 @@ function PlayersPage() {
                           quiet.present();
                         }}
                         onEdit={stageEditor.start ? () => setEditingStage(true) : undefined}
+                        edited={<DisplayEdited edit={displayEdit} />}
                       />
                     )
                   )}
@@ -1865,7 +1863,7 @@ function PlayersPage() {
           open={editingStage}
           onOpenChange={setEditingStage}
           stage={stageEditor}
-          onSave={saveDisplay}
+          onSave={displayEdit.onSave}
           onRetry={rereadCards}
         />
       </div>

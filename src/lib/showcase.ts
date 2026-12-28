@@ -146,6 +146,9 @@ export function useShowcase(actor: string | null, eventId: string | null) {
 
 export type Display = { ids: readonly string[]; line: string };
 
+export const sameDisplay = (a: Display, b: Display) =>
+  a.line === b.line && a.ids.join() === b.ids.join();
+
 /**
  * What one person has set up for one event, or null for somebody who never chose. An emptied one is
  * theirs as well, and can still have its title.

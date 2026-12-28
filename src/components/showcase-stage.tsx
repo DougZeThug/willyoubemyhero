@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from "react";
+import { useRef, type PointerEvent, type ReactNode } from "react";
 import { Maximize2, Pencil } from "lucide-react";
 import { MascotPose } from "@/components/brand/brand-art";
 import { PrintImage } from "@/components/print-image";
@@ -15,6 +15,8 @@ export type StageCard = {
   url: ImageUrlSet | string | null;
   /** The set it is filed in, null for none. Left out for a player, who is on the roster. */
   collection?: string | null;
+  /** What a search finds it by besides its name and its set: the people on it, their team. */
+  known?: readonly string[];
 };
 
 /**
@@ -32,6 +34,7 @@ export function ShowcaseStage({
   onShow,
   onEdit,
   onOpen,
+  edited,
   className,
 }: {
   cards: readonly StageCard[];
@@ -46,6 +49,8 @@ export function ShowcaseStage({
   onEdit?: () => void;
   /** One of them was picked up, to be looked at on its own. */
   onOpen: (id: string) => void;
+  /** What was just changed on it, and the way back. */
+  edited?: ReactNode;
   className?: string;
 }) {
   const stage = useRef<HTMLElement>(null);
@@ -89,6 +94,7 @@ export function ShowcaseStage({
               Choose cards
             </button>
           )}
+          {edited}
         </div>
       </section>
     );
@@ -166,6 +172,7 @@ export function ShowcaseStage({
         ))}
       </div>
       <div aria-hidden className="nf-plinth" />
+      {edited}
     </section>
   );
 }

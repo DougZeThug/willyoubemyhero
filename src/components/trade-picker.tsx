@@ -6,7 +6,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import { CardSearch } from "@/components/card-search";
+import { CardSearch, WORTH_SEARCHING } from "@/components/card-search";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
 import type { KnownAs } from "@/hooks/use-known-as";
 import type { ImageUrlSet } from "@/lib/media";
@@ -37,9 +37,6 @@ export type PickerLook = {
   missing: boolean;
 };
 export const FRESH_PICK: PickerLook = { query: "", last: false, missing: false };
-
-/** Fewer cards than this are read faster than a field is typed in or a list is narrowed. */
-const WORTH_SEARCHING = 7;
 
 const GRID =
   // Tracks sized off the tile rather than a column count: a `lg` tile is a fixed 110px, and three
