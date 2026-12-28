@@ -98,6 +98,9 @@ vi.mock("@/hooks/use-photo-urls", () => ({
 const secrets = vi.hoisted(() => ({
   current: { data: { cards: [] as object[] }, isLoading: false } as object,
 }));
+vi.mock("@/hooks/use-back-step", () => import("@/test/back-step"));
+const spares = vi.hoisted(() => ({ data: undefined as object | undefined }));
+vi.mock("@/hooks/use-trades", () => ({ useTradeSpares: () => spares }));
 vi.mock("@/hooks/use-daily-secret", () => ({
   useSecretActor: () => "m:me",
   useMySecrets: () => secrets.current,
@@ -128,9 +131,10 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
   return { ...actual, useQueryClient: () => ({ invalidateQueries: vi.fn() }) };
 });
 
+const session = vi.hoisted(() => ({ current: null as { participantId: string } | null }));
 vi.mock("@/lib/member-token", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, useMemberSession: () => null };
+  return { ...actual, useMemberSession: () => session.current };
 });
 
 vi.mock("@/lib/share-card", () => ({
@@ -467,5 +471,39 @@ describe("which card is next to this one", () => {
     openCarol((of) => [of("Carol"), "gone", of("Bob")]);
     expect(beside("Next")).toHaveAccessibleName("Next: Bob");
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
+  });
+});
+
+describe("a card in two finishes", () => {
+  afterEach(() => (spares.data = undefined));
+
+  it("shows both from its own page, which is out of reach behind them", async () => {
+    resetFixtureIds();
+    search.mockReturnValue({});
+    const alice = makeParticipant({
+      participant: { id: uuid(), name: "Alice", nickname: null },
+    });
+    bundleRef.current = makeBundle({ participants: [alice] });
+    params.mockReturnValue({ id: alice.id });
+    useMyCollection.mockReturnValue({
+      ...collectionOnce([alice.id]).settled,
+      collection: { [alice.id]: { count: 2, edition: "gold" } },
+    });
+    session.current = { participantId: "me" };
+    const copy = (edition: string) => ({ eventParticipantId: alice.id, edition });
+    spares.data = { ownedRoster: [copy("gold"), copy("standard")] };
+    render(<PlayerCardPage />, { wrapper: createQueryWrapper().wrapper });
+
+    const line = screen.getByRole("button", { name: /^View both · Standard and Gold/ });
+    fireEvent.click(line);
+    expect(line.closest("[inert]")).not.toBeNull();
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Alice, Gold");
+    fireEvent.click(screen.getByRole("button", { name: "Next: Alice, Standard" }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Alice, Standard");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(line.closest("[inert]")).toBeNull();
+    expect(line).toHaveFocus();
+    session.current = null;
   });
 });

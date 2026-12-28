@@ -1127,7 +1127,8 @@ describe("finding a card by who is on it", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^AKJ Adams, missing from your Vault/ })).toBeVisible();
-    expect(status()).toHaveTextContent("3 yours · 1 missing");
+    // Three things to look at and four to have: one of them is there twice.
+    expect(status()).toHaveTextContent("3 prints · 4 copies · 1 missing");
     // Its own order again once nothing is asked. What a search shows is not an arrangement.
     await userEvent.clear(screen.getByRole("searchbox"));
     expect(names()[0]).toBe("AKJ Adams");
@@ -1236,6 +1237,53 @@ describe("finding a card by who is on it", () => {
     expect(names()).toEqual(found);
   });
 
+  describe("by the set it stands in", () => {
+    const LIGHTS = (id: string, name: string) => ({
+      ...pet(id, name, "common", "2026-07-28", 1),
+      collection: "porch-lights",
+    });
+    beforeEach(() => {
+      const cards = [...MINE, LIGHTS("moss", "Kit Moss"), LIGHTS("cobble", "Kit Cobble")];
+      useMySecrets.mockReturnValue({ data: { cards, pulled: cards.length } });
+    });
+
+    it.each([
+      ["in full", "porch lights", ["Kit Cobble", "Kit Moss"]],
+      ["the start of it", "porch li", ["Kit Cobble", "Kit Moss"]],
+      ["with a name on the card", "moss porch", ["Kit Moss"]],
+      ["the roster, theirs and the rest", "roster", ["KJ Rowe", "AKJ Adams", "Dana Fox"]],
+      ["and never from the middle of a word", "ights", []],
+    ])("%s", async (_what, query, found) => {
+      render(<PlayersPage />);
+      await search(query);
+      expect(names()).toEqual(found);
+    });
+
+    it("says nothing of a set they have nothing from", async () => {
+      useMySecrets.mockReturnValue({ data: { cards: MINE, pulled: MINE.length } });
+      render(<PlayersPage />);
+      await search("porch lights");
+      expect(names()).toEqual([]);
+      expect(status()).toHaveTextContent("");
+      expect(document.body.innerHTML).not.toContain("Porch");
+    });
+  });
+
+  it("finds a player by their nickname and their team, and says that it was that", async () => {
+    const participant = { id: "p-kj", name: "KJ Rowe", nickname: "Ziggy", fantasy_team_name: "Sunday Club" }; // prettier-ignore
+    const known = makeParticipant({ id: held!.id, participant }); // prettier-ignore
+    useEventBundle.mockReturnValue(
+      settledBundle({ bundle: makeBundle({ participants: [aKJ!, known, other!] }) }),
+    );
+    render(<PlayersPage />);
+    await search("sunday");
+    expect(names()).toEqual(["KJ Rowe"]);
+    expect(screen.getByRole("link", { name: /KJ Rowe/ })).toHaveTextContent("Sunday Club");
+    await userEvent.clear(screen.getByRole("searchbox"));
+    await userEvent.type(screen.getByRole("searchbox"), "ziggy");
+    expect(names()).toEqual(["KJ Rowe"]);
+  });
+
   describe("a print with its team on it", () => {
     // Its own name and nobody else's: the team is only in the picture, and in what an editor wrote.
     const KIT = { ...team("kit", "Kit Moss", undefined), aliases: ["Loose Change"] };
@@ -1286,7 +1334,7 @@ describe("finding a card by who is on it", () => {
     render(<PlayersPage />);
     await search("kj");
     expect(names()).toEqual(["Bean D.Bag"]);
-    expect(status()).toHaveTextContent("1 yours");
+    expect(status()).toHaveTextContent("1 print · 2 copies");
     await userEvent.clear(screen.getByRole("searchbox"));
     await userEvent.type(screen.getByRole("searchbox"), "sam");
     await userEvent.click(screen.getByRole("button", { name: "Search all cards" }));

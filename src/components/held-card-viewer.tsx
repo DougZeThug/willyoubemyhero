@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { useCardLooks } from "@/components/card-looks";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import { IntroductionReplay } from "@/components/introduction-replay";
 import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
@@ -55,10 +56,13 @@ export function HeldCardViewer({
   const navigate = useNavigate();
   const card = viewer.cards[viewer.index];
   const introduction = useViewerIntroduction(card, mine);
+  const looks = useCardLooks(card, { mine, among: viewer.cards });
   return (
     <CardViewer
       {...viewer}
       {...introduction}
+      copies={looks.line}
+      over={looks.over || introduction.over}
       onDetails={
         card?.kind === "roster"
           ? () => void navigate({ to: "/players/$id", params: { id: card.id }, state: { binder } })

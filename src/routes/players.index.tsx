@@ -128,7 +128,8 @@ import {
   useVaultLastSeen,
 } from "@/lib/vault-last-seen";
 import { useRecentAcquisitions } from "@/hooks/use-recent-acquisitions";
-import { useSecretCollections } from "@/hooks/use-secret-collections";
+import { playerKnownAs, secretKnownAs } from "@/hooks/use-known-as";
+import { useSecretCollections, useSetName } from "@/hooks/use-secret-collections";
 import { cue } from "@/lib/card-sfx";
 
 export const Route = createFileRoute("/players/")({
@@ -306,6 +307,7 @@ function PlayersPage() {
   // holds. Shared now with the viewer, the trade screen and the shop, which print
   // the same names on the same cards.
   const collections = useSecretCollections();
+  const setName = useSetName();
   // The whole league's trophies, because the same rows badge your card backs and
   // fill your shelf. Public data, so this is the one collection query on this
   // page that is not scoped to whoever is holding the phone.
@@ -491,15 +493,15 @@ function PlayersPage() {
    */
   const rosterAnswers = useCallback(
     (p: (typeof rows)[number]) =>
-      matches(p.participant.name) &&
+      matches(p.participant.name, [...playerKnownAs(p.participant), "Roster"]) &&
       passesFilter(filter, isLocked(p.id) ? 0 : (collected[p.id]?.count ?? 1)),
     [filter, matches, isLocked, collected],
   );
   const secretAnswers = useCallback(
     (card: OwnedSecret) =>
-      matches(card.name, [...(card.people ?? []), ...(card.aliases ?? [])]) &&
+      matches(card.name, secretKnownAs(card, setName(card.collection))) &&
       passesFilter(filter, card.count),
-    [filter, matches],
+    [filter, matches, setName],
   );
 
   // The ticket turns this into an "Offer waiting" slip, and only above zero. The
@@ -830,17 +832,31 @@ function PlayersPage() {
       }),
     [order, sectionsById, shelfOpen, rosterRows],
   );
-  /** What the search found, both kinds of card together: theirs as they stand here, and a count. */
+  /**
+   * What the search found, both kinds of card together: theirs as they stand here with how many
+   * copies that is, and a count of the rest.
+   */
   const answers = useMemo(() => {
+    const player = (p: (typeof rows)[number]) => ({
+      id: rosterFavouriteId(p.id),
+      copies: collected[p.id]?.count ?? 1,
+    });
+    const special = (s: OwnedSecret) => ({ id: secretFavouriteId(s.id), copies: s.count });
     const mine = order.flatMap((id) => {
       const section = sectionsById.get(id);
-      if (section?.kind === "favourites") return section.items.map((f) => f.key);
-      if (section?.kind === "secrets") return section.items.map((s) => secretFavouriteId(s.id));
-      if (section?.kind !== "roster") return [];
-      return rosterRows.filter((p) => !isLocked(p.id)).map((p) => rosterFavouriteId(p.id));
+      if (section?.kind === "favourites")
+        return section.items.map((f) => (f.kind === "roster" ? player(f.row) : special(f.card)));
+      if (section?.kind === "secrets") return section.items.map(special);
+      return section?.kind === "roster"
+        ? rosterRows.filter((p) => !isLocked(p.id)).map(player)
+        : [];
     });
-    return { mine, missing: rosterRows.filter((p) => isLocked(p.id)).length };
-  }, [order, sectionsById, rosterRows, isLocked]);
+    return {
+      mine: mine.map(({ id }) => id),
+      copies: mine.reduce((sum, { copies }) => sum + copies, 0),
+      missing: rosterRows.filter((p) => isLocked(p.id)).length,
+    };
+  }, [order, sectionsById, rosterRows, isLocked, collected]);
   // Only once both halves are in. "1 missing" over a read that is still out, or never came, is
   // a claim about a card that may well be theirs.
   const answered = wanted !== "" && held !== null && !rosterFailed && (!actor || !!secrets.data);
@@ -1130,6 +1146,7 @@ function PlayersPage() {
       name: s.name,
       people: s.people ?? [],
       aliases: s.aliases ?? [],
+      set: setName(s.collection),
     }).join(", ");
     return (
       <div key={s.id} className="nf-tile relative">
@@ -1216,6 +1233,13 @@ function PlayersPage() {
     const copies = collected[p.id]?.count ?? 0;
     const favourite = rosterFavouriteId(p.id);
     const collectors = heldByLabel(pullCounts.data?.[p.id]);
+    // The reason it is here, when what was typed is their nickname or their team.
+    const foundBy = namesFoundBy(asking, {
+      name,
+      people: [],
+      aliases: playerKnownAs(p.participant),
+      set: "Roster",
+    }).join(", ");
     const tileBadge = cardBadge(
       { label: rarity.label, reason: "", accent: rarity.accent },
       locked ? "standard" : toEdition(collected[p.id]?.edition),
@@ -1242,7 +1266,7 @@ function PlayersPage() {
           // with its caption under it says the name twice and that it is missing twice.
           aria-label={
             locked
-              ? [name, held !== null && "missing from your Vault", collectors]
+              ? [name, foundBy, held !== null && "missing from your Vault", collectors]
                   .filter(Boolean)
                   .join(", ")
               : undefined
@@ -1291,6 +1315,11 @@ function PlayersPage() {
               )
             )}
           </div>
+          {foundBy && (
+            <div className="nf-tile-people" aria-hidden={locked || undefined}>
+              {foundBy}
+            </div>
+          )}
           {(lone || view !== "compact" || wanted) && (
             <div className="nf-tile-meta" aria-hidden={locked || undefined}>
               {wanted && !locked && <div className="text-mint">{IN_VAULT}</div>}
@@ -1625,6 +1654,7 @@ function PlayersPage() {
                     <VaultResults
                       showRef={showButton}
                       mine={answered ? answers.mine.length : 0}
+                      copies={answers.copies}
                       missing={answered ? answers.missing : 0}
                       onShow={() => quiet.lineUp(answers.mine)}
                     />

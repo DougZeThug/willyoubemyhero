@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { labelsOf } from "@/lib/card-labels";
@@ -55,13 +56,17 @@ export function useSetName(): (collection: string | null | undefined) => string 
   // One try has failed is as good as an answer: asking again says pending again, and every card
   // that is opened asks again.
   const asking = isPending && fetchStatus === "fetching" && !failureCount && !errorUpdateCount;
-  return (collection) => {
-    if (!collection) return null;
-    const live = sets?.some((set) => set.id === collection);
-    const shipped = SECRET_COLLECTIONS.some((set) => set.id === collection);
-    if (asking && !live && !shipped) return null;
-    return secretCollectionLabel(collection, live ? sets : undefined);
-  };
+  // The same function until an answer changes: the binder is sorted and searched by it.
+  return useCallback(
+    (collection) => {
+      if (!collection) return null;
+      const live = sets?.some((set) => set.id === collection);
+      const shipped = SECRET_COLLECTIONS.some((set) => set.id === collection);
+      if (asking && !live && !shipped) return null;
+      return secretCollectionLabel(collection, live ? sets : undefined);
+    },
+    [sets, asking],
+  );
 }
 
 /** `labelsOf`, for cards that know their set by its id. One without the field is on the roster. */

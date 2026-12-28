@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef } from "react";
+import { useNavigate, useRouter, useRouterState, type HistoryState } from "@tanstack/react-router";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
     /** A secret is up over the vault. Which one is nobody's business but the page's. */
     vaultCard?: true;
+    /** The looks of a card they have several copies of are up, over its details. */
+    cardLooks?: true;
   }
 }
 
-type Step = "vaultCard";
+type Step = "vaultCard" | "cardLooks";
+
+/** How far back what lies under it is: the looks of a card can be up over any of the others. */
+export const stepsBack = (step: Step | null, state: HistoryState) =>
+  state.cardLooks && step !== "cardLooks" ? 2 : 1;
 
 /**
  * An entry of its own in the history for something that opens over a page, so that the phone's
@@ -24,8 +30,8 @@ export function useBackStep(step: Step, onBack: () => void) {
   const navigate = useNavigate();
   const up = useRouterState({ select: (s) => s.location.state[step] === true });
   const path = useRouterState({ select: (s) => s.location.pathname });
-  /** The page it stands over. */
-  const [page] = useState(path);
+  /** The page it was opened over. */
+  const page = useRef(path);
   /** Taken by this very screen, and not left over from before a reload or another page. */
   const taken = useRef(false);
   const wasUp = useRef(false);
@@ -39,9 +45,10 @@ export function useBackStep(step: Step, onBack: () => void) {
   const stepBack = useCallback(() => {
     if (leaving.current) return;
     leaving.current = true;
-    if (router.history.canGoBack()) router.history.back();
+    const { history } = router;
+    if (history.canGoBack()) history.go(-stepsBack(step, history.location.state));
     else void navigate({ to: ".", search: true, state: {}, replace: true, resetScroll: false });
-  }, [router, navigate]);
+  }, [router, navigate, step]);
 
   useEffect(() => {
     if (up) {
@@ -52,21 +59,22 @@ export function useBackStep(step: Step, onBack: () => void) {
     }
     leaving.current = false;
     // On to another page, which the router says before this one goes.
-    if (path !== page || !wasUp.current) return;
+    if (path !== page.current || !wasUp.current) return;
     wasUp.current = false;
     taken.current = false;
     gone.current();
-  }, [up, path, page, stepBack]);
+  }, [up, path, stepBack]);
 
   const take = useCallback(() => {
     taken.current = true;
+    page.current = path;
     void navigate({
       to: ".",
       search: true,
       state: (old) => ({ ...old, [step]: true }),
       resetScroll: false,
     });
-  }, [navigate, step]);
+  }, [navigate, step, path]);
 
   const back = useCallback(() => {
     if (router.history.location.state[step]) return stepBack();

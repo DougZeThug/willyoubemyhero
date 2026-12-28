@@ -48,6 +48,17 @@ export function rosterViewerCard({
     back: <CardBackPanel ep={ep} bundle={bundle} rarity={rarity} edition={edition} />,
     locked: !held,
     copies: held?.count ?? 0,
+    wearing: (finish, looks) => ({
+      ...rosterViewerCard({
+        ep,
+        bundle,
+        art,
+        eventBack,
+        rarity,
+        held: { count: looks.length, edition: finish },
+      }),
+      looks,
+    }),
   };
 }
 
@@ -94,6 +105,8 @@ export function secretViewerCard(
       />
     ),
     copies: card.count,
+    looks: card.levels?.length === card.count ? card.levels : undefined,
+    completed,
   };
 }
 

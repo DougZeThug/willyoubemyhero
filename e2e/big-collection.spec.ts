@@ -8,7 +8,7 @@ import { bigCollection, BIG_SETS } from "../src/test/big-collection";
 import { BUNDLE, expect, test, type ServerFnMock } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-const { secrets, spares } = bigCollection(119, "p-alice");
+const { secrets, spares, trophies } = bigCollection(119, "p-alice");
 /** The cards of one made-up household, for a search that leaves five of the 119. */
 const PORCH = ["Ada Porch", "Ben Porch", "Cy Porch", "Kit Moss", "Porch Lights"];
 
@@ -17,6 +17,7 @@ async function collector(page: Page, server: ServerFnMock) {
   server.set("getActiveEvent", event);
   server.set("getEventBundle", { ...BUNDLE, event });
   server.set("getSecretCollections", { collections: BIG_SETS });
+  server.set("getCollectionTrophies", { trophies });
   server.set("getDustBalance", { balance: 40 });
   server.set("getTradeSpares", spares);
   server.set("getMySecrets", {
@@ -152,4 +153,63 @@ test("Details from the fourth of five goes back to the fourth of five", async ({
   await expect(page.getByRole("searchbox")).toHaveValue("porch");
   await expect(page.getByRole("button", { name: /^Show / }).first()).toBeFocused();
   expect(writes(server)).toEqual([]);
+});
+
+test("both finishes of a card can be looked at long after it was new, and Back is the search", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  await page.goto("/players");
+  await expect(page.getByRole("button", { name: "Edit showcase" })).toBeVisible();
+  // Nothing is new here any more, which used to be the only place that had this.
+  await expect(page.getByTestId("new-since-strip")).toHaveCount(0);
+  await page.getByRole("button", { name: "Find in your vault" }).click();
+  const pair = secrets[38]!;
+  await page.getByRole("searchbox").fill(pair.name);
+  const tile = page.getByRole("button", { name: new RegExp(`^${pair.name}.*2 copies`) });
+  await expect(page.locator(".nf-tile").filter({ hasText: pair.name })).toHaveCount(1);
+  await tile.click();
+
+  const card = page.getByRole("dialog", { name: pair.name, exact: true });
+  await expect(card.getByRole("region", { name: "About the card" })).toContainText("Mythic");
+  const both = card.getByRole("button", { name: /View both · Rare and Mythic/ });
+  await both.click();
+  const looks = page.getByRole("dialog", { name: `${pair.name}, Mythic` });
+  const print = page.getByTestId("card-viewer").last().getByTestId("card-viewer-card");
+  const size = async () => {
+    const at = await print.boundingBox();
+    return at && [Math.round(at.width), Math.round(at.height)];
+  };
+  await expect(looks).toBeVisible();
+  const before = await size();
+  await looks.getByRole("button", { name: `Next: ${pair.name}, Rare` }).click();
+  const rare = page.getByRole("dialog", { name: `${pair.name}, Rare` });
+  await expect(rare).toBeVisible();
+  expect(await size()).toEqual(before);
+  await expect(rare.getByRole("button", { name: /trade|sell|showcase/i })).toHaveCount(0);
+
+  // The phone's own Back: the card, at the finish it had, and then the search with the tile.
+  await page.goBack();
+  await expect(rare).toBeHidden();
+  await expect(both).toBeFocused();
+  await expect(card.getByRole("region", { name: "About the card" })).toContainText("Mythic");
+  await page.goBack();
+  await expect(card).toBeHidden();
+  await expect(page.getByRole("searchbox")).toHaveValue(pair.name);
+  await expect(tile).toBeFocused();
+  expect(writes(server)).toEqual([]);
+});
+
+test("the binder is searched by the name of a set, like the Showcase", async ({ page, server }) => {
+  await collector(page, server);
+  await page.goto("/players");
+  await expect(page.getByRole("button", { name: "Edit showcase" })).toBeVisible();
+  await page.getByRole("button", { name: "Find in your vault" }).click();
+  await page.getByRole("searchbox").fill("sunday club");
+  const inSet = secrets.filter((card) => card.collection === "sunday-club");
+  const copies = inSet.reduce((sum, card) => sum + card.count, 0);
+  await expect(page.locator(".nf-tile")).toHaveCount(inSet.length);
+  await expect(page.getByText(`${inSet.length} prints · ${copies} copies`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Sunday Club/ })).toBeVisible();
 });

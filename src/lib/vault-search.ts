@@ -1,10 +1,11 @@
 /**
  * What the vault's search field asks of a card.
  *
- * A card is found by its name, by the people an editor wrote down for it and by the other names
- * they approved, such as its team, and by nothing else about it. A first name on a print finds
- * that print and never a surname. All of these only ever arrive with a card this collector
- * holds, so there is nothing in here to be asked about anybody else's.
+ * A card is found by its name, by the people an editor wrote down for it, by the other names they
+ * approved, such as its team, and by the set it stands in, and by nothing else about it. A first
+ * name on a print finds that print and never a surname. Of a special card all of these only ever
+ * arrive with one this collector holds, so there is nothing in here to be asked about anybody
+ * else's.
  */
 
 /** Lower case, without the accents, and one kind of apostrophe. */
@@ -88,7 +89,7 @@ export function vaultSearch(query: string): Answers | null {
     const spoken = known.map(words);
     if (spoken.some((one) => beginsWithin(one, run))) return true;
     // "aj ryan", "toss aj": each word begins one that is on the card, in whatever order. Only
-    // where such names are written down, or "the box" would start to find "The Big Ox Band".
+    // where there is more to it than its name, or "the ox" would start to find "The Big Ox Band".
     const all = beginnings([name, ...known]);
     const each = (list: readonly string[]) =>
       list.every((word) => all.some((w) => w.startsWith(word)));
@@ -100,7 +101,8 @@ export function vaultSearch(query: string): Answers | null {
  * Which of a card's other names brought it up, for whoever sees it there and wonders why.
  *
  * One that answers the whole question, and one that answers the part of it nothing else on the card
- * does: "kit loose" finds Kit Moss of Loose Change by both.
+ * does: "kit loose" finds Kit Moss of Loose Change by both. Never for what its set answers: the
+ * card stands under that name already.
  */
 export function namesFoundBy(
   query: string,
@@ -108,13 +110,20 @@ export function namesFoundBy(
     name,
     people,
     aliases,
-  }: { name: string; people: readonly string[]; aliases: readonly string[] },
+    set,
+  }: {
+    name: string;
+    people: readonly string[];
+    aliases: readonly string[];
+    set?: string | null;
+  },
 ): string[] {
   const matches = vaultSearch(query);
   if (!matches) return [];
   const begins = (spoken: string[], word: string) => spoken.some((one) => one.startsWith(word));
-  const printed = beginnings([name, ...people]);
-  const left = matches(name, people)
+  const said = set ? [...people, set] : people;
+  const printed = beginnings([name, ...said]);
+  const left = matches(name, said)
     ? []
     : withInitials(askedWords(query)).filter((word) => !begins(printed, word));
   return aliases.filter(

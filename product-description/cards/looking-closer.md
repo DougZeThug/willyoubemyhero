@@ -103,9 +103,20 @@ under one another, and the scouting report and whatever else is on it as prose. 
 card's own, and none is added or left out. It is all text, so it grows with the phone's own and a
 screen reader reads the same card. Both are only there on a card you hold.
 
+Of a card you have more than once, the line over Print details says how many: "2 copies", with "Both
+Rare" under it. Where they are not all alike it is a button that names them from the plainest up, "View
+both · Rare and Mythic", or "View all three". It opens them over the card, one after the other in
+the same size, starting at the one that was up. Nothing can be done in there but look, turn and zoom.
+Back, a swipe down, Escape and the phone's own Back are the card's details again as they were, with the
+line in focus. It says nothing about which copy came first. A guest's phone, and a page that could not
+read all of the copies, say the plain number. The binder still has one tile for the card. For a copy a
+pack held that has left since, the line is "View your Rare": the print from the pack stays what it was,
+and the other one is a press away.
+
 **Print details** is shut until it is pressed. It has the level or finish with its base chance, and
-how many copies you hold. A secret also has the day the (oldest) one was pulled and how many
-collectors hold the card now. A roster card has no day, and its holders are only on the card's own
+how many copies you hold, where the line above has not said so. Looking at one of several it says how
+many are like it: "1 of your 2 copies". A secret also has the day the (oldest) one was pulled, with "Not always the one shown here" where the copies
+differ, and how many collectors hold the card now. A roster card has no day, and its holders are only on the card's own
 page: full screen the line is left out. The chance is always explained. It is the chance of that level
 or finish on a standard roll, and not the chance of drawing this card, and under a secret's it says that
 a reward with a guaranteed level has better odds. A number nobody could read is left out. One holder is

@@ -67,6 +67,8 @@ const settledBundle = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+vi.mock("@/hooks/use-back-step", () => import("@/test/back-step"));
+vi.mock("@/hooks/use-trades", () => ({ useTradeSpares: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-daily-secret", () => ({
   useSecretActor: () => useSecretActor(),
   useMySecrets: () => useMySecrets(),

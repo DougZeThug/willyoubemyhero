@@ -120,6 +120,16 @@ describe("vaultSearch", () => {
     expect(namesFoundBy(query, { name: "Kit Moss", people: ["Dana"], aliases })).toEqual(names);
   });
 
+  it("does not say it is there for its set, which it stands under", () => {
+    const card = { name: "Kit Moss", people: ["Dana"], aliases: ["Portia Lane", "Loose Change"] };
+    // "Port" is in both. The set answers for all of it.
+    expect(namesFoundBy("porch lights", { ...card, set: "Porch Lights" })).toEqual([]);
+    expect(namesFoundBy("loose lights", { ...card, set: "Porch Lights" })).toEqual([
+      "Loose Change",
+    ]);
+    expect(namesFoundBy("loose lights", { ...card, set: null })).toEqual(["Loose Change"]);
+  });
+
   it("goes by the name alone where nobody has written down who is on it", () => {
     expect(finds("dana", "Bean D.Bag")).toBe(false);
     expect(finds("bean", "Bean D.Bag")).toBe(true);

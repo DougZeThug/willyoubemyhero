@@ -85,6 +85,29 @@ describe("a card's own step in the history", () => {
     await screen.findByText("home");
   });
 
+  it("takes a card's looks along when the card under them goes", async () => {
+    const history = await openVault();
+    act(() => open());
+    await waitFor(() => expect(history.location.state.vaultCard).toBe(true));
+    act(() => history.push("/players?sort=name", { vaultCard: true, cardLooks: true }));
+    await waitFor(() => expect(history.location.state.cardLooks).toBe(true));
+    act(() => step.back());
+    await screen.findByText("vault");
+    await waitFor(() => expect(history.location.state).not.toMatchObject({ vaultCard: true }));
+    act(() => history.back());
+    await screen.findByText("home");
+  });
+
+  it("clears both of them after a reload", async () => {
+    const history = await openVault({ vaultCard: true });
+    await waitFor(() => expect(history.location.state.vaultCard).toBeUndefined());
+    act(() => history.push("/players?sort=name", { vaultCard: true }));
+    act(() => history.push("/players?sort=name", { vaultCard: true, cardLooks: true }));
+    await waitFor(() => expect(history.location.state.vaultCard).toBeUndefined());
+    act(() => history.back());
+    await screen.findByText("home");
+  });
+
   it("is not up any more on the way back from another page", async () => {
     const history = await openVault();
     act(() => open());

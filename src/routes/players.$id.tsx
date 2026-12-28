@@ -56,6 +56,7 @@ import { backToBinder } from "@/lib/binder-place";
 import { MissingCard } from "@/components/missing-card";
 import { usePackToday } from "@/hooks/use-pack-today";
 import { CardCompare } from "@/components/card-compare";
+import { useCardLooks } from "@/components/card-looks";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import { rosterViewerCard } from "@/components/viewer-cards";
 import {
@@ -165,13 +166,8 @@ function PlayerCardPage() {
 
   const [flipped, setFlipped] = useState(false);
   const replay = useIntroductionReplay(id, viewing);
-  // The viewer or the introduction.
-  const { covered } = replay;
   /** Which card leaves the Showcase for this one is being asked. */
   const [asking, setAsking] = useState(false);
-  // Off while something is over this page: the card up there is the one in the
-  // hand, and this one would be leaning behind it for nobody.
-  const { gyro, toggle: toggleGyro } = useCardGyro(!covered);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   // Seeded from the search parameter, which is the whole reason it exists:
   // `?vs=` is a link you drop in the group chat, and the recipient used to
@@ -213,20 +209,6 @@ function PlayerCardPage() {
     },
     [id, navigate, sharing],
   );
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (sharing) return;
-      // The viewer keeps its own keyboard: `go` drops `?view=1`, so an arrow key
-      // pressed over the full-screen card would step to the next player and shut
-      // the viewer on the same keystroke. The introduction likewise.
-      if (covered || asking) return;
-      if (e.key === "ArrowLeft") go(prev?.id);
-      if (e.key === "ArrowRight") go(next?.id);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [go, prev?.id, next?.id, sharing, covered, asking]);
 
   const rarities = useMemo(() => rarityMap(bundle), [bundle]);
 
@@ -290,6 +272,37 @@ function PlayerCardPage() {
   // collection until the server has reconciled, and locked→unlocked popping in is
   // a reveal, while unlocked→locked is a leak.
   const locked = !mine.ready || !ep || !collection[ep.id];
+
+  /** A card of the walk as the viewer draws it. */
+  const drawn = (p: (typeof roster)[number]) =>
+    rosterViewerCard({
+      ep: p,
+      bundle,
+      art: cards.data?.[p.id],
+      eventBack: cardBack.data?.urls ?? null,
+      rarity: rarities.get(p.id) ?? rarityStyle("base"),
+      held: mine.ready ? (collection[p.id] ?? null) : null,
+    });
+  const looks = useCardLooks(ep && !locked ? drawn(ep) : undefined, {});
+  // The viewer, the introduction, or the looks of the card's copies.
+  const covered = replay.covered || !!looks.over;
+  // Off while something is over this page: the card up there is the one in the
+  // hand, and this one would be leaning behind it for nobody.
+  const { gyro, toggle: toggleGyro } = useCardGyro(!covered);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (sharing) return;
+      // The viewer keeps its own keyboard: `go` drops `?view=1`, so an arrow key
+      // pressed over the full-screen card would step to the next player and shut
+      // the viewer on the same keystroke. The introduction likewise.
+      if (covered || asking) return;
+      if (e.key === "ArrowLeft") go(prev?.id);
+      if (e.key === "ArrowRight") go(next?.id);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, prev?.id, next?.id, sharing, covered, asking]);
 
   // Whichever card was swiped to is the one that goes back to the shelf.
   const showingId = ep?.id;
@@ -433,18 +446,7 @@ function PlayerCardPage() {
    * Not memoised beyond that: it is thirteen objects, built on a render that only
    * happens when something it reads has already changed.
    */
-  const viewerCards: ViewerCard[] = !viewing
-    ? []
-    : walk.map((p) =>
-        rosterViewerCard({
-          ep: p,
-          bundle,
-          art: cards.data?.[p.id],
-          eventBack: cardBack.data?.urls ?? null,
-          rarity: rarities.get(p.id) ?? rarityStyle("base"),
-          held: mine.ready ? (collection[p.id] ?? null) : null,
-        }),
-      );
+  const viewerCards: ViewerCard[] = viewing ? walk.map(drawn) : [];
 
   /**
    * Out of the viewer.
@@ -929,7 +931,11 @@ function PlayerCardPage() {
                 )
               ) : (
                 <div className="mt-2">
-                  <PrintDetails facts={rosterPrintFacts({ edition, copies, ownerCount })} />
+                  {/* The viewer over this page has the same line, and there is one way back to it. */}
+                  {!viewing && looks.line}
+                  <PrintDetails
+                    facts={rosterPrintFacts({ edition, copies, ownerCount }, !!looks.line)}
+                  />
                 </div>
               )}
 
@@ -1064,8 +1070,11 @@ function PlayerCardPage() {
           }
           onOffer={() => goTrade("give")}
           missing={missing}
+          copies={looks.line}
+          over={looks.over}
         />
       )}
+      {!viewing && looks.over}
       <IntroductionReplay
         replay={replay}
         name={name}

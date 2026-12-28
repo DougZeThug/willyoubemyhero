@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouter, useRouterState, type HistoryState } from "@tanstack/react-router";
 import { flyCard } from "@/lib/card-flight";
 
 declare module "@tanstack/react-router" {
@@ -33,6 +33,10 @@ type QuietOpen = {
  * `keys` are the entries it stood on.
  */
 let kept: { keys: readonly string[]; open: QuietOpen } | null = null;
+
+/** How many entries lie over the stage's own: the details, and a card's looks over those. */
+const overStage = ({ quietDetails, cardLooks }: HistoryState) =>
+  Number(quietDetails ?? false) + Number(cardLooks ?? false);
 
 /** An event that has not been read yet is not another one. */
 const isOf = (open: QuietOpen, owner: string | null, eventId: string | null) =>
@@ -163,8 +167,8 @@ export function useQuietStage(owner: string | null, eventId: string | null) {
   const close = useCallback(() => {
     // Asked of the history itself. Going back from a stage whose entry never landed would
     // be going back from the page.
-    const { quietStage, quietDetails } = router.history.location.state;
-    if (quietStage) router.history.go(quietDetails ? -2 : -1);
+    const { state } = router.history.location;
+    if (state.quietStage) router.history.go(-(overStage(state) + 1));
     else goHome();
   }, [router, goHome]);
   useEffect(() => {
@@ -183,7 +187,8 @@ export function useQuietStage(owner: string | null, eventId: string | null) {
 
   /** And back to the stage, at whichever card was up last. */
   const closeDetails = useCallback(() => {
-    if (router.history.location.state.quietDetails) router.history.back();
+    const over = overStage(router.history.location.state);
+    if (over > 0) router.history.go(-over);
   }, [router]);
 
   return {

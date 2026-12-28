@@ -43,6 +43,20 @@ describe("PrintDetails", () => {
     expect(lines().map(([term]) => term)).toEqual(["Level", "Yours"]);
   });
 
+  it("counts the copies that look like this one, and does not say that the oldest is one", () => {
+    const looks = ["rare", "mythic", "mythic"];
+    render(<PrintDetails facts={secretPrintFacts({ ...secret, tier: "mythic", copies: 3, looks })} />); // prettier-ignore
+    expect(lines()[1]).toEqual(["Yours", "2 of your 3 copies"]);
+    expect(lines()[2]).toEqual(["Oldest copy pulled", "28 JulNot always the one shown here."]);
+  });
+
+  it("has nothing to add about the oldest of three that are all alike", () => {
+    const looks = ["rare", "rare", "rare"];
+    render(<PrintDetails facts={secretPrintFacts({ ...secret, tier: "rare", copies: 3, looks })} />); // prettier-ignore
+    expect(lines()[1]).toEqual(["Yours", "3 copies"]);
+    expect(lines()[2]).toEqual(["Oldest copy pulled", "28 Jul"]);
+  });
+
   it("says the same of a roster card's finish, a plain one included", () => {
     render(
       <PrintDetails facts={rosterPrintFacts({ edition: "gold", copies: 3, ownerCount: 1 })} />,
