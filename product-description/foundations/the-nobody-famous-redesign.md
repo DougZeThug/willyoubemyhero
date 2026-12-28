@@ -26,12 +26,26 @@ one table per area: what the old text calls a thing, and what a person sees now.
 
 ## The vault
 
-At the top is the **showcase**: three cards you put on display, standing in the light. They
-are chosen with "Put on display" on a card or with Edit on the stage. They are kept on this
-phone, for whoever is using it, and nobody else sees them. A card you no longer hold leaves
-the stage by itself. A fourth takes the place of the third, and a message offers Undo. With
-nothing chosen the stage shows your favorites, then your newest cards. This is apart from
-[favorites](../cards/favourites.md), the star, which still pins a card to the top of the vault.
+At the top is the **daily pack** as a ticket, with the streak on its stub. Once the pack is
+open it is one quiet line, "View recap", with how long until the next one. "Finish pack" takes its
+place when a pack is half open. On a day with nothing to deal it says "No pack today" and leads
+nowhere.
+
+Under it is the **showcase**: three cards you put on display, standing in the light. They are chosen
+with "Add to Showcase" on a card or with Edit beside the title. **Show**, next to it, holds the
+whole display up. They are kept on this phone, for whoever is using it, and nobody else sees them. A
+card you no longer hold leaves the stage by itself. A fourth takes the place of the third, and a
+message offers Undo. With nothing chosen the stage shows your favorites, then your newest cards.
+When the pack just opened is all there is, its cards stand in the order of the receipt. A pack never
+changes a display somebody has chosen.
+This is apart from [favorites](../cards/favourites.md), the star, which still pins a card to the top
+of the vault.
+
+With two or more on display their owner can say what they are together, in one line of 36
+characters: Edit asks "What are they together?" and suggests "My emergency contacts". The line
+takes the title's place over the display, in the vault and on You, and stands under the print while
+the showcase is held up. It is kept with the display on this phone, for whoever is using it, and it is not
+part of any picture that can be shared. Without one nothing is different.
 
 The sheet behind Edit marks the card that opens the showcase as **Featured**: the middle one of
 three, the first of two. The mark moves with the order. A card the phone cannot read just now
@@ -44,11 +58,19 @@ up from the pack it came in: a card that came in a trade carries somebody else's
 the buttons too, for a phone that is being turned round, and another brings them back. Back,
 Escape, or a throw downwards puts the card away and leaves the vault exactly where it was. The
 same stage opens from the showcase on You and from every card and line of a pack's recap.
+A card with an [edition note](../cards/looking-closer.md) has it on a strip of paper under the
+print. The stage never asks for one.
 Details leads to the card's page. No address and no history entry says which card was up.
 
-Under it is the **daily pack** as a ticket, with the streak on its stub. Once the pack is
-open it shrinks to one line. "Finish your pack" takes its place when a pack is half open. On
-a day with nothing to deal it says "No pack today" and leads nowhere.
+Under the display comes what is only there sometimes: a streak reward to collect, an offer that is
+waiting, and what arrived since last time. They are heard of late, so they are below the cards and
+never push one away from a thumb. A guest has one line there, "Guest · Saved on this device only", and
+Save at the end of it. In a browser that stores nothing it says that instead, and offers no Save,
+because signing in would need the same storage.
+
+On a phone all of that is short enough for the first section and its first print to stand whole above
+the bar, at 393 by 852 and ordinary text. With larger text, a notch or a home bar the page is as long
+as it has to be. On a wide screen the display is as large as before.
 
 Somebody who has **never opened a pack** and has one waiting gets one ticket in place of all of
 that: "Who do you know in here?", two lines of names from the roster, and Open your first pack.
@@ -57,16 +79,21 @@ somebody by name. Signing in and the player code
 are on it too, above the names. There is no showcase, title, search or sort until there is a card.
 The names on the ticket are to look at: a screen reader gets the full list once, on the roster.
 
-Then the cards, in one of three views: **Binder** is two to a row on a phone, **Gallery** one
-large print at a time, **Compact** three to a row. A section with one card in it, and nothing
-beside it, puts the name, the level, the count and the star next to the print instead of under
-it, so the first cards of three different sets fit on one screen or nearly. A second card, or the
-"More in this set" slot a member sees, and it is a page like any other. Gallery never does this. Beside them, **Showcase** opens the display on
-the quiet stage: one print as large as the screen lets it be, starting with the one at the front,
-and the others small under it. The arrows, a swipe or a tap on a small one turns to the next, a tap
-on the card clears everything but the card, and Edit chooses what stands there. The bars of the app
-are gone while it is up. It lies over the vault, so Back finds the search, the place and the view
-as they were. With nothing on display it says so and has a way back.
+Then **My Vault**, with **Find**, **View** and **Sort** on its line. On a phone the line has no count
+(a screen reader still gets it): how many cards somebody has is on their pass, on You.
+
+View has three ways to lay the cards out: **Binder** is two to a row on a phone, **Gallery** one
+large print at a time, **Compact** three to a row. A section with one card in it, and nothing beside
+it, puts the name, the level, the count and the star next to the print instead of under it, so the
+first cards of three different sets fit on one screen or nearly. A second card, or the "More in this
+set" slot a member sees, and it is a page like any other. Gallery never does this. Under them,
+**Showcase** opens the display on the quiet stage, as Show does, and is there in Compact and during
+a search too, when the display is put away: one print as large as the screen lets it be, starting
+with the one at the front, and the others small under it. The arrows, a swipe or a tap on a small
+one turns to the next, a tap on the card clears everything but the card, and Edit chooses what
+stands there. The bars of the app are gone while it is up. It lies over the vault, so Back finds the
+search, the place and the view as they were, and the focus on the button that opened it. With
+nothing on display it says so and has a way back.
 
 Zooming in on the quiet stage, in the full-screen card or on a card's page is for the card that is
 up: the next one always starts whole.
@@ -97,12 +124,15 @@ these differences:
   same way. Opened from a link it uses the running order. The number printed on the card is
   "Roster No. 13" and is not the position.
 
-A tapped card flies out of its sleeve to its own page, and back into the same sleeve.
+A tapped card flies out of its sleeve to its own page, and back into the same sleeve: about a quarter
+of a second out, and a little less on the way home. With reduced motion the screens simply change.
 
 ## A card's page and the full-screen card
 
-The card stands on a lit stage. Its finish, copies and pull rate are one line above the name,
-and the buttons are Put on display, Trade (only with a spare) and Share. Times and splits, comments and the set come after.
+The card stands on a lit stage. The name is first and the set and finish are one line under it. Copies,
+pull rate and holders are under Print details (a roster card has its holders on its page, not full
+screen). The buttons are Add to Showcase, Trade (only with a
+spare) and Share, and a card that is already there says "In your Showcase" with a Remove. Times and splits, comments and the set come after.
 
 **A card you have not packed** never promises that a pack holds it. It says "Missing from your
 Vault", and how many collectors have it. The button is what can be done now: "Open today's pack"
@@ -190,7 +220,8 @@ copies, the price and the balance before and after. If the signal drops after yo
 yes, trying again can never charge twice. If the answer takes longer than six seconds the
 sheet can be closed.
 
-**You** opens on your collector pass with three counts. A count that is not known yet is a dash and
+**You** opens on your collector pass with three counts. Under it is how many packs you have
+opened and the day of the first, when that day is on record. A count that is not known yet is a dash and
 never a zero, here and at the top of the vault, and a read that failed has Try again. The mascot on
 it fans his cards and raises an eyebrow, once every five minutes at the most. Spares are
 counted from the cards themselves, so a guest sees them too. Under it are the streak, your
@@ -211,7 +242,8 @@ pack screen. A phone that had already chosen keeps its choice. The rest is in
 
 | Kept on the phone | Since the redesign                                                                                                           |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Showcase          | New. Per person and event.                                                                                                   |
+| Showcase          | New. Per person and event, with the line over it.                                                                            |
+| Edition notes     | New. Per person and card. On You, "This phone" says how many there are and erases them all.                                  |
 | Vault view        | The old choice of two or three a row is still read. The new views are stored beside it, so an older version still opens too. |
 | Reduce motion     | New. Off unless chosen.                                                                                                      |
 | Everything else   | Unchanged: favourites, order and folds, a pack in progress, sound, haptics, tilt.                                            |

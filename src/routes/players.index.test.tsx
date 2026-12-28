@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps, ReactNode } from "react";
 import PlayersPage from "./players.index";
 import { rosterFavouriteId, setVaultFavourites } from "@/lib/vault-favourites";
+import { markVaultSeen } from "@/lib/vault-last-seen";
 import { setVaultLayout, type VaultFilter } from "@/lib/vault-layout";
 import { engine, loadIntroFilm, resetIntroductions } from "@/test/introductions";
 import { setMatchMedia } from "@/test/setup";
@@ -111,8 +112,9 @@ vi.mock("@/hooks/use-streak", () => ({
 }));
 vi.mock("@/hooks/use-dust", () => ({ useDustBalance: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-online", () => ({ useIsOnline: () => true }));
+const acquired = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock("@/hooks/use-recent-acquisitions", () => ({
-  useRecentAcquisitions: () => ({ data: undefined }),
+  useRecentAcquisitions: () => ({ data: acquired.current }),
 }));
 vi.mock("@/hooks/use-milestone-claim", () => ({
   useMilestoneClaim: (...args: unknown[]) => useMilestoneClaim(...args),
@@ -801,8 +803,11 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     });
     useEventBundle.mockReturnValue(settledBundle({ bundle: makeBundle({ participants: people }) }));
     window.scrollTo = vi.fn();
+    // The View sheet claims the pointer on press, and jsdom has none to give.
+    HTMLElement.prototype.setPointerCapture = vi.fn();
   });
   afterEach(() => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).setPointerCapture;
     actor.current = "m:me";
     setVaultLayout({
       order: [],
@@ -815,9 +820,10 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
   });
 
   const search = async (text: string) => {
-    await userEvent.click(screen.getByRole("button", { name: "Search your vault" }));
+    await userEvent.click(screen.getByRole("button", { name: "Find in your vault" }));
     await userEvent.type(screen.getByRole("searchbox"), text);
   };
+  const openView = () => userEvent.click(screen.getByRole("button", { name: "View" }));
 
   it("opens a match on a rolled-up shelf at the first tap, and nothing later", async () => {
     setVaultLayout({
@@ -919,7 +925,7 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(names()).toContain("Cal");
     // Nor does pressing Search again bring it back.
-    await userEvent.click(screen.getByRole("button", { name: "Search your vault" }));
+    await userEvent.click(screen.getByRole("button", { name: "Find in your vault" }));
     expect(screen.getByRole("searchbox")).toHaveValue("");
   });
 
@@ -936,7 +942,8 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
   it("stands the display up over the vault, which is still there when it is put away", async () => {
     render(<PlayersPage />);
     await search("gazebo");
-    await userEvent.click(screen.getByRole("button", { name: "Showcase" }));
+    await openView();
+    await userEvent.click(screen.getByRole("button", { name: /^Showcase/ }));
     // What was searched for has nothing to do with what is on the display.
     const stage = screen.getByTestId("quiet-stage");
     expect(within(stage).getAllByRole("button", { name: /^Show / })).toHaveLength(2);
@@ -947,14 +954,17 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("gazebo");
     expect(screen.getByRole("searchbox").closest("[inert]")).toBeNull();
     expect(names()).toEqual(["The Gazebo"]);
-    // It was never one of the ways to lay the binder out.
-    expect(screen.getByRole("button", { name: "Binder", pressed: true })).toBeInTheDocument();
+    // Back at the word it came from, and it was never one of the ways to lay the binder out.
+    expect(screen.getByRole("button", { name: "View" })).toHaveFocus();
+    await openView();
+    expect(screen.getByRole("button", { name: /^Binder/, pressed: true })).toBeInTheDocument();
   });
 
   it("has words of its own for a Showcase with nothing to stand in it", async () => {
     useMySecrets.mockReturnValue({ data: { cards: [], pulled: 0 } });
     render(<PlayersPage />);
-    await userEvent.click(screen.getByRole("button", { name: "Showcase" }));
+    await openView();
+    await userEvent.click(screen.getByRole("button", { name: /^Showcase/ }));
     const stage = screen.getByTestId("quiet-stage");
     expect(within(stage).getByRole("heading", { name: "Nothing to show yet" })).toBeInTheDocument();
     expect(within(stage).queryByRole("link", { name: /pack/i })).toBeNull();
@@ -965,10 +975,28 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
   it("does not call a display empty while its cards are still coming", async () => {
     useMySecrets.mockReturnValue({ data: undefined, isLoading: true });
     render(<PlayersPage />);
-    await userEvent.click(screen.getByRole("button", { name: "Showcase" }));
+    await openView();
+    await userEvent.click(screen.getByRole("button", { name: /^Showcase/ }));
     expect(within(screen.getByTestId("quiet-stage")).getByRole("status")).toHaveTextContent(
       "Getting your cards out…",
     );
+  });
+
+  it("has what arrived since last time under everything else up there", () => {
+    // It comes late and it pushes, so nothing a thumb could be on its way to may be below it.
+    markVaultSeen("2026-07-01T00:00:00Z");
+    acquired.current = {
+      roster: [{ eventParticipantId: people[0]!.id, acquiredAt: "2026-07-20T00:00:00Z" }],
+      secrets: [],
+    };
+    render(<PlayersPage />);
+    const strip = screen.getByTestId("new-since-strip");
+    expect(strip.closest(".nf-rail")!.lastElementChild!.contains(strip)).toBe(true);
+    for (const above of ["Look at The Gazebo", "Show your Showcase", "Edit showcase"])
+      expect(screen.getByRole("button", { name: above }).compareDocumentPosition(strip)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    acquired.current = undefined;
   });
 
   it("puts a displayed card on the quiet stage, and Details takes it to the viewer", async () => {
@@ -981,6 +1009,167 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     await userEvent.click(within(stage).getByRole("button", { name: "Details" }));
     expect(screen.queryByTestId("quiet-stage")).toBeNull();
     expect(screen.getByTestId("card-viewer")).toHaveAccessibleName("The Gazebo");
+  });
+});
+
+describe("finding a card by who is on it", () => {
+  const team = (id: string, name: string, people: string[] | undefined, count = 1) => ({
+    ...pet(id, name, "common", "2026-07-28", 1),
+    collection: "teams",
+    people,
+    count,
+  });
+  const BEAN = team("bean", "Bean D.Bag", ["Dana", "KJ"], 2);
+  const MINE = [
+    BEAN,
+    team("change", "Loose Change", ["Dana", "Sam"]),
+    team("sequel", "Bean D.Bag Returns", ["Dana", "KJ"]),
+    { ...pet("nan", "Nan of the Year", "rare", "2026-07-26", 1), people: ["Nan Rowe"] },
+    pet("biscuit", "Captain Biscuit", "rare", "2026-07-25", 1),
+  ];
+  const [aKJ, held, other] = ["AKJ Adams", "KJ Rowe", "Dana Fox"].map((n, i) => named(n, i + 1));
+  const SHELF = { order: ["roster"], collapsed: [], sort: "name", density: 2, view: "binder" } as const; // prettier-ignore
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    setVaultFavourites([]);
+    // The roster on top, which is where it must not stay in a search.
+    setVaultLayout({ ...SHELF, order: ["roster"], collapsed: [], filter: "all" });
+    useEventBundle.mockReturnValue(
+      settledBundle({ bundle: makeBundle({ participants: [aKJ!, held!, other!] }) }),
+    );
+    useMyCollection.mockReturnValue({
+      collection: { [held!.id]: { count: 1, edition: "standard" } },
+      collectedCount: 1,
+      ready: true,
+      countKnown: true,
+      recount: vi.fn(),
+      markCollected: vi.fn(),
+    });
+    useMySecrets.mockReturnValue({ data: { cards: MINE, pulled: MINE.length } });
+    window.scrollTo = vi.fn();
+  });
+  afterEach(() => {
+    actor.current = "m:me";
+    setVaultLayout({ ...SHELF, order: [], collapsed: [], filter: "all" });
+  });
+
+  const search = async (text: string) => {
+    await userEvent.click(screen.getByRole("button", { name: "Find in your vault" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Find a card or a person" }), text);
+  };
+  const names = () => [...document.querySelectorAll(".nf-tile-name")].map((el) => el.textContent);
+  const status = () => screen.getAllByRole("status")[0]!;
+
+  it("puts what they hold first, says who is on it, and the roster's missing ones last", async () => {
+    render(<PlayersPage />);
+    expect(names()[0]).toBe("AKJ Adams");
+    await search("kj");
+    expect(names()).toEqual(["Bean D.Bag", "Bean D.Bag Returns", "KJ Rowe", "AKJ Adams"]);
+    expect(
+      screen.getByRole("button", {
+        name: "Bean D.Bag, Dana & KJ, In your Vault, Common, 2 copies, 1 current holder",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^AKJ Adams, missing from your Vault/ })).toBeVisible();
+    expect(status()).toHaveTextContent("3 yours · 1 missing");
+    // Its own order again once nothing is asked. What a search shows is not an arrangement.
+    await userEvent.clear(screen.getByRole("searchbox"));
+    expect(names()[0]).toBe("AKJ Adams");
+    expect(status()).toHaveTextContent("");
+  });
+
+  it("stands up what they hold and nothing else, and Back is the same search", async () => {
+    render(<PlayersPage />);
+    await search("dana");
+    expect(names()).toEqual(["Bean D.Bag", "Bean D.Bag Returns", "Loose Change", "Dana Fox"]);
+    await userEvent.click(screen.getByRole("button", { name: "Show these 3 cards" }));
+    const stage = screen.getByTestId("quiet-stage");
+    const seen: (string | null)[] = [];
+    for (let i = 0; i < 4; i++) {
+      seen.push(stage.getAttribute("aria-label"));
+      await userEvent.click(within(stage).getByRole("button", { name: /^Next: / }));
+    }
+    // One Dana twice and another Dana once: nobody has said that they are the same, and each
+    // card says for itself who is on it. The one on the roster is not theirs to hold up.
+    expect(seen).toEqual(["Bean D.Bag", "Bean D.Bag Returns", "Loose Change", "Bean D.Bag"]);
+    await userEvent.click(within(stage).getByRole("button", { name: "Back" }));
+    expect(screen.queryByTestId("quiet-stage")).toBeNull();
+    expect(screen.getByRole("searchbox")).toHaveValue("dana");
+    expect(names()).toHaveLength(4);
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a family member", "rowe", ["Nan of the Year", "KJ Rowe"]],
+    ["a pet, by its name on the card", "biscuit", ["Captain Biscuit"]],
+    ["a card nobody has written names for, by its own", "bean returns", ["Bean D.Bag Returns"]],
+  ])("finds %s", async (_who, query, found) => {
+    render(<PlayersPage />);
+    await search(query);
+    expect(names()).toEqual(found);
+  });
+
+  it("still finds a card by its title where the names were never filled in", async () => {
+    useMySecrets.mockReturnValue({ data: { cards: [team("bean", "Bean D.Bag", undefined)] } });
+    render(<PlayersPage />);
+    await search("bean");
+    expect(names()).toEqual(["Bean D.Bag"]);
+    await userEvent.clear(screen.getByRole("searchbox"));
+    await userEvent.type(screen.getByRole("searchbox"), "kj");
+    expect(names()).toEqual(["KJ Rowe", "AKJ Adams"]);
+  });
+
+  it("keeps to the spares when those were asked for, with the way to the rest", async () => {
+    setVaultLayout({ ...SHELF, order: [], collapsed: [], filter: "spares" });
+    render(<PlayersPage />);
+    await search("kj");
+    expect(names()).toEqual(["Bean D.Bag"]);
+    expect(status()).toHaveTextContent("1 yours");
+    await userEvent.clear(screen.getByRole("searchbox"));
+    await userEvent.type(screen.getByRole("searchbox"), "sam");
+    await userEvent.click(screen.getByRole("button", { name: "Search all cards" }));
+    expect(names()).toEqual(["Loose Change"]);
+  });
+
+  it("has nothing of a card in it for an account that does not hold it, or not any more", async () => {
+    const view = render(<PlayersPage />);
+    await search("kj");
+    expect(names()).toContain("Bean D.Bag");
+    // Traded away, with the search still open.
+    useMySecrets.mockReturnValue({ data: { cards: MINE.slice(1, 2), pulled: 1 } });
+    view.rerender(<PlayersPage />);
+    expect(names()).toEqual(["KJ Rowe", "AKJ Adams"]);
+    expect(status()).toHaveTextContent("1 yours · 1 missing");
+    expect(document.body.innerHTML).not.toMatch(/bean|dana & kj/i);
+    // And the next person on this phone, who has no secrets at all.
+    actor.current = "g:whoever-is-next";
+    useMySecrets.mockReturnValue({ data: { cards: [], pulled: 0 } });
+    view.rerender(<PlayersPage />);
+    await search("sam");
+    expect(screen.getByRole("heading", { name: "Nothing here" })).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toMatch(/loose change|dana & sam/i);
+  });
+
+  it("claims nothing about anybody's cards while they could not be read", async () => {
+    useMySecrets.mockReturnValue({ data: undefined, isError: true, refetch: vi.fn() });
+    render(<PlayersPage />);
+    await search("kj");
+    expect(screen.getByText("Couldn't read your secrets just now.")).toBeInTheDocument();
+    // The roster still answers. A count over half of the binder would be a wrong one.
+    expect(names()).toEqual(["KJ Rowe", "AKJ Adams"]);
+    expect(status()).toHaveTextContent("");
+    expect(screen.queryByRole("button", { name: /^Show th/ })).toBeNull();
+  });
+
+  it("goes by the name and the people in Compact too, which has no room for either line", async () => {
+    setVaultLayout({ ...SHELF, order: [], collapsed: [], filter: "all", view: "compact" });
+    render(<PlayersPage />);
+    expect(screen.queryByText("Dana & KJ")).toBeNull();
+    await search("kj");
+    expect(screen.getAllByText("Dana & KJ")).toHaveLength(2);
+    expect(screen.getAllByText("In your Vault")).toHaveLength(3);
+    expect(screen.getByText("Missing from your Vault")).toBeInTheDocument();
   });
 });
 
@@ -1031,8 +1220,8 @@ describe("before there is a card", () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
     delete (Element.prototype as Partial<Element>).scrollIntoView;
     // Nothing to arrange, search or sort, and one ticket.
-    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Search your vault" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "View" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Find in your vault" })).toBeNull();
     expect(screen.queryByTestId("today-card")).toBeNull();
     expect(screen.queryByText(/display/i)).toBeNull();
     // The names themselves are still underneath.
@@ -1044,7 +1233,7 @@ describe("before there is a card", () => {
     render(<PlayersPage />);
     const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
     const names = () => [...shelf.querySelectorAll(".nf-tile-name")].map((el) => el.textContent);
-    const field = within(shelf).getByRole("searchbox", { name: "Find someone" });
+    const field = within(shelf).getByRole("searchbox", { name: "Find a roster player" });
     expect(names()).toEqual(["Abe", "Bea"]);
     await userEvent.type(field, "be");
     expect(names()).toEqual(["Abe", "Bea"]);
@@ -1057,7 +1246,7 @@ describe("before there is a card", () => {
     await userEvent.type(field, "trice");
     expect(names()).toEqual([]);
     expect(within(shelf).getByRole("status")).toHaveTextContent(
-      "Nobody here is called “beatrice”.",
+      "No roster match for “beatrice”. Packs also include teams, pets and friends.",
     );
     // The invitation above it has not gone anywhere, and the field still has what was typed.
     expect(screen.getByTestId("first-pack")).toBeInTheDocument();
@@ -1078,13 +1267,16 @@ describe("before there is a card", () => {
     Element.prototype.scrollIntoView = vi.fn();
     const shelf = screen.getByRole("heading", { name: "Roster" }).closest("section")!;
     const names = () => [...shelf.querySelectorAll(".nf-tile-name")].map((el) => el.textContent);
-    await userEvent.type(within(shelf).getByRole("searchbox", { name: "Find someone" }), typed);
+    await userEvent.type(
+      within(shelf).getByRole("searchbox", { name: "Find a roster player" }),
+      typed,
+    );
     expect(names()).toHaveLength(found);
     if (shut) await userEvent.click(within(shelf).getByRole("button", { name: /^Roster/ }));
 
     await userEvent.click(screen.getByRole("button", { name: "See all 2 players" }));
     expect(names()).toEqual(["Abe", "Bea"]);
-    expect(within(shelf).getByRole("searchbox", { name: "Find someone" })).toHaveValue("");
+    expect(within(shelf).getByRole("searchbox", { name: "Find a roster player" })).toHaveValue("");
     await waitFor(() => expect(shelf).toContainElement(document.activeElement as HTMLElement));
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
@@ -1094,8 +1286,8 @@ describe("before there is a card", () => {
     useMySecrets.mockReturnValue({ data: { cards: PETS, pulled: 2 } });
     packProgress.current = { state: "done", left: 0, now: 0 };
     render(<PlayersPage />);
-    expect(screen.queryByRole("searchbox", { name: "Find someone" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Search your vault" })).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Find a roster player" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Find in your vault" })).toBeInTheDocument();
   });
 
   it("says nothing about a display to somebody with an empty vault and no invitation", () => {
@@ -1232,7 +1424,7 @@ describe("vault mobile polish", () => {
     expect(movers().length).toBeGreaterThan(0);
 
     // Not with shelves out of sight: they would be moved past without anybody seeing it.
-    await userEvent.click(screen.getByRole("button", { name: "Search your vault" }));
+    await userEvent.click(screen.getByRole("button", { name: "Find in your vault" }));
     await userEvent.type(screen.getByRole("searchbox"), "gazebo");
     expect(movers()).toHaveLength(0);
     await userEvent.clear(screen.getByRole("searchbox"));

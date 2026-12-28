@@ -117,7 +117,7 @@ read the event — see
 
 **A grant** answers with the total: "_Alice_ now holds 3 × _Bob_". The copy is
 filed as a grant rather than a _pull_, so it is distinguishable from a real one
-forever and never occupies anybody's one pull a day — but the public "packed by"
+forever and never occupies anybody's one pull a day — but the public "held by"
 count moves exactly as a real pull would, because the point is to put the
 collection back the way it was.
 

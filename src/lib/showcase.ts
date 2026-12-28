@@ -14,12 +14,20 @@ import { STORAGE_KEYS } from "./storage-keys";
 
 export const SHOWCASE_SPOTS = 3;
 
+/** As long as the line over them may be, so that it is one line on a phone. */
+export const LINE_LENGTH = 36;
+
 /** The spot at the front of the stage, which is where looking through it starts. */
 export const featuredSpot = (count: number) => (count >= SHOWCASE_SPOTS ? 1 : 0);
 
-type ShowcaseRecord = { v: 1; pins: Record<string, readonly string[]> };
+type ShowcaseRecord = {
+  v: 1;
+  pins: Record<string, readonly string[]>;
+  /** What their owner calls the three together. Nobody has to, and it never leaves the phone. */
+  lines: Record<string, string>;
+};
 
-const EMPTY: ShowcaseRecord = { v: 1, pins: {} };
+const EMPTY: ShowcaseRecord = { v: 1, pins: {}, lines: {} };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -29,6 +37,14 @@ export function cleanPins(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const ids = value.filter((id): id is string => typeof id === "string");
   return [...new Set(ids)].slice(0, SHOWCASE_SPOTS);
+}
+
+/** One line of plain text, and short. Empty for a display without one. */
+export function cleanLine(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const line = value.replace(/\s+/g, " ").trim();
+  // By character and not by code unit, or a cut lands in the middle of an emoji.
+  return [...line].slice(0, LINE_LENGTH).join("").trim();
 }
 
 export function parseShowcase(raw: string): ShowcaseRecord {
@@ -41,6 +57,11 @@ export function parseShowcase(raw: string): ShowcaseRecord {
       Object.entries(parsed.pins)
         .filter(([, ids]) => Array.isArray(ids))
         .map(([owner, ids]) => [owner, cleanPins(ids)]),
+    ),
+    lines: Object.fromEntries(
+      Object.entries(isRecord(parsed.lines) ? parsed.lines : {})
+        .map(([owner, line]) => [owner, cleanLine(line)] as const)
+        .filter(([, line]) => line),
     ),
   };
 }
@@ -105,13 +126,20 @@ export function useShowcase(actor: string | null, eventId: string | null) {
   const record = store.useValue();
   const owner = showcaseOwner(actor, eventId);
   const save = useCallback(
-    (ids: readonly string[]) => {
+    /** `line` is left out by whoever only moves a card, and stays what it was. */
+    (ids: readonly string[], line?: string) => {
       // Off the stored value, not the render's: another tab may have set another
       // person's stage since.
       const now = store.get();
-      store.set({ v: 1, pins: { ...now.pins, [owner]: cleanPins([...ids]) } });
+      const { [owner]: before = "", ...others } = now.lines;
+      const next = line === undefined ? before : cleanLine(line);
+      store.set({
+        v: 1,
+        pins: { ...now.pins, [owner]: cleanPins([...ids]) },
+        lines: next ? { ...others, [owner]: next } : others,
+      });
     },
     [owner],
   );
-  return { chosen: record.pins[owner] ?? null, save };
+  return { chosen: record.pins[owner] ?? null, line: record.lines[owner] ?? "", save };
 }

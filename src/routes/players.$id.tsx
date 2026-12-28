@@ -19,7 +19,6 @@ import {
   Link as LinkIcon,
   Medal,
   MoreHorizontal,
-  Pin,
   QrCode,
   Rotate3d,
   Share2,
@@ -46,11 +45,13 @@ import { FieldComparison } from "@/components/field-comparison";
 import { RosterFilmstrip } from "@/components/roster-filmstrip";
 import { badgeFor } from "@/components/card-badge";
 import { CardLine } from "@/components/card-line";
+import { PrintDetails, rosterPrintFacts } from "@/components/print-details";
+import { ShowcaseSpot } from "@/components/showcase-spot";
 import { CardStage } from "@/components/card-stage";
 import { LineFact } from "@/components/line-row";
 import { useCardPullCounts } from "@/hooks/use-card-pulls";
 import { rosterFavouriteId, useVaultFavourites } from "@/lib/vault-favourites";
-import { collectorsLabel } from "@/lib/card-pulls";
+import { heldByLabel } from "@/lib/card-pulls";
 import { backToBinder } from "@/lib/binder-place";
 import { MissingCard } from "@/components/missing-card";
 import { usePackToday } from "@/hooks/use-pack-today";
@@ -613,7 +614,8 @@ function PlayerCardPage() {
   const copies = locked ? 0 : (collection[ep.id]?.count ?? 0);
   // Withheld with the card: a finish is unknown, and would be the biggest spoiler here.
   const badge = locked ? null : badgeFor(rarity, edition);
-  const league = collectorsLabel(pullCounts.data?.[ep.id]);
+  const ownerCount = pullCounts.data?.[ep.id];
+  const league = heldByLabel(ownerCount);
 
   const flip = () => {
     playFlip();
@@ -824,7 +826,10 @@ function PlayerCardPage() {
             </CardStage>
 
             <section className="nf-curator" aria-label="About the player">
-              <div className="flex flex-wrap items-baseline gap-x-3.5">
+              <h1 className="nf-title text-[clamp(2.25rem,10.6vw,3.875rem)] text-balance [overflow-wrap:anywhere]">
+                {name}
+              </h1>
+              <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3.5">
                 <CardLine
                   from={`Roster No. ${ep.running_order}`}
                   copy={
@@ -833,15 +838,9 @@ function PlayerCardPage() {
                       color: badge.isEdition ? "var(--edn)" : "var(--tier)",
                     }
                   }
-                  copies={locked ? null : copies}
                 />
-                {badge?.subLine && (
-                  <p className="text-meta text-muted-foreground">{badge.subLine}</p>
-                )}
+                {badge?.sub && <p className="text-meta text-muted-foreground">{badge.sub}</p>}
               </div>
-              <h1 className="nf-title mt-1.5 text-[clamp(2.25rem,10.6vw,3.875rem)] text-balance [overflow-wrap:anywhere]">
-                {name}
-              </h1>
               {ep.participant.fantasy_team_name && (
                 <p className="mt-1.5 text-muted-foreground">{ep.participant.fantasy_team_name}</p>
               )}
@@ -886,20 +885,7 @@ function PlayerCardPage() {
                 missing
               ) : (
                 <div className="mt-4 flex min-h-12 flex-wrap gap-2">
-                  <button
-                    type="button"
-                    aria-pressed={display.isOn(favouriteId)}
-                    disabled={!display.ready}
-                    onClick={() => display.toggle(favouriteId, name)}
-                    className="nf-btn grow"
-                  >
-                    <Pin
-                      aria-hidden
-                      className="h-4 w-4"
-                      fill={display.isOn(favouriteId) ? "currentColor" : "none"}
-                    />
-                    {display.isOn(favouriteId) ? "On display" : "Put on display"}
-                  </button>
+                  <ShowcaseSpot key={ep.id} display={display} id={favouriteId} name={name} />
                   {copies > 1 && (
                     <button
                       type="button"
@@ -923,13 +909,19 @@ function PlayerCardPage() {
                 </div>
               )}
 
-              {league && (
-                <LineFact
-                  className="mt-2"
-                  icon={<Users />}
-                  title={league}
-                  detail={slabTitle(event?.name ?? "Draft Combine", event?.year ?? null)}
-                />
+              {locked ? (
+                league && (
+                  <LineFact
+                    className="mt-2"
+                    icon={<Users />}
+                    title={league}
+                    detail={slabTitle(event?.name ?? "Draft Combine", event?.year ?? null)}
+                  />
+                )
+              ) : (
+                <div className="mt-2">
+                  <PrintDetails facts={rosterPrintFacts({ edition, copies, ownerCount })} />
+                </div>
               )}
 
               <div className="mt-6 grid grid-cols-4 gap-2">

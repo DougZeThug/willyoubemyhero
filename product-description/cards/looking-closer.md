@@ -89,20 +89,55 @@ Opened full screen out of the vault, a card has a previous and a next one as soo
 its kind on the page. A card that is the only one of its kind has no arrows. Where there is room
 beside the card the two arrows stand there. Where there is not, as on most phones, they stand in the
 row of buttons under it, with Flip and Zoom: never on the card, which stays as big as it is. Each is
-a full 44 pixels in both places, and the arrow keys do the same. Above the name is the set and,
-together, the level or finish and how many you hold. When they don't fit beside the set's name they
-take a line of their own, and no line begins with a slash.
+a full 44 pixels in both places, and the arrow keys do the same.
+
+Under the card the name comes first, and under the name the set and the level or finish of your copy.
+When the two don't fit side by side the level takes a line of its own, and no line begins with a
+slash. A card in the Showcase says "In your Showcase" with a Remove beside it. Any other has the
+button that puts it there.
+
+A secret says who is on it in a line of its own under the name, when an admin has written that down,
+and then **What the card says** stands over Print details: the stats, the lines and the scouting
+report as text that grows with the phone's own and can be read out. Both are only there on a card you
+hold.
+
+**Print details** is shut until it is pressed. It has the level or finish with its base chance, and
+how many copies you hold. A secret also has the day the (oldest) one was pulled and how many
+collectors hold the card now. A roster card has no day, and its holders are only on the card's own
+page: full screen the line is left out. The chance is always explained. It is the chance of that level
+or finish on a standard roll, and not the chance of drawing this card, and under a secret's it says that
+a reward with a guaranteed level has better odds. A number nobody could read is left out. One holder is
+"1 current holder", and nobody is ever told they are the only one.
+
+**Edition note** is the last line. A friend types up to 60 characters there or draws with a finger, or
+the card's owner puts down a memory. Undo takes back the last line of a drawing. After Done the sheet
+asks "Keep this one?", for whoever the phone belongs to, and only Keep it keeps it. From then on it
+stands on a strip of paper under the card whenever the card is held up on the quiet stage. The line opens
+the note again, to write another or to erase it, and erasing asks first.
+
+It is a note and not a signature: nobody is named, and the app does not say who wrote it. It belongs
+to the card and not to one copy of it, because the vault knows how many of a card somebody holds and
+not which one was on the table. It is kept in this browser, under whoever is using the phone. No
+server gets it, and it is no part of the print, the back, a price, a trade or a shared picture. The sheet
+says so before anything is written, and says what loses it: clearing the browser, and signing in
+with another name. A guest's notes stay behind with the guest. If the card is traded away its note
+is out of sight, and there again if the card comes back. Every note on the phone, those included, can
+be erased under "This phone" on You and in the menu, with an Undo.
 
 ### Leave without acting
 
-Nothing is recorded. Tilting, zooming and flipping a card write nothing, tell
+Nothing is recorded. Tilting, zooming, flipping and reading Print details write nothing, tell
 nobody and are gone the moment you leave the screen. There is no "last viewed
-face" and no zoom that survives a reload.
+face" and no zoom that survives a reload. Only Add to Showcase, Remove and a kept note keep anything.
 
 ### The tap that starts something
 
-The only thing on this page that commits anything is **Tilt** — and only on a
-phone that gates motion access.
+**Add to Showcase** and **Remove** change the display at once and keep it on this device. A message
+says which, with an Undo that puts the display back as it stood, and nothing is sent anywhere. A phone
+that will not store anything keeps the change until the app is closed.
+
+Of the ways to handle a card only **Tilt** asks for something, and only on a phone that gates motion
+access.
 
 Tapping Tilt asks the browser for permission to read the device's orientation.
 That prompt has to come from a tap, which is exactly why the control is a chip
@@ -158,6 +193,9 @@ the screen resets everything.
 | The device (phone · desktop · reduced motion · presentation mode) | On a mouse, hover alone tilts and there is no permission prompt anywhere. On a phone the card must be touched, and a thumb's travel is amplified because a thumb wiggles a centimetre where a mouse sweeps the whole card. Reduced motion switches off the tilt, the resting crawl, the foil bloom and the turn's animation — a card still changes face, instantly. | Reduced motion is a live subscription: flipping the OS setting while a card is on screen takes effect immediately, and does not itself count as the card turning over. |
 
 ## Cancel and interrupt
+
+This is about handling a card. What Add to Showcase or Remove changed is already kept by the time any
+of these happens, and stays.
 
 | Event                                       | Before anything is stored                                                                                                                                                                  | After                                                     |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
@@ -265,4 +303,4 @@ from assistive technology — they are decoration and nothing else.
   outdoors, which is where this app is used.
 
 Verified against willyoubemyhero commit `b46f330`; the arrows and the line under the card were read
-again at `4bf1f05`.
+again at `4bf1f05`, and Print details and the Showcase line on 2026-12-28.

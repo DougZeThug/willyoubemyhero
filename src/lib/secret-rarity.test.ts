@@ -4,7 +4,7 @@ import {
   SECRET_TIER_ORDER,
   SECRET_TIER_WEIGHTS_BP,
   bestSecretTier,
-  secretTierCaption,
+  secretTierOddsLabel,
   secretTierFloorLabel,
   secretTierLevel,
   secretTierRank,
@@ -52,9 +52,9 @@ describe("secret rarity ladder", () => {
     expect(toSecretTier("gold")).toBe("common");
   });
 
-  it("prints the level with the rate that produced it", () => {
-    expect(secretTierCaption("mythic")).toBe("Mythic · 0.5%");
-    expect(secretTierCaption("rare")).toBe("Rare · 18%");
+  it("quotes the rate the roll used, straight off the odds table", () => {
+    expect(secretTierOddsLabel("mythic")).toBe("0.5%");
+    expect(secretTierOddsLabel("rare")).toBe("18%");
   });
 
   it("prints a floor as a promise, not as a rate", () => {

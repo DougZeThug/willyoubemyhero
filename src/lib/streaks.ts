@@ -305,7 +305,7 @@ export function standing(
  * The line under "Today's Pack".
  *
  * Null at zero rather than "Day 0": a streak nobody has is not a fact worth a
- * line of a phone screen, same rule as packedByLabel.
+ * line of a phone screen, same rule as heldByLabel.
  */
 export function streakLine(streak: Streak): string | null {
   if (streak.current === 0) return null;

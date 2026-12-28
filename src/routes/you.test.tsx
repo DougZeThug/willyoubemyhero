@@ -224,6 +224,12 @@ const fact = (label: string) =>
 const openStreak = () => userEvent.click(screen.getByRole("button", { name: /daily streak/i }));
 
 describe("/you", () => {
+  it("says when the first pack was, under the pass", () => {
+    useMyCollection.mockReturnValue({ ...COLLECTION, firstPackOn: "2026-07-28" });
+    render(<YouPage />);
+    expect(screen.getByText("7 packs opened · your first on 28 Jul")).toBeInTheDocument();
+  });
+
   it("shows a member phone everything that is theirs, and nothing that is not", () => {
     render(<YouPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Bob Blitz" })).toBeInTheDocument();
@@ -234,7 +240,8 @@ describe("/you", () => {
     // Cards you could trade, the same ones "Spares only" lays out, and not three copies.
     expect(fact("Spares")).toBe("2");
     expect(fact("Day streak")).toBe("4");
-    expect(screen.getByText(/7 packs opened/i)).toBeInTheDocument();
+    // With no day on record nothing is made up for it.
+    expect(screen.getByText("7 packs opened")).toBeInTheDocument();
     // The one rule this whole feature keeps. "across N sets" is a fact about
     // your collection; "of N" would be a fact about the catalogue.
     expect(screen.queryByText(/of \d+ secrets/i)).not.toBeInTheDocument();
@@ -274,6 +281,16 @@ describe("/you", () => {
     expect(screen.getByRole("link", { name: /^player code/i })).toHaveAttribute("href", "/claim");
     expect(screen.getByText(NOBODY_CAN_SAY)).toBeInTheDocument();
     for (const guess of [MEMBER, FRIEND]) expect(screen.queryByText(guess)).toBeNull();
+  });
+
+  it("has the owner's own line over the display, in the place of its title", () => {
+    const owner = showcaseOwner("m:me", EVENT_ID);
+    const pins = { [owner]: ["s:sec-gary", "s:sec-gazebo"] };
+    const lines = { [owner]: "My emergency contacts" };
+    localStorage.setItem(STORAGE_KEYS.showcase, JSON.stringify({ v: 1, pins, lines }));
+    render(<YouPage />);
+    const display = within(screen.getByRole("region", { name: "On display" }));
+    expect(display.getByRole("heading")).toHaveTextContent("My emergency contacts");
   });
 
   it("still lets the display be changed when none of the cards on it could be read", async () => {

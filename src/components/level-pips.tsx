@@ -28,8 +28,7 @@ export function LevelPips({
    *
    * Off by default because almost every site writes the level beside the pips
    * already, and a self-describing label there says it twice: a screen reader
-   * would read "Mythic, 5 of 5" and then the very next node, "Mythic · 0.5%
-   * pull". The count is what the pips add over that word, so the count is all
+   * would read "Mythic, 5 of 5" and then the very next node, "Mythic". The count is what the pips add over that word, so the count is all
    * they announce. Set this where the pips are the only level cue on screen —
    * today that is the pack summary's secret slot, whose caption teaches what a
    * secret is and never names the level.

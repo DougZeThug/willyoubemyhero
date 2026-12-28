@@ -106,7 +106,7 @@ amount. The list is asked for again, and so is the vault's own count of what you
 hold — a card you milled your gold copy of now advertises the best finish you
 have left, which may be lower than it was a moment ago.
 
-The public "packed by" count for that card does not move, and cannot: the spare
+The public "held by" count for that card does not move, and cannot: the spare
 rule guarantees a copy survives, so your claim on the card survives with it.
 
 On refusal, nothing at all is touched and the reason is a sentence:

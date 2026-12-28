@@ -205,7 +205,8 @@ Two things describe it:
 - **The level of your copy**, rolled by Postgres per copy at exactly the same
   rates as the edition ladder: Mythic 0.5%, Legendary 3.5%, Epic 8%, Rare 18%,
   Common 70%. Unlike an edition, a secret always prints its level, because the
-  level is the new fact the card is announcing. At full size the level also
+  level is the new fact the card is announcing. The rate itself is only in the
+  card's Print details, where there is room to say what it is a chance of. At full size the level also
   [adds to the foil](#how-a-full-size-card-catches-the-light); a small tile shows it
   with the word, the pips and, for Legendary and Mythic, a glow.
 
@@ -225,8 +226,9 @@ one thing the whole feature keeps back.
 ## The card back
 
 Turning a card over shows what the front cannot: the reason line for the tier,
-the pull odds for a special finish ("0.5% pull"), the date you first pulled it,
-and — on a secret — how many people have found that card.
+the pull odds for a special finish ("0.5% pull") and the date you first pulled it.
+A secret's back has the level without its odds, because a streak reward turns over to the same
+back and its level was promised, not rolled.
 
 Award badges are not on the back. They print under the card on a player's own
 page; see [a player card](../cards/a-player-card.md).

@@ -236,8 +236,8 @@ export function editionRank(edition: string | null | undefined): number {
  * later change re-wires by accident, and the whole point of R4a is that this
  * module renders finishes and never chooses one.
  *
- * WEIGHT_BP below stays. It is what `editionOddsLabel` prints on the card back,
- * and it is the TypeScript side of the mirror a db test pins the SQL ladder
+ * WEIGHT_BP below stays. It is what `editionOddsLabel` prints on the card back and
+ * `editionBaseChance` in a card's Print details, and it is the TypeScript side of the mirror a db test pins the SQL ladder
  * against.
  */
 
@@ -258,7 +258,7 @@ export function bestEdition(a: string | null | undefined, b: string | null | und
 /**
  * Null for a standard finish — 70% of pulls have no badge, and a chip reading
  * "Standard" on seven cards in ten is noise that makes the other three quieter.
- * Same shape as packedByLabel.
+ * Same shape as heldByLabel.
  */
 export function editionLabel(edition: string | null | undefined): string | null {
   if (!isEdition(edition) || edition === "standard") return null;
@@ -274,6 +274,11 @@ export function editionLabel(edition: string | null | undefined): string | null 
 export function editionOddsLabel(edition: string | null | undefined): string | null {
   if (!isEdition(edition) || edition === "standard") return null;
   return `${WEIGHT_BP[edition] / 100}% pull`;
+}
+
+/** "0.5%", for the one line that says what it is a chance of: see print-details.tsx. */
+export function editionBaseChance(edition: Edition): string {
+  return `${WEIGHT_BP[edition] / 100}%`;
 }
 
 /**

@@ -277,6 +277,8 @@ describe("CardViewer, turning the card over", () => {
   });
 });
 
+const printDetails = () => screen.getByText("Print details").closest("details")!;
+
 describe("CardViewer, a secret", () => {
   it("never navigates — a secret card has no address", () => {
     const { props } = renderViewer({ cards: [secret(), secret({ id: "s2", name: "The Gazebo" })] });
@@ -287,37 +289,66 @@ describe("CardViewer, a secret", () => {
     expect(window.location.search).toBe("");
   });
 
-  it("says the level, the day and the people, and never a set size", () => {
+  it("leads with the name, and then says the set and the level and nothing else", () => {
+    renderViewer({ cards: [secret({ copies: 2, collection: "pets" })], index: 0 });
+    const facts = screen.getByRole("heading", { name: "Gary The Grill" }).nextElementSibling!;
+    expect([...facts.querySelectorAll(".nf-facts > *")].map((el) => el.textContent)).toEqual([
+      expect.stringMatching(/pets/i),
+      "Mythic",
+    ]);
+    // The count and the chance are with the print's details, where there is room to explain them.
+    expect(facts).not.toHaveTextContent(/×|%/);
+  });
+
+  it("keeps the count, the chance, the day and the people in Print details, shut until asked", async () => {
     renderViewer({ cards: [secret({ copies: 2 })], index: 0 });
-    expect(screen.getByText(/mythic/i)).toBeInTheDocument();
-    expect(screen.getByLabelText("2 held")).toHaveTextContent("×2");
+    const details = printDetails();
+    expect(details).not.toHaveAttribute("open");
+    await userEvent.click(screen.getByText("Print details"));
+    expect(details).toHaveAttribute("open");
+    expect(details).toHaveTextContent("2 copies");
+    // Whose chance it is, and that it is neither a promised level's nor this card's.
+    expect(details).toHaveTextContent(
+      "Base chance of this level on a standard secret roll: 0.5%. A reward with a guaranteed level has better odds. This is not the chance of drawing this card.",
+    );
     // Two copies, and the day is the older one's. Neither of them need be this person's pull.
-    expect(screen.getByText("Oldest copy pulled 28 Jul")).toBeInTheDocument();
-    expect(screen.getByText(/Packed by 3/)).toBeInTheDocument();
+    expect(details).toHaveTextContent("Oldest copy pulled28 Jul");
+    expect(details).toHaveTextContent("Held by 3 collectors");
     // The load-bearing negative: no denominator anywhere, ever.
     expect(document.body.textContent).not.toMatch(/of \d+ secrets/i);
     expect(document.body.textContent).not.toMatch(/\d+ \/ \d+ secrets/i);
   });
 
-  it("keeps the level and how many together, apart from the set's name", () => {
-    // They wrap as two parts, so the name can have a line of its own.
-    renderViewer({ cards: [secret({ copies: 2, collection: "pets" })], index: 0 });
-    const held = screen.getByLabelText("2 held");
-    const copy = held.parentElement!;
-    expect(copy).toHaveTextContent(/mythic.*×2/i);
-    expect(copy.previousElementSibling).toHaveTextContent(/pets/i);
-    expect(copy.nextElementSibling).toBeNull();
+  it("says who is on a card under its name, and what it says when somebody asks", async () => {
+    const cards = [
+      secret({ people: ["Dana", "KJ", "Sam"], cardText: "We throw shade.\nIntermediate" }),
+      secret({ id: "s2", name: "The Gazebo" }),
+    ];
+    const { rerender, props } = renderViewer({ cards, index: 0 });
+    const facts = screen.getByRole("heading", { name: "Gary The Grill" }).nextElementSibling!;
+    expect(facts.firstElementChild).toHaveTextContent("Dana, KJ & Sam");
+    const words = screen.getByText("What the card says").closest("details")!;
+    expect(words).not.toHaveAttribute("open");
+    await userEvent.click(screen.getByText("What the card says"));
+    expect(words).toHaveAttribute("open");
+    expect(words).toHaveTextContent("We throw shade. Intermediate");
+
+    // A card nobody has written anything down for has no empty line and no empty drawer.
+    rerender(<CardViewer {...props} index={1} />);
+    expect(screen.queryByText("What the card says")).toBeNull();
+    expect(screen.queryByText(/Dana/)).toBeNull();
   });
 
-  it("tells the only finder they are the only finder", () => {
+  it("counts one holder without calling anybody the only one", () => {
     renderViewer({ cards: [secret({ ownerCount: 1 })], index: 0 });
-    expect(screen.getByText(/only one who has found this/i)).toBeInTheDocument();
+    expect(printDetails()).toHaveTextContent("1 current holder");
+    expect(printDetails()).not.toHaveTextContent(/only/i);
   });
 
   it("claims nothing about who else has it while nobody has counted", () => {
     renderViewer({ cards: [secret({ ownerCount: null })], index: 0 });
-    expect(screen.getByText(/this copy was pulled/i)).toBeInTheDocument();
-    expect(screen.queryByText(/only one|Packed by/i)).not.toBeInTheDocument();
+    expect(printDetails()).toHaveTextContent("Pulled28 Jul");
+    expect(printDetails()).not.toHaveTextContent(/holder|held|league/i);
   });
 });
 
@@ -331,6 +362,7 @@ describe("CardViewer, a locked card", () => {
     expect(screen.getByText("What to do about it")).toBeInTheDocument();
     // The tier is the one thing a face-down slot must not give away.
     expect(document.body.textContent).not.toMatch(/DNF/i);
+    expect(screen.queryByText("Print details")).not.toBeInTheDocument();
   });
 
   it("says none of that over a card you do hold", () => {
@@ -464,24 +496,35 @@ describe("CardViewer, what you can do with the card", () => {
     expect(onOffer).toHaveBeenCalledOnce();
   });
 
-  it("puts a card on the vault's stage, and says when it stands there", async () => {
+  it("puts a card in the Showcase, says when it stands there, and takes it out on purpose", async () => {
     const display = { ready: true, isOn: vi.fn(() => false), toggle: vi.fn() };
     const { rerender, props } = renderViewer({ cards: [secret()], display });
-    const button = screen.getByRole("button", { name: "Put on display" });
-    expect(button).toHaveAttribute("aria-pressed", "false");
-    await userEvent.click(button);
+    await userEvent.click(screen.getByRole("button", { name: "Add to Showcase" }));
     expect(display.toggle).toHaveBeenCalledWith("s:secret-gary", "Gary The Grill");
 
     rerender(<CardViewer {...props} display={{ ...display, isOn: () => true }} />);
-    expect(screen.getByRole("button", { name: "On display" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    // A state in words, and not a second gold button that undoes it when it is pressed.
+    expect(screen.queryByRole("button", { name: /add to showcase/i })).toBeNull();
+    expect(screen.getByText("In your Showcase").closest("button")).toBeNull();
+    const out = screen.getByRole("button", { name: "Remove Gary The Grill from your Showcase" });
+    expect(out).not.toHaveClass("nf-btn");
+    await userEvent.click(out);
+    expect(display.toggle).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves the focus alone when the next card is in the Showcase and this one was not", () => {
+    const display = { ready: true, isOn: (id: string) => id === "s:s2", toggle: vi.fn() };
+    const cards = [secret(), secret({ id: "s2", name: "The Gazebo" })];
+    const { rerender, props } = renderViewer({ cards, display });
+    rerender(<CardViewer {...props} index={1} />);
+    expect(
+      screen.getByRole("button", { name: "Remove The Gazebo from your Showcase" }),
+    ).not.toHaveFocus();
   });
 
   it("neither pins nor displays a card nobody has packed", () => {
     renderViewer({ cards: locked(), index: 0, display: { ready: true, isOn: () => false, toggle: vi.fn() } }); // prettier-ignore
-    expect(screen.queryByRole("button", { name: /pin|display/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /pin|showcase/i })).toBeNull();
   });
 
   it("pins the card, and says so", async () => {

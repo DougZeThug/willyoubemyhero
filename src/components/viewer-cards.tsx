@@ -80,6 +80,8 @@ export function secretViewerCard(
     firstPulledOn: card.firstPulledOn,
     pulledOn,
     ownerCount: card.ownerCount,
+    people: card.people,
+    cardText: card.cardText,
     frontUrl: secretFront(card),
     backUrl: eventBack,
     back: (

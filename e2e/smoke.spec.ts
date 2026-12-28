@@ -998,11 +998,10 @@ test.describe("phone sweeps", () => {
     });
 
     await page.goto("/players");
-    // "Common · 70%" — the widest of the five, and the one the audit measured
-    // 23px over at 320. Matched on the whole caption rather than the number
-    // alone, so this still fails if the tier word beside it goes missing: the
-    // finding is about the width of the LINE.
-    await expect(page.getByText(/common · 70%/i).first()).toBeVisible();
+    // The level had its rate beside it when the audit measured the line 23px over at 320.
+    // The rate has moved into the card's Print details, and the widest line is the holders'.
+    await expect(page.getByText("Common", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Held by 3 collectors").first()).toBeVisible();
 
     await page.setViewportSize({ width: 320, height: 568 });
     expect(await clippedText(page, 320, "/players")).toEqual([]);

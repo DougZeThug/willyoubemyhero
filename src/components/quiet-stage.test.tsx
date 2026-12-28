@@ -149,6 +149,7 @@ describe("over a page", () => {
       open: id === null ? null : { ids: ["p:ep-alice", "s:pickles"], id, showcase: false },
       show: vi.fn(),
       present: vi.fn(),
+      lineUp: vi.fn(),
       step: vi.fn(),
       close: vi.fn(),
       leave: vi.fn(),

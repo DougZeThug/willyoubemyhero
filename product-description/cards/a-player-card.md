@@ -37,8 +37,8 @@ ever unloading.
 **The badge**, top right. One pill. On an ordinary copy it is the tier word with
 the reason under it — "Station King" means nothing on its own, so "Fastest at a
 station" rides along. On a copy wearing a special finish the metal takes the
-headline in its own colour and the line underneath becomes the pull rate, because
-a finish is luck rather than something somebody did on the course. See
+headline in its own colour and stands alone: a finish is luck rather than something
+somebody did on the course, and its base chance is under Print details. See
 [the card](../foundations/the-card.md#what-an-edition-is). On a phone the second
 line is dropped; there is not enough screen for a third row of chrome above the
 card.

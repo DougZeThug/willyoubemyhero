@@ -11,7 +11,7 @@ export type DisplayPin = {
 };
 
 /**
- * "Put this one on display", from wherever a card is open.
+ * In or out of the Showcase, from wherever a card is open.
  *
  * `current` is what stands on the stage now, chosen or suggested, so taking a suggested
  * card down keeps the other two up. Never the stored ids by themselves: those may name a
@@ -29,7 +29,7 @@ export function useDisplayPin(
       const { ids, on, dropped } = togglePin(current, id);
       save(ids);
       cue(on ? "cardPick" : "cardPut");
-      toast(on ? `${name} is on display` : `${name} is off display`, {
+      toast(on ? `${name} is in your Showcase` : `${name} is out of your Showcase`, {
         id: "vault-display",
         description: dropped ? "It took the third spot." : undefined,
         action: { label: "Undo", onClick: () => save(current) },

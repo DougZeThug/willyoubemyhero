@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/drawer";
 import { OfferButton } from "@/components/offer-button";
 import { ListError } from "@/components/list-error";
-import { LastCopyWarning, TradeTable } from "@/components/trade-table";
+import { LastCopyWarning, TradeTable, WhoSees } from "@/components/trade-table";
 import type { HeldOf } from "@/hooks/use-held";
 import { ParticipantAvatar } from "@/components/participant-avatar";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
@@ -850,6 +850,11 @@ function Review({
         <TradeTable give={giving} get={getting} lookup={lookup} backUrl={backUrl} heldOf={heldOf} />
       </div>
       <LastCopyWarning give={giving} get={getting} theirName={theirName} />
+      <WhoSees
+        give={giving}
+        get={getting}
+        until={`Only you and ${theirName} can see this offer. If it is accepted,`}
+      />
     </div>
   );
 }

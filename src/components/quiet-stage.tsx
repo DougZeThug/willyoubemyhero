@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -10,12 +10,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ViewerFace, type ViewerCard } from "@/components/card-viewer";
+import { CardNote } from "@/components/edition-note";
 import { PresentationMode } from "@/components/presentation-mode";
 import { PrintImage } from "@/components/print-image";
 import { TierScope } from "@/components/tier-scope";
 import { favouriteIdOf } from "@/components/viewer-cards";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
 import { useCardGyro } from "@/hooks/use-card-gyro";
+import { useFocusBack } from "@/hooks/use-focus-back";
 import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
 import type { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useCardLabels, useSetName } from "@/hooks/use-secret-collections";
@@ -26,6 +28,8 @@ import { stepIndex } from "@/lib/zoom";
 
 /** What the Showcase puts round the print, on top of what a single card has. */
 export type ShowcaseParts = {
+  /** What its owner calls the three together. Empty for the most part, and then not there. */
+  line: string;
   /** Choosing what stands here. Left out while there is nothing to choose from. */
   onEdit?: () => void;
   /** In place of a print, while there is none to show. */
@@ -109,6 +113,7 @@ export function QuietStage({
           covered={covered}
           tap={{ label: bare ? "Show controls" : "Hide controls", run: toggleBare }}
           strip={!!showcase}
+          line={showcase?.line}
         />
       ) : (
         showcase?.empty
@@ -116,20 +121,6 @@ export function QuietStage({
       {showcase?.editor(surface)}
     </Surface>
   );
-}
-
-/**
- * Back to the button that put a sheet over the stage, once the sheet is gone. The sheet cannot
- * do it: the button was inert by the time the sheet looked at where the focus had been.
- */
-function useFocusBack(covered: boolean) {
-  const button = useRef<HTMLButtonElement>(null);
-  const was = useRef(covered);
-  useEffect(() => {
-    if (was.current && !covered) button.current?.focus({ preventScroll: true });
-    was.current = covered;
-  }, [covered]);
-  return button;
 }
 
 /** Escape puts it away and the arrows turn to the next one, while nothing lies over it. */
@@ -219,6 +210,7 @@ function Print({
   covered,
   tap,
   strip,
+  line,
 }: {
   card: ViewerCard;
   cards: readonly ViewerCard[];
@@ -229,6 +221,8 @@ function Print({
   tap: { label: string; run: () => void };
   /** The others small underneath, for a display that is a few cards and not a whole pack. */
   strip: boolean;
+  /** What stands over the caption, about the display and not about this one card. */
+  line?: string;
 }) {
   const { gyro } = useCardGyro();
 
@@ -264,7 +258,15 @@ function Print({
           if (dir === 1) onClose();
         }}
         onTap={tap.run}
-        note={<Caption card={card} />}
+        note={
+          <>
+            <div className="nf-under">
+              {line && !alone && <p className="nf-trio">{line}</p>}
+              <CardNote id={favouriteIdOf(card)} />
+            </div>
+            <Caption card={card} />
+          </>
+        }
         foot={
           strip && !alone && <Strip cards={cards} index={index} onStep={onStep} labelOf={labelOf} />
         }

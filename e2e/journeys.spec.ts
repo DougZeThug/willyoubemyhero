@@ -571,7 +571,7 @@ test.describe("opening a pack", () => {
 
     // Turn the first card over and stop there, the way you would to read it.
     await expect(standStep(page)).toHaveText("1 / 3");
-    await standCard(page).click();
+    await turnCard(page);
     await expect(stepOn(page)).toBeVisible();
 
     await page.reload();

@@ -61,7 +61,7 @@ describe("grant_card_copy_once", () => {
 
 describe("a grant is scoped to the event it was authorized for", () => {
   // The token names one combine; the RPC once only checked ids existed, so any event's cards could
-  // be minted, bumping that event's "packed by N".
+  // be minted, bumping that event's "held by N".
   const OTHER_EVENT = "00000000-0000-4000-8000-0000000000ee";
 
   /** A second combine with Alice on its roster and nobody else. */

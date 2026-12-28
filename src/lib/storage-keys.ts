@@ -33,6 +33,8 @@ export const STORAGE_KEYS = {
   motionOff: "wwbh:motion-off",
   /** The three cards on the vault's stage, per person and event (showcase.ts). */
   showcase: "wwbh:showcase",
+  /** What friends wrote or drew for a card, per person (edition-notes.ts). */
+  editionNotes: "wwbh:edition-notes",
   packDealt: "wwbh:pack-dealt",
   packUnrecorded: "wwbh:pack-unrecorded",
   activeRun: "wwbh-active-run",

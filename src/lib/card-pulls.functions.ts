@@ -20,7 +20,7 @@ import { adminDb } from "./admin-db.server";
  */
 
 /**
- * Who has packed which roster card.
+ * Who holds which roster card.
  *
  * The aggregate is public — every player card is browsable by anyone, so how many
  * people have one gives nothing away. The rows behind it are not: "Alice has
@@ -29,7 +29,7 @@ import { adminDb } from "./admin-db.server";
  */
 
 /**
- * How many people have packed each card in an event.
+ * How many people hold each card in an event.
  *
  * Unguarded, like getEventSocial: this is a public aggregate about public cards.
  */
@@ -159,7 +159,7 @@ export const grantCard = createServerFn({ method: "POST" })
       // the caller runs SOME event: the RPC checked that the card and the
       // recipient existed, not that either belonged here, so an admin for this
       // combine could mint a copy of a card from somebody else's — and bump
-      // that event's public "packed by" count doing it.
+      // that event's public "held by" count doing it.
       _event_id: data.eventId,
     });
     if (error) throw new Error(error.message);

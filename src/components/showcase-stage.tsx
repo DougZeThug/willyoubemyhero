@@ -1,5 +1,5 @@
 import { useRef, type PointerEvent } from "react";
-import { Pencil } from "lucide-react";
+import { Maximize2, Pencil } from "lucide-react";
 import { MascotPose } from "@/components/brand/brand-art";
 import { PrintImage } from "@/components/print-image";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
@@ -27,15 +27,21 @@ export type StageCard = {
 export function ShowcaseStage({
   cards,
   title = "Showcase",
+  line = "",
   late = null,
+  onShow,
   onEdit,
   onOpen,
   className,
 }: {
   cards: readonly StageCard[];
   title?: string;
+  /** What their owner calls the three together, in the title's place. */
+  line?: string;
   /** Some of what is pinned is not in `cards`: still on its way, or it could not be read. */
   late?: StageEditor["late"];
+  /** All of them held up at once, with the rest of the app away. */
+  onShow?: () => void;
   /** Choosing them. Left out while nothing is held and there is nothing to choose from. */
   onEdit?: () => void;
   /** One of them was picked up, to be looked at on its own. */
@@ -45,6 +51,7 @@ export function ShowcaseStage({
   const stage = useRef<HTMLElement>(null);
   const reduced = usePrefersReducedMotion();
   const labelOf = useCardLabels(cards);
+  const own = cards.length > 1 ? line : "";
 
   // Every card that stands here is one of those. Room for them, or the reason: "an empty
   // stage" would be news to whoever filled it.
@@ -104,24 +111,44 @@ export function ShowcaseStage({
       onPointerLeave={() => stage.current?.style.setProperty("--look", "0")}
     >
       <div aria-hidden className="nf-beams" />
-      <div className="flex min-h-11 items-center justify-between gap-2">
-        <h2 className="nf-mark flex items-center gap-2 text-paper">
+      <div
+        className={cn(
+          "flex min-h-11 items-center justify-between gap-x-2",
+          // A line of their own wraps where it stands. It may not push the buttons down.
+          !own && "flex-wrap",
+        )}
+      >
+        <h2
+          className={cn(
+            "flex min-w-0 items-center gap-2 text-paper",
+            own ? "text-label leading-tight font-bold" : "nf-mark",
+          )}
+        >
           <span aria-hidden className="text-base text-gold">
             ✦
           </span>
-          {title}
+          {own ? <span className="min-w-0 [overflow-wrap:anywhere]">{own}</span> : title}
         </h2>
-        {onEdit && (
-          <button
-            type="button"
-            onClick={onEdit}
-            aria-label="Edit showcase"
-            className="-mr-2 inline-flex min-h-11 cursor-pointer items-center gap-1.5 px-2 text-label font-semibold text-muted-foreground hover:text-primary"
-          >
-            <Pencil aria-hidden className="h-3.5 w-3.5" />
-            Edit
-          </button>
-        )}
+        <div className="-mr-2 flex shrink-0">
+          {onShow && (
+            <button
+              type="button"
+              onClick={onShow}
+              aria-haspopup="dialog"
+              aria-label="Show your Showcase"
+              className="nf-tool"
+            >
+              <Maximize2 aria-hidden className="h-3.5 w-3.5" />
+              Show
+            </button>
+          )}
+          {onEdit && (
+            <button type="button" onClick={onEdit} aria-label="Edit showcase" className="nf-tool">
+              <Pencil aria-hidden className="h-3.5 w-3.5" />
+              Edit
+            </button>
+          )}
+        </div>
       </div>
       <div className="nf-fan" data-count={cards.length}>
         {cards.map((card, i) => (

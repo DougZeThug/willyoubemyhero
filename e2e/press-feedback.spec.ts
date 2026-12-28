@@ -402,7 +402,7 @@ const SWEEPS: Sweep[] = [
       await expect(page.getByRole("button", { name: /sort and filter/i })).toBeVisible();
     },
     targets: (page) => ({
-      // vault.css — the bar's round glyph buttons
+      // vault.css — the words at the end of the title line
       "sort & filter": page.getByRole("button", { name: /sort and filter/i }),
       // vault.css — a link's brightness step, which is the only reason one reads under a
       // thumb at all.
@@ -453,7 +453,7 @@ const SWEEPS: Sweep[] = [
         // be the one button in the row nobody checked.
         flip: viewer.getByRole("button", { name: "Flip", exact: true }),
         "more actions": viewer.getByRole("button", { name: "More actions", exact: true }),
-        details: viewer.getByRole("button", { name: /^details/i }),
+        details: viewer.getByRole("button", { name: /^player details/i }),
         back: viewer.getByRole("button", { name: "Vault", exact: true }),
       };
     },

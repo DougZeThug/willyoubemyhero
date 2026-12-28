@@ -1,0 +1,132 @@
+import type { ReactNode } from "react";
+import { BookOpenText, ChevronDown, ScrollText } from "lucide-react";
+import { LevelPips } from "@/components/level-pips";
+import { heldByLabel } from "@/lib/card-pulls";
+import { editionBaseChance, editionStyle, type Edition } from "@/lib/card-edition";
+import { formatDay } from "@/lib/format";
+import { secretTierOddsLabel, secretTierStyle } from "@/lib/secret-rarity";
+
+/** One thing about a print: what it is called, what it is, and a word on what that means. */
+export type PrintFact = { term: string; value: ReactNode; note?: string };
+
+/**
+ * What a copy is, for whoever wants to know: closed until asked, under the name and the set.
+ *
+ * It is where a chance is printed, because it is the only place with room to say of what. On
+ * the line under a card "Common · 70%" was read as the odds of that card.
+ */
+export function PrintDetails({ facts }: { facts: readonly (PrintFact | null)[] }) {
+  return (
+    <Fold icon={<ScrollText />} title="Print details">
+      <dl>
+        {facts.map(
+          (fact) =>
+            fact && (
+              <div key={fact.term}>
+                <dt>{fact.term}</dt>
+                <dd>
+                  {fact.value}
+                  {fact.note && <p>{fact.note}</p>}
+                </dd>
+              </div>
+            ),
+        )}
+      </dl>
+    </Fold>
+  );
+}
+
+/**
+ * The words on the picture, as words: they grow with the phone's text, wrap, and can be read
+ * out. Half of what is funny about a card is set in type too small to hold up to anybody.
+ */
+export function CardWords({ text }: { text: string }) {
+  return (
+    <Fold icon={<BookOpenText />} title="What the card says">
+      <p className="whitespace-pre-line pb-4 pl-[36px] leading-relaxed">{text}</p>
+    </Fold>
+  );
+}
+
+function Fold({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <details className="nf-print">
+      <summary className="nf-line">
+        <span aria-hidden className="nf-line-icon">
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1 font-bold leading-tight">{title}</span>
+        <ChevronDown aria-hidden className="nf-print-mark h-4 w-4 text-muted-foreground" />
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+const copiesFact = (copies: number): PrintFact => ({
+  term: "Yours",
+  value: copies === 1 ? "1 copy" : `${copies} copies`,
+});
+
+/** Nobody could say, and nobody holds it, are both a line left out and never a nought. */
+const holdersFact = (count: number | null | undefined): PrintFact | null => {
+  const held = heldByLabel(count);
+  return held === null ? null : { term: "In the league", value: held };
+};
+
+/**
+ * A secret's, which is deliberately less than a roster card's: never a denominator, never a
+ * set size. "Oldest copy" and not "you", because a copy that came in a trade keeps the day its
+ * first owner pulled it.
+ */
+export function secretPrintFacts(card: {
+  tier: string;
+  copies: number;
+  firstPulledOn: string;
+  ownerCount: number | null;
+}): (PrintFact | null)[] {
+  const level = secretTierStyle(card.tier);
+  const day = formatDay(card.firstPulledOn);
+  return [
+    {
+      term: "Level",
+      value: (
+        <span className="inline-flex items-center gap-2" style={{ color: level.accent }}>
+          {level.label}
+          <LevelPips tier={card.tier} />
+        </span>
+      ),
+      note:
+        `Base chance of this level on a standard secret roll: ${secretTierOddsLabel(card.tier)}. ` +
+        "A reward with a guaranteed level has better odds. This is not the chance of drawing this card.",
+    },
+    copiesFact(card.copies),
+    day === "—" ? null : { term: card.copies > 1 ? "Oldest copy pulled" : "Pulled", value: day },
+    holdersFact(card.ownerCount),
+  ];
+}
+
+export function rosterPrintFacts(card: {
+  edition: Edition;
+  copies: number;
+  ownerCount?: number;
+}): (PrintFact | null)[] {
+  const finish = editionStyle(card.edition);
+  return [
+    {
+      // Not "Finish" on its own: a roster card may well say "Top three finish" just above.
+      term: "Print finish",
+      value:
+        card.edition === "standard" ? (
+          finish.label
+        ) : (
+          <span style={{ color: finish.accent }}>{finish.label}</span>
+        ),
+      note:
+        `Base chance of this finish on a standard roll: ${editionBaseChance(card.edition)}. ` +
+        "This is not the chance of drawing this card.",
+    },
+    copiesFact(card.copies),
+    holdersFact(card.ownerCount),
+  ];
+}

@@ -40,7 +40,7 @@ import { useWasMember } from "@/hooks/use-was-member";
 import { useAccountSyncState } from "@/lib/account-sync-state";
 import { completedIds, trophiesFor } from "@/lib/collection-trophies";
 import { rarityMap } from "@/lib/card-rarity";
-import { packsOpenedLabel } from "@/lib/card-pulls";
+import { packsSoFar } from "@/lib/card-pulls";
 import {
   collectionSettled,
   dustHolder,
@@ -260,7 +260,8 @@ function YouPage() {
   // pass of a signed-out phone, where nobody is counting: the way back in is right below it.
   const packs =
     prints !== null
-      ? (packsOpenedLabel(mine.packsOpened) ?? (mine.statsKnown ? "No packs opened yet." : null))
+      ? (packsSoFar(mine.packsOpened, mine.firstPackOn) ??
+        (mine.statsKnown ? "No packs opened yet." : null))
       : signedOut
         ? null
         : "Counting your cards…";
@@ -348,6 +349,7 @@ function YouPage() {
               <ShowcaseStage
                 cards={stage.staged}
                 title="On display"
+                line={stage.editor.line}
                 late={stage.missing}
                 onEdit={stage.editor.start ? () => setEditing(true) : undefined}
                 onOpen={(id) => quiet.show(stage.ids, id)}
@@ -445,8 +447,8 @@ function YouPage() {
         onOpenChange={setEditing}
         stage={stage.editor}
         onRetry={rereadCards}
-        onSave={(ids) => {
-          stage.save(ids);
+        onSave={(ids, line) => {
+          stage.save(ids, line);
           toast("Display saved", { id: "vault-display" });
         }}
       />

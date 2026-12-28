@@ -94,7 +94,10 @@ Any of the three buttons. All three are guarded on two things at once — that y
 are the right person for that button, and that the offer is still pending — so
 they cannot be raced into doing something twice.
 
-**Accept** is the one that moves cards. What is settled at that instant:
+**Accept** is the one that moves cards. Over it the sheet says who gets to know: once you accept, the
+trade is public, and the whole league can see both your names and the deal in its event's trade feed,
+in the feed's own words. An offer left over from an earlier combine goes into that one's feed. What is
+settled at that instant:
 
 - **The deal has to be the one you looked at.** The sheet sends along which copies it was showing, on
   which side and with which finish or level. If the server now reads anything else, no card moves
@@ -203,9 +206,9 @@ server says it moved, which is why there is nothing to roll back when it does no
 finish — the actual copy moves, rather than a person-level "best" being copied
 across — and the giver's best finish can _fall_, which is the one place in the app
 where that number moves downwards. Trade away your only platinum and standard is
-the honest answer. What never moves is the public count of how many people packed
-a card: the giver keeps a copy by construction, so the number cannot be shifted by
-a trade. See [the collection](../foundations/the-collection.md).
+the honest answer. The public count of how many people hold a roster card never goes
+down in a trade, because the giver keeps a copy by construction. It goes up by one when
+it is the receiver's first copy. See [the collection](../foundations/the-collection.md).
 
 **Motion and sound.** Confetti for an ordinary trade. A set closing gets the
 whole ceremony, including the number of cards in the set counting up — the one

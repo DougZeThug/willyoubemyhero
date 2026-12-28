@@ -1,11 +1,14 @@
 // What an unread shelf does to the display. Saving writes the whole display down, so a pinned card
 // nobody could look up has to be in what the sheet opens with, or it is taken down by looking.
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { showcaseOwner } from "@/lib/showcase";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import type { OwnedSecret } from "@/lib/secret-cards";
 import { useStage } from "./use-stage";
+
+const receipt = vi.hoisted(() => ({ current: null as readonly string[] | null }));
+vi.mock("@/hooks/use-receipt-order", () => ({ useReceiptOrder: () => receipt.current }));
 
 type Args = Parameters<typeof useStage>[0];
 const secret = (id: string) =>
@@ -101,5 +104,39 @@ describe("editing a display with a shelf missing", () => {
     const { editor, pins } = stage({ waiting: true }).result.current;
     expect(editor.start).toBeNull();
     expect(pins).toBeNull();
+  });
+});
+
+describe("a display nobody has chosen", () => {
+  beforeEach(() => {
+    pin(null);
+    receipt.current = ["s:gary", "p:ep-bob", "s:duke"];
+    return () => (receipt.current = null);
+  });
+  const ids = (over: Partial<Args> = {}) => stage(over).result.current.ids;
+
+  it("has a first pack the way its receipt had it", () => {
+    expect(ids()).toEqual(["s:gary", "p:ep-bob", "s:duke"]);
+    receipt.current = null;
+    expect(ids()).toEqual(["s:duke", "s:gary", "p:ep-bob"]);
+  });
+
+  it("goes by the newest again once there is more than one pack in it", () => {
+    const later = { ...secret("olive"), firstPulledOn: "2026-12-09" };
+    const secrets = { data: { cards: [secret("gary"), secret("duke"), later] }, isLoading: false };
+    expect(ids({ secrets })).toEqual(["s:olive", "s:duke", "s:gary"]);
+  });
+
+  it("puts nothing there that they no longer hold, and favorites before all of it", () => {
+    const secrets = { data: { cards: [secret("duke")] }, isLoading: false };
+    expect(ids({ secrets })).toEqual(["p:ep-bob", "s:duke"]);
+    expect(ids({ suggested: ["s:duke"] })).toEqual(["s:duke", "s:gary", "p:ep-bob"]);
+  });
+
+  it("is never put over one that somebody has chosen", () => {
+    pin(["s:duke", "s:gary"]);
+    expect(ids()).toEqual(["s:duke", "s:gary"]);
+    pin([]);
+    expect(ids()).toEqual([]);
   });
 });

@@ -1,36 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { collectorsLabel, packedByLabel } from "./card-pulls";
+import { heldByLabel } from "./card-pulls";
 
-describe("packedByLabel", () => {
-  it("says nothing about a card nobody has packed", () => {
-    // The vault is full of cards nobody has got to yet. "Packed by 0" would read
-    // as a score rather than an absence.
-    expect(packedByLabel(0)).toBeNull();
-    expect(packedByLabel(undefined)).toBeNull();
+describe("heldByLabel", () => {
+  it("says nothing about a card nobody holds, or one nobody could count", () => {
+    // "Held by 0" would read as a score rather than an absence, and an unknown is not a nought.
+    expect(heldByLabel(0)).toBeNull();
+    expect(heldByLabel(undefined)).toBeNull();
+    expect(heldByLabel(null)).toBeNull();
   });
 
   it.each([
-    [1, "Packed by 1 so far"],
-    [7, "Packed by 7"],
-    [13, "Packed by 13"],
+    [1, "1 current holder"],
+    [2, "Held by 2 collectors"],
+    [22, "Held by 22 collectors"],
   ])("reads %i as %s", (n, expected) => {
-    expect(packedByLabel(n)).toBe(expected);
+    expect(heldByLabel(n)).toBe(expected);
   });
 
-  it("never carries a denominator", () => {
+  it("never carries a denominator, and never claims to know about everybody else", () => {
     // No denominator: only claimed members count, and one would reveal who has signed in and hint
     // at set size.
-    expect(packedByLabel(7)).not.toMatch(/\bof\b|\//);
-  });
-});
-
-describe("collectorsLabel", () => {
-  it.each([
-    [undefined, null],
-    [0, null],
-    [1, "1 collector"],
-    [15, "15 collectors"],
-  ])("reads %s as %s", (n, expected) => {
-    expect(collectorsLabel(n)).toBe(expected);
+    expect(heldByLabel(7)).not.toMatch(/\bof\b|\//);
+    expect(heldByLabel(1)).not.toMatch(/only/i);
   });
 });

@@ -153,10 +153,9 @@ export function MilestoneReveal({
               </span>{" "}
               days in a row
             </h2>
-            {/* What the run bought, printed next to the days that bought it. Not
-                secretTierCaption: that prints the base pull rate, and under a card
-                this rung guaranteed, "3.5%" is the odds of the thing that did
-                not happen. */}
+            {/* What the run bought, printed next to the days that bought it. No
+                rate beside it: under a card this rung guaranteed, "3.5%" is the odds of
+                the thing that did not happen. */}
             {tierFloor && (
               <p
                 className="mt-1 text-badge font-semibold"

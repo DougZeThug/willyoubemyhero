@@ -18,6 +18,9 @@ import type { SecretCardRow, SecretCollectionRow, SecretPullRow } from "./secret
 import type { CollectionTrophy, CompletedCollection } from "./collection-trophies";
 import type { SecretCardView } from "./secret-cards";
 import {
+  MAX_CARD_PEOPLE,
+  MAX_CARD_PERSON,
+  MAX_CARD_TEXT,
   SECRET_BORDER_FX_OPTIONS,
   SECRET_COLLECTION_ID_PATTERN,
   SECRET_FOIL_OPTIONS,
@@ -220,7 +223,8 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
     return mine ? [{ row, mine }] : [];
   });
   if (held.length < owned.size) throw new Error("Could not read every card");
-  // The one member answer that may carry a film: everything in it is a card they own.
+  // The one member answer that may carry a film, the names on a card or its words: everything in
+  // it is a card they own.
   const extrasOf = startFrontExtras(held.map(({ row }) => row.art_path));
   const cards = await Promise.all(
     held.map(async ({ row, mine }) => {
@@ -234,6 +238,8 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
       return {
         ...card,
         ...(intro && { intro }),
+        ...(row.people?.length && { people: row.people }),
+        ...(row.card_text && { cardText: row.card_text }),
         firstPulledOn: mine.firstPulledOn,
         acquiredAt: mine.acquiredAt,
         count: mine.count,
@@ -334,6 +340,9 @@ export const listSecretCards = createServerFn({ method: "GET" }).handler(async (
         // Null when storage could not be asked, which is not the same as having none.
         hasDepth: extras && !!has?.depth,
         hasIntro: extras && !!has?.intro,
+        // Null while the column is not there yet, and an empty list when nobody is named.
+        people: row.people ?? null,
+        cardText: row.card_text ?? null,
         ownerCount: owners.get(row.id) ?? 0,
       };
     }),
@@ -389,6 +398,8 @@ export const listSecretCards = createServerFn({ method: "GET" }).handler(async (
 
 const cardName = z.string().trim().min(1).max(60);
 const cardFlavour = z.string().trim().max(240);
+const cardPeople = z.array(z.string().trim().min(1).max(MAX_CARD_PERSON)).max(MAX_CARD_PEOPLE);
+const cardText = z.string().trim().max(MAX_CARD_TEXT);
 // The columns carry no CHECK, so these enums are the whole enforcement layer —
 // derived from the same option lists the panel renders, so the two cannot drift.
 const cardFoil = z.enum(SECRET_FOIL_OPTIONS.map((o) => o.id) as [string, ...string[]]);
@@ -836,6 +847,8 @@ export const updateSecretCard = createServerFn({ method: "POST" })
         foil: cardFoil.optional(),
         borderFx: cardBorderFx.optional(),
         collection: cardCollection.nullable().optional(),
+        people: cardPeople.optional(),
+        cardText: cardText.nullable().optional(),
       })
       .parse(d),
   )
@@ -853,6 +866,8 @@ export const updateSecretCard = createServerFn({ method: "POST" })
       foil?: string;
       border_fx?: string;
       collection?: string | null;
+      people?: string[];
+      card_text?: string | null;
     } = {};
     if (data.name !== undefined) patch.name = data.name;
     if (data.flavour !== undefined) patch.flavour = data.flavour;
@@ -861,13 +876,16 @@ export const updateSecretCard = createServerFn({ method: "POST" })
     if (data.foil !== undefined) patch.foil = data.foil;
     if (data.borderFx !== undefined) patch.border_fx = data.borderFx;
     if (data.collection !== undefined) patch.collection = data.collection;
+    if (data.people !== undefined) patch.people = data.people;
+    if (data.cardText !== undefined) patch.card_text = data.cardText || null;
     if (Object.keys(patch).length === 0) return { ok: true as const };
 
     // .select() after the update so a nonexistent id reports failure rather than
     // succeeding silently against zero rows.
     const { data: row, error } = await db
       .from("secret_cards")
-      .update(patch)
+      // The generated types have not met the two newest columns.
+      .update(patch as Omit<typeof patch, "people" | "card_text">)
       .eq("id", data.id)
       .select("id")
       .maybeSingle<{ id: string }>();

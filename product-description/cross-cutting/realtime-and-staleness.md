@@ -97,7 +97,7 @@ nobody.
 - **Reactions and comments** on a player card, and **award votes**.
 - **Completed trades.** A trade landing is the app's one live signal that two
   collections changed, so it refreshes the [feed](../trading/the-trade-feed.md),
-  both sides' offers and spares, and the "packed by" counts on phones belonging
+  both sides' offers and spares, and the "held by" counts on phones belonging
   to people who were not even in it.
 - **A finished set.** A trophy row appearing is the notification — see
   [collection trophies](../cards/collection-trophies.md) — which is how a set

@@ -326,10 +326,14 @@ text sits next to it rather than arriving as a toast.
   duplicate that rolled better becomes the copy in the vault; the old one stays
   as a spare at its own level.
 - **A guest whose cards move to an account.** What was waiting on the phone is waiting on the account
-  afterwards, and each of them is paid once. A reward the guest had already collected on that run is
-  not paid again. One case loses something: if the account restarted its own run by collecting day 60
-  while the guest's run was already going, the joined run begins on the day of that restart, and a
-  reward the guest only had thanks to the days before it is gone.
+  afterwards, and each of them is paid once. A reward either of them had already collected on that
+  run is not paid again: two phones that were both opening packs are one person's run, not two.
+- **The same, when the account collected its own day 60 while the guest's run was going.** The joined
+  run begins on the day of that collection, as it would have on one phone, so what the guest's phone
+  showed as waiting can be gone from the list afterwards. Nothing owed is lost with it: the account
+  can only have collected day 60 after every smaller reward of that run (the server refuses it
+  otherwise), so each of those was paid already, for the same days. `tests/db/streaks.test.ts` has
+  the case.
 - **The day the capstone is cashed.** The flame drops back to 1 that same day,
   because the claim day is the first day of the new run. Tomorrow's pack makes it 2.
 

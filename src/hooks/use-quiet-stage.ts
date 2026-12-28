@@ -35,7 +35,8 @@ export function useQuietStage() {
   // Ahead of the state above: a flight changes the screen a frame late, and the entry can
   // land in between.
   const standing = useRef<string | null>(null);
-  const showcase = useRef(false);
+  /** Whether it came from a button, so there is no sleeve for a card to fly out of or home to. */
+  const still = useRef(false);
   const wasUp = useRef(false);
   const stepping = useRef(false);
 
@@ -43,7 +44,7 @@ export function useQuietStage() {
     const id = standing.current;
     standing.current = null;
     if (id === null) return;
-    if (showcase.current) setOpen(null);
+    if (still.current) setOpen(null);
     else flyCard(id, "close", () => setOpen(null));
   }, []);
 
@@ -69,7 +70,7 @@ export function useQuietStage() {
   const show = useCallback(
     (ids: readonly string[], id: string) => {
       standing.current = id;
-      showcase.current = false;
+      still.current = false;
       flyCard(id, "open", () => setOpen({ ids, id, showcase: false }));
       void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
     },
@@ -82,10 +83,27 @@ export function useQuietStage() {
    */
   const present = useCallback(() => {
     standing.current = "";
-    showcase.current = true;
+    still.current = true;
     setOpen({ ids: [], id: "", showcase: true });
     void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
   }, [navigate]);
+
+  /**
+   * These cards and no others, from a button. Nothing flies, and that matters on the way back
+   * too: a card going home scrolls to its sleeve, and whoever pressed the button was at the
+   * button.
+   */
+  const lineUp = useCallback(
+    (ids: readonly string[]) => {
+      const [first] = ids;
+      if (first === undefined) return;
+      standing.current = first;
+      still.current = true;
+      setOpen({ ids, id: first, showcase: false });
+      void navigate({ to: ".", search: true, state: { quietStage: true }, resetScroll: false });
+    },
+    [navigate],
+  );
 
   const step = useCallback((id: string) => {
     standing.current = id;
@@ -112,5 +130,5 @@ export function useQuietStage() {
     [router],
   );
 
-  return { open, show, present, step, close, leave };
+  return { open, show, present, lineUp, step, close, leave };
 }

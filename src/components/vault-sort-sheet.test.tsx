@@ -3,7 +3,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { VaultSortChip, VaultSortSheet } from "./vault-sort-sheet";
+import { VaultSortTool, VaultSortSheet } from "./vault-sort-sheet";
 
 beforeEach(() => {
   // The sheet is a vaul Drawer, which claims the pointer on press. jsdom has no
@@ -107,24 +107,24 @@ describe("rearranging", () => {
   });
 });
 
-describe("the chip the sheet is behind", () => {
+describe("the word the sheet is behind", () => {
   it("sits quiet on the defaults", () => {
-    render(<VaultSortChip onOpen={vi.fn()} active={false} />);
-    const chip = screen.getByRole("button", { name: "Sort and filter" });
-    expect(chip.className).not.toMatch(/text-mint/);
+    render(<VaultSortTool onOpen={vi.fn()} active={false} />);
+    const tool = screen.getByRole("button", { name: "Sort and filter" });
+    expect(tool.querySelector(".nf-tool-mark")).toBeNull();
   });
 
   it("opens the sheet", async () => {
     const onOpen = vi.fn();
-    render(<VaultSortChip onOpen={onOpen} active={false} />);
+    render(<VaultSortTool onOpen={onOpen} active={false} />);
     await userEvent.click(screen.getByRole("button", { name: /sort and filter/i }));
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
-  it("lights up while anything is off the default, and says so", () => {
+  it("is marked while anything is off the default, and says so", () => {
     // So a filtered shelf never reads as a shelf that has lost cards.
-    render(<VaultSortChip onOpen={vi.fn()} active />);
-    const chip = screen.getByRole("button", { name: "Sort and filter, changed" });
-    expect(chip.className).toMatch(/text-mint/);
+    render(<VaultSortTool onOpen={vi.fn()} active />);
+    const tool = screen.getByRole("button", { name: "Sort and filter, changed" });
+    expect(tool.querySelector(".nf-tool-mark")).not.toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ArrowLeft, Plus, X } from "lucide-react";
 import { PrintImage } from "@/components/print-image";
 import { ReadFailed } from "@/components/read-failed";
@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/drawer";
 import { useCardLabels } from "@/hooks/use-secret-collections";
 import type { StageEditor } from "@/hooks/use-stage";
-import { featuredSpot, SHOWCASE_SPOTS } from "@/lib/showcase";
+import { featuredSpot, LINE_LENGTH, SHOWCASE_SPOTS } from "@/lib/showcase";
 
 /**
  * Choosing what stands on the stage.
@@ -24,7 +24,7 @@ export function ShowcaseSheet(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   stage: StageEditor;
-  onSave: (ids: string[]) => void;
+  onSave: (ids: string[], line: string) => void;
   /** Read again whatever would not come. */
   onRetry: () => void;
   /** Where it is drawn, when that is over a stage and not over the page. */
@@ -49,17 +49,19 @@ export function ShowcaseSheet(props: {
 }
 
 function Editor({
-  stage: { held, start, unread, late },
+  stage: { held, start, unread, late, line: before },
   onSave,
   onRetry,
   onOpenChange,
 }: {
   stage: StageEditor;
-  onSave: (ids: string[]) => void;
+  onSave: (ids: string[], line: string) => void;
   onRetry: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
   const [draft, setDraft] = useState<readonly string[]>(() => start ?? []);
+  const [line, setLine] = useState(before);
+  const lineId = useId();
   const labelOf = useCardLabels(held);
   const byId = new Map(held.map((card) => [card.id, card]));
   // Looked at again on every render: a card that was still on its way when the sheet opened
@@ -143,6 +145,28 @@ function Editor({
             );
           })}
         </ol>
+        {/* From the second one on: before that there is no together, and the first thing in the
+            sheet would be a field, which brings the keyboard up over the cards. */}
+        {pins.length > 1 && (
+          <>
+            <label htmlFor={lineId} className="mt-3 block font-bold">
+              What are they together?
+            </label>
+            <input
+              id={lineId}
+              value={line}
+              onChange={(e) => setLine(e.target.value)}
+              maxLength={LINE_LENGTH}
+              placeholder="My emergency contacts"
+              autoComplete="off"
+              aria-describedby={`${lineId}-note`}
+              className="nf-field mt-1.5"
+            />
+            <p id={`${lineId}-note`} className="mt-1 text-label text-muted-foreground">
+              Only if you like. It stands over them on this phone and is never part of a share.
+            </p>
+          </>
+        )}
         <h3 className="mt-4 font-bold">Your cards</h3>
         <p role="status" className="min-h-5 text-label text-muted-foreground">
           {full
@@ -179,7 +203,7 @@ function Editor({
         <button
           type="button"
           onClick={() => {
-            onSave(pins);
+            onSave(pins, line);
             onOpenChange(false);
           }}
           className="nf-btn nf-btn-lg w-full"

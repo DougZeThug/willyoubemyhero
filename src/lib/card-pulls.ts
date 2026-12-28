@@ -1,39 +1,29 @@
-// How many people have packed each card.
+// How many people hold each card.
 //
 // Client-safe. The counts are a league-wide aggregate and deliberately carry no
-// denominator: "Packed by 7", never "7 of 13". A denominator over the roster
+// denominator: "Held by 7 collectors", never "7 of 13". A denominator over the roster
 // would be a promise the numerator cannot keep — only claimed members can be
 // counted, so every card would look rarer than it is — and a denominator over
 // claimed members quietly announces how many of the group have signed in. It also
 // means no response anywhere in this app carries a total, which is what keeps the
 // secret set's size protected by construction rather than by care.
+import { formatDay } from "./format";
 
-/** `event_participants.id` → how many distinct people have packed it. */
+/** `event_participants.id` → how many people hold it. */
 export type CardPullCounts = Record<string, number>;
 
 /**
- * The line under a card. Null when nobody has packed it yet — a card nobody has
- * found is not a card with a score of nought, and the vault is full of cards
- * nobody has got to.
- */
-export function packedByLabel(count: number | null | undefined): string | null {
-  if (!count || count <= 0) return null;
-  // A lone pull reads too much like a stuck counter when the whole vault shows
-  // it — "so far" makes it obviously early-days data instead.
-  if (count === 1) return "Packed by 1 so far";
-  return `Packed by ${count}`;
-}
-
-/**
- * The same count, for a card on the roster: "15 collectors".
+ * The line under a card. Null when nobody holds it yet, and when nobody could say: a card
+ * nobody has is not a card with a score of nought.
  *
- * Said of people because the row it counts is one a person, taken away again when their last
- * copy goes. A secret's count is not: a guest with two phones is in it twice, so a secret
- * stays "Packed by".
+ * "Held" and not "packed", because the row that is counted goes with the last copy: traded,
+ * sold or milled away, and the person is no longer in it. One is "1 current holder" and never
+ * "only you", which is a claim about everybody else. A guest's roster cards are on their phone
+ * and nowhere else, and a guest with two phones is two collections.
  */
-export function collectorsLabel(count: number | undefined): string | null {
+export function heldByLabel(count: number | null | undefined): string | null {
   if (!count || count <= 0) return null;
-  return count === 1 ? "1 collector" : `${count} collectors`;
+  return count === 1 ? "1 current holder" : `Held by ${count} collectors`;
 }
 
 /** One of your own card_pulls rows. `tier` is not stored server-side. */
@@ -71,6 +61,12 @@ export type MyCardStats = {
 export function packsOpenedLabel(count: number | undefined): string | null {
   if (!count || count <= 0) return null;
   return count === 1 ? "1 pack opened" : `${count} packs opened`;
+}
+
+/** The same with the day it began, the one moment of a collector's own the app has on record. */
+export function packsSoFar(count: number, firstOn: string | null): string | null {
+  const opened = packsOpenedLabel(count);
+  return opened && firstOn ? `${opened} · your first on ${formatDay(firstOn)}` : opened;
 }
 
 /**

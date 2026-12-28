@@ -160,14 +160,16 @@ export function SiteNav() {
         className="sticky top-0 z-30 border-b border-white/10 bg-ink/95 pt-safe px-safe"
       >
         <div className="mx-auto flex max-w-[1270px] items-center justify-between gap-2 px-page-x py-2.5 wide:h-[77px] wide:py-0">
-          <div className="flex items-center gap-1">
+          {/* Pictures, so they keep their size when the type grows. The width is for the balance
+              then, and the lettering gives way to it instead of standing under it. */}
+          <div className="flex min-w-0 items-center gap-1">
             {/* A thumb's worth of button round the same head in the same place, so the lettering
                 doesn't move when he wakes up. */}
             {lively && (
               <LiveMascot
                 offstage={presenting}
                 greetedRef={greeted}
-                className="-mx-1 h-11 w-11 px-1 min-[361px]:-mx-px min-[361px]:px-px wide:mx-0 wide:h-12 wide:w-12 wide:px-0"
+                className="-mx-1 h-[44px] w-[44px] shrink-0 px-1 min-[361px]:-mx-px min-[361px]:px-px wide:mx-0 wide:h-12 wide:w-12 wide:px-0"
               />
             )}
             <Link
@@ -176,11 +178,12 @@ export function SiteNav() {
               // it would also call itself the current page on every card, the pack and the market.
               activeOptions={{ exact: true }}
               aria-label="Nobody Famous, home"
-              className="flex min-h-11 items-center gap-1 active:opacity-80"
+              className="flex min-h-[44px] min-w-0 items-center gap-1 active:opacity-80"
             >
               {/* With nothing to say for himself, he is part of the mark. */}
-              {!lively && <Mascot className="w-9 min-[361px]:w-[42px] wide:w-12" />}
-              <Wordmark className="wide:w-[174px]" />
+              {!lively && <Mascot className="w-[36px] min-[361px]:w-[42px] wide:w-12" />}
+              {/* The air in the picture is over the row's own, so it adds nothing to the header. */}
+              <Wordmark className="-my-[6px] min-w-0 object-contain wide:my-0 wide:w-[174px]" />
             </Link>
           </div>
           <nav
@@ -191,7 +194,7 @@ export function SiteNav() {
               <Fragment key={l.to}>{tab(l, "header")}</Fragment>
             ))}
           </nav>
-          <div className="flex items-center gap-1 wide:gap-3">
+          <div className="flex shrink-0 items-center gap-1 wide:gap-3">
             <DustChip balance={dust} to="/players/shop" />
             <button
               type="button"
@@ -200,9 +203,9 @@ export function SiteNav() {
               aria-haspopup="dialog"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen(true)}
-              className="-mr-2.5 grid h-11 w-11 cursor-pointer place-items-center rounded-full hover:text-primary"
+              className="-mr-2.5 grid h-[44px] w-[44px] cursor-pointer place-items-center rounded-full hover:text-primary"
             >
-              <Menu className="h-6 w-6" strokeWidth={2.2} />
+              <Menu className="h-[24px] w-[24px]" strokeWidth={2.2} />
             </button>
           </div>
         </div>

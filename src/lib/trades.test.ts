@@ -29,7 +29,12 @@ describe("tradeSummaryLabel", () => {
 
   it("names the secrets that carry a name", () => {
     expect(tradeSummaryLabel([secretItem("Tucker")])).toBe("Tucker");
-    expect(tradeSummaryLabel([secretItem("Rocky"), secretItem("Dragon")])).toBe("Rocky + Dragon");
+    expect(tradeSummaryLabel([secretItem("Dragon"), secretItem("Rocky")])).toBe("Dragon + Rocky");
+  });
+
+  it("says the same deal the same way whatever order its secrets came in", () => {
+    // The review has them as they were picked, and the feed as the database filed them.
+    expect(tradeSummaryLabel([secretItem("Rocky"), secretItem("Dragon")])).toBe("Dragon + Rocky");
   });
 
   it("falls back to counting the ones that do not", () => {

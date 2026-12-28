@@ -211,7 +211,7 @@ export function MarketPanel({
     });
     void qc.invalidateQueries({ queryKey: marketListingsKey(participantId) });
     void qc.invalidateQueries({ queryKey: myStallKey(participantId) });
-    // A buyer who held none of that card now holds one, so the public "Packed by
+    // A buyer who held none of that card now holds one, so the public "Held by
     // N" has genuinely risen — the same reason a completed trade invalidates it.
     void qc.invalidateQueries({ queryKey: cardPullCountsKey(eventId) });
     if (completedCollection) void qc.invalidateQueries({ queryKey: collectionTrophiesKey() });

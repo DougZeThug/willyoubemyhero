@@ -1,31 +1,23 @@
 /**
- * "League Heroes / Mythic / ×2": where a card is from, what this copy is, and how many are held.
+ * "League Heroes / Mythic": where a card is from and what this copy is, under its name.
  *
- * What it is and how many go together. Where there is no room the shelf's name has a line of
- * its own and the two of them the next, and no line begins with the slash that joined them
- * (`.nf-facts`).
+ * How many are held is not on it. That is with the rest of the print's details, and a second
+ * thing to wrap here is how a "/ ×1" once came to stand on a line by itself. Where there is no
+ * room for both the copy takes the next line, without the slash that joined them (`.nf-facts`).
  */
 export function CardLine({
   from,
   copy,
-  copies,
 }: {
   /** The set or the roster. A card out of no set has none. */
   from: string | null;
   /** Its level or finish, in its own colour. */
   copy?: { label: string; color: string } | null;
-  /** Null for a card that is not held. */
-  copies: number | null;
 }) {
   return (
     <div className="nf-mark nf-facts">
       {from && <span>{from}</span>}
-      {(copy || copies !== null) && (
-        <span className="nf-facts-copy">
-          {copy && <span style={{ color: copy.color }}>{copy.label}</span>}
-          {copies !== null && <span aria-label={`${copies} held`}>×{copies}</span>}
-        </span>
-      )}
+      {copy && <span style={{ color: copy.color }}>{copy.label}</span>}
     </div>
   );
 }

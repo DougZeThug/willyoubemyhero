@@ -1,5 +1,18 @@
 /* ---- The stage: three cards, a plinth and the light behind them ---------- */
 
+.nf-stage,
+.nf-stage-waiting {
+  /* Three cards leaning like this are 1.66 times as wide as they are tall. So the height
+     follows from the stage, less a little air on both sides, and no corner leaves it. */
+  --fan: min((100cqi - 16px) / 1.66, 286px);
+}
+/* On a phone the binder is under it, and a first shelf nobody can see is a fan too tall. Off the
+   height of the screen, so the first print below stands whole above the bar on most of them. */
+@media (max-width: 59.99rem) {
+  .nf-rail :is(.nf-stage, .nf-stage-waiting) {
+    --fan: min((100cqi - 16px) / 1.66, max(116px, 18.4svh), 286px);
+  }
+}
 .nf-stage {
   position: relative;
   isolation: isolate;
@@ -48,9 +61,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* Three cards leaning like this are 1.66 times as wide as they are tall. So the height
-     follows from the stage, less a little air on both sides, and no corner leaves it. */
-  height: min((100cqi - 16px) / 1.66, 286px);
+  height: var(--fan);
   perspective: 800px;
 }
 .nf-fan::before,
@@ -197,7 +208,7 @@
 .nf-stage-waiting::before {
   content: "";
   display: block;
-  height: calc(min((100cqi - 16px) / 1.66, 286px) + 53px);
+  height: calc(var(--fan) + 53px);
 }
 .nf-textlink {
   display: inline-flex;
@@ -260,8 +271,8 @@
   position: relative;
   isolation: isolate;
   display: flex;
-  min-height: 78px;
-  margin: 22px auto 14px;
+  min-height: 66px;
+  margin: 0 auto 4px;
   border-radius: 10px;
   color: oklch(0.232 0.0488 303);
   background: linear-gradient(
@@ -293,7 +304,7 @@
   min-width: 0;
   align-items: center;
   gap: 10px;
-  padding: 8px 14px 8px 0;
+  padding: 6px 14px 6px 0;
   border-radius: inherit;
   transition: translate 90ms var(--ease-out);
 }
@@ -309,21 +320,26 @@ a.nf-ticket-main:active {
   position: relative;
   align-self: stretch;
   width: 23%;
+  max-width: 92px;
   flex: none;
 }
 /* The pack leans out of the ticket, over both edges of it. */
 .nf-ticket-pack img {
   position: absolute;
-  top: -15px;
+  top: -9px;
   left: 12%;
   /* Its own column less the lean: at full height the wrapper would reach the words. */
   width: auto;
   max-width: 82%;
   object-fit: contain;
-  height: calc(100% + 30px);
+  height: calc(100% + 18px);
   rotate: -10deg;
   filter: drop-shadow(1px 3px 2px oklch(0.28 0.0594 10 / 40%));
   transition: rotate 260ms var(--ease-snap);
+}
+.nf-ticket-says {
+  min-width: 0;
+  flex: 1;
 }
 .nf-ticket-title {
   display: block;
@@ -405,31 +421,46 @@ a.nf-ticket-main:active {
     rotate: -4deg;
   }
 }
-/* Spent: the ticket has been torn and what is left is a stub in the pocket. */
+/* Spent: the ticket has been torn, and what is left is a stub in the pocket. One quiet line, so
+   the cards under it are the first thing seen. */
 .nf-ticket-spent {
-  min-height: 58px;
-  margin-block: 18px 14px;
+  min-height: 46px;
   color: var(--paper);
-  background: oklch(0.256 0.0564 276);
-  box-shadow: inset 0 1px 0 oklch(0.367 0.0748 282);
+  background: oklch(0.256 0.0564 276 / 62%);
+  box-shadow: none;
 }
 .nf-ticket-spent::before {
-  opacity: 0.12;
+  content: none;
+}
+.nf-ticket-spent .nf-ticket-main {
+  padding-block: 4px;
 }
 .nf-ticket-spent .nf-ticket-pack {
-  width: 48px;
+  width: 40px;
 }
 .nf-ticket-back {
   position: absolute;
-  top: 6%;
-  left: 14px;
-  height: 88%;
+  top: 50%;
+  left: 13px;
+  width: 27px;
   aspect-ratio: 5/7;
+  translate: 0 -50%;
   rotate: -10deg;
   filter: drop-shadow(1px 3px 2px oklch(0.28 0.0594 10 / 40%));
 }
+.nf-ticket-spent .nf-ticket-says {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
 .nf-ticket-spent .nf-ticket-title {
-  font-size: 1.25rem;
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  text-transform: none;
 }
 .nf-ticket-spent small {
   color: var(--muted-foreground);
@@ -437,7 +468,13 @@ a.nf-ticket-main:active {
 .nf-ticket-spent .nf-ticket-stub {
   border-color: oklch(1 0 0 / 21%);
 }
+.nf-ticket-spent .nf-ticket-stub button {
+  flex-flow: row wrap;
+  column-gap: 6px;
+}
 .nf-ticket-spent .nf-ticket-go {
+  width: 26px;
+  height: 26px;
   background: var(--raised);
 }
 @media (max-width: 360px) {
@@ -450,6 +487,35 @@ a.nf-ticket-main:active {
   }
   .nf-ticket-pack img {
     left: 7%;
+  }
+}
+/* Large type on a small phone: the stub is torn off along the bottom instead, so the words of
+   both halves have the whole width. In rem, because it is the type that ran out of room. */
+@container (max-width: 15rem) {
+  .nf-ticket {
+    flex-wrap: wrap;
+  }
+  .nf-ticket-main {
+    flex-basis: 100%;
+  }
+  .nf-ticket-stub {
+    flex: 1;
+    border-top: 2px dashed oklch(0.502 0.1 57 / 47%);
+    border-left: 0;
+  }
+  .nf-ticket-stub::before,
+  .nf-ticket-stub::after {
+    top: -7px;
+    bottom: auto;
+    left: -6px;
+  }
+  .nf-ticket-stub::after {
+    right: -6px;
+    left: auto;
+  }
+  .nf-ticket-stub button {
+    flex-flow: row wrap;
+    column-gap: 0.375rem;
   }
 }
 /* One line about one thing, under the ticket or in a list. */
@@ -466,46 +532,98 @@ a.nf-ticket-main:active {
   background: var(--surface);
 }
 
+/* Where a guest's cards are, with the way to keep them at the end of it. */
+.nf-guest-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  min-height: 44px;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.nf-guest-line b {
+  color: var(--gold);
+}
+
 /* ---- The binder ------------------------------------------------------------ */
 
-.nf-segments {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 12px;
-  background: oklch(0.221 0.0466 278);
-}
-.nf-segments > button {
-  display: flex;
-  flex: 1;
+/* A word that does something, at the end of a line that is about something else. */
+.nf-tool {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
+  gap: 0.375rem;
   min-height: 44px;
-  padding-inline: 4px;
-  border-radius: 9px;
-  color: var(--muted-foreground);
-  font-size: clamp(0.75rem, 3.4vw, 0.875rem);
-  font-weight: 650;
+  padding-inline: 0.5rem;
+  border-radius: 8px;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
   cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease;
 }
-.nf-segments > button[aria-pressed="true"],
-.nf-segments > button[aria-selected="true"] {
-  background: var(--paper);
-  color: oklch(0.223 0.048 282);
+.nf-tool:active {
+  color: var(--primary);
 }
-.nf-segments > button:active:not([aria-pressed="true"]) {
+.nf-tool[aria-expanded="true"] {
+  color: var(--mint);
+}
+@media (hover: hover) {
+  .nf-tool:hover {
+    color: var(--primary);
+  }
+}
+.nf-tool-mark {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mint);
+}
+/* One way of looking at them, in the sheet behind View. */
+.nf-look {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+.nf-look > svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.nf-look b,
+.nf-look small {
+  display: block;
+}
+.nf-look small {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.nf-look[aria-pressed="true"] {
+  border-color: var(--paper);
+  background: oklch(0.957 0.0333 73 / 9%);
+}
+.nf-look[aria-pressed="true"] > svg {
+  color: var(--paper);
+}
+.nf-look:active {
   background: var(--raised);
 }
 @media (hover: hover) {
-  .nf-segments > button:hover:not([aria-pressed="true"], [aria-selected="true"]) {
-    color: var(--foreground);
+  .nf-look:hover:not([aria-pressed="true"]) {
+    border-color: var(--muted-foreground);
   }
 }
+
 /* A choice among a few. Paper when it is the one, so gold stays the action's. */
 .nf-chip {
   display: inline-flex;
@@ -644,6 +762,7 @@ a.nf-ticket-main:active {
   display: -webkit-box;
   min-width: 0;
   overflow: hidden;
+  overflow-wrap: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   font-size: 0.875rem;
@@ -657,6 +776,13 @@ a.nf-ticket-main:active {
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 500;
+}
+/* Who is on it: the second thing anybody says about a card, after its name. */
+.nf-tile-people {
+  margin: 0 2px 2px;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  overflow-wrap: break-word;
 }
 .nf-tile-meta {
   margin-inline: 2px;
@@ -692,7 +818,7 @@ a.nf-ticket-main:active {
 }
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-link {
   display: grid;
-  grid-template: 1fr auto auto auto 1fr / var(--lone) minmax(0, 1fr);
+  grid-template: 1fr auto auto auto auto 1fr / var(--lone) minmax(0, 1fr);
   column-gap: 16px;
 }
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-sleeve {
@@ -706,7 +832,6 @@ a.nf-ticket-main:active {
 }
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-name {
   -webkit-line-clamp: 4;
-  overflow-wrap: break-word;
 }
 .nf-grid[data-lone][data-view="binder"] .nf-tile-name {
   font-size: 1.0625rem;
@@ -714,16 +839,29 @@ a.nf-ticket-main:active {
 .nf-grid[data-lone][data-view="compact"] .nf-tile-name {
   font-size: 0.875rem;
 }
-.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-pips {
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-people {
   grid-area: 3 / 2;
 }
-.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-meta {
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-pips {
+  display: flex;
   grid-area: 4 / 2;
+}
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-meta {
+  grid-area: 5 / 2;
   margin-top: 4px;
 }
-/* Only the last line runs into the star, also with large text. */
+/* Only the last line runs into the star. */
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-meta > :last-child {
-  padding-right: 2.5rem;
+  padding-right: 40px;
+}
+/* Large type on a small phone has no width to give away, so the star gets a line of its own. */
+.nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile {
+  container-type: inline-size;
+}
+@container (max-width: 15rem) {
+  .nf-grid[data-lone]:not([data-view="gallery"]) .nf-tile-meta > :last-child {
+    padding: 0 0 36px;
+  }
 }
 .nf-grid[data-lone]:not([data-view="gallery"]) .nf-star {
   scale: 0.84;
@@ -758,7 +896,7 @@ a.nf-ticket-main:active {
     padding: 14px;
   }
   .nf-rail .nf-ticket {
-    margin-top: 34px;
+    margin-block: 10px 14px;
   }
 }
 /* A short wide window cannot hold the whole rail, and a sticky rail taller than the
@@ -783,8 +921,9 @@ a.nf-ticket-main:active {
 }
 .nf-plaque {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   width: 100%;
   min-height: 68px;
   padding: 10px 14px 10px 10px;
@@ -956,8 +1095,8 @@ button.nf-plaque:active {
   }
 }
 
-/* Every part brings the slash in front of it, and the first one on a line has nothing to be
-   parted from: its slash is out in the margin, where it is cut off. */
+/* The second part brings the slash that joins them. On a line of its own it is out in the
+   margin, where it is cut off, because there is nothing left there to be parted from. */
 .nf-facts {
   --part: calc(28px + 0.5em);
   display: flex;
@@ -967,22 +1106,65 @@ button.nf-plaque:active {
   clip-path: inset(0 0 0 var(--part));
   color: var(--gold);
 }
-.nf-facts > *,
-.nf-facts-copy > * + * {
+.nf-facts > * {
   position: relative;
   padding-left: var(--part);
 }
-.nf-facts > *::before,
-.nf-facts-copy > * + *::before {
+.nf-facts > *::before {
   content: "/";
   position: absolute;
   left: 14px;
   color: var(--muted-foreground);
 }
-/* What this copy is and how many there are stay together, whatever has to wrap. */
-.nf-facts-copy {
+/* A state and not an offer, so none of the gold the way in has. */
+.nf-staged {
   display: flex;
-  min-width: 0;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--mint);
+  font-weight: 700;
+}
+.nf-print > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.nf-print > summary::-webkit-details-marker {
+  display: none;
+}
+.nf-print[open] > summary {
+  border-bottom-color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nf-print-mark {
+    transition: rotate 160ms var(--ease-out);
+  }
+}
+.nf-print[open] .nf-print-mark {
+  rotate: 180deg;
+}
+.nf-print > dl {
+  display: grid;
+  gap: 12px;
+  padding: 2px 2px 16px 36px;
+  border-bottom: 1px solid var(--line);
+}
+.nf-print dt {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.nf-print dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.nf-print dd > p {
+  max-width: 44ch;
+  margin-top: 2px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.45;
 }
 .nf-curator {
   width: 100%;
@@ -1252,14 +1434,19 @@ button.nf-plaque:active {
   padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 0
     calc(env(safe-area-inset-left) + 20px);
 }
-/* As big as the glass allows with the buttons on it, so clearing them moves nothing. */
+/* As big as the glass allows with the buttons on it, so clearing them moves nothing. The room
+   for those stops growing with the phone's text where they do, or the print pays for it. */
 .nf-quiet-card {
   position: relative;
   z-index: 1;
   width: min(
     92vw,
     34rem,
-    (100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 11.5rem) * 5 / 7
+    (
+        100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(11.5rem, 240px) -
+          var(--note, 0rem)
+      ) *
+      5 / 7
   );
   pointer-events: none;
 }
@@ -1277,6 +1464,71 @@ button.nf-plaque:active {
   margin-top: 14px;
   color: var(--muted-foreground);
   text-align: center;
+}
+/* What there is to say about it that the print does not: what the three are together, and what a
+   friend put on a strip of paper. Each takes its own height off the print (--trio, --note), so a
+   display that has neither is as big as it ever was. */
+.nf-quiet:has(.nf-trio) {
+  --trio: min(2.25rem, 76px);
+}
+.nf-quiet:has(.nf-note) {
+  --note: min(5.5rem, 124px);
+}
+/* As wide as the glass and not as the print, which on a short phone is narrower than the joke,
+   and than its own row of buttons. */
+.nf-quiet-card :is(.nf-under, .nf-turnbar) {
+  margin-inline: calc((100% - 88vw) / 2);
+}
+.nf-trio {
+  margin: 14px 0 -4px;
+  color: var(--paper);
+  font: 800 min(1.375rem, 8vw) / 1.1 var(--font-display);
+  text-align: center;
+  text-wrap: balance;
+}
+.nf-note {
+  display: grid;
+  width: fit-content;
+  min-width: 9rem;
+  max-width: min(100%, 24rem);
+  min-height: 68px;
+  margin: 14px auto 0;
+  padding: 8px 18px;
+  place-items: center;
+  rotate: -1.2deg;
+  border-radius: 2px;
+  background: var(--paper);
+  box-shadow: 0 6px 18px oklch(0.09 0.04 280 / 45%);
+  color: oklch(0.29 0.09 280);
+}
+.nf-note p {
+  /* Grows with the phone's text, up to where three lines of it would leave no print. */
+  font: italic 700 min(1.1875rem, 7.5vw) / 1.12 var(--font-display);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.nf-note svg {
+  width: 180px;
+  max-width: 100%;
+}
+.nf-note path,
+.nf-pad path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 7;
+}
+/* The same strip, as large as the sheet is wide. */
+.nf-pad {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  background: var(--paper);
+  color: oklch(0.29 0.09 280);
+  cursor: crosshair;
+  touch-action: none;
 }
 /* The rest of the display. As small as a thumb can still hit, because the print is the point. */
 .nf-strip {
@@ -1311,7 +1563,11 @@ button.nf-plaque:active {
   width: min(
     84vw,
     34rem,
-    (100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 14.75rem) * 5 / 7
+    (
+        100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(14.75rem, 300px) -
+          var(--trio, 0rem) - var(--note, 0rem)
+      ) *
+      5 / 7
   );
 }
 .nf-quiet-empty {
@@ -1345,6 +1601,17 @@ button.nf-plaque:active {
   }
   .nf-quiet .nf-turnbar {
     margin-top: 0;
+  }
+  /* What is said about it stands on its left. */
+  .nf-quiet-card .nf-under {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 24px);
+    width: min(20vw, 180px);
+    margin-inline: 0;
+  }
+  .nf-trio {
+    margin: 0;
   }
   /* And none at all for the others under it, so they stand beside it. */
   .nf-quiet[data-showcase] {

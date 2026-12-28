@@ -38,6 +38,8 @@ function tile(weight: number, savingWeight = false) {
     artUrl: null,
     hasDepth: false,
     hasIntro: false,
+    people: [],
+    cardText: null,
     ownerCount: 0,
   };
   return (

@@ -36,7 +36,7 @@ async function searchedFor(page: Page, name: string) {
   await page.goto("/players");
   // A tile is there once the page is: the header ships in the SSR html and answers nothing yet.
   await expect(page.getByRole("link", { name: /^Alice Ace/ })).toBeVisible();
-  await page.getByRole("button", { name: "Search your vault" }).click();
+  await page.getByRole("button", { name: "Find in your vault" }).click();
   await page.getByRole("searchbox").fill(name);
   await expect(page.getByRole("link", { name: /^(Alice Ace|Bob Blitz)/ })).toHaveCount(1);
 }
@@ -123,7 +123,9 @@ test.describe("the Showcase", () => {
     server.set("getMyCardStats", OWNS_ALICE);
     server.set("getMySecrets", { cards: [{ ...SECRET_CARD, count: 1 }], pulled: 1 });
     await searchedFor(page, "Alice");
-    await page.getByRole("button", { name: "Showcase" }).click();
+    // A search puts the fan away, and its Show with it. The other way there is always there.
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    await page.getByRole("button", { name: /^Showcase/ }).click();
 
     const stage = page.getByRole("dialog", { name: "Showcase" });
     await expect(stage).toBeVisible();
@@ -149,5 +151,6 @@ test.describe("the Showcase", () => {
     await page.goBack();
     await expect(stage).toHaveCount(0);
     await expect(page.getByRole("searchbox")).toHaveValue("Alice");
+    await expect(page.getByRole("button", { name: "View", exact: true })).toBeFocused();
   });
 });

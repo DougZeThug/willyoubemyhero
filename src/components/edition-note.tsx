@@ -1,0 +1,375 @@
+import { useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { PenLine, Undo2 } from "lucide-react";
+import { LineButton } from "@/components/line-row";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
+import { useSecretActor } from "@/hooks/use-daily-secret";
+import { useFocusBack } from "@/hooks/use-focus-back";
+import { storageWorks } from "@/lib/device-store";
+import {
+  cleanNote,
+  MAX_POINTS,
+  MAX_STROKES,
+  NOTE_LENGTH,
+  PAD,
+  strokePath,
+  useEditionNote,
+  type EditionNote,
+  type Stroke,
+} from "@/lib/edition-notes";
+import { cn } from "@/lib/utils";
+
+/** The strip of paper itself: what somebody wrote, or what they drew. */
+export function NoteSlip({ note, className }: { note: EditionNote; className?: string }) {
+  return (
+    <figure aria-label="Edition note" className={cn("nf-note", className)}>
+      {"text" in note ? (
+        <p>{note.text}</p>
+      ) : (
+        <svg role="img" aria-label="A doodle" viewBox={`0 0 ${PAD.width} ${PAD.height}`}>
+          <Ink strokes={note.ink} />
+        </svg>
+      )}
+    </figure>
+  );
+}
+
+function Ink({ strokes }: { strokes: readonly Stroke[] }) {
+  return strokes.map((stroke, i) => <path key={i} d={strokePath(stroke)} />);
+}
+
+/** The slip under a card that is being held up, and nothing at all for a card without one. */
+export function CardNote({ id }: { id: string }) {
+  const { note } = useEditionNote(useSecretActor(), id);
+  return note && <NoteSlip note={note} />;
+}
+
+/**
+ * The line on a card's own screen that a note is written from.
+ *
+ * Here and not on the quiet stage: that one is for handing the phone to somebody, and nothing on
+ * it asks anybody to do anything.
+ */
+export function EditionNoteLine({
+  id,
+  name,
+  open,
+  onOpenChange,
+  container,
+}: {
+  /** The card's favourite id. */
+  id: string;
+  name: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Where the sheet is drawn: over the viewer, which has the screen and the focus. */
+  container: HTMLElement | null;
+}) {
+  const { note, keep } = useEditionNote(useSecretActor(), id);
+  const button = useFocusBack(open);
+  return (
+    <>
+      <LineButton
+        ref={button}
+        icon={<PenLine />}
+        title="Edition note"
+        detail={
+          !note
+            ? "Let a friend write or draw something for it"
+            : "text" in note
+              ? `“${note.text}”`
+              : "A doodle"
+        }
+        onClick={() => onOpenChange(true)}
+      />
+      <Drawer
+        open={open}
+        onOpenChange={onOpenChange}
+        shouldScaleBackground={false}
+        container={container}
+        autoFocus
+      >
+        <DrawerContent className="max-h-[92dvh]">
+          {/* Mounted with the sheet, so a draft nobody kept is gone the next time it opens. */}
+          <Editor name={name} note={note} keep={keep} onClose={() => onOpenChange(false)} />
+        </DrawerContent>
+      </Drawer>
+    </>
+  );
+}
+
+type Step = "kept" | "erase" | "write" | "check";
+
+function Editor({
+  name,
+  note,
+  keep,
+  onClose,
+}: {
+  name: string;
+  note: EditionNote | null;
+  keep: (note: EditionNote | null) => void;
+  onClose: () => void;
+}) {
+  const [step, setStep] = useState<Step>(note ? "kept" : "write");
+  const [drawing, setDrawing] = useState(false);
+  const [text, setText] = useState("");
+  const [ink, setInk] = useState<readonly Stroke[]>([]);
+  const [lasts] = useState(storageWorks);
+  const draft = cleanNote(drawing ? { ink } : { text });
+
+  if (step === "kept" && note) {
+    return (
+      <Sheet title="Edition note" says={`It stands under ${name} when you hold the card up.`}>
+        <NoteSlip note={note} />
+        <DrawerFooter className="px-0">
+          <button
+            type="button"
+            className="nf-btn nf-btn-alt w-full"
+            onClick={() => setStep("write")}
+          >
+            Write a new one
+          </button>
+          <button
+            type="button"
+            className="nf-textlink justify-center"
+            onClick={() => setStep("erase")}
+          >
+            Erase it
+          </button>
+        </DrawerFooter>
+      </Sheet>
+    );
+  }
+
+  // Asked, and not an Undo afterwards: messages stay away as long as a card has the screen.
+  if (step === "erase" && note) {
+    return (
+      <Sheet
+        title="Erase this note?"
+        says="It is only on this phone, so there is no getting it back."
+      >
+        <NoteSlip note={note} />
+        <DrawerFooter className="px-0">
+          <button
+            type="button"
+            className="nf-btn nf-btn-alt w-full"
+            onClick={() => {
+              keep(null);
+              onClose();
+            }}
+          >
+            Yes, erase it
+          </button>
+          <button
+            type="button"
+            className="nf-textlink justify-center"
+            onClick={() => setStep("kept")}
+          >
+            Leave it
+          </button>
+        </DrawerFooter>
+      </Sheet>
+    );
+  }
+
+  if (step === "check" && draft) {
+    return (
+      <Sheet
+        title="Keep this one?"
+        says={`Back to whoever owns the phone. It will stand under ${name}.`}
+      >
+        <NoteSlip note={draft} />
+        <DrawerFooter className="px-0">
+          <button
+            type="button"
+            className="nf-btn nf-btn-lg w-full"
+            onClick={() => {
+              keep(draft);
+              onClose();
+            }}
+          >
+            Keep it
+          </button>
+          <button
+            type="button"
+            className="nf-btn nf-btn-alt w-full"
+            onClick={() => setStep("write")}
+          >
+            Change it
+          </button>
+          <button type="button" className="nf-textlink justify-center" onClick={onClose}>
+            Don't keep it
+          </button>
+        </DrawerFooter>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet
+      title="A note for this card"
+      says="Hand the phone to a friend, or put down a memory of your own."
+    >
+      <div role="group" aria-label="How" className="mb-3 flex gap-1.5">
+        {[
+          { label: "Type", on: !drawing },
+          { label: "Draw", on: drawing },
+        ].map(({ label, on }) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={on}
+            className="nf-chip"
+            onClick={() => setDrawing(label === "Draw")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {drawing ? <Pad ink={ink} onInk={setInk} /> : <Words text={text} onText={setText} />}
+      {/* Before anybody has put anything into it, and not once it is gone. */}
+      <p className="mt-3 text-label text-muted-foreground">
+        {lasts
+          ? "It is kept on this phone only, and never goes into a share or a trade. It belongs to the card and not to one copy of it. Clearing this browser loses it, and so does signing in with another name."
+          : "This browser blocks storage, so the note is gone when you close the app."}
+      </p>
+      <DrawerFooter className="px-0">
+        <button
+          type="button"
+          disabled={!draft}
+          className="nf-btn nf-btn-lg w-full disabled:opacity-50"
+          onClick={() => setStep("check")}
+        >
+          Done
+        </button>
+        <button type="button" className="nf-textlink justify-center" onClick={onClose}>
+          Cancel
+        </button>
+      </DrawerFooter>
+    </Sheet>
+  );
+}
+
+function Sheet({ title, says, children }: { title: string; says: string; children: ReactNode }) {
+  return (
+    <>
+      <DrawerHeader>
+        <DrawerTitle>{title}</DrawerTitle>
+        <DrawerDescription>{says}</DrawerDescription>
+      </DrawerHeader>
+      <div className="overflow-y-auto px-5">{children}</div>
+    </>
+  );
+}
+
+function Words({ text, onText }: { text: string; onText: (text: string) => void }) {
+  const left = useId();
+  return (
+    <>
+      <textarea
+        value={text}
+        onChange={(e) => onText(e.target.value)}
+        maxLength={NOTE_LENGTH}
+        rows={2}
+        aria-label="The note"
+        aria-describedby={left}
+        placeholder="Still owes me twenty dollars"
+        className="nf-field resize-none"
+      />
+      <p id={left} className="mt-1 text-right text-meta text-muted-foreground">
+        {NOTE_LENGTH - text.length} left
+      </p>
+    </>
+  );
+}
+
+/** Closer together than this, in the sheet's own units, two points are one. */
+const STEP = 5;
+
+function Pad({
+  ink,
+  onInk,
+}: {
+  ink: readonly Stroke[];
+  onInk: (change: (ink: readonly Stroke[]) => readonly Stroke[]) => void;
+}) {
+  const sheet = useRef<SVGSVGElement>(null);
+  /** The finger that is drawing. A second one laid down meanwhile is a palm. */
+  const pen = useRef<number | null>(null);
+  const spent = ink.reduce((sum, stroke) => sum + stroke.length / 2, 0) >= MAX_POINTS;
+  const full = spent || ink.length >= MAX_STROKES;
+
+  const at = (e: PointerEvent) => {
+    const box = sheet.current?.getBoundingClientRect();
+    if (!box?.width || !box.height) return null;
+    const on = (value: number, edge: number) => Math.min(edge, Math.max(0, Math.round(value)));
+    return [
+      on(((e.clientX - box.left) / box.width) * PAD.width, PAD.width),
+      on(((e.clientY - box.top) / box.height) * PAD.height, PAD.height),
+    ] as const;
+  };
+  const down = (e: PointerEvent) => {
+    if (pen.current !== null || full || e.button !== 0) return;
+    const point = at(e);
+    if (!point) return;
+    pen.current = e.pointerId;
+    sheet.current?.setPointerCapture(e.pointerId);
+    onInk((now) => [...now, point]);
+  };
+  const move = (e: PointerEvent) => {
+    if (pen.current !== e.pointerId || spent) return;
+    const point = at(e);
+    if (!point) return;
+    onInk((now) => {
+      const line = now.at(-1);
+      if (!line) return now;
+      const [x = 0, y = 0] = line.slice(-2);
+      if (Math.hypot(point[0] - x, point[1] - y) < STEP) return now;
+      return [...now.slice(0, -1), [...line, ...point]];
+    });
+  };
+  const up = (e: PointerEvent) => {
+    if (pen.current === e.pointerId) pen.current = null;
+  };
+
+  return (
+    <>
+      <svg
+        ref={sheet}
+        role="img"
+        aria-label="Drawing sheet, for a finger or a pen. Type does the same with a keyboard."
+        viewBox={`0 0 ${PAD.width} ${PAD.height}`}
+        // Or a line drawn downwards pulls the sheet it is on off the screen.
+        data-vaul-no-drag
+        className="nf-pad"
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+      >
+        <Ink strokes={ink} />
+      </svg>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p role="status" className="text-meta text-muted-foreground">
+          {full ? "That's all the ink there is." : ""}
+        </p>
+        <button
+          type="button"
+          disabled={ink.length === 0}
+          onClick={() => onInk((now) => now.slice(0, -1))}
+          className="nf-turn -mr-2.5"
+        >
+          <Undo2 aria-hidden className="h-4 w-4" />
+          Undo
+        </button>
+      </div>
+    </>
+  );
+}
