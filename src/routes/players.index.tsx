@@ -1,5 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { useEventBundle } from "@/hooks/use-event-bundle";
@@ -1451,6 +1459,14 @@ function PlayersPage() {
   // own stage, and a second stage behind it would dim the room twice.
   const presenting = milestone.milestoneReveal !== null;
 
+  // Under the set ticket, or first under "My Vault" when there is none or it was put further down.
+  // It arrives late, so everything somebody may be reaching for stands above it: what it moves is
+  // cards. Gone while searching, where the next thing under the field is what was found.
+  const news = searching ? null : (
+    <NewSinceStrip items={newCards} onOpen={openNewCard} onDismiss={dismissNew} className="mt-4" />
+  );
+  const newsUnderSets = order[0] === TROPHIES_SECTION && !rearranging;
+
   return (
     <div className="card-bg min-h-[var(--page-min-h)]">
       {/* The same viewer a roster card opens into, and deliberately WITHOUT a
@@ -1614,11 +1630,6 @@ function PlayersPage() {
                   wasMember={wasMember}
                   syncError={sync.status === "error" ? sync.message : null}
                 />
-                {/* THE ONE THING HERE THAT ARRIVES LATE AND PUSHES. A strip of cards is empty on
-                    almost every load, and holding ~150px open for it would cost every visit to save
-                    one shift on the few with news. It is last, below every control up here, so what
-                    it moves is never under a thumb already reaching for one of them. */}
-                <NewSinceStrip items={newCards} onOpen={openNewCard} onDismiss={dismissNew} />
               </>
             )}
           </aside>
@@ -1719,64 +1730,65 @@ function PlayersPage() {
             sit as peers, the accent on their headers is what says so. Nothing is
             rendered at zero — no header, no slots, no silhouettes. An unpulled
             secret is not "missing", it is unknown. */}
+            {!newsUnderSets && news}
             {order.map((id, i) => {
               const section = sectionsById.get(id);
               if (!section) return null;
               return (
-                // Scroll target for the finished sets, plus a brief ring so it is
-                // obvious which shelf you just landed on.
-                <div
-                  key={id}
-                  ref={(el) => {
-                    shelfRefs.current.set(id, el);
-                  }}
-                  className={cn(
-                    // Clears the sticky site header (4rem + its safe-area inset) plus
-                    // a little air: scrollIntoView({block:"start"}) otherwise lands the
-                    // shelf's title underneath it.
-                    "scroll-mt-[calc(4rem+env(safe-area-inset-top)+1rem)] rounded-xl transition-shadow wide:scroll-mt-24",
-                    flashed === id && "ring-2 ring-primary/60",
-                  )}
-                >
-                  {section.kind === "trophies" && !rearranging ? (
-                    <SetIndex {...setsDone} />
-                  ) : (
-                    <VaultSection
-                      title={section.title}
-                      meta={section.meta}
-                      accent={section.kind === "secrets" ? section.accent : undefined}
-                      open={shelfOpen(id)}
-                      onOpenChange={() => toggle(id)}
-                      canMoveUp={i > 0}
-                      canMoveDown={i < order.length - 1}
-                      onMove={(delta) => move(id, delta)}
-                      // The order of two shelves out of five says nothing about the other three.
-                      rearranging={rearranging && whole}
-                      heldOpen={wanted !== ""}
-                    >
-                      {section.kind === "roster" ? (
-                        renderRosterBody()
-                      ) : section.kind === "trophies" ? (
-                        <SetList {...setsDone} />
-                      ) : section.kind === "favourites" ? (
-                        // Both kinds of card land on one shelf, each drawn by the
-                        // renderer it would have had downstairs, so a pinned card
-                        // looks like itself rather than like a third thing.
-                        cardGrid(
-                          section.items.map((f) =>
-                            f.kind === "roster"
-                              ? rosterTile(f.row, section.items.length === 1)
-                              : secretTile(f.card, false, section.items.length === 1),
-                          ),
-                          section.items.length === 1,
-                        )
-                      ) : (
-                        cardGrid(
-                          <>
-                            {section.items.map((card) =>
-                              secretTile(card, true, section.items.length === 1 && !section.more),
-                            )}
-                            {/* The one exception to this feature's silence, and only
+                <Fragment key={id}>
+                  {/* Scroll target for the finished sets, plus a brief ring so it is
+                    obvious which shelf you just landed on. */}
+                  <div
+                    ref={(el) => {
+                      shelfRefs.current.set(id, el);
+                    }}
+                    className={cn(
+                      // Clears the sticky site header (4rem + its safe-area inset) plus
+                      // a little air: scrollIntoView({block:"start"}) otherwise lands the
+                      // shelf's title underneath it.
+                      "scroll-mt-[calc(4rem+env(safe-area-inset-top)+1rem)] rounded-xl transition-shadow wide:scroll-mt-24",
+                      flashed === id && "ring-2 ring-primary/60",
+                    )}
+                  >
+                    {section.kind === "trophies" && !rearranging ? (
+                      <SetIndex {...setsDone} />
+                    ) : (
+                      <VaultSection
+                        title={section.title}
+                        meta={section.meta}
+                        accent={section.kind === "secrets" ? section.accent : undefined}
+                        open={shelfOpen(id)}
+                        onOpenChange={() => toggle(id)}
+                        canMoveUp={i > 0}
+                        canMoveDown={i < order.length - 1}
+                        onMove={(delta) => move(id, delta)}
+                        // The order of two shelves out of five says nothing about the other three.
+                        rearranging={rearranging && whole}
+                        heldOpen={wanted !== ""}
+                      >
+                        {section.kind === "roster" ? (
+                          renderRosterBody()
+                        ) : section.kind === "trophies" ? (
+                          <SetList {...setsDone} />
+                        ) : section.kind === "favourites" ? (
+                          // Both kinds of card land on one shelf, each drawn by the
+                          // renderer it would have had downstairs, so a pinned card
+                          // looks like itself rather than like a third thing.
+                          cardGrid(
+                            section.items.map((f) =>
+                              f.kind === "roster"
+                                ? rosterTile(f.row, section.items.length === 1)
+                                : secretTile(f.card, false, section.items.length === 1),
+                            ),
+                            section.items.length === 1,
+                          )
+                        ) : (
+                          cardGrid(
+                            <>
+                              {section.items.map((card) =>
+                                secretTile(card, true, section.items.length === 1 && !section.more),
+                              )}
+                              {/* The one exception to this feature's silence, and only
                                 in this exact shape: ONE tile at the end of an open
                                 set, whether one card is left in it or twenty.
 
@@ -1802,14 +1814,16 @@ function PlayersPage() {
                                 that does not exist. There is no client-side way to
                                 know, and a horizon that might be a lie is worse
                                 than no horizon. */}
-                            {section.more && <MysterySlot back={cardBack.data?.urls ?? null} />}
-                          </>,
-                          section.items.length === 1 && !section.more,
-                        )
-                      )}
-                    </VaultSection>
-                  )}
-                </div>
+                              {section.more && <MysterySlot back={cardBack.data?.urls ?? null} />}
+                            </>,
+                            section.items.length === 1 && !section.more,
+                          )
+                        )}
+                      </VaultSection>
+                    )}
+                  </div>
+                  {i === 0 && newsUnderSets && news}
+                </Fragment>
               );
             })}
             {/* Silent over a read that failed: that has its own words above, and "none" would

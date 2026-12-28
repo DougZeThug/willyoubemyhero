@@ -138,8 +138,9 @@ copy away stops finding it by them. A team nobody holds a card of finds nothing 
 
 ### What is new
 
-A card that came in since you last acted on this row, and in the last day at most, stands above
-your shelves under "New since your last visit". Each one says what is different now. A first copy
+A card that came in since you last acted on this row, and in the last day at most, stands over your
+first cards under "New since your last visit": below the ticket of your complete sets, or right
+below "My Vault" without one. It is away while you search. Each one says what is different now. A first copy
 says "New", the name and its level or finish. A card you had already says "2 copies" and then what
 those copies are: "You now have Rare and Mythic", "Both Rare", or for a player whose older copies
 wear a finish nobody kept, "New one: Gold". The levels always read from the plainest to the best. That

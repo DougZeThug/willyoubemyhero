@@ -987,22 +987,33 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
     );
   });
 
-  it("has what arrived since last time under everything else up there", () => {
-    // It comes late and it pushes, so nothing a thumb could be on its way to may be below it.
-    markVaultSeen("2026-07-01T00:00:00Z");
-    acquired.current = {
-      roster: [{ eventParticipantId: people[0]!.id, acquiredAt: "2026-07-20T00:00:00Z" }],
-      secrets: [],
-    };
-    render(<PlayersPage />);
-    const strip = screen.getByTestId("new-since-strip");
-    expect(strip.closest(".nf-rail")!.lastElementChild!.contains(strip)).toBe(true);
-    for (const above of ["Look at The Gazebo", "Show your Showcase", "Edit showcase"])
-      expect(screen.getByRole("button", { name: above }).compareDocumentPosition(strip)).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
-    acquired.current = undefined;
-  });
+  it.each([
+    ["the ticket of the finished sets", [{ participantId: ME, collection: "pets", label: "Pets", size: 2, completedOn: "2026-07-28", via: "pull" }], ["1 complete set Pets"], "2026-07-01T00:00:00Z"], // prettier-ignore
+    ["My Vault", [], [], "2026-07-01T01:00:00Z"],
+  ])(
+    "has what arrived since last time under %s, and over the cards",
+    async (_, trophies, sets, seen) => {
+      // It comes late and it pushes, so nothing a thumb could be on its way to may be below it.
+      useCollectionTrophies.mockReturnValue({ data: { trophies } });
+      markVaultSeen(seen);
+      acquired.current = {
+        roster: [{ eventParticipantId: people[0]!.id, acquiredAt: "2026-07-20T00:00:00Z" }],
+        secrets: [],
+      };
+      render(<PlayersPage />);
+      const strip = screen.getByTestId("new-since-strip");
+      for (const above of ["Edit showcase", "Find in your vault", "View", ...sets])
+        expect(screen.getByRole("button", { name: above }).compareDocumentPosition(strip)).toBe(
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      const card = screen.getByRole("button", { name: /^Gary The Grill/ });
+      expect(strip.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      // Under the search field comes what it found.
+      await userEvent.click(screen.getByRole("button", { name: "Find in your vault" }));
+      expect(screen.queryByTestId("new-since-strip")).toBeNull();
+      acquired.current = undefined;
+    },
+  );
 
   it("says which levels they have now, and View both turns from the one to the other", async () => {
     markVaultSeen("2026-07-02T00:00:00Z");
