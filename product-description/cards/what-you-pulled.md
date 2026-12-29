@@ -18,8 +18,9 @@ finish — or, for a secret, its prism edge and its level — and the stamp the 
 gave it: NEW, ↑ GOLD, ×3.
 
 A card in the fan is a button, named "Look at" and the card. Where two in one pack share a
-name, its set and its finish are in it too, and which card of the pack it is if that is still
-not enough.
+name, its set is in it too, where it has one, and what the caption under the card says: a player
+card's finish or, on a standard one, its tier, and a secret's level. If that is still not enough,
+so is which card of the pack it is.
 
 Under them: how many cards you now hold, where your streak stands, a milestone to
 claim if you have earned one, a button to share the pack as an image, and a link

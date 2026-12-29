@@ -264,9 +264,9 @@ and theirs on the right, and under every card is what you would hold before and 
 as "2 → 1 held". Accepting is one more step, Review trade, that says the same in full. Your
 own spares lie in a tray beside or below it, and tapping one starts an offer. Two cards of the
 same name each open their line there with the set they are from, and every button tells a screen
-reader the card, its set, the finish it offers and whether it is the last copy. With more than
-one offer there are buttons to the previous and the next, and a count, "2 of 5", that follows
-them and a swipe alike.
+reader the card, its set where it is in one, the finish it offers and whether it is the last
+copy. With more than one offer there are buttons to the previous and the next, and a count,
+"2 of 5", that follows them and a swipe alike.
 
 **Market** has three parts. _Cards_ is the shelf with a price tag on each. _My stall_ is what
 you are selling. _Dust desk_ holds the bonus pull, burning a spare, selling a secret and

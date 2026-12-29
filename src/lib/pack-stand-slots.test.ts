@@ -21,6 +21,7 @@ const base = {
   sold: {},
   pricing: true,
   member: true,
+  outOfSeason: false,
   day: "2026-12-31",
 };
 
@@ -124,5 +125,22 @@ describe("buildStandSlots", () => {
         mySecrets: { data: [{ id: "card-0", count: 3 }], fetching: false, errored: false, ...over },
       })[0].held;
     expect([held({}), held({ fetching: true }), held({ errored: true }), held({ data: [] })]).toEqual([3, null, null, 0]); // prettier-ignore
+  });
+
+  it("takes no empty list of spares for an answer between combines", () => {
+    // Nothing is listed then, theirs or anybody's: not one of these cards has gone anywhere.
+    const secret: PackSecretSlot = { kind: "secret", id: "card-0", pullId: "pull-0", card: { tier: "common" } as never, duplicate: true, tierBefore: "rare", completedCollection: null }; // prettier-ignore
+    const rows = buildStandSlots({
+      ...base,
+      outOfSeason: true,
+      pricing: false,
+      slots: [secret, slot()],
+      mySecrets: { data: [{ id: "card-0", count: 2 }], fetching: false, errored: false },
+      mySpares: { data: { secrets: [], ownedRoster: [] }, fetching: false, errored: false },
+    });
+    expect(rows.map(({ now, held }) => [now, held])).toEqual([
+      [null, 2],
+      [null, null],
+    ]);
   });
 });

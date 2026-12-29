@@ -14,6 +14,8 @@ type Secrets = readonly { id: string; count: number }[];
 type Vault = {
   /** A guest holds no copies the server could look for. What they hold is on the phone. */
   member: boolean;
+  /** No combine is on. The server lists nobody's spares then, whatever they hold. */
+  outOfSeason: boolean;
   /** The league day this pack was dealt on. */
   day: string | null;
   mySecrets: { data: Secrets | undefined; fetching: boolean; errored: boolean };
@@ -24,11 +26,11 @@ type Vault = {
 function standing(
   slot: PackSlot,
   sold: boolean,
-  { member, day, mySecrets, mySpares }: Vault,
+  { member, outOfSeason, day, mySecrets, mySpares }: Vault,
 ): Pick<StandSlot, "now" | "held" | "others"> {
   // Sold from this screen, it has gone before the vault hears of it.
   if (sold) return { now: "gone", held: null, others: null };
-  if (member) {
+  if (member && !outOfSeason) {
     const mine = copiesNow(slot, day, mySpares);
     return {
       now: copyNow(slot, day, mySpares),
@@ -38,8 +40,8 @@ function standing(
     };
   }
   // A guest's player cards are on this phone and nowhere else, so the count at the deal is the
-  // count. Their secrets are the server's to count.
-  if (slot.kind === "roster") return { now: null, others: null };
+  // count. A member's may have been traded on since. Secrets are the server's to count for both.
+  if (slot.kind === "roster") return { now: null, others: null, ...(member && { held: null }) };
   const { data, fetching, errored } = mySecrets;
   const held = fetching || errored || !data ? null : countOf(data, slot.id);
   return { now: null, held, others: null };

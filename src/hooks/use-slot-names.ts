@@ -6,9 +6,9 @@ import type { StandSlot } from "@/lib/stand-view";
  * What each card of a pack is called where all somebody has is the name of its button.
  *
  * `short` is its name, as long as no other card that is up goes by it. `full` is always the name,
- * the set and the finish: "Bean Ashby, Pets, Common". Two that agree in all of that have their
- * place in the pack after it. One that is still face down is not hinted at by the number on its
- * twin, and has no name of its own.
+ * the set it is in, if any, and what the caption says: "Bean Ashby, Pets, Common". Two that agree
+ * in all of that have their place in the pack after it. One that is still face down is not hinted
+ * at by the number on its twin, and has no name of its own.
  */
 export function useSlotNames(slots: readonly StandSlot[], revealed: readonly number[]) {
   const setName = useSetName();

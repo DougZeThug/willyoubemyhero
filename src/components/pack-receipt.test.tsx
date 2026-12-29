@@ -61,6 +61,7 @@ function Receipt({ vault, slot = pickles, offline = false, onSell, onRecheck }: 
     mySecrets: { data: undefined, fetching: false, errored: true },
     mySpares: vault,
     member: true,
+    outOfSeason: false,
     day: DAY,
     sold: Object.fromEntries(Object.entries(sold).map(([i, awarded]) => [i, { awarded, copies: 1 }])), // prettier-ignore
     pricing: true,
