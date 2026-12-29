@@ -17,6 +17,15 @@ describe("ZoomPanFrame touch-action", () => {
     expect(frameOf().style.touchAction).toBe("pan-y");
   });
 
+  it("gives it to a viewer that scrolls as well", () => {
+    render(
+      <ZoomPanFrame subject="a" scrolls=".nf-viewer">
+        {() => <div data-testid="child">card</div>}
+      </ZoomPanFrame>,
+    );
+    expect(frameOf().style.touchAction).toBe("pan-y");
+  });
+
   it("claims the whole gesture in a full-screen viewer", () => {
     render(<ZoomPanFrame subject="a">{() => <div data-testid="child">card</div>}</ZoomPanFrame>);
     expect(frameOf().style.touchAction).toBe("none");

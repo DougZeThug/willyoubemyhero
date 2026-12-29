@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { displayCards, pulledCards, pulledIdOf, standIdOf } from "./viewer-cards";
 import { rarityStyle } from "@/lib/card-rarity";
 import { LOCKED_EDITION } from "@/components/locked-card";
+import type { OwnedSecret } from "@/lib/secret-cards";
 import type { StandSlot } from "@/lib/stand-view";
 import { makeParticipant, uuid } from "@/test/fixtures";
 
@@ -32,7 +33,8 @@ const secret: StandSlot = {
   edition: null,
   ep: null,
 };
-const pack = { bundle: null, art: undefined, eventBack: back, day: "2026-12-26" };
+const nobodys: OwnedSecret[] = [];
+const pack = { bundle: null, art: undefined, eventBack: back, day: "2026-12-26", mine: nobodys };
 
 describe("a pack's cards, held up", () => {
   it("are the prints that came out of it, on the day it was dealt", () => {
@@ -69,6 +71,53 @@ describe("a pack's cards, held up", () => {
     // Nobody could say how many.
     expect(pulledCards([roster({ held: null, now: "unread" })], pack)[0]).toMatchObject({
       copies: 0,
+    });
+  });
+
+  describe("and the words that are printed on them", () => {
+    const words = { people: ["Dana", "KJ"], cardText: "Will fetch.\nWon’t give it back." };
+    /** What they own: the best copy of the print, with its words, and one that is all art. */
+    const best = { ...pet, ...words, tier: "mythic", count: 2, firstPulledOn: "2026-05-01", ownerCount: 4 }; // prettier-ignore
+    const artOnly = { ...pet, id: "cat", name: "Biscuit", count: 1, firstPulledOn: "2026-05-01", ownerCount: 1 }; // prettier-ignore
+    const own: typeof pack = { ...pack, mine: [artOnly, best] as never };
+    const held = (now: StandSlot["now"]): StandSlot => ({ ...secret, copies: 2, held: 2, now });
+    const said = (now: StandSlot["now"], from = own) => {
+      const { people, cardText } = pulledCards([held(now)], from)[0] as Partial<typeof words>;
+      return { people, cardText };
+    };
+
+    it.each([
+      ["theirs", "held"],
+      ["theirs by the last answer", "confirming"],
+      ["promised in an offer", "offer"],
+      ["up for sale", "market"],
+      ["another finish by now", "changed"],
+      ["a guest's own, which no list of spares knows", null],
+    ] as const)("come with a copy that is %s", (_, now) => {
+      expect(said(now)).toEqual(words);
+    });
+
+    it.each([
+      ["has left", "gone"],
+      ["is being asked after", "checking"],
+      ["nobody could ask after", "unread"],
+    ] as const)("stay away from a copy that %s", (_, now) => {
+      expect(said(now)).toEqual({ people: undefined, cardText: undefined });
+    });
+
+    it("and from a print that is not on this collector's own list, or not yet", () => {
+      expect(said("held", pack)).toEqual({ people: undefined, cardText: undefined });
+      expect(said(null, { ...pack, mine: [artOnly] as never })).toEqual({ people: undefined, cardText: undefined }); // prettier-ignore
+    });
+
+    it("and are not made up for a card that is all art", () => {
+      const cat: StandSlot = { ...held("held"), slot: { ...secret.slot, id: "cat", card: { ...pet, id: "cat" } } as never }; // prettier-ignore
+      expect(pulledCards([cat], own)[0]).toMatchObject({ people: undefined, cardText: undefined });
+    });
+
+    it("are all that comes from there: the copy stays the one the pack dealt", () => {
+      const [dog] = pulledCards([held("held")], own);
+      expect(dog).toMatchObject({ tier: "rare", copies: 2, pulledOn: "2026-12-26", firstPulledOn: "2026-12-26", ownerCount: null, place: secret.place, now: "held" }); // prettier-ignore
     });
   });
 });

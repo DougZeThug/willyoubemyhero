@@ -334,6 +334,12 @@ const FACES = [
   { x: 0.55, y: 0.47 },
 ];
 
+/** The two badges that start out with an animal lying low on its card, and the middle of its eyes. */
+const LOW = {
+  pets: { id: "023e", x: 0.62, y: 0.53 },
+  legacyPets: { id: "0457", x: 0.72, y: 0.52 },
+};
+
 test("the medal of a set has the part of the card in it where the face is", async ({
   page,
   server,
@@ -348,35 +354,127 @@ test("the medal of a set has the part of the card in it where the face is", asyn
   await collector(page, server);
   server.set("getMySecrets", {
     pulled: spares.secrets.length,
-    cards: secrets.map((card) => ({ ...card, artUrl: art })),
+    cards: [
+      ...secrets.map((card) => ({ ...card, artUrl: art })),
+      ...Object.entries(LOW).map(([collection, { id }]) => ({
+        ...secrets[0],
+        id,
+        collection,
+        artUrl: art,
+      })),
+    ],
+  });
+  server.set("getCollectionTrophies", {
+    trophies: [
+      ...trophies,
+      ...Object.keys(LOW).map((set) => ({ ...trophies[0], collection: set, size: 1 })),
+    ],
   });
   await page.goto("/you");
   const medals = page.locator(".nf-medals .nf-emblem");
-  await expect(medals).toHaveCount(6);
+  await expect(medals).toHaveCount(8);
   await medals.first().scrollIntoViewIfNeeded();
-  await expect(medals.locator("img")).toHaveCount(6);
+  await expect(medals.locator("img")).toHaveCount(8);
   for (const medal of await medals.all()) {
-    const off = await medal.evaluate((circle, faces) => {
-      const img = circle.querySelector("img")!;
-      const c = circle.getBoundingClientRect();
-      const p = img.getBoundingClientRect();
-      // Across, the picture is as wide as its box; down, the box ends before the card does.
-      const from = (x: number, y: number) =>
-        Math.hypot(
-          p.left + x * p.width - (c.left + c.width / 2),
-          p.top + y * 1.4 * p.width - (c.top + c.height / 2),
-        ) /
-        (c.width / 2);
-      return {
-        faces: faces.map((at) => from(at.x, at.y)),
-        gap: Math.max(p.left - c.left, p.top - c.top, c.right - p.right, c.bottom - p.bottom),
-      };
-    }, FACES);
+    const set = await medal.getAttribute("data-low");
+    const low = set && set in LOW ? LOW[set as keyof typeof LOW] : null;
+    const off = await medal.evaluate(
+      (circle, faces) => {
+        const img = circle.querySelector("img")!;
+        const c = circle.getBoundingClientRect();
+        const p = img.getBoundingClientRect();
+        // Across, the picture is as wide as its box; down, the box ends before the card does.
+        const from = (x: number, y: number) =>
+          Math.hypot(
+            p.left + x * p.width - (c.left + c.width / 2),
+            p.top + y * 1.4 * p.width - (c.top + c.height / 2),
+          ) /
+          (c.width / 2);
+        return {
+          faces: faces.map((at) => from(at.x, at.y)),
+          gap: Math.max(p.left - c.left, p.top - c.top, c.right - p.right, c.bottom - p.bottom),
+        };
+      },
+      low ? [low] : FACES,
+    );
     // Nought is the middle of the medal and one its rim.
-    for (const at of off.faces) expect(at).toBeLessThan(0.85);
+    for (const at of off.faces) expect(at).toBeLessThan(low ? 0.15 : 0.85);
     // And no side of the circle is left without picture. Its own edge is two pixels.
     expect(off.gap).toBeLessThanOrEqual(2);
   }
+});
+
+// With a real finger: a mouse has a wheel, and never felt that the card held on to the page.
+test("a finger on the artwork scrolls to what the card says", async ({
+  page,
+  server,
+  hasTouch,
+}) => {
+  test.skip(!hasTouch, "Only a finger scrolls by dragging.");
+  await collector(page, server);
+  const cardText = "Volume 97\n\nKnown for\nThe third verse. The extra lap. Leaving last.";
+  server.set("getMySecrets", {
+    pulled: spares.secrets.length,
+    cards: secrets.map((card) => ({ ...card, cardText })),
+  });
+  await page.goto("/players");
+  const open = page.locator("section").getByRole("button", { name: /^Bean Ashby/ });
+  await open.first().click();
+  const viewer = page.locator(".nf-viewer");
+  const print = viewer.getByTestId("card-viewer-card");
+  await viewer.getByText("What the card says").click();
+  const at = () => viewer.evaluate((room) => Math.round(room.scrollTop));
+  /** Once the last throw has run out: it goes on over anything the page is told meanwhile. */
+  const put = async (top: number) => {
+    await expect
+      .poll(async () => {
+        const before = await at();
+        await page.waitForTimeout(120);
+        return (await at()) - before;
+      })
+      .toBe(0);
+    await viewer.evaluate((room, y) => void (room.scrollTop = y), top);
+  };
+  await put(0);
+
+  const cdp = await page.context().newCDPSession(page);
+  const drag = async (by: number, { rest = 0, step = 20 } = {}) => {
+    const box = (await print.boundingBox())!;
+    const from = { x: box.x + box.width / 2, y: by < 0 ? box.y + box.height * 0.7 : 180 };
+    // Dated by hand. A slow machine takes longer over a move than a finger rests on a card.
+    let timestamp = Date.now() / 1000;
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: y === undefined ? [] : [{ x: from.x, y }],
+        timestamp,
+      });
+    await touch("touchStart", from.y);
+    timestamp += rest / 1000;
+    for (let i = 1; i <= 10; i++) {
+      timestamp += step / 1000;
+      await touch("touchMove", from.y + (by * i) / 10);
+    }
+    await touch("touchEnd");
+  };
+
+  await drag(-200);
+  await expect.poll(at).toBeGreaterThan(100);
+  await put(0);
+  await drag(-200, { step: 90 });
+  await expect.poll(at).toBeGreaterThan(100);
+  // Back up the page the same way, and not out of the card.
+  await put(120);
+  await drag(90);
+  await expect.poll(at).toBeLessThan(80);
+  await expect(viewer).toBeVisible();
+  // One that rests on the print first is there for the print.
+  await put(0);
+  await drag(-200, { rest: 450 });
+  expect(await at()).toBe(0);
+  // And from the top, down is still the way out.
+  await drag(200);
+  await expect(viewer).toBeHidden();
 });
 
 test("a sheet can be worked and left with a keyboard, back to where it was opened", async ({

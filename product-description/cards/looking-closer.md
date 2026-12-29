@@ -39,18 +39,23 @@ screen by state rather than by area.
 | At 1x                                          | Magnified                           |
 | ---------------------------------------------- | ----------------------------------- |
 | The card leans under a finger or a mouse       | The card is flat and inert          |
-| A drag tilts and does not scroll the page      | A drag pans the card                |
+| A finger that rests first tilts it any way     | A drag pans the card                |
+| A swipe up or down scrolls what is under it    | A drag pans the card                |
 | A fast horizontal swipe steps to the next card | A drag is a pan and never navigates |
 | A tap turns the card over                      | A tap still turns the card over     |
 | A double tap magnifies to 2.4x                 | A double tap returns to 1x          |
 
-> Technical note: the hero card claims the entire touch gesture — the page will
-> not scroll while a finger is on it. That is not tuning, it is the only option:
-> a browser decides once, at the start of a gesture, whether it owns the pan, and
-> it never hands one back. The middle setting used to be in place and produced
-> the complaint that "holding it barely tilts": vertical travel never reached the
-> card at all, and the moment a thumb drifted a few pixels down the browser
-> cancelled the gesture and the card snapped flat mid-drag.
+A card on its own screen has its words, its copies and its print details under it, and with those open
+it is most of what a thumb can reach. So a swipe that starts on the art scrolls the page, both ways and
+at its own speed. The card keeps what the page has no use for: a finger that stayed put for about a third
+of a second before it moved, every drag where there is nothing left over to scroll, and a pull down at
+the very top, which is still the way out.
+
+> Technical note: a browser decides once, at the start of a gesture, whether it owns the pan, and never
+> hands one back. The first move of a drag is therefore where the card says whether it wants it. Leaving
+> every vertical drag to the browser had been tried, and produced the complaint that "holding it barely
+> tilts". Claiming every one of them came after that, and left a page that would not scroll. The Show
+> stage and the pack's reveal have nothing to scroll and still claim the whole gesture.
 
 ## The interaction, event by event
 

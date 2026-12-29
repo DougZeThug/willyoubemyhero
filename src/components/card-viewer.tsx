@@ -12,7 +12,7 @@ import {
   Smartphone,
   Star,
 } from "lucide-react";
-import { HoloCard, NO_FLICK, NO_FLICK_GYRO } from "@/components/holo-card";
+import { HoloCard, NO_FLICK, type HoloGestures } from "@/components/holo-card";
 import { LockedCard, LOCKED_RARITY } from "@/components/locked-card";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
 import { badgeFor } from "@/components/card-badge";
@@ -131,12 +131,16 @@ export const lookLabel = (card: ViewerCard) =>
   card.kind === "secret" ? secretTierLabel(card.tier) : editionStyle(card.edition).label;
 
 /** Whether that copy is still theirs, as far as anybody has said. */
-export const stillHere = ({ now }: ViewerCard) =>
+export const stillHere = ({ now }: Pick<ViewerCard, "now">) =>
   now !== "gone" && now !== "checking" && now !== "unread";
 
 /** What there is to know about where it is. A copy that is simply there needs no word. */
 const whereabouts = ({ now }: ViewerCard) =>
   now && now !== "held" && now !== "confirming" && now !== "last" ? NOW_SAYS[now] : null;
+
+/** How much of a finger is the card's is for the frame round it to say, so the card claims none. */
+const IN_FRAME: HoloGestures = { ...NO_FLICK, pageScroll: true };
+const IN_FRAME_GYRO: HoloGestures = { ...IN_FRAME, gyro: true };
 
 /**
  * The print itself, at full size: turned by its owner, lit by the hand holding it.
@@ -180,7 +184,7 @@ export function ViewerFace({
           onFlippedChange={onFlippedChange}
           interactive={!still}
           // The horizontal throw means "next card" here.
-          gestures={gyro ? NO_FLICK_GYRO : NO_FLICK}
+          gestures={gyro ? IN_FRAME_GYRO : IN_FRAME}
           backContent={card.back}
           onClick={tap?.run}
           clickLabel={tap?.label}
@@ -525,9 +529,11 @@ export function CardViewer({
           <CardStage prev={turn(-1)} next={turn(1)}>
             <ZoomPanFrame
               subject={standing(card)}
+              scrolls=".nf-viewer"
               onSwipe={go}
-              // Down to leave, up for more. The one gesture reader owns both, so
-              // there is no second layer contending for the same pointer.
+              // Down to leave, up for more, where the page has no use for the finger. The one
+              // gesture reader owns both, so there is no second layer contending for the same
+              // pointer.
               onVerticalSwipe={(dir) => (dir === 1 ? onClose() : onDetails?.())}
               onTap={() => {
                 if (!locked) toggleFlip();
@@ -622,7 +628,9 @@ export function CardViewer({
                 />
               )}
               {copies}
-              {card.kind === "secret" && card.cardText && <CardWords text={card.cardText} />}
+              {card.kind === "secret" && card.cardText?.trim() && (
+                <CardWords text={card.cardText} />
+              )}
               {/* Shut on a slot nobody has opened: what the copy is would give the card away. */}
               {!locked && (
                 <PrintDetails

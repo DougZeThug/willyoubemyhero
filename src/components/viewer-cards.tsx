@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- builders, not components: what they hand back holds the card's back, which is why this is a .tsx */
 import { CardBackPanel } from "@/components/card-back-panel";
-import type { ViewerCard } from "@/components/card-viewer";
+import { stillHere, type ViewerCard } from "@/components/card-viewer";
 import { LOCKED_EDITION } from "@/components/locked-card";
 import { SecretBackPanel } from "@/components/secret-back-panel";
 import { toEdition } from "@/lib/card-edition";
@@ -168,6 +168,19 @@ export function pulledIdOf({ slot, ep, place }: StandSlot): string | null {
 const copiesNow = ({ held, copies }: StandSlot) => (held === undefined ? (copies ?? 1) : held) ?? 0;
 
 /**
+ * What a secret says and who is on it, off the collector's own copy of the print.
+ *
+ * A pack is signed without either: it is dealt face down, and both give a card away. They come
+ * from the list of what somebody owns, so only for a print that is on it, and only while the very
+ * copy that was dealt is theirs by the rule everything else in the details goes by. The words and
+ * nothing more: that list knows the best copy of a print, and this one may be the plainest.
+ */
+function readableLines(cardId: string, now: ViewerCard["now"], mine: readonly OwnedSecret[]) {
+  const print = stillHere({ now }) ? mine.find((one) => one.id === cardId) : undefined;
+  return { people: print?.people, cardText: print?.cardText };
+}
+
+/**
  * A pack's cards as they came out of it, to be held up one at a time.
  *
  * The copy that was pulled and not the best one in the vault: a standard print of a card
@@ -182,9 +195,12 @@ export function pulledCards(
     art,
     eventBack,
     day,
+    mine,
   }: Pick<CardShelf, "bundle" | "art" | "eventBack"> & {
     /** The league day the pack was dealt on. */
     day: string;
+    /** The secrets they hold, or nothing until the server has said. */
+    mine: readonly OwnedSecret[];
   },
 ): ViewerCard[] {
   return turned.flatMap((stand) => {
@@ -195,7 +211,7 @@ export function pulledCards(
         { ...slot.card, firstPulledOn: day, count, ownerCount: null },
         { eventBack, completed: !!slot.completedCollection, pulledOn: day },
       );
-      return { ...print, place, now };
+      return { ...print, ...readableLines(slot.id, now, mine), place, now };
     }
     const name = ep?.participant?.name;
     if (!name) return [];

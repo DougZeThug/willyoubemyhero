@@ -148,11 +148,19 @@ export function waitingRewards<M extends { days: number; earned: boolean; claime
 /** Said before the last reward is collected, and never first learned from the count after it. */
 export const STREAK_RESET_NOTE = "Collecting it starts your streak over at Day 1.";
 
-/** "Two Weeks is waiting, and 2 more after it." for the list above. Null for an empty one. */
-export function waitingLine(waiting: readonly { label: string }[]): string | null {
+/**
+ * What a reward is called by its button and in a sentence: "day 14 reward".
+ *
+ * By the day it was earned on and not by the rung's own title. A reward can be collected long
+ * after, and "Claim Three Days" beside "Day 9" read as if the run were three days long.
+ */
+export const rewardName = ({ days }: { days: number }) => `day ${days} reward`;
+
+/** "The day 14 reward is waiting, and 2 more after it." for the list above. Null for an empty one. */
+export function waitingLine(waiting: readonly { days: number }[]): string | null {
   const [next, ...rest] = waiting;
   if (!next) return null;
-  return `${next.label} is waiting${rest.length > 0 ? `, and ${rest.length} more after it` : ""}.`;
+  return `The ${rewardName(next)} is waiting${rest.length > 0 ? `, and ${rest.length} more after it` : ""}.`;
 }
 
 /** What collecting one hands over: "A bonus secret card: Rare or better." */

@@ -249,7 +249,15 @@ describe("claiming a rung from home", () => {
 
   it("offers the claim where the streak is, not two taps away on the pack", () => {
     renderCard({ streak: streak(), waiting: [claimable], canClaim: true });
-    expect(screen.getByRole("button", { name: "Claim Three Days" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Claim day 3 reward" })).toBeInTheDocument();
+  });
+
+  it("names it by the day it was earned on, beside the streak as it really stands", () => {
+    // Somebody nine days in who never took the first one: the run is not three days long.
+    renderCard({ streak: streak({ current: 9 }), waiting: [claimable], canClaim: true });
+    expect(screen.getByRole("button", { name: "Claim day 3 reward" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Day 9 of your streak/ })).toBeInTheDocument();
+    expect(screen.queryByText(/three days/i)).toBeNull();
   });
 
   it.each([
@@ -268,7 +276,7 @@ describe("claiming a rung from home", () => {
   it("hands the rung back when it is pressed", async () => {
     const onClaim = vi.fn();
     renderCard({ streak: streak(), waiting: [claimable], canClaim: true, onClaim });
-    await userEvent.click(screen.getByRole("button", { name: "Claim Three Days" }));
+    await userEvent.click(screen.getByRole("button", { name: "Claim day 3 reward" }));
     expect(onClaim).toHaveBeenCalledOnce();
   });
 
@@ -291,7 +299,7 @@ describe("claiming a rung from home", () => {
 
   it("will not spend a claim with no connection behind it", () => {
     renderCard({ streak: streak(), waiting: [claimable], canClaim: true, offline: true });
-    const claim = screen.getByRole("button", { name: /claim three days/i });
+    const claim = screen.getByRole("button", { name: /claim day 3 reward/i });
     expect(claim).toBeDisabled();
     // Why it can't be pressed goes before what it would pay.
     expect(claim).toHaveAccessibleDescription(/offline/i);
@@ -302,7 +310,7 @@ describe("claiming a rung from home", () => {
     renderCard({ streak: streak({ canClaim: false }), waiting: [claimable], canClaim: false });
     const link = screen.getByRole("link", { name: "Sign in to claim" });
     expect(link).toHaveAttribute("href", "/auth");
-    expect(screen.getByText(/three days is waiting/i)).toBeInTheDocument();
+    expect(screen.getByText(/the day 3 reward is waiting/i)).toBeInTheDocument();
     expect(screen.getByText("A bonus secret card.")).toBeVisible();
     expect(screen.queryByRole("button", { name: /claim/i })).not.toBeInTheDocument();
   });
@@ -312,14 +320,14 @@ describe("claiming a rung from home", () => {
     renderCard({ streak: streak(), waiting: [claimable], canClaim: true, onClaim });
     await userEvent.click(screen.getByRole("button", { name: /your streak/i }));
     const ladder = await screen.findByRole("dialog", { name: "Your streak" });
-    await userEvent.click(within(ladder).getByRole("button", { name: "Claim Three Days" }));
+    await userEvent.click(within(ladder).getByRole("button", { name: "Claim day 3 reward" }));
     expect(onClaim).toHaveBeenCalledOnce();
   });
 
   it("says how many more are waiting behind the one on the button", () => {
     const more = { ...claimable, days: 7, label: "One Week" };
     renderCard({ streak: streak(), waiting: [more, claimable], canClaim: true });
-    expect(screen.getByRole("button", { name: "Claim One Week" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Claim day 7 reward" })).toBeInTheDocument();
     expect(screen.getByText("1 more after this one.")).toBeInTheDocument();
   });
 
@@ -330,7 +338,7 @@ describe("claiming a rung from home", () => {
   });
 
   it("still says a reward came through when there is no button left to say it under", () => {
-    const claimError = "Sixty Days was collected. The card is in your vault.";
+    const claimError = "The day 60 reward was collected. The card is in your vault.";
     renderCard({ streak: streak({ current: 1 }), waiting: [], canClaim: true, claimError });
     expect(screen.getByText(claimError)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /claim/i })).not.toBeInTheDocument();

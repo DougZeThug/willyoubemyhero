@@ -359,6 +359,65 @@ test.describe("the marketplace", () => {
     await expect(stall.getByText(/^sold$/i)).toBeVisible();
   });
 
+  test("shows a copy that is up for sale and keeps it out of both lists of what can go", async ({
+    page,
+    server,
+  }) => {
+    // Two copies of one print, the Mythic already on the stall and the Rare free.
+    const copy = (pullId: string, tier: string, committed?: string) => ({ pullId, cardId: "sec-porch", name: "Porch Lights", artUrl: null, tier, collection: null, lastCopy: false, viewerOwns: true, ...(committed && { committed }) }); // prettier-ignore
+    const holds = (...secrets: object[]) =>
+      server.set("getTradeSpares", { participantId: "p-alice", ownedRoster: [], roster: [], secrets, blocked: [] }); // prettier-ignore
+    await asMember(page);
+    server.set("getActiveEvent", withDust(true));
+    server.set("getDustBalance", { balance: 0 });
+    server.set("getMarketListings", { listings: [], nudgeTopic: null });
+    server.set("getMyStall", {
+      active: [{ id: LISTING, sellerId: "p-alice", price: 90, createdAt: "2026-08-30T00:00:00Z", item: { kind: "secret", name: "Porch Lights", artUrl: null, tier: "mythic", collection: null, concealed: false }, status: "active", buyerId: null, resolvedAt: null }], // prettier-ignore
+      recent: [],
+    });
+    holds(copy("pull-m", "mythic", "market"), copy("pull-r", "rare"));
+    await page.goto("/players/shop");
+
+    /** Open a list and the card in it, and read its copies. */
+    const copiesIn = async (sheet: string) => {
+      const dialog = page.getByRole("dialog", { name: sheet });
+      await dialog.getByRole("button", { name: /Porch Lights/ }).click();
+      return dialog.getByRole("list", { name: "Your copies of Porch Lights" });
+    };
+    const shut = async () => {
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    };
+
+    await page.getByRole("button", { name: "Dust desk" }).click();
+    await expect(page.getByRole("button", { name: /^sell a secret/i })).toContainText("+30");
+    await page.getByRole("button", { name: /^sell a secret/i }).click();
+    const desk = await copiesIn("Sell a secret");
+    await expect(desk.getByRole("listitem")).toHaveCount(2);
+    await expect(desk.getByRole("button")).toHaveCount(1);
+    await expect(desk.getByRole("button")).toContainText("You keep Mythic");
+    await expect(desk.getByText("Up for sale")).toBeVisible();
+    await shut();
+
+    await page.getByRole("button", { name: "My stall" }).click();
+    await page.getByRole("button", { name: /list a spare/i }).click();
+    await expect(page.getByText("1 spare copy, of 1 card.")).toBeVisible();
+    const picker = await copiesIn("List a spare");
+    await expect(picker.getByRole("button")).toHaveCount(1);
+    await shut();
+
+    // Withdrawn, and both of them can go again without a reload.
+    server.set("cancelMarketListing", { ok: true });
+    server.set("getMyStall", { active: [], recent: [] });
+    holds(copy("pull-m", "mythic"), copy("pull-r", "rare"));
+    await page.getByRole("button", { name: "Withdraw" }).click();
+    await expect(page.getByText("Nothing on your stall")).toBeVisible();
+    await page.getByRole("button", { name: /list a spare/i }).click();
+    const again = await copiesIn("List a spare");
+    await expect(again.getByRole("button")).toHaveCount(2);
+    await expect(again.getByText("Up for sale")).toHaveCount(0);
+  });
+
   test("keeps the shelf off the screen while the commissioner has dust off", async ({
     page,
     server,

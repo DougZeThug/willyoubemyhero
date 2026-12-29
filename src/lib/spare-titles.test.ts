@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardKeyOf, finishName, keptFinishes, sparesIn, titlesOf } from "./spare-titles";
+import { cardKeyOf, finishName, houseRefuses, keptFinishes, shelfRefuses, sparesIn, titlesOf } from "./spare-titles"; // prettier-ignore
 import type { SecretTier } from "./secret-rarity";
 import type { TradeItemView } from "./trades";
 import { bigCollection } from "@/test/big-collection";
@@ -58,6 +58,45 @@ describe("titlesOf", () => {
     expect(only!.spare).toBe(false);
     expect(titlesOf([roster("a", "gold")])[0]!.spare).toBe(true);
     expect(sparesIn([only!])).toBe(0);
+  });
+});
+
+describe("a copy that is spoken for", () => {
+  const toSpare = (...taken: (string | undefined)[]) =>
+    titlesOf(taken.map((why, i) => ({ ...secret(`${i}`, "rare"), taken: why })))[0]!.toSpare;
+
+  it("is still in the list, and is not one of the spares", () => {
+    const up = { ...secret("a", "mythic"), taken: "Up for sale" };
+    const [title] = titlesOf([up, secret("b", "rare")]);
+    expect(title!.copies).toHaveLength(2);
+    // The other half can go, and all of them together never come to more than are free.
+    expect(toSpare("Up for sale", undefined)).toBe(1);
+    expect(toSpare("Up for sale", undefined, undefined)).toBe(1);
+    expect(toSpare(undefined, undefined, undefined)).toBe(2);
+    expect(toSpare("Up for sale", "In a pending offer")).toBe(0);
+    expect(sparesIn([title!])).toBe(1);
+  });
+
+  const free = {};
+  const listed = { committed: "market" } as const;
+  const promised = { committed: "offer" } as const;
+
+  it("is nothing for the house, whichever way it was promised", () => {
+    expect([free, listed, promised].map(houseRefuses)).toEqual([undefined, "Up for sale", "In a pending offer"]); // prettier-ignore
+  });
+
+  it("goes up for sale once, and a secret in an offer may still", () => {
+    expect([free, listed, promised].map((c) => shelfRefuses(c))).toEqual([undefined, "Up for sale", undefined]); // prettier-ignore
+  });
+
+  it("counts as gone for the one copy of a player card that always stays", () => {
+    const all = (...copies: { committed?: "market" | "offer" }[]) =>
+      copies.map((copy) => shelfRefuses(copy, copies));
+    expect(all(free, free)).toEqual([undefined, undefined]);
+    expect(all(listed, free)).toEqual(["Up for sale", "You keep this one"]);
+    expect(all(promised, free)).toEqual(["In a pending offer", "You keep this one"]);
+    expect(all(listed, free, free)).toEqual(["Up for sale", undefined, undefined]);
+    expect(all(listed, promised, free)).toEqual(["Up for sale", "In a pending offer", "You keep this one"]); // prettier-ignore
   });
 });
 

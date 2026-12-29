@@ -30,7 +30,7 @@ header carries a small flame with a 3 beside it, and under "Today's Pack" it say
 _Day 3 — streak alive._
 
 You rip the pack, walk the cards, and the summary at the end has a new block in
-it: a flame, "Day 3", and a button reading **Claim Three Days**. You tap it. The
+it: a flame, "Day 3", and a button reading **Claim day 3 reward**. You tap it. The
 screen goes dark, the flame swells, a number climbs to 3, and a card lands
 face-down, lights up from behind and turns over. It is a secret you did not have.
 One button — "Nice" — and you are back on the summary, where the block now says
@@ -141,14 +141,15 @@ block will be there next time. Leaving it until the streak dies does not.
 
 ### The tap that starts something
 
-**Claim.** Everything up to it is free. Beside "Claim Three Days" stands what it hands over: _A bonus
+**Claim.** Everything up to it is free. Beside "Claim day 3 reward" stands what it hands over: _A bonus
 secret card._ and from day 7 on the least it can be, _A bonus secret card: Rare or better._ Somebody
 who has to sign in first reads the same line.
 
 The button offers the **highest** rung you have earned and not yet cashed, not
 the lowest, so somebody arriving at day 14 having never claimed collects the big
-one first and works down on the next taps rather than up. Under it is what is behind it:
-_2 more after this one._
+one first and works down on the next taps rather than up. It is named by the day it was earned on, so
+somebody on day 9 who never took the first one reads "Day 9" and beside it "Claim day 3 reward".
+Under it is what is behind it: _2 more after this one._
 
 **Day 60 is the exception, and always comes last.** Taking it restarts the run, and a reward of a run
 that is over can't be collected any more. So whoever arrives at day 60 with others still waiting is
@@ -172,8 +173,8 @@ password. A milestone buys a permanent collection card, and a device-local guest
 identity is one cleared browser away from taking it with them, so the reward is
 tied to something that survives the handset. A guest with an account can claim; a
 member without one cannot. Without an account the block reads **Sign in to
-claim**, and under it _Three Days is waiting. An account keeps it on every phone
-you play from._ With more than one it says _Two Weeks is waiting, and 2 more after it._ See
+claim**, and under it _The day 3 reward is waiting. An account keeps it on every phone
+you play from._ With more than one it says _The day 14 reward is waiting, and 2 more after it._ See
 [signing in](../accounts/signing-in.md).
 
 > Technical note: the account check runs in the server handler and again inside
@@ -230,7 +231,7 @@ rather than a daily one, so the fourth slot is still there.
 Failures are said on the button and never in a toast — a toast announces your
 reward to whoever is glancing at the phone over your shoulder. After every one of them the streak
 is read again. If the answer to a claim got lost on the way back but the claim went through, the
-line says so, over whatever is waiting next: _Two Weeks was collected. The card is in your vault._ It
+line says so, over whatever is waiting next: _The day 14 reward was collected. The card is in your vault._ It
 can only say that while the streak still shows it. When the run is over by the time the phone is back,
 nothing is said, and the card is in the vault all the same. If the claim did not go through, the same
 reward is offered again while its run lasts, and a second tap can't pay twice.
@@ -246,18 +247,18 @@ reward is offered again while its run lasts, and a second tap can't pay twice.
 
 ## Cancel and interrupt
 
-| Event                                       | Before Claim                                                                                                                                                                 | After Claim                                                                                                                                                                                                                |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Back, or closing a sheet                    | Nothing to cancel; the rung stays claimable.                                                                                                                                 | The card is already yours. Dismissing the reveal ends it and does not undo it.                                                                                                                                             |
-| Navigating away inside the app              | Same. The block is where you left it.                                                                                                                                        | Same. The card is in your vault.                                                                                                                                                                                           |
-| Reload                                      | The streak is refetched. Nothing was pending.                                                                                                                                | The reveal does not come back — a reload during it is the same as dismissing it. The card is unaffected.                                                                                                                   |
-| Backgrounded                                | No effect. On return the streak refetches on focus.                                                                                                                          | The reveal's beats are on timers, so it may be waiting at its end. Nothing is lost.                                                                                                                                        |
-| Network lost mid-request                    | The button says _No signal. Tap to try again._ Nothing was written.                                                                                                          | A claim whose answer never came back may still have landed. The streak is read again, and says _Two Weeks was collected. The card is in your vault._ if it did and the run still shows it. Tapping again never pays twice. |
-| The request fails or times out              | The reason is printed under the button: the streak is not there yet, there is nothing to give out right now, or sign in first. None is a failure worth retrying differently. | Same.                                                                                                                                                                                                                      |
-| The token expires or is cleared             | The flame goes blank and the block disappears, rather than the screen retrying behind a spinner. The days are still recorded against the identity.                           | The card belongs to the identity that claimed it, not to the device.                                                                                                                                                       |
-| Changed by someone else                     | Nobody else can affect your streak. A commissioner retiring a secret card removes it from what a milestone can pay, never from anybody's vault.                              | Same.                                                                                                                                                                                                                      |
-| A second tab or device                      | Both read the same streak.                                                                                                                                                   | Both tabs see the same claim; only one of them pays. Two connections racing the same rung produce one claim and one card.                                                                                                  |
-| Reduced motion or presentation mode changes | No effect.                                                                                                                                                                   | The preference is read when the reveal opens, so flipping it mid-reveal changes nothing until the next one.                                                                                                                |
+| Event                                       | Before Claim                                                                                                                                                                 | After Claim                                                                                                                                                                                                                        |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Back, or closing a sheet                    | Nothing to cancel; the rung stays claimable.                                                                                                                                 | The card is already yours. Dismissing the reveal ends it and does not undo it.                                                                                                                                                     |
+| Navigating away inside the app              | Same. The block is where you left it.                                                                                                                                        | Same. The card is in your vault.                                                                                                                                                                                                   |
+| Reload                                      | The streak is refetched. Nothing was pending.                                                                                                                                | The reveal does not come back — a reload during it is the same as dismissing it. The card is unaffected.                                                                                                                           |
+| Backgrounded                                | No effect. On return the streak refetches on focus.                                                                                                                          | The reveal's beats are on timers, so it may be waiting at its end. Nothing is lost.                                                                                                                                                |
+| Network lost mid-request                    | The button says _No signal. Tap to try again._ Nothing was written.                                                                                                          | A claim whose answer never came back may still have landed. The streak is read again, and says _The day 14 reward was collected. The card is in your vault._ if it did and the run still shows it. Tapping again never pays twice. |
+| The request fails or times out              | The reason is printed under the button: the streak is not there yet, there is nothing to give out right now, or sign in first. None is a failure worth retrying differently. | Same.                                                                                                                                                                                                                              |
+| The token expires or is cleared             | The flame goes blank and the block disappears, rather than the screen retrying behind a spinner. The days are still recorded against the identity.                           | The card belongs to the identity that claimed it, not to the device.                                                                                                                                                               |
+| Changed by someone else                     | Nobody else can affect your streak. A commissioner retiring a secret card removes it from what a milestone can pay, never from anybody's vault.                              | Same.                                                                                                                                                                                                                              |
+| A second tab or device                      | Both read the same streak.                                                                                                                                                   | Both tabs see the same claim; only one of them pays. Two connections racing the same rung produce one claim and one card.                                                                                                          |
+| Reduced motion or presentation mode changes | No effect.                                                                                                                                                                   | The preference is read when the reveal opens, so flipping it mid-reveal changes nothing until the next one.                                                                                                                        |
 
 ## Interactions with other systems
 

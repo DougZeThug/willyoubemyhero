@@ -1094,6 +1094,17 @@ img.nf-emblem-face {
   object-position: 50% 0;
   transform-origin: 89% 47%;
 }
+/* Two badges start out with an animal that lies in the lower half of its card, under a sign and a
+   speech bubble. While that card is up (set-emblem.tsx) they go down to it and closer, so the eyes
+   are in the middle. */
+.nf-emblem[data-low="pets"] > img.nf-emblem-face {
+  scale: 2;
+  transform-origin: 73.4% 100%;
+}
+.nf-emblem[data-low="legacyPets"] > img.nf-emblem-face {
+  scale: 1.92;
+  transform-origin: 91.7% 95.8%;
+}
 
 /* ---- One card, up close ----------------------------------------------------- */
 

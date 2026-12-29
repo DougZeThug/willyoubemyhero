@@ -27,7 +27,7 @@ import { useMarketListings, useMyStall } from "@/hooks/use-market";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
 import { useOverdue } from "@/hooks/use-overdue";
 import { counted } from "@/lib/trade-staging";
-import { cardKeyOf, keptFinishes } from "@/lib/spare-titles";
+import { cardKeyOf, keptFinishes, shelfRefuses } from "@/lib/spare-titles";
 import { spendId, spendLanded } from "@/lib/spend-id";
 import type { HeldOf } from "@/hooks/use-held";
 import type { KnownAs } from "@/hooks/use-known-as";
@@ -298,6 +298,8 @@ export function MarketPanel({
     onSuccess: (res) => {
       if (!res.ok) {
         toast(LIST_REFUSALS[res.reason] ?? "Could not list that one");
+        // Told here and not in the list it was picked from, so that one is behind.
+        void invalidateSpares(qc, participantId);
         return;
       }
       void qc.invalidateQueries({ queryKey: myStallKey(participantId) });
@@ -337,6 +339,10 @@ export function MarketPanel({
       ...data.roster.map((r) => ({
         key: r.copyId,
         note: r.assertedBy === "server" ? undefined : <span>unsettled</span>,
+        taken: shelfRefuses(
+          r,
+          data.roster.filter((c) => c.eventParticipantId === r.eventParticipantId),
+        ),
         item: {
           kind: "roster" as const,
           copyId: r.copyId,
@@ -352,6 +358,7 @@ export function MarketPanel({
       })),
       ...data.secrets.map((s) => ({
         key: s.pullId,
+        taken: shelfRefuses(s),
         item: {
           kind: "secret" as const,
           pullId: s.pullId,

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { Minus, RotateCcw, ZoomIn } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCardZoom } from "@/hooks/use-card-zoom";
+import { useSwipeScroll } from "@/hooks/use-swipe-scroll";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 
 /** What one press of a zoom button does. */
@@ -27,6 +28,7 @@ export function ZoomPanFrame({
   onVerticalSwipe,
   onTap,
   allowPageScroll = false,
+  scrolls,
   tools,
   crowded = false,
   note,
@@ -53,6 +55,11 @@ export function ZoomPanFrame({
    * a pan of the magnified card.
    */
   allowPageScroll?: boolean;
+  /**
+   * The same for a viewer that scrolls, named by its selector. The card is what somebody opened it
+   * for, so a finger that rests on it first still has the whole of it (use-swipe-scroll.ts).
+   */
+  scrolls?: string;
   /** What else can be done to the card, beside the zoom. Away while it is magnified. */
   tools?: ReactNode;
   /** There are so many of those that on a phone the lens has to do without its word. */
@@ -67,6 +74,7 @@ export function ZoomPanFrame({
   const reduced = usePrefersReducedMotion();
   const zoomer = useCardZoom({ onSwipe, onVerticalSwipe, onTap });
   const { zoom, zoomed, reset, contentRef } = zoomer;
+  useSwipeScroll(zoomer.frameRef, scrolls);
 
   // The ways back to 1x take themselves off the bar, and the keyboard's place with them. Caught
   // once they have gone and not before: from all the way in, "Zoom in" is refusing focus until
@@ -110,7 +118,7 @@ export function ZoomPanFrame({
         // is a hole the page cannot be scrolled from; a two-finger pinch is
         // still ours under pan-y, and the moment we are magnified we take both
         // axes because every drag is then a pan.
-        style={{ touchAction: allowPageScroll && !zoomed ? "pan-y" : "none" }}
+        style={{ touchAction: (allowPageScroll || scrolls) && !zoomed ? "pan-y" : "none" }}
       >
         <div
           ref={contentRef}

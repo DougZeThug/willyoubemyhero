@@ -18,6 +18,19 @@ describe("SetEmblem", () => {
     expect(badge("pets", held).querySelector("img")).toHaveAttribute("src", "/a.webp");
   });
 
+  it("asks for a crop of its own only for the card that crop is cut for", () => {
+    // However many of the set are held: with that card gone, or in another set, the next one is up.
+    const rest = [card("aa", "pets"), card("bb", "pets"), card("cc", "pets")];
+    const own = (collection: string, cards: OwnedSecret[]) =>
+      badge(collection, cards).querySelector(".nf-emblem")!.getAttribute("data-low");
+    expect(own("pets", [...rest, card("023e-up", "pets")])).toBe("pets");
+    expect(own("legacyPets", [card("0457-up", "legacyPets")])).toBe("legacyPets");
+    expect(own("pets", rest)).toBeNull();
+    expect(own("pets", [...rest, card("023e-up", "porch")])).toBeNull();
+    expect(own("porch", [card("023e-up", "porch")])).toBeNull();
+    expect(own("pets", [])).toBeNull();
+  });
+
   it("is the set's initials once no card of it is held, or none has art", () => {
     for (const cards of [[], [card("a", "porch", null)], [card("a", "pets")]]) {
       const it = badge("porch", cards);

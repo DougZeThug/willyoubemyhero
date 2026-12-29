@@ -748,6 +748,66 @@ describe("a returning collector's spares", () => {
   });
 });
 
+describe("a spare that is spoken for", () => {
+  const held = (pullId: string, tier: string, committed?: "market" | "offer") => ({ pullId, cardId: "card-1", name: "Porch Lights", artUrl: null, tier, collection: null, lastCopy: false, viewerOwns: true, ...(committed && { committed }) }); // prettier-ignore
+  const mine = (over: object) =>
+    sparesFn.mockResolvedValue({ participantId: ME, ownedRoster: [], roster: [], secrets: [], blocked: [], ...over }); // prettier-ignore
+  const picker = async () => {
+    await userEvent.click(await screen.findByRole("button", { name: /list a spare/i, hidden: true })); // prettier-ignore
+    return within(await screen.findByRole("dialog", { name: "List a spare" }));
+  };
+  const copiesOf = async (sheet: ReturnType<typeof within>, name: string) => {
+    const row = sheet.getByRole("button", { name: new RegExp(name) });
+    if (row.getAttribute("aria-expanded") === "false") await userEvent.click(row);
+    return within(sheet.getByRole("list", { name: `Your copies of ${name}` }));
+  };
+
+  it("is shown beside the one that can go, and can go itself once it is withdrawn", async () => {
+    mine({ secrets: [held("p-mythic", "mythic", "market"), held("p-rare", "rare")] });
+    stallFn.mockResolvedValue({ active: [myListing], recent: [] });
+    renderStall();
+    const sheet = await picker();
+    expect(sheet.getByText("1 spare copy, of 1 card.")).toBeInTheDocument();
+    const copies = await copiesOf(sheet, "Porch Lights");
+    expect(copies.getAllByRole("listitem")).toHaveLength(2);
+    expect(copies.getByText("Mythic").closest("li")).toHaveTextContent(/^MythicUp for sale$/);
+    const [rare, ...others] = copies.getAllByRole("button");
+    expect(others).toEqual([]);
+    expect(rare).toHaveTextContent("RareYou keep Mythic");
+    await userEvent.click(rare!);
+    const price = within(await screen.findByRole("dialog", { name: "Set a price" }));
+    listFn.mockResolvedValue({ ok: true, listingId: LISTING, price: 9 });
+    await userEvent.click(price.getByRole("button", { name: /list for/i }));
+    expect(listFn).toHaveBeenCalledWith({ data: { kind: "secret", pullId: "p-rare", price: expect.any(Number) } }); // prettier-ignore
+
+    // Withdrawn: the spares are read again, and this time both of them are free.
+    mine({ secrets: [held("p-mythic", "mythic"), held("p-rare", "rare")] });
+    stallFn.mockResolvedValue({ active: [], recent: [] });
+    cancelFn.mockResolvedValue({ ok: true });
+    // In jsdom the sheet that closed still covers the page for the accessibility tree.
+    const withdraw = { name: "Withdraw", hidden: true };
+    await userEvent.click(await screen.findByRole("button", withdraw));
+    await waitFor(() => expect(screen.queryByRole("button", withdraw)).toBeNull());
+    const again = await copiesOf(await picker(), "Porch Lights");
+    expect(again.getAllByRole("button")).toHaveLength(2);
+  });
+
+  it("may be listed out of an offer, but never the last player card that stays", async () => {
+    const copy = (copyId: string, eventParticipantId: string, committed?: string) => ({ copyId, eventParticipantId, edition: "gold", viewerOwns: true, assertedBy: "server", ...(committed && { committed }) }); // prettier-ignore
+    mine({
+      roster: [copy("a1", "ep-1", "offer"), copy("a2", "ep-1")],
+      secrets: [held("p-offered", "epic", "offer"), held("p-rare", "rare")],
+    });
+    renderStall();
+    const sheet = await picker();
+    expect((await copiesOf(sheet, "Porch Lights")).getAllByRole("button")).toHaveLength(2);
+    const player = await copiesOf(sheet, "Alice Ace");
+    expect(player.queryAllByRole("button")).toEqual([]);
+    expect(player.getByText("In a pending offer")).toBeInTheDocument();
+    expect(player.getByText("You keep this one")).toBeInTheDocument();
+  });
+});
+
 describe("pricing a spare", () => {
   async function staged() {
     await userEvent.click(await screen.findByRole("button", { name: /list a spare/i }));

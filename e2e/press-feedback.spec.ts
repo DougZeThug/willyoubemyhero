@@ -78,6 +78,7 @@ async function settle(el: Locator, done: (s: string) => boolean, budget = 1500) 
 }
 
 const UNDER_TEST = "data-press-under-test";
+const ARRIVED = "data-press-arrived";
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -138,12 +139,12 @@ async function settledBox(target: Locator): Promise<Box | null> {
 /**
  * Hold, watch, release, watch. Findings go in `out`; nothing throws.
  *
- * A press that never reached the control is made once more, because it says nothing about the
+ * A press that never reached the control is made again, because it says nothing about the
  * control. The notice that the live feed is down comes in above a card page at a moment of its
  * own, and on a slow machine that is between the measuring and the press. Something that covers
- * the control for good is still there the second time, and is reported.
+ * the control for good is still there the third time, and is reported.
  */
-async function pressAndRelease(target: Locator, label: string, out: string[], again = true) {
+async function pressAndRelease(target: Locator, label: string, out: string[], tries = 3) {
   const page = target.page();
   let missed = false;
   try {
@@ -172,7 +173,19 @@ async function pressAndRelease(target: Locator, label: string, out: string[], ag
   // role-based locator stops resolving the instant the press it is measuring
   // lands on it, and the measurement times out on the one control it was most
   // worth taking.
-  await target.evaluate((node, attr) => node.setAttribute(attr, ""), UNDER_TEST);
+  //
+  // The control says itself whether the press came in. Looking up what is at that point once
+  // the press is over is a second too late: a page that has moved back by then would have a
+  // press that went elsewhere read as a control that felt nothing.
+  await target.evaluate(
+    (node, [mark, arrived]) => {
+      node.setAttribute(mark, "");
+      node.removeAttribute(arrived);
+      const felt = () => node.setAttribute(arrived, "");
+      node.addEventListener("pointerdown", felt, { once: true, capture: true });
+    },
+    [UNDER_TEST, ARRIVED],
+  );
   const el = page.locator(`[${UNDER_TEST}]`);
   try {
     const rest = await styleOf(el);
@@ -184,20 +197,39 @@ async function pressAndRelease(target: Locator, label: string, out: string[], ag
 
     if (held === rest) {
       // "Nothing changed" reads as a missing treatment and is just as often a
-      // press that never reached the control, so say which. Re-checked here
-      // rather than reused from above because the press itself can move things.
-      const onIt = await pressPointIsOn(el, box);
-      const miss = onIt ? "" : " (and the press point was not on it)";
-      missed = !onIt && again;
+      // press that never reached the control, so say which.
+      const arrived = (await el.getAttribute(ARRIVED)) !== null;
+      const miss = arrived ? "" : " (and the press never reached it)";
+      missed = !arrived && tries > 1;
       if (!missed) out.push(`${label}: nothing changed while it was held — ${rest}${miss}`);
     } else if (after !== rest) out.push(`${label}: kept ${after} after release (rest is ${rest})`);
   } finally {
     await el.evaluate((node, attr) => node.removeAttribute(attr), UNDER_TEST);
-    // Anything the press opened is closed again, or it covers the next target.
-    const menu = page.locator('[role="menu"]');
-    if (await menu.first().isVisible()) await page.keyboard.press("Escape");
+    if (!(await closeMenu(page))) out.push(`${label}: the menu it opened would not close`);
   }
-  if (missed) await pressAndRelease(target, label, out, false);
+  if (missed) await pressAndRelease(target, label, out, tries - 1);
+}
+
+/**
+ * Closes what a press opened, and waits until it is gone, or it is in the way of the next target.
+ *
+ * Escape only while the menu is open. It is still on the screen while it fades, and an Escape
+ * sent then goes to what is under it: it shut the card viewer, and the next button in it was
+ * reported as one that never arrived. One sent before the menu listens for it is lost, so an
+ * open menu is asked again.
+ */
+async function closeMenu(page: Page) {
+  const menu = page.locator('[role="menu"]');
+  for (let i = 0; i < 5; i++) {
+    if ((await menu.count()) === 0) return true;
+    if (await page.locator('[role="menu"][data-state="open"]').count())
+      await page.keyboard.press("Escape");
+    await menu
+      .first()
+      .waitFor({ state: "detached", timeout: 2_000 })
+      .catch(() => {});
+  }
+  return (await menu.count()) === 0;
 }
 
 const PRESS_HINT =

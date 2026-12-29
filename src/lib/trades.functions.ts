@@ -198,8 +198,10 @@ async function committedCopies(me: string): Promise<ReadonlyMap<string, Committe
       if (id) out.set(id, to);
     }
   };
-  mark(listed.data, "market");
+  // One copy can be both. Up for sale is said then: it is the one its owner can take back alone,
+  // and the one that keeps it off the shelf a second time.
   mark(staked, "offer");
+  mark(listed.data, "market");
   return out;
 }
 

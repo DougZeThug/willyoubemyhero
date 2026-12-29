@@ -203,7 +203,9 @@ describe("claiming", () => {
     // it is about, because the button beside it is for another one.
     rerender({ a: "m:alice", s: banked(streak({ current: 14 }), 14) });
     expect(result.current.claimable?.days).toBe(7);
-    expect(result.current.claimError).toBe("Two Weeks was collected. The card is in your vault.");
+    expect(result.current.claimError).toBe(
+      "The day 14 reward was collected. The card is in your vault.",
+    );
   });
 
   it("collects every reward once on a 60-day run, the one that restarts it last", async () => {
@@ -280,7 +282,9 @@ describe("claiming", () => {
       const { result, rerender } = await lost(status, 14);
       rerender({ a: "m:alice", s: banked(status, 14) });
       expect(result.current.claimable?.days).toBe(7);
-      expect(result.current.claimError).toBe("Two Weeks was collected. The card is in your vault.");
+      expect(result.current.claimError).toBe(
+        "The day 14 reward was collected. The card is in your vault.",
+      );
     });
 
     const only60 = [3, 7, 14, 30].reduce(
@@ -296,7 +300,7 @@ describe("claiming", () => {
       rerender({ a: "m:alice", s: streak(fresh) });
       expect(result.current.claimable).toBeNull();
       expect(result.current.claimError).toBe(
-        "Sixty Days was collected. The card is in your vault.",
+        "The day 60 reward was collected. The card is in your vault.",
       );
     });
 
@@ -314,7 +318,7 @@ describe("claiming", () => {
       claimFn.mockResolvedValue({ ok: false, reason: "not_earned" });
       await act(async () => void result.current.claim(60));
       rerender({ a: "m:alice", s: streak({ ...fresh, kind: "guest" }) });
-      expect(result.current.claimError).toMatch(/^Sixty Days was collected/);
+      expect(result.current.claimError).toMatch(/^The day 60 reward was collected/);
     });
 
     it("does not take a refused claim for a collected one once a guest's cards have moved", async () => {
@@ -332,7 +336,7 @@ describe("claiming", () => {
       const refused = { ok: false, reason: "not_earned" };
       const { result, rerender } = await claimed(60, refused, 60, only60);
       rerender({ a: "m:alice", s: streak(fresh) });
-      expect(result.current.claimError).toMatch(/^Sixty Days was collected/);
+      expect(result.current.claimError).toMatch(/^The day 60 reward was collected/);
     });
 
     it("does not call it collected when the run simply ended", async () => {

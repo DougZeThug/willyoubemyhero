@@ -53,11 +53,22 @@ export function PackReceipt({
   const [selling, setSelling] = useState<{ slot: number; value: number } | null>(null);
   const target = selling && slots[selling.slot];
   const setName = useSetName();
+  const setOf = ({ slot }: StandSlot) =>
+    slot.kind === "secret" ? setName(slot.card.collection) : "Roster";
   // The one count this pack could have moved. Under a pack of secrets it read as a verdict
   // on them: three new prints, and "0 / 18" at the foot of the receipt.
   const moved = slots.some(({ slot }, i) => slot.kind === "roster" && revealed.includes(i));
   /** Whether a line had a price on it. Of any other, only that it has left is news. */
   const priced = ({ sellValue }: StandSlot) => sellValue !== null && onSell !== undefined;
+  /** "Bean Ashby, Pets, Common": which of the lines it is, for a button that says only a price. */
+  const called = (stand: StandSlot) =>
+    [slotName(stand), setOf(stand), slotDetail(stand).text].filter(Boolean).join(", ");
+  const names = slots.map((stand, i) => (revealed.includes(i) ? called(stand) : null));
+  /** With its place in the pack where another card that is up goes by all of that too. */
+  const saleOf = (i: number) =>
+    names.indexOf(names[i]!) === names.lastIndexOf(names[i]!)
+      ? names[i]
+      : `${names[i]}, card ${i + 1} of ${slots.length}`;
   // Of any card and not only one with a price: a print that is worth nothing can have left too.
   const unread = slots.some((s, i) => revealed.includes(i) && s.now === "unread");
   return (
@@ -77,7 +88,7 @@ export function PackReceipt({
             const soldFor = sold?.[i];
             const id = turned ? pulledIdOf(stand) : null;
             const detail = [
-              slot.kind === "secret" ? setName(slot.card.collection) : "Roster",
+              setOf(stand),
               slotDetail(stand).text,
               slot.kind === "secret"
                 ? slot.completedCollection && `Finished ${slot.completedCollection.label}`
@@ -120,6 +131,8 @@ export function PackReceipt({
                           // Its place and its words, and no way to press it until they are true.
                           disabled={offline || now === "confirming"}
                           {...offlineReason(offline)}
+                          // Three of them in a row read "Sell for 15" to whoever goes by ear.
+                          aria-label={`Sell for ${sellValue} dust, ${saleOf(i)}`}
                           className="nf-receipt-act"
                         >
                           Sell for {sellValue}
