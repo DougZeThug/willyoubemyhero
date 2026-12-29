@@ -2,6 +2,7 @@ import { useRef, type PointerEvent, type ReactNode } from "react";
 import { Maximize2, Pencil } from "lucide-react";
 import { MascotPose } from "@/components/brand/brand-art";
 import { PrintImage } from "@/components/print-image";
+import { useFocusBack } from "@/hooks/use-focus-back";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { useCardLabels } from "@/hooks/use-secret-collections";
 import type { StageEditor } from "@/hooks/use-stage";
@@ -33,6 +34,7 @@ export function ShowcaseStage({
   late = null,
   onShow,
   onEdit,
+  editing = false,
   onOpen,
   edited,
   className,
@@ -47,6 +49,8 @@ export function ShowcaseStage({
   onShow?: () => void;
   /** Choosing them. Left out while nothing is held and there is nothing to choose from. */
   onEdit?: () => void;
+  /** Whether that sheet is up. The focus is back on its button once it is not. */
+  editing?: boolean;
   /** One of them was picked up, to be looked at on its own. */
   onOpen: (id: string) => void;
   /** What was just changed on it, and the way back. */
@@ -56,6 +60,8 @@ export function ShowcaseStage({
   const stage = useRef<HTMLElement>(null);
   const reduced = usePrefersReducedMotion();
   const labelOf = useCardLabels(cards);
+  // On whichever of the three buttons is there by then: a save can fill the stage or clear it.
+  const editButton = useFocusBack(editing);
   const own = cards.length > 1 ? line : "";
 
   // Every card that stands here is one of those. Room for them, or the reason: "an empty
@@ -72,7 +78,7 @@ export function ShowcaseStage({
           <p className="mt-1 text-muted-foreground">They still have their places here.</p>
           {/* The sheet can ask for them again, and take one down by hand. */}
           {onEdit && (
-            <button type="button" onClick={onEdit} className="nf-textlink">
+            <button ref={editButton} type="button" onClick={onEdit} className="nf-textlink">
               Edit showcase
             </button>
           )}
@@ -91,7 +97,7 @@ export function ShowcaseStage({
             {onEdit ? "Up to three of your cards stand here." : "Your first cards will stand here."}
           </p>
           {onEdit && (
-            <button type="button" onClick={onEdit} className="nf-textlink">
+            <button ref={editButton} type="button" onClick={onEdit} className="nf-textlink">
               Choose cards
             </button>
           )}
@@ -150,7 +156,13 @@ export function ShowcaseStage({
             </button>
           )}
           {onEdit && (
-            <button type="button" onClick={onEdit} aria-label="Edit showcase" className="nf-tool">
+            <button
+              ref={editButton}
+              type="button"
+              onClick={onEdit}
+              aria-label="Edit showcase"
+              className="nf-tool"
+            >
               <Pencil aria-hidden className="h-3.5 w-3.5" />
               Edit
             </button>

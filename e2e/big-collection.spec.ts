@@ -38,6 +38,17 @@ async function collector(page: Page, server: ServerFnMock) {
   );
 }
 
+/** Alice, whose phone it is, and somebody to trade with. */
+function twoToTrade(server: ServerFnMock) {
+  server.set(
+    "getClaimRoster",
+    [
+      ["p-alice", "Alice Ace"],
+      ["p-bob", "Bob Blitz"],
+    ].map(([id, name]) => ({ id, name, nickname: null, hasCode: true, claimed: true, reachable: true })), // prettier-ignore
+  );
+}
+
 /** What the page asked the server to change. Reading, and keeping a session going, is no change. */
 const writes = (server: ServerFnMock) =>
   server.calls.filter((name) => !/^(get|list|startGuestSession|renewMemberSession)/.test(name));
@@ -230,13 +241,7 @@ test("the last copies of a card are said to be that while they are chosen, and a
       viewerOwns: true,
     })),
   });
-  server.set(
-    "getClaimRoster",
-    [
-      ["p-alice", "Alice Ace"],
-      ["p-bob", "Bob Blitz"],
-    ].map(([id, name]) => ({ id, name, nickname: null, hasCode: true, claimed: true, reachable: true })), // prettier-ignore
-  );
+  twoToTrade(server);
   await page.goto("/players/trade?make=1");
   await page.getByRole("button", { name: /^Bob Blitz/ }).click();
   await page.getByRole("button", { name: "Next" }).click();
@@ -313,8 +318,9 @@ test("the first cards to choose from are named without scrolling, until a title 
   await save.click();
   await expect(sheet).toHaveCount(0);
 
-  // There is one now, so it can be changed right there.
-  await page.getByRole("button", { name: "Edit showcase" }).click();
+  // The sheet gives the focus back to its button. There is a title now, to be changed right there.
+  await expect(page.getByRole("button", { name: "Edit showcase" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(field).toHaveValue("The lawyers");
   await expect(field).not.toBeFocused();
   await expect(sheet.getByRole("button", { name: "Add a title" })).toHaveCount(0);
@@ -371,4 +377,43 @@ test("the medal of a set has the part of the card in it where the face is", asyn
     // And no side of the circle is left without picture. Its own edge is two pixels.
     expect(off.gap).toBeLessThanOrEqual(2);
   }
+});
+
+test("a sheet can be worked and left with a keyboard, back to where it was opened", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  const by = async (name: RegExp, dialog: RegExp) => {
+    const button = page.getByRole("button", { name }).first();
+    await button.focus();
+    await page.keyboard.press("Enter");
+    const sheet = page.getByRole("dialog", { name: dialog });
+    // On the sheet and not on the page under it, and not in a field, which brings a phone's
+    // keyboard up. The next Tab is the first thing in it.
+    await expect(sheet).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(sheet.locator(":focus")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(button).toBeFocused();
+  };
+  await page.goto("/players");
+  // There once the cards are, and a key pressed any earlier has nobody to hear it.
+  await expect(page.getByRole("button", { name: "Edit showcase" })).toBeVisible();
+  await by(/^View$/, /^View$/);
+  await by(/^Sort and filter$/, /settings$/);
+  // Off the trading table the sheet lies over the table and not over the page, and goes back to it.
+  twoToTrade(server);
+  await page.goto("/players/trade");
+  const offer = page.getByRole("button", { name: "Make an offer" });
+  await expect(page.getByRole("button", { name: /your last copy$/ }).first()).toBeVisible();
+  await offer.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: /Bob Blitz/ }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await by(/^Add your cards$/, /^Your cards$/);
+  await page.keyboard.press("Escape");
+  await expect(offer).toBeFocused();
+  expect(writes(server)).toEqual([]);
 });

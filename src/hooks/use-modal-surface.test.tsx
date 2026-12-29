@@ -4,8 +4,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useBodyScrollLock, useModalSurface } from "./use-modal-surface";
 
-function Surface({ active = true, buttons = 2 }: { active?: boolean; buttons?: number }) {
-  const ref = useModalSurface<HTMLDivElement>(active);
+function Surface({ active = true, lent = false, buttons = 2 }) {
+  const ref = useModalSurface<HTMLDivElement>(active, lent);
   return (
     <div ref={ref} tabIndex={-1} data-testid="surface">
       {Array.from({ length: buttons }, (_, i) => (
@@ -17,11 +17,12 @@ function Surface({ active = true, buttons = 2 }: { active?: boolean; buttons?: n
   );
 }
 
-function Harness({ open, buttons = 2 }: { open: boolean; buttons?: number }) {
+type Over = { open: boolean; lent?: boolean; buttons?: number };
+function Harness({ open, lent = false, buttons = 2 }: Over) {
   return (
     <>
       <button data-testid="opener">open</button>
-      {open && <Surface buttons={buttons} />}
+      {open && <Surface lent={lent} buttons={buttons} />}
     </>
   );
 }
@@ -143,6 +144,26 @@ describe("useModalSurface", () => {
     opener.focus();
     rerender(<Harness open />);
     expect(document.activeElement).toBe(screen.getByTestId("surface"));
+    rerender(<Harness open={false} />);
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("a surface with a sheet over it", () => {
+  it("leaves the focus where it is, and still knows its opener afterwards", () => {
+    const { rerender } = render(<Harness open={false} />);
+    const opener = screen.getByTestId("opener");
+    opener.focus();
+    rerender(<Harness open />);
+    const pressed = screen.getByTestId("in-1");
+    pressed.focus();
+    rerender(<Harness open lent />);
+    expect(document.activeElement).toBe(pressed);
+    fireEvent.keyDown(document, { key: "Tab" });
+    // Not to its first control, as it would have without the sheet.
+    expect(document.activeElement).toBe(pressed);
+    rerender(<Harness open />);
+    expect(document.activeElement).toBe(pressed);
     rerender(<Harness open={false} />);
     expect(document.activeElement).toBe(opener);
   });

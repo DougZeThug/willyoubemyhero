@@ -1,6 +1,6 @@
 // How the vault is laid out, which used to be a row of four on the page.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VaultViewSheet } from "./vault-view-sheet";
 
@@ -31,6 +31,14 @@ describe("VaultViewSheet", () => {
     expect(gallery).toHaveAttribute("aria-pressed", "true");
     expect(gallery!.querySelectorAll("svg")).toHaveLength(2);
     expect(binder!.querySelectorAll("svg")).toHaveLength(1);
+  });
+
+  it("has the focus itself, where Tab goes on to the first choice", async () => {
+    sheet();
+    const dialog = screen.getByRole("dialog", { name: "View" });
+    await waitFor(() => expect(dialog).toHaveFocus());
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: /^Binder/ })).toHaveFocus();
   });
 
   it("puts a choice in place and gets out of the way of it", async () => {

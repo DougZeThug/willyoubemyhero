@@ -175,10 +175,10 @@ export function TradeBuilder({
   const give = useMemo(() => restaged(givePicks, mySpares.data), [givePicks, mySpares.data]);
   const want = useMemo(() => restaged(wantPicks, theirSpares.data), [wantPicks, theirSpares.data]);
 
-  // False while the picker is up: useModalSurface pulls focus back to this
+  // Lent while the picker is up: useModalSurface pulls focus back to this
   // surface on Tab, and vaul portals its content to document.body — outside it.
   // Handing the trap over is one line; fighting it is a bug nobody can see.
-  const surfaceRef = useModalSurface<HTMLDivElement>(!picking);
+  const surfaceRef = useModalSurface<HTMLDivElement>(true, picking !== null);
 
   useEffect(() => {
     if (picking) {

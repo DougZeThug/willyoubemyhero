@@ -1588,6 +1588,7 @@ function PlayersPage() {
                           quiet.present();
                         }}
                         onEdit={stageEditor.start ? () => setEditingStage(true) : undefined}
+                        editing={editingStage}
                         edited={<DisplayEdited edit={displayEdit} />}
                       />
                     )
