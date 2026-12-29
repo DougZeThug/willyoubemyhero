@@ -60,8 +60,8 @@ is not said. A pack that is already open is not touched by any of this.
 
 The set it promises one from can belong to a party. Then the promise, and every card of that set in any
 pack after it, is for the people [who were there](secret-sets.md#a-set-that-belongs-to-a-party).
-Everybody else opens a pack with as many cards at the same minute, from the day's other sets, and the
-line over the wrapper is one that promises them nothing.
+Everybody else opens a pack with as many cards from the day's other sets, waits only for those, and
+reads a line over the wrapper that promises them nothing.
 
 > Technical note: the pack used to be dealt on the phone from a seed, with the
 > last slot swapped for a card the local collection did not hold, and a fourth

@@ -16,7 +16,7 @@ describe("setEditRefusal", () => {
   });
 
   it("says which pack a set has to stay for", () => {
-    expect(setEditRefusal("promised")).toMatch(/special pack promises a card of that set/);
+    expect(setEditRefusal("promised")).toMatch(/special pack or a party needs that set/);
   });
 
   it("says so when the set is already gone", () => {

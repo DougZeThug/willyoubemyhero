@@ -226,8 +226,11 @@ describe("the printed code", () => {
     expect(await count("FROM public.party_guests")).toBe(1);
   });
 
-  it("cannot be one that is quickly guessed", async () => {
-    await expect(sql("UPDATE public.party_sets SET code = 'PARTY'")).rejects.toThrow(
+  it.each([
+    ["is quickly guessed", "PARTY"],
+    ["an address would read as a number", "123E456789"],
+  ])("cannot be one that %s", async (_, code) => {
+    await expect(sql("UPDATE public.party_sets SET code = $1", [code])).rejects.toThrow(
       /party_sets_code/,
     );
   });
@@ -249,6 +252,14 @@ describe("the printed code", () => {
     } finally {
       await Promise.all([claiming.end(), checking.end()]);
     }
+  });
+});
+
+describe("a phone whose player has signed out", () => {
+  it("checks in as the guest it is", async () => {
+    await rpc("attach_device_to_player", [IDS.alice, GUEST]);
+    await sql("UPDATE public.claimed_guests SET claimed_at = now() - interval '1 day'");
+    expect(await checkIn(guest)).toEqual({ ok: true, lateCardId: null });
   });
 });
 
@@ -276,6 +287,14 @@ describe("a pack opened before checking in", () => {
     await sql("DELETE FROM public.secret_card_pulls");
     expect(await checkIn(alice)).toEqual({ ok: true, lateCardId: null });
     expect(await partyCards(alice)).toBe(0);
+  });
+
+  it("is not made good again for somebody taken off the list and put back on", async () => {
+    await open(alice);
+    const { lateCardId } = await checkIn(alice);
+    await sql("DELETE FROM public.party_guests");
+    expect(await checkIn(alice)).toEqual({ ok: true, lateCardId });
+    expect(await partyCards(alice)).toBe(1);
   });
 
   it("owes nothing to somebody who has sold the one it held", async () => {
@@ -382,6 +401,24 @@ describe("a guest who signs in", () => {
     }
     expect(await partyCards(alice)).toBe(1);
     expect(await count("FROM public.party_guests")).toBe(1);
+  });
+
+  it("signs in even when the card cannot be settled, which the next scan does", async () => {
+    await special();
+    await open(alice);
+    await checkIn(guest);
+    await sql("BEGIN");
+    try {
+      await sql(`CREATE OR REPLACE FUNCTION public.add_party_guest(_collection text, _participant_id uuid, _guest_id uuid, _by_hand boolean)
+                 RETURNS jsonb LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no luck'; END $$`);
+      await signIn();
+      expect(await partyCards(alice)).toBe(0);
+      expect(await count("FROM public.party_guests WHERE participant_id = $1", [IDS.alice])).toBe(
+        1,
+      );
+    } finally {
+      await sql("ROLLBACK");
+    }
   });
 
   it("folds two guests into one the same way", async () => {

@@ -34,7 +34,7 @@ export function setEditRefusal(reason?: string): string {
     case "has_trophies":
       return "Somebody has already finished that set — hide it instead";
     case "promised":
-      return "A special pack promises a card of that set, so it has to stay";
+      return "A special pack or a party needs that set, so it has to stay";
     case "not_found":
       return "That set is already gone — pull to refresh";
     case "exists":

@@ -15,8 +15,9 @@ CREATE TABLE IF NOT EXISTS public.party_sets (
   code       text NOT NULL UNIQUE,
   -- When the printed code stops working. Whoever is on the list by then stays on it.
   closes_at  timestamptz NOT NULL,
-  -- Long enough that nobody gets in by guessing, and as check_in_to_party reads it.
-  CONSTRAINT party_sets_code CHECK (code ~ '^[A-Z0-9]{10,}$')
+  -- Long enough that nobody gets in by guessing, and as check_in_to_party reads it. A letter first,
+  -- because an address reads a code like 123E456789 as a number.
+  CONSTRAINT party_sets_code CHECK (code ~ '^[A-Z][A-Z0-9]{9,}$')
 );
 
 COMMENT ON TABLE public.party_sets IS 'Secret sets only the guests of a party can be dealt, and the code that puts somebody on the list. Server-only: whoever can read the code can use it.';
@@ -34,9 +35,6 @@ CREATE TABLE IF NOT EXISTS public.party_guests (
   -- Put on the list by the commissioner rather than by the printed code.
   by_hand        boolean NOT NULL DEFAULT false,
   arrived_at     timestamptz NOT NULL DEFAULT now(),
-  -- The card that made up for a pack opened before they were on the list. See add_party_guest. Not a
-  -- foreign key: the card can be sold, and that they were given one has to outlive it.
-  late_pull_id   uuid,
   CONSTRAINT party_guests_one_identity CHECK ((participant_id IS NULL) <> (guest_id IS NULL))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS party_guests_member_once
@@ -52,6 +50,11 @@ GRANT ALL ON TABLE public.party_guests TO service_role;
 
 ALTER TABLE public.special_packs ADD COLUMN IF NOT EXISTS line_for_others text;
 COMMENT ON COLUMN public.special_packs.line_for_others IS 'What the pack screen says in place of `line` to somebody the promised set is closed to.';
+
+-- On the pack and not on the list, so that it goes where the pack goes when two identities become
+-- one, and is still there for somebody who was taken off the list and put back on.
+ALTER TABLE public.pack_opens ADD COLUMN IF NOT EXISTS late_pull_id uuid;
+COMMENT ON COLUMN public.pack_opens.late_pull_id IS 'The card that made up for this pack having been opened before its owner was on the party''s list. See add_party_guest. Not a foreign key: the card can be sold, and that it was given has to outlive it.';
 
 
 -- The sets this person cannot be dealt from.
@@ -148,27 +151,21 @@ BEGIN
   VALUES (_collection, _participant_id, _guest_id, _by_hand)
   ON CONFLICT DO NOTHING;
 
-  SELECT g.late_pull_id INTO _late FROM public.party_guests g
-   WHERE g.collection = _collection
-     AND (g.participant_id = _participant_id OR g.guest_id = _guest_id);
-
   -- Asked every time and not only the first, because the set may have had no card out back then. And
   -- of the pack itself rather than of what they hold: a card a friend handed them is not the one
   -- they were promised, and the one they were dealt may be sold by now.
-  IF _late IS NULL THEN
-    SELECT o.opened_on INTO _opened
-      FROM public.pack_opens o
-      JOIN public.special_packs s ON s.day = o.opened_on
-     WHERE s.promised_set = _collection AND o.cards IS NOT NULL
-       AND (o.participant_id = _participant_id OR o.guest_id = _guest_id)
-       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(o.cards) AS slot
-                         JOIN public.secret_cards c ON c.id = (slot->>'id')::uuid
-                        WHERE c.collection = _collection)
-     ORDER BY o.opened_on DESC
-     LIMIT 1;
-  END IF;
+  SELECT o.opened_on, o.late_pull_id INTO _opened, _late
+    FROM public.pack_opens o
+    JOIN public.special_packs s ON s.day = o.opened_on
+   WHERE s.promised_set = _collection AND o.cards IS NOT NULL
+     AND (o.participant_id = _participant_id OR o.guest_id = _guest_id)
+     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(o.cards) AS slot
+                       JOIN public.secret_cards c ON c.id = (slot->>'id')::uuid
+                      WHERE c.collection = _collection)
+   ORDER BY o.opened_on DESC
+   LIMIT 1;
 
-  IF _opened IS NOT NULL THEN
+  IF _opened IS NOT NULL AND _late IS NULL THEN
     SELECT c.id INTO _card FROM public.secret_cards c
      WHERE c.collection = _collection AND c.active AND public.card_is_out(c.goes_live_at)
        AND c.art_path IS NOT NULL AND c.weight > 0
@@ -187,9 +184,9 @@ BEGIN
       (participant_id, guest_id, secret_card_id, pulled_on, event_id, is_duplicate, granted, tier)
     VALUES (_participant_id, _guest_id, _card, _opened, _event, _dupe, false, public.roll_secret_tier())
     RETURNING id INTO _late;
-    UPDATE public.party_guests g SET late_pull_id = _late
-     WHERE g.collection = _collection
-       AND (g.participant_id = _participant_id OR g.guest_id = _guest_id);
+    UPDATE public.pack_opens o SET late_pull_id = _late
+     WHERE o.opened_on = _opened
+       AND (o.participant_id = _participant_id OR o.guest_id = _guest_id);
     -- As open_pack does: the better copy owns the card, and only a new card can finish a set.
     IF _dupe THEN
       PERFORM public.promote_best_secret_copy(_participant_id, _guest_id, _card);
@@ -217,11 +214,14 @@ DECLARE
 BEGIN
   SELECT * INTO _party FROM public.party_sets WHERE code = upper(btrim(_code));
   IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'reason', 'unknown'); END IF;
-  -- A guest who became a player while this was on its way: nothing reads that guest id again, so the
-  -- phone has to ask once more as the player. The lock is the one the claim holds until it is done.
+  -- A guest who became a player while this was on its way: the phone is about to be that player, and
+  -- has to ask once more as them. The lock is the one the claim holds until it is done. Only a claim
+  -- of this very moment: after an older one the player has signed out here since, and the phone is a
+  -- guest like any other.
   IF _guest_id IS NOT NULL THEN
     PERFORM pg_advisory_xact_lock(hashtextextended(_guest_id::text, 0));
-    IF EXISTS (SELECT 1 FROM public.claimed_guests WHERE guest_id = _guest_id) THEN
+    IF EXISTS (SELECT 1 FROM public.claimed_guests
+                WHERE guest_id = _guest_id AND claimed_at > now() - interval '1 minute') THEN
       RETURN jsonb_build_object('ok', false, 'reason', 'claimed');
     END IF;
   END IF;
@@ -240,29 +240,29 @@ CREATE OR REPLACE FUNCTION public.move_party_guest(_from_guest uuid, _participan
     SET search_path TO 'public'
     AS $$
 DECLARE
-  _row  public.party_guests;
-  _late uuid;
+  _row public.party_guests;
 BEGIN
   FOR _row IN DELETE FROM public.party_guests WHERE guest_id = _from_guest RETURNING * LOOP
-    -- Only if it is still there: the merge has dropped it together with a pack that lost its day.
-    SELECT p.id INTO _late FROM public.secret_card_pulls p WHERE p.id = _row.late_pull_id;
-    UPDATE public.party_guests g
-       SET arrived_at = LEAST(g.arrived_at, _row.arrived_at),
-           late_pull_id = COALESCE(g.late_pull_id, _late)
+    UPDATE public.party_guests g SET arrived_at = LEAST(g.arrived_at, _row.arrived_at)
      WHERE g.collection = _row.collection
        AND (g.participant_id = _participant_id OR g.guest_id = _into_guest);
     IF NOT FOUND THEN
-      INSERT INTO public.party_guests (collection, participant_id, guest_id, by_hand, arrived_at, late_pull_id)
-      VALUES (_row.collection, _participant_id, _into_guest, _row.by_hand, _row.arrived_at, _late);
+      INSERT INTO public.party_guests (collection, participant_id, guest_id, by_hand, arrived_at)
+      VALUES (_row.collection, _participant_id, _into_guest, _row.by_hand, _row.arrived_at);
     END IF;
   END LOOP;
 
   -- And what either of them is owed, now that the packs are together: the one that has just moved
-  -- may have been opened by a guest nobody knew was there.
-  FOR _row IN SELECT * FROM public.party_guests g
-               WHERE g.participant_id = _participant_id OR g.guest_id = _into_guest LOOP
-    PERFORM public.add_party_guest(_row.collection, _participant_id, _into_guest, _row.by_hand);
-  END LOOP;
+  -- may have been opened by a guest nobody knew was there. Nobody's sign-in fails over it, as over a
+  -- trophy in claim_guest_secrets: the next check-in asks again.
+  BEGIN
+    FOR _row IN SELECT * FROM public.party_guests g
+                 WHERE g.participant_id = _participant_id OR g.guest_id = _into_guest LOOP
+      PERFORM public.add_party_guest(_row.collection, _participant_id, _into_guest, _row.by_hand);
+    END LOOP;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'No late card settled: %', SQLERRM;
+  END;
 END;
 $$;
 

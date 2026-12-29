@@ -141,6 +141,16 @@ describe("scanning it", () => {
     expect(fns.checkInToParty).toHaveBeenCalledTimes(1);
   });
 
+  it("offers no second try as a guest while the account is still on its way", async () => {
+    setGuestToken(guestToken);
+    fns.checkInToParty.mockRejectedValue(new Error("offline"));
+    mount();
+    expect(await screen.findByRole("button", { name: /Try again/ })).toBeVisible();
+    act(() => setAccountSyncState({ status: "syncing", userId: "user-alice", message: null }));
+    expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
+    expect(screen.getByText("Putting you on the list…")).toBeVisible();
+  });
+
   it("checks them in once more under the name they take", async () => {
     setGuestToken(guestToken);
     mount();

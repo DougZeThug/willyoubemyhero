@@ -40,7 +40,7 @@ export function usePartyCheckIn(pass: string | undefined) {
   return {
     actor,
     answer: settling ? undefined : answer.data,
-    failed: !answer.data && (answer.isError || (!actor && session.failed)),
+    failed: !settling && !answer.data && (answer.isError || (!actor && session.failed)),
     retry: () => (actor ? void answer.refetch() : session.retry()),
   };
 }
