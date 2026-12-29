@@ -401,6 +401,79 @@ test("the medal of a set has the part of the card in it where the face is", asyn
   }
 });
 
+// With a real finger: a mouse has a wheel, and never felt that the card held on to the page.
+test("a finger on the artwork scrolls to what the card says", async ({
+  page,
+  server,
+  hasTouch,
+}) => {
+  test.skip(!hasTouch, "Only a finger scrolls by dragging.");
+  await collector(page, server);
+  const cardText = "Volume 97\n\nKnown for\nThe third verse. The extra lap. Leaving last.";
+  server.set("getMySecrets", {
+    pulled: spares.secrets.length,
+    cards: secrets.map((card) => ({ ...card, cardText })),
+  });
+  await page.goto("/players");
+  const open = page.locator("section").getByRole("button", { name: /^Bean Ashby/ });
+  await open.first().click();
+  const viewer = page.locator(".nf-viewer");
+  const print = viewer.getByTestId("card-viewer-card");
+  await viewer.getByText("What the card says").click();
+  const at = () => viewer.evaluate((room) => Math.round(room.scrollTop));
+  /** Once the last throw has run out: it goes on over anything the page is told meanwhile. */
+  const put = async (top: number) => {
+    await expect
+      .poll(async () => {
+        const before = await at();
+        await page.waitForTimeout(120);
+        return (await at()) - before;
+      })
+      .toBe(0);
+    await viewer.evaluate((room, y) => void (room.scrollTop = y), top);
+  };
+  await put(0);
+
+  const cdp = await page.context().newCDPSession(page);
+  const drag = async (by: number, { rest = 0, step = 20 } = {}) => {
+    const box = (await print.boundingBox())!;
+    const from = { x: box.x + box.width / 2, y: by < 0 ? box.y + box.height * 0.7 : 180 };
+    // Dated by hand. A slow machine takes longer over a move than a finger rests on a card.
+    let timestamp = Date.now() / 1000;
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: y === undefined ? [] : [{ x: from.x, y }],
+        timestamp,
+      });
+    await touch("touchStart", from.y);
+    timestamp += rest / 1000;
+    for (let i = 1; i <= 10; i++) {
+      timestamp += step / 1000;
+      await touch("touchMove", from.y + (by * i) / 10);
+    }
+    await touch("touchEnd");
+  };
+
+  await drag(-200);
+  await expect.poll(at).toBeGreaterThan(100);
+  await put(0);
+  await drag(-200, { step: 90 });
+  await expect.poll(at).toBeGreaterThan(100);
+  // Back up the page the same way, and not out of the card.
+  await put(120);
+  await drag(90);
+  await expect.poll(at).toBeLessThan(80);
+  await expect(viewer).toBeVisible();
+  // One that rests on the print first is there for the print.
+  await put(0);
+  await drag(-200, { rest: 450 });
+  expect(await at()).toBe(0);
+  // And from the top, down is still the way out.
+  await drag(200);
+  await expect(viewer).toBeHidden();
+});
+
 test("a sheet can be worked and left with a keyboard, back to where it was opened", async ({
   page,
   server,

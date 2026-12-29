@@ -62,7 +62,8 @@ vi.mock("@/components/holo-card", async (importOriginal) => {
   return {
     ...actual,
     HoloCard: (props: React.ComponentProps<typeof actual.HoloCard>) => {
-      if (props.gestures?.pageScroll) pageCard.current = props;
+      // The viewer's own is on a page that scrolls as well, and always has a word for a tap.
+      if (props.gestures?.pageScroll && !("clickLabel" in props)) pageCard.current = props;
       return <actual.HoloCard {...props} />;
     },
   };
