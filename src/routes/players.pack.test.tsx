@@ -29,6 +29,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
 
 const qc = vi.hoisted(() => ({
   setQueryData: vi.fn(),
+  cancelQueries: vi.fn(),
   invalidateQueries: vi.fn(),
   getQueryData: vi.fn(),
 }));

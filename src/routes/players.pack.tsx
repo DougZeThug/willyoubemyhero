@@ -7,6 +7,7 @@ import {
   myCardStatsKey,
   mySecretsKey,
   packStatusKey,
+  readAfresh,
   streakStatusKey,
   tradeSparesKey,
 } from "@/lib/query-keys";
@@ -915,7 +916,9 @@ function PackPage() {
         setOpenState("idle");
         await Promise.all([
           qc.invalidateQueries({ queryKey: packStatusKey(sentAs) }),
-          qc.invalidateQueries({ queryKey: mySecretsKey(sentAs) }),
+          // This and the Trading Post's list are what the receipt goes by. One still on its way
+          // from before the deal would not know these cards and call them gone.
+          readAfresh(qc, mySecretsKey(sentAs)),
           // The pack open is what advances the streak, for a guest as much as
           // for a member.
           qc.invalidateQueries({ queryKey: streakStatusKey(sentAs) }),
@@ -931,7 +934,7 @@ function PackPage() {
                 // Trading Post the other. Today's pull is a spare the moment it
                 // lands, and a list cached before the pack would not have it.
                 qc.invalidateQueries({ queryKey: dustSparesKey(participantIdRef.current) }),
-                qc.invalidateQueries({ queryKey: tradeSparesKey(participantIdRef.current) }),
+                readAfresh(qc, tradeSparesKey(participantIdRef.current)),
               ]
             : []),
         ]);

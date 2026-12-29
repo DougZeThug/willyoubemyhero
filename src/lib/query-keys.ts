@@ -111,6 +111,17 @@ export const cardUrlsKey = (eventId: string | null | undefined) =>
 export const eventCardBackKey = (eventId: string | null | undefined) =>
   ["event-card-back", eventId] as const;
 
+/**
+ * Reads something again that has just changed, even while its first answer is still on its way.
+ *
+ * Invalidating replaces a running request only when an earlier answer is there already. A first
+ * request is kept instead, and one that was sent before the change then lands after it, looking new.
+ */
+export async function readAfresh(qc: QueryClient, queryKey: readonly unknown[]): Promise<void> {
+  await qc.cancelQueries({ queryKey });
+  await qc.invalidateQueries({ queryKey });
+}
+
 /** The two spares caches of one member's list; either one stale shows a card already gone. */
 export function invalidateSpares(
   qc: QueryClient,

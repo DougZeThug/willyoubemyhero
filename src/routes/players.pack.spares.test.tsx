@@ -1,6 +1,6 @@
 // Today's pull is sellable at once, but cached spares predate it, so a landed pack invalidates them
 // for members (guests have none). Its own file, for an open that succeeds.
-import { dustSparesKey, tradeSparesKey } from "@/lib/query-keys";
+import { dustSparesKey, mySecretsKey, tradeSparesKey } from "@/lib/query-keys";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -12,6 +12,7 @@ const who = vi.hoisted(() => ({ member: true }));
 const openPack = vi.hoisted(() => vi.fn());
 const loadPackState = vi.hoisted(() => vi.fn());
 const invalidateQueries = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const cancelQueries = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -31,6 +32,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: undefined }),
   useQueryClient: () => ({
     setQueryData: vi.fn(),
+    cancelQueries,
     invalidateQueries,
     getQueryData: vi.fn(),
   }),
@@ -132,8 +134,8 @@ vi.mock("@/lib/pack-stand-slots", async (importOriginal) => {
 });
 
 /** Every key the screen asked to refresh, stringified so they compare by value. */
-const keys = () =>
-  (invalidateQueries.mock.calls as unknown as [{ queryKey: unknown }][]).map(([f]) =>
+const keys = (asked = invalidateQueries) =>
+  (asked.mock.calls as unknown as [{ queryKey: unknown }][]).map(([f]) =>
     JSON.stringify(f.queryKey),
   );
 
@@ -158,6 +160,7 @@ async function dealtTo(identity: string) {
 
 beforeEach(() => {
   invalidateQueries.mockClear();
+  cancelQueries.mockClear();
 });
 
 describe("a pack that lands", () => {
@@ -169,6 +172,18 @@ describe("a pack that lands", () => {
     await waitFor(() => expect(keys()).toContain(JSON.stringify(dustSparesKey("me"))));
     expect(keys()).toContain(JSON.stringify(tradeSparesKey("me")));
     expect(openPack).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes back an answer sent for before the deal, which would call these cards gone", async () => {
+    who.member = true;
+    await dealtTo("m:me");
+    render(<PackPage />);
+
+    const readByTheReceipt = [mySecretsKey("m:me"), tradeSparesKey("me")].map((k) =>
+      JSON.stringify(k),
+    );
+    await waitFor(() => expect(keys()).toEqual(expect.arrayContaining(readByTheReceipt)));
+    expect(keys(cancelQueries)).toEqual(expect.arrayContaining(readByTheReceipt));
   });
 
   it("goes by the day the server dealt it on, also when that is not the one it was asked on", async () => {

@@ -56,6 +56,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: undefined }),
   useQueryClient: () => ({
     setQueryData: vi.fn(),
+    cancelQueries: vi.fn(() => Promise.resolve()),
     invalidateQueries: vi.fn(() => Promise.resolve()),
     getQueryData: vi.fn(),
   }),
