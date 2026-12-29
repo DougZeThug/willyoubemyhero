@@ -396,7 +396,7 @@ test.describe("the marketplace", () => {
     await expect(desk.getByRole("listitem")).toHaveCount(2);
     await expect(desk.getByRole("button")).toHaveCount(1);
     await expect(desk.getByRole("button")).toContainText("You keep Mythic (up for sale)");
-    await expect(desk.getByText("Up for sale")).toBeVisible();
+    await expect(desk.getByText("Up for sale", { exact: true })).toBeVisible();
     await shut();
 
     await page.getByRole("button", { name: "My stall" }).click();
@@ -417,6 +417,24 @@ test.describe("the marketplace", () => {
     const again = await copiesIn("List a spare");
     await expect(again.getByRole("button")).toHaveCount(2);
     await expect(again.getByText("Up for sale")).toHaveCount(0);
+  });
+
+  test("puts the one way to list something under an empty shelf's invitation", async ({
+    page,
+    server,
+  }) => {
+    await asMember(page);
+    server.set("getActiveEvent", withDust(true));
+    server.set("getDustBalance", { balance: 45 });
+    server.set("getMarketListings", { listings: [], nudgeTopic: null });
+    await page.goto("/players/shop");
+    const shelf = page.getByRole("region", { name: "Cards for sale" });
+    const list = shelf.getByRole("button", { name: "List a spare" });
+    await expect(list).toBeInViewport({ ratio: 1 });
+    // Not across the page as well.
+    await expect(page.getByRole("button", { name: "List a spare" })).toHaveCount(1);
+    await list.click();
+    await expect(page.getByRole("dialog", { name: "List a spare" })).toBeVisible();
   });
 
   test("keeps the shelf off the screen while the commissioner has dust off", async ({
