@@ -786,9 +786,11 @@ describe("a spare that is spoken for", () => {
     expect(copies.getByText("Mythic").closest("li")).toHaveTextContent(/^MythicUp for sale$/);
     const [rare, ...others] = copies.getAllByRole("button");
     expect(others).toEqual([]);
-    expect(rare).toHaveTextContent("RareYou keep Mythic");
+    // It is still theirs, and may be gone tomorrow: the row says both, and so does the price.
+    expect(rare).toHaveTextContent(/^RareYou keep Mythic \(up for sale\)/);
     await userEvent.click(rare!);
     const price = within(await screen.findByRole("dialog", { name: "Set a price" }));
+    expect(price.getByText(/^You keep/).parentElement).toHaveTextContent(/^You keep ?Mythic \(up for sale\)$/); // prettier-ignore
     listFn.mockResolvedValue({ ok: true, listingId: LISTING, price: 9 });
     await userEvent.click(price.getByRole("button", { name: /list for/i }));
     expect(listFn).toHaveBeenCalledWith({ data: { kind: "secret", pullId: "p-rare", price: expect.any(Number) } }); // prettier-ignore

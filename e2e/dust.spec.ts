@@ -395,7 +395,7 @@ test.describe("the marketplace", () => {
     const desk = await copiesIn("Sell a secret");
     await expect(desk.getByRole("listitem")).toHaveCount(2);
     await expect(desk.getByRole("button")).toHaveCount(1);
-    await expect(desk.getByRole("button")).toContainText("You keep Mythic");
+    await expect(desk.getByRole("button")).toContainText("You keep Mythic (up for sale)");
     await expect(desk.getByText("Up for sale")).toBeVisible();
     await shut();
 
@@ -404,6 +404,7 @@ test.describe("the marketplace", () => {
     await expect(page.getByText("1 spare copy, of 1 card.")).toBeVisible();
     const picker = await copiesIn("List a spare");
     await expect(picker.getByRole("button")).toHaveCount(1);
+    await expect(picker.getByRole("button")).toContainText("You keep Mythic (up for sale)");
     await shut();
 
     // Withdrawn, and both of them can go again without a reload.

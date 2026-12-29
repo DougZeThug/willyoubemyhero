@@ -346,6 +346,7 @@ export function MarketPanel({
           r,
           data.roster.filter((c) => c.eventParticipantId === r.eventParticipantId),
         ),
+        committed: r.committed,
         item: {
           kind: "roster" as const,
           copyId: r.copyId,
@@ -362,6 +363,7 @@ export function MarketPanel({
       ...data.secrets.map((s) => ({
         key: s.pullId,
         taken: shelfRefuses(s),
+        committed: s.committed,
         item: {
           kind: "secret" as const,
           pullId: s.pullId,
