@@ -2,7 +2,15 @@
 // what it is told: one card with the name, the right sleeve on the way home, and a plain change of
 // screen wherever a flight is not wanted.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { comeHome, flightBetween, FLIGHT_NAME, flyCard, nowShowing, takeOff } from "./card-flight";
+import {
+  comeHome,
+  flightBetween,
+  FLIGHT_NAME,
+  flyCard,
+  flyToRecap,
+  nowShowing,
+  takeOff,
+} from "./card-flight";
 import { setMatchMedia } from "@/test/setup";
 
 const CARD = "/players/0b9f6a52-6f0e-4a3c-9d0a-1f2e3d4c5b6a";
@@ -192,5 +200,65 @@ describe("a card opened in place", () => {
       ["nf-flight"],
       ["nf-flight", "nf-home"],
     ]);
+  });
+});
+
+describe("off the stand and into the recap", () => {
+  const stand = '<div data-stand-card=""></div>';
+  const fan = (count: number) => () => {
+    document.body.innerHTML = Array.from(
+      { length: count },
+      (_, i) => `<button class="nf-roll-card"><div id="p${i}"></div></button>`,
+    ).join("");
+  };
+  /** The names in the fan as the browser takes its picture of it, which is before they go. */
+  const pictured = () =>
+    [...document.querySelectorAll<HTMLElement>(".nf-roll-card > div")].map(
+      (el) => el.style.viewTransitionName,
+    );
+  /** Holds the flight in the air until it is told otherwise. */
+  function inTheAir() {
+    let land: () => void = () => undefined;
+    start.mockImplementation(({ update }: { update: () => void }) => {
+      update();
+      return { ready: Promise.resolve(), finished: new Promise<void>((r) => (land = r)) };
+    });
+    return () => land();
+  }
+  const onTheStand = () => {
+    document.body.innerHTML = stand;
+    const card = document.querySelector<HTMLElement>("[data-stand-card]")!;
+    card.getBoundingClientRect = () => seen as DOMRect;
+    return card;
+  };
+
+  it("flies the last card to its place behind the middle one, and lets the names go", async () => {
+    const land = inTheAir();
+    const card = onTheStand();
+    flyToRecap(fan(3));
+    expect(card.style.viewTransitionName).toBe(FLIGHT_NAME);
+    expect(start.mock.lastCall?.[0]).toMatchObject({ types: ["nf-recap"] });
+    expect(pictured()).toEqual(["", "nf-over", FLIGHT_NAME]);
+    land();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pictured()).toEqual(["", "", ""]);
+  });
+
+  it("has nothing in front of the last card where they lie side by side", () => {
+    inTheAir();
+    onTheStand();
+    flyToRecap(fan(5));
+    expect(pictured()).toEqual(["", "", "", "", FLIGHT_NAME]);
+  });
+
+  it("only changes the screen without a card on the stand, or for less motion", () => {
+    const update = vi.fn();
+    flyToRecap(update);
+    onTheStand();
+    setMatchMedia((q) => q.includes("reduce"));
+    flyToRecap(update);
+    setMatchMedia(() => false);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(start).not.toHaveBeenCalled();
   });
 });

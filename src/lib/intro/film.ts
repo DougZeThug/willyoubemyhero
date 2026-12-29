@@ -9,7 +9,8 @@ import { decodeIntroPictures } from "./pictures";
 import { renderSound } from "./sound";
 import { createStage, type Stage } from "./stage";
 import { beatsOf } from "./show";
-import { AT_REST } from "./timeline";
+import { AT_REST, clamp, mix, ramp, smooth } from "./timeline";
+import type { Leaving } from "./painter";
 import type { Scene } from "./types";
 import type { Place } from "./lens";
 
@@ -18,6 +19,12 @@ export type IntroFilm = {
   play(): void;
   /** Straight to the finished card. Also shows that card without playing anything first. */
   skip(): void;
+  /**
+   * The page comes in round the card, whose place on it is being taken by a card of its own: a
+   * film that is still running goes on meanwhile, with its light and its paper. `keep` is the part
+   * of the frame that ends up on that card, in CSS pixels, and `round` its corners.
+   */
+  leave(ms: number, keep: Place, round: number): void;
   /**
    * Stops it and gives everything back, for good: the canvas can never be drawn on again, so
    * another film needs another canvas. Safe to call twice.
@@ -64,6 +71,11 @@ type Options = {
   audio: AudioContext | null;
   /** It ran to its end or was skipped: the canvas holds the finished card. */
   onEnd: () => void;
+  /**
+   * The finished card stands where it will stay, and the film may be told to `leave`. One that is
+   * a single take says so while its paper is still falling, any other at its end.
+   */
+  onStands?: () => void;
   /** The context was lost or a draw threw. Nothing more is drawn. */
   onLost: () => void;
   /** Gives up on getting ready, and gives back whatever there is by then. */
@@ -221,12 +233,13 @@ function createClock(voice: Voice | null) {
 function project(
   stage: Stage,
   scene: Scene,
-  { canvas, file, onEnd, onLost }: Options,
+  { canvas, file, onEnd, onStands, onLost }: Options,
   voice: Voice | null,
   clip: ClipPlayer | null | undefined,
 ): IntroFilm | null {
   const box = canvas.parentElement ?? canvas;
-  const { end } = beatsOf(scene);
+  const { end, close } = beatsOf(scene);
+  const stands = file.meta.whole ? close[0] : end;
   const clock = createClock(voice);
   const size = { w: 0, h: 0, dpr: Math.min(2, devicePixelRatio || 1) };
   let raf = 0;
@@ -234,6 +247,17 @@ function project(
   /** The clip has been stopped or has run, so the next time it has to start over. */
   let used = false;
   let finished = false;
+  let stood = false;
+  /** Its way out. `from` is null until the next frame, which is when the page's own half starts. */
+  let way: {
+    from: number | null;
+    ms: number;
+    keep: Place;
+    round: number;
+    cut: boolean;
+  } | null = null;
+  /** It was cut short, and the picture it was cut at is still in hand. */
+  let cut = false;
   /** Disposed, or lost. */
   let over = false;
   let disposed = false;
@@ -256,8 +280,34 @@ function project(
   const paint = (t: number) => {
     shown = t;
     stage.advance(t);
-    stage.draw(t);
+    stage.draw(t, leaving());
   };
+  /** How far it is on its way out, or nothing while nobody has told it to go. */
+  function leaving(): Leaving | undefined {
+    if (!way) return undefined;
+    const gone = way.from === null ? 0 : clamp((last - way.from) / way.ms);
+    // The card on the page has the shape of the page's cards, and this one may be taller. Pared
+    // down on the way there, so the last picture of it is as big as what it lies on.
+    const at = smooth(ramp(gone, 0, 0.7));
+    const all = introPlace(size.w, size.h, file.meta);
+    const { keep } = way;
+    return {
+      gone,
+      keep: [
+        mix(all.x, keep.x, at),
+        mix(all.y, keep.y, at),
+        mix(all.x + all.w, keep.x + keep.w, at),
+        mix(all.y + all.h, keep.y + keep.h, at),
+      ],
+      round: way.round,
+      kept: way.cut ? 1 - smooth(ramp(gone, 0, 0.45)) : 0,
+    };
+  }
+  function standing() {
+    if (stood) return;
+    stood = true;
+    onStands?.();
+  }
 
   function halt() {
     cancelAnimationFrame(raf);
@@ -291,13 +341,30 @@ function project(
 
   /** A skip cuts the sound short; a film that ran to its end lets the last notes ring. */
   function finish(skipped: boolean) {
+    cut = skipped && playing;
     halt();
     if (skipped) clock.fade(0.12);
+    // What it is cut off at, drawn once more: nothing says a picture is still there after it has
+    // been shown.
+    if (cut)
+      attempt(() => {
+        paint(shown);
+        stage.keep();
+      });
     clip?.stop();
     used = true;
     if (!attempt(() => paint(end + AT_REST))) return;
     finished = true;
+    standing();
     onEnd();
+  }
+
+  /** The finished card, for as long as what is round it takes to go. */
+  function linger(now: number) {
+    if (!way) return;
+    last = now;
+    way.from ??= now;
+    if (attempt(() => paint(shown)) && now - way.from < way.ms) raf = requestAnimationFrame(linger);
   }
 
   function tick(now: number) {
@@ -308,8 +375,10 @@ function project(
     slow = gap > 26 && gap < 200 ? slow + 1 : Math.max(0, slow - 0.25);
     const tired = slow > 7 && size.dpr > 1;
     if (tired) slow = 0;
+    if (way) way.from ??= now;
     if (t >= end) {
       finish(false);
+      if (way) raf = requestAnimationFrame(linger);
       return;
     }
     // Without its moving picture the figure would stand still for the rest of the film.
@@ -321,7 +390,9 @@ function project(
       if (tired) fit(Math.max(1, size.dpr - 0.5));
       paint(Math.max(0, t));
     });
-    if (drawn) raf = requestAnimationFrame(tick);
+    if (!drawn) return;
+    raf = requestAnimationFrame(tick);
+    if (t >= stands) standing();
   }
 
   // Frames stop on a hidden page, so the film would hang where it was.
@@ -344,7 +415,8 @@ function project(
         stage.rewind();
       }
       used = true;
-      finished = false;
+      finished = stood = false;
+      way = null;
       playing = true;
       if (document.hidden) {
         // Not before this has returned: the end may not come ahead of the beginning.
@@ -358,6 +430,11 @@ function project(
     },
     skip() {
       if (!over && !finished) finish(true);
+    },
+    leave(ms, keep, round) {
+      if (over || way) return;
+      way = { from: null, ms, keep, round, cut };
+      if (!playing) raf = requestAnimationFrame(linger);
     },
     dispose() {
       if (disposed) return;

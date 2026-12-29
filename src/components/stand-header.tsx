@@ -1,5 +1,14 @@
 import type { ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { LivePose } from "@/components/brand/live-mascot";
+
+/** One gives way to the other in the same place, and neither is ever just there or just gone. */
+const FADES = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: { duration: 0.22 } },
+  exit: { opacity: 0, transition: { duration: 0.14 } },
+  className: "col-start-1 row-start-1 max-w-full",
+};
 
 /** Past this a name takes two lines at the big size, so it is set smaller. */
 const LONG_NAME = 13;
@@ -38,24 +47,34 @@ export function StandHeader({
       <span data-testid="stand-step" className="sr-only">
         {heading}
       </span>
-      {/* Announced once it says something new. Nothing before the turn is news. */}
-      <div role="status" className="flex max-w-full items-end justify-center gap-2">
-        {name && spare && <LivePose pose="shrug" acts={!hurried} className="w-[58px]" />}
-        {name && (
-          <div className={spare ? "min-w-0 text-left" : "min-w-0"}>
-            <h2 className="nf-title">{name}</h2>
-            {children}
-          </div>
-        )}
+      <div className="grid max-w-full items-end justify-items-center">
+        {/* Announced once it says something new. Nothing before the turn is news. */}
+        <div role="status" className="contents">
+          <AnimatePresence>
+            {name && (
+              <motion.div key={heading} {...FADES}>
+                <div className="flex max-w-full items-end justify-center gap-2">
+                  {spare && <LivePose pose="shrug" acts={!hurried} className="w-[58px]" />}
+                  <div className={spare ? "min-w-0 text-left" : "min-w-0"}>
+                    <h2 className="nf-title">{name}</h2>
+                    {children}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+        <AnimatePresence>
+          {!name && !quiet && (
+            <motion.div key={heading} {...FADES}>
+              <h2 className="nf-title">Who&apos;s inside?</h2>
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                Card {at} of {of}
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-      {!name && !quiet && (
-        <>
-          <h2 className="nf-title">Who&apos;s inside?</h2>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Card {at} of {of}
-          </p>
-        </>
-      )}
     </div>
   );
 }

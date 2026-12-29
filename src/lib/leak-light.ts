@@ -62,10 +62,12 @@ void main(){
   c=c/(1.+max(max(c.r,c.g),c.b)*.35)*1.15;
   float a=clamp(max(max(c.r,c.g),c.b),0.,1.)*.35;
   // Where the card stands: hidden until it turns, and then a doorway. Bright round the
-  // frame and deep in the middle, and solid, so the deck waiting behind stays out of it.
+  // frame and deeper in the middle, but lit all the way in, or the card turns in front of a
+  // black hole. Solid, so the deck waiting behind stays out of it.
   float door=smoothstep(.004,-.004,d);
-  vec3 deep=uColour*.1+c*exp(min(d,0.)*15.);
-  frag=mix(vec4(c,a),vec4(deep*max(uLit,.25)*uDoor,uDoor),door);
+  // The colours of the light are pale ones, and pale and dark is grey: hence the power.
+  vec3 deep=pow(uColour,vec3(2.6))*(.3+.5*exp(min(d,0.)*5.5))+c*exp(min(d,0.)*15.);
+  frag=mix(vec4(c,a),vec4(deep*max(uLit,.45)*uDoor,uDoor),door);
 }`;
 
 export type LeakLight = {

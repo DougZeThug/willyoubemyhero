@@ -95,8 +95,10 @@ export function StandDeck({
         const at = restingDeckOffset(i, width);
         return (
           <div
-            key={i}
-            className="absolute inset-0 overflow-hidden rounded-xl border border-line"
+            // By which card it is and not by where it lies: as the front one is taken, the
+            // others move up into the places before them.
+            key={count - i}
+            className="absolute inset-0 animate-in overflow-hidden rounded-xl border border-line fade-in motion-safe:transition-transform motion-safe:duration-300"
             style={{
               transform: `translate(${at.x}px, ${at.y}px) rotate(${at.rotate}deg) scale(${at.scale})`,
               // Behind the card on the stand, and behind each other in order.
@@ -106,7 +108,10 @@ export function StandDeck({
             <PackCardBack art={art} />
             {/* Darker with depth, so the stack recedes. Shade and not opacity: a card you can
                 see another card through is not a card. */}
-            <div className="absolute inset-0 bg-black" style={{ opacity: deckShade(i + 1) }} />
+            <div
+              className="absolute inset-0 bg-black transition-opacity duration-300"
+              style={{ opacity: deckShade(i + 1) }}
+            />
           </div>
         );
       })}

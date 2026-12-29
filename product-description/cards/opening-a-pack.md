@@ -180,6 +180,11 @@ stepped past before then gets none. The cursor does **not**
 move: a card you have not looked at yet is
 not a card you are done with, so the run waits for Next.
 
+Next slides that card off to the left, or carries on from where a finger threw it. The next
+one is in sight from the start: it was lying behind, and straightens up as the last one
+leaves it. After the last card the button says "Finish pack", and that card flies to its
+place in the recap while the dark room gives way to the page.
+
 A roster card whose finish the server did not mint — the daily cap was reached —
 settles as Standard and claims nothing.
 
@@ -282,7 +287,7 @@ above it reads "Not on the roster. Yours for good." That is all that is said
 before the turn: it is a secret, and nothing about which level. The light climbs
 by the level, exactly as a roster card's does by its finish. The turn is more
 than twice the house length, unless the card has
-[an introduction](#an-introduction). As the face lands the screen goes black, flashes
+[an introduction](#an-introduction). As the face lands the screen flashes
 white through the secret's own colour, and the whole column jolts. Then the level
 pips, the caption, and the burst the outcome earned.
 
@@ -296,10 +301,13 @@ pips, the caption, and the burst the outcome earned.
 
 A roster card and a secret can both have an introduction: a film of their own, about nine
 seconds long, that ends on the card. The first time you pull one, it plays where the turn
-would have been. The light climbs as always, the film takes the whole screen, and its last
-picture shrinks onto the card on the stand, which now lies face up with its name and its
-finish or level. The confetti waits for that. A tap anywhere, or Escape, goes straight to
-the card.
+would have been. The light climbs as always and then swells over the whole screen in the
+card's own colour, and the film is running when it clears. At the end the film's card glides
+onto the one on the stand, which now lies face up, and its name and the button fade in. A
+film that ends in a shower of its own over the finished card comes down while that is still
+falling, and gets no confetti on top of it. Any other gets the usual, once the card is there.
+A tap anywhere, or Escape, goes straight to the card: the picture it was tapped away at
+dissolves into it.
 
 - **Only a first copy.** A duplicate turns as it always has, and so does one that came
   with a better finish or level.
@@ -309,7 +317,7 @@ the card.
   usual way and nothing is said about it. One that breaks off halfway ends on the card.
 - **Not on every phone.** Reduced motion, Data Saver and a browser that cannot draw it
   all get the usual turn.
-- **It replaces the landing.** After a film a secret has no blackout, no flash and no jolt:
+- **It replaces the landing.** After a film a secret has no flash and no jolt:
   the card has been on screen for seconds. A film that played to its end had music of its
   own, so the card's chime stays silent too. It plays when the film was cut short. A
   special finish keeps its own cue, because the film says nothing about the finish.

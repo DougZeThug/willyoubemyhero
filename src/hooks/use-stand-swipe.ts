@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { animate, useMotionValue } from "motion/react";
+import { animate, motionValue } from "motion/react";
 import { SWIPE, swipeDirection } from "@/lib/zoom";
 
 /**
@@ -11,8 +11,6 @@ import { SWIPE, swipeDirection } from "@/lib/zoom";
 // Typed `boolean` so the linter does not read the guards below as dead code:
 // they are the off switch until the phone feel check in plans/014 is done.
 const TRACK_SWIPE: boolean = true; // skipcq: JS-0331
-/** Where the card leaves to when nothing dragged it anywhere. */
-const EXIT_X = -64;
 /** Travel before the card slides at all, so the wobble of a tap leaves it where it is. */
 const DEAD = 8;
 /** Coming back this far says the finger is moving the card about, not throwing it. */
@@ -73,29 +71,21 @@ export function useStandSwipe({
   const swallowClickRef = useRef(false);
 
   // Following the finger. `dragX` is the keyed wrapper's own x, so the entrance
-  // and exit springs animate the very value the finger writes to.
-  const dragX = useMotionValue(0);
+  // and exit animate the very value the finger writes to. One for each card: the
+  // last one is still on its way out while the next one straightens up.
+  const [drag, setDrag] = useState(() => ({ of: shownKey, x: motionValue(0) }));
+  if (drag.of !== shownKey) setDrag({ of: shownKey, x: motionValue(0) });
+  const dragX = drag.x;
   // The spring-back, held so the next touch can stop it rather than fight it.
   const settleRef = useRef<ReturnType<typeof animate> | null>(null);
   // Whether the card is off its mark because of a finger. A tap must not spring back
   // a card that is still arriving on its entrance, which is also `dragX`.
   const displacedRef = useRef(false);
-  // Where the card on its way out is headed. A swipe sets it to wherever the
-  // finger left the card, so the exit carries on from there rather than gliding
-  // back to the default while it fades; the arrow key leaves it alone.
-  const [exitX, setExitX] = useState(EXIT_X);
-  // Not on the card's key in a layout effect: that would run while the old card
-  // is still exiting on this same value and snap it to 0. The incoming card
-  // resets `dragX` itself — motion sets a style motion value to the element's
-  // `initial` when it mounts.
-  // The last card is still on its way out, on this same `dragX`. A slide would stop
-  // that exit for good, and the next card, which waits for it, would never arrive.
-  const leavingRef = useRef(false);
-  const lastKeyRef = useRef(shownKey);
+  // Whether a finger sent the card off, which is then moving already. The button and the
+  // arrow key have it start from rest.
+  const [thrown, setThrown] = useState(false);
   useEffect(() => {
-    setExitX(EXIT_X);
-    if (lastKeyRef.current !== shownKey) leavingRef.current = true;
-    lastKeyRef.current = shownKey;
+    setThrown(false);
     // A finger still down when the arrow key steps on was holding the last card, not this one.
     swipeRef.current = null;
     settleRef.current = null;
@@ -137,7 +127,7 @@ export function useStandSwipe({
     // throw is read on release and nothing slides.
     if (!TRACK_SWIPE || reduced || !canAdvance) return;
     const gesture = swipeRef.current;
-    if (!gesture || gesture.id !== e.pointerId || gesture.turned || leavingRef.current) return;
+    if (!gesture || gesture.id !== e.pointerId || gesture.turned) return;
     const dx = e.clientX - gesture.x;
     gesture.furthest = Math.min(gesture.furthest, dx);
     if (gesture.furthest <= -DEAD && dx - gesture.furthest > TURN) {
@@ -181,7 +171,7 @@ export function useStandSwipe({
     const committed = dir === 1 && canAdvance && !start.turned;
     if (committed) {
       // Batched with the advance below, so the exit sees it as its `custom`.
-      if (TRACK_SWIPE && !reduced) setExitX(Math.min(dragX.get(), EXIT_X));
+      setThrown(true);
     } else {
       settle("snap");
     }
@@ -205,11 +195,7 @@ export function useStandSwipe({
 
   return {
     dragX,
-    exitX,
-    /** For the stand's AnimatePresence: the last card has gone and the mark is free. */
-    onExited: () => {
-      leavingRef.current = false;
-    },
+    thrown,
     handlers: {
       onPointerDown: handleSwipeDown,
       onPointerMove: handleSwipeMove,

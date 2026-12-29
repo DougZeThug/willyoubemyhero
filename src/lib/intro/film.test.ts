@@ -275,6 +275,49 @@ describe("playing", () => {
     expect(drawn()).toBe(after);
   });
 
+  it("says its card stands there at the end, once and before it says it is over", async () => {
+    const order: string[] = [];
+    const made = await opened({
+      onStands: () => order.push("stands"),
+      onEnd: () => order.push("end"),
+    });
+    made.play();
+    seconds(T.end + 1);
+    expect(order).toEqual(["stands", "end"]);
+  });
+
+  it("says so while it is still running when it is a single take, and runs on to its end", async () => {
+    const whole = { ...file, meta: { ...file.meta, whole: true } };
+    const onStands = vi.fn();
+    const made = await opened({ file: whole, onStands });
+    made.play();
+    seconds(T.close[0] - 0.1);
+    expect(onStands).not.toHaveBeenCalled();
+    seconds(0.2);
+    expect(onStands).toHaveBeenCalledTimes(1);
+    expect(onEnd).not.toHaveBeenCalled();
+    seconds(T.end);
+    expect(onStands).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws on over the finished card while it leaves, and not a picture longer", async () => {
+    const made = await opened();
+    made.play();
+    seconds(T.end + 1);
+    const before = drawn();
+    made.leave(500, { x: 0, y: 0, w: 100, h: 140 }, 12);
+    seconds(0.4);
+    const going = drawn();
+    expect(going).toBeGreaterThan(before + 10);
+    seconds(1);
+    const gone = drawn();
+    expect(gone).toBeLessThan(going + 15);
+    seconds(1);
+    expect(drawn()).toBe(gone);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
   it("can show the finished card without playing", async () => {
     (await opened()).skip();
     expect(onEnd).toHaveBeenCalledTimes(1);

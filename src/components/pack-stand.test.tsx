@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackStand } from "./pack-stand";
 import { SECRET_FLIP_MS, type StandSlot } from "@/lib/stand-view";
 import { burst } from "@/lib/card-confetti";
-import { FILM_LANDS_MS } from "@/lib/film-landing";
+import { FILM_SITS_MS } from "@/lib/film-landing";
 import { rarityStyle } from "@/lib/card-rarity";
 import type { PackHandoff } from "@/lib/pack-handoff";
 import type { PackRosterSlot, PackSecretSlot } from "@/lib/pack";
@@ -881,7 +881,7 @@ describe("a secret with an introduction", () => {
     rerender(filmed({ film: "landed", revealed: [0] }));
     expect(flip()).toBe("0ms");
     expect(screen.queryByTestId("reveal-beat")).toBeNull();
-    await pass(FILM_LANDS_MS - 1);
+    await pass(FILM_SITS_MS - 1);
     expect(burst).not.toHaveBeenCalled();
     await pass(1);
     expect(burst).toHaveBeenCalledTimes(1);
@@ -894,5 +894,21 @@ describe("a secret with an introduction", () => {
     expect(flip()).toBe("0ms");
     fireEvent.click(screen.getByRole("button", { name: /^pickles/i }));
     expect(flip()).toBe(`${SECRET_FLIP_MS}ms`);
+  });
+
+  it("throws nothing on top of a film that ended in a shower of its own", async () => {
+    const { rerender } = render(filmed({ film: "up" }));
+    rerender(filmed({ film: "feted", revealed: [0] }));
+    await pass(3_000);
+    expect(caption()).toHaveTextContent("Pickles");
+    expect(burst).not.toHaveBeenCalled();
+  });
+
+  it("takes the button away under the film, whose ends would stick out as it comes down", () => {
+    const { rerender, container } = render(filmed({ film: "up" }));
+    const foot = () => find(container, ".nf-pack-foot");
+    expect(foot()).toHaveAttribute("data-away");
+    rerender(filmed({ film: "landed", revealed: [0] }));
+    expect(foot()).not.toHaveAttribute("data-away");
   });
 });

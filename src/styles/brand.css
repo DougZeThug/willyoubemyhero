@@ -192,6 +192,32 @@
     animation-duration: calc(var(--flight) * 0.8);
   }
 }
+/* Out of the dark of the stand and into the recap. The room changes under the card and not after
+   it, and takes as long as the card does to get to its place. */
+:root:active-view-transition-type(nf-recap) {
+  --flight: 520ms;
+  &::view-transition-group(nf-card) {
+    animation-duration: var(--flight);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+    z-index: 2;
+  }
+  &::view-transition-old(nf-card),
+  &::view-transition-new(nf-card) {
+    height: 100%;
+    animation-duration: calc(var(--flight) * 0.6);
+  }
+  &::view-transition-group(nf-over) {
+    z-index: 3;
+  }
+  &::view-transition-new(nf-over) {
+    animation-duration: calc(var(--flight) * 0.5);
+    animation-delay: calc(var(--flight) * 0.35);
+  }
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation-duration: calc(var(--flight) * 0.85);
+  }
+}
 :root:active-view-transition-type(nf-home) {
   --flight: 180ms;
 }

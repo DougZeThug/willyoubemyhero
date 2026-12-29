@@ -110,7 +110,7 @@ notes with the third the bell has been missing dropped into the middle of it.
 
 **An introduction brings its own music.** So a card whose
 [film](../cards/opening-a-pack.md#an-introduction) has just ended has no chime and
-no impact of its own, only its confetti and the cue of a special finish. A film that is tapped away, or breaks, never got
+no impact of its own, only the cue of a special finish, and its confetti where the film did not end in some. A film that is tapped away, or breaks, never got
 to its ending, and there the chime plays. Muted, the film plays in silence.
 
 **The climb is a scale.** Five notes at most, each higher than the last, one for
@@ -205,8 +205,9 @@ written anywhere except the switches, on this phone.
 The pack ceremony outright: the rip still deals the pack and the stand takes over
 in the same tick, which is exactly what the screen did before the ceremony
 existed. Also: all sound, all haptics, all confetti, the fake ending, the
-secret's blackout-flash-shake, the climb behind a face-down card and the hold that
-goes with it, the foil pack, the introduction films, the camera shake, the card's tilt and gyro, the
+secret's flash and shake, the climb behind a face-down card and the hold that
+goes with it, the foil pack, the introduction films, a card sliding off the stand and the last one's
+flight into the recap, the camera shake, the card's tilt and gyro, the
 light on a full-size card, the idle shimmer and sparkle, the blur behind presentation mode, everything the mascot does (he is
 his picture, and nobody photographs a shared card, nods at a trade or cheers a streak reward), and the flip
 animation — a card turns instantly instead of over half a second.

@@ -135,7 +135,7 @@ export function BoughtPullReveal({
           />
         </motion.div>
       </RevealRoom>
-      <RevealFilm film={film} target={boxRef} />
+      <RevealFilm film={film} target={boxRef} glow={reveal.glow} />
     </>
   );
 }
