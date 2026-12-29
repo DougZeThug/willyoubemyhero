@@ -555,6 +555,96 @@ test.describe("a secret in the pack", () => {
     expect(draws()).toBe(drawn);
   });
 
+  test("reads the same words on a card in the recap as in the Vault, on the copy it dealt", async ({
+    page,
+    server,
+  }) => {
+    await asMember(page);
+    withSecret(server);
+    const ids = ["sec-a", "sec-b", "sec-c"];
+    const names = ["Bean Ashby", "Dana Brook", "Kit Cobble"];
+    const card = (i: number, tier: string) => ({ ...SECRET_CARD, id: ids[i]!, name: names[i]!, tier }); // prettier-ignore
+    server.set(
+      "openPack",
+      packResponse(
+        ids.map((id, i) => ({
+          ...secretSlot({ duplicate: true, tierBefore: "rare", card: card(i, "common") }),
+          id,
+          pullId: `pull-${id}`,
+        })),
+      ),
+    );
+    // Words on the first two, the third is all art. The second one's dealt copy has left.
+    const words = [
+      { people: ["Bean Ashby", "Kit Moss"], cardText: "Never knowingly early.\nPLAYER TYPE: Late" },
+      { people: ["Dana Brook"], cardText: "Brings the good chairs." },
+      {},
+    ];
+    server.set("getMySecrets", {
+      pulled: 5,
+      cards: ids.map((_, i) => ({ ...card(i, "rare"), ...words[i], levels: i === 1 ? ["rare"] : ["common", "rare"], firstPulledOn: "2026-05-01", count: i === 1 ? 1 : 2, ownerCount: 1 })), // prettier-ignore
+    });
+    server.set(
+      "getTradeSpares",
+      holding(
+        ...ids.map((id) => spareOf(id, `older-${id}`, "rare")),
+        spareOf("sec-a", "pull-sec-a"),
+        spareOf("sec-c", "pull-sec-c"),
+      ),
+    );
+    await page.goto("/players/pack");
+    await tearPack(page);
+    await revealAll(page);
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
+
+    const stage = page.getByTestId("quiet-stage");
+    const details = page.getByTestId("card-viewer");
+    const drawer = details.getByRole("group").filter({ hasText: "What the card says" });
+    /** The first card's words, all of them, and its names. */
+    const readable = async () => {
+      await expect(details).toHaveAccessibleName("Bean Ashby");
+      await expect(details.getByText("Bean Ashby & Kit Moss")).toBeVisible();
+      await details.getByText("What the card says").click();
+      await expect(drawer).toContainText("Never knowingly early.");
+      await expect(drawer).toContainText("Late");
+      return drawer.innerText();
+    };
+
+    // From its line, and from the fan above it. Common both times, with a Rare one in the Vault.
+    const read: string[] = [];
+    const ways = [
+      packRecord(page).getByRole("button", { name: /^Bean Ashby/ }),
+      page.getByRole("button", { name: "Look at Bean Ashby" }),
+    ];
+    for (const way of ways) {
+      await way.click();
+      await expect(stage).toContainText("Card 1 of 3");
+      await page.getByRole("button", { name: "Details" }).click();
+      read.push(await readable());
+      const facts = details.getByRole("region", { name: "About the card" });
+      await expect(facts.getByText("Common", { exact: true }).first()).toBeVisible();
+      await page.goBack();
+      await page.goBack();
+      await expect(way).toBeFocused();
+    }
+
+    // Neither a copy that has left nor a card with nothing to read has a heading over nothing.
+    for (const name of [/^Dana Brook/, /^Kit Cobble/]) {
+      await packRecord(page).getByRole("button", { name }).click();
+      await page.getByRole("button", { name: "Details" }).click();
+      await expect(details.getByText("Print details")).toBeVisible();
+      await expect(details.getByText("What the card says")).toHaveCount(0);
+      await expect(details).not.toContainText("good chairs");
+      await page.goBack();
+      await page.goBack();
+    }
+
+    await page.goto("/players");
+    await page.locator("section").getByRole("button", { name: /^Bean Ashby.* copies/ }).click(); // prettier-ignore
+    read.push(await readable());
+    expect(new Set(read).size).toBe(1);
+  });
+
   test("the fan gives nothing away, whatever the pack holds", async ({ page, server }) => {
     await asMember(page);
     withSecret(server);

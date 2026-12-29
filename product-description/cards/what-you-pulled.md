@@ -53,6 +53,12 @@ pulled on the pack's own day. The line then reads "Sold · +N". A refusal stays 
 the dialog as one line beside the button, and the receipt looks again at what you
 hold. Offline, the button is disabled.
 
+**Looking closer.** A tap on a line, or on the card above it, holds that card up, and
+Details there reads like Details in the vault, with who is on a secret and what it
+says. It stays the copy this pack dealt, at the level it was dealt at. Those two are
+there only while that copy is yours: not once it has left, and not while the receipt
+is still asking.
+
 **Opened again later.** The pack can be looked at all day, and the receipt goes on
 saying what each card was when it came out: its level, its finish, its stamp. What
 stands at the end of a line is about today, and about that very copy. Another copy

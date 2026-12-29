@@ -131,7 +131,7 @@ export const lookLabel = (card: ViewerCard) =>
   card.kind === "secret" ? secretTierLabel(card.tier) : editionStyle(card.edition).label;
 
 /** Whether that copy is still theirs, as far as anybody has said. */
-export const stillHere = ({ now }: ViewerCard) =>
+export const stillHere = ({ now }: Pick<ViewerCard, "now">) =>
   now !== "gone" && now !== "checking" && now !== "unread";
 
 /** What there is to know about where it is. A copy that is simply there needs no word. */
@@ -622,7 +622,9 @@ export function CardViewer({
                 />
               )}
               {copies}
-              {card.kind === "secret" && card.cardText && <CardWords text={card.cardText} />}
+              {card.kind === "secret" && card.cardText?.trim() && (
+                <CardWords text={card.cardText} />
+              )}
               {/* Shut on a slot nobody has opened: what the copy is would give the card away. */}
               {!locked && (
                 <PrintDetails

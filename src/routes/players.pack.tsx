@@ -1424,6 +1424,7 @@ function PackPage() {
             art: cards.data,
             eventBack: universalBack(packBack.data?.urls),
             day: dealt.day ?? dayKey,
+            mine: mySecretCards ?? [],
           },
         )
       : [];
