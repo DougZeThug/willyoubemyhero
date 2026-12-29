@@ -10,7 +10,7 @@ import { FILM_SITS_MS, FILM_TURN } from "@/lib/film-landing";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
 import type { PackSlot } from "@/lib/pack";
 import { restingDeckOffset } from "@/lib/pack-handoff";
-import type { CopyNow } from "@/lib/pack-now";
+import type { CopyAs, CopyNow } from "@/lib/pack-now";
 import { upgradeLabel, type PackOutcome } from "@/lib/pack-outcome";
 
 export type StandParticipant = {
@@ -50,10 +50,15 @@ export type StandSlot = {
   copies: number | null;
   /**
    * Copies held right now, or null when that is not known. What the stand and the
-   * receipt call "held", and the sell dialog quotes as "you'll still have". Absent
-   * where the phone's own count is all there is, and then `copies` is the answer.
+   * receipt call "held". Absent where the phone's own count is all there is, and then
+   * `copies` is the answer.
    */
   held?: number | null;
+  /**
+   * The copies of this card that stay when the one in the slot goes, or null while nobody can
+   * say. No sale is on offer then: a sale is final, and what it would leave is the question.
+   */
+  others?: CopyAs[] | null;
   /** Where the very copy in this slot is today, or null for a slot that names none. */
   now: CopyNow | null;
   /** What it would fetch as the spare it was, or null for nothing to say. Whether it can go is `now`. */

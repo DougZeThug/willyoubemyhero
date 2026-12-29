@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DOUBLE_TAP_ZOOM,
+  HOLD,
   MAX_ZOOM,
   MIN_ZOOM,
   anchorOffset,
@@ -58,7 +59,14 @@ export function useCardZoom({
   const [zoom, setZoom] = useState(MIN_ZOOM);
 
   const pointers = useRef(new Map<number, Point>());
-  const drag = useRef<{ id: number; from: Point; at: number; view: Point } | null>(null);
+  const drag = useRef<{
+    id: number;
+    from: Point;
+    at: number;
+    view: Point;
+    /** Whether it rested on the card before it set off. Not known until it has. */
+    held?: boolean;
+  } | null>(null);
   const pinch = useRef<{ dist: number; zoom: number } | null>(null);
   // A swipe or a double tap ends in a click the browser synthesises for us; the
   // card underneath must not also treat that as a tap.
@@ -157,7 +165,7 @@ export function useCardZoom({
         drag.current = {
           id: e.pointerId,
           from: p,
-          at: Date.now(),
+          at: e.timeStamp,
           view: { x: view.current.x, y: view.current.y },
         };
         // Only claim the pointer once we own the gesture outright; at 1x the card
@@ -186,6 +194,8 @@ export function useCardZoom({
 
       const d = drag.current;
       if (!d || d.id !== e.pointerId) return;
+      if (d.held === undefined && distance(d.from, p) >= HOLD.slop)
+        d.held = e.timeStamp - d.at > HOLD.ms;
       if (view.current.zoom > MIN_ZOOM) {
         commit({
           zoom: view.current.zoom,
@@ -219,7 +229,7 @@ export function useCardZoom({
         drag.current = {
           id,
           from: point,
-          at: Date.now(),
+          at: e.timeStamp,
           view: { x: view.current.x, y: view.current.y },
         };
         return;
@@ -229,7 +239,7 @@ export function useCardZoom({
 
       const dx = p.x - d.from.x;
       const dy = p.y - d.from.y;
-      const dt = Date.now() - d.at;
+      const dt = e.timeStamp - d.at;
 
       // A throw ends whatever a tap had started. Without this the *previous*
       // tap's held-back `onTap` still fires 300ms later — flipping the card
@@ -243,8 +253,10 @@ export function useCardZoom({
       };
 
       // A swipe only means "next card" while the card is whole on screen. Zoomed
-      // in, the same drag is a pan and must never navigate.
-      if (view.current.zoom === MIN_ZOOM && onSwipe) {
+      // in, the same drag is a pan and must never navigate. Nor may one that rested on
+      // the card first: it leaned the card all the way, and ending fast is not a throw.
+      const throws = view.current.zoom === MIN_ZOOM && !d.held;
+      if (throws && onSwipe) {
         const dir = swipeDirection(dx, dy, dt);
         if (dir) {
           claimGesture();
@@ -256,7 +268,7 @@ export function useCardZoom({
       // mutually exclusive by their bias, so the order cannot change an answer —
       // but stepping between cards is the gesture people make constantly and
       // dismissing is the one they make once, so the common case is read first.
-      if (view.current.zoom === MIN_ZOOM && onVerticalSwipe) {
+      if (throws && onVerticalSwipe) {
         const dir = verticalSwipe(dx, dy, dt);
         if (dir) {
           claimGesture();
@@ -266,6 +278,9 @@ export function useCardZoom({
       }
 
       const still = Math.hypot(dx, dy) <= TAP.move;
+      // Letting go of a card that a mouse has leaned is a click on it as well, and would turn it
+      // over. A finger that has moved clicks nothing.
+      if (!still) swallowClick.current = e.pointerType === "mouse";
       if (!still || dt > TAP.ms) return;
 
       const prev = lastTap.current;

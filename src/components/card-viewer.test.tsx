@@ -605,3 +605,51 @@ describe("CardViewer, what you can do with the card", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 });
+
+describe("CardViewer, a print from its top", () => {
+  const worded = (over: Partial<Extract<ViewerCard, { kind: "secret" }>>) =>
+    secret({ cardText: "Known for\nLeaving last.", copies: 1, ...over });
+  const room = () => document.querySelector<HTMLElement>(".nf-viewer")!;
+  const folds = () => [...room().querySelectorAll("details")];
+  /** Read down to where the words are, with every line of it open. */
+  const readOn = () => {
+    room().scrollTop = 130;
+    for (const fold of folds()) fold.open = true;
+  };
+  const left = () => [room().scrollTop, folds().some((fold) => fold.open)];
+
+  it("starts over for another card, and for the same one in another place or finish", () => {
+    const [one, twin, rare, other] = [
+      worded({ place: "pack:1" }),
+      worded({ place: "pack:2" }),
+      worded({ place: "pack:2", tier: "rare" }),
+      worded({ place: "pack:3", id: "loose-change", name: "Loose Change" }),
+    ];
+    const cards = [one, twin, rare, other];
+    const { props, rerender } = renderViewer({ cards });
+    for (const index of [1, 2, 3, 0]) {
+      readOn();
+      rerender(<CardViewer {...props} index={index} />);
+      expect(left()).toEqual([0, false]);
+    }
+  });
+
+  it("leaves a reader alone when the same card is read again", () => {
+    const { props, rerender } = renderViewer({ cards: [worded({}), worded({ id: "b" })] });
+    readOn();
+    rerender(<CardViewer {...props} cards={[worded({ copies: 2 }), worded({ id: "b" })]} />);
+    expect(left()).toEqual([130, true]);
+    // Nor is it another card for having moved up in the list.
+    rerender(<CardViewer {...props} cards={[worded({ id: "b" }), worded({})]} index={1} />);
+    expect(left()).toEqual([130, true]);
+  });
+
+  it("does not lose the focus with a line the next card does not have", () => {
+    const { props, rerender } = renderViewer({ cards: [worded({}), worded({ id: "b", cardText: undefined })] }); // prettier-ignore
+    const summary = screen.getByText("What the card says").closest("summary")!;
+    summary.tabIndex = 0;
+    summary.focus();
+    rerender(<CardViewer {...props} index={1} />);
+    expect(screen.getByRole("dialog")).toHaveFocus();
+  });
+});

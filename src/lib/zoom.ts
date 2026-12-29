@@ -79,6 +79,16 @@ export const SWIPE = {
   ms: 700,
 } as const;
 
+/**
+ * A finger that rests on a card this long before it sets off has come to lean it, and has it until
+ * it lets go: no page scrolls under it, and wherever it ends it was never a throw.
+ *
+ * Set off is `slop` pixels, which is decided before the browser decides: that takes a drag over
+ * after about ten. Both readers of a drag go by the time on the event and not on the clock, or a
+ * phone that was late with one of them would have them disagree.
+ */
+export const HOLD = { ms: 300, slop: 6 } as const;
+
 export function swipeDirection(dx: number, dy: number, ms: number): -1 | 1 | 0 {
   if (ms > SWIPE.ms) return 0;
   if (Math.abs(dx) < SWIPE.dist) return 0;

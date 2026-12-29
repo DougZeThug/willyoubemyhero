@@ -49,7 +49,13 @@ A card on its own screen has its words, its copies and its print details under i
 it is most of what a thumb can reach. So a swipe that starts on the art scrolls the page, both ways and
 at its own speed. The card keeps what the page has no use for: a finger that stayed put for about a third
 of a second before it moved, every drag where there is nothing left over to scroll, and a pull down at
-the very top, which is still the way out.
+the very top, which is still the way out. A finger that rested first has the card until it lifts: however
+fast that drag ends, it neither closes the card nor turns to the next one. A mouse that has leaned the
+card about does not turn it over by letting go.
+
+The next card starts at its top, with the way back and the whole card in sight and nothing under it
+unfolded, however far down the last one was read and whichever way it was asked for. Another copy of the
+same card is another card here. The same one read again from the server is not, and stays where it is.
 
 > Technical note: a browser decides once, at the start of a gesture, whether it owns the pan, and never
 > hands one back. The first move of a drag is therefore where the card says whether it wants it. Leaving
@@ -349,4 +355,5 @@ from assistive technology — they are decoration and nothing else.
   outdoors, which is where this app is used.
 
 Verified against willyoubemyhero commit `b46f330`; the arrows and the line under the card were read
-again at `4bf1f05`, and Print details and the Showcase line on 2026-12-28.
+again at `4bf1f05`, Print details and the Showcase line on 2026-12-28, and turning to the next card and a
+finger that rests on 2026-12-29.

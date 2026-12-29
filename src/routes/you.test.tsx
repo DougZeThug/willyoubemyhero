@@ -697,7 +697,7 @@ describe("/you", () => {
     expect(await screen.findByRole("dialog", { name: "Daily streak" })).toBeVisible();
   });
 
-  it("gives every finished set an emblem and its day", () => {
+  it("gives every finished set an emblem, the size it was finished with and the day", () => {
     const set = { participantId: "p-me", size: 9, completedOn: "2026-12-04", via: "pull" };
     trophies.current = [
       { ...set, collection: "pets", label: "Pets" },
@@ -708,8 +708,10 @@ describe("/you", () => {
     expect(shelf.getByText("3 earned")).toBeInTheDocument();
     const [sets] = shelf.getAllByRole("list");
     expect(sets!.querySelectorAll(".nf-medal > .nf-emblem")).toHaveLength(2);
-    expect(within(sets!).getByText("Pets").closest("li")).toHaveTextContent("4 Dec");
-    expect(within(sets!).getByText("Porch Lights").closest("li")).toHaveTextContent("9 cards");
+    // The size it had that day, whatever has joined the set since. One without a day says no day.
+    const [pets, porch] = within(sets!).getAllByRole("listitem");
+    expect(pets).toHaveTextContent(/Pets Completed with 9 · 4 Dec$/);
+    expect(porch).toHaveTextContent(/Porch Lights Completed with 9$/);
     trophies.current = [];
   });
 

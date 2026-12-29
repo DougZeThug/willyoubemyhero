@@ -2,8 +2,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { hasDate, trophySizeLabel, type CollectionTrophy } from "@/lib/collection-trophies";
-import { formatDay } from "@/lib/format";
+import { completedWith, hasDate, type CollectionTrophy } from "@/lib/collection-trophies";
 
 type Emblem = (set: CollectionTrophy) => ReactNode;
 
@@ -73,10 +72,7 @@ export function SetList({ sets, emblem, shelfOf, onOpen }: Parameters<typeof Set
               <span className="block font-bold break-words">{set.label}</span>{" "}
               {/* The one place on this page that may say how many cards a set has, because it
                   only ever speaks of one already finished. */}
-              <span className="block text-label text-muted-foreground">
-                {trophySizeLabel(set.size)}
-                {hasDate(set) && ` · ${formatDay(set.completedOn)}`}
-              </span>
+              <span className="block text-label text-muted-foreground">{completedWith(set)}</span>
             </span>{" "}
             {shelf && <span className="text-label font-semibold text-mint">View set</span>}
           </>

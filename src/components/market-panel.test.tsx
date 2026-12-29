@@ -570,6 +570,19 @@ describe("provenance on the shelf", () => {
   });
 });
 
+describe("an empty shelf", () => {
+  it("has the way to put something there under its invitation, where the page hands it one", async () => {
+    browseFn.mockResolvedValue({ listings: [], nudgeTopic: null });
+    const onList = vi.fn();
+    renderPanel({ onList });
+    const said = await screen.findByText("Put a spare on the shelf and name your price.");
+    const way = within(said.parentElement!).getByRole("button", { name: "List a spare" });
+    expect(said.nextElementSibling).toBe(way);
+    await userEvent.click(way);
+    expect(onList).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("failed reads", () => {
   it("says the market failed rather than that nothing is for sale, and Try again refetches", async () => {
     browseFn.mockRejectedValue(new Error("boom"));
@@ -773,9 +786,11 @@ describe("a spare that is spoken for", () => {
     expect(copies.getByText("Mythic").closest("li")).toHaveTextContent(/^MythicUp for sale$/);
     const [rare, ...others] = copies.getAllByRole("button");
     expect(others).toEqual([]);
-    expect(rare).toHaveTextContent("RareYou keep Mythic");
+    // It is still theirs, and may be gone tomorrow: the row says both, and so does the price.
+    expect(rare).toHaveTextContent(/^RareYou keep Mythic \(up for sale\)/);
     await userEvent.click(rare!);
     const price = within(await screen.findByRole("dialog", { name: "Set a price" }));
+    expect(price.getByText(/^You keep/).parentElement).toHaveTextContent(/^You keep ?Mythic \(up for sale\)$/); // prettier-ignore
     listFn.mockResolvedValue({ ok: true, listingId: LISTING, price: 9 });
     await userEvent.click(price.getByRole("button", { name: /list for/i }));
     expect(listFn).toHaveBeenCalledWith({ data: { kind: "secret", pullId: "p-rare", price: expect.any(Number) } }); // prettier-ignore
@@ -805,6 +820,17 @@ describe("a spare that is spoken for", () => {
     expect(player.queryAllByRole("button")).toEqual([]);
     expect(player.getByText("In a pending offer")).toBeInTheDocument();
     expect(player.getByText("You keep this one")).toBeInTheDocument();
+  });
+
+  it("offers neither of the other two while the third is up for sale and in an offer", async () => {
+    // The server counts that one twice and answers last_copy for both, so a price would be typed
+    // for nothing.
+    const copy = (copyId: string, over = {}) => ({ copyId, eventParticipantId: "ep-1", edition: "gold", viewerOwns: true, assertedBy: "server", ...over }); // prettier-ignore
+    mine({ roster: [copy("a1", { committed: "market", commitments: 2 }), copy("a2"), copy("a3")] });
+    renderStall();
+    const copies = await copiesOf(await picker(), "Alice Ace");
+    expect(copies.queryAllByRole("button")).toEqual([]);
+    expect(copies.getAllByText("Can go once an offer or a sale ends")).toHaveLength(2);
   });
 });
 

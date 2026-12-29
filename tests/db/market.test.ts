@@ -22,6 +22,7 @@ import {
 } from "./helpers";
 import { SELL_BY_SECRET_TIER } from "../../src/lib/dust";
 import { MARKET_MAX_ACTIVE } from "../../src/lib/market";
+import { shelfRefuses } from "../../src/lib/spare-titles";
 
 afterAll(closeDb);
 beforeEach(async () => {
@@ -313,6 +314,32 @@ describe("list_card_for_dust", () => {
   ] satisfies [string, () => Promise<ListOpts>][])("lists %s", async (_, target) => {
     expect((await list(IDS.alice, { ...(await target()), price: 300 })).ok).toBe(true);
   });
+
+  // The rule counts what is open and not which copies it is about: one copy on the shelf and in
+  // an offer is two, although it can only leave once. The picker has to say the same, or it hands
+  // somebody a copy this refuses.
+  it.each([
+    ["nothing", 3, () => []],
+    ["one of three listed", 3, (a: string) => [() => list(IDS.alice, { copyId: a })]],
+    ["one of three in an offer", 3, (a: string) => [() => staked(a)]],
+    ["one of three listed and offered", 3, (a: string) => [() => staked(a), () => list(IDS.alice, { copyId: a })]], // prettier-ignore
+    ["one of three in two offers", 3, (a: string) => [() => staked(a), () => staked(a)]],
+    ["one of four listed and offered", 4, (a: string) => [() => staked(a), () => list(IDS.alice, { copyId: a })]], // prettier-ignore
+  ] satisfies [string, number, (a: string) => (() => Promise<unknown>)[]][])(
+    "answers what the picker says, with %s",
+    async (_, copies, open) => {
+      const [cardId] = await cardIds();
+      const [a, ...others] = await holdCopies(IDS.alice, cardId, copies);
+      const steps = open(a);
+      for (const step of steps) await step();
+      const promised = { committed: "offer" as const, commitments: steps.length };
+      const asShown = [steps.length > 0 ? promised : {}, ...others.map(() => ({}))];
+      const offered = shelfRefuses(asShown[1]!, asShown) === undefined;
+      expect(await list(IDS.alice, { copyId: others[0] })).toMatchObject(
+        offered ? { ok: true } : { ok: false, reason: "last_copy" },
+      );
+    },
+  );
 
   it("caps one person's shelf so a browse stays readable", async () => {
     // Not an economic rule — the only shape of denial-of-service a marketplace of

@@ -1,6 +1,6 @@
 // What can be done with a card on a receipt is about the very copy that was dealt.
 import { describe, expect, it } from "vitest";
-import { copyNow, type HeldCopies } from "./pack-now";
+import { copiesNow, copyNow, dealtFinish, type HeldCopies } from "./pack-now";
 import type { PackRosterSlot, PackSecretSlot } from "./pack";
 import type { RosterSpare, SecretSpare } from "./trades";
 
@@ -81,5 +81,41 @@ describe("before anybody has said", () => {
   it("says nothing about a slot that names no copy", () => {
     expect(now(secret({ pullId: undefined }), answer([]))).toBeNull();
     expect(now(roster({ edition: null }), answer([]))).toBeNull();
+  });
+});
+
+describe("what would stay", () => {
+  const others = (slot: PackSecretSlot | PackRosterSlot, held: HeldCopies) =>
+    copiesNow(slot, DAY, held);
+
+  it("is every other copy of the card by its finish, and never the one that goes", () => {
+    const held = answer(
+      [
+        pull("pull-dealt"),
+        pull("twin"),
+        pull("older", "mythic", { committed: "market" }),
+        pull("another-card", "epic", { cardId: "loose-change" }),
+      ],
+      [dealt(), older, copy("else", { eventParticipantId: "ep-2" })],
+    );
+    expect(others(secret(), held)).toEqual({
+      count: 3,
+      others: [{ finish: "Common" }, { finish: "Mythic", committed: "market" }],
+    });
+    expect(others(roster(), held)).toEqual({ count: 2, others: [{ finish: "Standard" }] });
+    expect([dealtFinish(secret()), dealtFinish(roster())]).toEqual(["Common", "Gold"]);
+  });
+
+  it("is nothing for the last one, and does not count one that has gone", () => {
+    expect(others(secret(), answer([pull("pull-dealt", "common", { lastCopy: true })]))).toEqual({ count: 1, others: [] }); // prettier-ignore
+    expect(others(secret(), answer([pull("other", "rare")]))).toMatchObject({ count: 1 });
+    expect(others(secret(), answer([]))).toEqual({ count: 0, others: [] });
+  });
+
+  it("is unknown while nobody has answered, and when a copy came without its card's id", () => {
+    const nameless = [pull("pull-dealt"), pull("other", "rare", { cardId: undefined })];
+    expect(others(secret(), answer(nameless))).toBeNull();
+    expect(others(secret(), { data: undefined, fetching: true, errored: false })).toBeNull();
+    expect(others(secret(), answer([pull("pull-dealt"), pull("o")], [], { errored: true }))).toBeNull(); // prettier-ignore
   });
 });

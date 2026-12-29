@@ -1,9 +1,5 @@
 import { useEffect, type RefObject } from "react";
-
-/** At rest on the card for this long, a finger came to move the card and not the page. */
-const HOLD_MS = 300;
-/** Decided before the browser decides, which takes a drag over after about ten pixels. */
-const SLOP = 6;
+import { HOLD } from "@/lib/zoom";
 
 /**
  * A page that a card nearly fills, and that can still be scrolled from the card.
@@ -33,13 +29,13 @@ export function useSwipeScroll(frame: RefObject<HTMLElement | null>, page: strin
       const finger = e.touches[0];
       if (from && finger) {
         const down = finger.clientY - from.y;
-        if (Math.hypot(finger.clientX - from.x, down) < SLOP) return;
+        if (Math.hypot(finger.clientX - from.x, down) < HOLD.slop) return;
         const room = el.closest(page);
         cards =
           !room ||
           room.scrollHeight - room.clientHeight <= 1 ||
           (down > 0 && room.scrollTop <= 0) ||
-          e.timeStamp - from.at > HOLD_MS;
+          e.timeStamp - from.at > HOLD.ms;
         from = null;
       }
       if (cards && e.cancelable) e.preventDefault();

@@ -21,6 +21,7 @@ const base = {
   sold: {},
   pricing: true,
   member: true,
+  outOfSeason: false,
   day: "2026-12-31",
 };
 
@@ -88,9 +89,58 @@ describe("buildStandSlots", () => {
     expect(rows.map((row) => row.held)).toEqual([2, 1, 0, 2, 0]);
   });
 
+  it("says what is held out of the answer that says whether it can go", () => {
+    // The other list of secrets is slow or lost: a price that could not say what it would cost.
+    const slots: PackSecretSlot[] = [{ kind: "secret", id: "card-0", pullId: "pull-0", card: { tier: "common" } as never, duplicate: true, tierBefore: "rare", completedCollection: null }]; // prettier-ignore
+    const secrets = [
+      { pullId: "pull-0", cardId: "card-0", tier: "common" },
+      { pullId: "older", cardId: "card-0", tier: "rare" },
+    ] as never;
+    const data = { secrets, ownedRoster: [] };
+    const row = (over: object, other: object) =>
+      buildStandSlots({
+        ...base,
+        slots,
+        mySecrets: { ...base.mySecrets, ...other },
+        mySpares: { data, fetching: false, errored: false, ...over },
+      })[0];
+    for (const other of [{ errored: true }, { fetching: true }])
+      expect(row({}, other)).toMatchObject({ now: "held", held: 2, others: [{ finish: "Rare" }] });
+    // Asked again, the copies that would stay go on being named. The count does not.
+    expect(row({ fetching: true }, {})).toMatchObject({ now: "confirming", held: null, others: [{ finish: "Rare" }] }); // prettier-ignore
+    expect(row({ errored: true }, {})).toMatchObject({ now: "unread", held: null, others: null });
+  });
+
   it("asks nothing of the server about a guest's cards, whose count is the phone's", () => {
-    const [row] = buildStandSlots({ ...base, member: false, pricing: false, slots: [slot()] });
+    const guest = { ...base, member: false, pricing: false };
+    const [row] = buildStandSlots({ ...guest, slots: [slot()] });
     expect(row).toMatchObject({ now: null, copies: 2 });
     expect(row.held).toBeUndefined();
+    // Their secrets are kept by the server, which counts them for a guest too.
+    const secret: PackSecretSlot = { kind: "secret", id: "card-0", card: { tier: "common" } as never, duplicate: true, tierBefore: "rare", completedCollection: null }; // prettier-ignore
+    const held = (over: object) =>
+      buildStandSlots({
+        ...guest,
+        slots: [secret],
+        mySecrets: { data: [{ id: "card-0", count: 3 }], fetching: false, errored: false, ...over },
+      })[0].held;
+    expect([held({}), held({ fetching: true }), held({ errored: true }), held({ data: [] })]).toEqual([3, null, null, 0]); // prettier-ignore
+  });
+
+  it("takes no empty list of spares for an answer between combines", () => {
+    // Nothing is listed then, theirs or anybody's: not one of these cards has gone anywhere.
+    const secret: PackSecretSlot = { kind: "secret", id: "card-0", pullId: "pull-0", card: { tier: "common" } as never, duplicate: true, tierBefore: "rare", completedCollection: null }; // prettier-ignore
+    const rows = buildStandSlots({
+      ...base,
+      outOfSeason: true,
+      pricing: false,
+      slots: [secret, slot()],
+      mySecrets: { data: [{ id: "card-0", count: 2 }], fetching: false, errored: false },
+      mySpares: { data: { secrets: [], ownedRoster: [] }, fetching: false, errored: false },
+    });
+    expect(rows.map(({ now, held }) => [now, held])).toEqual([
+      [null, 2],
+      [null, null],
+    ]);
   });
 });

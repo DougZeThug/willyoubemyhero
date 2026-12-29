@@ -44,7 +44,7 @@ import { useStage } from "@/hooks/use-stage";
 import { useStreakStatus } from "@/hooks/use-streak";
 import { useWasMember } from "@/hooks/use-was-member";
 import { useAccountSyncState } from "@/lib/account-sync-state";
-import { completedIds, hasDate, trophiesFor, trophySizeLabel } from "@/lib/collection-trophies";
+import { completedIds, completedWith, trophiesFor } from "@/lib/collection-trophies";
 import { rarityMap } from "@/lib/card-rarity";
 import { packsSoFar } from "@/lib/card-pulls";
 import {
@@ -57,7 +57,6 @@ import {
   universalBack,
 } from "@/lib/collection-view";
 import { dustLive } from "@/lib/dust";
-import { formatDay } from "@/lib/format";
 import { useMemberSession } from "@/lib/member-token";
 import { eventTabs, navTabs } from "@/lib/nav";
 import { useNavShape } from "@/lib/nav-shape";
@@ -265,7 +264,7 @@ function YouPage() {
         />
       ),
       title,
-      note: hasDate(trophy) ? formatDay(trophy.completedOn) : trophySizeLabel(trophy.size),
+      note: completedWith(trophy),
     };
   });
 

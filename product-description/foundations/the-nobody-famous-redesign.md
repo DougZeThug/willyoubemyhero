@@ -262,13 +262,16 @@ you?".
 **Trade** has three lists: Inbox, Sent and Feed. An offer lies on a table, yours on the left
 and theirs on the right, and under every card is what you would hold before and after, such
 as "2 → 1 held". Accepting is one more step, Review trade, that says the same in full. Your
-own spares lie in a tray beside or below it, and tapping one starts an offer. With more than
-one offer there are buttons to the previous and the next, and a count, "2 of 5", that follows
-them and a swipe alike.
+own spares lie in a tray beside or below it, and tapping one starts an offer. Two cards of the
+same name each open their line there with the set they are from, and every button tells a screen
+reader the card, its set where it is in one, the finish it offers and whether it is the last
+copy. With more than one offer there are buttons to the previous and the next, and a count,
+"2 of 5", that follows them and a swipe alike.
 
 **Market** has three parts. _Cards_ is the shelf with a price tag on each. _My stall_ is what
 you are selling. _Dust desk_ holds the bonus pull, burning a spare, selling a secret and
-re-rolling a finish. Somebody without a name is met by "Sell spare cards for Dust" and the
+re-rolling a finish. "List a spare" stands beside the shelf under your balance, and while nothing is
+for sale under the invitation in its middle, never in both places. Somebody without a name is met by "Sell spare cards for Dust" and the
 example above. Everything that spends or destroys now has a **review step** with the
 copies, the price and the balance before and after. If the signal drops after you have said
 yes, trying again can never charge twice. If the answer takes longer than six seconds the

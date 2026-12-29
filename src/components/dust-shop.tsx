@@ -88,6 +88,7 @@ function onTheDesk(copy: RosterSpare, at: "burn" | "roll"): DeskCopy {
     // A finish from before the server decided them. It pays the flat rate.
     note: copy.assertedBy !== "server" && <span>unsettled</span>,
     taken: houseRefuses(copy),
+    committed: copy.committed,
     worth,
     moves: at === "burn" ? `+${worth}` : `${DUST_PRICES.reroll}`,
     pick: { at, copy },
@@ -290,6 +291,7 @@ export function DustShopPanel({
           key: copy.pullId,
           item: { kind: "secret" as const, ...copy },
           taken: houseRefuses(copy),
+          committed: copy.committed,
           worth: secretSellValue(copy.tier),
           moves: `+${secretSellValue(copy.tier)}`,
           pick: { at: "sell" as const, copy },

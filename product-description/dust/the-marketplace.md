@@ -35,11 +35,13 @@ for 60 dust". The drawer closes, a toast says "Up for 60 dust", and the card
 appears in your stall. Back goes to the list as it was left: the search, the open
 card and the place in it.
 
-A copy that is on your stall already stays in the list with "Up for sale" beside it
-and can't be tapped a second time. Of a player card one copy always stays: when the
-others are up for sale or in an offer, the last one reads "You keep this one". A
-secret that is in a pending offer can still be listed, and whichever settles first
-wins, so it counts as spare. The copies that can't be tapped don't.
+A copy that is on your stall already stays in the list with "Up for sale" beside it and
+can't be tapped a second time. Of a player card one copy always stays: when the others
+are up for sale or in an offer, the last one reads "You keep this one". What stays is
+named with that beside it, "You keep Mythic (up for sale)", here and at the Dust desk:
+it is still yours and may not be for long. A secret that is in a pending offer can still
+be listed, and whichever settles first wins, so it counts as spare. The copies that
+can't be tapped don't.
 
 A secret you hold once can be sold too, and is not in the list until it is asked
 for. Under the spares is **Include last copies** with how many that is, off every
@@ -259,7 +261,10 @@ sentences. See [accessibility](../cross-cutting/accessibility.md).
 - **A roster card always leaves you one.** Both copies of a pair cannot be
   listed; the second is refused as "You would have none left". Pending trade
   offers count as commitments too, so staking your second copy and then shelving
-  the first is refused for the same reason.
+  the first is refused for the same reason. It is the offers and listings that are
+  counted and not the copies in them: of three copies with one both up for sale and in
+  an offer, neither of the other two can be listed. The drawer says the same, "Can go
+  once an offer or a sale ends".
 - **A secret may be your only one**, listed with a confirm exactly as it is sold
   to the house. Today's pull lists the day it lands; selling it does not hand
   the day back, because the pack replays the same cards all day.

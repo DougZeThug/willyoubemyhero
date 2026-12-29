@@ -17,6 +17,11 @@ everything you just pulled: three cards in a fan, or on a day that deals more th
 finish — or, for a secret, its prism edge and its level — and the stamp the stand
 gave it: NEW, ↑ GOLD, ×3.
 
+A card in the fan is a button, named "Look at" and the card. Where two in one pack share a
+name, its set is in it too, where it has one, and what the caption under the card says: a player
+card's finish or, on a standard one, its tier, and a secret's level. If that is still not enough,
+so is which card of the pack it is.
+
 Under them: how many cards you now hold, where your streak stands, a milestone to
 claim if you have earned one, a button to share the pack as an image, and a link
 into the vault.
@@ -46,14 +51,24 @@ level line or — on a plain duplicate — the wink and what it would sell for. 
 subtitle admits a secret was in the pack only once it has been turned.
 
 **Selling a spare.** For a member with dust switched on, "Sell for N" under a
-spare is a button. Tapping it asks first — "Sell Pickles?", the dust it pays and
-how many copies you keep — with "Keep it" and "Sell for N". Yes sells the copy
+spare is a button. Tapping it asks first: "Sell Pickles?", the set and finish of the
+copy that goes ("Pets · Common"), and what stays: "You'll keep your Rare. This sale is
+final." It is "your other Common" when both are alike, "2 × Common and Mythic" for more,
+and a copy that stays but is up for sale or in an offer says so. The last copy of a
+secret can go too, after "This is your last copy." The buttons are "Keep it", which has
+the focus, and "Sell for N dust". Yes sells the copy
 the pack just dealt: a secret by the very row it minted, a roster card by the copy
 pulled on the pack's own day. The line then reads "Sold · +N". A refusal stays in
 the dialog as one line beside the button, and the receipt looks again at what you
 hold. Offline, the button is disabled. A screen reader hears which card each button
 sells: "Sell for 15 dust, Pickles, Pets, Common", and "card 1 of 3" after it when two
 lines would sound the same.
+
+The question asks the vault again as it opens, and selling waits for the answer: the
+other phone may have traded the other copy away. When the vault cannot be read there is
+no way to sell, only "Keep it" and "Try again". Put away, by its button or Escape, the
+focus is back on the price that was pressed, or on the card's name in that line when the
+price has gone.
 
 **Looking closer.** A tap on a line, or on the card above it, holds that card up, and
 Details there reads like Details in the vault, with who is on a secret and what it

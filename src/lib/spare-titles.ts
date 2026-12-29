@@ -4,12 +4,15 @@
 // finish are still two, and which of them goes is for whoever holds them to say.
 import { editionStyle, toEdition } from "./card-edition";
 import { listed } from "./format";
-import { NOW_SAYS } from "./pack-now";
+import { NOW_SAYS, type CopyAs } from "./pack-now";
 import { secretTierStyle } from "./secret-rarity";
-import type { CommittedTo, TradeItemView } from "./trades";
+import type { CommittedTo, RosterSpare, TradeItemView } from "./trades";
 
-/** A copy in one of those lists, and why it cannot go from there right now if it cannot. */
-export type Listed = { item: TradeItemView; taken?: string };
+/**
+ * A copy in one of those lists, why it cannot go from there right now if it cannot, and what it is
+ * promised to: a secret in an offer may still go up for sale, so the two are not the same.
+ */
+export type Listed = { item: TradeItemView; taken?: string; committed?: CommittedTo };
 
 export type SpareTitle<Copy> = {
   key: string;
@@ -27,24 +30,30 @@ export type SpareTitle<Copy> = {
 export const houseRefuses = ({ committed }: { committed?: CommittedTo }): string | undefined =>
   committed && NOW_SAYS[committed];
 
+type Promised = Pick<RosterSpare, "committed" | "commitments">;
+
 /**
  * Why a copy cannot go up for sale, by the two rules `list_card_for_dust` keeps.
  *
- * One listing a copy; and of a player card one copy always stays, with every one that is up or
- * promised counted as gone already. A secret has no such rule, and a promised copy of either may
- * still be listed: whichever settles first wins.
+ * One listing a copy; and of a player card one copy always stays, with every offer and listing
+ * that is open for the card counted as a copy gone already. That is counted by offer and listing
+ * and not by copy: one that is up for sale and in an offer too takes two off. A secret has no such
+ * rule, and a promised copy of either may still be listed: whichever settles first wins.
  */
 export function shelfRefuses(
-  copy: { committed?: CommittedTo },
+  copy: Promised,
   /** Every copy of that player card, this one too. Left out for a secret. */
-  ofPlayer?: readonly { committed?: CommittedTo }[],
+  ofPlayer?: readonly Promised[],
 ): string | undefined {
   if (copy.committed === "market") return NOW_SAYS.market;
   if (!ofPlayer) return undefined;
-  const promised = ofPlayer.filter((c) => c.committed).length;
+  const open = ofPlayer.reduce((n, c) => n + (c.commitments ?? (c.committed ? 1 : 0)), 0);
   // With none promised every one of them may go: what is held once is never on this list.
-  if (promised === 0 || promised + 1 < ofPlayer.length) return undefined;
-  return copy.committed ? NOW_SAYS[copy.committed] : "You keep this one";
+  if (open === 0 || open + 1 < ofPlayer.length) return undefined;
+  if (copy.committed) return NOW_SAYS[copy.committed];
+  // Two that are free and neither may go: the one that is promised twice is in their way.
+  const free = ofPlayer.filter((c) => !c.committed).length;
+  return free === 1 ? "You keep this one" : "Can go once an offer or a sale ends";
 }
 
 /**
@@ -94,17 +103,29 @@ export function finishName(item: TradeItemView): string {
 /** One copy and no other, whichever read of the spares it came out of. */
 const copyIdOf = (item: TradeItemView) => (item.kind === "roster" ? item.copyId : item.pullId);
 
-/** "Rare and Mythic", "2 × Rare": what is still in the Vault once this copy of it has gone. */
-export function keptFinishes(
-  copies: readonly { item: TradeItemView }[],
-  going: { item: TradeItemView },
-): string | null {
-  const left = new Map<string, number>();
-  for (const copy of copies) {
-    if (copyIdOf(copy.item) === copyIdOf(going.item)) continue;
-    const name = finishName(copy.item);
-    left.set(name, (left.get(name) ?? 0) + 1);
+const PROMISED: Record<CommittedTo, string> = {
+  market: " (up for sale)",
+  offer: " (in a pending offer)",
+};
+
+/**
+ * "Rare and Mythic", "2 × Rare": copies by their finish.
+ *
+ * One that is up for sale or in an offer is still held, and says so: whoever lets another copy go
+ * because of it may soon hold neither.
+ */
+export function finishesOf(copies: readonly CopyAs[]): string {
+  const each = new Map<string, number>();
+  for (const { finish, committed } of copies) {
+    const name = finish + (committed ? PROMISED[committed] : "");
+    each.set(name, (each.get(name) ?? 0) + 1);
   }
-  if (left.size === 0) return null;
-  return listed([...left].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)));
+  return listed([...each].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)));
+}
+
+/** What is still in the Vault once this copy of it has gone, or null for nothing. */
+export function keptFinishes(copies: readonly Listed[], going: Listed): string | null {
+  const left = copies.filter((copy) => copyIdOf(copy.item) !== copyIdOf(going.item));
+  if (left.length === 0) return null;
+  return finishesOf(left.map(({ item, committed }) => ({ finish: finishName(item), committed })));
 }

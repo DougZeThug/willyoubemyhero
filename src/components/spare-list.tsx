@@ -9,7 +9,7 @@ import { editionStyle, toEdition } from "@/lib/card-edition";
 import type { ImageUrlSet } from "@/lib/media";
 import { secretTierStyle } from "@/lib/secret-rarity";
 import { finishName, keptFinishes, sparesIn, titlesOf, type SpareTitle } from "@/lib/spare-titles";
-import type { TradeItemView } from "@/lib/trades";
+import type { CommittedTo, TradeItemView } from "@/lib/trades";
 import { plural } from "@/lib/format";
 import { vaultSearch } from "@/lib/vault-search";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,8 @@ export type SpareCopy = {
   note?: ReactNode;
   /** Why it can't be picked right now. It is still theirs, so it is still in the list. */
   taken?: string;
+  /** What it is promised to, for the line of another copy that says this one stays. */
+  committed?: CommittedTo;
 };
 
 /** Where somebody is in such a list. Kept by whoever opens it, so Back finds it as it was. */

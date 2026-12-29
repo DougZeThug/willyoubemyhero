@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 
 import {
   ArrowLeft,
@@ -201,6 +202,29 @@ export function ViewerFace({
 const standing = (card: ViewerCard) => `${card.place ?? ""} ${card.id} ${lookOf(card)}`;
 
 /**
+ * The next print starts at its own top, with nothing about it unfolded yet. It used to come up as
+ * far down as the last one had been read, with the way out and half the card above the glass.
+ *
+ * Before the first paint of it, and by what it is: a copy of the same card in another place of a
+ * pack is another print, and the same one asked for again is not, so a reader keeps their place.
+ * By hand and not with a key, which would take the button that turned the page away with the page.
+ */
+function useFreshRoom(print: string | null, surface: RefObject<HTMLElement | null>) {
+  const room = useRef<HTMLDivElement>(null);
+  const shown = useRef(print);
+  useLayoutEffect(() => {
+    if (shown.current === print) return;
+    shown.current = print;
+    if (!room.current) return;
+    room.current.scrollTop = 0;
+    for (const fold of room.current.querySelectorAll("details")) fold.open = false;
+    // On a line the next card does not have, the focus went with it.
+    if (document.activeElement === document.body) surface.current?.focus({ preventScroll: true });
+  }, [print, surface]);
+  return room;
+}
+
+/**
  * The card, as big as the phone allows, before anything else.
  *
  * §6: the card detail screen was the top 45% of a stats page, and the secret was
@@ -325,6 +349,8 @@ export function CardViewer({
     setFlippedFor(print);
     setFlipped(false);
   }
+
+  const room = useFreshRoom(print, surfaceRef);
 
   // Escape, and the arrow keys for the swipe. Nothing else in this codebase
   // hand-rolls an Escape handler — every other dialog is Radix or vaul and gets
@@ -463,7 +489,7 @@ export function CardViewer({
         {looking && cards.length > 1 && `${lookLabel(card)}, ${index + 1} of ${cards.length}`}
       </p>
 
-      <div inert={covered} className="nf-viewer">
+      <div ref={room} inert={covered} className="nf-viewer">
         <div className="nf-inspect-top">
           <button type="button" onClick={onClose} className="nf-backlink">
             <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />

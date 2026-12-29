@@ -3,9 +3,6 @@
 import { describe, expect, it } from "vitest";
 import {
   cardsLeft,
-  copiesAfterSale,
-  rosterHeldNow,
-  secretHeldNow,
   nextLocalMidnight,
   nextPackLabel,
   packResetAt,
@@ -241,79 +238,6 @@ describe("packResetAt", () => {
   it("falls back to the phone's next midnight when the server has not answered", () => {
     expect(packResetAt(null, now)).toBe(nextLocalMidnight(now));
     expect(packResetAt(undefined, now)).toBe(nextLocalMidnight(now));
-  });
-});
-
-describe("secretHeldNow", () => {
-  const cards = [{ id: "sec-1", count: 2 }];
-
-  it("reads the settled count for the card", () => {
-    expect(secretHeldNow({ cards, slotId: "sec-1", fetching: false })).toBe(2);
-  });
-
-  it("says nothing while the query is loading or refetching", () => {
-    // The cached answer may predate the deal or the sale that followed it.
-    expect(secretHeldNow({ cards: undefined, slotId: "sec-1", fetching: false })).toBeNull();
-    expect(secretHeldNow({ cards, slotId: "sec-1", fetching: true })).toBeNull();
-  });
-
-  it("says nothing after a failed refetch left an older answer in the cache", () => {
-    expect(secretHeldNow({ cards, slotId: "sec-1", fetching: false, errored: true })).toBeNull();
-  });
-
-  it("lets a settled answer lower the count, down to a card no longer held", () => {
-    // The refocus refetch after a sale or a trade elsewhere. A floor here would keep
-    // quoting a copy the vault has already lost.
-    expect(secretHeldNow({ cards: [{ id: "sec-1", count: 1 }], slotId: "sec-1", fetching: false })).toBe(1); // prettier-ignore
-    expect(secretHeldNow({ cards: [], slotId: "sec-1", fetching: false })).toBe(0);
-  });
-});
-
-describe("rosterHeldNow", () => {
-  const copy = (eventParticipantId: string) => ({ eventParticipantId });
-  const spares = { ownedRoster: [copy("ep-1"), copy("ep-1"), copy("ep-2")] };
-
-  it("counts every copy of the card, whatever its finish", () => {
-    expect(rosterHeldNow({ spares, slotId: "ep-1", fetching: false })).toBe(2);
-    expect(rosterHeldNow({ spares, slotId: "ep-2", fetching: false })).toBe(1);
-  });
-
-  it("says nothing while the list is loading, refetching or failed", () => {
-    // Same rule as the secrets: the cached list may predate a deal, a sale or a
-    // trade, and quoting it is quoting a count the vault no longer has.
-    expect(rosterHeldNow({ spares: undefined, slotId: "ep-1", fetching: false })).toBeNull();
-    expect(rosterHeldNow({ spares, slotId: "ep-1", fetching: true })).toBeNull();
-    expect(rosterHeldNow({ spares, slotId: "ep-1", fetching: false, errored: true })).toBeNull();
-  });
-
-  it("reads a card the list no longer names as none held", () => {
-    expect(rosterHeldNow({ spares, slotId: "ep-9", fetching: false })).toBe(0);
-    expect(rosterHeldNow({ spares: { ownedRoster: [] }, slotId: "ep-1", fetching: false })).toBe(0);
-  });
-});
-
-describe("copiesAfterSale", () => {
-  it("quotes the vault, not the pull, once the vault has moved", () => {
-    // Dealt as a duplicate (ribbon says two), then the other copy was traded away:
-    // selling this one leaves nothing, and the dialog must not say "still have 1".
-    expect(copiesAfterSale({ copies: 2, held: 1 })).toBe(0);
-    expect(copiesAfterSale({ copies: 2, held: 3 })).toBe(2);
-  });
-
-  it("falls back to the recorded count only when the slot has no live holding at all", () => {
-    // A slot with no live source (a guest's, or one already sold) carries no `held`:
-    // its count at the deal is the one to use.
-    expect(copiesAfterSale({ copies: 3 })).toBe(2);
-    expect(copiesAfterSale({ copies: null })).toBeNull();
-  });
-
-  it("leaves an unknown live holding unknown instead of quoting the ribbon's floor", () => {
-    // Unknown holdings: "You'll still have 1" of a single copy is the overquote this removes.
-    expect(copiesAfterSale({ copies: 2, held: null })).toBeNull();
-  });
-
-  it("never goes below none", () => {
-    expect(copiesAfterSale({ copies: 2, held: 0 })).toBe(0);
   });
 });
 

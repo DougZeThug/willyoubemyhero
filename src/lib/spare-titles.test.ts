@@ -98,6 +98,17 @@ describe("a copy that is spoken for", () => {
     expect(all(listed, free, free)).toEqual(["Up for sale", undefined, undefined]);
     expect(all(listed, promised, free)).toEqual(["Up for sale", "In a pending offer", "You keep this one"]); // prettier-ignore
   });
+
+  it("counts a copy as often as it is promised, as the server does", () => {
+    // Held to the real rule in tests/db/market.test.ts.
+    const twice = { ...listed, commitments: 2 };
+    const all = (...copies: (typeof twice | typeof free)[]) =>
+      copies.map((copy) => shelfRefuses(copy, copies));
+    const waits = "Can go once an offer or a sale ends";
+    expect(all(twice, free, free)).toEqual(["Up for sale", waits, waits]);
+    expect(all(twice, free)).toEqual(["Up for sale", "You keep this one"]);
+    expect(all(twice, free, free, free)).toEqual(["Up for sale", undefined, undefined, undefined]);
+  });
 });
 
 describe("what stays behind", () => {
@@ -114,6 +125,16 @@ describe("what stays behind", () => {
     const copies = [secret("a", "rare"), secret("b", "rare"), secret("c", "rare"), secret("d", "epic")]; // prettier-ignore
     expect(keptFinishes(copies, copies[0]!)).toBe("2 × Rare and Epic");
     expect(keptFinishes([copies[0]!], copies[0]!)).toBeNull();
+  });
+
+  it("does not call a copy kept that may be sold or traded away tomorrow", () => {
+    const up = { ...secret("a", "mythic"), committed: "market" as const };
+    const promised = { ...secret("b", "rare"), committed: "offer" as const };
+    const going = secret("c", "rare");
+    expect(keptFinishes([up, going], going)).toBe("Mythic (up for sale)");
+    expect(keptFinishes([up, promised, secret("d", "rare"), going], going)).toBe(
+      "Mythic (up for sale), Rare (in a pending offer) and Rare",
+    );
   });
 
   it("has a word for a plain player card too", () => {

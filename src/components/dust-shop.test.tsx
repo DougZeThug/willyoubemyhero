@@ -579,7 +579,7 @@ describe("a copy that is spoken for", () => {
     await userEvent.click(row);
     const list = () => within(sheet.getByRole("list", { name: "Your copies of Gary The Grill" }));
     expect(list().getAllByRole("listitem")).toHaveLength(2);
-    expect(list().getAllByRole("button").map((b) => b.textContent)).toEqual([`RareYou keep Mythic+${v.rare}`]); // prettier-ignore
+    expect(list().getAllByRole("button").map((b) => b.textContent)).toEqual([`RareYou keep Mythic (up for sale)+${v.rare}`]); // prettier-ignore
     expect(list().getByText("Mythic").closest("li")).toHaveTextContent(/^MythicUp for sale$/);
 
     // Taken off the market, on this phone or another: the next read has it back.

@@ -44,7 +44,11 @@ async function asMember(page: Page, participantId = "p-alice") {
 
 /** A copy the vault holds, and what a member's own list says when these are all of them. */
 const spareOf = (cardId: string, pullId: string, tier = "common") => ({ pullId, cardId, name: "", artUrl: null, tier, lastCopy: false, collection: null, viewerOwns: true }); // prettier-ignore
-const holding = (...secrets: ReturnType<typeof spareOf>[]) => ({ participantId: "p-alice", ownedRoster: [], roster: [], secrets, blocked: [] }); // prettier-ignore
+/** All of them, each saying whether it is the only one of its card, as the server has them say. */
+const holding = (...mine: ReturnType<typeof spareOf>[]) => {
+  const secrets = mine.map((s) => ({ ...s, lastCopy: mine.filter((o) => o.cardId === s.cardId).length === 1 })); // prettier-ignore
+  return { participantId: "p-alice", ownedRoster: [], roster: [], secrets, blocked: [] };
+};
 
 /** Deal a pack with the secret in the middle slot. */
 function withSecret(
@@ -354,11 +358,13 @@ test.describe("a secret in the pack", () => {
     // it on the deal so it answers with this copy already in it. Three rather
     // than two, deliberately: the route floors a duplicate's count at 2 while
     // this query is still in the air, so stubbing 2 would pass whether or not
-    // the count was ever read.
+    // the count was ever read. Out of the same list of copies as the prices.
     server.set("getMySecrets", {
       pulled: 1,
       cards: [{ ...SECRET_CARD, firstPulledOn: LEAGUE_DAY, count: 3, ownerCount: 1 }],
     });
+    const mine = ["pull-1", "pull-2", "pull-today"];
+    server.set("getTradeSpares", holding(...mine.map((id) => spareOf(SECRET_CARD.id, id))));
     await page.goto("/players/pack");
     await tearPack(page);
     await revealAll(page);
@@ -409,7 +415,8 @@ test.describe("a secret in the pack", () => {
       pulled: 1,
       cards: [{ ...SECRET_CARD, firstPulledOn: LEAGUE_DAY, count: 2, ownerCount: 1 }],
     });
-    server.set("getTradeSpares", holding(spareOf(SECRET_CARD.id, "pull-today")));
+    const [today, older] = [spareOf(SECRET_CARD.id, "pull-today"), spareOf(SECRET_CARD.id, "older", "rare")]; // prettier-ignore
+    server.set("getTradeSpares", holding(older, today));
     server.set("sellSecretCard", {
       ok: true,
       awarded: 15,
@@ -422,14 +429,35 @@ test.describe("a secret in the pack", () => {
     await revealAll(page);
     await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
 
-    await page.getByRole("button", { name: "Sell for 15" }).click();
+    const price = packRecord(page).getByRole("button", { name: "Sell for 15" });
     const dialog = page.getByRole("alertdialog");
+    const [keep, sell] = ["Keep it", "Sell for 15 dust"].map((name) => dialog.getByRole("button", { name })); // prettier-ignore
+    await price.click();
     await expect(dialog).toContainText(`Sell ${SECRET_CARD.name}?`);
+    await expect(dialog).toContainText("You’ll keep your Rare. This sale is final.");
+    await expect(keep!).toBeFocused();
+    // Left alone, whoever pressed it is back where they were.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(price).toBeFocused();
+
+    // The rare one has gone on the other phone, and then the garden's signal goes too.
+    server.set("getTradeSpares", holding(today));
+    await price.click();
+    await expect(dialog).toContainText("This is your last copy.");
+    await keep!.click();
+    server.fail("getTradeSpares", "down");
+    await price.click();
+    await expect(dialog).toContainText("Couldn’t check which copies you would keep");
+    await expect(sell!).toHaveCount(0);
+    server.recover("getTradeSpares");
+    await dialog.getByRole("button", { name: "Try again" }).click();
     expect(server.calls.filter((c) => c.includes("sellSecretCard"))).toHaveLength(0);
 
-    await dialog.getByRole("button", { name: "Sell for 15" }).click();
+    await sell!.click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText("Sold · +15")).toBeVisible();
+    await expect(packRecord(page).getByRole("button", { name: SECRET_CARD.name })).toBeFocused();
     expect(server.calls.filter((c) => c.includes("sellSecretCard"))).toHaveLength(1);
   });
 
