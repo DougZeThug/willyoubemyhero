@@ -37,7 +37,8 @@ Under it is the **showcase**: three cards you put on display, standing in the li
 with "Add to Showcase" on a card or with Edit beside the title. **Show**, next to it, holds the
 whole display up. They are kept on this phone, for whoever is using it, and nobody else sees them. A
 card you no longer hold leaves the stage by itself. A fourth asks "Which card comes off?", with the
-three and their title in view, and takes the place of the one that is picked. Cancel changes nothing. With nothing chosen the stage shows your favorites, then your newest cards.
+three and their title in view, and says which card is coming with its set, as in "Kit from Porch
+Lights takes its place." It gets the place of the one that is picked. Cancel changes nothing. With nothing chosen the stage shows your favorites, then your newest cards.
 Those of them that came out of the pack just opened stand in the order of its receipt. A pack never
 changes a display somebody has chosen, and one of more than three cards never makes the display
 bigger.
@@ -45,7 +46,9 @@ This is apart from [favorites](../cards/favourites.md), the star, which still pi
 of the vault.
 
 With two or more on display their owner can say what they are together, in one line of 36
-characters: Edit asks "What are they together?" and suggests "My emergency contacts". The line
+characters. While there is none, **Add a title** beside the heading of Edit brings up the field, and
+the room it needs goes to the first cards to choose from and their names. A title that is there stands
+in its field. The field asks "What are they together?" and suggests "My emergency contacts". The line
 takes the title's place over the display, in the vault and on You, and stands under the print while
 the showcase is held up, by Show or by a tap on one of its cards. Cards from a search or a pack have none. It is kept with the display on this phone, for whoever is using it, and it is not
 part of any picture that can be shared. Without one nothing is different.
@@ -276,7 +279,8 @@ opened and the day of the first, when that day is on record. A count that is not
 never a zero, here and at the top of the vault, and a read that failed has Try again. The mascot on
 it fans his cards and raises an eyebrow, once every five minutes at the most. Spares are
 counted from the cards themselves, so a guest sees them too. Under it are the streak, your
-showcase, a medal with its own emblem for every finished set, the five streak rewards on one ribbon, the clubhouse (Market, Draft Combine, League,
+showcase, a medal for every finished set with a face or an animal off one of your own cards of it in
+the circle (the set's initials when none of them has a picture), the five streak rewards on one ribbon, the clubhouse (Market, Draft Combine, League,
 Awards; not there at all when none of them is), your player and account, and this phone's switches. "Switch player" and the line about a
 claimed code are for somebody on the roster. A friend who only saved a name is told that their
 cards are under that name, and that a code opens the collection of the player it was given to. While the

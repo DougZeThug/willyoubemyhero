@@ -260,6 +260,21 @@ describe("the sheet the display is chosen on", () => {
     expect(onSave).toHaveBeenCalledWith(["p:b", "p:c"], "My emergency contacts");
   });
 
+  it("keeps the field behind a button for as long as there is no title", async () => {
+    const { sheet, onSave, save } = await open({ stage: editor({ line: "" }) });
+    const field = () => sheet.queryByRole("textbox", { name: "What are they together?" });
+    expect(field()).toBeNull();
+    await userEvent.click(sheet.getByRole("button", { name: "Add a title" }));
+    expect(field()).toHaveFocus();
+    await userEvent.type(field()!, "The l");
+    await userEvent.clear(field()!);
+    // Emptied, it is still being edited.
+    expect(field()).toBeInTheDocument();
+    await userEvent.type(field()!, "The lawyers");
+    await save();
+    expect(onSave).toHaveBeenCalledWith(["p:a", "p:b", "p:c"], "The lawyers");
+  });
+
   it("stays up with the draft in it when the phone would not save", async () => {
     const { sheet, spots, onSave, save } = await open();
     onSave.mockReturnValueOnce(false);
@@ -313,7 +328,7 @@ describe("the sheet the display is chosen on", () => {
       expect(sheet.getAllByRole("button", { name: /^Put / })).toHaveLength(1);
       await userEvent.click(put("Mr Test, Pets"));
       expect(await question()).toBeInTheDocument();
-      expect(sheet.getByText("Mr Test takes its place.")).toBeInTheDocument();
+      expect(sheet.getByText("Mr Test from Pets takes its place.")).toBeInTheDocument();
       expect(sheet.getByText("The lawyers")).toBeInTheDocument();
       await userEvent.click(sheet.getByRole("button", { name: "Take Alice off" }));
       // The very spot, with the others and the featured one where they were.

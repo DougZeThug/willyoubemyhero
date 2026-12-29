@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ArrowLeft, Plus, X } from "lucide-react";
+import { flushSync } from "react-dom";
 import { CardSearch, worthSearching } from "@/components/card-search";
 import { PrintImage } from "@/components/print-image";
 import { ReadFailed } from "@/components/read-failed";
@@ -61,7 +62,7 @@ export function ShowcaseSheet(props: {
     >
       <DrawerContent
         // One height whatever is found, or the field would sink away under the thumb typing in it.
-        className={many ? "h-[90dvh]" : "max-h-[90dvh]"}
+        className={many ? "h-[94dvh]" : "max-h-[94dvh]"}
         // On the title, and not on the first thing that takes it: with nothing on the stage that
         // is the search, which brings the keyboard up over the cards.
         onOpenAutoFocus={(e) => {
@@ -88,6 +89,15 @@ function Editor({ stage, onSave, onRetry, onOpenChange, title }: EditorProps) {
   const { held, unread, late } = stage;
   const [draft, setDraft] = useState<readonly string[]>(() => stage.start ?? []);
   const [line, setLine] = useState(stage.line);
+  // The field once there is a title, and until the sheet closes once somebody asked for one.
+  // Always there, it took the room in which the first cards to choose from are named now.
+  const [titled, setTitled] = useState(stage.line !== "");
+  const field = useRef<HTMLInputElement>(null);
+  const addTitle = () => {
+    // In the tap itself, which is when a phone lets a field have its keyboard.
+    flushSync(() => setTitled(true));
+    field.current?.focus();
+  };
   const [refused, setRefused] = useState(false);
   const [query, setQuery] = useState("");
   /** The card that waits for a spot while the question is up. */
@@ -100,6 +110,9 @@ function Editor({ stage, onSave, onRetry, onOpenChange, title }: EditorProps) {
   // can turn out to be one they have since traded away.
   const pins = draft.filter((id) => byId.has(id) || unread(id));
   const spots = pins.map((id) => ({ id, card: byId.get(id) ?? null }));
+  // From the second card on: before that there is no together, and the first thing in the sheet
+  // would be a field, which brings the keyboard up over the cards.
+  const several = pins.length > 1;
   const put = (ids: readonly string[], says: string) => {
     setDraft(ids);
     setSaid(says);
@@ -134,12 +147,20 @@ function Editor({ stage, onSave, onRetry, onOpenChange, title }: EditorProps) {
         {/* It goes with the rest of the sheet: at twice the text size there would be no room left
             for a card between a title that stayed and the buttons under it. */}
         <DrawerHeader className="px-0">
-          <DrawerTitle ref={title} tabIndex={-1} className="outline-none">
-            Edit showcase
-          </DrawerTitle>
-          <DrawerDescription>
-            Up to three cards, kept on this phone. It opens on the featured one.
-          </DrawerDescription>
+          {/* The button is as tall as a finger, and that takes nothing from what is under it. In
+              pixels: twice the text size has no more room to give here, rather less. */}
+          <div className="-my-[10px] flex min-h-11 flex-wrap items-center justify-between gap-x-2">
+            <DrawerTitle ref={title} tabIndex={-1} className="outline-none">
+              Edit showcase
+            </DrawerTitle>
+            {several && !titled && (
+              <button type="button" onClick={addTitle} className="nf-textlink">
+                <Plus aria-hidden className="h-4 w-4" />
+                Add a title
+              </button>
+            )}
+          </div>
+          <DrawerDescription>Up to three cards, kept on this phone.</DrawerDescription>
         </DrawerHeader>
         <OnTheStage
           spots={spots}
@@ -153,10 +174,8 @@ function Editor({ stage, onSave, onRetry, onOpenChange, title }: EditorProps) {
             )
           }
         />
-        {/* From the second one on: before that there is no together, and the first thing in the
-            sheet would be a field, which brings the keyboard up over the cards. */}
-        {pins.length > 1 && <TitleField line={line} onLine={setLine} />}
-        <h3 className="mt-4 font-bold">Your cards</h3>
+        {several && titled && <TitleField field={field} line={line} onLine={setLine} />}
+        <h3 className="mt-2 font-bold">Your cards</h3>
         {late === "failed" && (
           <ReadFailed
             says="Some of your cards couldn't be read. What is on the stage keeps its place."
@@ -309,7 +328,16 @@ function OnTheStage({
   );
 }
 
-function TitleField({ line, onLine }: { line: string; onLine: (line: string) => void }) {
+/** What they call the three. */
+function TitleField({
+  field,
+  line,
+  onLine,
+}: {
+  field: RefObject<HTMLInputElement | null>;
+  line: string;
+  onLine: (line: string) => void;
+}) {
   const id = useId();
   return (
     <>
@@ -318,6 +346,7 @@ function TitleField({ line, onLine }: { line: string; onLine: (line: string) => 
       </label>
       <input
         id={id}
+        ref={field}
         value={line}
         onChange={(e) => onLine(e.target.value)}
         maxLength={LINE_LENGTH}

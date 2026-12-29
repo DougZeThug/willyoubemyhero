@@ -316,6 +316,7 @@ describe("/you", () => {
     await userEvent.click(sheet.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalledOnce();
     // And whatever was changed is answered for there, with the way back.
+    await userEvent.click(sheet.getByRole("button", { name: "Add a title" }));
     await userEvent.type(sheet.getByRole("textbox"), "The lawyers");
     await userEvent.click(sheet.getByRole("button", { name: /^Save display/ }));
     // The page is out of reach for the moment the sheet takes to go.

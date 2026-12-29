@@ -284,3 +284,91 @@ test("the last copies of a card are said to be that while they are chosen, and a
   await expect(page.getByRole("button", { name: "Send offer" })).toBeEnabled();
   expect(writes(server)).toEqual([]);
 });
+
+test("the first cards to choose from are named without scrolling, until a title is wanted", async ({
+  page,
+  server,
+}) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await collector(page, server);
+  await page.goto("/players");
+  await page.getByRole("button", { name: "Edit showcase" }).click();
+  const sheet = page.getByRole("dialog", { name: "Edit showcase" });
+  const first = sheet.getByRole("button", { name: /^Put / }).first();
+  // The names are part of the button, and Save is what the list ends at.
+  const save = sheet.getByRole("button", { name: /^Save display/ });
+  await expect(first).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [card, bar] = [await first.boundingBox(), await save.boundingBox()];
+      return card && bar ? card.y + card.height < bar.y : null;
+    })
+    .toBe(true);
+
+  const field = sheet.getByRole("textbox", { name: "What are they together?" });
+  await expect(field).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Add a title" }).click();
+  await expect(field).toBeFocused();
+  await field.fill("The lawyers");
+  await save.click();
+  await expect(sheet).toHaveCount(0);
+
+  // There is one now, so it can be changed right there.
+  await page.getByRole("button", { name: "Edit showcase" }).click();
+  await expect(field).toHaveValue("The lawyers");
+  await expect(field).not.toBeFocused();
+  await expect(sheet.getByRole("button", { name: "Add a title" })).toHaveCount(0);
+  expect(writes(server)).toEqual([]);
+});
+
+/** Where the faces are on the prints, as parts of a card: high and central, or low and aside. */
+const FACES = [
+  { x: 0.5, y: 0.25 },
+  { x: 0.6, y: 0.14 },
+  { x: 0.55, y: 0.47 },
+];
+
+test("the medal of a set has the part of the card in it where the face is", async ({
+  page,
+  server,
+}) => {
+  const art = "https://art.invalid/print.svg";
+  await page.route(`${art}*`, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="700"/>',
+    }),
+  );
+  await collector(page, server);
+  server.set("getMySecrets", {
+    pulled: spares.secrets.length,
+    cards: secrets.map((card) => ({ ...card, artUrl: art })),
+  });
+  await page.goto("/you");
+  const medals = page.locator(".nf-medals .nf-emblem");
+  await expect(medals).toHaveCount(6);
+  await medals.first().scrollIntoViewIfNeeded();
+  await expect(medals.locator("img")).toHaveCount(6);
+  for (const medal of await medals.all()) {
+    const off = await medal.evaluate((circle, faces) => {
+      const img = circle.querySelector("img")!;
+      const c = circle.getBoundingClientRect();
+      const p = img.getBoundingClientRect();
+      // Across, the picture is as wide as its box; down, the box ends before the card does.
+      const from = (x: number, y: number) =>
+        Math.hypot(
+          p.left + x * p.width - (c.left + c.width / 2),
+          p.top + y * 1.4 * p.width - (c.top + c.height / 2),
+        ) /
+        (c.width / 2);
+      return {
+        faces: faces.map((at) => from(at.x, at.y)),
+        gap: Math.max(p.left - c.left, p.top - c.top, c.right - p.right, c.bottom - p.bottom),
+      };
+    }, FACES);
+    // Nought is the middle of the medal and one its rim.
+    for (const at of off.faces) expect(at).toBeLessThan(0.85);
+    // And no side of the circle is left without picture. Its own edge is two pixels.
+    expect(off.gap).toBeLessThanOrEqual(2);
+  }
+});

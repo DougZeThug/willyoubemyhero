@@ -200,11 +200,11 @@ describe("with three up already", () => {
     expect(now()).toBe("abc");
   });
 
-  it("calls the new card by its set as well when somebody of that name is up there", async () => {
+  it("calls the new card by its set as well", async () => {
     stand("abc", { twin: { name: "Alice", collection: "pets" } });
     await press("Add to Showcase");
     const sheet = await question();
-    expect(sheet.getByText("Alice, Pets takes its place.")).toBeInTheDocument();
+    expect(sheet.getByText("Alice from Pets takes its place.")).toBeInTheDocument();
   });
 
   it("still offers one that could not be read, by its place", async () => {
