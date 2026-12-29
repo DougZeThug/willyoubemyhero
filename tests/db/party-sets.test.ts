@@ -28,7 +28,7 @@ const TODAY = "(now() AT TIME ZONE 'America/New_York')::date";
 
 type Who = { member?: string; guest?: string };
 type Pack = { fresh: boolean; cards: { kind: string; id: string }[] } | null;
-type CheckIn = { ok: boolean; reason?: string; lateCardId?: string | null };
+type CheckIn = { ok: boolean; reason?: string; lateCardIds?: string[] };
 type Status = { dealable: boolean; held: boolean; packSize: number; title: string; line: string };
 
 const alice = { member: IDS.alice };
@@ -51,14 +51,16 @@ const partyCards = (who: Who) =>
   );
 const setOf = (cardId: string) =>
   one<string | null>("SELECT collection AS r FROM public.secret_cards WHERE id = $1", [cardId]);
-/** The sets a pack's cards are from. A player's card is from none. */
-async function setsIn(pack: Pack) {
+/** The set of each of these cards. A player's card is from none. */
+async function setsOf(cardIds: string[] = []) {
   const rows = await sql<{ collection: string }>(
     "SELECT collection FROM public.secret_cards WHERE id = ANY ($1::uuid[])",
-    [pack?.cards.map((c) => c.id) ?? []],
+    [cardIds],
   );
   return rows.map((r) => r.collection);
 }
+const setsIn = (pack: Pack) => setsOf(pack?.cards.map((c) => c.id));
+const ofTheParty = async (pack: Pack) => (await setsIn(pack)).filter((s) => s === "party").length;
 /** The day over again, for everybody. */
 async function newDay() {
   await sql("DELETE FROM public.secret_card_pulls");
@@ -72,10 +74,13 @@ async function addCards(set: string, n: number) {
     [set, n],
   );
 }
-const special = () =>
-  sql(`INSERT INTO public.special_packs
-         (day, card_count, promised_set, sets, title, line, line_for_others)
-       VALUES (${TODAY}, 5, 'party', '{party,art}', 'A day', 'One of yours.', 'Five of ours.')`);
+const special = (promised = 1) =>
+  sql(
+    `INSERT INTO public.special_packs
+       (day, card_count, promised_set, promised_count, sets, title, line, line_for_others)
+     VALUES (${TODAY}, 5, 'party', $1, '{party,art}', 'A day', 'One of yours.', 'Five of ours.')`,
+    [promised],
+  );
 const party = (closes = "now() + interval '1 day'") =>
   sql(
     `INSERT INTO public.party_sets (collection, code, closes_at) VALUES ('party', $1, ${closes})`,
@@ -183,11 +188,11 @@ describe("somebody who was", () => {
     ["a guest", guest],
   ])("finds one in the day's pack and the others in every pack after it: %s", async (_, who) => {
     await special();
-    expect(await checkIn(who)).toEqual({ ok: true, lateCardId: null });
+    expect(await checkIn(who)).toEqual({ ok: true, lateCardIds: [] });
     const pack = await open(who);
     expect(await setsIn(pack)).toContain("party");
     // Nothing more for asking again: the pack held what it promised.
-    expect(await checkIn(who)).toEqual({ ok: true, lateCardId: null });
+    expect(await checkIn(who)).toEqual({ ok: true, lateCardIds: [] });
     expect(await partyCards(who)).toBe((await setsIn(pack)).filter((s) => s === "party").length);
 
     await sql("DELETE FROM public.special_packs");
@@ -259,12 +264,12 @@ describe("a phone whose player has signed out", () => {
   it("checks in as the guest it is", async () => {
     await rpc("attach_device_to_player", [IDS.alice, GUEST]);
     await sql("UPDATE public.claimed_guests SET claimed_at = now() - interval '1 day'");
-    expect(await checkIn(guest)).toEqual({ ok: true, lateCardId: null });
+    expect(await checkIn(guest)).toEqual({ ok: true, lateCardIds: [] });
   });
 });
 
 describe("a pack opened before checking in", () => {
-  beforeEach(special);
+  beforeEach(() => special());
 
   it.each([
     ["a player", alice],
@@ -272,10 +277,10 @@ describe("a pack opened before checking in", () => {
   ])("is made good with one card, once: %s", async (_, who) => {
     const pack = await open(who);
     expect(await partyCards(who)).toBe(0);
-    const { lateCardId } = await checkIn(who);
-    expect(await setOf(lateCardId ?? "")).toBe("party");
+    const { lateCardIds } = await checkIn(who);
+    expect(await setsOf(lateCardIds)).toEqual(["party"]);
     // The same answer for an answer that got lost, and no second card.
-    expect(await checkIn(who)).toEqual({ ok: true, lateCardId });
+    expect(await checkIn(who)).toEqual({ ok: true, lateCardIds });
     expect(await partyCards(who)).toBe(1);
     // The pack itself is the one they opened.
     expect(await open(who)).toMatchObject({ fresh: false, cards: pack?.cards });
@@ -285,15 +290,15 @@ describe("a pack opened before checking in", () => {
     await open(alice);
     await checkIn(alice);
     await sql("DELETE FROM public.secret_card_pulls");
-    expect(await checkIn(alice)).toEqual({ ok: true, lateCardId: null });
+    expect(await checkIn(alice)).toEqual({ ok: true, lateCardIds: [] });
     expect(await partyCards(alice)).toBe(0);
   });
 
   it("is not made good again for somebody taken off the list and put back on", async () => {
     await open(alice);
-    const { lateCardId } = await checkIn(alice);
+    const { lateCardIds } = await checkIn(alice);
     await sql("DELETE FROM public.party_guests");
-    expect(await checkIn(alice)).toEqual({ ok: true, lateCardId });
+    expect(await checkIn(alice)).toEqual({ ok: true, lateCardIds });
     expect(await partyCards(alice)).toBe(1);
   });
 
@@ -301,7 +306,7 @@ describe("a pack opened before checking in", () => {
     await checkIn(alice);
     await open(alice);
     await sql("DELETE FROM public.secret_card_pulls");
-    expect(await checkIn(alice)).toEqual({ ok: true, lateCardId: null });
+    expect(await checkIn(alice)).toEqual({ ok: true, lateCardIds: [] });
   });
 
   it("owes one even to somebody a friend has already handed one", async () => {
@@ -311,7 +316,7 @@ describe("a pack opened before checking in", () => {
                SELECT '${IDS.alice}', id, ${TODAY}, false, true, 'common'
                  FROM public.secret_cards WHERE collection = 'party'`);
     // Every card of the set is theirs by now, so this one has to land beside the one they own.
-    expect((await checkIn(alice)).lateCardId).not.toBeNull();
+    expect((await checkIn(alice)).lateCardIds).toHaveLength(1);
     expect(await partyCards(alice)).toBe(13);
     expect(
       await count(`FROM public.secret_card_pulls p JOIN public.secret_cards c ON c.id = p.secret_card_id
@@ -322,15 +327,15 @@ describe("a pack opened before checking in", () => {
   it("waits for the set's first card and pays then", async () => {
     await sql("UPDATE public.secret_cards SET active = false WHERE collection = 'party'");
     await open(alice);
-    expect(await checkIn(alice)).toEqual({ ok: true, lateCardId: null });
+    expect(await checkIn(alice)).toEqual({ ok: true, lateCardIds: [] });
     await sql("UPDATE public.secret_cards SET active = true WHERE collection = 'party'");
-    expect((await checkIn(alice)).lateCardId).not.toBeNull();
+    expect((await checkIn(alice)).lateCardIds).toHaveLength(1);
   });
 
   it("owes nothing for an ordinary day", async () => {
     await sql("DELETE FROM public.special_packs");
     await open(alice);
-    expect(await checkIn(alice)).toEqual({ ok: true, lateCardId: null });
+    expect(await checkIn(alice)).toEqual({ ok: true, lateCardIds: [] });
   });
 
   it("holds exactly one when the tap and the scan land together", async () => {
@@ -351,6 +356,95 @@ describe("a pack opened before checking in", () => {
   });
 });
 
+describe("a day that promises three", () => {
+  beforeEach(() => special(3));
+
+  it("puts at least three in every pack of a guest of the party, and the rest by the usual odds", async () => {
+    await checkIn(alice);
+    let found = 0;
+    const packs = 300;
+    for (let i = 0; i < packs; i += 1) {
+      await newDay();
+      const pack = await open(alice);
+      expect(new Set(pack?.cards.map((c) => c.id)).size).toBe(5);
+      const n = await ofTheParty(pack);
+      expect(n).toBeGreaterThanOrEqual(3);
+      found += n;
+    }
+    // Two more, out of the 9 left of the party's and 12 others: 0.86 of them, give or take 0.04.
+    expect(found / packs).toBeGreaterThan(3.65);
+    expect(found / packs).toBeLessThan(4.07);
+  });
+
+  it("promises nobody else anything", async () => {
+    const pack = await open(bob);
+    expect(pack?.cards).toHaveLength(5);
+    expect(await ofTheParty(pack)).toBe(0);
+  });
+
+  it.each([
+    ["a player", alice],
+    ["a guest", guest],
+  ])("makes an early pack good with three different ones, once: %s", async (_, who) => {
+    await open(who);
+    const { lateCardIds } = await checkIn(who);
+    expect(await setsOf(lateCardIds)).toEqual(["party", "party", "party"]);
+    expect(await checkIn(who)).toEqual({ ok: true, lateCardIds });
+    expect(await partyCards(who)).toBe(3);
+  });
+
+  it("does not replace one that was sold", async () => {
+    await open(alice);
+    const { lateCardIds = [] } = await checkIn(alice);
+    await sql("DELETE FROM public.secret_card_pulls WHERE secret_card_id = $1", [lateCardIds[1]]);
+    expect(await checkIn(alice)).toEqual({
+      ok: true,
+      lateCardIds: [lateCardIds[0], lateCardIds[2]],
+    });
+    expect(await partyCards(alice)).toBe(2);
+  });
+
+  it("deals the ones there are, and makes up for the others as they come out", async () => {
+    const out = (names: string[]) =>
+      sql("UPDATE public.secret_cards SET active = (name = ANY ($1)) WHERE collection = 'party'", [
+        names,
+      ]);
+    await checkIn(alice);
+    await out(["party1"]);
+    expect(await ofTheParty(await open(alice))).toBe(1);
+    await out(["party1", "party2"]);
+    expect((await checkIn(alice)).lateCardIds).toHaveLength(1);
+    await out(["party1", "party2", "party3", "party4"]);
+    expect((await checkIn(alice)).lateCardIds).toHaveLength(2);
+    // Three in all and no two alike, whichever of the last two it was.
+    expect(
+      await one<number>(
+        "SELECT count(DISTINCT secret_card_id)::int AS r FROM public.secret_card_pulls p WHERE EXISTS (SELECT 1 FROM public.secret_cards c WHERE c.id = p.secret_card_id AND c.collection = 'party')",
+      ),
+    ).toBe(3);
+    expect(await partyCards(alice)).toBe(3);
+  });
+
+  it("is three for one person, however many phones they scanned with", async () => {
+    await open(alice);
+    await checkIn(alice);
+    for (const g of [GUEST, OTHER_GUEST]) {
+      await open({ guest: g });
+      expect((await checkIn({ guest: g })).lateCardIds).toHaveLength(3);
+      await rpc("attach_device_to_player", [IDS.alice, g]);
+    }
+    expect(await partyCards(alice)).toBe(3);
+  });
+
+  it("cannot promise more than a pack holds, or nothing", async () => {
+    for (const n of [0, 6]) {
+      await expect(sql("UPDATE public.special_packs SET promised_count = $1", [n])).rejects.toThrow(
+        /special_packs_promised_count/,
+      );
+    }
+  });
+});
+
 describe("a guest who signs in", () => {
   const signIn = (g = GUEST) => rpc<unknown>("attach_device_to_player", [IDS.alice, g]);
 
@@ -360,16 +454,16 @@ describe("a guest who signs in", () => {
     expect(await sql("SELECT participant_id, guest_id FROM public.party_guests")).toEqual([
       { participant_id: IDS.alice, guest_id: null },
     ]);
-    expect(await checkIn(alice)).toEqual({ ok: true, lateCardId: null });
+    expect(await checkIn(alice)).toEqual({ ok: true, lateCardIds: [] });
   });
 
   it("keeps the late card they have been shown, and gets no other", async () => {
     await special();
     await open(guest);
-    const { lateCardId } = await checkIn(guest);
+    const { lateCardIds } = await checkIn(guest);
     await signIn();
     expect(await partyCards(alice)).toBe(1);
-    expect(await checkIn(alice)).toEqual({ ok: true, lateCardId });
+    expect(await checkIn(alice)).toEqual({ ok: true, lateCardIds });
     expect(await partyCards(alice)).toBe(1);
   });
 
@@ -396,7 +490,7 @@ describe("a guest who signs in", () => {
     for (let i = 1; i <= 3; i += 1) {
       const fresh = `00000000-0000-4000-8000-0000000000f${i}`;
       await open({ guest: fresh });
-      expect((await checkIn({ guest: fresh })).lateCardId).not.toBeNull();
+      expect((await checkIn({ guest: fresh })).lateCardIds).toHaveLength(1);
       await signIn(fresh);
     }
     expect(await partyCards(alice)).toBe(1);

@@ -52,49 +52,69 @@ function packLine(step: PackStep): { line: string; go: string; to: "/players/pac
   }
 }
 
-/** The card that was missing from a pack they had already opened. */
-function LateCard({ cardId, actor }: { cardId: string; actor: string }) {
+/** The cards that were missing from a pack they had already opened, one after the other. */
+function LateCards({ cardIds, actor }: { cardIds: string[]; actor: string }) {
   const qc = useQueryClient();
   const mySecretsFn = useServerFn(getMySecrets);
   const back = useEventCardBack(useActiveEvent().data?.id);
-  const [shown, setShown] = useState<OwnedSecret | null>(null);
+  /** The ones still to be put away, the one on show first. */
+  const [left, setLeft] = useState<OwnedSecret[]>([]);
+  const [shown] = left;
+  const several = cardIds.length > 1;
 
   const turn = useMutation({
     mutationFn: async () => {
       const mine = (await mySecretsFn()) as { cards: OwnedSecret[]; pulled: number };
       qc.setQueryData(mySecretsKey(actor), mine);
-      const card = mine.cards.find((c) => c.id === cardId);
-      if (!card) throw new Error("card missing from the shelf");
-      return card;
+      return cardIds.flatMap((id) => mine.cards.filter((c) => c.id === id));
     },
-    onSuccess: setShown,
-    onError: () => toast("Could not fetch it just now. It is in your vault already."),
+    onSuccess: (cards) => {
+      if (cards.length === 0) toast("Nothing left to turn over. You have let go of what it was.");
+      setLeft(cards);
+    },
+    onError: () =>
+      toast(
+        several
+          ? "Could not fetch them just now. They are in your vault already."
+          : "Could not fetch it just now. It is in your vault already.",
+      ),
   });
 
   return (
     <>
       <p className="text-muted-foreground">
-        You had opened your pack before you got here, so the party&apos;s card was missing from it.
-        Here it is.
+        You had opened your pack before you got here, so{" "}
+        {several
+          ? `${cardIds.length} of the party's cards were missing from it. Here they are.`
+          : "a card from the party was missing from it. Here it is."}
       </p>
       <button
         type="button"
         className="nf-btn nf-btn-lg w-full"
-        disabled={turn.isPending}
-        onClick={() => turn.mutate()}
+        // Not `disabled`: Chrome takes the focus off a button that is, and the room could not
+        // give it back afterwards.
+        aria-disabled={turn.isPending}
+        onClick={() => !turn.isPending && turn.mutate()}
       >
-        {turn.isPending ? "Fetching it…" : "Turn it over"}
+        {turn.isPending
+          ? several
+            ? "Fetching them…"
+            : "Fetching it…"
+          : several
+            ? "Turn them over"
+            : "Turn it over"}
       </button>
       {shown && (
         <>
           <PresentationMode active />
           <BoughtPullReveal
+            key={shown.id}
             card={shown}
             duplicate={shown.count > 1}
             universalBack={universalBack(back.data?.urls)}
             mark="From the party"
             label="Your card from the party"
-            onDone={() => setShown(null)}
+            onDone={() => setLeft((cards) => cards.slice(1))}
           />
         </>
       )}
@@ -102,21 +122,22 @@ function LateCard({ cardId, actor }: { cardId: string; actor: string }) {
   );
 }
 
-function OnTheList({ actor, lateCardId }: { actor: string; lateCardId: string | null }) {
+function OnTheList({ actor, lateCardIds }: { actor: string; lateCardIds: string[] }) {
   const pack = packLine(usePackToday(actor).step);
+  const late = lateCardIds.length > 0;
   return (
     <>
       <div className="space-y-5 text-center" role="status">
         <MascotPose pose="cheer" className="mx-auto w-[132px]" />
         <h1 className="nf-title">You&apos;re on the list</h1>
-        {lateCardId ? (
-          <LateCard cardId={lateCardId} actor={actor} />
+        {late ? (
+          <LateCards cardIds={lateCardIds} actor={actor} />
         ) : (
           <p className="text-muted-foreground">{pack.line}</p>
         )}
         <Link
           to={pack.to}
-          className={lateCardId ? "nf-btn nf-btn-alt w-full" : "nf-btn nf-btn-lg w-full"}
+          className={late ? "nf-btn nf-btn-alt w-full" : "nf-btn nf-btn-lg w-full"}
         >
           {pack.go}
         </Link>
@@ -212,7 +233,7 @@ function PartyPage() {
             Type it in here, or point your camera at the printed one.
           </TypeTheCode>
         ) : answer?.ok && actor ? (
-          <OnTheList actor={actor} lateCardId={answer.lateCardId} />
+          <OnTheList actor={actor} lateCardIds={answer.lateCardIds} />
         ) : answer?.ok === false ? (
           answer.reason === "over" ? (
             <Said title="The list is closed">

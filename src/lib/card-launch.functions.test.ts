@@ -117,6 +117,7 @@ describe("getCardLaunch", () => {
           day: "2027-01-01",
           cardCount: 5,
           promisedSet: "party",
+          promisedCount: 1,
           forGuests: false,
           sets: ["party", "pets"],
           title: "Happy New Year",
@@ -130,11 +131,19 @@ describe("getCardLaunch", () => {
 
   it("knows a promise that is only made to a party's guests", async () => {
     withDb({
-      "special_packs.select": { data: [planned, { ...planned, promised_set: "pets" }] },
+      "special_packs.select": {
+        data: [
+          { ...planned, promised_count: 3 },
+          { ...planned, promised_set: "pets" },
+        ],
+      },
       "party_sets.select": { data: [{ collection: "party" }] },
     });
     const { packs } = await call<CardLaunch>("getCardLaunch");
     expect(packs.map((p) => p.forGuests)).toEqual([true, false]);
+    expect(packs.map((p) => p.promisedCount)).toEqual([3, 1]);
+    // A database without that column has to answer too, and it refuses a column asked for by name.
+    expect(mock.callsFor("special_packs", "select")[0]?.columns).toBe("*");
   });
 
   it("has nothing planned once the time has been", async () => {

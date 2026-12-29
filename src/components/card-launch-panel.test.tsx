@@ -33,6 +33,7 @@ const PARTY = {
   day: "2999-01-01",
   cardCount: 5,
   promisedSet: "party",
+  promisedCount: 1,
   forGuests: false,
   sets: ["party", "pets"],
   title: "Happy New Year",
@@ -163,8 +164,11 @@ describe("the special pack", () => {
   });
 
   it("says it of the party's guests alone when the promise is only theirs", async () => {
-    mount(plan({ packs: [{ ...PARTY, forGuests: true, heldUntil: "infinity" }] }), [card("a")]);
-    expect(await screen.findByText(/At least one from Garden Party \(0 cards there now\), for the party's guests alone\./)).toBeVisible(); // prettier-ignore
+    mount(
+      plan({ packs: [{ ...PARTY, promisedCount: 3, forGuests: true, heldUntil: "infinity" }] }),
+      [card("a")],
+    );
+    expect(await screen.findByText(/At least 3 from Garden Party \(0 cards there now\), for the party's guests alone\./)).toBeVisible(); // prettier-ignore
     expect(screen.getByText(/none of the party's guests can open the January 1 pack, and a day they cannot open ends their streak\./)).toBeVisible(); // prettier-ignore
   });
 

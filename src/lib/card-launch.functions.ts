@@ -15,6 +15,7 @@ type SpecialPackRow = {
   day: string;
   card_count: number;
   promised_set: string | null;
+  promised_count?: number;
   sets: string[];
   title: string | null;
 };
@@ -62,7 +63,9 @@ export const getCardLaunch = createServerFn({ method: "GET" }).handler(
       waitingFilms(db),
       db
         .from("special_packs")
-        .select("day, card_count, promised_set, sets, title")
+        // By no name: how many are promised is younger than the table, and naming a column that is
+        // not there yet would read as no table at all.
+        .select("*")
         .gte("day", leagueDay())
         .order("day", { ascending: true })
         .returns<SpecialPackRow[]>(),
@@ -81,6 +84,7 @@ export const getCardLaunch = createServerFn({ method: "GET" }).handler(
         day: row.day,
         cardCount: row.card_count,
         promisedSet: row.promised_set,
+        promisedCount: row.promised_count ?? 1,
         forGuests: row.promised_set !== null && guestsOnly.has(row.promised_set),
         sets: row.sets,
         title: row.title,

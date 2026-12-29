@@ -51,10 +51,16 @@ GRANT ALL ON TABLE public.party_guests TO service_role;
 ALTER TABLE public.special_packs ADD COLUMN IF NOT EXISTS line_for_others text;
 COMMENT ON COLUMN public.special_packs.line_for_others IS 'What the pack screen says in place of `line` to somebody the promised set is closed to.';
 
--- On the pack and not on the list, so that it goes where the pack goes when two identities become
--- one, and is still there for somebody who was taken off the list and put back on.
-ALTER TABLE public.pack_opens ADD COLUMN IF NOT EXISTS late_pull_id uuid;
-COMMENT ON COLUMN public.pack_opens.late_pull_id IS 'The card that made up for this pack having been opened before its owner was on the party''s list. See add_party_guest. Not a foreign key: the card can be sold, and that it was given has to outlive it.';
+ALTER TABLE public.special_packs ADD COLUMN IF NOT EXISTS promised_count integer NOT NULL DEFAULT 1;
+ALTER TABLE public.special_packs DROP CONSTRAINT IF EXISTS special_packs_promised_count;
+ALTER TABLE public.special_packs ADD CONSTRAINT special_packs_promised_count
+  CHECK (promised_count BETWEEN 1 AND card_count);
+COMMENT ON COLUMN public.special_packs.promised_count IS 'How many cards of the promised set every pack that day holds at least. As many as there are, while the set has fewer.';
+
+-- On the pack and not on the list, so that they go where the pack goes when two identities become
+-- one, and are still there for somebody who was taken off the list and put back on.
+ALTER TABLE public.pack_opens ADD COLUMN IF NOT EXISTS late_pull_ids uuid[] NOT NULL DEFAULT '{}'::uuid[];
+COMMENT ON COLUMN public.pack_opens.late_pull_ids IS 'The cards that made up for this pack having been opened before its owner was on the party''s list. See add_party_guest. Not foreign keys: a card can be sold, and that it was given has to outlive it.';
 
 
 -- The sets this person cannot be dealt from.
@@ -74,7 +80,7 @@ $$;
 -- as many cards, and its other sets. The columns are special_packs' own, in its order, because the
 -- callers read it into a row of that table.
 CREATE OR REPLACE FUNCTION public.special_pack_for(_day date, _closed text[])
-    RETURNS TABLE (day date, card_count integer, promised_set text, sets text[], title text, line text, line_for_others text)
+    RETURNS TABLE (day date, card_count integer, promised_set text, sets text[], title text, line text, line_for_others text, promised_count integer)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -83,7 +89,7 @@ CREATE OR REPLACE FUNCTION public.special_pack_for(_day date, _closed text[])
          ARRAY(SELECT x FROM unnest(s.sets) AS x WHERE x <> ALL (_closed)),
          s.title,
          CASE WHEN c.closed THEN s.line_for_others ELSE s.line END,
-         s.line_for_others
+         s.line_for_others, s.promised_count
     FROM public.special_packs s
    CROSS JOIN LATERAL (SELECT COALESCE(s.promised_set = ANY (_closed), false) AS closed) c
    WHERE s.day = _day;
@@ -122,16 +128,20 @@ $$;
 -- Put somebody on a party's list. Asked again, it answers the same and gives nothing more.
 --
 -- What the day promised everybody at the party has to hold for somebody who opened that pack before
--- they were on the list. So whoever has a pack of that day without a card of the set gets one now. It
--- is drawn by weight like any other, and rolls its own level.
+-- they were on the list. So whoever has a pack of that day with fewer cards of the set than that gets
+-- the missing ones now. They are drawn by weight like any other, no two alike and none the pack held
+-- already, and each rolls its own level.
 CREATE OR REPLACE FUNCTION public.add_party_guest(_collection text, _participant_id uuid, _guest_id uuid, _by_hand boolean) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 DECLARE
-  _late   uuid;
+  _late   uuid[];
   _opened date;
+  _dealt  uuid[];
+  _owed   int;
   _card   uuid;
+  _pull   uuid;
   _dupe   boolean;
   _event  uuid;
 BEGIN
@@ -154,53 +164,63 @@ BEGIN
   -- Asked every time and not only the first, because the set may have had no card out back then. And
   -- of the pack itself rather than of what they hold: a card a friend handed them is not the one
   -- they were promised, and the one they were dealt may be sold by now.
-  SELECT o.opened_on, o.late_pull_id INTO _opened, _late
+  SELECT o.opened_on, o.late_pull_ids, held.cards,
+         s.promised_count - cardinality(held.cards) - cardinality(o.late_pull_ids)
+    INTO _opened, _late, _dealt, _owed
     FROM public.pack_opens o
     JOIN public.special_packs s ON s.day = o.opened_on
+   CROSS JOIN LATERAL (
+     SELECT COALESCE(array_agg(c.id), '{}'::uuid[]) AS cards
+       FROM jsonb_array_elements(o.cards) AS slot
+       JOIN public.secret_cards c ON c.id = (slot->>'id')::uuid
+      WHERE c.collection = _collection) held
    WHERE s.promised_set = _collection AND o.cards IS NOT NULL
      AND (o.participant_id = _participant_id OR o.guest_id = _guest_id)
-     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(o.cards) AS slot
-                       JOIN public.secret_cards c ON c.id = (slot->>'id')::uuid
-                      WHERE c.collection = _collection)
+     AND cardinality(held.cards) < s.promised_count
    ORDER BY o.opened_on DESC
    LIMIT 1;
 
-  IF _opened IS NOT NULL AND _late IS NULL THEN
-    SELECT c.id INTO _card FROM public.secret_cards c
-     WHERE c.collection = _collection AND c.active AND public.card_is_out(c.goes_live_at)
-       AND c.art_path IS NOT NULL AND c.weight > 0
-     ORDER BY -ln(random()) / c.weight
-     LIMIT 1;
-  END IF;
-
-  IF _card IS NOT NULL THEN
+  IF _owed > 0 THEN
     SELECT id INTO _event FROM public.events WHERE active ORDER BY year DESC LIMIT 1;
-    _dupe := EXISTS (SELECT 1 FROM public.secret_card_pulls p
-                      WHERE p.secret_card_id = _card AND NOT p.is_duplicate
-                        AND (p.participant_id = _participant_id OR p.guest_id = _guest_id));
-    -- Filed as one more card of that day's pack, not as `granted`, so it shares the pack's fate when
-    -- two identities become one. Otherwise every new guest session would bring another card along.
-    INSERT INTO public.secret_card_pulls
-      (participant_id, guest_id, secret_card_id, pulled_on, event_id, is_duplicate, granted, tier)
-    VALUES (_participant_id, _guest_id, _card, _opened, _event, _dupe, false, public.roll_secret_tier())
-    RETURNING id INTO _late;
-    UPDATE public.pack_opens o SET late_pull_id = _late
+    FOR _card IN
+      SELECT c.id FROM public.secret_cards c
+       WHERE c.collection = _collection AND c.active AND public.card_is_out(c.goes_live_at)
+         AND c.art_path IS NOT NULL AND c.weight > 0
+         AND c.id <> ALL (_dealt)
+         AND NOT EXISTS (SELECT 1 FROM public.secret_card_pulls p
+                          WHERE p.id = ANY (_late) AND p.secret_card_id = c.id)
+       ORDER BY -ln(random()) / c.weight
+       LIMIT _owed
+    LOOP
+      _dupe := EXISTS (SELECT 1 FROM public.secret_card_pulls p
+                        WHERE p.secret_card_id = _card AND NOT p.is_duplicate
+                          AND (p.participant_id = _participant_id OR p.guest_id = _guest_id));
+      -- Filed as one more card of that day's pack, not as `granted`, so it shares the pack's fate when
+      -- two identities become one. Otherwise every new guest session would bring more cards along.
+      INSERT INTO public.secret_card_pulls
+        (participant_id, guest_id, secret_card_id, pulled_on, event_id, is_duplicate, granted, tier)
+      VALUES (_participant_id, _guest_id, _card, _opened, _event, _dupe, false, public.roll_secret_tier())
+      RETURNING id INTO _pull;
+      _late := _late || _pull;
+      -- As open_pack does: the better copy owns the card, and only a new card can finish a set.
+      IF _dupe THEN
+        PERFORM public.promote_best_secret_copy(_participant_id, _guest_id, _card);
+      ELSIF _participant_id IS NOT NULL THEN
+        PERFORM public.award_collection_trophy(_participant_id, _collection, 'pull', _event);
+      END IF;
+    END LOOP;
+    UPDATE public.pack_opens o SET late_pull_ids = _late
      WHERE o.opened_on = _opened
        AND (o.participant_id = _participant_id OR o.guest_id = _guest_id);
-    -- As open_pack does: the better copy owns the card, and only a new card can finish a set.
-    IF _dupe THEN
-      PERFORM public.promote_best_secret_copy(_participant_id, _guest_id, _card);
-    ELSIF _participant_id IS NOT NULL THEN
-      PERFORM public.award_collection_trophy(_participant_id, _collection, 'pull', _event);
-    END IF;
   END IF;
 
   -- Read back rather than remembered, so that an answer lost on the way is the same one the next
   -- time. A card they have since let go is not theirs to be shown.
-  RETURN jsonb_build_object('ok', true, 'lateCardId', (
-    SELECT p.secret_card_id FROM public.secret_card_pulls p
-     WHERE p.id = _late
-       AND (p.participant_id = _participant_id OR p.guest_id = _guest_id)));
+  RETURN jsonb_build_object('ok', true, 'lateCardIds', (
+    SELECT COALESCE(jsonb_agg(p.secret_card_id ORDER BY l.place), '[]'::jsonb)
+      FROM unnest(_late) WITH ORDINALITY AS l(id, place)
+      JOIN public.secret_card_pulls p ON p.id = l.id
+     WHERE p.participant_id = _participant_id OR p.guest_id = _guest_id));
 END;
 $$;
 
@@ -261,7 +281,7 @@ BEGIN
       PERFORM public.add_party_guest(_row.collection, _participant_id, _into_guest, _row.by_hand);
     END LOOP;
   EXCEPTION WHEN OTHERS THEN
-    RAISE WARNING 'No late card settled: %', SQLERRM;
+    RAISE WARNING 'No late cards settled: %', SQLERRM;
   END;
 END;
 $$;
@@ -283,7 +303,8 @@ GRANT EXECUTE ON FUNCTION public.move_party_guest(uuid, uuid, uuid) TO service_r
 
 
 -- The three functions that draw a card, and the two that fold one person's packs into another's. Each
--- is the latest one there was with the party added, and nothing else in it is different.
+-- is the latest one there was with the party and the number promised added, and nothing else in it is
+-- different.
 
 CREATE OR REPLACE FUNCTION public.open_pack(_participant_id uuid, _guest_id uuid, _event_id uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -386,12 +407,12 @@ BEGIN
   -- keys win. Ordering by the key rather than re-rolling per slot is what makes the picks
   -- distinct for free.
   --
-  -- On a special day two things go in front of the key. `promised` is one card of the set
-  -- everybody gets one from, and `featured` is every card of that day's sets; the rest of
-  -- the pool is only reached when those run out. The promised card is drawn with a key of
-  -- its own. Taking the smallest `draw` instead would leave its set with only larger keys,
-  -- and the other slots would hold fewer of that set than their share. The order is shuffled
-  -- last, so the promised card is not always the first one turned.
+  -- On a special day two things go in front of the key. `promised` is as many cards as the day
+  -- promises of one set, and `featured` is every card of that day's sets; the rest of the pool
+  -- is only reached when those run out. The promised cards are drawn with keys of their own.
+  -- Taking the smallest `draw` instead would leave their set with only larger keys, and the
+  -- other slots would hold fewer of that set than their share. The order is shuffled last, so
+  -- the promised cards are not always the first ones turned.
   FOR _pick IN
     WITH pool AS (
       SELECT ep.id, 'roster'::text AS kind, 100::numeric AS weight, NULL::text AS collection
@@ -412,8 +433,8 @@ BEGIN
       SELECT d.id, d.kind, d.draw,
              COALESCE(d.collection = ANY (_special.sets), false) AS featured,
              COALESCE(d.collection = _special.promised_set, false)
-               AND 1 = row_number() OVER (PARTITION BY d.collection
-                                          ORDER BY d.promise_draw) AS promised
+               AND _special.promised_count >= row_number() OVER (PARTITION BY d.collection
+                                                                 ORDER BY d.promise_draw) AS promised
         FROM drawn d),
     dealt AS (
       SELECT r.id, r.kind, r.draw, r.promised FROM ranked r

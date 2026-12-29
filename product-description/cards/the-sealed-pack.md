@@ -44,8 +44,8 @@ opened. The same cards come out again. Nothing new is drawn.", and the button re
 pack**. On the phone that opened it the screen goes straight to the recap, or back to the card they
 had got to when there are some still to turn.
 
-A day can have a pack of its own, with more cards in it, at least one of them from a set of the day
-and the rest from the sets it was made for. When those sets hold too few cards to fill it, others from
+A day can have a pack of its own, with more cards in it, at least one of them (or as many as the day
+promises) from a set of the day, and the rest from the sets it was made for. When those sets hold too few cards to fill it, others from
 the hat join in. It has its own title over the wrapper, and "5 prints in
 today's pack" under it. If those cards come out later that day, the pack stays shut until they do:
 "Almost time. Today's pack opens at 12:01 AM." Nothing is spent by waiting, and it opens by itself on

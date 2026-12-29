@@ -63,9 +63,9 @@ describe("checkInToParty", () => {
     ["a player", member(), { _participant_id: ALICE, _guest_id: null }],
     ["a guest", guestHeaders(signGuestToken(GUEST).token), { _participant_id: null, _guest_id: GUEST }], // prettier-ignore
   ])("puts %s on the list, by their token and nothing they send", async (_, headers, who) => {
-    withDb({ "rpc.check_in_to_party": { data: { ok: true, lateCardId: null } } });
+    withDb({ "rpc.check_in_to_party": { data: { ok: true, lateCardIds: [] } } });
     const sent = { pass: "TESTC0DE99", participantId: BOB };
-    expect(await call("checkInToParty", headers, sent)).toEqual({ ok: true, lateCardId: null });
+    expect(await call("checkInToParty", headers, sent)).toEqual({ ok: true, lateCardIds: [] });
     expect(mock.client.rpc).toHaveBeenCalledWith("check_in_to_party", {
       ...who,
       _code: "TESTC0DE99",

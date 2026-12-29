@@ -5,8 +5,8 @@
 export type PartyCheckIn =
   | {
       ok: true;
-      /** The card that makes up for a pack they had opened before they were on the list. */
-      lateCardId: string | null;
+      /** The cards that make up for a pack they had opened before they were on the list. */
+      lateCardIds: string[];
     }
   /** A code nobody printed, or one that has stopped working. */
   | { ok: false; reason: "unknown" | "over" };

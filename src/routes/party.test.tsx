@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import type { ReactNode } from "react";
 import { createQueryWrapper } from "@/test/query";
 import { setAccountSyncState } from "@/lib/account-sync-state";
@@ -77,7 +78,8 @@ function mount({ wrapper, client } = createQueryWrapper()) {
 beforeEach(() => {
   localStorage.clear();
   for (const fn of [navigate, ...Object.values(fns)]) fn.mockReset();
-  fns.checkInToParty.mockResolvedValue({ ok: true, lateCardId: null });
+  vi.mocked(toast).mockClear();
+  fns.checkInToParty.mockResolvedValue({ ok: true, lateCardIds: [] });
   fns.startGuestSession.mockResolvedValue({ ok: true, token: guestToken });
   search.mockReturnValue({ pass: "TESTC0DE99" });
   step.now = { kind: "open" };
@@ -182,7 +184,7 @@ describe("a pack opened before they got here", () => {
   beforeEach(() => {
     setMemberToken(aliceToken, "Alice");
     step.now = { kind: "spent", elsewhere: false };
-    fns.checkInToParty.mockResolvedValue({ ok: true, lateCardId: "late" });
+    fns.checkInToParty.mockResolvedValue({ ok: true, lateCardIds: ["late"] });
   });
 
   it("is made good with a card that is turned over here", async () => {
@@ -203,6 +205,26 @@ describe("a pack opened before they got here", () => {
     expect(screen.getByRole("link", { name: "To your vault" })).toBeVisible();
   });
 
+  it("is turned over one after the other when it was more than one", async () => {
+    fns.checkInToParty.mockResolvedValue({ ok: true, lateCardIds: ["b", "a", "gone"] });
+    fns.getMySecrets.mockResolvedValue({
+      cards: [
+        { id: "a", name: "First by name", count: 1 },
+        { id: "b", name: "First drawn", count: 1 },
+      ],
+      pulled: 2,
+    });
+    mount();
+    expect(await screen.findByText(/3 of the party's cards were missing/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Turn them over" }));
+    const room = () => screen.queryByRole("dialog", { name: "From the party" });
+    await waitFor(() => expect(room()).toHaveTextContent("First drawn"));
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(room()).toHaveTextContent("First by name");
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(room()).toBeNull();
+  });
+
   it("is in the vault for somebody who goes there without turning it over", async () => {
     const app = createQueryWrapper();
     app.client.setQueryData(mySecretsKey("m:p-alice"), { cards: [], pulled: 0 });
@@ -216,7 +238,16 @@ describe("a pack opened before they got here", () => {
     mount();
     const turn = await screen.findByRole("button", { name: "Turn it over" });
     await userEvent.click(turn);
-    await waitFor(() => expect(turn).toBeEnabled());
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/in your vault/)));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(turn).toHaveAttribute("aria-disabled", "false"));
+  });
+
+  it("says so when they have let go of it in the meantime", async () => {
+    fns.getMySecrets.mockResolvedValue({ cards: [], pulled: 0 });
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "Turn it over" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/let go of/)));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

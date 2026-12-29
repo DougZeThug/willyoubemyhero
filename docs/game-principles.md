@@ -61,7 +61,7 @@ podium is a fact about the real combine results.
   trading. (`product-description/glossary.md` still describes a _baseline_ that
   steered the last slot; that predates the server deal and should be re-checked.)
 - **A day can have a pack of its own** (`special_packs`, `20261228120000`): how many
-  cards, one set every pack holds at least one card of, and the sets the others come
+  cards, one set every pack holds at least one card of (or more, `promised_count`), and the sets the others come
   from. The rest of the pool only fills in when those run out. Weights, levels and
   finishes are the ordinary ones. A day without a row deals as above.
 - **It is never dealt without the card it promises** (`pack_held_until`,
@@ -85,8 +85,8 @@ podium is a fact about the real combine results.
   with as many cards, without the promise and without that set, and waits only for the day's other
   cards. Trading,
   selling and giving one are open to everybody. Somebody who opened the promised pack before they
-  were on the list gets the one card it owed them, once per person and not once per guest session:
-  it is filed with that pack (`pack_opens.late_pull_id`), so it goes when a merge throws the pack away. No weight, level or
+  were on the list gets the cards it owed them, once per person and not once per guest session:
+  they are filed with that pack (`pack_opens.late_pull_ids`), so they go when a merge throws the pack away. No weight, level or
   finish differs. Deleting the `party_sets` row gives the set back to everybody.
 - Finish and level ladders are untouched by the deal: a roster slot's finish is
   `roll_card_edition`, a secret slot's level is `roll_secret_tier`, and a

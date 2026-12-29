@@ -75,9 +75,10 @@ The same code can be typed: **Party code** on the You screen opens that page wit
 spaces and dashes do not matter. That is the way in for somebody who was only told the code, and for the
 app on a home screen.
 
-- **They had opened that day's pack already**, and it promised a card of the set: "You had opened your
-  pack before you got here, so the party's card was missing from it. Here it is." **Turn it over** shows
-  it, with its introduction if it has one. There is one per person, however many phones they scan with.
+- **They had opened that day's pack already**, and it promised cards of the set: "You had opened your
+  pack before you got here, so 3 of the party's cards were missing from it. Here they are." **Turn them
+  over** shows them one after the other, with their introductions if they have any. They get as many as
+  the pack was short of, once per person, however many phones they scan with.
 - **The code has stopped working:** "The list is closed", and to ask the commissioner. Somebody who is on
   the list already is told so all the same.
 - **Any other code:** "Not one of our codes", over the box with what they typed, to be put right.

@@ -93,7 +93,7 @@ function PackDay({
       </p>
       <p className="mt-1 text-meta leading-snug text-muted-foreground">
         {name &&
-          `At least one from ${name} (${plural(promised, "card")} there now)${pack.forGuests ? ", for the party's guests alone" : ""}. `}
+          `At least ${pack.promisedCount === 1 ? "one" : pack.promisedCount} from ${name} (${plural(promised, "card")} there now)${pack.forGuests ? ", for the party's guests alone" : ""}. `}
         The rest from {plural(pack.sets.length, "set")} with {plural(all, "card")} between them.
         {all < pack.cardCount && " That does not fill a pack, so other cards join in."}
         {pack.heldUntil && !never && ` It opens at ${leagueTime(pack.heldUntil)}.`}

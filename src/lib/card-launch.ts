@@ -7,8 +7,9 @@ export type SpecialPack = {
   /** `YYYY-MM-DD`, in the league's zone. */
   day: string;
   cardCount: number;
-  /** The set every pack that day holds a card of. */
+  /** The set every pack that day holds a card of, and how many of them at least. */
   promisedSet: string | null;
+  promisedCount: number;
   /** That set is a party's: its guests are promised one, and everybody else gets the other sets. */
   forGuests: boolean;
   /** The sets its other cards come from. */

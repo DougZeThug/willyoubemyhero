@@ -31,7 +31,7 @@ export function usePartyCheckIn(pass: string | undefined) {
       const res = await checkInFn({ data: { pass: pass! } });
       // What today's pack holds, and whether it is shut, has just changed for them.
       if (res.ok) await readAfresh(qc, packStatusKey(actor));
-      if (res.ok && res.lateCardId) await readAfresh(qc, mySecretsKey(actor));
+      if (res.ok && res.lateCardIds.length > 0) await readAfresh(qc, mySecretsKey(actor));
       return res;
     },
     enabled: !!pass && !!actor && !settling,
