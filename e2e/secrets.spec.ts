@@ -358,11 +358,13 @@ test.describe("a secret in the pack", () => {
     // it on the deal so it answers with this copy already in it. Three rather
     // than two, deliberately: the route floors a duplicate's count at 2 while
     // this query is still in the air, so stubbing 2 would pass whether or not
-    // the count was ever read.
+    // the count was ever read. Out of the same list of copies as the prices.
     server.set("getMySecrets", {
       pulled: 1,
       cards: [{ ...SECRET_CARD, firstPulledOn: LEAGUE_DAY, count: 3, ownerCount: 1 }],
     });
+    const mine = ["pull-1", "pull-2", "pull-today"];
+    server.set("getTradeSpares", holding(...mine.map((id) => spareOf(SECRET_CARD.id, id))));
     await page.goto("/players/pack");
     await tearPack(page);
     await revealAll(page);
