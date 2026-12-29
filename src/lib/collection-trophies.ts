@@ -100,15 +100,21 @@ export function trophySizeLabel(size: number): string {
  */
 export const hasDate = (trophy: Pick<CollectionTrophy, "via">) => trophy.via !== "backfill";
 
+/** A space no line may be broken at. */
+const TIED = "\u00a0";
+
 /**
  * "Completed with 11 · 4 Sep", on the medal and in the Vault's list of finished sets.
  *
  * The number is the one of that day and stays it. A set can get another card later, and "11 cards"
  * over a shelf of twelve looked like a mistake. Only for a set that is finished: no size is told
  * of any other, so there is nothing here that could be given one.
+ *
+ * Under a medal it takes two lines, and the second is the number and the day together.
  */
 export const completedWith = (trophy: Pick<CollectionTrophy, "size" | "via" | "completedOn">) =>
-  `Completed with ${trophy.size}${hasDate(trophy) ? ` · ${formatDay(trophy.completedOn)}` : ""}`;
+  `Completed with ${trophy.size}` +
+  (hasDate(trophy) ? ` · ${formatDay(trophy.completedOn)}`.replaceAll(" ", TIED) : "");
 
 /** Trophies belonging to one person, newest first — the order a shelf reads in. */
 export function trophiesFor(

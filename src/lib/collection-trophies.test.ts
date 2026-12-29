@@ -34,9 +34,10 @@ describe("trophySizeLabel", () => {
 
 describe("completedWith", () => {
   it("says how many the set had that day, and the day where one was written down", () => {
-    expect(completedWith(trophy({ size: 11, completedOn: "2026-09-04" }))).toBe(
-      "Completed with 11 · 4 Sep",
-    );
+    const said = completedWith(trophy({ size: 11, completedOn: "2026-09-04" }));
+    expect(said.replaceAll("\u00a0", " ")).toBe("Completed with 11 · 4 Sep");
+    // Two lines under a medal, and no second one that starts with the dot.
+    expect(said.split(" ")).toEqual(["Completed", "with", "11\u00a0·\u00a04\u00a0Sep"]);
     expect(completedWith(trophy({ size: 11, via: "backfill" }))).toBe("Completed with 11");
   });
 });

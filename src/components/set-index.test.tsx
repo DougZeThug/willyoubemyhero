@@ -47,7 +47,7 @@ describe("SetIndex", () => {
     ]);
     await userEvent.click(screen.getByRole("button", { name: /^2 complete sets/ }));
     const lines = within(screen.getByRole("list")).getAllByRole("button");
-    expect(lines.map((line) => line.textContent)).toEqual([
+    expect(lines.map((line) => line.textContent!.replaceAll("\u00a0", " "))).toEqual([
       "Porch Lights Completed with 18 · 13 Dec View set",
       "Pets Completed with 9 · 4 Dec View set",
     ]);
