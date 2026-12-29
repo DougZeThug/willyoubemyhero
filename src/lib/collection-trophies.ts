@@ -17,6 +17,7 @@
 // carrying it.
 
 import type { Rarity } from "./card-rarity";
+import { formatDay } from "./format";
 
 /**
  * The look of a finished set.
@@ -86,12 +87,7 @@ export type CollectionTrophy = {
   via: string;
 };
 
-/**
- * "Complete · 9 cards", the line the shelf and the card back both print.
- *
- * One place rather than two, because these are the only two surfaces in the app
- * allowed to print a set size and they must not drift into saying it differently.
- */
+/** "9 cards", for the moment a set is finished, when it is still every one there is. */
 export function trophySizeLabel(size: number): string {
   return `${size} card${size === 1 ? "" : "s"}`;
 }
@@ -103,6 +99,16 @@ export function trophySizeLabel(size: number): string {
  * keeps the day it was pulled by the other person, so there is nothing to work it out from.
  */
 export const hasDate = (trophy: Pick<CollectionTrophy, "via">) => trophy.via !== "backfill";
+
+/**
+ * "Completed with 11 · 4 Sep", on the medal and in the Vault's list of finished sets.
+ *
+ * The number is the one of that day and stays it. A set can get another card later, and "11 cards"
+ * over a shelf of twelve looked like a mistake. Only for a set that is finished: no size is told
+ * of any other, so there is nothing here that could be given one.
+ */
+export const completedWith = (trophy: Pick<CollectionTrophy, "size" | "via" | "completedOn">) =>
+  `Completed with ${trophy.size}${hasDate(trophy) ? ` · ${formatDay(trophy.completedOn)}` : ""}`;
 
 /** Trophies belonging to one person, newest first — the order a shelf reads in. */
 export function trophiesFor(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   completedIds,
+  completedWith,
   trophiesFor,
   trophySizeLabel,
   TROPHY_VIA,
@@ -28,6 +29,15 @@ describe("trophySizeLabel", () => {
   it("says how big the set was, in the singular when it was one card", () => {
     expect(trophySizeLabel(9)).toBe("9 cards");
     expect(trophySizeLabel(1)).toBe("1 card");
+  });
+});
+
+describe("completedWith", () => {
+  it("says how many the set had that day, and the day where one was written down", () => {
+    expect(completedWith(trophy({ size: 11, completedOn: "2026-09-04" }))).toBe(
+      "Completed with 11 · 4 Sep",
+    );
+    expect(completedWith(trophy({ size: 11, via: "backfill" }))).toBe("Completed with 11");
   });
 });
 

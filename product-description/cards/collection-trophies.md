@@ -151,13 +151,14 @@ summary, the trade screen, or whatever page you happened to be on.
 The set is on one ticket in [the vault](the-vault.md) with every other set you have
 finished: "6 complete sets", and under it "Latest:" with the name of the last one. It is
 shut whenever the page opens. A tap opens it to a line for each set with its badge, its
-name, the size and the date it was finished, newest first, and "View set" goes to the
-shelf its cards are on. A set whose cards are all on display or traded away has no
-"View set".
+name, and how many cards it had on the day it was finished, "Completed with 11 · 4 Sep",
+newest first, and "View set" goes to the shelf its cards are on. A card added to the set
+later does not change that number. A set whose cards are all on display or traded away has
+no "View set".
 
 The badge is the face off one card of that set that you hold, always the same one, in a ring
 of the set's own colour. With no card of it left it is the set's initials. The same badge
-hangs among your medals on the You page.
+hangs among your medals on the You page, with the same words under it.
 
 A backfilled trophy prints no date at all, and is never called the latest: each of its
 copies predates the column that records when its holder acquired it, leaving
@@ -289,8 +290,8 @@ hidden from assistive technology. There is one control and it is a real button.
 - Whether a ceremony that opens over a pack still in its reveal composes cleanly
   was not observed; the two are mounted as siblings specifically so the effect
   behind one does not flatten the other.
-- Assumption: the only two surfaces in the app that print a set size are the
-  ceremony and the finished sets in the Vault, plus the pill on a player page. Checked
+- Assumption: the only surfaces in the app that print a set size are the ceremony, the
+  finished sets in the Vault, the medals on You and the pill on a player page. Checked
   against every secret-facing server function and component at this commit.
 
 Verified against willyoubemyhero commit `b46f330`.
