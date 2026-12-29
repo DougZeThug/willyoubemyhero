@@ -896,6 +896,17 @@ describe("a secret with an introduction", () => {
     expect(flip()).toBe(`${SECRET_FLIP_MS}ms`);
   });
 
+  it("sets a long name smaller, and only the name: the words it takes over from keep their size", () => {
+    const card = { ...(secret().slot as PackSecretSlot).card, name: "Brandon (Smooth Sliders)" };
+    const long = secret({ slot: { card } });
+    const { rerender } = render(filmed({ slots: [long] }));
+    const block = (name: string) => screen.getByRole("heading", { name }).closest("[data-long]");
+    expect(block("Who's inside?")).toBeNull();
+    rerender(filmed({ slots: [long], film: "feted", revealed: [0] }));
+    act(() => vi.advanceTimersByTime(3_000));
+    expect(block("Brandon (Smooth Sliders)")).not.toBeNull();
+  });
+
   it("throws nothing on top of a film that ended in a shower of its own", async () => {
     const { rerender } = render(filmed({ film: "up" }));
     rerender(filmed({ film: "feted", revealed: [0] }));

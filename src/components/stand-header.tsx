@@ -7,11 +7,13 @@ const FADES = {
   initial: { opacity: 0 },
   animate: { opacity: 1, transition: { duration: 0.22 } },
   exit: { opacity: 0, transition: { duration: 0.14 } },
-  className: "col-start-1 row-start-1 max-w-full",
+  // A name that takes a second line all the same goes up into the room over it. The card under
+  // it has been lying there since before the name was known, and is not pushed down by it.
+  className: "col-start-1 row-start-1 -mt-8 max-w-full",
 };
 
-/** Past this a name takes two lines at the big size, so it is set smaller. */
-const LONG_NAME = 13;
+/** Past this a name takes two lines at the usual size, so it is set smaller. */
+const LONG_NAME = 18;
 
 /**
  * What is said over the card on the stand.
@@ -43,7 +45,7 @@ export function StandHeader({
 }) {
   const [at, of] = heading.split(" / ");
   return (
-    <div className="nf-pack-head" data-long={(name?.length ?? 0) > LONG_NAME ? "" : undefined}>
+    <div className="nf-pack-head">
       <span data-testid="stand-step" className="sr-only">
         {heading}
       </span>
@@ -52,7 +54,11 @@ export function StandHeader({
         <div role="status" className="contents">
           <AnimatePresence>
             {name && (
-              <motion.div key={heading} {...FADES}>
+              <motion.div
+                key={heading}
+                {...FADES}
+                data-long={name.length > LONG_NAME ? "" : undefined}
+              >
                 <div className="flex max-w-full items-end justify-center gap-2">
                   {spare && <LivePose pose="shrug" acts={!hurried} className="w-[58px]" />}
                   <div className={spare ? "min-w-0 text-left" : "min-w-0"}>

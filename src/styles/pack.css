@@ -144,6 +144,10 @@
 .nf-pack-head[data-long] :is(h1, h2) {
   font-size: clamp(1.75rem, 8vw, 2.75rem);
 }
+/* By the variable, because that is what .nf-title goes by. */
+.nf-pack-head [data-long] {
+  --title-size: clamp(1.75rem, 8vw, 2.75rem);
+}
 .nf-pack-here {
   z-index: 1;
   grid-area: stage;
