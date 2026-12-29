@@ -1,8 +1,10 @@
 // A returning collector's Vault, in the shape of a real one: 119 different prints, 18 of them
-// players, and four spare copies among the 101 secrets. Every name in it is made up.
+// players, four spare copies among the 101 secrets, and six sets that are complete. Every name in
+// it is made up.
 //
 // The lists that read a Vault were drawn for nine cards and tested with nine. Pass a bigger number
 // for the same Vault some months on.
+import type { CollectionTrophy } from "@/lib/collection-trophies";
 import type { OwnedSecret } from "@/lib/secret-cards";
 import type { SecretTier } from "@/lib/secret-rarity";
 import type { RosterSpare, SecretSpare, TradeSpares } from "@/lib/trades";
@@ -13,6 +15,9 @@ export const BIG_SETS = [
   { id: "sunday-club", slug: "sunday-club", label: "Sunday Club", size: null, accent: null },
   { id: "loose-change", slug: "loose-change", label: "Loose Change", size: null, accent: null },
   { id: "founders", slug: "founders", label: "Founders Cookout Commemorative Collection", size: null, accent: null }, // prettier-ignore
+  { id: "back-row", slug: "back-row", label: "Back Row", size: null, accent: null },
+  { id: "lake-house", slug: "lake-house", label: "Lake House", size: null, accent: null },
+  { id: "sofa-dogs", slug: "sofa-dogs", label: "Sofa Dogs", size: null, accent: null },
 ];
 /** Which of them are held twice, by their place in the list, with the two levels. */
 export const PAIRS: Record<number, [SecretTier, SecretTier]> = {
@@ -32,6 +37,8 @@ export type BigCollection = {
   spares: TradeSpares;
   /** How many different prints that is, players and secrets together. */
   prints: number;
+  /** Every one of the sets, finished. */
+  trophies: CollectionTrophy[];
 };
 
 export function bigCollection(prints = 119, participantId = uuid(9, 1)): BigCollection {
@@ -55,6 +62,7 @@ export function bigCollection(prints = 119, participantId = uuid(9, 1)): BigColl
       tier: best,
       firstPulledOn: `2026-09-${String((i % 28) + 1).padStart(2, "0")}`,
       count: levels.length,
+      levels,
       ownerCount: 1 + (i % 5),
       people: [FIRST[(i + 3) % FIRST.length]!],
       aliases: i % 9 === 0 ? ["Salt & Pepper"] : [],
@@ -82,6 +90,14 @@ export function bigCollection(prints = 119, participantId = uuid(9, 1)): BigColl
   return {
     secrets,
     prints: secrets.length + PLAYERS,
+    trophies: BIG_SETS.map(({ id, label }, i) => ({
+      participantId,
+      collection: id,
+      label,
+      size: secrets.filter((card) => card.collection === id).length,
+      completedOn: `2026-10-0${i + 1}`,
+      via: "pull",
+    })),
     spares: {
       participantId,
       roster: [],

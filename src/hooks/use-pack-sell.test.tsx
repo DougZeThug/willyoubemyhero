@@ -26,6 +26,7 @@ import { usePackSell } from "./use-pack-sell";
 const ME = "me-1";
 const ACTOR = `m:${ME}`;
 const EVENT = "ev-1";
+const DAY = "2026-12-31";
 
 const rosterSlot: PackRosterSlot = {
   kind: "roster",
@@ -73,7 +74,7 @@ describe("a secret", () => {
     fns.sell.mockResolvedValue({ ok: true, awarded: 60, balance: 160 });
     const { sell, client, keys } = mount();
 
-    await expect(sell(secretSlot(), null)).resolves.toEqual({ ok: true, awarded: 60 });
+    await expect(sell(secretSlot(), null, DAY)).resolves.toEqual({ ok: true, awarded: 60 });
     expect(fns.sell).toHaveBeenCalledWith({ data: { secretPullId: "pull-today" } });
     expect(client.getQueryData(dustBalanceKey(ME))).toEqual({ balance: 160 });
     expect(keys()).toContain(JSON.stringify(mySecretsKey(ACTOR)));
@@ -82,35 +83,36 @@ describe("a secret", () => {
     expect(keys()).toContain(JSON.stringify(["dust-spares", ME]));
   });
 
-  it("says a copy that already left is gone, and refreshes nothing", async () => {
+  it("says a copy that already left is gone, and looks again at what is held", async () => {
     // The pack replays all day, so a secret sold an hour ago is still on it.
     fns.sell.mockResolvedValue({ ok: false, reason: "not_yours" });
     const { sell, client, keys } = mount();
 
-    await expect(sell(secretSlot(), null)).resolves.toEqual({
+    await expect(sell(secretSlot(), null, DAY)).resolves.toEqual({
       ok: false,
       message: "Already gone — it left your vault",
     });
     expect(client.getQueryData(dustBalanceKey(ME))).toBeUndefined();
-    expect(keys()).toEqual([]);
+    // The receipt had it for sale, so what the receipt goes by is out of date. Nothing was paid.
+    expect(keys()).toContain(JSON.stringify(tradeSparesKey(ME)));
+    expect(keys()).not.toContain(JSON.stringify(packStatusKey(ACTOR)));
   });
 
   it("names an older server's same-day refusal rather than saying try again", async () => {
     // Only a server from before 20260930120000 answers this, and "Couldn't sell
     // it — try again" invites a retry that cannot work until tomorrow.
     fns.sell.mockResolvedValue({ ok: false, reason: "too_fresh" });
-    const { sell, keys } = mount();
+    const { sell } = mount();
 
-    await expect(sell(secretSlot(), null)).resolves.toEqual({
+    await expect(sell(secretSlot(), null, DAY)).resolves.toEqual({
       ok: false,
       message: "Today's pull can be dusted from tomorrow",
     });
-    expect(keys()).toEqual([]);
   });
 
   it("sells nothing for a slot with no pull to sell", async () => {
     const { sell } = mount();
-    const res = await sell(secretSlot({ pullId: undefined }), null);
+    const res = await sell(secretSlot({ pullId: undefined }), null, DAY);
     expect(res.ok).toBe(false);
     expect(fns.sell).not.toHaveBeenCalled();
   });
@@ -121,14 +123,14 @@ describe("a roster card", () => {
     fns.spares.mockResolvedValue({
       ownedRoster: [
         spare("c-old-gold", "gold"),
-        spare("c-gold", "gold", { pulledToday: true }),
+        spare("c-gold", "gold", { pulledOn: DAY }),
         spare("c-standard", "standard"),
       ],
     });
     fns.mill.mockResolvedValue({ ok: true, awarded: 40, balance: 90 });
     const { sell, client } = mount();
 
-    await expect(sell(rosterSlot, "gold")).resolves.toEqual({
+    await expect(sell(rosterSlot, "gold", DAY)).resolves.toEqual({
       ok: true,
       awarded: 40,
       remaining: 2,
@@ -146,16 +148,16 @@ describe("a roster card", () => {
       ownedRoster: [
         spare("c-1", "standard"),
         spare("c-2", "standard"),
-        spare("c-gold", "gold", { pulledToday: true }),
+        spare("c-gold", "gold", { pulledOn: DAY }),
       ],
     });
-    const first = await mount().sell(rosterSlot, "gold");
+    const first = await mount().sell(rosterSlot, "gold", DAY);
     expect(first).toMatchObject({ ok: true, remaining: 2 });
 
     fns.spares.mockResolvedValueOnce({
-      ownedRoster: [spare("c-2", "standard"), spare("c-gold", "gold", { pulledToday: true })],
+      ownedRoster: [spare("c-2", "standard"), spare("c-gold", "gold", { pulledOn: DAY })],
     });
-    const second = await mount().sell(rosterSlot, "gold");
+    const second = await mount().sell(rosterSlot, "gold", DAY);
     expect(second).toMatchObject({ ok: true, remaining: 1 });
   });
 
@@ -163,11 +165,11 @@ describe("a roster card", () => {
     fns.mill.mockResolvedValue({ ok: true, awarded: 40, balance: 90 });
     fns.spares.mockResolvedValue({
       ownedRoster: [
-        spare("c-gold", "gold", { pulledToday: true }),
+        spare("c-gold", "gold", { pulledOn: DAY }),
         spare("c-other", "gold", { eventParticipantId: "ep-2" }),
       ],
     });
-    const res = await mount().sell(rosterSlot, "gold");
+    const res = await mount().sell(rosterSlot, "gold", DAY);
     expect(res).toMatchObject({ ok: true, remaining: 0 });
   });
 
@@ -176,9 +178,17 @@ describe("a roster card", () => {
     fns.spares.mockResolvedValue({ ownedRoster: [spare("c-old-gold", "gold"), spare("c-std", "standard")] }); // prettier-ignore
     const { sell } = mount();
 
-    const res = await sell(rosterSlot, "gold");
+    const res = await sell(rosterSlot, "gold", DAY);
     expect(res).toEqual({ ok: false, message: "Already gone — it left your vault" });
     expect(fns.mill).not.toHaveBeenCalled();
+  });
+
+  it("sells yesterday's pull off yesterday's receipt, and never the copy dealt since", async () => {
+    // Opened at 11:58, still up at midnight, and a second phone has opened the next one.
+    fns.spares.mockResolvedValue({ ownedRoster: [spare("c-new", "gold", { pulledOn: "2027-01-01", pulledToday: true }), spare("c-gold", "gold", { pulledOn: DAY })] }); // prettier-ignore
+    fns.mill.mockResolvedValue({ ok: true, awarded: 40, balance: 90 });
+    await mount().sell(rosterSlot, "gold", DAY);
+    expect(fns.mill).toHaveBeenCalledWith({ data: { cardCopyId: "c-gold" } });
   });
 
   it("tells a member their last copy is their last, not that it is gone", async () => {
@@ -186,12 +196,12 @@ describe("a roster card", () => {
     // rule.
     fns.spares.mockResolvedValue({
       roster: [],
-      ownedRoster: [spare("c-gold", "gold", { pulledToday: true })],
+      ownedRoster: [spare("c-gold", "gold", { pulledOn: DAY })],
     });
     fns.mill.mockResolvedValue({ ok: false, reason: "last_copy" });
     const { sell } = mount();
 
-    await expect(sell(rosterSlot, "gold")).resolves.toEqual({
+    await expect(sell(rosterSlot, "gold", DAY)).resolves.toEqual({
       ok: false,
       message: "That's your last one",
     });
@@ -200,10 +210,10 @@ describe("a roster card", () => {
 
   it("refuses today's copy once its finish has been re-rolled", async () => {
     // The button still quotes gold; the copy is a silver now.
-    fns.spares.mockResolvedValue({ ownedRoster: [spare("c-today", "silver", { pulledToday: true })] }); // prettier-ignore
+    fns.spares.mockResolvedValue({ ownedRoster: [spare("c-today", "silver", { pulledOn: DAY })] }); // prettier-ignore
     const { sell } = mount();
 
-    const res = await sell(rosterSlot, "gold");
+    const res = await sell(rosterSlot, "gold", DAY);
     expect(res.ok).toBe(false);
     expect(fns.mill).not.toHaveBeenCalled();
   });
@@ -211,7 +221,7 @@ describe("a roster card", () => {
   it("turns a failed request into a line to show, not a throw", async () => {
     fns.spares.mockRejectedValue(new Error("offline"));
     const { sell } = mount();
-    await expect(sell(rosterSlot, "gold")).resolves.toEqual({
+    await expect(sell(rosterSlot, "gold", DAY)).resolves.toEqual({
       ok: false,
       message: "Couldn't sell it — try again",
     });
@@ -220,7 +230,7 @@ describe("a roster card", () => {
 
 it("sells nothing for somebody who is not a member", async () => {
   const { sell } = mount(null);
-  const res = await sell(secretSlot(), null);
+  const res = await sell(secretSlot(), null, DAY);
   expect(res.ok).toBe(false);
   expect(fns.sell).not.toHaveBeenCalled();
 });

@@ -67,6 +67,8 @@ const settledBundle = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+vi.mock("@/hooks/use-back-step", () => import("@/test/back-step"));
+vi.mock("@/hooks/use-trades", () => ({ useTradeSpares: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-daily-secret", () => ({
   useSecretActor: () => useSecretActor(),
   useMySecrets: () => useMySecrets(),
@@ -314,6 +316,7 @@ describe("/you", () => {
     await userEvent.click(sheet.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalledOnce();
     // And whatever was changed is answered for there, with the way back.
+    await userEvent.click(sheet.getByRole("button", { name: "Add a title" }));
     await userEvent.type(sheet.getByRole("textbox"), "The lawyers");
     await userEvent.click(sheet.getByRole("button", { name: /^Save display/ }));
     // The page is out of reach for the moment the sheet takes to go.
@@ -353,9 +356,13 @@ describe("/you", () => {
     const stage = screen.getByTestId("quiet-stage");
     expect(stage).toHaveAccessibleName("Gary The Grill");
     expect(screen.getByText("Bob Blitz").closest("[inert]")).not.toBeNull();
-    // Its own page is the vault, since a secret has no address to go to.
+    // The details lie over it, and the way back is the stage at the card that is up by then.
     await userEvent.click(within(stage).getByRole("button", { name: "Details" }));
-    expect(navigate).toHaveBeenCalledWith({ to: "/players", replace: true });
+    const viewer = screen.getByTestId("card-viewer");
+    expect(viewer).toHaveAccessibleName("Gary The Grill");
+    await userEvent.click(within(viewer).getByRole("button", { name: /^Back/ }));
+    expect(screen.getByTestId("quiet-stage")).toHaveAccessibleName("Gary The Grill");
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("offers a phone with nobody on it both ways to a name", () => {

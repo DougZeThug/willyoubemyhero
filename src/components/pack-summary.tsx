@@ -58,6 +58,7 @@ export function PackSummary({
   onClaim,
   onSell,
   sold,
+  onRetry,
   resetsAt,
 }: {
   /**
@@ -100,6 +101,8 @@ export function PackSummary({
   onSell?: (index: number) => Promise<string | null>;
   /** Dust each slot has already been sold for this visit, by slot index. */
   sold?: Record<number, number>;
+  /** Ask again what they still hold, after a read that failed. */
+  onRetry?: () => void;
   /**
    * When the next pack lands, from `PackStatus.resetsAt`. Null or absent falls
    * back to this device's midnight, the same answer the Vault's Today card gives.
@@ -190,6 +193,7 @@ export function PackSummary({
         onLook={onLook}
         onSell={onSell}
         sold={sold}
+        onRetry={onRetry}
         offline={offline}
       />
 

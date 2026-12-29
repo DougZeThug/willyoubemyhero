@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { displayCards, pulledCards, pulledIdOf } from "./viewer-cards";
+import { displayCards, pulledCards, pulledIdOf, standIdOf } from "./viewer-cards";
 import { rarityStyle } from "@/lib/card-rarity";
 import { LOCKED_EDITION } from "@/components/locked-card";
 import type { StandSlot } from "@/lib/stand-view";
@@ -13,17 +13,20 @@ const person = (id: string, name: string) =>
   makeParticipant({ id, participant: { id: uuid(), name, nickname: null } }) as never;
 const pet = { id: "dog", name: "Pickles", flavour: null, foil: "rosette", borderFx: "none", collection: "pets", artUrl: "/dog.webp", backUrl: "/its-own-back.webp", tier: "rare" }; // prettier-ignore
 const roster = (over: Partial<StandSlot> = {}): StandSlot => ({
+  place: "pack:2026-12-26:1",
   slot: { kind: "roster", id: "ep-1", edition: "standard", heldBefore: 2, editionBefore: "gold" },
   rarity: rarityStyle("base"),
   edition: "standard",
   outcome: { kind: "spare" } as never,
   copies: 3,
+  now: null,
   sellValue: null,
   ep: person("ep-1", "Alice"),
   ...over,
 });
 const secret: StandSlot = {
   ...roster(),
+  place: "pack:2026-12-26:2",
   slot: { kind: "secret", id: "dog", card: pet, duplicate: false, tierBefore: null, completedCollection: null } as never, // prettier-ignore
   copies: 1,
   edition: null,
@@ -49,8 +52,24 @@ describe("a pack's cards, held up", () => {
     expect(pulledIdOf(gone)).toBeNull();
   });
 
-  it("are filed as the vault files them", () => {
-    expect([roster(), secret].map(pulledIdOf)).toEqual(["p:ep-1", "s:dog"]);
+  it("are told apart by their place in the pack, on the page and on the stage", () => {
+    const places = ["pack:2026-12-26:1", "pack:2026-12-26:2"];
+    expect([roster(), secret].map(pulledIdOf)).toEqual(places);
+    expect(pulledCards([roster(), secret], pack).map(standIdOf)).toEqual(places);
+  });
+
+  it("say where that copy is and how many there are today, and not at the deal", () => {
+    const [alice, dog] = pulledCards(
+      [roster({ held: 1, now: "last" }), { ...secret, copies: 2, held: 1, now: "gone" }],
+      pack,
+    );
+    expect(alice).toMatchObject({ copies: 1, now: "last" });
+    // It was a rare one, and stays one, whatever is left of the print.
+    expect(dog).toMatchObject({ copies: 1, now: "gone", tier: "rare" });
+    // Nobody could say how many.
+    expect(pulledCards([roster({ held: null, now: "unread" })], pack)[0]).toMatchObject({
+      copies: 0,
+    });
   });
 });
 

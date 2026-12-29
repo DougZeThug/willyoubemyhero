@@ -606,6 +606,17 @@ describe("failed reads", () => {
     expect(screen.queryByText(/Nothing of yours is on it/)).toBeNull();
   });
 
+  it("claims there is nothing spare only once somebody has looked", async () => {
+    // The page's own button opens the drawer while the first answer is still on its way.
+    let answer = (_: unknown) => {};
+    sparesFn.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderStall({ listing: true });
+    expect(await screen.findByText("Counting your cards…")).toBeInTheDocument();
+    expect(screen.queryByText(/nothing spare/i)).toBeNull();
+    answer({ participantId: "p-me", roster: [], secrets: [], blocked: [], ownedRoster: [] });
+    expect(await screen.findByText(/nothing spare to sell yet/i)).toBeInTheDocument();
+  });
+
   it("says the spares failed inside the List drawer", async () => {
     // The List button is disabled while spares load and enabled once it settles —
     // an error included — so the drawer is reachable with nothing to pick from.
@@ -659,7 +670,7 @@ describe("a returning collector's spares", () => {
     const copies = within(sheet.getByRole("list", { name: `Your copies of ${card(38).name}` }));
     await userEvent.click(copies.getByRole("button", { name: /^.*Rare.*You keep Mythic/ }));
 
-    const price = within(await screen.findByRole("dialog", { name: "Price your spare" }));
+    const price = within(await screen.findByRole("dialog", { name: "Set a price" }));
     expect(price.getByText("You keep").nextSibling).toHaveTextContent("Mythic");
     expect(price.queryByText(/leaves your vault/)).toBeNull();
     listFn.mockResolvedValue({ ok: true, listingId: LISTING, price: 9 });
@@ -676,7 +687,7 @@ describe("a returning collector's spares", () => {
     const copies = within(sheet.getByRole("list", { name: `Your copies of ${card(69).name}` }));
     expect(copies.getAllByRole("button")).toHaveLength(2);
     await userEvent.click(copies.getByRole("button", { name: /copy 2/ }));
-    const price = within(await screen.findByRole("dialog", { name: "Price your spare" }));
+    const price = within(await screen.findByRole("dialog", { name: "Set a price" }));
     listFn.mockResolvedValue({ ok: true, listingId: LISTING, price: 9 });
     await userEvent.click(price.getByRole("button", { name: /list for/i }));
     const [, second] = spares.secrets.filter((s) => s.cardId === card(69).id);
@@ -714,7 +725,7 @@ describe("a returning collector's spares", () => {
     await userEvent.type(sheet.getByRole("searchbox"), card(38).name);
     await userEvent.click(sheet.getByRole("button", { name: new RegExp(`${card(38).name}.*2 copies`) })); // prettier-ignore
     await userEvent.click(sheet.getByRole("button", { name: /You keep Rare/ }));
-    const price = within(await screen.findByRole("dialog", { name: "Price your spare" }));
+    const price = within(await screen.findByRole("dialog", { name: "Set a price" }));
     await userEvent.click(price.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("searchbox")).toHaveValue(card(38).name);
     const row = screen.getByRole("button", { expanded: true });
@@ -741,7 +752,7 @@ describe("pricing a spare", () => {
   async function staged() {
     await userEvent.click(await screen.findByRole("button", { name: /list a spare/i }));
     await userEvent.click(await screen.findByRole("button", { name: /alice ace/i }));
-    return within(await screen.findByRole("dialog", { name: "Price your spare" }));
+    return within(await screen.findByRole("dialog", { name: "Set a price" }));
   }
 
   it("does not open the keyboard over the card it is about", async () => {

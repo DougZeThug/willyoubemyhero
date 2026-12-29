@@ -171,7 +171,7 @@ export function PackStand({
   /** Which slot is on the stand. Clamped, because the cursor may be past it. */
   const shownIndex = Math.min(cursor, slots.length - 1);
   const current = slots[shownIndex];
-  const { onSecret, ep, secret, rarity, edition, name, isDupe, standCopies, climbed } =
+  const { onSecret, ep, secret, rarity, edition, name, isDupe, standCopies, standHeld, climbed } =
     resolveStand(current);
   const isRevealed = revealed.includes(shownIndex);
   /**
@@ -397,7 +397,12 @@ export function PackStand({
     // what keeps the beat to one per card without needing it in the list.
   }, [isRevealed, onSecret, reduced, filmed, shownKey]);
 
-  const news = pullNews({ outcome: current?.outcome ?? "duplicate", copies: standCopies, climbed });
+  const news = pullNews({
+    outcome: current?.outcome ?? "duplicate",
+    copies: standCopies,
+    held: standHeld,
+    climbed,
+  });
 
   // The card is mid-ceremony: turned over already in everything but appearance.
   const canAdvance = isRevealed && !busy && !peeking;

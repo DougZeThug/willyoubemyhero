@@ -95,6 +95,75 @@ describe("the night of the launch", () => {
     expect((await open())?.cards).toHaveLength(3);
   });
 
+  it("says the same thing of a minute whichever way the clock is gone through", async () => {
+    // Seven sets: the small one that is promised, and six of art.
+    const art = Array.from({ length: 6 }, (_, i) => `art-${i}`);
+    await sql(
+      `INSERT INTO public.secret_collections (id, label, sort_order)
+       SELECT id, id, 300 FROM unnest($1::text[]) id`,
+      [art],
+    );
+    await sql("UPDATE public.special_packs SET sets = $1", [["party", ...art]]);
+    for (const set of art) await addCards(set, 15);
+    await addCards("party", 10);
+    await sql(`UPDATE public.events SET card_back_path = 'back/old.webp' WHERE id = $1`, [
+      IDS.event,
+    ]);
+    await sql(
+      `UPDATE public.card_launch SET back_event_id = $1, back_path = 'back/new.webp',
+              back_path_thumb = 'back/new-thumb.webp', back_path_medium = 'back/new-medium.webp'`,
+      [IDS.event],
+    );
+    const back = async () => {
+      await rpc("take_launch_card_back", []);
+      return one<string>("SELECT card_back_path AS r FROM public.events WHERE id = $1", [
+        IDS.event,
+      ]);
+    };
+    const eligible = () =>
+      one<number>(
+        `SELECT count(*)::int AS r FROM public.secret_cards c, public.special_packs s
+          WHERE c.collection = ANY(s.sets) AND public.card_is_out(c.goes_live_at)`,
+      );
+    const ordinary = { dealable: true, packSize: 3, title: null, held: false };
+    const night = [
+      ["2098-12-31 23:59", ordinary],
+      ["2099-01-01 00:00", { dealable: false, held: true }],
+      ["2099-01-01 00:01", { dealable: true, packSize: 5, title: "Happy New Year", held: false }],
+      ["2099-01-01 23:59", { dealable: true, packSize: 5, title: "Happy New Year", held: false }],
+      ["2099-01-02 00:00", ordinary],
+    ] as const;
+    for (const [when, says] of [...night, ...[...night].reverse()]) {
+      await at(when);
+      expect(await status(), when).toMatchObject(says);
+      expect(await eligible(), when).toBe(when < "2099-01-01 00:01" ? 0 : 100);
+    }
+
+    // Looking decided nothing: the back has not moved, and moves at its minute and not before.
+    await at("2099-01-01 00:00");
+    expect(await back()).toBe("back/old.webp");
+    await at("2099-01-01 00:01");
+    expect(await back()).toBe("back/new.webp");
+
+    // One card of the five is promised, for whoever comes, and all five are from the seven sets.
+    for (let i = 0; i < 25; i += 1) {
+      const guest = `00000000-0000-4000-8000-0000000001${10 + i}`;
+      const pack = await one<Pack>("SELECT public.open_pack(null, $1, $2) AS r", [
+        guest,
+        IDS.event,
+      ]);
+      expect(new Set(pack?.cards.map((c) => c.id)).size).toBe(5);
+      expect(await party(pack)).toBeGreaterThan(0);
+      expect(
+        await count(
+          `FROM public.secret_cards c, public.special_packs s
+            WHERE c.id = ANY($1::uuid[]) AND c.collection = ANY(s.sets)`,
+          [pack?.cards.map((c) => c.id) ?? []],
+        ),
+      ).toBe(5);
+    }
+  });
+
   it("keeps everybody's pack when the party's cards are late", async () => {
     await addCards("art", 40);
     await at("2099-01-01 00:01");

@@ -7,6 +7,7 @@ import { leagueDay } from "./league-day";
 import { offerKeys, sameDeal, TRADE_UNDO_WINDOW_SECONDS } from "./trades";
 import type {
   BlockedSpare,
+  CommittedTo,
   GoneCard,
   SecretSpare,
   TradeFeedEntry,
@@ -165,11 +166,86 @@ async function viewerHoldings(
   };
 }
 
+/**
+ * Which of somebody's own copies are spoken for, by the id of the copy or the pull.
+ *
+ * The two questions the selling RPCs ask under their lock, asked ahead of the tap, so a receipt
+ * can say why a card they still have cannot be sold. Either side of an offer counts there, one
+ * somebody else made for a card of theirs included, so either side counts here.
+ */
+async function committedCopies(me: string): Promise<ReadonlyMap<string, CommittedTo>> {
+  const sb = await adminDb();
+  // Two queries a side rather than an `.or(…)`, as in getMyTradeOffers.
+  const pending = (side: "proposer_id" | "recipient_id") =>
+    sb.from("trade_offers").select("id").eq("status", "pending").eq(side, me);
+  const [made, got, listed] = await Promise.all([
+    pending("proposer_id"),
+    pending("recipient_id"),
+    sb
+      .from("market_listings")
+      .select("card_copy_id, secret_pull_id")
+      .eq("seller_id", me)
+      .eq("status", "active"),
+  ]);
+  const error = made.error ?? got.error ?? listed.error;
+  if (error) throw error;
+  const offers = [...(made.data ?? []), ...(got.data ?? [])].map((o) => o.id);
+  const staked = offers.length > 0 ? await readItems(offers) : [];
+  const out = new Map<string, CommittedTo>();
+  const mark = (rows: typeof listed.data, to: CommittedTo) => {
+    for (const { card_copy_id, secret_pull_id } of rows ?? []) {
+      const id = card_copy_id ?? secret_pull_id;
+      if (id) out.set(id, to);
+    }
+  };
+  mark(listed.data, "market");
+  mark(staked, "offer");
+  return out;
+}
+
 /** The columns of a copy the spares listing reads. */
 type SpareCopyRow = Pick<
   CardCopyRow,
-  "id" | "event_participant_id" | "edition" | "edition_asserted_by" | "source" | "acquired_on"
+  | "id"
+  | "event_participant_id"
+  | "edition"
+  | "edition_asserted_by"
+  | "source"
+  | "acquired_on"
+  | "created_at"
 >;
+
+/**
+ * The league day a pack of theirs minted each of these copies on, by copy.
+ *
+ * A trade clears the day off the copy, and a copy can be traded away and back again. The mint
+ * stays written down in card_mints, and as both rows were made in the one transaction they carry
+ * the very same moment: that is what knows a copy again. Only asked where one came by hand.
+ */
+async function mintDays(participantId: string, copies: readonly SpareCopyRow[]) {
+  const days = new Map<string, string>();
+  const handed: SpareCopyRow[] = [];
+  for (const copy of copies) {
+    if (copy.source === "trade" || copy.source === "market") handed.push(copy);
+    else if (copy.source === "pull" && copy.acquired_on) days.set(copy.id, copy.acquired_on);
+  }
+  if (handed.length === 0) return days;
+  const sb = await adminDb();
+  const { data, error } = await sb
+    .from("card_mints")
+    .select("event_participant_id, minted_on, created_at")
+    .eq("participant_id", participantId)
+    .in("event_participant_id", [...new Set(handed.map((c) => c.event_participant_id))]);
+  if (error) throw error;
+  for (const copy of handed) {
+    const mint = data.find(
+      (m) =>
+        m.event_participant_id === copy.event_participant_id && m.created_at === copy.created_at,
+    );
+    if (mint) days.set(copy.id, mint.minted_on);
+  }
+  return days;
+}
 
 /**
  * What one member has spare, for composing an offer against.
@@ -229,7 +305,9 @@ export const getTradeSpares = createServerFn({ method: "GET" })
             //
             // It stays out of the PUBLIC record either way: see the summary
             // builder in accept_trade_offer.
-            .select("id, event_participant_id, edition, edition_asserted_by, source, acquired_on")
+            .select(
+              "id, event_participant_id, edition, edition_asserted_by, source, acquired_on, created_at",
+            )
             .eq("participant_id", data.participantId)
             .in("event_participant_id", ids)
             .returns<SpareCopyRow[]>()
@@ -261,6 +339,13 @@ export const getTradeSpares = createServerFn({ method: "GET" })
     const viewer = mine
       ? { roster: new Set<string>(), secrets: new Set<string>() }
       : await viewerHoldings(asker);
+    // And nobody else's business either way: which of a counterparty's cards are in another
+    // offer is that offer's.
+    const spokenFor = mine ? await committedCopies(asker) : new Map<string, CommittedTo>();
+    const commitment = (id: string) => {
+      const committed = spokenFor.get(id);
+      return committed ? { committed } : {};
+    };
 
     const secrets = await hydrateSecrets(
       held,
@@ -305,6 +390,15 @@ export const getTradeSpares = createServerFn({ method: "GET" })
       : [];
 
     const today = leagueDay();
+    // Yours only: see RosterSpare.pulledOn. A counterparty's list does not say when any
+    // of their copies landed.
+    const minted = mine ? await mintDays(asker, allCopies) : new Map<string, string>();
+    const mintDay = (id: string) => {
+      const pulledOn = minted.get(id);
+      return pulledOn
+        ? { pulledOn, ...(pulledOn === today && { pulledToday: true as const }) }
+        : {};
+    };
     /** One RosterSpare per copy, whatever the size of the holding it came from. */
     const asSpare = (r: SpareCopyRow) => ({
       copyId: r.id,
@@ -315,11 +409,8 @@ export const getTradeSpares = createServerFn({ method: "GET" })
       // about should under-promise rather than over-promise a payout.
       assertedBy: r.edition_asserted_by === "server" ? ("server" as const) : ("client" as const),
       viewerOwns: mine || viewer.roster.has(r.event_participant_id),
-      // Yours only, and only when true: see RosterSpare.pulledToday. A
-      // counterparty's list does not say which of their copies landed today.
-      ...(mine && r.source === "pull" && r.acquired_on === today
-        ? { pulledToday: true as const }
-        : {}),
+      ...mintDay(r.id),
+      ...commitment(r.id),
     });
 
     return {
@@ -335,7 +426,7 @@ export const getTradeSpares = createServerFn({ method: "GET" })
         .map(asSpare),
       secrets: held
         .map((r) => secrets.get(r.id)!)
-        .map((sp) => (mine ? { ...sp, viewerOwns: true } : sp)),
+        .map((sp) => (mine ? { ...sp, viewerOwns: true, ...commitment(sp.pullId) } : sp)),
       blocked,
     };
   });

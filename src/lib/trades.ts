@@ -182,14 +182,24 @@ export type RosterSpare = {
    */
   assertedBy: "client" | "server";
   /**
-   * The copy today's pack minted for you: `source = 'pull'` on the current league
-   * day. Present only on your own list and only when true. record_card_pulls
-   * mints at most one copy per card per day, so this names exactly one copy — the
-   * one the pack screen's "Sell for" sells. Traded, bought or burnt, it is gone
-   * from the list, and the pack screen says so rather than burning another.
+   * The league day a pack of yours minted this copy on. Present only on your own list and
+   * only on a copy you pulled yourself, also after it has been to somebody else and back.
+   * record_card_pulls mints at most one copy per card per day, so a card and a day name exactly
+   * one copy — the one a pack's receipt is about. Traded, sold or burnt, it is gone from the
+   * list, and the receipt says so rather than burning another.
    */
+  pulledOn?: string;
+  /** That day is today. Still sent for a tab left open since before `pulledOn` was. */
   pulledToday?: true;
+  /** See `CommittedTo`. Your own list only. */
+  committed?: CommittedTo;
 };
+
+/**
+ * What keeps a copy you still hold from being sold: a pending offer, whoever made it, or your
+ * own listing. The same two things `sell_secret_card` and `mill_card_copy` refuse as `staked`.
+ */
+export type CommittedTo = "offer" | "market";
 
 /**
  * A tradeable secret copy. Deliberately no `secretCardId`: staking one needs the
@@ -229,6 +239,8 @@ export type SecretSpare = {
   collection: string | null;
   /** See RosterSpare.viewerOwns. */
   viewerOwns: boolean;
+  /** See `CommittedTo`. Your own list only. */
+  committed?: CommittedTo;
 };
 
 /**
@@ -336,6 +348,25 @@ export function printsLost(items: readonly TradeItemView[]): string[] {
   return [...lost].map(([name, cards]) =>
     cards.size > 1 ? `${name} (${cards.size} prints)` : name,
   );
+}
+
+/** The same card, whichever copy of it: what a held count is a count of. */
+const cardOf = (item: TradeItemView) =>
+  item.kind === "roster"
+    ? `r|${item.eventParticipantId}`
+    : (item.cardId ?? `s|${item.collection ?? ""}|${item.name}`);
+
+/** What a deal does to the number of a card somebody holds, out of how many they hold now. */
+export function heldAfter(
+  item: TradeItemView,
+  now: number | null | undefined,
+  leaving: readonly TradeItemView[],
+  arriving: readonly TradeItemView[],
+): { now: number; after: number } | null {
+  if (now === null || now === undefined) return null;
+  const same = (list: readonly TradeItemView[]) =>
+    list.filter((other) => cardOf(other) === cardOf(item)).length;
+  return { now, after: Math.max(0, now - same(leaving) + same(arriving)) };
 }
 
 /**

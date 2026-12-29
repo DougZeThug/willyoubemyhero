@@ -1082,14 +1082,17 @@ button.nf-sets-line:active {
   outline: 2px solid var(--set-accent, oklch(0.546 0.116 53));
   background: var(--raised);
 }
-/* Faces are in the upper half of a card, and a whole card at this size is a stamp. */
+/* A whole card at this size is a stamp, so it is the part where the faces are: right of the
+   column of figures that many cards have, and from under the top edge to past the middle, since a
+   pet lies lower on its card than a person stands. Three quarters of the width, tried on every
+   print there is. */
 .nf-emblem-face {
   font-size: 1rem;
 }
 img.nf-emblem-face {
-  scale: 1.9;
+  scale: 1.39;
   object-position: 50% 0;
-  transform-origin: 50% 30%;
+  transform-origin: 89% 47%;
 }
 
 /* ---- One card, up close ----------------------------------------------------- */

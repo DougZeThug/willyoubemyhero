@@ -136,6 +136,13 @@ Fading _out_ is part of the ceremony taking the screen; coming back is not. The
 bars become reachable again the instant the flag clears, because a 300ms fade-in
 would leave the nav tappable and focusable while it was still invisible.
 
+## Sheets
+
+A sheet comes up from the bottom of the screen and has the keyboard and a screen reader for as long
+as it is up. It is announced by its title, Tab goes on to the first thing in it and stays inside, and
+Escape shuts it. No field is chosen by itself, so a phone does not bring its keyboard up. Closed,
+the focus is back on the button that opened it.
+
 ## Modifiers
 
 | Modifier                                                          | At arrival                                                                                                                                                              | Changed during                                                                 |

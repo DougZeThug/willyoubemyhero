@@ -34,12 +34,19 @@ export function WhichComesOff({
   // With the new one among them: it may be another print of somebody who is up there already.
   const labelOf = useCardLabels([incoming, ...spots.flatMap(({ card }) => card ?? [])]);
   const featured = featuredSpot(spots.length);
+  const setName = useSetName();
+  const from = incoming.collection === undefined ? "the roster" : setName(incoming.collection);
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-5">
         <DrawerHeader className="px-0">
           <DrawerTitle>Which card comes off?</DrawerTitle>
-          <DrawerDescription>{labelOf(incoming)} takes its place.</DrawerDescription>
+          {/* Always with its set, the three below have theirs as well: one name is on several
+              prints, and by now the list it was picked from has gone. */}
+          <DrawerDescription>
+            {incoming.name}
+            {from && ` from ${from}`} takes its place.
+          </DrawerDescription>
         </DrawerHeader>
         {line && <p className="nf-trio mb-3 mt-0">{line}</p>}
         <ul className="grid grid-cols-3 gap-3" aria-label="In your Showcase now">

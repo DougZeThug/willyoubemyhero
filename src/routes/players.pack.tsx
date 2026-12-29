@@ -7,6 +7,7 @@ import {
   myCardStatsKey,
   mySecretsKey,
   packStatusKey,
+  readAfresh,
   streakStatusKey,
   tradeSparesKey,
 } from "@/lib/query-keys";
@@ -97,8 +98,8 @@ import {
 } from "@/lib/pack-ceremony";
 import { PackDealingSlot } from "@/components/pack-dealing-slot";
 import { PackRecapWaiting } from "@/components/pack-recap-waiting";
-import { QuietDisplayAway } from "@/components/quiet-stage";
-import { favouriteIdOf, pulledCards } from "@/components/viewer-cards";
+import { RecapStage } from "@/components/recap-stage";
+import { pulledCards, standIdOf } from "@/components/viewer-cards";
 import { useIsOnline } from "@/hooks/use-online";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
 import { buildStandSlots, type SoldSlot } from "@/lib/pack-stand-slots";
@@ -206,6 +207,8 @@ function PackPage() {
    * on a day that has already been opened.
    */
   const [slots, setSlots] = useState<PackSlot[] | null>(null);
+  /** The league day of that pack, and when it reached this screen. */
+  const [dealt, setDealt] = useState<{ day: string | null; at: number }>({ day: null, at: 0 });
   const [stateLoaded, setStateLoaded] = useState(false);
   const [revealed, setRevealed] = useState<number[]>([]);
   /** Which slot is holding while the light behind it climbs, or null for none. */
@@ -256,13 +259,15 @@ function PackPage() {
   const guestSession = useEnsureGuestSession(true);
   const online = useIsOnline();
   const actor = useSecretActor();
-  const quiet = useQuietStage(actor);
+  const quiet = useQuietStage(actor, event?.id ?? null);
   const streakQuery = useStreakStatus(actor);
   const status = usePackStatus(actor);
   const mySecrets = useMySecrets(actor);
   // What the vault holds of each roster card right now, for the sell dialog. Not
   // `mine.collection`: its count has a floor pinned to the deal's at every reveal.
-  const mySpares = useTradeSpares(me?.participantId, me?.participantId);
+  // Asked again on every visit: a second phone may have traded one of them away, and nothing
+  // tells this screen.
+  const mySpares = useTradeSpares(me?.participantId, me?.participantId, 0);
 
   /**
    * The request in flight, or the one that failed and is waiting on a retry.
@@ -905,10 +910,15 @@ function PackPage() {
           if (keys.length > 0) markTrophiesCelebrated(keys);
         }
         setSlots(res.cards);
+        // The server's own day and not the one it was asked on: a pack asked for at 11:59 can be
+        // the next day's by the time it is dealt, and the copies are filed under that one.
+        setDealt({ day: res.day, at: Date.now() });
         setOpenState("idle");
         await Promise.all([
           qc.invalidateQueries({ queryKey: packStatusKey(sentAs) }),
-          qc.invalidateQueries({ queryKey: mySecretsKey(sentAs) }),
+          // This and the Trading Post's list are what the receipt goes by. One still on its way
+          // from before the deal would not know these cards and call them gone.
+          readAfresh(qc, mySecretsKey(sentAs)),
           // The pack open is what advances the streak, for a guest as much as
           // for a member.
           qc.invalidateQueries({ queryKey: streakStatusKey(sentAs) }),
@@ -924,7 +934,7 @@ function PackPage() {
                 // Trading Post the other. Today's pull is a spare the moment it
                 // lands, and a list cached before the pack would not have it.
                 qc.invalidateQueries({ queryKey: dustSparesKey(participantIdRef.current) }),
-                qc.invalidateQueries({ queryKey: tradeSparesKey(participantIdRef.current) }),
+                readAfresh(qc, tradeSparesKey(participantIdRef.current)),
               ]
             : []),
         ]);
@@ -1018,7 +1028,14 @@ function PackPage() {
           fetching: mySecrets.isFetching,
           errored: mySecrets.isError,
         },
-        mySpares: { data: mySparesData, fetching: mySpares.isFetching, errored: mySpares.isError },
+        mySpares: {
+          // One from before the pack was on this screen may not know of it yet.
+          data: mySpares.dataUpdatedAt < dealt.at ? undefined : mySparesData,
+          fetching: mySpares.isFetching,
+          errored: mySpares.isError,
+        },
+        member: !!me?.participantId,
+        day: dealt.day,
         sold,
         pricing,
       }),
@@ -1031,8 +1048,11 @@ function PackPage() {
       mySecrets.isFetching,
       mySecrets.isError,
       mySparesData,
+      mySpares.dataUpdatedAt,
       mySpares.isFetching,
       mySpares.isError,
+      me?.participantId,
+      dealt,
       pricing,
       sold,
     ],
@@ -1399,9 +1419,24 @@ function PackPage() {
     stage === "complete"
       ? pulledCards(
           standSlots.filter((_, i) => revealed.includes(i)),
-          { bundle, art: cards.data, eventBack: universalBack(packBack.data?.urls), day: dayKey },
+          {
+            bundle,
+            art: cards.data,
+            eventBack: universalBack(packBack.data?.urls),
+            day: dealt.day ?? dayKey,
+          },
         )
       : [];
+  /**
+   * Whether that is all of it. Back here from a player's page the pack is asked for again, and
+   * until it has come the card that was up is on its way and not gone.
+   */
+  const pulledRead =
+    stage !== "complete" || (slots !== null && !eventLoading)
+      ? "known"
+      : openState === "pending" || openState === "idle" || eventLoading
+        ? "waiting"
+        : "failed";
 
   return (
     <div className="nf-pack" data-room={stage}>
@@ -1425,7 +1460,24 @@ function PackPage() {
           onDone={dismissMilestone}
         />
       )}
-      <QuietDisplayAway quiet={quiet} cards={pulled} />
+      {quiet.open && (
+        <RecapStage
+          quiet={quiet}
+          cards={pulled}
+          read={pulledRead}
+          onRetry={askAgain}
+          display={{
+            actor,
+            eventId: event?.id ?? null,
+            waiting: !mine.ready || eventLoading,
+            rosterUnread: !mine.countKnown || eventFailed,
+            roster: (bundle?.participants ?? []).filter((p) => mine.collection[p.id]),
+            faces: cards.data,
+            collected: mine.collection,
+            secrets: mySecrets,
+          }}
+        />
+      )}
       <PackTop
         title={
           stage === "complete" && (!dealing || recapDue)
@@ -1582,7 +1634,7 @@ function PackPage() {
             }
             justFinished={finishedHere}
             guest={!me}
-            onLook={(id) => quiet.show(pulled.map(favouriteIdOf), id)}
+            onLook={(id) => quiet.show(pulled.map(standIdOf), id)}
             issue={issue}
             streak={streak}
             resetsAt={status.data?.resetsAt}
@@ -1598,7 +1650,7 @@ function PackPage() {
                 ? async (i) => {
                     const stand = standSlots[i];
                     if (!stand) return "Couldn't sell it — try again";
-                    const res = await sellSlot(stand.slot, stand.edition);
+                    const res = await sellSlot(stand.slot, stand.edition, dealt.day);
                     if (!res.ok) return res.message;
                     // A roster sale counted what was left itself; a secret's comes from
                     // the live secrets holding quoted on the button.
@@ -1615,6 +1667,7 @@ function PackPage() {
                 : undefined
             }
             sold={soldAwards}
+            onRetry={() => void mySpares.refetch()}
           />
         )}
       </div>

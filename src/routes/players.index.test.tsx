@@ -65,6 +65,15 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 
 vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
+const stepTaken = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/use-back-step", async () => {
+  const fake = await import("@/test/back-step");
+  const useBackStep: typeof fake.useBackStep = (...args) => {
+    const step = fake.useBackStep(...args);
+    return { ...step, take: () => (stepTaken(), step.take()) };
+  };
+  return { useBackStep };
+});
 vi.mock("@tanstack/react-start", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, useServerFn: (fn: unknown) => fn };
@@ -508,6 +517,33 @@ describe("a secret open in the viewer", () => {
     expect(screen.getByRole("dialog", { name: "The Gazebo" })).toBeInTheDocument();
     return view;
   }
+
+  it("takes its step in the history with the card and not before it", async () => {
+    // The browser may hold a change of screens back. Gone back in between, the card would open
+    // with no step of its own, and the next Back would leave the vault with it still up.
+    let change: (() => void) | undefined;
+    const settled = Promise.resolve();
+    vi.stubGlobal("CSS", { escape: (s: string) => s, supports: () => true });
+    Object.assign(document, {
+      startViewTransition: ({ update }: { update: () => void }) => {
+        change = update;
+        return { ready: settled, finished: settled };
+      },
+    });
+    try {
+      stepTaken.mockClear();
+      render(<PlayersPage />);
+      await userEvent.click(screen.getByRole("button", { name: /^The Gazebo/ }));
+      expect(screen.queryByTestId("card-viewer")).toBeNull();
+      expect(stepTaken).not.toHaveBeenCalled();
+      act(() => change?.());
+      expect(screen.getByRole("dialog", { name: "The Gazebo" })).toBeInTheDocument();
+      expect(stepTaken).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (document as Partial<Document>).startViewTransition;
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("stays on the same card after it is pinned from the viewer", async () => {
     // Pinning lifts the card out of its shelf into Favorites, which reorders the
@@ -1126,7 +1162,8 @@ describe("finding a card by who is on it", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^AKJ Adams, missing from your Vault/ })).toBeVisible();
-    expect(status()).toHaveTextContent("3 yours · 1 missing");
+    // Three things to look at and four to have: one of them is there twice.
+    expect(status()).toHaveTextContent("3 prints · 4 copies · 1 missing");
     // Its own order again once nothing is asked. What a search shows is not an arrangement.
     await userEvent.clear(screen.getByRole("searchbox"));
     expect(names()[0]).toBe("AKJ Adams");
@@ -1235,6 +1272,53 @@ describe("finding a card by who is on it", () => {
     expect(names()).toEqual(found);
   });
 
+  describe("by the set it stands in", () => {
+    const LIGHTS = (id: string, name: string) => ({
+      ...pet(id, name, "common", "2026-07-28", 1),
+      collection: "porch-lights",
+    });
+    beforeEach(() => {
+      const cards = [...MINE, LIGHTS("moss", "Kit Moss"), LIGHTS("cobble", "Kit Cobble")];
+      useMySecrets.mockReturnValue({ data: { cards, pulled: cards.length } });
+    });
+
+    it.each([
+      ["in full", "porch lights", ["Kit Cobble", "Kit Moss"]],
+      ["the start of it", "porch li", ["Kit Cobble", "Kit Moss"]],
+      ["with a name on the card", "moss porch", ["Kit Moss"]],
+      ["the roster, theirs and the rest", "roster", ["KJ Rowe", "AKJ Adams", "Dana Fox"]],
+      ["and never from the middle of a word", "ights", []],
+    ])("%s", async (_what, query, found) => {
+      render(<PlayersPage />);
+      await search(query);
+      expect(names()).toEqual(found);
+    });
+
+    it("says nothing of a set they have nothing from", async () => {
+      useMySecrets.mockReturnValue({ data: { cards: MINE, pulled: MINE.length } });
+      render(<PlayersPage />);
+      await search("porch lights");
+      expect(names()).toEqual([]);
+      expect(status()).toHaveTextContent("");
+      expect(document.body.innerHTML).not.toContain("Porch");
+    });
+  });
+
+  it("finds a player by their nickname and their team, and says that it was that", async () => {
+    const participant = { id: "p-kj", name: "KJ Rowe", nickname: "Ziggy", fantasy_team_name: "Sunday Club" }; // prettier-ignore
+    const known = makeParticipant({ id: held!.id, participant }); // prettier-ignore
+    useEventBundle.mockReturnValue(
+      settledBundle({ bundle: makeBundle({ participants: [aKJ!, known, other!] }) }),
+    );
+    render(<PlayersPage />);
+    await search("sunday");
+    expect(names()).toEqual(["KJ Rowe"]);
+    expect(screen.getByRole("link", { name: /KJ Rowe/ })).toHaveTextContent("Sunday Club");
+    await userEvent.clear(screen.getByRole("searchbox"));
+    await userEvent.type(screen.getByRole("searchbox"), "ziggy");
+    expect(names()).toEqual(["KJ Rowe"]);
+  });
+
   describe("a print with its team on it", () => {
     // Its own name and nobody else's: the team is only in the picture, and in what an editor wrote.
     const KIT = { ...team("kit", "Kit Moss", undefined), aliases: ["Loose Change"] };
@@ -1285,7 +1369,7 @@ describe("finding a card by who is on it", () => {
     render(<PlayersPage />);
     await search("kj");
     expect(names()).toEqual(["Bean D.Bag"]);
-    expect(status()).toHaveTextContent("1 yours");
+    expect(status()).toHaveTextContent("1 print · 2 copies");
     await userEvent.clear(screen.getByRole("searchbox"));
     await userEvent.type(screen.getByRole("searchbox"), "sam");
     await userEvent.click(screen.getByRole("button", { name: "Search all cards" }));

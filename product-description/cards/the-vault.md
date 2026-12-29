@@ -112,7 +112,8 @@ says "No roster match for “Dewlatt”. Packs also include teams, pets and frie
 that whether or not a card nobody has found yet has the name.
 
 Everybody else has a field called "Find a card or a person". It looks through the name of every card
-they hold, the people who are on it, its team when that was written down, and the public roster. Points, apostrophes, accents and capitals
+they hold, the people who are on it, its team when that was written down, the set it stands in, and the
+public roster with each player's nickname and fantasy team. The Showcase's own search goes by the same. Points, apostrophes, accents and capitals
 do not matter, and an "&" on a print is the same as a typed "and". Any part of a card's name will do, and a person's name counts from the start of a word,
 so two letters that are somebody's whole name do not bring up everybody who has them in the middle.
 "AJ", "A.J." and "A J" are one name, on the print and in the field, alone or beside another one.
@@ -123,8 +124,9 @@ under "Also found by" on the card in Admin. The print keeps its own lettering.
   they hold before what they have not. Their own order is back when the field is empty.
 - A card that is theirs says "In your Vault" and who is on it, in every view. One they have not got
   says "Missing from your Vault". One that is here because of its team says the team, for as long as
-  that is what was asked.
-- Under the field is "2 yours · 1 missing", and "Show these 2 cards". That stands up what they hold,
+  that is what was asked. One that is here for its set stands under the name of the set already.
+- Under the field is "2 yours · 1 missing", and "Show these 2 cards". With more copies than cards it
+  says both: "2 prints · 3 copies · 1 missing". That stands up what they hold,
   one after the other and in the order on the screen, and nothing else. Back is the same search at the
   same place.
 - Two cards with a Dana on them are two results. Nobody has said that it is the same Dana, so the app
@@ -147,7 +149,8 @@ wear a finish nobody kept, "New one: Gold". The levels always read from the plai
 is not the order they came in, and nothing says which came first.
 
 "View both" opens the card at its better level with the other one a throw away. "View card" opens
-the one card. Either of them, or the cross, clears the row.
+the one card. Either of them, or the cross, clears the row. Both of them can still be looked at after
+that: [the card's own details](./looking-closer.md) have the same way to them for as long as it is held.
 
 ### Leave without acting
 

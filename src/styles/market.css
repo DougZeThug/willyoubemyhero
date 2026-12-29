@@ -255,6 +255,10 @@
   color: oklch(0.899 0.0297 222);
   font: 500 0.75rem var(--font-mono);
 }
+.nf-delta[data-none] {
+  color: oklch(0.873 0.0651 13);
+  font-weight: 700;
+}
 .nf-cross {
   display: grid;
   width: 40px;

@@ -16,6 +16,8 @@ import { nth } from "@/lib/utils";
  * cycle within the surface is the part the browser will not do for us.
  *
  * @param active Whether the surface is on screen. False leaves focus alone.
+ * @param lent Whether a sheet of its own lies over it, outside of it in the page, and keeps Tab in
+ *   for as long. The surface is still there, so nothing goes back to its opener yet.
  * @returns The ref to put on the surface element, which must be focusable
  *   (`tabIndex={-1}` on a div, or a button).
  */
@@ -25,7 +27,7 @@ import { nth } from "@/lib/utils";
  */
 let owed: HTMLElement | null = null;
 
-export function useModalSurface<T extends HTMLElement>(active = true) {
+export function useModalSurface<T extends HTMLElement>(active = true, lent = false) {
   const surfaceRef = useRef<T>(null);
   // Captured before the surface takes focus, so "the opener" is whatever the
   // person was actually on rather than whatever happens to be focused at close.
@@ -56,7 +58,7 @@ export function useModalSurface<T extends HTMLElement>(active = true) {
   }, [active, restore]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || lent) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
       const surface = surfaceRef.current;
@@ -93,7 +95,7 @@ export function useModalSurface<T extends HTMLElement>(active = true) {
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [active]);
+  }, [active, lent]);
 
   return surfaceRef;
 }

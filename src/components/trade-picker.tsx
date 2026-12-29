@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import {
   Drawer,
   DrawerContent,
@@ -36,6 +36,8 @@ export type PickerLook = {
   /** Their side: only what your Vault doesn't have. */
   missing: boolean;
 };
+/** How many of a card there are now, and would be after this deal. */
+export type PickerHeld = (item: TradeItemView) => { now: number; after: number } | null;
 export const FRESH_PICK: PickerLook = { query: "", last: false, missing: false };
 
 const GRID =
@@ -116,6 +118,10 @@ type TradePickerProps = {
   failed: boolean;
   onRetry: () => void;
   staged: Staged[];
+  /** Your side: said under each copy of a card once one of them is chosen. */
+  heldOf?: PickerHeld;
+  /** What the choice so far comes to: a card that would be gone, or one that can't all go. */
+  says: ReactNode;
   lookup: RosterCardLookup;
   knownAs: KnownAs;
   rosterRank: (eventParticipantId: string) => number;
@@ -218,6 +224,11 @@ export function TradePicker(props: TradePickerProps) {
             The grab handle and a drag down close this too, but neither is
             something a first-time reader knows is there. */}
         <div className="border-t border-line px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
+          {/* Down here, where it takes its room off the end of the list: over the cards it would
+              push them out from under the thumb that is choosing. */}
+          <div role="status" className="text-sm font-semibold text-warn [&>*]:mb-3">
+            {typeof props.says === "string" ? <p>{props.says}</p> : props.says}
+          </div>
           <button type="button" onClick={() => props.onOpenChange(false)} className="nf-btn w-full">
             Done
           </button>
@@ -232,6 +243,7 @@ function PickerList({
   view: { shown, stuck, chip, nothing },
   empty,
   staged,
+  heldOf,
   lookup,
   backUrl,
   outOfSeason,
@@ -255,7 +267,7 @@ function PickerList({
       {shown.length > 0 ? (
         <ul className={GRID}>
           {shown.flatMap(({ copies }) =>
-            copies.map(({ staged: copy }) => (
+            copies.map(({ staged: copy, item }) => (
               <li key={copy.key}>
                 <TradeItemTile
                   item={copy.item}
@@ -263,6 +275,11 @@ function PickerList({
                   size="lg"
                   selected={staged.some((s) => s.key === copy.key)}
                   copies={mine ? copies.length : undefined}
+                  held={
+                    copies.some((c) => staged.some((s) => s.key === c.staged.key))
+                      ? heldOf?.(item)
+                      : null
+                  }
                   concealed={!mine && lacking(copy.item)}
                   backUrl={backUrl}
                   onClick={() => onToggle(copy)}

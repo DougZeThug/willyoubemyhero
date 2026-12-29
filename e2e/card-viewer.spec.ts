@@ -277,6 +277,60 @@ test.describe("the full-screen card viewer", () => {
     await page.keyboard.press("Escape");
     await expect(viewer(page)).toBeHidden();
     await expect(page).toHaveURL(/\/players\/?$/);
+
+    // The phone's own Back puts the card away as well, and not the vault with it.
+    const tile = page.getByRole("button", { name: /^Gary The Grill/ }).first();
+    await expect(tile).toBeFocused();
+    await tile.click();
+    await expect(viewer(page)).toBeVisible();
+    await page.goBack();
+    await expect(viewer(page)).toBeHidden();
+    await expect(tile).toBeVisible();
+    await expect(page).toHaveURL(/\/players\/?$/);
+  });
+
+  test("a player's card in two finishes shows both, over the card and over its page", async ({
+    page,
+    server,
+  }) => {
+    await asMember(page);
+    const [mine] = OWNS_ALICE.cards;
+    server.set("getMyCardStats", { ...OWNS_ALICE, cards: [{ ...mine, pullCount: 2 }] });
+    const copy = { eventParticipantId: "ep-alice", assertedBy: "server", viewerOwns: true };
+    const both = [
+      { ...copy, copyId: COPY_A, edition: "gold" },
+      { ...copy, copyId: COPY_B, edition: "standard" },
+    ];
+    server.set("getTradeSpares", {
+      participantId: "p-alice",
+      ownedRoster: both,
+      roster: both,
+      secrets: [],
+      blocked: [],
+    });
+    await page.goto("/players/ep-alice?view=1");
+    const card = page.getByRole("dialog", { name: "Alice Ace", exact: true });
+    const line = page.getByRole("button", { name: /View both · Standard and Gold/ });
+    await line.click();
+    await page
+      .getByRole("dialog", { name: "Alice Ace, Gold" })
+      .getByRole("button", { name: "Next: Alice Ace, Standard" })
+      .click();
+    await expect(page.getByRole("dialog", { name: "Alice Ace, Standard" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(line).toBeFocused();
+    await expect(page).toHaveURL(/view=1/);
+
+    // And from the page under it, which is as still behind them as behind the viewer.
+    await card.getByRole("button", { name: /Player details/ }).click();
+    await expect(card).toBeHidden();
+    await line.click();
+    const looks = page.getByRole("dialog", { name: "Alice Ace, Gold" });
+    await expect(looks).toBeVisible();
+    await page.goBack();
+    await expect(looks).toBeHidden();
+    await expect(line).toBeFocused();
+    await expect(page).toHaveURL(/\/players\/ep-alice$/);
   });
 
   // An installed app on a phone this tall has the widest card there is room for, and the arrows

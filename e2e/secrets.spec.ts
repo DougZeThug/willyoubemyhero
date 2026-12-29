@@ -42,6 +42,10 @@ async function asMember(page: Page, participantId = "p-alice") {
   );
 }
 
+/** A copy the vault holds, and what a member's own list says when these are all of them. */
+const spareOf = (cardId: string, pullId: string, tier = "common") => ({ pullId, cardId, name: "", artUrl: null, tier, lastCopy: false, collection: null, viewerOwns: true }); // prettier-ignore
+const holding = (...secrets: ReturnType<typeof spareOf>[]) => ({ participantId: "p-alice", ownedRoster: [], roster: [], secrets, blocked: [] }); // prettier-ignore
+
 /** Deal a pack with the secret in the middle slot. */
 function withSecret(
   server: ServerFnMock,
@@ -60,6 +64,19 @@ function withSecret(
     "openPack",
     packResponse([rosterSlot("ep-alice"), secretSlot(over.slot ?? {}), rosterSlot("ep-bob")]),
   );
+  // And it is theirs: what the receipt says about a copy is what this list says.
+  server.set("getTradeSpares", {
+    ...holding(spareOf(SECRET_CARD.id, "pull-today")),
+    ownedRoster: ["ep-alice", "ep-bob"].map((ep) => ({
+      copyId: `copy-${ep}`,
+      eventParticipantId: ep,
+      edition: "standard",
+      assertedBy: "server",
+      source: "pull",
+      pulledOn: LEAGUE_DAY,
+      viewerOwns: true,
+    })),
+  });
 }
 
 /** Today's pack row out of IndexedDB, for the parts of it the server never sees. */
@@ -392,6 +409,7 @@ test.describe("a secret in the pack", () => {
       pulled: 1,
       cards: [{ ...SECRET_CARD, firstPulledOn: LEAGUE_DAY, count: 2, ownerCount: 1 }],
     });
+    server.set("getTradeSpares", holding(spareOf(SECRET_CARD.id, "pull-today")));
     server.set("sellSecretCard", {
       ok: true,
       awarded: 15,
@@ -413,6 +431,128 @@ test.describe("a secret in the pack", () => {
     await expect(dialog).toBeHidden();
     await expect(page.getByText("Sold · +15")).toBeVisible();
     expect(server.calls.filter((c) => c.includes("sellSecretCard"))).toHaveLength(1);
+  });
+
+  test("prices only what is still theirs when a finished pack is opened again", async ({
+    page,
+    server,
+  }) => {
+    // Three spares when it was opened. By now the second phone has traded two of them away, and
+    // what is left of each is another copy at another level.
+    await asMember(page);
+    server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: true });
+    server.set("getDustBalance", { balance: 0 });
+    const ids = ["sec-a", "sec-b", "sec-c"];
+    const names = ["Bean Ashby", "Dana Brook", "Kit Cobble"];
+    withSecret(server);
+    server.set(
+      "openPack",
+      packResponse(
+        ids.map((id, i) => {
+          const card = { ...SECRET_CARD, id, name: names[i]! };
+          return { ...secretSlot({ duplicate: true, tierBefore: "rare", card }), id, pullId: `pull-${id}` }; // prettier-ignore
+        }),
+      ),
+    );
+    server.set("getMySecrets", {
+      pulled: 6,
+      cards: ids.map((id, i) => ({ ...SECRET_CARD, id, name: names[i]!, tier: "rare", firstPulledOn: LEAGUE_DAY, count: 2, ownerCount: 1 })), // prettier-ignore
+    });
+    const older = ids.map((id) => spareOf(id, `older-${id}`, "rare"));
+    server.set("getTradeSpares", holding(...older, ...ids.map((id) => spareOf(id, `pull-${id}`))));
+    await page.goto("/players/pack");
+    await tearPack(page);
+    await revealAll(page);
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
+    const prices = packRecord(page).getByRole("button", { name: "Sell for 15" });
+    await expect(prices).toHaveCount(3);
+
+    server.set("getTradeSpares", holding(...older, spareOf("sec-a", "pull-sec-a")));
+    await page.reload();
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
+    await expect(prices).toHaveCount(1);
+    await expect(packRecord(page).getByText("No longer in your Vault")).toHaveCount(2);
+    // What they were is still what they were.
+    await expect(packRecord(page).getByText("Spare", { exact: true })).toHaveCount(3);
+    await expect(packRecord(page).getByText(/Common/)).toHaveCount(3);
+
+    // And a read that fails takes the prices away without saying that anything has gone.
+    server.fail("getTradeSpares", "down");
+    await page.reload();
+    await expect(packRecord(page).getByText("Can’t check right now")).toHaveCount(3);
+    await expect(prices).toHaveCount(0);
+    server.recover("getTradeSpares");
+    await packRecord(page).getByRole("button", { name: "Try again" }).click();
+    await expect(prices).toHaveCount(1);
+  });
+
+  test("keeps its place in the recap through a card's details, and shows the copy it held", async ({
+    page,
+    server,
+  }) => {
+    await asMember(page);
+    const ids = ["sec-a", "sec-b", "sec-c"];
+    const names = ["Bean Ashby", "Dana Brook", "Kit Cobble"];
+    withSecret(server);
+    const card = (i: number, tier: string) => ({ ...SECRET_CARD, id: ids[i]!, name: names[i]!, tier }); // prettier-ignore
+    server.set(
+      "openPack",
+      packResponse(
+        ids.map((id, i) => ({
+          ...secretSlot({ duplicate: true, tierBefore: "rare", card: card(i, "common") }),
+          id,
+          pullId: `pull-${id}`,
+        })),
+      ),
+    );
+    // The common one of the second has gone, and an older rare one is still there.
+    server.set("getMySecrets", {
+      pulled: 5,
+      cards: ids.map((_, i) => ({ ...card(i, "rare"), levels: i === 1 ? ["rare"] : ["rare", "common"], firstPulledOn: "2026-05-01", count: i === 1 ? 1 : 2, ownerCount: 1 })), // prettier-ignore
+    });
+    server.set(
+      "getTradeSpares",
+      holding(
+        ...ids.map((id) => spareOf(id, `older-${id}`, "rare")),
+        spareOf("sec-a", "pull-sec-a"),
+        spareOf("sec-c", "pull-sec-c"),
+      ),
+    );
+    await page.goto("/players/pack");
+    await tearPack(page);
+    await revealAll(page);
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
+    const draws = () => server.calls.filter((c) => c.includes("openPack")).length;
+    const drawn = draws();
+
+    await packRecord(page).getByRole("button", { name: /Dana Brook/ }).click(); // prettier-ignore
+    const stage = page.getByTestId("quiet-stage");
+    const details = page.getByTestId("card-viewer");
+    await expect(stage).toContainText("Card 2 of 3");
+    await page.getByRole("button", { name: "Details" }).click();
+    // The common one, as it was dealt, and nothing to do with a copy that has left.
+    await expect(details).toHaveAccessibleName("Dana Brook");
+    const facts = details.getByRole("region", { name: "About the card" });
+    await expect(facts.getByText("Common", { exact: true }).first()).toBeVisible();
+    await expect(facts.getByText("Rare", { exact: true })).toHaveCount(0);
+    await expect(details.getByText("No longer in your Vault")).toBeVisible();
+    for (const name of [/favorites/, /Showcase/, /^Trade/, /edition note/i])
+      await expect(details.getByRole("button", { name })).toHaveCount(0);
+
+    await details.getByRole("button", { name: "Back to 2 of 3" }).click();
+    await expect(stage).toContainText("Card 2 of 3");
+    await page.getByRole("button", { name: "Next: Kit Cobble" }).click();
+    await expect(stage).toContainText("Card 3 of 3");
+    // The phone's own way, out of the next one's details and then out of the recap's stage.
+    await page.getByRole("button", { name: "Details" }).click();
+    await expect(details.getByRole("button", { name: /^Trade a spare/ })).toBeVisible();
+    await page.goBack();
+    await expect(stage).toContainText("Card 3 of 3");
+    await page.goBack();
+    await expect(stage).toBeHidden();
+    await expect(packRecap(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/players\/pack$/);
+    expect(draws()).toBe(drawn);
   });
 
   test("the fan gives nothing away, whatever the pack holds", async ({ page, server }) => {
@@ -677,6 +817,8 @@ test.describe("the vault's secret shelf", () => {
       .filter({ hasText: "The Gazebo" })
       .locator(".nf-tile-meta");
     await expect(words).toContainText("Held by 5 collectors");
+    // Until its own letters are there the ticket is a line taller than anybody will see it.
+    await page.evaluate(() => document.fonts.ready);
     const [text, pack] = await Promise.all([
       words.boundingBox(),
       page.locator(".nf-dock .nf-tab-pack").boundingBox(),

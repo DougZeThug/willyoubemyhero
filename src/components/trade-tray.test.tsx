@@ -51,7 +51,7 @@ describe("TradeTray", () => {
   it("puts somebody's only copy after every real spare, and says it is the last", () => {
     have({ secrets: [secret("s1", "Only", { lastCopy: true }), secret("s2", "Pickles")] });
     tray();
-    expect(lines()).toEqual(["Offer Pickles", "Offer Only"]);
+    expect(lines()).toEqual(["Offer Pickles", "Offer Only, your last copy"]);
     expect(screen.getByText("1 copy · Last copy")).toBeInTheDocument();
   });
 

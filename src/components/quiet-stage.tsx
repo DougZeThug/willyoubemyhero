@@ -7,7 +7,6 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -18,12 +17,12 @@ import {
   Rotate3d,
   type LucideIcon,
 } from "lucide-react";
-import { ViewerFace, type ViewerCard } from "@/components/card-viewer";
+import { stillHere, ViewerFace, type ViewerCard } from "@/components/card-viewer";
 import { CardNote, NoteToggle } from "@/components/edition-note";
 import { PresentationMode } from "@/components/presentation-mode";
 import { PrintImage } from "@/components/print-image";
 import { TierScope } from "@/components/tier-scope";
-import { favouriteIdOf } from "@/components/viewer-cards";
+import { favouriteIdOf, standIdOf } from "@/components/viewer-cards";
 import { ZoomPanFrame } from "@/components/zoom-pan-frame";
 import { useCardGyro } from "@/hooks/use-card-gyro";
 import { useFocusBack } from "@/hooks/use-focus-back";
@@ -33,7 +32,6 @@ import { useCardLabels, useSetName } from "@/hooks/use-secret-collections";
 import { playFlip } from "@/lib/card-sfx";
 import { formatDay } from "@/lib/format";
 import { prefersReducedMotionNow } from "@/lib/motion";
-import { setSecretIntent } from "@/lib/secret-intent";
 import { stepIndex } from "@/lib/zoom";
 
 /** What the Showcase puts round the print, on top of what a single card has. */
@@ -96,8 +94,7 @@ export function QuietStage({
 }) {
   const card = cards[index] ?? null;
   const [cleared, setCleared] = useState<Cleared>(null);
-  const cardId = card ? favouriteIdOf(card) : null;
-  const note = useNoteOut(cardId);
+  const note = useNoteOut(card);
   const covered = showcase?.covered ?? false;
   // As state, because the sheet over it is portalled into it: see CardViewer's menu.
   const [surface, setSurface] = useState<HTMLDivElement | null>(null);
@@ -121,7 +118,7 @@ export function QuietStage({
 
       <div inert={covered} className="nf-quiet-top nf-quiet-bar">
         <BackButton onClick={onClose} />
-        {cardId && <NoteToggle id={cardId} shown={note.shown} onToggle={note.toggle} />}
+        {note.id && <NoteToggle id={note.id} shown={note.shown} onToggle={note.toggle} />}
         {onDetails && <TopButton icon={IdCard} label="Details" onClick={onDetails} />}
         {showcase?.onEdit && (
           <TopButton ref={editButton} icon={Pencil} label="Edit" onClick={showcase.onEdit} />
@@ -167,15 +164,21 @@ export function QuietStage({
  *
  * Art only puts it away for good, and a plain clearing of the buttons only for as long as that lasts.
  * Reset while rendering, like the flip below, so no card is ever painted with the note its owner
- * brought out for another one, and none has it still out when they come back to it.
+ * brought out for another one, and none has it still out when they come back to it. The same goes
+ * for a copy that leaves while it stands there: the button for the note goes with it, and there
+ * would be nothing left to put the note away with.
  */
-function useNoteOut(card: string | null) {
-  const [note, setNote] = useState({ card, shown: false });
-  if (note.card !== card) setNote({ card, shown: false });
+function useNoteOut(card: ViewerCard | null) {
+  const at = card && standIdOf(card);
+  const here = card !== null && stillHere(card);
+  const [note, setNote] = useState({ at, shown: false });
+  if (note.at !== at || (note.shown && !here)) setNote({ at, shown: false });
   return {
-    shown: note.card === card && note.shown,
-    toggle: () => setNote({ card, shown: !note.shown }),
-    putAway: () => setNote({ card, shown: false }),
+    /** None beside a copy that has left: it was written for one of theirs. */
+    id: here ? favouriteIdOf(card) : null,
+    shown: here && note.at === at && note.shown,
+    toggle: () => setNote({ at, shown: !note.shown }),
+    putAway: () => setNote({ at, shown: false }),
   };
 }
 
@@ -339,9 +342,10 @@ function Print({
 
   // A new card always lands face up. Reset while rendering, so it never paints turned over.
   const [flipped, setFlipped] = useState(false);
-  const [flippedFor, setFlippedFor] = useState(card.id);
-  if (flippedFor !== card.id) {
-    setFlippedFor(card.id);
+  const id = standIdOf(card);
+  const [flippedFor, setFlippedFor] = useState(id);
+  if (flippedFor !== id) {
+    setFlippedFor(id);
     setFlipped(false);
   }
   const flip = () => {
@@ -363,7 +367,7 @@ function Print({
     <div ref={box} inert={covered} className="nf-quiet-card">
       <div aria-hidden className="nf-aura" />
       <ZoomPanFrame
-        subject={card.id}
+        subject={id}
         onSwipe={go}
         onVerticalSwipe={(dir) => {
           if (!reach(dir) && dir === 1) onClose();
@@ -548,13 +552,13 @@ export type StageDetails = {
  * In the order they were lined up, so it is the place that is kept and not only the show.
  */
 function heirOf(ids: readonly string[], gone: string, cards: readonly ViewerCard[]) {
-  const left = new Set(cards.map(favouriteIdOf));
+  const left = new Set(cards.map(standIdOf));
   const at = ids.indexOf(gone);
   const others = [...ids.slice(at + 1), ...ids.slice(0, Math.max(at, 0)).reverse()];
   return others.find((id) => left.has(id));
 }
 
-type Read = "waiting" | "failed" | "known";
+export type Read = "waiting" | "failed" | "known";
 
 /**
  * Which of `cards` the history entry is standing up, and who takes over when that one has gone.
@@ -569,7 +573,7 @@ function useStanding(
 ) {
   // The Showcase is a stage of its own: see showcase-display.tsx.
   const open = standing?.showcase ? null : standing;
-  const index = open ? cards.findIndex((card) => favouriteIdOf(card) === open.id) : -1;
+  const index = open ? cards.findIndex((card) => standIdOf(card) === open.id) : -1;
   // Traded away from another phone while it stood here, or while somebody read its details.
   const gone = open !== null && read === "known" && index < 0 ? open.id : null;
   const heir = open && gone ? heirOf(open.ids, gone, cards) : undefined;
@@ -586,7 +590,7 @@ function useStanding(
   const onStep = (next: number) => {
     const to = cards[next];
     setTookOver(null);
-    if (to) step(favouriteIdOf(to));
+    if (to) step(standIdOf(to));
   };
   const lacks =
     open !== null &&
@@ -607,7 +611,6 @@ export function QuietDisplay({
   read = "known",
   onRetry,
   details,
-  onDetails,
 }: {
   quiet: ReturnType<typeof useQuietStage>;
   cards: readonly ViewerCard[];
@@ -616,15 +619,13 @@ export function QuietDisplay({
   /** For a read that failed. */
   onRetry?: () => void;
   /** The viewer to open over the stage. */
-  details?: (viewer: StageDetails) => ReactNode;
-  /** Or another page to go to, from a page that cannot open one. */
-  onDetails?: (card: ViewerCard) => void;
+  details: (viewer: StageDetails) => ReactNode;
 }) {
   const { close, closeDetails } = quiet;
   const { open, index, card, onStep, lacks, replaced } = useStanding(quiet, cards, read);
   if (lacks) return <StageWaiting failed={read === "failed"} onRetry={onRetry} onClose={close} />;
   if (!open || !card) return null;
-  if (quiet.details && details) {
+  if (quiet.details) {
     return details({ cards: [...cards], index, onStep, onClose: closeDetails, fromStage: true });
   }
   return (
@@ -635,7 +636,7 @@ export function QuietDisplay({
       onClose={close}
       line={open.line}
       said={replaced ? "The card that was up has left your Vault." : undefined}
-      onDetails={details ? quiet.openDetails : onDetails && (() => onDetails(card))}
+      onDetails={quiet.openDetails}
     />
   );
 }
@@ -669,38 +670,5 @@ function StageWaiting({
         )}
       </div>
     </Surface>
-  );
-}
-
-/**
- * The same, from any page but the vault: there a card's details are a screen away.
- *
- * They take the stage's place in the history instead of standing on top of it, so one Back
- * from the details is the page the card was picked up from.
- */
-export function QuietDisplayAway(props: {
-  quiet: ReturnType<typeof useQuietStage>;
-  cards: readonly ViewerCard[];
-}) {
-  const navigate = useNavigate();
-  return (
-    <QuietDisplay
-      {...props}
-      onDetails={(card) => {
-        props.quiet.leave();
-        if (card.kind === "secret") {
-          // The vault opens it. A secret has no address to be sent to.
-          setSecretIntent(card.id);
-          void navigate({ to: "/players", replace: true });
-        } else {
-          void navigate({
-            to: "/players/$id",
-            params: { id: card.id },
-            search: { view: 1 },
-            replace: true,
-          });
-        }
-      }}
-    />
   );
 }

@@ -29,7 +29,7 @@ stays for as long as something is typed in it.
 
 You tap a card and its copies open under it, each with its finish and what would
 stay: "Rare. You keep Mythic". Two copies of one finish are both there, as "copy 1"
-and "copy 2". You tap one; the price is already filled in with what the house would
+and "copy 2". You tap one and are asked to set a price. It is already filled in with what the house would
 pay, and over it stands "You keep Mythic" again. You change it to 60 and tap "List
 for 60 dust". The drawer closes, a toast says "Up for 60 dust", and the card
 appears in your stall. Back goes to the list as it was left: the search, the open
@@ -38,7 +38,9 @@ card and the place in it.
 A secret you hold once can be sold too, and is not in the list until it is asked
 for. Under the spares is **Include last copies** with how many that is, off every
 time the drawer opens, and what it means: the card leaves your vault. Somebody
-without a single spare reads "No spare copies yet." over the same button.
+without a single spare reads "No spare copies yet." over the same button. Until the
+list has arrived the drawer says "Counting your cards…", and never that there is
+nothing in it.
 
 Somebody else, on their own phone, sees that tile in the market with your name
 under it and a button reading "Buy · 60". They tap it. The card moves to them,

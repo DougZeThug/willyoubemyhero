@@ -39,7 +39,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useCardGyro } from "@/hooks/use-card-gyro";
 import { useBodyScrollLock, useModalSurface } from "@/hooks/use-modal-surface";
-import type { Edition } from "@/lib/card-edition";
+import { editionStyle, type Edition } from "@/lib/card-edition";
+import { NOW_SAYS, type CopyNow } from "@/lib/pack-now";
 import { TierScope } from "@/components/tier-scope";
 import { FLIGHT_NAME } from "@/lib/card-flight";
 import { useSetName } from "@/hooks/use-secret-collections";
@@ -57,7 +58,17 @@ import { stepIndex } from "@/lib/zoom";
  * no edition and a roster card has no level, and the two vocabularies are kept
  * apart on purpose — see the headers of card-edition.ts and secret-rarity.ts.
  */
-export type ViewerCard =
+export type ViewerCard = {
+  /** Which card of a line-up this is, where the print does not say: its place in a pack. */
+  place?: string;
+  /**
+   * Where the very copy a pack dealt is today. Left out where the card is off a shelf, which
+   * holds nothing but what is there, and null for a copy nobody can follow.
+   */
+  now?: CopyNow | null;
+  /** What each of their copies looks like, one for one, where that is known of all of them. */
+  looks?: readonly string[];
+} & (
   | {
       kind: "roster";
       /** `event_participants.id`. */
@@ -72,8 +83,10 @@ export type ViewerCard =
       /** Drawn on the back when there is no uploaded back art. */
       back: ReactNode;
       locked: boolean;
-      /** Copies you hold. 0 while locked. */
+      /** Copies you hold. 0 while locked, and where nobody can say. */
       copies: number;
+      /** This card in another finish they have it in, out of these. */
+      wearing?: (finish: Edition, looks: readonly Edition[]) => ViewerCard;
       /**
        * The league day this copy came out of a pack in these hands. Only the pack it was in
        * can vouch for that, so everywhere but on its receipt it is left out.
@@ -106,7 +119,24 @@ export type ViewerCard =
       backUrl: ImageUrlSet | null;
       back: ReactNode;
       copies: number;
-    };
+      /** Whether they have finished the set it is from, which its back says. */
+      completed?: boolean;
+    }
+);
+
+/** The level or the finish of the copy that is up: what tells two prints of one card apart. */
+export const lookOf = (card: ViewerCard): string =>
+  card.kind === "secret" ? card.tier : card.edition;
+export const lookLabel = (card: ViewerCard) =>
+  card.kind === "secret" ? secretTierLabel(card.tier) : editionStyle(card.edition).label;
+
+/** Whether that copy is still theirs, as far as anybody has said. */
+export const stillHere = ({ now }: ViewerCard) =>
+  now !== "gone" && now !== "checking" && now !== "unread";
+
+/** What there is to know about where it is. A copy that is simply there needs no word. */
+const whereabouts = ({ now }: ViewerCard) =>
+  now && now !== "held" && now !== "confirming" && now !== "last" ? NOW_SAYS[now] : null;
 
 /**
  * The print itself, at full size: turned by its owner, lit by the hand holding it.
@@ -160,9 +190,11 @@ export function ViewerFace({
   );
 }
 
-/** Which print is up. A secret at another level is another one: a line-up can hold both. */
-const printOf = (card: ViewerCard) =>
-  card.kind === "secret" ? `${card.id} ${card.tier}` : card.id;
+/**
+ * Which print is up. A card at another level, or in another finish, is another one: a line-up can
+ * hold both. And which place it has, where a pack holds the same one twice.
+ */
+const standing = (card: ViewerCard) => `${card.place ?? ""} ${card.id} ${lookOf(card)}`;
 
 /**
  * The card, as big as the phone allows, before anything else.
@@ -195,6 +227,8 @@ export function CardViewer({
   display,
   backLabel = "Vault",
   fromStage = false,
+  copies,
+  looking = false,
   over,
 }: {
   cards: ViewerCard[];
@@ -223,6 +257,13 @@ export function CardViewer({
    * the card that is up by then, so the way back says which one of them that is.
    */
   fromStage?: boolean;
+  /** What there is to say about how many of it they have: see `useCardLooks`. */
+  copies?: ReactNode;
+  /**
+   * The looks of one card and nothing to do with it: the favorite, the Showcase, a trade and the
+   * note are all about the card, which is right behind this.
+   */
+  looking?: boolean;
   /**
    * Something that has the screen for now: the introduction playing. Drawn inside this
    * surface, so the viewer keeps its place, its dark room and the focus it has to give
@@ -242,6 +283,11 @@ export function CardViewer({
   const [menuOpen, setMenuOpen] = useState(false);
   /** The sheet that is up: a note being written, or which card leaves the Showcase for this one. */
   const [sheet, setSheet] = useState<"note" | "spot" | null>(null);
+  // Nothing to do with a copy that has left, or that nobody can find: it is looked at, and no more.
+  // The sheet that was up for it goes too, or it would go on holding the viewer still.
+  const theirs =
+    card !== null && !looking && !(card.kind === "roster" && card.locked) && stillHere(card);
+  if (!theirs && sheet) setSheet(null);
   const covered = Boolean(over) || sheet !== null;
   const favourites = useVaultFavourites();
   const { gyro, toggle: toggleGyro } = useCardGyro();
@@ -269,7 +315,7 @@ export function CardViewer({
 
   // A new card always lands face up, however the last one was left.
   // Reset during render when the card changes, so the new one never paints flipped.
-  const print = card && printOf(card);
+  const print = card && standing(card);
   const [flippedFor, setFlippedFor] = useState(print);
   if (flippedFor !== print) {
     setFlippedFor(print);
@@ -303,6 +349,7 @@ export function CardViewer({
   if (!card) return null;
 
   const locked = card.kind === "roster" && card.locked;
+  const where = whereabouts(card);
   // The withholding is structural, exactly as in locked-card.tsx: a card you have
   // not packed wears the locked tier here, never its own. §6 flags the details
   // page's ribbon for printing "DNF" over art nobody has seen, which is the one
@@ -374,9 +421,9 @@ export function CardViewer({
     const to = cards.length > 1 ? cards[stepIndex(index, cards.length, dir)] : undefined;
     if (!to) return undefined;
     // The same card at its other level is told apart by nothing but that.
-    const level = to.kind === "secret" && to.id === card.id ? `, ${secretTierLabel(to.tier)}` : "";
+    const look = to.id === card.id && lookOf(to) !== lookOf(card) ? `, ${lookLabel(to)}` : "";
     return {
-      label: `${dir === 1 ? "Next" : "Previous"}: ${to.name}${level}`,
+      label: `${dir === 1 ? "Next" : "Previous"}: ${to.name}${look}`,
       go: () => go(dir),
     };
   };
@@ -390,7 +437,13 @@ export function CardViewer({
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label={locked ? `${card.name} — missing from your Vault` : card.name}
+      aria-label={
+        looking
+          ? `${card.name}, ${lookLabel(card)}`
+          : locked
+            ? `${card.name} — missing from your Vault`
+            : card.name
+      }
       data-testid="card-viewer"
       className="fixed inset-0 z-50 outline-none"
     >
@@ -400,6 +453,11 @@ export function CardViewer({
       {/* Its own ground, and solid: the page underneath has the same name in the same
           place, and through a dimmed glass the two were read together. */}
       <div aria-hidden className="card-bg absolute inset-0" />
+
+      {/* The one thing that changes from one of them to the next, for whoever turned by ear. */}
+      <p aria-live="polite" className="sr-only">
+        {looking && cards.length > 1 && `${lookLabel(card)}, ${index + 1} of ${cards.length}`}
+      </p>
 
       <div inert={covered} className="nf-viewer">
         <div className="nf-inspect-top">
@@ -413,7 +471,7 @@ export function CardViewer({
           <div>
             {/* Never on a locked slot: there is nothing to pin about a card you have not
                 seen, and no copy to draw on the shelf if you did. */}
-            {!locked && (
+            {theirs && (
               <button
                 type="button"
                 aria-pressed={pinned}
@@ -466,7 +524,7 @@ export function CardViewer({
         <div className="nf-duo">
           <CardStage prev={turn(-1)} next={turn(1)}>
             <ZoomPanFrame
-              subject={printOf(card)}
+              subject={standing(card)}
               onSwipe={go}
               // Down to leave, up for more. The one gesture reader owns both, so
               // there is no second layer contending for the same pointer.
@@ -507,6 +565,7 @@ export function CardViewer({
               {card.name}
             </h2>
             <CardFacts card={card} locked={locked} />
+            {where && <p className="mt-2 text-muted-foreground">{where}</p>}
             {locked ? (
               missing
             ) : (
@@ -514,39 +573,41 @@ export function CardViewer({
                 {card.kind === "secret" && card.flavour && (
                   <p className="nf-story">&ldquo;{card.flavour}&rdquo;</p>
                 )}
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {display && (
-                    <ShowcaseSpot
-                      key={card.id}
-                      display={display}
+                {theirs && (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {display && (
+                      <ShowcaseSpot
+                        key={card.id}
+                        display={display}
+                        id={favouriteId}
+                        name={card.name}
+                        asking={sheet === "spot"}
+                        onAsking={(up) => setSheet(up ? "spot" : null)}
+                        container={surface}
+                      />
+                    )}
+                    {/* Spares, not copies: handing over the only one you hold is a decision the
+                      trade screen makes you look at, not something to start from a button. */}
+                    {onOffer && card.copies > 1 && (
+                      <button
+                        type="button"
+                        onClick={onOffer}
+                        aria-label={`Trade a spare ${card.name}`}
+                        className="nf-btn nf-btn-alt"
+                      >
+                        <ArrowLeftRight aria-hidden className="h-4 w-4" />
+                        Trade
+                      </button>
+                    )}
+                    <EditionNoteButton
                       id={favouriteId}
                       name={card.name}
-                      asking={sheet === "spot"}
-                      onAsking={(up) => setSheet(up ? "spot" : null)}
+                      open={sheet === "note"}
+                      onOpenChange={(up) => setSheet(up ? "note" : null)}
                       container={surface}
                     />
-                  )}
-                  {/* Spares, not copies: handing over the only one you hold is a decision the
-                      trade screen makes you look at, not something to start from a button. */}
-                  {onOffer && card.copies > 1 && (
-                    <button
-                      type="button"
-                      onClick={onOffer}
-                      aria-label={`Trade a spare ${card.name}`}
-                      className="nf-btn nf-btn-alt"
-                    >
-                      <ArrowLeftRight aria-hidden className="h-4 w-4" />
-                      Trade
-                    </button>
-                  )}
-                  <EditionNoteButton
-                    id={favouriteId}
-                    name={card.name}
-                    open={sheet === "note"}
-                    onOpenChange={(up) => setSheet(up ? "note" : null)}
-                    container={surface}
-                  />
-                </div>
+                  </div>
+                )}
               </>
             )}
             <div className="mt-3">
@@ -560,11 +621,16 @@ export function CardViewer({
                   onClick={onDetails}
                 />
               )}
+              {copies}
               {card.kind === "secret" && card.cardText && <CardWords text={card.cardText} />}
               {/* Shut on a slot nobody has opened: what the copy is would give the card away. */}
               {!locked && (
                 <PrintDetails
-                  facts={card.kind === "secret" ? secretPrintFacts(card) : rosterPrintFacts(card)}
+                  facts={
+                    card.kind === "secret"
+                      ? secretPrintFacts(card, !!copies)
+                      : rosterPrintFacts(card, !!copies)
+                  }
                 />
               )}
             </div>

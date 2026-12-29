@@ -289,6 +289,25 @@ describe("create_trade_offer", () => {
       /keep a copy/i,
     ],
     [
+      // The other side of the table is held to the same, and the builder says so for both.
+      "an offer that asks for every copy of one of their cards",
+      async () => {
+        const { mine, theirs } = await deal();
+        return [IDS.alice, IDS.bob, [copy(mine[0])], theirs.map(copy)];
+      },
+      /keep a copy/i,
+    ],
+    [
+      // One staying behind is one of theirs that never left, and not one that comes back.
+      "every copy of a card, even with the same card coming back",
+      async () => {
+        const { aliceCard, mine } = await deal();
+        const bobs = await giveRoster(IDS.bob, aliceCard);
+        return [IDS.alice, IDS.bob, mine.map(copy), [copy(bobs[0])]];
+      },
+      /keep a copy/i,
+    ],
+    [
       "an item that names neither kind of card",
       async () => {
         const { theirs } = await deal();
@@ -340,6 +359,19 @@ describe("create_trade_offer", () => {
         const card = await addCard("Gary the Grill");
         const todays = await giveSecret(IDS.alice, card, { granted: false, day: leagueDay() });
         return [IDS.alice, IDS.bob, [secret(todays)], [copy(theirs[0])]];
+      },
+    ],
+    [
+      // Keeping one is a rule about player cards. Of a secret every copy may go at once.
+      "every copy of a secret in one go",
+      async () => {
+        const { theirs } = await deal();
+        const card = await addCard("Gary the Grill");
+        const both = [
+          await giveSecret(IDS.alice, card),
+          await giveSecret(IDS.alice, card, { duplicate: true, tier: "rare" }),
+        ];
+        return [IDS.alice, IDS.bob, both.map(secret), [copy(theirs[0])]];
       },
     ],
     [
@@ -457,6 +489,36 @@ describe("accept_trade_offer — roster cards", () => {
       source: "trade",
     });
     expect(await pullCount(IDS.bob, aliceCard)).toBe(2);
+  });
+
+  it("still knows a copy that went and came back for the one its pack minted", async () => {
+    // What a receipt goes by once the trade has cleared the day: the copy and its mint are made
+    // in one transaction, and getTradeSpares matches the two on that moment.
+    const { aliceCard, theirs } = await deal();
+    await sql("SELECT public.record_card_pulls($1, $2::uuid[], $3::text[])", [IDS.alice, [aliceCard], ["gold"]]); // prettier-ignore
+    const pulled = await one<string>(
+      "SELECT id AS r FROM public.card_copies WHERE participant_id = $1 AND source = 'pull'",
+      [IDS.alice],
+    );
+    await giveCopies(IDS.bob, aliceCard, ["silver"]);
+    const [other] = await giveCopies(IDS.alice, aliceCard, ["standard"]);
+
+    expect((await swap([copy(pulled)], [copy(theirs[0])])).ok).toBe(true);
+    expect((await swap([copy(other)], [copy(pulled)])).ok).toBe(true);
+
+    expect(await copyRow(pulled)).toMatchObject({
+      participant_id: IDS.alice,
+      acquired_on: null,
+      source: "trade",
+    });
+    const minted = await sql<{ id: string }>(
+      `SELECT c.id FROM public.card_mints m
+         JOIN public.card_copies c
+           ON c.event_participant_id = m.event_participant_id AND c.created_at = m.created_at
+        WHERE m.participant_id = $1 AND m.event_participant_id = $2`,
+      [IDS.alice, aliceCard],
+    );
+    expect(minted.map((row) => row.id)).toEqual([pulled]);
   });
 
   it("moves several cards a side in one swap", async () => {

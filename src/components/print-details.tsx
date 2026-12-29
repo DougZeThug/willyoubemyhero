@@ -113,10 +113,22 @@ function Fold({ icon, title, children }: { icon: ReactNode; title: string; child
   );
 }
 
-const copiesFact = (copies: number): PrintFact => ({
-  term: "Yours",
-  value: copies === 1 ? "1 copy" : `${copies} copies`,
-});
+type Copies = {
+  copies: number;
+  /** What each of those looks like, where that is known of all of them. */
+  looks?: readonly string[];
+  /** Off a pack's receipt: the day this copy came out of it, and whether it has left since. */
+  pulledOn?: string | null;
+  now?: string | null;
+};
+
+/** Not next to a copy that has left, where the count is of others. Nought is nobody can say. */
+const copiesFact = ({ copies, looks, now }: Copies, look: string): PrintFact | null => {
+  if (copies < 1 || now === "gone") return null;
+  const alike = looks?.filter((one) => one === look).length ?? copies;
+  if (alike < copies) return { term: "Yours", value: `${alike} of your ${copies} copies` };
+  return { term: "Yours", value: copies === 1 ? "1 copy" : `${copies} copies` };
+};
 
 /** Nobody could say, and nobody holds it, are both a line left out and never a nought. */
 const holdersFact = (count: number | null | undefined): PrintFact | null => {
@@ -125,18 +137,25 @@ const holdersFact = (count: number | null | undefined): PrintFact | null => {
 };
 
 /**
- * A secret's, which is deliberately less than a roster card's: never a denominator, never a
- * set size. "Oldest copy" and not "you", because a copy that came in a trade keeps the day its
- * first owner pulled it.
+ * The day of the very copy where a pack is there to say so, and else of the oldest one held.
+ * "Oldest copy" and not "you", because a copy that came in a trade keeps the day its first owner
+ * pulled it. And where they are not all alike, nobody has said which of them that is.
  */
-export function secretPrintFacts(card: {
-  tier: string;
-  copies: number;
-  firstPulledOn: string;
-  ownerCount: number | null;
-}): (PrintFact | null)[] {
+const dayFact = (oldest: string | null, { copies, looks, pulledOn }: Copies): PrintFact | null => {
+  const day = formatDay(pulledOn ?? oldest);
+  if (day === "—") return null;
+  if (copies < 2 || pulledOn) return { term: "Pulled", value: day };
+  const note = new Set(looks).size > 1 ? "Not always the one shown here." : undefined;
+  return { term: "Oldest copy pulled", value: day, note };
+};
+
+/** A secret's, which is deliberately less than a roster card's: never a denominator or a set size. */
+export function secretPrintFacts(
+  card: { tier: string; firstPulledOn: string; ownerCount: number | null } & Copies,
+  /** The copies have been counted already, right above this. */
+  counted = false,
+): (PrintFact | null)[] {
   const level = secretTierStyle(card.tier);
-  const day = formatDay(card.firstPulledOn);
   return [
     {
       term: "Level",
@@ -150,17 +169,16 @@ export function secretPrintFacts(card: {
         `Base chance of this level on a standard secret roll: ${secretTierOddsLabel(card.tier)}. ` +
         "A reward with a guaranteed level has better odds. This is not the chance of drawing this card.",
     },
-    copiesFact(card.copies),
-    day === "—" ? null : { term: card.copies > 1 ? "Oldest copy pulled" : "Pulled", value: day },
+    counted ? null : copiesFact(card, card.tier),
+    dayFact(card.firstPulledOn, card),
     holdersFact(card.ownerCount),
   ];
 }
 
-export function rosterPrintFacts(card: {
-  edition: Edition;
-  copies: number;
-  ownerCount?: number;
-}): (PrintFact | null)[] {
+export function rosterPrintFacts(
+  card: { edition: Edition; ownerCount?: number } & Copies,
+  counted = false,
+): (PrintFact | null)[] {
   const finish = editionStyle(card.edition);
   return [
     {
@@ -176,7 +194,8 @@ export function rosterPrintFacts(card: {
         `Base chance of this finish on a standard roll: ${editionBaseChance(card.edition)}. ` +
         "This is not the chance of drawing this card.",
     },
-    copiesFact(card.copies),
+    counted ? null : copiesFact(card, card.edition),
+    dayFact(null, card),
     holdersFact(card.ownerCount),
   ];
 }

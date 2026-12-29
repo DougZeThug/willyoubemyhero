@@ -8,7 +8,7 @@ import { bigCollection, BIG_SETS } from "../src/test/big-collection";
 import { BUNDLE, expect, test, type ServerFnMock } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-const { secrets, spares } = bigCollection(119, "p-alice");
+const { secrets, spares, trophies } = bigCollection(119, "p-alice");
 /** The cards of one made-up household, for a search that leaves five of the 119. */
 const PORCH = ["Ada Porch", "Ben Porch", "Cy Porch", "Kit Moss", "Porch Lights"];
 
@@ -17,6 +17,7 @@ async function collector(page: Page, server: ServerFnMock) {
   server.set("getActiveEvent", event);
   server.set("getEventBundle", { ...BUNDLE, event });
   server.set("getSecretCollections", { collections: BIG_SETS });
+  server.set("getCollectionTrophies", { trophies });
   server.set("getDustBalance", { balance: 40 });
   server.set("getTradeSpares", spares);
   server.set("getMySecrets", {
@@ -34,6 +35,17 @@ async function collector(page: Page, server: ServerFnMock) {
       localStorage.setItem("wwbh:member-name", "Alice Ace");
     },
     `m.p-alice.${Date.now() + 60 * 60_000}.signature`,
+  );
+}
+
+/** Alice, whose phone it is, and somebody to trade with. */
+function twoToTrade(server: ServerFnMock) {
+  server.set(
+    "getClaimRoster",
+    [
+      ["p-alice", "Alice Ace"],
+      ["p-bob", "Bob Blitz"],
+    ].map(([id, name]) => ({ id, name, nickname: null, hasCode: true, claimed: true, reachable: true })), // prettier-ignore
   );
 }
 
@@ -60,7 +72,7 @@ test("the Market starts with the four that can go, and says which copy stays", a
 
   await sheet.getByRole("button", { name: new RegExp(secrets[38]!.name) }).click();
   await sheet.getByRole("button", { name: /Rare.*You keep Mythic/ }).click();
-  await expect(page.getByRole("dialog", { name: "Price your spare" })).toContainText("Mythic");
+  await expect(page.getByRole("dialog", { name: "Set a price" })).toContainText("Mythic");
   expect(writes(server)).toEqual([]);
 });
 
@@ -85,6 +97,40 @@ test("a full Showcase takes a searched card for a named one, and keeps it over a
 
   await page.reload();
   await expect(page.locator(".nf-fan").getByRole("button", { name: /Ben Porch/ })).toBeVisible();
+  expect(writes(server)).toEqual([]);
+});
+
+test("Details from the display on You goes back to it, and to You after that", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  await page.goto("/you");
+  const look = page.getByRole("button", { name: /^Look at / });
+  await look.first().scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  await look.first().click();
+
+  const stage = page.getByTestId("quiet-stage");
+  const details = page.getByTestId("card-viewer");
+  await page.keyboard.press("ArrowRight");
+  await expect(stage).toContainText("Card 2 of 3");
+  const name = (await stage.getAttribute("aria-label")) ?? "";
+  await page.getByRole("button", { name: "Details" }).click();
+  await expect(details).toHaveAccessibleName(name);
+  await details.getByRole("button", { name: "Back to 2 of 3" }).click();
+  await expect(stage).toContainText("Card 2 of 3");
+  // And the phone's own Back is the same way back, one step at a time.
+  await page.getByRole("button", { name: "Details" }).click();
+  await expect(details).toBeVisible();
+  await page.goBack();
+  await expect(stage).toHaveAccessibleName(name);
+  await page.getByRole("button", { name: /^Next: / }).click();
+  await expect(stage).toContainText("Card 3 of 3");
+  await page.goBack();
+  await expect(stage).toBeHidden();
+  await expect(page).toHaveURL(/\/you$/);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
   expect(writes(server)).toEqual([]);
 });
 
@@ -113,5 +159,261 @@ test("Details from the fourth of five goes back to the fourth of five", async ({
   await expect(stage).toContainText("Card 4 of 5");
   await page.keyboard.press("ArrowRight");
   await expect(stage).toContainText("Card 5 of 5");
+  await page.goBack();
+  await expect(stage).toBeHidden();
+  await expect(page.getByRole("searchbox")).toHaveValue("porch");
+  await expect(page.getByRole("button", { name: /^Show / }).first()).toBeFocused();
+  expect(writes(server)).toEqual([]);
+});
+
+test("both finishes of a card can be looked at long after it was new, and Back is the search", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  await page.goto("/players");
+  await expect(page.getByRole("button", { name: "Edit showcase" })).toBeVisible();
+  // Nothing is new here any more, which used to be the only place that had this.
+  await expect(page.getByTestId("new-since-strip")).toHaveCount(0);
+  await page.getByRole("button", { name: "Find in your vault" }).click();
+  const pair = secrets[38]!;
+  await page.getByRole("searchbox").fill(pair.name);
+  const tile = page.getByRole("button", { name: new RegExp(`^${pair.name}.*2 copies`) });
+  await expect(page.locator(".nf-tile").filter({ hasText: pair.name })).toHaveCount(1);
+  await tile.click();
+
+  const card = page.getByRole("dialog", { name: pair.name, exact: true });
+  await expect(card.getByRole("region", { name: "About the card" })).toContainText("Mythic");
+  const both = card.getByRole("button", { name: /View both · Rare and Mythic/ });
+  await both.click();
+  const looks = page.getByRole("dialog", { name: `${pair.name}, Mythic` });
+  const print = page.getByTestId("card-viewer").last().getByTestId("card-viewer-card");
+  const size = async () => {
+    const at = await print.boundingBox();
+    return at && [Math.round(at.width), Math.round(at.height)];
+  };
+  await expect(looks).toBeVisible();
+  const before = await size();
+  await looks.getByRole("button", { name: `Next: ${pair.name}, Rare` }).click();
+  const rare = page.getByRole("dialog", { name: `${pair.name}, Rare` });
+  await expect(rare).toBeVisible();
+  expect(await size()).toEqual(before);
+  await expect(rare.getByRole("button", { name: /trade|sell|showcase/i })).toHaveCount(0);
+
+  // The phone's own Back: the card, at the finish it had, and then the search with the tile.
+  await page.goBack();
+  await expect(rare).toBeHidden();
+  await expect(both).toBeFocused();
+  await expect(card.getByRole("region", { name: "About the card" })).toContainText("Mythic");
+  await page.goBack();
+  await expect(card).toBeHidden();
+  await expect(page.getByRole("searchbox")).toHaveValue(pair.name);
+  await expect(tile).toBeFocused();
+  expect(writes(server)).toEqual([]);
+});
+
+test("the binder is searched by the name of a set, like the Showcase", async ({ page, server }) => {
+  await collector(page, server);
+  await page.goto("/players");
+  await expect(page.getByRole("button", { name: "Edit showcase" })).toBeVisible();
+  await page.getByRole("button", { name: "Find in your vault" }).click();
+  await page.getByRole("searchbox").fill("sunday club");
+  const inSet = secrets.filter((card) => card.collection === "sunday-club");
+  const copies = inSet.reduce((sum, card) => sum + card.count, 0);
+  await expect(page.locator(".nf-tile")).toHaveCount(inSet.length);
+  await expect(page.getByText(`${inSet.length} prints · ${copies} copies`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Sunday Club/ })).toBeVisible();
+});
+
+test("the last copies of a card are said to be that while they are chosen, and a player card keeps one", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  // And one player's card twice, in two finishes. Both sides of the table get this one answer.
+  server.set("getTradeSpares", {
+    ...spares,
+    roster: ["gold", "standard"].map((edition) => ({
+      copyId: `copy-${edition}`,
+      eventParticipantId: "ep-alice",
+      edition,
+      assertedBy: "server",
+      viewerOwns: true,
+    })),
+  });
+  twoToTrade(server);
+  await page.goto("/players/trade?make=1");
+  await page.getByRole("button", { name: /^Bob Blitz/ }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+
+  const pair = secrets[38]!;
+  const give = page.getByRole("region", { name: "You give" });
+  const next = page.getByRole("button", { name: "Review" });
+  await give.getByRole("button", { name: "Add your cards" }).click();
+  const sheet = page.getByRole("dialog", { name: "Your cards" });
+  const says = sheet.getByRole("status");
+  await sheet.getByRole("searchbox").fill(pair.name);
+  const copies = sheet.getByRole("button", { name: new RegExp(`^${pair.name}`) });
+  await expect(copies).toHaveCount(2);
+  await copies.first().click();
+  await expect(sheet.getByText("2 → 1 held")).toHaveCount(2);
+  await expect(says).toBeEmpty();
+  const under = await copies.nth(1).boundingBox();
+  await copies.nth(1).click();
+  await expect(sheet.getByText("2 → 0 held")).toHaveCount(2);
+  await expect(says).toHaveText(`You will have no copy of ${pair.name} left.`);
+  // What it says takes its room off the end of the list, and not out from under the thumb.
+  expect(await copies.nth(1).boundingBox()).toEqual(under);
+
+  // A player's card is another rule: of that one always stays.
+  await sheet.getByRole("searchbox").fill("alice");
+  for (const finish of [/Gold/, /^Alice Ace(?!.*Gold)/]) {
+    await sheet.getByRole("button", { name: finish }).first().click();
+  }
+  await expect(says).toHaveText("Keep one copy of Alice Ace.");
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await expect(give.getByText(`You will have no copy of ${pair.name} left.`)).toBeVisible();
+
+  await page.getByRole("button", { name: /^Ask for/ }).click();
+  const theirs = page.getByRole("dialog", { name: "Bob Blitz's cards" });
+  await theirs.getByRole("searchbox").fill(secrets[0]!.name);
+  await theirs.locator("button[aria-pressed]").last().click();
+  await theirs.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("Keep one copy of Alice Ace.")).toBeVisible();
+  await expect(next).toBeDisabled();
+  await give.getByRole("button", { name: "Remove Alice Ace" }).first().click();
+  await next.click();
+  // The secret's last copies may go, and Review has the same words for it.
+  await expect(page.getByText(`You will have no copy of ${pair.name} left.`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Does this look right?" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Send offer" })).toBeEnabled();
+  expect(writes(server)).toEqual([]);
+});
+
+test("the first cards to choose from are named without scrolling, until a title is wanted", async ({
+  page,
+  server,
+}) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await collector(page, server);
+  await page.goto("/players");
+  await page.getByRole("button", { name: "Edit showcase" }).click();
+  const sheet = page.getByRole("dialog", { name: "Edit showcase" });
+  const first = sheet.getByRole("button", { name: /^Put / }).first();
+  // The names are part of the button, and Save is what the list ends at.
+  const save = sheet.getByRole("button", { name: /^Save display/ });
+  await expect(first).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [card, bar] = [await first.boundingBox(), await save.boundingBox()];
+      return card && bar ? card.y + card.height < bar.y : null;
+    })
+    .toBe(true);
+
+  const field = sheet.getByRole("textbox", { name: "What are they together?" });
+  await expect(field).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Add a title" }).click();
+  await expect(field).toBeFocused();
+  await field.fill("The lawyers");
+  await save.click();
+  await expect(sheet).toHaveCount(0);
+
+  // The sheet gives the focus back to its button. There is a title now, to be changed right there.
+  await expect(page.getByRole("button", { name: "Edit showcase" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(field).toHaveValue("The lawyers");
+  await expect(field).not.toBeFocused();
+  await expect(sheet.getByRole("button", { name: "Add a title" })).toHaveCount(0);
+  expect(writes(server)).toEqual([]);
+});
+
+/** Where the faces are on the prints, as parts of a card: high and central, or low and aside. */
+const FACES = [
+  { x: 0.5, y: 0.25 },
+  { x: 0.6, y: 0.14 },
+  { x: 0.55, y: 0.47 },
+];
+
+test("the medal of a set has the part of the card in it where the face is", async ({
+  page,
+  server,
+}) => {
+  const art = "https://art.invalid/print.svg";
+  await page.route(`${art}*`, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="700"/>',
+    }),
+  );
+  await collector(page, server);
+  server.set("getMySecrets", {
+    pulled: spares.secrets.length,
+    cards: secrets.map((card) => ({ ...card, artUrl: art })),
+  });
+  await page.goto("/you");
+  const medals = page.locator(".nf-medals .nf-emblem");
+  await expect(medals).toHaveCount(6);
+  await medals.first().scrollIntoViewIfNeeded();
+  await expect(medals.locator("img")).toHaveCount(6);
+  for (const medal of await medals.all()) {
+    const off = await medal.evaluate((circle, faces) => {
+      const img = circle.querySelector("img")!;
+      const c = circle.getBoundingClientRect();
+      const p = img.getBoundingClientRect();
+      // Across, the picture is as wide as its box; down, the box ends before the card does.
+      const from = (x: number, y: number) =>
+        Math.hypot(
+          p.left + x * p.width - (c.left + c.width / 2),
+          p.top + y * 1.4 * p.width - (c.top + c.height / 2),
+        ) /
+        (c.width / 2);
+      return {
+        faces: faces.map((at) => from(at.x, at.y)),
+        gap: Math.max(p.left - c.left, p.top - c.top, c.right - p.right, c.bottom - p.bottom),
+      };
+    }, FACES);
+    // Nought is the middle of the medal and one its rim.
+    for (const at of off.faces) expect(at).toBeLessThan(0.85);
+    // And no side of the circle is left without picture. Its own edge is two pixels.
+    expect(off.gap).toBeLessThanOrEqual(2);
+  }
+});
+
+test("a sheet can be worked and left with a keyboard, back to where it was opened", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  const by = async (name: RegExp, dialog: RegExp) => {
+    const button = page.getByRole("button", { name }).first();
+    await button.focus();
+    await page.keyboard.press("Enter");
+    const sheet = page.getByRole("dialog", { name: dialog });
+    // On the sheet and not on the page under it, and not in a field, which brings a phone's
+    // keyboard up. The next Tab is the first thing in it.
+    await expect(sheet).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(sheet.locator(":focus")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(button).toBeFocused();
+  };
+  await page.goto("/players");
+  // There once the cards are, and a key pressed any earlier has nobody to hear it.
+  await expect(page.getByRole("button", { name: "Edit showcase" })).toBeVisible();
+  await by(/^View$/, /^View$/);
+  await by(/^Sort and filter$/, /settings$/);
+  // Off the trading table the sheet lies over the table and not over the page, and goes back to it.
+  twoToTrade(server);
+  await page.goto("/players/trade");
+  const offer = page.getByRole("button", { name: "Make an offer" });
+  await expect(page.getByRole("button", { name: /your last copy$/ }).first()).toBeVisible();
+  await offer.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: /Bob Blitz/ }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await by(/^Add your cards$/, /^Your cards$/);
+  await page.keyboard.press("Escape");
+  await expect(offer).toBeFocused();
   expect(writes(server)).toEqual([]);
 });

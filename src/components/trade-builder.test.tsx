@@ -384,6 +384,70 @@ describe("what cannot be traded", () => {
   });
 });
 
+// The builder used to take both, Review said "2 → 0 held", and the database sent the offer back.
+describe("of a player's card one always stays", () => {
+  /** Every copy of one card on one side, out of the picker. */
+  async function all(side: "give" | "want", card: RegExp) {
+    const label = side === "give" ? "You give" : "You get";
+    await userEvent.click(within(tray(label)).getByRole("button", { name: opener(side) }));
+    const picker = within(openPicker());
+    for (const copy of picker.getAllByRole("button", { name: card })) await userEvent.click(copy);
+    return picker;
+  }
+  const done = async () => {
+    await userEvent.click(within(openPicker()).getByRole("button", { name: /^done$/i }));
+    await sheetGone();
+  };
+
+  it("says to keep one before Review, and lets either finish be the one that goes", async () => {
+    const { props } = renderBuilder();
+    await pickPartner();
+    await stage("want", /Bob Blitz/);
+    const mine = await all("give", /Alice Ace/);
+    expect(mine.getByRole("status")).toHaveTextContent("Keep one copy of Alice Ace.");
+    await done();
+    expect(screen.getByRole("button", { name: "Review" })).toBeDisabled();
+    expect(screen.getByText("Keep one copy of Alice Ace.")).toBeInTheDocument();
+
+    // Both were picked on the way from one finish to the other.
+    await stage("give", /Alice Ace.*Platinum/);
+    expect(screen.queryByText(/Keep one copy/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    await send();
+    expect(vi.mocked(props.onSend).mock.calls[0]![0].give.map((s) => s.payload)).toEqual([
+      { kind: "roster", cardCopyId: "mine-std" },
+    ]);
+  });
+
+  it("holds their side to it as well, whatever they would get back", async () => {
+    SPARES.current[THEM] = only(roster({ copyId: "their-alice" }));
+    renderBuilder();
+    await pickPartner();
+    await stage("give", /Alice Ace/);
+    const theirs = await all("want", /Alice Ace/);
+    expect(theirs.getByRole("status")).toHaveTextContent(
+      "Bob Blitz has to keep one copy of Alice Ace.",
+    );
+    await done();
+    expect(screen.getByRole("button", { name: "Review" })).toBeDisabled();
+  });
+
+  it("stops an offer on Review when another trade has left one copy", async () => {
+    const { rerender, props } = renderBuilder();
+    await toReview(/Alice Ace/);
+    SPARES.current[ME] = {
+      ...SPARES.current[ME]!,
+      roster: [],
+      blocked: [
+        { item: { kind: "roster", copyId: "mine-plat", eventParticipantId: "ep-alice", edition: "platinum" }, reason: "only-copy" }, // prettier-ignore
+      ],
+    };
+    rerender(<TradeBuilder {...props} />);
+    expect(screen.getByText("Keep one copy of Alice Ace.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /send offer/i })).toBeDisabled();
+  });
+});
+
 describe("review", () => {
   it("warns about what the whole deal leaves behind, on both sides, and once", async () => {
     // Both of my two Garys: neither is a last copy by itself.
@@ -407,6 +471,57 @@ describe("review", () => {
     await stage("give", /Gary The Grill.*Rare/);
     await userEvent.click(screen.getByRole("button", { name: "Review" }));
     expect(screen.getAllByText(/you will have no copy/i)).toHaveLength(1);
+  });
+
+  it("says it as the last of them is chosen, and on the tray, and still lets it go", async () => {
+    // The audit's two copies of one print, at two levels, with last copies left out of the list.
+    SPARES.current[ME] = {
+      ...SPARES.current[ME]!,
+      roster: [],
+      secrets: [
+        secret({ pullId: "g1", cardId: "gary", tier: "epic" }),
+        secret({ pullId: "g2", cardId: "gary", tier: "rare" }),
+      ],
+    };
+    const { props } = renderBuilder();
+    await pickPartner();
+    await userEvent.click(within(tray("You give")).getByRole("button", { name: opener("give") }));
+    const mine = within(openPicker());
+    const says = mine.getByRole("status");
+    expect(mine.getAllByText("2 copies")).toHaveLength(2);
+    await userEvent.click(mine.getByRole("button", { name: /Epic/ }));
+    expect(mine.getAllByText("2 → 1 held")).toHaveLength(2);
+    expect(says).toBeEmptyDOMElement();
+    await userEvent.click(mine.getByRole("button", { name: /Rare/ }));
+    expect(mine.getAllByText("2 → 0 held")).toHaveLength(2);
+    expect(says).toHaveTextContent("You will have no copy of Gary The Grill left.");
+    // Under the list and not over it, so the cards stay where the thumb is.
+    expect(says.compareDocumentPosition(mine.getByRole("button", { name: /Rare/ }))).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    );
+    await userEvent.click(mine.getByRole("button", { name: /^done$/i }));
+    await sheetGone();
+
+    expect(within(tray("You give")).getAllByText("2 → 0 held")).toHaveLength(2);
+    expect(tray("You give")).toHaveTextContent("You will have no copy of Gary The Grill left.");
+    await stage("want", /Bob Blitz/);
+    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    await send();
+    expect(vi.mocked(props.onSend).mock.calls[0]![0].give).toHaveLength(2);
+  });
+
+  it("goes by what comes back too, before Review as well as on it", async () => {
+    // My only Gary for hers, at another level.
+    SPARES.current[ME]!.secrets = [secret({ pullId: "g1", cardId: "gary", lastCopy: true })];
+    SPARES.current[THEM]!.secrets = [secret({ pullId: "t1", cardId: "gary", tier: "rare" })];
+    renderBuilder({ heldOf: () => 1 });
+    await pickPartner();
+    await stage("give", /Gary The Grill/);
+    expect(tray("You give")).toHaveTextContent("1 → 0 held");
+    expect(tray("You give")).toHaveTextContent(/no copy of Gary The Grill left/);
+    await stage("want", /Gary The Grill/);
+    expect(tray("You give")).toHaveTextContent("1 → 1 held");
+    expect(tray("You give")).not.toHaveTextContent(/no copy of/);
   });
 
   it("still knows a copy picked before another trade said which print it is", async () => {
@@ -683,6 +798,24 @@ describe("arriving from a card", () => {
       within(tray("You give")).getByRole("button", { name: /remove alice ace/i }),
     ).toBeInTheDocument();
     expect(tray("You give")).toHaveTextContent("1 / 4");
+  });
+
+  it("never calls somebody's only copy a spare", async () => {
+    renderBuilder({
+      intent: { side: "give", kind: "secret", secretCardId: "", name: "Gary The Grill" },
+    });
+    expect(screen.getByText("Offer Gary The Grill · Your last copy")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Bob Blitz/ }));
+    expect(
+      screen.getByText("Offering Gary The Grill to Bob Blitz · Your last copy"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/spare Gary/)).toBeNull();
+  });
+
+  it("claims neither a spare nor a last copy before the answer is in", () => {
+    SPARES.current[ME] = undefined;
+    renderBuilder({ intent: { side: "give", kind: "roster", eventParticipantId: "ep-alice" } });
+    expect(screen.getByText("Offering Alice Ace — pick who to send it to.")).toBeInTheDocument();
   });
 
   it("puts it on the table again for the next person asked", async () => {

@@ -56,6 +56,7 @@ function roster(
   const ep = PACK[i];
   const { slot, ...rest } = over;
   return {
+    place: ep.id,
     slot: {
       kind: "roster",
       id: ep.id,
@@ -69,6 +70,7 @@ function roster(
     edition: slot?.edition === undefined ? null : slot.edition,
     outcome: "duplicate",
     copies: null,
+    now: null,
     sellValue: null,
     ep,
     ...rest,
@@ -81,6 +83,7 @@ function secret(
 ): StandSlot {
   const { slot, ...rest } = over;
   return {
+    place: "sec-1",
     slot: {
       kind: "secret",
       id: "sec-1",
@@ -95,6 +98,7 @@ function secret(
     edition: null,
     outcome: "new",
     copies: 1,
+    now: null,
     sellValue: null,
     ep: null,
     ...rest,

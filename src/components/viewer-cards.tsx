@@ -48,6 +48,17 @@ export function rosterViewerCard({
     back: <CardBackPanel ep={ep} bundle={bundle} rarity={rarity} edition={edition} />,
     locked: !held,
     copies: held?.count ?? 0,
+    wearing: (finish, looks) => ({
+      ...rosterViewerCard({
+        ep,
+        bundle,
+        art,
+        eventBack,
+        rarity,
+        held: { count: looks.length, edition: finish },
+      }),
+      looks,
+    }),
   };
 }
 
@@ -94,6 +105,8 @@ export function secretViewerCard(
       />
     ),
     copies: card.count,
+    looks: card.levels?.length === card.count ? card.levels : undefined,
+    completed,
   };
 }
 
@@ -144,17 +157,23 @@ export function displayCards(ids: readonly string[], shelf: CardShelf): ViewerCa
  * What a slot's sleeve is filed under, or null for one that cannot be held up: a roster card
  * whose player has left the roster since has no name to show and no page to go to.
  */
-export function pulledIdOf({ slot, ep }: StandSlot): string | null {
-  if (slot.kind === "secret") return secretFavouriteId(slot.id);
-  return ep?.participant?.name ? rosterFavouriteId(slot.id) : null;
+export function pulledIdOf({ slot, ep, place }: StandSlot): string | null {
+  return slot.kind === "secret" || ep?.participant?.name ? place : null;
 }
+
+/**
+ * Copies of it held today. The deal's own count is that for a guest, whose cards are on this
+ * phone, and for nobody else: nought is a number that is not known, and is not said anywhere.
+ */
+const copiesNow = ({ held, copies }: StandSlot) => (held === undefined ? (copies ?? 1) : held) ?? 0;
 
 /**
  * A pack's cards as they came out of it, to be held up one at a time.
  *
  * The copy that was pulled and not the best one in the vault: a standard print of a card
- * somebody has in gold is still what this pack held. `turned` is the caller's promise that
- * every one of them is face up.
+ * somebody has in gold is still what this pack held, and still is when that copy has left since.
+ * Where it is now goes with it (`now`), for whoever offers something to do with it. `turned` is
+ * the caller's promise that every one of them is face up.
  */
 export function pulledCards(
   turned: readonly StandSlot[],
@@ -168,14 +187,15 @@ export function pulledCards(
     day: string;
   },
 ): ViewerCard[] {
-  return turned.flatMap(({ slot, ep, rarity, edition, copies }) => {
+  return turned.flatMap((stand) => {
+    const { slot, ep, rarity, edition, place, now } = stand;
+    const count = copiesNow(stand);
     if (slot.kind === "secret") {
-      const card = { ...slot.card, firstPulledOn: day, count: copies ?? 1, ownerCount: null };
-      return secretViewerCard(card, {
-        eventBack,
-        completed: !!slot.completedCollection,
-        pulledOn: day,
-      });
+      const print = secretViewerCard(
+        { ...slot.card, firstPulledOn: day, count, ownerCount: null },
+        { eventBack, completed: !!slot.completedCollection, pulledOn: day },
+      );
+      return { ...print, place, now };
     }
     const name = ep?.participant?.name;
     if (!name) return [];
@@ -185,9 +205,9 @@ export function pulledCards(
       art: art?.[slot.id],
       eventBack,
       rarity,
-      held: { count: copies ?? 1, edition },
+      held: { count, edition },
     });
-    return { ...print, pulledOn: day };
+    return { ...print, pulledOn: day, place, now };
   });
 }
 
@@ -195,3 +215,6 @@ export function pulledCards(
 export function favouriteIdOf(card: ViewerCard): string {
   return card.kind === "secret" ? secretFavouriteId(card.id) : rosterFavouriteId(card.id);
 }
+
+/** Which card of a line-up it is: its place in the pack, or else the print, which is there once. */
+export const standIdOf = (card: ViewerCard): string => card.place ?? favouriteIdOf(card);

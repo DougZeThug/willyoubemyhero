@@ -7,6 +7,12 @@ import type { TradeItemView } from "@/lib/trades";
 /** What a card in a list answers to besides its name. */
 export type KnownAs = (item: TradeItemView) => readonly string[];
 
+/** The people on a special card, the names an editor approved for it, and the set it is filed in. */
+export const secretKnownAs = (
+  card: { people?: readonly string[]; aliases?: readonly string[] } | undefined,
+  set: string | null,
+): string[] => [...(card?.people ?? []), ...(card?.aliases ?? []), ...(set ? [set] : [])];
+
 /** A player's nickname and fantasy team: what the league calls them besides their name. */
 export const playerKnownAs = (player: {
   nickname: string | null;
@@ -28,8 +34,7 @@ export function useKnownAs(lookup: RosterCardLookup): KnownAs {
     (item) => {
       if (item.kind === "roster") return lookup(item.eventParticipantId).known ?? [];
       const card = item.cardId ? byId.get(item.cardId) : undefined;
-      const set = setName(item.collection);
-      return [...(card?.people ?? []), ...(card?.aliases ?? []), ...(set ? [set] : [])];
+      return secretKnownAs(card, setName(item.collection));
     },
     [lookup, byId, setName],
   );

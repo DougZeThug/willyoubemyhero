@@ -1,7 +1,7 @@
 import {
   cardPullCountsKey,
   collectionTrophiesKey,
-  dustSparesKey,
+  invalidateSpares,
   marketListingsKey,
   mySecretsKey,
   myStallKey,
@@ -26,6 +26,7 @@ import { ListError } from "@/components/list-error";
 import { useMarketListings, useMyStall } from "@/hooks/use-market";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
 import { useOverdue } from "@/hooks/use-overdue";
+import { counted } from "@/lib/trade-staging";
 import { cardKeyOf, keptFinishes } from "@/lib/spare-titles";
 import { spendId, spendLanded } from "@/lib/spend-id";
 import type { HeldOf } from "@/hooks/use-held";
@@ -300,7 +301,8 @@ export function MarketPanel({
         return;
       }
       void qc.invalidateQueries({ queryKey: myStallKey(participantId) });
-      void qc.invalidateQueries({ queryKey: dustSparesKey(participantId) });
+      // Both lists: each copy on them says whether it is up for sale.
+      void invalidateSpares(qc, participantId);
       closeListing();
       cue("stamp");
       toast(`Up for ${res.price} dust`);
@@ -312,7 +314,7 @@ export function MarketPanel({
     mutationFn: (listingId: string) => cancelFn({ data: { listingId } }),
     onSuccess: (res) => {
       void qc.invalidateQueries({ queryKey: myStallKey(participantId) });
-      void qc.invalidateQueries({ queryKey: dustSparesKey(participantId) });
+      void invalidateSpares(qc, participantId);
       if (!res.ok) {
         toast(res.reason === "resolved" ? "Somebody already bought that one" : "Could not pull it");
         return;
@@ -638,7 +640,7 @@ export function MarketPanel({
         <MarketSheet
           open={listing}
           onClose={closeListing}
-          title={staged ? "Price your spare" : "List a spare"}
+          title={staged ? "Set a price" : "List a spare"}
           description={
             staged
               ? "It waits in your stall until it sells or you withdraw it."
@@ -664,6 +666,8 @@ export function MarketPanel({
             />
           ) : spares.isError ? (
             <ListError what="your spares" onRetry={() => void spares.refetch()} />
+          ) : !counted(spares) ? (
+            <p className="text-meta text-muted-foreground">Counting your cards…</p>
           ) : sellable.length === 0 ? (
             <p className="text-meta text-muted-foreground">
               Nothing spare to sell yet. Player cards need a second copy; any secret will do.

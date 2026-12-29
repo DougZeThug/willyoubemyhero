@@ -43,6 +43,7 @@ import { memberIdentityOrNull } from "@/lib/identity";
 import type { ImageUrlSet } from "@/lib/media";
 import type { RosterSpare, SecretSpare } from "@/lib/trades";
 import { millCardCopy, rerollCopyEdition, sellSecretCard } from "@/lib/dust.functions";
+import { counted } from "@/lib/trade-staging";
 
 /**
  * A server from before 20260930120000 refuses today's pull with `too_fresh`.
@@ -396,9 +397,9 @@ export function DustShopPanel({
     copies: DeskCopy[],
     { empty, what, ...rest }: { empty: string; what: string } & Partial<SpareListProps<DeskCopy>>,
   ) {
-    if (spares.isLoading)
-      return <p className="text-meta text-muted-foreground">Counting your cards…</p>;
     if (spares.isError) return <ListError what={what} onRetry={() => void spares.refetch()} />;
+    if (!counted(spares))
+      return <p className="text-meta text-muted-foreground">Counting your cards…</p>;
     if (copies.length === 0) return <p className="text-meta text-muted-foreground">{empty}</p>;
     return (
       <SpareList

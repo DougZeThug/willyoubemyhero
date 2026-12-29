@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
+  readAfresh,
   cardPullCountsKey,
   dustSparesKey,
   invalidateCardsMoved,
@@ -21,6 +22,44 @@ function seeded(keys: readonly (readonly unknown[])[]) {
   const stale = (k: readonly unknown[]) => qc.getQueryState(k)?.isInvalidated;
   return { qc, stale };
 }
+
+describe("readAfresh", () => {
+  /** A list on screen whose answers arrive when the test says so. */
+  function onScreen() {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const answers: ((list: string) => void)[] = [];
+    const queryFn = () => new Promise<string>((resolve) => answers.push(resolve));
+    const list = new QueryObserver(qc, { queryKey: ["list"], queryFn });
+    const leave = list.subscribe(() => {});
+    return { qc, answers, list, leave };
+  }
+
+  it("does not take a first answer sent for before the change", async () => {
+    const { qc, answers, list, leave } = onScreen();
+    const settled = readAfresh(qc, ["list"]);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[0]("before the pack");
+    await Promise.resolve();
+    expect(list.getCurrentResult()).toMatchObject({ data: undefined, isError: false });
+    answers[1]("with the pack");
+    await settled;
+    expect(list.getCurrentResult().data).toBe("with the pack");
+    leave();
+  });
+
+  it("keeps what is on the screen until the new answer is there", async () => {
+    const { qc, answers, list, leave } = onScreen();
+    answers[0]("yesterday's");
+    await vi.waitFor(() => expect(list.getCurrentResult().data).toBe("yesterday's"));
+    const settled = readAfresh(qc, ["list"]);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(list.getCurrentResult()).toMatchObject({ data: "yesterday's", isFetching: true });
+    answers[1]("today's");
+    await settled;
+    expect(list.getCurrentResult().data).toBe("today's");
+    leave();
+  });
+});
 
 describe("invalidateSpares", () => {
   it("reaches both caches of the list, including a counterparty's under the viewer prefix", async () => {

@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Fragment,
   useCallback,
@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Check, X } from "lucide-react";
 import { toast } from "sonner";
+import { useBackStep } from "@/hooks/use-back-step";
 import { useEventBundle } from "@/hooks/use-event-bundle";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { HoloCard } from "@/components/holo-card";
@@ -39,11 +40,9 @@ import { useStreakStatus } from "@/hooks/use-streak";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { heldByLabel } from "@/lib/card-pulls";
 import { ReadFailed } from "@/components/read-failed";
-import { CardViewer, type ViewerCard } from "@/components/card-viewer";
-import { IntroductionReplay } from "@/components/introduction-replay";
-import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
-import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
-import { displayCards, favouriteIdOf, secretViewerCard } from "@/components/viewer-cards";
+import type { ViewerCard } from "@/components/card-viewer";
+import { HeldCardViewer } from "@/components/held-card-viewer";
+import { displayCards, secretViewerCard } from "@/components/viewer-cards";
 import { QuietDisplay } from "@/components/quiet-stage";
 import { useFocusBack } from "@/hooks/use-focus-back";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
@@ -52,7 +51,6 @@ import { FirstPack } from "@/components/first-pack";
 import { RosterNames, RosterNamesWaiting } from "@/components/roster-names";
 import { VaultEmpty } from "@/components/vault-empty";
 import { isFirstVisit, mayBeFirstVisit } from "@/lib/first-visit";
-import { setTradeIntent } from "@/lib/trade-intent";
 import { VaultResults } from "@/components/vault-results";
 import { SetEmblem } from "@/components/set-emblem";
 import { SetIndex, SetList } from "@/components/set-index";
@@ -66,7 +64,6 @@ import { ShowcaseSheet } from "@/components/showcase-sheet";
 import { ShowcaseStage } from "@/components/showcase-stage";
 import { comeHome, flyCard, takeOff } from "@/lib/card-flight";
 import { keepPlace, placeHere } from "@/lib/binder-place";
-import { takeSecretIntent } from "@/lib/secret-intent";
 import { useStage } from "@/hooks/use-stage";
 import { TodayCard } from "@/components/today-card";
 import {
@@ -131,7 +128,8 @@ import {
   useVaultLastSeen,
 } from "@/lib/vault-last-seen";
 import { useRecentAcquisitions } from "@/hooks/use-recent-acquisitions";
-import { useSecretCollections } from "@/hooks/use-secret-collections";
+import { playerKnownAs, secretKnownAs } from "@/hooks/use-known-as";
+import { useSecretCollections, useSetName } from "@/hooks/use-secret-collections";
 import { cue } from "@/lib/card-sfx";
 
 export const Route = createFileRoute("/players/")({
@@ -183,30 +181,6 @@ function useVaultStreak(actor: string | null) {
   // a milestone cannot pay twice or show its reveal on two screens at once.
   const milestone = useMilestoneClaim(actor, streak);
   return { streak, streakPending, milestone };
-}
-
-/**
- * The introduction of the secret in the viewer: the button that plays it, and the film
- * over the viewer while it does. Neither on a card without one, nor on a phone that
- * cannot draw it.
- */
-function useViewerIntroduction(card: ViewerCard | undefined, mine: readonly OwnedSecret[]) {
-  const canPlay = useCanPlayIntroductions();
-  const replay = useIntroductionReplay(card?.id ?? "", true);
-  if (!card) return null;
-  const film = canPlay ? introOf(mine, card.id) : undefined;
-  return {
-    introduction: film ? { ref: replay.chipRef, play: () => replay.play(film) } : undefined,
-    over: replay.playing && (
-      <IntroductionReplay
-        replay={replay}
-        name={card.name}
-        card={{ front: card.frontUrl, back: card.backUrl }}
-        rarity={card.rarity}
-        backContent={card.back}
-      />
-    ),
-  };
 }
 
 /**
@@ -274,7 +248,6 @@ function PlayersPage() {
   // player's — see the note on useEventCardBack. A player's own back on their
   // locked slot would be half the reveal, printed on the thing hiding it.
   const cardBack = useEventCardBack(eventId);
-  const navigate = useNavigate();
   /**
    * The SEED is ephemeral on purpose while the sort itself is stored: a frozen
    * shuffle is not a shuffle, so a device that reloads on it gets a fresh deal.
@@ -334,6 +307,7 @@ function PlayersPage() {
   // holds. Shared now with the viewer, the trade screen and the shop, which print
   // the same names on the same cards.
   const collections = useSecretCollections();
+  const setName = useSetName();
   // The whole league's trophies, because the same rows badge your card backs and
   // fill your shelf. Public data, so this is the one collection query on this
   // page that is not scoped to whoever is holding the phone.
@@ -375,6 +349,11 @@ function PlayersPage() {
     /** The card that index meant when it was set — see `openSecretIndex`. */
     id: string;
   } | null>(null);
+  /** Back to its sleeve, whichever way it was sent. */
+  const cardStep = useBackStep("vaultCard", () => {
+    const id = openSecret?.id;
+    if (id) flyCard(secretFavouriteId(id), "close", () => setOpenSecret(null));
+  });
   // Reorder mode. Off by default and never persisted: it is a thing you turn on
   // for a moment, not a preference — and while it is off a shelf header has one
   // job, which is what stops the arrows being mistapped for the chevron.
@@ -514,15 +493,15 @@ function PlayersPage() {
    */
   const rosterAnswers = useCallback(
     (p: (typeof rows)[number]) =>
-      matches(p.participant.name) &&
+      matches(p.participant.name, [...playerKnownAs(p.participant), "Roster"]) &&
       passesFilter(filter, isLocked(p.id) ? 0 : (collected[p.id]?.count ?? 1)),
     [filter, matches, isLocked, collected],
   );
   const secretAnswers = useCallback(
     (card: OwnedSecret) =>
-      matches(card.name, [...(card.people ?? []), ...(card.aliases ?? [])]) &&
+      matches(card.name, secretKnownAs(card, setName(card.collection))) &&
       passesFilter(filter, card.count),
-    [filter, matches],
+    [filter, matches, setName],
   );
 
   // The ticket turns this into an "Offer waiting" slip, and only above zero. The
@@ -853,17 +832,31 @@ function PlayersPage() {
       }),
     [order, sectionsById, shelfOpen, rosterRows],
   );
-  /** What the search found, both kinds of card together: theirs as they stand here, and a count. */
+  /**
+   * What the search found, both kinds of card together: theirs as they stand here with how many
+   * copies that is, and a count of the rest.
+   */
   const answers = useMemo(() => {
+    const player = (p: (typeof rows)[number]) => ({
+      id: rosterFavouriteId(p.id),
+      copies: collected[p.id]?.count ?? 1,
+    });
+    const special = (s: OwnedSecret) => ({ id: secretFavouriteId(s.id), copies: s.count });
     const mine = order.flatMap((id) => {
       const section = sectionsById.get(id);
-      if (section?.kind === "favourites") return section.items.map((f) => f.key);
-      if (section?.kind === "secrets") return section.items.map((s) => secretFavouriteId(s.id));
-      if (section?.kind !== "roster") return [];
-      return rosterRows.filter((p) => !isLocked(p.id)).map((p) => rosterFavouriteId(p.id));
+      if (section?.kind === "favourites")
+        return section.items.map((f) => (f.kind === "roster" ? player(f.row) : special(f.card)));
+      if (section?.kind === "secrets") return section.items.map(special);
+      return section?.kind === "roster"
+        ? rosterRows.filter((p) => !isLocked(p.id)).map(player)
+        : [];
     });
-    return { mine, missing: rosterRows.filter((p) => isLocked(p.id)).length };
-  }, [order, sectionsById, rosterRows, isLocked]);
+    return {
+      mine: mine.map(({ id }) => id),
+      copies: mine.reduce((sum, { copies }) => sum + copies, 0),
+      missing: rosterRows.filter((p) => isLocked(p.id)).length,
+    };
+  }, [order, sectionsById, rosterRows, isLocked, collected]);
   // Only once both halves are in. "1 missing" over a read that is still out, or never came, is
   // a claim about a card that may well be theirs.
   const answered = wanted !== "" && held !== null && !rosterFailed && (!actor || !!secrets.data);
@@ -891,7 +884,7 @@ function PlayersPage() {
   } = showcase;
   const display = useDisplayPin(showcase);
   const displayEdit = useDisplayEdit(showcase);
-  const quiet = useQuietStage(actor);
+  const quiet = useQuietStage(actor, eventId);
   /** The Showcase has a way in on the fan as well, and that one keeps its own place. */
   const [shownFromView, setShownFromView] = useState(false);
   const viewButton = useFocusBack(
@@ -946,14 +939,6 @@ function PlayersPage() {
   const looking = vaultSearch(someone);
   const found = looking ? rosterRows.filter((p) => looking(p.participant.name)) : rosterRows;
 
-  // Sent here from the display on your own page, to look at one secret.
-  useEffect(() => {
-    if (ownedSecrets.length === 0) return;
-    const wanted = takeSecretIntent();
-    const card = ownedSecrets.find((c) => c.id === wanted);
-    if (card) setOpenSecret({ cards: [card], index: 0, id: card.id });
-  }, [ownedSecrets]);
-
   // Back from a card's page: name its sleeve before the browser takes its second picture,
   // so the card goes home rather than away. See card-flight.ts. And the focus with it, for
   // whoever went out with a keyboard and would otherwise be back at the top of the page.
@@ -1004,26 +989,11 @@ function PlayersPage() {
   })();
   // Gone from the list is closed, and not merely out of sight: a card left open here would
   // come back up by itself the next time its shelf did.
-  if (openSecret && openSecretIndex === null) setOpenSecret(null);
-  const viewerIntroduction = useViewerIntroduction(
-    openSecretIndex !== null
-      ? openSecretCards[openSecretIndex]
-      : quiet.details
-        ? lineUp.find((c) => favouriteIdOf(c) === quiet.open?.id)
-        : undefined,
-    ownedSecrets,
-  );
-  /** Off to the Trading Post with a spare of this one already in mind. */
-  const offer = (card: ViewerCard | undefined) => {
-    if (!card) return;
-    setTradeIntent(
-      card.kind === "secret"
-        ? { side: "give", kind: "secret", secretCardId: card.id, name: card.name }
-        : { side: "give", kind: "roster", eventParticipantId: card.id },
-    );
-    void navigate({ to: "/players/trade" });
-  };
-
+  const secretGone = openSecret !== null && openSecretIndex === null;
+  const { back: closeSecret } = cardStep;
+  useEffect(() => {
+    if (secretGone) closeSecret();
+  }, [secretGone, closeSecret]);
   /**
    * The secrets the "new since" strip is showing, in the order it shows them.
    *
@@ -1122,6 +1092,7 @@ function PlayersPage() {
   /** Acted on, so there is nothing new any more. A look alone never does this. */
   const dismissNew = useCallback(() => markVaultSeen(), []);
 
+  const takeCardStep = cardStep.take;
   const openNewCard = useCallback(
     (item: NewSinceItem) => {
       // Before opening, not after: a roster tap navigates away, and a write that
@@ -1137,10 +1108,11 @@ function PlayersPage() {
           index: both ? 0 : index,
           id: item.id,
         });
+        takeCardStep();
       }
       markVaultSeen();
     },
-    [stripSecrets],
+    [stripSecrets, takeCardStep],
   );
 
   const setsDone = {
@@ -1174,6 +1146,7 @@ function PlayersPage() {
       name: s.name,
       people: s.people ?? [],
       aliases: s.aliases ?? [],
+      set: setName(s.collection),
     }).join(", ");
     return (
       <div key={s.id} className="nf-tile relative">
@@ -1185,9 +1158,12 @@ function PlayersPage() {
           onClick={(e) => {
             // Safari leaves a tapped button without it, and the viewer hands it back on closing.
             e.currentTarget.focus({ preventScroll: true });
-            flyCard(favourite, "open", () =>
-              setOpenSecret({ cards: null, index: visibleSecrets.indexOf(s), id: s.id }),
-            );
+            // Together, as the browser may hold the change of screens back for a frame or two. A
+            // Back in between would take the step away from a card that then opens without one.
+            flyCard(favourite, "open", () => {
+              setOpenSecret({ cards: null, index: visibleSecrets.indexOf(s), id: s.id });
+              cardStep.take();
+            });
           }}
           // One sentence again: the art and the caption both say the name.
           aria-label={[s.name, people, foundBy, wanted && IN_VAULT, caption, copies, held]
@@ -1259,6 +1235,13 @@ function PlayersPage() {
     const copies = collected[p.id]?.count ?? 0;
     const favourite = rosterFavouriteId(p.id);
     const collectors = heldByLabel(pullCounts.data?.[p.id]);
+    // The reason it is here, when what was typed is their nickname or their team.
+    const foundBy = namesFoundBy(asking, {
+      name,
+      people: [],
+      aliases: playerKnownAs(p.participant),
+      set: "Roster",
+    }).join(", ");
     const tileBadge = cardBadge(
       { label: rarity.label, reason: "", accent: rarity.accent },
       locked ? "standard" : toEdition(collected[p.id]?.edition),
@@ -1285,7 +1268,7 @@ function PlayersPage() {
           // with its caption under it says the name twice and that it is missing twice.
           aria-label={
             locked
-              ? [name, held !== null && "missing from your Vault", collectors]
+              ? [name, foundBy, held !== null && "missing from your Vault", collectors]
                   .filter(Boolean)
                   .join(", ")
               : undefined
@@ -1334,6 +1317,11 @@ function PlayersPage() {
               )
             )}
           </div>
+          {foundBy && (
+            <div className="nf-tile-people" aria-hidden={locked || undefined}>
+              {foundBy}
+            </div>
+          )}
           {(lone || view !== "compact" || wanted) && (
             <div className="nf-tile-meta" aria-hidden={locked || undefined}>
               {wanted && !locked && <div className="text-mint">{IN_VAULT}</div>}
@@ -1479,7 +1467,7 @@ function PlayersPage() {
           goes `inert` while this is up: every shelf behind a full-screen card is
           still in the tab order and the accessibility tree otherwise. */}
       {openSecretIndex !== null && (
-        <CardViewer
+        <HeldCardViewer
           cards={openSecretCards}
           index={openSecretIndex}
           // The list travels with the index, so a swipe out of a card opened from
@@ -1492,14 +1480,9 @@ function PlayersPage() {
               id: openSecretCards[index]?.id ?? prev?.id ?? "",
             }))
           }
-          onClose={() => {
-            const card = openSecretCards[openSecretIndex];
-            if (!card) return setOpenSecret(null);
-            return flyCard(secretFavouriteId(card.id), "close", () => setOpenSecret(null));
-          }}
-          onOffer={() => offer(openSecretCards[openSecretIndex])}
+          onClose={cardStep.back}
           display={display}
-          {...viewerIntroduction}
+          mine={ownedSecrets}
         />
       )}
       <ShowcaseDisplay
@@ -1518,27 +1501,14 @@ function PlayersPage() {
         onRetry={rereadCards}
         // Here for both kinds, and on the stage's own place in the history: a player's page is
         // one step further, and Back from that one is this card again as well.
-        details={(viewer) => {
-          const card = viewer.cards[viewer.index];
-          return (
-            <CardViewer
-              {...viewer}
-              onDetails={
-                card?.kind === "roster"
-                  ? () =>
-                      void navigate({
-                        to: "/players/$id",
-                        params: { id: card.id },
-                        state: { binder: visibleRoster },
-                      })
-                  : undefined
-              }
-              onOffer={() => offer(card)}
-              display={display}
-              {...viewerIntroduction}
-            />
-          );
-        }}
+        details={(viewer) => (
+          <HeldCardViewer
+            {...viewer}
+            display={display}
+            mine={ownedSecrets}
+            binder={visibleRoster}
+          />
+        )}
       />
       <div
         className="mx-auto max-w-[1270px] px-page-x pb-8 pt-3 wide:pt-7"
@@ -1620,6 +1590,7 @@ function PlayersPage() {
                           quiet.present();
                         }}
                         onEdit={stageEditor.start ? () => setEditingStage(true) : undefined}
+                        editing={editingStage}
                         edited={<DisplayEdited edit={displayEdit} />}
                       />
                     )
@@ -1686,6 +1657,7 @@ function PlayersPage() {
                     <VaultResults
                       showRef={showButton}
                       mine={answered ? answers.mine.length : 0}
+                      copies={answers.copies}
                       missing={answered ? answers.missing : 0}
                       onShow={() => quiet.lineUp(answers.mine)}
                     />

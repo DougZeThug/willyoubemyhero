@@ -26,6 +26,14 @@ one you hand over is a choice and the finish travels with the card. A secret you
 too, and is let in by **Include last copies**, with the number of them on it. Somebody with only a
 handful of cards, or with nothing spare, sees everything at once.
 
+As soon as one of a card's copies is chosen, all of them say what that leaves: "2 → 1 held". With the
+last of them it is "2 → 0 held", and over Done stands "You will have no copy of Wren Cobble left." The
+tray behind the sheet says both again. It counts what comes back: your only Wren for theirs is "1 → 1
+held" and no warning. A secret may still go, all copies of it. A player's card may not: with every copy
+of one chosen it says "Keep one copy of Alice Ace.", Review stays grey under the same words, and either
+finish can be the one that goes. Their side is held to that too: "Bob Blitz has to keep one copy of
+Alice Ace."
+
 **Ask for Bob's cards** opens theirs, with **Missing from my Vault** to narrow it to what you do not
 have.
 
@@ -230,8 +238,10 @@ limit is announced before it is hit. Each screen of the three gives its question
 ## Edge cases
 
 - **Your last mythic.** Any secret copy is tradeable, so a single-copy secret is
-  offered like any other. The tile carries a marker reading "last copy". Once it is on the table one
-  warning over Send offer says it in words: "You will have no copy of Gary the Grill left." It goes by
+  offered like any other. The tile carries a marker reading "last copy". Somebody who came here from
+  such a card reads "Offer Gary the Grill · Your last copy" over the list of people, and never that it
+  is a spare. From the moment it is chosen, on the tray and once more over Send offer, one warning says
+  it in words: "You will have no copy of Gary the Grill left." It goes by
   the whole deal, so both of two copies count and one of two does not, and it says the same about the
   other side: "Bob Blitz will have no copy of Gary the Grill left." It is a warning and not a
   confirmation dialog: visible, not in the way. The person who answers reads the same words
@@ -243,8 +253,10 @@ limit is announced before it is hit. Each screen of the three gives its question
   until tomorrow. It is that day's slot, and trading it away would hand its owner
   a second pull. The same rule refuses it in the database.
 - **Two copies of the same card in one offer.** Allowed, and it is why an item
-  names a copy rather than a card. What is refused is staking every copy you
-  hold.
+  names a copy rather than a card. What is refused is staking every copy of a
+  player's card, by either side, also when another copy of it comes back. The
+  screen says so before Review. If another trade leaves you one copy while you
+  are on the last look, Send offer goes grey with the same words under it.
 - **Staking the same copy twice.** Impossible: the tile is a toggle, and the
   database refuses a duplicate item as well.
 - **A collector.** Somebody with an account who is not a combine athlete can be

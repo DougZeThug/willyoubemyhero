@@ -12,7 +12,8 @@ import { FrontDoor } from "@/components/front-door";
 import { LineLink } from "@/components/line-row";
 import { Medals, type Medal } from "@/components/medals";
 import { DisplayEdited } from "@/components/display-saved";
-import { QuietDisplayAway } from "@/components/quiet-stage";
+import { HeldCardViewer } from "@/components/held-card-viewer";
+import { QuietDisplay } from "@/components/quiet-stage";
 import { ReadFailed } from "@/components/read-failed";
 import { SetEmblem } from "@/components/set-emblem";
 import { ShowcaseSheet } from "@/components/showcase-sheet";
@@ -36,6 +37,7 @@ import { useMyCollection } from "@/hooks/use-my-collection";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
 import { useEventCardBack, useEventCardUrls } from "@/hooks/use-photo-urls";
 import { useDisplayEdit } from "@/hooks/use-display-change";
+import { useDisplayPin } from "@/hooks/use-display-pin";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useSecretCollections, useSetName } from "@/hooks/use-secret-collections";
 import { useStage } from "@/hooks/use-stage";
@@ -200,7 +202,7 @@ function YouPage() {
   };
   const cards = useEventCardUrls(idOf(event));
   const cardBack = useEventCardBack(idOf(event));
-  const quiet = useQuietStage(actor);
+  const quiet = useQuietStage(actor, idOf(event));
   const { loading: accountLoading } = useAuthUser();
   const faceUp = useMemo(
     () => (bundle?.participants ?? []).filter((p) => mine.collection[p.id]),
@@ -228,7 +230,15 @@ function YouPage() {
   const onRoster = rosterKnown(roster)
     ? (bundle?.participants.some((p) => p.participant_id === member?.participantId) ?? false)
     : null;
+  const display = useDisplayPin(stage);
   const displayEdit = useDisplayEdit(stage);
+  /** Whether everything that stands on the stage has been read, on the way back from another page. */
+  const stageRead =
+    !settled || eventLoading || secrets.isLoading
+      ? "waiting"
+      : prints === null
+        ? "failed"
+        : "known";
   const [editing, setEditing] = useState(false);
   const [reading, setReading] = useState(false);
   const gameDay = eventTabs(navTabs(useNavShape(event)));
@@ -275,8 +285,14 @@ function YouPage() {
 
   return (
     <div className="card-bg min-h-[var(--page-min-h)]">
-      <QuietDisplayAway
+      <QuietDisplay
         quiet={quiet}
+        read={stageRead}
+        onRetry={rereadCards}
+        // Over the stage and not in the Vault: Back is the card they were showing somebody.
+        details={(viewer) => (
+          <HeldCardViewer {...viewer} display={display} mine={ownedSecrets ?? []} />
+        )}
         cards={
           quiet.open
             ? displayCards(quiet.open.ids, {
@@ -367,6 +383,7 @@ function YouPage() {
                 line={stage.editor.line}
                 late={stage.missing}
                 onEdit={stage.editor.start ? () => setEditing(true) : undefined}
+                editing={editing}
                 onOpen={(id) => quiet.show(stage.ids, id, stage.editor.line)}
                 edited={<DisplayEdited edit={displayEdit} />}
                 className="mt-6"
