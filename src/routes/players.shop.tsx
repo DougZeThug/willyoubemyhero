@@ -108,6 +108,13 @@ function ShopPage() {
 
   const [area, setArea] = useState<Area>("cards");
   const [listing, setListing] = useState(false);
+  const list = () => {
+    setArea("stall");
+    setListing(true);
+  };
+  // With nothing on the shelf the way to put something there stands under the invitation to, and
+  // not across the page from it as well.
+  const bare = !market.isError && market.data?.listings.length === 0;
   const rosterIds = useMemo(() => (bundle?.participants ?? []).map((p) => p.id), [bundle]);
   const heldOf = useHeld(event?.id ?? null, rosterIds);
 
@@ -256,6 +263,7 @@ function ShopPage() {
                   show={area}
                   listing={listing}
                   onListing={setListing}
+                  onList={bare ? list : undefined}
                   onEarn={() => setArea("desk")}
                   dustOn
                 />
@@ -276,17 +284,12 @@ function ShopPage() {
                 )}
               </p>
               {area === "cards" ? (
-                <button
-                  type="button"
-                  className="nf-btn nf-btn-alt w-full"
-                  onClick={() => {
-                    setArea("stall");
-                    setListing(true);
-                  }}
-                >
-                  List a spare
-                  <ArrowRight aria-hidden className="h-4 w-4" />
-                </button>
+                !bare && (
+                  <button type="button" className="nf-btn nf-btn-alt w-full" onClick={list}>
+                    List a spare
+                    <ArrowRight aria-hidden className="h-4 w-4" />
+                  </button>
+                )
               ) : (
                 <button
                   type="button"

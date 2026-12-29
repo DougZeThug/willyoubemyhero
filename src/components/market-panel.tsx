@@ -79,6 +79,8 @@ export type MarketPanelProps = {
   /** Whether the "List a spare" sheet is open. The page opens it from beside the shelf too. */
   listing?: boolean;
   onListing?: (open: boolean) => void;
+  /** Off to listing something. Handed over while the shelf is empty: it is all there is to do. */
+  onList?: () => void;
   /** Off to the counter where dust is made, from a price that cannot be met. */
   onEarn?: () => void;
   /**
@@ -173,6 +175,7 @@ export function MarketPanel({
   show,
   listing = false,
   onListing,
+  onList,
   onEarn,
 }: MarketPanelProps) {
   const qc = useQueryClient();
@@ -452,6 +455,15 @@ export function MarketPanel({
               <p className="mt-2 text-sm text-muted-foreground">
                 Put a spare on the shelf and name your price.
               </p>
+              {onList && (
+                <button
+                  type="button"
+                  onClick={onList}
+                  className="nf-btn nf-btn-outline nf-btn-sm mt-4"
+                >
+                  List a spare
+                </button>
+              )}
             </div>
           ) : (
             <ul className="nf-counter">

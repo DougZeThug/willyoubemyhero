@@ -270,7 +270,8 @@ them and a swipe alike.
 
 **Market** has three parts. _Cards_ is the shelf with a price tag on each. _My stall_ is what
 you are selling. _Dust desk_ holds the bonus pull, burning a spare, selling a secret and
-re-rolling a finish. Somebody without a name is met by "Sell spare cards for Dust" and the
+re-rolling a finish. "List a spare" stands beside the shelf under your balance, and while nothing is
+for sale under the invitation in its middle, never in both places. Somebody without a name is met by "Sell spare cards for Dust" and the
 example above. Everything that spends or destroys now has a **review step** with the
 copies, the price and the balance before and after. If the signal drops after you have said
 yes, trying again can never charge twice. If the answer takes longer than six seconds the

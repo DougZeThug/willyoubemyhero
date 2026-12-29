@@ -9,6 +9,9 @@ import { Route } from "./players.shop";
 const member = vi.hoisted(() => ({ current: null as { participantId: string } | null }));
 const dustOn = vi.hoisted(() => ({ current: true }));
 const balance = vi.hoisted(() => ({ current: null as number | null }));
+const shelf = vi.hoisted(() => ({
+  current: { data: undefined as { listings: object[] } | undefined, isError: false },
+}));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -60,16 +63,22 @@ vi.mock("@/hooks/use-photo-urls", () => ({
   useEventCardBack: () => ({ data: undefined }),
   useEventCardUrls: () => ({ data: undefined }),
 }));
-vi.mock("@/hooks/use-market", () => ({ useMarketListings: () => ({ data: undefined }) }));
+vi.mock("@/hooks/use-market", () => ({ useMarketListings: () => shelf.current }));
 vi.mock("@/hooks/use-trade-nudge", () => ({ useTradeNudge: vi.fn() }));
 vi.mock("@/lib/member.functions", () => ({ getClaimRoster: "fn:roster" }));
 vi.mock("@/components/dust-shop", () => ({ DustShopPanel: () => <p>the desk</p> }));
 vi.mock("@/components/market-panel", () => ({
-  MarketPanel: (props: { show: string; listing?: boolean; onEarn?: () => void }) => (
+  MarketPanel: (props: {
+    show: string;
+    listing?: boolean;
+    onList?: () => void;
+    onEarn?: () => void;
+  }) => (
     <p>
       the {props.show}
       {props.listing && ", listing"}
       <button onClick={props.onEarn}>Earn dust</button>
+      {props.onList && <button onClick={props.onList}>List a spare</button>}
     </p>
   ),
 }));
@@ -80,6 +89,7 @@ beforeEach(() => {
   member.current = null;
   dustOn.current = true;
   balance.current = null;
+  shelf.current = { data: undefined, isError: false };
 });
 
 describe("the unclaimed shop", () => {
@@ -151,6 +161,26 @@ describe("the three rooms", () => {
     render(<Page />);
     await userEvent.click(screen.getByRole("button", { name: "List a spare" }));
     expect(screen.getByText("the stall, listing")).toBeInTheDocument();
+  });
+
+  it("has that one way there, beside the balance or under the empty shelf", async () => {
+    const aside = () => within(screen.getByRole("complementary", { name: "Your balance" }));
+    const ways = () => screen.getAllByRole("button", { name: "List a spare" });
+    shelf.current = { data: { listings: [{}] }, isError: false };
+    const { rerender } = render(<Page />);
+    expect(ways()).toEqual([aside().getByRole("button")]);
+    // A shelf that could not be read is not an empty one, whatever was on it before.
+    shelf.current = { data: { listings: [] }, isError: true };
+    rerender(<Page />);
+    expect(ways()).toEqual([aside().getByRole("button")]);
+
+    shelf.current = { data: { listings: [] }, isError: false };
+    rerender(<Page />);
+    expect(ways()).toHaveLength(1);
+    expect(aside().queryByRole("button")).toBeNull();
+    await userEvent.click(ways()[0]!);
+    expect(screen.getByText("the stall, listing")).toBeInTheDocument();
+    expect(aside().getByRole("button", { name: "Back to cards" })).toBeInTheDocument();
   });
 
   it("sends somebody who is short to the desk, where dust is made", async () => {

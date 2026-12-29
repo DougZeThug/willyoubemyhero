@@ -570,6 +570,19 @@ describe("provenance on the shelf", () => {
   });
 });
 
+describe("an empty shelf", () => {
+  it("has the way to put something there under its invitation, where the page hands it one", async () => {
+    browseFn.mockResolvedValue({ listings: [], nudgeTopic: null });
+    const onList = vi.fn();
+    renderPanel({ onList });
+    const said = await screen.findByText("Put a spare on the shelf and name your price.");
+    const way = within(said.parentElement!).getByRole("button", { name: "List a spare" });
+    expect(said.nextElementSibling).toBe(way);
+    await userEvent.click(way);
+    expect(onList).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("failed reads", () => {
   it("says the market failed rather than that nothing is for sale, and Try again refetches", async () => {
     browseFn.mockRejectedValue(new Error("boom"));
