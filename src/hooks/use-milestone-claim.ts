@@ -7,6 +7,7 @@ import type { StreakStatus } from "@/lib/streaks.functions";
 import {
   previousDay,
   STREAK_RESET_MILESTONE,
+  rewardName,
   streakMilestone,
   waitingRewards,
 } from "@/lib/streaks";
@@ -175,7 +176,7 @@ export function useMilestoneClaim(actor: string | null, streak: StreakStatus | n
   const claimError = !claimFailure
     ? null
     : streak && wentThrough(claimFailure, streak)
-      ? `${streakMilestone(claimFailure.days)?.label ?? "That reward"} was collected. The card is in your vault.`
+      ? `The ${rewardName(claimFailure)} was collected. The card is in your vault.`
       : claimFailure.run === run && claimFailure.days === claimable?.days
         ? claimFailure.message
         : null;

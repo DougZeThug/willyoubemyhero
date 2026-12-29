@@ -1156,7 +1156,7 @@ test.describe("the vault's Today card", () => {
 
     await page.goto("/players");
     await expect(page.getByRole("button", { name: /^day 3 of your streak/i })).toBeVisible();
-    await page.getByRole("button", { name: "Claim Three Days" }).click();
+    await page.getByRole("button", { name: "Claim day 3 reward" }).click();
     // The same ceremony the pack summary opens, from a surface the stand is long
     // gone from.
     await expect(page.getByTestId("milestone-reveal")).toBeVisible({ timeout: 20_000 });

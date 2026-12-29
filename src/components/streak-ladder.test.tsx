@@ -112,7 +112,9 @@ describe("StreakLadder", () => {
     // Deliberately read-only: claiming lives where the run was extended, and a
     // third button for a once-a-run action is a third way for it to half-happen.
     render(<StreakLadder streak={streak({ current: 8 })} history={[]} />);
-    expect(screen.getByText("One Week is waiting, and 1 more after it.")).toBeInTheDocument();
+    expect(
+      screen.getByText("The day 7 reward is waiting, and 1 more after it."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /claim it on the vault/i })).toHaveAttribute(
       "href",
       "/players",
@@ -136,7 +138,9 @@ describe("StreakLadder", () => {
 
   it("says why the biggest reward is not the one on offer", () => {
     render(<StreakLadder streak={streak({ current: 60 })} history={[]} />);
-    expect(screen.getByText("Thirty Days is waiting, and 4 more after it.")).toBeInTheDocument();
+    expect(
+      screen.getByText("The day 30 reward is waiting, and 4 more after it."),
+    ).toBeInTheDocument();
     const sixty = screen.getByText("Sixty Days").closest("li")!;
     expect(within(sixty).getByText(/collected last/i)).toBeInTheDocument();
   });
@@ -146,7 +150,9 @@ describe("StreakLadder", () => {
     s.milestones = s.milestones.map((m) => ({ ...m, claimed: m.days < 60 }));
     render(<StreakLadder streak={s} history={[]} />);
     expect(
-      screen.getByText("Sixty Days is waiting. Collecting it starts your streak over at Day 1."),
+      screen.getByText(
+        "The day 60 reward is waiting. Collecting it starts your streak over at Day 1.",
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/collected last/i)).not.toBeInTheDocument();
   });

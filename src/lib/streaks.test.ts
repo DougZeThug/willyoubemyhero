@@ -117,9 +117,9 @@ describe("waitingRewards", () => {
 
   it("is put into words by the same order", () => {
     expect(waitingLine(waitingRewards(ladder(60)))).toBe(
-      "Thirty Days is waiting, and 4 more after it.",
+      "The day 30 reward is waiting, and 4 more after it.",
     );
-    expect(waitingLine(waitingRewards(ladder(3)))).toBe("Three Days is waiting.");
+    expect(waitingLine(waitingRewards(ladder(3)))).toBe("The day 3 reward is waiting.");
     expect(waitingLine([])).toBeNull();
   });
 });

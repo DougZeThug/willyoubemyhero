@@ -5,6 +5,7 @@ import {
   STREAK_RESET_MILESTONE,
   STREAK_RESET_NOTE,
   rewardLine,
+  rewardName,
   waitingLine,
   type StreakMilestoneStatus,
 } from "@/lib/streaks";
@@ -12,8 +13,8 @@ import { throughDoor } from "@/lib/way-out";
 
 /**
  * The claim control for an earned streak rung: the button when this device can
- * claim, the way to an account when it cannot. Beside it what it pays, because "Three Days" is
- * the name of the wait and not of the card. And what is behind it: how many more are
+ * claim, the way to an account when it cannot. Beside it what it pays, because "day 3" is
+ * when it was earned and not what the card is. And what is behind it: how many more are
  * waiting, or that this one starts the run over.
  *
  * Nothing waiting leaves only the line about the last claim, if there is one: a reward that
@@ -79,7 +80,7 @@ export function StreakClaim({
           className="nf-btn nf-btn-alt nf-btn-sm disabled:opacity-55"
           data-testid={testId}
         >
-          {claiming ? "Opening…" : `Claim ${reward.label}`}
+          {claiming ? "Opening…" : `Claim ${rewardName(reward)}`}
         </button>
         <span className="min-w-0 flex-1 basis-24 text-meta leading-snug text-muted-foreground">
           {pays} {note}
