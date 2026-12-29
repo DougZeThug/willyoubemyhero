@@ -334,6 +334,9 @@ const FACES = [
   { x: 0.55, y: 0.47 },
 ];
 
+/** Of the two sets whose badge starts out with an animal lying low on its card, between its eyes. */
+const LOW = { pets: { x: 0.62, y: 0.53 }, legacyPets: { x: 0.72, y: 0.52 } };
+
 test("the medal of a set has the part of the card in it where the face is", async ({
   page,
   server,
@@ -348,32 +351,51 @@ test("the medal of a set has the part of the card in it where the face is", asyn
   await collector(page, server);
   server.set("getMySecrets", {
     pulled: spares.secrets.length,
-    cards: secrets.map((card) => ({ ...card, artUrl: art })),
+    cards: [
+      ...secrets.map((card) => ({ ...card, artUrl: art })),
+      ...Object.keys(LOW).map((set) => ({
+        ...secrets[0],
+        id: set,
+        collection: set,
+        artUrl: art,
+      })),
+    ],
+  });
+  server.set("getCollectionTrophies", {
+    trophies: [
+      ...trophies,
+      ...Object.keys(LOW).map((set) => ({ ...trophies[0], collection: set, size: 1 })),
+    ],
   });
   await page.goto("/you");
   const medals = page.locator(".nf-medals .nf-emblem");
-  await expect(medals).toHaveCount(6);
+  await expect(medals).toHaveCount(8);
   await medals.first().scrollIntoViewIfNeeded();
-  await expect(medals.locator("img")).toHaveCount(6);
+  await expect(medals.locator("img")).toHaveCount(8);
   for (const medal of await medals.all()) {
-    const off = await medal.evaluate((circle, faces) => {
-      const img = circle.querySelector("img")!;
-      const c = circle.getBoundingClientRect();
-      const p = img.getBoundingClientRect();
-      // Across, the picture is as wide as its box; down, the box ends before the card does.
-      const from = (x: number, y: number) =>
-        Math.hypot(
-          p.left + x * p.width - (c.left + c.width / 2),
-          p.top + y * 1.4 * p.width - (c.top + c.height / 2),
-        ) /
-        (c.width / 2);
-      return {
-        faces: faces.map((at) => from(at.x, at.y)),
-        gap: Math.max(p.left - c.left, p.top - c.top, c.right - p.right, c.bottom - p.bottom),
-      };
-    }, FACES);
+    const set = await medal.getAttribute("data-face-of");
+    const low = set && set in LOW ? LOW[set as keyof typeof LOW] : null;
+    const off = await medal.evaluate(
+      (circle, faces) => {
+        const img = circle.querySelector("img")!;
+        const c = circle.getBoundingClientRect();
+        const p = img.getBoundingClientRect();
+        // Across, the picture is as wide as its box; down, the box ends before the card does.
+        const from = (x: number, y: number) =>
+          Math.hypot(
+            p.left + x * p.width - (c.left + c.width / 2),
+            p.top + y * 1.4 * p.width - (c.top + c.height / 2),
+          ) /
+          (c.width / 2);
+        return {
+          faces: faces.map((at) => from(at.x, at.y)),
+          gap: Math.max(p.left - c.left, p.top - c.top, c.right - p.right, c.bottom - p.bottom),
+        };
+      },
+      low ? [low] : FACES,
+    );
     // Nought is the middle of the medal and one its rim.
-    for (const at of off.faces) expect(at).toBeLessThan(0.85);
+    for (const at of off.faces) expect(at).toBeLessThan(low ? 0.15 : 0.85);
     // And no side of the circle is left without picture. Its own edge is two pixels.
     expect(off.gap).toBeLessThanOrEqual(2);
   }

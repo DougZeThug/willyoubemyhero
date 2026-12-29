@@ -12,28 +12,34 @@ import { cn } from "@/lib/utils";
 export function SetEmblem({
   collection,
   name,
+  size,
   cards,
   sets,
   className,
 }: {
   collection: string;
   name: string;
+  /** How many cards the set had when it was finished. */
+  size: number;
   /** Everything they hold, from this set or not. */
   cards: readonly OwnedSecret[];
   sets?: readonly SecretCollection[];
   className?: string;
 }) {
-  const face = cards
-    .filter((card) => card.collection === collection && card.artUrl)
-    .reduce<OwnedSecret | null>((a, b) => (a && a.id < b.id ? a : b), null);
+  const held = cards.filter((card) => card.collection === collection && card.artUrl);
+  const face = held.reduce<OwnedSecret | null>((a, b) => (a && a.id < b.id ? a : b), null);
+  // A set's own crop is cut for the card its badge starts out with. With one traded away that may
+  // be the one that is gone, and the crop for every card is the safer one again.
+  const whole = new Set(held.map((card) => card.id)).size >= size;
   const accent = setAccent(collection, sets);
   return (
     <span
       aria-hidden
+      data-face-of={whole ? collection : undefined}
       className={cn("nf-emblem", className)}
       style={accent ? ({ "--set-accent": accent } as CSSProperties) : undefined}
     >
-      <PrintImage url={face?.artUrl ?? null} name={name} sizes="96px" className="nf-emblem-face" />
+      <PrintImage url={face?.artUrl ?? null} name={name} sizes="128px" className="nf-emblem-face" />
     </span>
   );
 }
