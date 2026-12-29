@@ -559,11 +559,20 @@ test.describe("a secret in the pack", () => {
     // The phone's own way, out of the next one's details and then out of the recap's stage.
     await page.getByRole("button", { name: "Details" }).click();
     await expect(details.getByRole("button", { name: /^Trade a spare/ })).toBeVisible();
+    // Beside its better copy and back: the common one again, at the button that led there.
+    const both = details.getByRole("button", { name: /^View both/ });
+    await both.click();
+    await page.getByRole("button", { name: "Next: Kit Cobble, Rare" }).click();
+    await expect(page.getByRole("dialog", { name: "Kit Cobble, Rare" })).toBeVisible();
+    await page.goBack();
+    await expect(both).toBeFocused();
+    await expect(facts.getByText("Common", { exact: true }).first()).toBeVisible();
     await page.goBack();
     await expect(stage).toContainText("Card 3 of 3");
     await page.goBack();
     await expect(stage).toBeHidden();
     await expect(packRecap(page)).toBeVisible();
+    await expect(packRecord(page).getByRole("button", { name: /Dana Brook/ })).toBeFocused();
     await expect(page).toHaveURL(/\/players\/pack$/);
     expect(draws()).toBe(drawn);
   });
