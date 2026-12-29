@@ -51,7 +51,9 @@ how many copies you keep — with "Keep it" and "Sell for N". Yes sells the copy
 the pack just dealt: a secret by the very row it minted, a roster card by the copy
 pulled on the pack's own day. The line then reads "Sold · +N". A refusal stays in
 the dialog as one line beside the button, and the receipt looks again at what you
-hold. Offline, the button is disabled.
+hold. Offline, the button is disabled. A screen reader hears which card each button
+sells: "Sell for 15 dust, Pickles, Pets, Common", and "card 1 of 3" after it when two
+lines would sound the same.
 
 **Looking closer.** A tap on a line, or on the card above it, holds that card up, and
 Details there reads like Details in the vault, with who is on a secret and what it

@@ -466,6 +466,19 @@ test.describe("a secret in the pack", () => {
     await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
     const prices = packRecord(page).getByRole("button", { name: "Sell for 15" });
     await expect(prices).toHaveCount(3);
+    // Each says which card it is for, and still does after a look at one of them.
+    const each = async () => {
+      for (const [i, name] of names.entries())
+        await expect(prices.nth(i)).toHaveAccessibleName(`Sell for 15 dust, ${name}, Common`);
+    };
+    await each();
+    await packRecord(page).getByRole("button", { name: /^Dana Brook/ }).click(); // prettier-ignore
+    await page.getByRole("button", { name: "Details" }).click();
+    await expect(page.getByTestId("card-viewer")).toBeVisible();
+    await page.goBack();
+    await page.goBack();
+    await expect(packRecord(page).getByRole("button", { name: /^Dana Brook/ })).toBeFocused();
+    await each();
 
     server.set("getTradeSpares", holding(...older, spareOf("sec-a", "pull-sec-a")));
     await page.reload();
