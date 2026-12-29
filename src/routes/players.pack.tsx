@@ -909,7 +909,9 @@ function PackPage() {
           if (keys.length > 0) markTrophiesCelebrated(keys);
         }
         setSlots(res.cards);
-        setDealt({ day: sentOn, at: Date.now() });
+        // The server's own day and not the one it was asked on: a pack asked for at 11:59 can be
+        // the next day's by the time it is dealt, and the copies are filed under that one.
+        setDealt({ day: res.day, at: Date.now() });
         setOpenState("idle");
         await Promise.all([
           qc.invalidateQueries({ queryKey: packStatusKey(sentAs) }),

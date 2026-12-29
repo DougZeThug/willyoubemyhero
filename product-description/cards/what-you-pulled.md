@@ -70,9 +70,12 @@ of the same card, at the same level or a better one, never takes its place.
 | Could not be read                            | "Can't check right now", and one "Try again" for the pack |
 
 Only a card that had a price gets one of these, except that a card which has left
-says so whatever it was. "Spare · 2 held" is only said when two are held now;
-otherwise the same line reads "Spare when opened". If the card goes while the
-question is up, the question becomes "Nothing was sold" with the reason.
+says so whatever it was, and that "Try again" is there when any of the cards could
+not be checked. A card that was traded away and has come back is yours again, and
+is read as the copy this pack dealt. The stamp says "Spare" whatever has happened
+since. Resting a mouse on it adds "Spare · 2 held" while two are held, and "Spare
+when opened" otherwise. If the card goes while the question is up, the question
+becomes "Nothing was sold" with the reason.
 
 **The collection counter.** Hidden for the whole reveal and shown here. A running
 total during the reveal would turn each card into an increment.

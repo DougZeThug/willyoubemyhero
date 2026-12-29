@@ -65,7 +65,15 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 
 vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
-vi.mock("@/hooks/use-back-step", () => import("@/test/back-step"));
+const stepTaken = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/use-back-step", async () => {
+  const fake = await import("@/test/back-step");
+  const useBackStep: typeof fake.useBackStep = (...args) => {
+    const step = fake.useBackStep(...args);
+    return { ...step, take: () => (stepTaken(), step.take()) };
+  };
+  return { useBackStep };
+});
 vi.mock("@tanstack/react-start", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, useServerFn: (fn: unknown) => fn };
@@ -509,6 +517,33 @@ describe("a secret open in the viewer", () => {
     expect(screen.getByRole("dialog", { name: "The Gazebo" })).toBeInTheDocument();
     return view;
   }
+
+  it("takes its step in the history with the card and not before it", async () => {
+    // The browser may hold a change of screens back. Gone back in between, the card would open
+    // with no step of its own, and the next Back would leave the vault with it still up.
+    let change: (() => void) | undefined;
+    const settled = Promise.resolve();
+    vi.stubGlobal("CSS", { escape: (s: string) => s, supports: () => true });
+    Object.assign(document, {
+      startViewTransition: ({ update }: { update: () => void }) => {
+        change = update;
+        return { ready: settled, finished: settled };
+      },
+    });
+    try {
+      stepTaken.mockClear();
+      render(<PlayersPage />);
+      await userEvent.click(screen.getByRole("button", { name: /^The Gazebo/ }));
+      expect(screen.queryByTestId("card-viewer")).toBeNull();
+      expect(stepTaken).not.toHaveBeenCalled();
+      act(() => change?.());
+      expect(screen.getByRole("dialog", { name: "The Gazebo" })).toBeInTheDocument();
+      expect(stepTaken).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (document as Partial<Document>).startViewTransition;
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("stays on the same card after it is pinned from the viewer", async () => {
     // Pinning lifts the card out of its shelf into Favorites, which reorders the

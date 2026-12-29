@@ -1158,10 +1158,12 @@ function PlayersPage() {
           onClick={(e) => {
             // Safari leaves a tapped button without it, and the viewer hands it back on closing.
             e.currentTarget.focus({ preventScroll: true });
-            flyCard(favourite, "open", () =>
-              setOpenSecret({ cards: null, index: visibleSecrets.indexOf(s), id: s.id }),
-            );
-            cardStep.take();
+            // Together, as the browser may hold the change of screens back for a frame or two. A
+            // Back in between would take the step away from a card that then opens without one.
+            flyCard(favourite, "open", () => {
+              setOpenSecret({ cards: null, index: visibleSecrets.indexOf(s), id: s.id });
+              cardStep.take();
+            });
           }}
           // One sentence again: the art and the caption both say the name.
           aria-label={[s.name, people, foundBy, wanted && IN_VAULT, caption, copies, held]

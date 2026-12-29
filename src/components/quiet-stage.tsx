@@ -164,16 +164,19 @@ export function QuietStage({
  *
  * Art only puts it away for good, and a plain clearing of the buttons only for as long as that lasts.
  * Reset while rendering, like the flip below, so no card is ever painted with the note its owner
- * brought out for another one, and none has it still out when they come back to it.
+ * brought out for another one, and none has it still out when they come back to it. The same goes
+ * for a copy that leaves while it stands there: the button for the note goes with it, and there
+ * would be nothing left to put the note away with.
  */
 function useNoteOut(card: ViewerCard | null) {
   const at = card && standIdOf(card);
+  const here = card !== null && stillHere(card);
   const [note, setNote] = useState({ at, shown: false });
-  if (note.at !== at) setNote({ at, shown: false });
+  if (note.at !== at || (note.shown && !here)) setNote({ at, shown: false });
   return {
     /** None beside a copy that has left: it was written for one of theirs. */
-    id: card && stillHere(card) ? favouriteIdOf(card) : null,
-    shown: note.at === at && note.shown,
+    id: here ? favouriteIdOf(card) : null,
+    shown: here && note.at === at && note.shown,
     toggle: () => setNote({ at, shown: !note.shown }),
     putAway: () => setNote({ at, shown: false }),
   };

@@ -28,7 +28,8 @@ function useCopies(card: ViewerCard | undefined, mine: readonly OwnedSecret[]) {
   if (!card || !hasOthers(card)) return null;
   if (card.kind === "secret") {
     const owned = mine.find((one) => one.id === card.id);
-    if (!owned?.levels || owned.levels.length !== owned.count) return null;
+    // The number on the line is the card's own. One of the two answers is older than the other.
+    if (!owned?.levels || owned.levels.length !== card.copies) return null;
     const { backUrl: eventBack, completed = false } = card;
     return [...owned.levels]
       .reverse()
@@ -38,7 +39,6 @@ function useCopies(card: ViewerCard | undefined, mine: readonly OwnedSecret[]) {
     .filter((copy) => copy.eventParticipantId === card.id)
     .map((copy) => copy.edition)
     .sort((a, b) => editionRank(a) - editionRank(b));
-  // One of the two answers is older than the other.
   const { wearing } = card;
   if (!wearing || finishes.length !== card.copies) return null;
   return finishes.map((edition) => wearing(edition, finishes));

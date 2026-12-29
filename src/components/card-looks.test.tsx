@@ -126,6 +126,14 @@ describe("a card somebody has at two levels", () => {
     expect(facts()).toHaveTextContent("2 copiesRare and Mythic");
   });
 
+  it("is a plain count while the two answers are not of the same moment", () => {
+    // Up with two, and the one it was held twice at has gone since.
+    open([drawn(BOTH)], [{ ...BOTH, tier: "rare", count: 1, levels: ["rare"] }]);
+    expect(line()).toBeNull();
+    expect(facts()).toHaveTextContent("2 copies");
+    expect(facts()).not.toHaveTextContent("Both");
+  });
+
   it("puts the looks away when there are none left to look at", async () => {
     const redraw = open([drawn(BOTH)], [BOTH]);
     await userEvent.click(line()!);

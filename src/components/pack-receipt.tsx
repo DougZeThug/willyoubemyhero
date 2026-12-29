@@ -58,7 +58,8 @@ export function PackReceipt({
   const moved = slots.some(({ slot }, i) => slot.kind === "roster" && revealed.includes(i));
   /** Whether a line had a price on it. Of any other, only that it has left is news. */
   const priced = ({ sellValue }: StandSlot) => sellValue !== null && onSell !== undefined;
-  const unread = slots.some((s, i) => revealed.includes(i) && priced(s) && s.now === "unread");
+  // Of any card and not only one with a price: a print that is worth nothing can have left too.
+  const unread = slots.some((s, i) => revealed.includes(i) && s.now === "unread");
   return (
     <>
       <section className="nf-receipt" aria-label="Pack record">

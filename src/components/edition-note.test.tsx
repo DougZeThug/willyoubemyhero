@@ -314,6 +314,23 @@ describe("once there is one", () => {
     expect(stored()).toContain("Snores");
   });
 
+  it("goes with a copy that leaves while it is out, and does not come back out by itself", async () => {
+    await keepOne();
+    const { rerender } = hold();
+    await press("Show note");
+    const now = (where: ViewerCard["now"]) =>
+      rerender(
+        <QuietStage cards={[{ ...TWO[0], now: where }]} index={0} onStep={vi.fn()} onClose={vi.fn()} />, // prettier-ignore
+      );
+    now("unread");
+    expect(slip()).toBeNull();
+    expect(glass()).not.toContain("Snores");
+    now("held");
+    expect(slip()).toBeNull();
+    await press("Show note");
+    expect(slip()).toHaveTextContent("Snores");
+  });
+
   it("is erased only after being asked, and then it is off the phone", async () => {
     await keepOne();
     view();

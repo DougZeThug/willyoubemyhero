@@ -491,6 +491,36 @@ describe("accept_trade_offer — roster cards", () => {
     expect(await pullCount(IDS.bob, aliceCard)).toBe(2);
   });
 
+  it("still knows a copy that went and came back for the one its pack minted", async () => {
+    // What a receipt goes by once the trade has cleared the day: the copy and its mint are made
+    // in one transaction, and getTradeSpares matches the two on that moment.
+    const { aliceCard, theirs } = await deal();
+    await sql("SELECT public.record_card_pulls($1, $2::uuid[], $3::text[])", [IDS.alice, [aliceCard], ["gold"]]); // prettier-ignore
+    const pulled = await one<string>(
+      "SELECT id AS r FROM public.card_copies WHERE participant_id = $1 AND source = 'pull'",
+      [IDS.alice],
+    );
+    await giveCopies(IDS.bob, aliceCard, ["silver"]);
+    const [other] = await giveCopies(IDS.alice, aliceCard, ["standard"]);
+
+    expect((await swap([copy(pulled)], [copy(theirs[0])])).ok).toBe(true);
+    expect((await swap([copy(other)], [copy(pulled)])).ok).toBe(true);
+
+    expect(await copyRow(pulled)).toMatchObject({
+      participant_id: IDS.alice,
+      acquired_on: null,
+      source: "trade",
+    });
+    const minted = await sql<{ id: string }>(
+      `SELECT c.id FROM public.card_mints m
+         JOIN public.card_copies c
+           ON c.event_participant_id = m.event_participant_id AND c.created_at = m.created_at
+        WHERE m.participant_id = $1 AND m.event_participant_id = $2`,
+      [IDS.alice, aliceCard],
+    );
+    expect(minted.map((row) => row.id)).toEqual([pulled]);
+  });
+
   it("moves several cards a side in one swap", async () => {
     const { theirs } = await deal();
     const ids = await cardIds();

@@ -108,8 +108,9 @@ Rare" under it. Where they are not all alike it is a button that names them from
 both · Rare and Mythic", or "View all three". It opens them over the card, one after the other in
 the same size, starting at the one that was up. Nothing can be done in there but look, turn and zoom.
 Back, a swipe down, Escape and the phone's own Back are the card's details again as they were, with the
-line in focus. It says nothing about which copy came first. A guest's phone, and a page that could not
-read all of the copies, say the plain number. The binder still has one tile for the card. For a copy a
+line in focus. It says nothing about which copy came first. A page that could not read all of the
+copies says the plain number, and so does a guest's phone about a player's card. A guest's secrets
+have the button like anybody's. The binder still has one tile for the card. For a copy a
 pack held that has left since, the line is "View your Rare": the print from the pack stays what it was,
 and the other one is a press away.
 

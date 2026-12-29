@@ -183,9 +183,10 @@ export type RosterSpare = {
   assertedBy: "client" | "server";
   /**
    * The league day a pack of yours minted this copy on. Present only on your own list and
-   * only on a pulled copy. record_card_pulls mints at most one copy per card per day, so a
-   * card and a day name exactly one copy — the one a pack's receipt is about. Traded, bought
-   * or burnt, it is gone from the list, and the receipt says so rather than burning another.
+   * only on a copy you pulled yourself, also after it has been to somebody else and back.
+   * record_card_pulls mints at most one copy per card per day, so a card and a day name exactly
+   * one copy — the one a pack's receipt is about. Traded, sold or burnt, it is gone from the
+   * list, and the receipt says so rather than burning another.
    */
   pulledOn?: string;
   /** That day is today. Still sent for a tab left open since before `pulledOn` was. */

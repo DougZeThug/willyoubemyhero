@@ -206,8 +206,46 @@ async function committedCopies(me: string): Promise<ReadonlyMap<string, Committe
 /** The columns of a copy the spares listing reads. */
 type SpareCopyRow = Pick<
   CardCopyRow,
-  "id" | "event_participant_id" | "edition" | "edition_asserted_by" | "source" | "acquired_on"
+  | "id"
+  | "event_participant_id"
+  | "edition"
+  | "edition_asserted_by"
+  | "source"
+  | "acquired_on"
+  | "created_at"
 >;
+
+/**
+ * The league day a pack of theirs minted each of these copies on, by copy.
+ *
+ * A trade clears the day off the copy, and a copy can be traded away and back again. The mint
+ * stays written down in card_mints, and as both rows were made in the one transaction they carry
+ * the very same moment: that is what knows a copy again. Only asked where one came by hand.
+ */
+async function mintDays(participantId: string, copies: readonly SpareCopyRow[]) {
+  const days = new Map<string, string>();
+  const handed: SpareCopyRow[] = [];
+  for (const copy of copies) {
+    if (copy.source === "trade" || copy.source === "market") handed.push(copy);
+    else if (copy.source === "pull" && copy.acquired_on) days.set(copy.id, copy.acquired_on);
+  }
+  if (handed.length === 0) return days;
+  const sb = await adminDb();
+  const { data, error } = await sb
+    .from("card_mints")
+    .select("event_participant_id, minted_on, created_at")
+    .eq("participant_id", participantId)
+    .in("event_participant_id", [...new Set(handed.map((c) => c.event_participant_id))]);
+  if (error) throw error;
+  for (const copy of handed) {
+    const mint = data.find(
+      (m) =>
+        m.event_participant_id === copy.event_participant_id && m.created_at === copy.created_at,
+    );
+    if (mint) days.set(copy.id, mint.minted_on);
+  }
+  return days;
+}
 
 /**
  * What one member has spare, for composing an offer against.
@@ -267,7 +305,9 @@ export const getTradeSpares = createServerFn({ method: "GET" })
             //
             // It stays out of the PUBLIC record either way: see the summary
             // builder in accept_trade_offer.
-            .select("id, event_participant_id, edition, edition_asserted_by, source, acquired_on")
+            .select(
+              "id, event_participant_id, edition, edition_asserted_by, source, acquired_on, created_at",
+            )
             .eq("participant_id", data.participantId)
             .in("event_participant_id", ids)
             .returns<SpareCopyRow[]>()
@@ -350,6 +390,15 @@ export const getTradeSpares = createServerFn({ method: "GET" })
       : [];
 
     const today = leagueDay();
+    // Yours only: see RosterSpare.pulledOn. A counterparty's list does not say when any
+    // of their copies landed.
+    const minted = mine ? await mintDays(asker, allCopies) : new Map<string, string>();
+    const mintDay = (id: string) => {
+      const pulledOn = minted.get(id);
+      return pulledOn
+        ? { pulledOn, ...(pulledOn === today && { pulledToday: true as const }) }
+        : {};
+    };
     /** One RosterSpare per copy, whatever the size of the holding it came from. */
     const asSpare = (r: SpareCopyRow) => ({
       copyId: r.id,
@@ -360,14 +409,7 @@ export const getTradeSpares = createServerFn({ method: "GET" })
       // about should under-promise rather than over-promise a payout.
       assertedBy: r.edition_asserted_by === "server" ? ("server" as const) : ("client" as const),
       viewerOwns: mine || viewer.roster.has(r.event_participant_id),
-      // Yours only: see RosterSpare.pulledOn. A counterparty's list does not say when any
-      // of their copies landed.
-      ...(mine && r.source === "pull" && r.acquired_on
-        ? {
-            pulledOn: r.acquired_on,
-            ...(r.acquired_on === today && { pulledToday: true as const }),
-          }
-        : {}),
+      ...mintDay(r.id),
       ...commitment(r.id),
     });
 

@@ -492,6 +492,18 @@ describe("selling from the summary", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["a first copy, which has no price", { onSell: vi.fn() }],
+    ["any of them while dust is off", {}],
+  ])("offers to ask again about %s", async (_, over) => {
+    const onRetry = vi.fn();
+    renderSummary({ slots: leading(roster(0, { now: "unread" })), onRetry, ...over });
+    // Beside the line itself there is no price for the words to stand in for.
+    expect(within(line(0)).queryByText("Can’t check right now")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   it("says that a first copy has left, and stops calling it one in the vault", () => {
     renderSummary({ slots: leading(roster(0, { now: "gone" })), onSell: vi.fn() });
     expect(within(line(0)).getByText("No longer in your Vault")).toBeInTheDocument();

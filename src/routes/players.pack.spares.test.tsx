@@ -124,6 +124,13 @@ vi.mock("@/hooks/use-card-pulls", async (importOriginal) => {
   return { ...actual, useCardPullCounts: () => ({ data: undefined }) };
 });
 
+const onStand = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/pack-stand-slots", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/pack-stand-slots")>();
+  onStand.mockImplementation(actual.buildStandSlots);
+  return { ...actual, buildStandSlots: onStand };
+});
+
 /** Every key the screen asked to refresh, stringified so they compare by value. */
 const keys = () =>
   (invalidateQueries.mock.calls as unknown as [{ queryKey: unknown }][]).map(([f]) =>
@@ -162,6 +169,19 @@ describe("a pack that lands", () => {
     await waitFor(() => expect(keys()).toContain(JSON.stringify(dustSparesKey("me"))));
     expect(keys()).toContain(JSON.stringify(tradeSparesKey("me")));
     expect(openPack).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes by the day the server dealt it on, also when that is not the one it was asked on", async () => {
+    // Asked for at 11:59 and answered after midnight. The day it was asked on names other copies.
+    who.member = true;
+    await dealtTo("m:me");
+    const dealt = await openPack();
+    openPack.mockClear().mockResolvedValue({ ...dealt, day: "2099-01-01" });
+    render(<PackPage />);
+
+    await waitFor(() =>
+      expect(onStand.mock.lastCall?.[0]).toMatchObject({ day: "2099-01-01", member: true }),
+    );
   });
 
   it("refreshes no spares list for a guest, who has none", async () => {

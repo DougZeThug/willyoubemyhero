@@ -207,6 +207,33 @@ describe("getTradeSpares", () => {
     expect(theirs.roster.some((r) => "pulledToday" in r)).toBe(false);
   });
 
+  it("knows the copy a pack of yours minted again after it has been away, and no other", async () => {
+    const MINTED = "2026-01-02T17:04:05.678901+00:00";
+    const handed = (id: string, source: string, created_at: string) =>
+      copyRow(id, CARD_A, "gold", "server", { source, acquired_on: null, created_at });
+    const db = {
+      ...holding(
+        handed(COPY_1, "trade", MINTED),
+        // Somebody else's pull of the same card, a moment later.
+        handed(COPY_2, "market", "2026-01-02T17:04:05.678902+00:00"),
+        // Not one that came by hand, so there is nothing to look up.
+        handed(COPY_3, "grant", MINTED),
+      ),
+      "card_mints.select": {
+        data: [{ event_participant_id: CARD_A, minted_on: OLD_DAY, created_at: MINTED }],
+      },
+    };
+    withDb(db);
+    const mine = (await spares(ME)).ownedRoster;
+    expect(mine.map((r) => r.pulledOn)).toEqual([OLD_DAY, undefined, undefined]);
+    expect(mock.eqValue(mock.callsFor("card_mints", "select")[0], "participant_id")).toBe(ME);
+
+    // When a counterparty pulled theirs is not for anybody else to read.
+    withDb(db);
+    await spares(THEM);
+    expect(mock.callsFor("card_mints", "select")).toEqual([]);
+  });
+
   it("says which of your copies are spoken for, and nobody else's", async () => {
     const db = {
       ...holding(
