@@ -203,7 +203,7 @@ describe("while nobody can supply the promised card", () => {
     await special();
     await sql("BEGIN");
     try {
-      await sql(`CREATE OR REPLACE FUNCTION public.pack_held_until(_day date) RETURNS timestamptz
+      await sql(`CREATE OR REPLACE FUNCTION public.pack_held_for(_day date, _closed text[]) RETURNS timestamptz
                  LANGUAGE sql STABLE SECURITY DEFINER AS 'SELECT NULL::timestamptz'`);
       expect(await setsOf(await open())).toContain("party");
       await sql("DELETE FROM public.pack_opens");

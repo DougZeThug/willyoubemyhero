@@ -90,7 +90,32 @@ it.
   takes the promise back, together with the line on the wrapper that tells people of it. It asks
   first, because this screen has no way to put the promise back.
 
-The drop box also takes a **zip**. A folder in it is a set, by the name the set has here, and files
+### The guests of a party
+
+While a set belongs to a party there is a **Party Guests** panel under Card Launch, and none otherwise.
+It can neither make a set a party's nor change the code.
+
+> Technical note: both are rows of `party_sets`, written in the database.
+
+- **Until when the printed code works**, by New York's clock. **24 hours longer** adds a day, and once the
+  code has stopped the same button opens it for 24 hours from now.
+- **Copy its link** copies the address the printed code leads to. Whoever has it can get on the list.
+- **Who is on the list**, first come first, with **added by hand** beside those who were. Phones whose
+  owner has no name yet are counted under it, and turn up by name once they sign in.
+- **Add somebody who was there** puts a player on the list who never scanned, also long after the code
+  has stopped.
+- **Taking somebody off** asks first. Cards they have stay theirs, and while the code works they can
+  scan it again.
+
+Every change is saved as it is made, one at a time, and the list is read again after it. If that fails, a
+line above the list says that it could not be checked, and the list below is the last one that was read.
+A change made on another device shows once you come back to the app. Of two people who extend the code in
+the same moment, one adds a day and the other is told to reload.
+
+Card Launch says of a day's pack when its promise is "for the party's guests alone", and a promise that
+cannot be kept then holds back the pack of those guests and nobody else's.
+
+The drop box in Secret Cards also takes a **zip**. A folder in it is a set, by the name the set has here, and files
 that start with a card's name go with it: `Gary the Grill.webp`, `Gary the Grill-maps.webp` and
 `Gary the Grill-backdrop.webp` for its depth, `Gary the Grill-introduction.webp` for its film. They go
 up one card at a time, and a card that fails stays staged so that "Add" can try it again. Dropping the
@@ -377,4 +402,5 @@ losing the vocabulary people argue about each other's cards with.
   field are the only two places a total exists at all.
 
 Verified against willyoubemyhero commit `b46f330`; the people on a card and what it says, and the
-sections on Card Launch and on zips, were added on 2026-12-28 from pull request 259.
+sections on Card Launch and on zips, were added on 2026-12-28 from pull request 259. The section on a
+party's guests was added on 2026-12-29 with the change that brought it.

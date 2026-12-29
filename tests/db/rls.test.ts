@@ -56,6 +56,10 @@ const SERVER_ONLY = [
   "public.special_packs",
   // Which cards have a new introduction coming with it.
   "public.launch_films",
+  // The printed code itself: whoever reads it is at the party.
+  "public.party_sets",
+  // Who was there, by the guest ids nobody else should see.
+  "public.party_guests",
   // The secret card catalogue. Readable means one person with devtools reads the
   // whole set without opening a pack, and the feature is over.
   "public.secret_cards",
@@ -315,6 +319,21 @@ describe("server-only tables", () => {
       "public.special_packs",
       `INSERT INTO public.special_packs (day, card_count) VALUES ($1::date, 5)`,
       ["2099-01-01"],
+    ],
+    [
+      "a printed code",
+      "public.party_sets",
+      `INSERT INTO public.party_sets (collection, code, closes_at) VALUES ($1, 'TESTC0DE99', now())`,
+      ["pets"],
+    ],
+    [
+      "who was at a party",
+      "public.party_guests",
+      `WITH party AS (
+         INSERT INTO public.party_sets (collection, code, closes_at)
+         VALUES ($1, 'TESTC0DE99', now()) ON CONFLICT DO NOTHING)
+       INSERT INTO public.party_guests (collection, guest_id) VALUES ($1, gen_random_uuid())`,
+      ["pets"],
     ],
     [
       "a cast ballot, before the reveal",

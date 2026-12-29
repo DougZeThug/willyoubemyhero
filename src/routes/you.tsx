@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, Award, Gem, Settings, UserRound } from "lucide-react";
+import { ArrowRight, Award, Gem, Settings, Ticket, UserRound } from "lucide-react";
 import { AccountPanel } from "@/components/account-panel";
 import { MascotPose } from "@/components/brand/brand-art";
 import { CollectorPass } from "@/components/collector-pass";
@@ -453,6 +453,12 @@ function YouPage() {
                   search={{ with: "code", next: "/you" }}
                   icon={<UserRound />}
                   {...playerLine(member && { onRoster }, wasMember)}
+                />
+                <LineLink
+                  to="/party"
+                  icon={<Ticket />}
+                  title="Party code"
+                  detail="Were you there? Get on the list"
                 />
                 <AccountPanel />
               </div>

@@ -26,6 +26,7 @@ const ROUTES = [
   { path: "/league", title: /League/i },
   { path: "/claim", title: /Claim/i },
   { path: "/you", title: /You/i },
+  { path: "/party", title: /You're Here/i },
   // These three render the same data the rest do and were simply missed.
   { path: "/analytics", title: /Analytics/i },
   { path: "/tv", title: /TV|Board|Combine/i },

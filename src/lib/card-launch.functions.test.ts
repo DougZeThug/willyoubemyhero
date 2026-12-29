@@ -117,6 +117,8 @@ describe("getCardLaunch", () => {
           day: "2027-01-01",
           cardCount: 5,
           promisedSet: "party",
+          promisedCount: 1,
+          forGuests: false,
           sets: ["party", "pets"],
           title: "Happy New Year",
           heldUntil: "infinity",
@@ -125,6 +127,23 @@ describe("getCardLaunch", () => {
       films: { players: ["ep-alice"], secrets: 1 },
     });
     expect(mock.client.rpc).toHaveBeenCalledWith("pack_held_until", { _day: "2027-01-01" });
+  });
+
+  it("knows a promise that is only made to a party's guests", async () => {
+    withDb({
+      "special_packs.select": {
+        data: [
+          { ...planned, promised_count: 3 },
+          { ...planned, promised_set: "pets" },
+        ],
+      },
+      "party_sets.select": { data: [{ collection: "party" }] },
+    });
+    const { packs } = await call<CardLaunch>("getCardLaunch");
+    expect(packs.map((p) => p.forGuests)).toEqual([true, false]);
+    expect(packs.map((p) => p.promisedCount)).toEqual([3, 1]);
+    // A database without that column has to answer too, and it refuses a column asked for by name.
+    expect(mock.callsFor("special_packs", "select")[0]?.columns).toBe("*");
   });
 
   it("has nothing planned once the time has been", async () => {
@@ -149,11 +168,20 @@ describe("getCardLaunch", () => {
     else expect((await asked).packs[0]).toMatchObject({ heldUntil: null });
   });
 
+  it("does not call a promise everybody's when it could not check whose it is", async () => {
+    withDb({ "party_sets.select": { error: { message: "timeout" } } });
+    await expect(call("getCardLaunch")).rejects.toThrow("timeout");
+  });
+
   // The screen that reads this refuses to add a card, which is the whole point: there is no
   // column to wait in yet, so the card would be dealt.
   it("is not ready before the script has been run", async () => {
     const missing = { error: { code: "PGRST205", message: "no such table" } };
-    withDb({ "card_launch.select": missing, "special_packs.select": missing });
+    withDb({
+      "card_launch.select": missing,
+      "special_packs.select": missing,
+      "party_sets.select": missing,
+    });
     expect(await call<CardLaunch>("getCardLaunch")).toEqual({
       ready: false,
       goesLiveAt: null,

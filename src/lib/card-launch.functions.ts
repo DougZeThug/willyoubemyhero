@@ -15,6 +15,7 @@ type SpecialPackRow = {
   day: string;
   card_count: number;
   promised_set: string | null;
+  promised_count?: number;
   sets: string[];
   title: string | null;
 };
@@ -57,17 +58,23 @@ export const getCardLaunch = createServerFn({ method: "GET" }).handler(
     await requireLeagueAdmin();
     noStore();
     const db = await launchDb();
-    const [launch, films, packs] = await Promise.all([
+    const [launch, films, packs, parties] = await Promise.all([
       readLaunch(),
       waitingFilms(db),
       db
         .from("special_packs")
-        .select("day, card_count, promised_set, sets, title")
+        // By no name: how many are promised is younger than the table, and naming a column that is
+        // not there yet would read as no table at all.
+        .select("*")
         .gte("day", leagueDay())
         .order("day", { ascending: true })
         .returns<SpecialPackRow[]>(),
+      db.from("party_sets").select("collection").returns<{ collection: string }[]>(),
     ]);
+    // No such table is no party. Any other failure would call a promise to a few one to everybody.
+    if (parties.error && parties.error.code !== "PGRST205") throw new Error(parties.error.message);
     const held = await Promise.all((packs.data ?? []).map((row) => heldUntil(db, row.day)));
+    const guestsOnly = new Set(parties.data?.map((party) => party.collection));
     const goesLiveAt = launch?.goes_live_at ?? null;
     return {
       // The table missing is the only way this read fails with the rest of the database up.
@@ -78,6 +85,8 @@ export const getCardLaunch = createServerFn({ method: "GET" }).handler(
         day: row.day,
         cardCount: row.card_count,
         promisedSet: row.promised_set,
+        promisedCount: row.promised_count ?? 1,
+        forGuests: row.promised_set !== null && guestsOnly.has(row.promised_set),
         sets: row.sets,
         title: row.title,
         heldUntil: held[i] ?? null,

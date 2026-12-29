@@ -299,6 +299,9 @@ export const DEFAULT_RESPONSES: Responses = {
     packs: [],
     films: { players: [], secrets: 0 },
   },
+  // Beside it: no set belongs to a party, so nothing is drawn. Scanning a party's code and putting
+  // somebody on its list change something, and are for the test that means them.
+  getParties: [],
   // Empty by default, so packedByLabel renders nothing and no existing spec
   // has to know this feature exists.
   getCardPullCounts: {},

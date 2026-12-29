@@ -24,6 +24,10 @@ export const dustBalanceKey = (participantId: string | null | undefined) =>
 export const packStatusKey = (actorId: string | null | undefined) =>
   ["pack-status", actorId] as const;
 
+/** Below nobody else's: whoever the phone becomes checks in again as themselves. */
+export const partyCheckInKey = (actorId: string | null | undefined, pass: string | undefined) =>
+  ["party-check-in", actorId, pass] as const;
+
 /** The actor is `m:<participantId>` or `g:<guestId>` (lib/identity.ts), never a bare id. */
 export const mySecretsKey = (actorId: string | null | undefined) =>
   ["my-secrets", actorId] as const;
@@ -160,6 +164,7 @@ export function invalidateCardsMoved(
 export const secretCardsKey = () => ["secret-cards"] as const;
 // Below the cards: whatever is done to one can open or shut a pack that promises it.
 export const cardLaunchKey = () => [...secretCardsKey(), "launch"] as const;
+export const partiesKey = () => ["parties"] as const;
 export const cardPromptTemplatesKey = () => ["card-prompt-templates"] as const;
 export const cardPromptRunsKey = (eventId: string | null | undefined) =>
   ["card-prompt-runs", eventId] as const;

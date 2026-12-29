@@ -271,6 +271,12 @@ describe("a bought card with an introduction", () => {
 });
 
 describe("BoughtPullReveal accessibility", () => {
+  it("says how the card was come by, for one nobody bought", () => {
+    render(<BoughtPullReveal card={card} duplicate={false} mark="Found" label="Your find" onDone={vi.fn()} />); // prettier-ignore
+    expect(screen.getByRole("dialog", { name: "Your find" })).toHaveTextContent("Found");
+    expect(screen.queryByText("Bought pull")).toBeNull();
+  });
+
   it("announces itself as a modal dialog", () => {
     render(<BoughtPullReveal card={card} duplicate={false} onDone={vi.fn()} />);
     expect(screen.getByRole("dialog")).toHaveAttribute("aria-modal", "true");

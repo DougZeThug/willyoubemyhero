@@ -625,6 +625,7 @@ describe("/you", () => {
       expect(clubhouse()).toBeNull();
       expect(screen.queryByRole("heading", { name: "Clubhouse" })).toBeNull();
       expect(screen.getByRole("region", { name: "Personal" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /^Party code/ })).toHaveAttribute("href", "/party");
     });
 
     it("is there for an account with no dust, who has still to find out what earns it", () => {
