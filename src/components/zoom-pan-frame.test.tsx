@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ZoomPanFrame } from "./zoom-pan-frame";
 
@@ -64,6 +64,35 @@ describe("ZoomPanFrame from one card to the next", () => {
     button("Reset zoom").focus();
     rerender(<Frame subject="b" />);
     expect(button("Zoom in")).toHaveFocus();
+  });
+
+  it("leaves a tap with the card it was on, and gives the next one its own", () => {
+    vi.useFakeTimers();
+    try {
+      const turn = vi.fn();
+      const At = ({ subject }: { subject: string }) => (
+        <ZoomPanFrame subject={subject} onTap={() => turn(subject)}>
+          {() => <div data-testid="card">{subject}</div>}
+        </ZoomPanFrame>
+      );
+      const tap = () => {
+        const at = { pointerId: 1, clientX: 100, clientY: 100 };
+        fireEvent.pointerDown(screen.getByTestId("card"), at);
+        fireEvent.pointerUp(screen.getByTestId("card"), at);
+      };
+      const { rerender } = render(<At subject="a" />);
+      tap();
+      rerender(<At subject="b" />);
+      vi.runAllTimers();
+      expect(turn).not.toHaveBeenCalled();
+      tap();
+      // Read again, it is the same card still.
+      rerender(<At subject="b" />);
+      vi.runAllTimers();
+      expect(turn.mock.calls).toEqual([["b"]]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves the focus on the arrow that turned to it, while nothing is magnified", () => {

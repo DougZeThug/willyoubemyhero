@@ -44,6 +44,7 @@ import { editionStyle, type Edition } from "@/lib/card-edition";
 import { NOW_SAYS, type CopyNow } from "@/lib/pack-now";
 import { TierScope } from "@/components/tier-scope";
 import { FLIGHT_NAME } from "@/lib/card-flight";
+import { holdTop } from "@/lib/hold-top";
 import { useSetName } from "@/hooks/use-secret-collections";
 import { playFlip } from "@/lib/card-sfx";
 import type { ImageUrlSet } from "@/lib/media";
@@ -212,11 +213,15 @@ const standing = (card: ViewerCard) => `${card.place ?? ""} ${card.id} ${lookOf(
 function useFreshRoom(print: string | null, surface: RefObject<HTMLElement | null>) {
   const room = useRef<HTMLDivElement>(null);
   const shown = useRef(print);
+  /** Lets go of the last page that was held at its top. */
+  const letGo = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => letGo.current?.(), []);
   useLayoutEffect(() => {
     if (shown.current === print) return;
     shown.current = print;
     if (!room.current) return;
-    room.current.scrollTop = 0;
+    letGo.current?.();
+    letGo.current = holdTop(room.current);
     for (const fold of room.current.querySelectorAll("details")) fold.open = false;
     // On a line the next card does not have, the focus went with it.
     if (document.activeElement === document.body) surface.current?.focus({ preventScroll: true });

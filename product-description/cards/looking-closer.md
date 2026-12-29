@@ -54,7 +54,8 @@ fast that drag ends, it neither closes the card nor turns to the next one. A mou
 card about does not turn it over by letting go.
 
 The next card starts at its top, with the way back and the whole card in sight and nothing under it
-unfolded, however far down the last one was read and whichever way it was asked for. Another copy of the
+unfolded, however far down the last one was read and whichever way it was asked for. It stays there while
+a scroll that was still running on the last one dies away, and takes the first touch or key of its own. Another copy of the
 same card is another card here. The same one read again from the server is not, and stays where it is.
 
 > Technical note: a browser decides once, at the start of a gesture, whether it owns the pan, and never
@@ -211,7 +212,9 @@ it.
 
 A single tap does not turn the card over immediately. It is held for a third of a
 second in case a second tap is coming, because otherwise the first half of a
-double tap would flip the card on its way to magnifying it.
+double tap would flip the card on its way to magnifying it. That wait belongs to the card that was tapped.
+Turn to the next one inside it and nothing turns over: the next card lands face up, its first tap is its
+own, and a tap on each never adds up to a double one.
 
 While Tilt is on, the first reading taken is treated as level. The card is
 oriented to however you happen to be holding the phone — standing at the bar,

@@ -20,6 +20,9 @@ import { nth } from "@/lib/utils";
 /** A tap has to stay still and be over quickly, or it was a drag. */
 const TAP = { move: 12, ms: 320, gap: 300 } as const;
 
+/** The click a lift ends in carries the time of the lift. Any later one is somebody's own. */
+const CLICK_MS = 500;
+
 export type CardZoomOptions = {
   onSwipe?: (dir: -1 | 1) => void;
   /**
@@ -66,11 +69,14 @@ export function useCardZoom({
     view: Point;
     /** Whether it rested on the card before it set off. Not known until it has. */
     held?: boolean;
+    /** It went down on a card that has gone since, so whatever it was about to say is void. */
+    over?: boolean;
   } | null>(null);
   const pinch = useRef<{ dist: number; zoom: number } | null>(null);
   // A swipe or a double tap ends in a click the browser synthesises for us; the
-  // card underneath must not also treat that as a tap.
-  const swallowClick = useRef(false);
+  // card underneath must not also treat that as a tap. When the lift was, or null: a finger
+  // that swiped makes no click, and one left waiting for would be the next press of a key.
+  const swallowClick = useRef<number | null>(null);
   const lastTap = useRef<{ at: number; point: Point } | null>(null);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -147,11 +153,29 @@ export function useCardZoom({
     return () => el.removeEventListener("wheel", onWheel);
   }, [enabled, local, zoomTo]);
 
-  useEffect(() => () => void (tapTimer.current && clearTimeout(tapTimer.current)), []);
+  /** Whatever a tap had started: the turn it is waiting to make, and its half of a double tap. */
+  const dropTap = useCallback(() => {
+    if (tapTimer.current) clearTimeout(tapTimer.current);
+    tapTimer.current = null;
+    lastTap.current = null;
+  }, []);
+  useEffect(() => dropTap, [dropTap]);
+
+  /**
+   * Another card is up. Nothing that was begun on the last one may end on this one.
+   *
+   * The click of a swipe that got here is still to come, so that is left to its own time.
+   */
+  const forget = useCallback(() => {
+    dropTap();
+    pinch.current = null;
+    if (drag.current) drag.current.over = true;
+  }, [dropTap]);
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (!enabled) return;
+      swallowClick.current = null;
       const p = local(e);
       pointers.current.set(e.pointerId, p);
       if (pointers.current.size === 2) {
@@ -193,7 +217,7 @@ export function useCardZoom({
       }
 
       const d = drag.current;
-      if (!d || d.id !== e.pointerId) return;
+      if (!d || d.over || d.id !== e.pointerId) return;
       if (d.held === undefined && distance(d.from, p) >= HOLD.slop)
         d.held = e.timeStamp - d.at > HOLD.ms;
       if (view.current.zoom > MIN_ZOOM) {
@@ -236,20 +260,21 @@ export function useCardZoom({
       }
 
       if (cancelled || !d || d.id !== e.pointerId) return;
+      if (d.over) {
+        swallowClick.current = e.timeStamp;
+        return;
+      }
 
       const dx = p.x - d.from.x;
       const dy = p.y - d.from.y;
       const dt = e.timeStamp - d.at;
 
       // A throw ends whatever a tap had started. Without this the *previous*
-      // tap's held-back `onTap` still fires 300ms later — flipping the card
-      // somebody has just swiped away from, or on a surface where the throw
-      // itself does nothing, flipping the card they meant to leave.
+      // tap's held-back `onTap` still fires 300ms later — on a surface where the
+      // throw itself does nothing, flipping the card they meant to leave.
       const claimGesture = () => {
-        if (tapTimer.current) clearTimeout(tapTimer.current);
-        tapTimer.current = null;
-        lastTap.current = null;
-        swallowClick.current = true;
+        dropTap();
+        swallowClick.current = e.timeStamp;
       };
 
       // A swipe only means "next card" while the card is whole on screen. Zoomed
@@ -280,24 +305,20 @@ export function useCardZoom({
       const still = Math.hypot(dx, dy) <= TAP.move;
       // Letting go of a card that a mouse has leaned is a click on it as well, and would turn it
       // over. A finger that has moved clicks nothing.
-      if (!still) swallowClick.current = e.pointerType === "mouse";
+      if (!still) swallowClick.current = e.pointerType === "mouse" ? e.timeStamp : null;
       if (!still || dt > TAP.ms) return;
 
       const prev = lastTap.current;
       const now = Date.now();
       if (prev && now - prev.at <= TAP.gap && distance(prev.point, p) <= 40) {
-        lastTap.current = null;
-        if (tapTimer.current) clearTimeout(tapTimer.current);
-        tapTimer.current = null;
-        swallowClick.current = true;
+        claimGesture();
         if (view.current.zoom > MIN_ZOOM) reset();
         else zoomTo(DOUBLE_TAP_ZOOM, p);
         return;
       }
 
+      claimGesture();
       lastTap.current = { at: now, point: p };
-      swallowClick.current = true;
-      if (tapTimer.current) clearTimeout(tapTimer.current);
       // Held back so a double tap doesn't also flip the card on its way to zooming.
       tapTimer.current = setTimeout(() => {
         tapTimer.current = null;
@@ -305,7 +326,7 @@ export function useCardZoom({
         onTap?.();
       }, TAP.gap);
     },
-    [local, onSwipe, onTap, onVerticalSwipe, reset, zoomTo],
+    [dropTap, local, onSwipe, onTap, onVerticalSwipe, reset, zoomTo],
   );
 
   const onPointerUp = useCallback((e: React.PointerEvent) => endPointer(e, false), [endPointer]);
@@ -313,8 +334,9 @@ export function useCardZoom({
 
   // The frame owns tapping, so the card underneath never sees a click.
   const onClickCapture = useCallback((e: React.MouseEvent) => {
-    if (!swallowClick.current) return;
-    swallowClick.current = false;
+    const lifted = swallowClick.current;
+    swallowClick.current = null;
+    if (lifted === null || e.timeStamp - lifted > CLICK_MS) return;
     e.preventDefault();
     e.stopPropagation();
   }, []);
@@ -328,6 +350,7 @@ export function useCardZoom({
     zoomBy,
     zoomTo,
     reset,
+    forget,
     handlers: {
       onPointerDown,
       onPointerMove,
