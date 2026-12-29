@@ -9,6 +9,8 @@ export type SpecialPack = {
   cardCount: number;
   /** The set every pack that day holds a card of. */
   promisedSet: string | null;
+  /** That set is a party's: its guests are promised one, and everybody else gets the other sets. */
+  forGuests: boolean;
   /** The sets its other cards come from. */
   sets: string[];
   title: string | null;

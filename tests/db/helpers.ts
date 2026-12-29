@@ -132,6 +132,7 @@ export async function seedEvent() {
       public.streak_milestone_claims, public.collection_trophies,
       public.dust_ledger, public.market_listings,
       public.card_launch, public.special_packs, public.launch_films,
+      public.party_sets, public.party_guests,
       public.account_identities,
       public.trades, public.trade_offer_items, public.trade_offers,
       public.event_participants, public.event_secrets,

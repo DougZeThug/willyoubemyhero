@@ -502,16 +502,17 @@ describe("the migration itself", () => {
     expect(await count("FROM public.card_launch")).toBe(0);
   });
 
-  it("keeps the settings of the seven functions it replaces", async () => {
+  it("keeps the settings of every function that deals a card", async () => {
     // A replace that leaves these off quietly moves the pack day from New York to UTC.
     const rows = await sql<{ name: string; config: string[] | null; definer: boolean }>(`
       SELECT p.proname AS name, p.proconfig AS config, p.prosecdef AS definer
         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
        WHERE n.nspname = 'public'
-         AND p.prosrc LIKE '%card_is_out(%' AND p.proname NOT IN ('pack_held_until', 'hold_film')
+         AND p.prosrc LIKE '%card_is_out(%' AND p.proname NOT IN ('pack_held_for', 'hold_film')
        ORDER BY 1
     `);
     expect(rows.map((r) => r.name)).toEqual([
+      "add_party_guest",
       "award_collection_trophy",
       "buy_bonus_secret_pull",
       "claim_streak_milestone",

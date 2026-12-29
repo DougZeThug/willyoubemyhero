@@ -59,6 +59,8 @@ const EXPECTED_TABLES = [
   "member_codes",
   "pack_opens",
   "participants",
+  "party_guests",
+  "party_sets",
   "penalties",
   "running_order_randomizations",
   "runs",

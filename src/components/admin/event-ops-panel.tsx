@@ -15,6 +15,7 @@ import { encodeUploadImageVariants } from "@/lib/image-encode";
 import { CardBulkUpload } from "@/components/card-bulk-upload";
 import { UniversalCardBack } from "@/components/universal-card-back";
 import { CardLaunchPanel } from "@/components/card-launch-panel";
+import { PartyPanel } from "@/components/party-panel";
 import { SecretCardsPanel } from "@/components/secret-cards-panel";
 import { CardPromptStudio } from "@/components/card-prompt-studio";
 import { MemberCodesPanel, AwardsAdminPanel } from "@/components/member-admin-panel";
@@ -194,6 +195,11 @@ export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventNa
     <div className="grid gap-4 md:grid-cols-2">
       <div className="md:col-span-2">
         <CardLaunchPanel />
+      </div>
+
+      {/* No box around nothing: without a party the grid would keep a gap for it. */}
+      <div className="empty:hidden md:col-span-2">
+        <PartyPanel />
       </div>
 
       <div className="md:col-span-2">

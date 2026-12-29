@@ -33,6 +33,7 @@ const PARTY = {
   day: "2999-01-01",
   cardCount: 5,
   promisedSet: "party",
+  forGuests: false,
   sets: ["party", "pets"],
   title: "Happy New Year",
   heldUntil: LAUNCH as string | null,
@@ -159,6 +160,12 @@ describe("the special pack", () => {
     await userEvent.click(button);
     expect(fns.dropPackPromise).toHaveBeenCalledWith({ data: { day: "2999-01-01" } });
     await waitFor(() => expect(screen.queryByText(/nobody can open/)).toBeNull());
+  });
+
+  it("says it of the party's guests alone when the promise is only theirs", async () => {
+    mount(plan({ packs: [{ ...PARTY, forGuests: true, heldUntil: "infinity" }] }), [card("a")]);
+    expect(await screen.findByText(/At least one from Garden Party \(0 cards there now\), for the party's guests alone\./)).toBeVisible(); // prettier-ignore
+    expect(screen.getByText(/none of the party's guests can open the January 1 pack, and a day they cannot open ends their streak\./)).toBeVisible(); // prettier-ignore
   });
 
   // One card at a time is how they go up, and each is out at once when nothing is planned.

@@ -58,6 +58,29 @@ because filing is work only the commissioner can do. Your vault calls it
 "Secrets", because on your own shelf "Unsorted" reads as though you left your
 cards in a mess.
 
+## A set that belongs to a party
+
+The commissioner can keep a set for the people who were at a party. Its cards are dealt to nobody else,
+not in a pack, not by a pull bought with dust and not as a streak's reward, that day or later. Anybody
+can still trade for one, buy one or be given one, and the set reads like any other to whoever holds a
+card of it.
+
+People get on the list with a code printed at the party. Scanning it opens a page that does the rest by
+itself: "You're on the list", what that is worth ("The party's cards can be in any pack you open from
+now on."), and a button to today's pack. It works for somebody who has never been here, and offers
+them the two doors to a name underneath, because a phone's camera often opens another browser than the
+one somebody collects in. Whichever name they take is on the list too. Scanning again changes nothing.
+
+- **They had opened that day's pack already**, and it promised a card of the set: "You had opened your
+  pack before you got here, so the party's card was missing from it. Here it is." **Turn it over** shows
+  it, with its introduction if it has one. There is one per person, however many phones they scan with.
+- **The code has stopped working:** "The list is closed", and to ask the commissioner. Somebody who is on
+  the list already is told so all the same.
+- **Any other code:** "Not one of our codes". Without one, the page says to scan it.
+- **No signal:** "That did not go through. You are not on the list yet.", with **Try again**.
+
+Where the commissioner sees the list is in [secret card sets](../admin/secret-card-sets.md#the-guests-of-a-party).
+
 ## The interaction, event by event
 
 ```mermaid

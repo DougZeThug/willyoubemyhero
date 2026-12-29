@@ -56,6 +56,10 @@ const SERVER_ONLY = [
   "public.special_packs",
   // Which cards have a new introduction coming with it.
   "public.launch_films",
+  // The printed code itself: whoever reads it is at the party.
+  "public.party_sets",
+  // Who was there, by the guest ids nobody else should see.
+  "public.party_guests",
   // The secret card catalogue. Readable means one person with devtools reads the
   // whole set without opening a pack, and the feature is over.
   "public.secret_cards",

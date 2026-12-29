@@ -78,6 +78,15 @@ podium is a fact about the real combine results.
   the published site obeys it whatever version it is. A special pack whose cards are not
   out yet is refused and the day is **not** spent. The date is the league's clock, and
   a card that is out never goes back.
+- **A set can belong to a party** (`party_sets`, `party_guests`, `20261229180000`): only the
+  people on its list are dealt its cards, in every way a card is drawn (the pack, a pull bought
+  with dust, a streak's reward), and from then on. The list is filled by a printed code that
+  stops working (`check_in_to_party`) or by the commissioner. Everybody else gets a special pack
+  without the promise and without that set, at the same minute and with as many cards. Trading,
+  selling and giving one are open to everybody. Somebody who opened the promised pack before they
+  were on the list gets the one card it owed them, once per person and not once per guest session:
+  it is filed with that pack, so it goes when a merge throws the pack away. No weight, level or
+  finish differs. Deleting the `party_sets` row gives the set back to everybody.
 - Finish and level ladders are untouched by the deal: a roster slot's finish is
   `roll_card_edition`, a secret slot's level is `roll_secret_tier`, and a
   duplicate secret that rolls better becomes the copy you own (see **Ownership

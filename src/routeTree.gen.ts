@@ -21,6 +21,7 @@ import { Route as LeagueRouteImport } from './routes/league'
 import { Route as LiveRouteImport } from './routes/live'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as OrderRouteImport } from './routes/order'
+import { Route as PartyRouteImport } from './routes/party'
 import { Route as TvRouteImport } from './routes/tv'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
@@ -91,6 +92,11 @@ const OrderRoute = OrderRouteImport.update({
   path: '/order',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PartyRoute = PartyRouteImport.update({
+  id: '/party',
+  path: '/party',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TvRoute = TvRouteImport.update({
   id: '/tv',
   path: '/tv',
@@ -151,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/live': typeof LiveRoute
   '/mcp': typeof McpRoute
   '/order': typeof OrderRoute
+  '/party': typeof PartyRoute
   '/tv': typeof TvRoute
   '/you': typeof YouRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -174,6 +181,7 @@ export interface FileRoutesByTo {
   '/live': typeof LiveRoute
   '/mcp': typeof McpRoute
   '/order': typeof OrderRoute
+  '/party': typeof PartyRoute
   '/tv': typeof TvRoute
   '/you': typeof YouRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -198,6 +206,7 @@ export interface FileRoutesById {
   '/live': typeof LiveRoute
   '/mcp': typeof McpRoute
   '/order': typeof OrderRoute
+  '/party': typeof PartyRoute
   '/tv': typeof TvRoute
   '/you': typeof YouRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -223,6 +232,7 @@ export interface FileRouteTypes {
     | '/live'
     | '/mcp'
     | '/order'
+    | '/party'
     | '/tv'
     | '/you'
     | '/.well-known/oauth-protected-resource'
@@ -246,6 +256,7 @@ export interface FileRouteTypes {
     | '/live'
     | '/mcp'
     | '/order'
+    | '/party'
     | '/tv'
     | '/you'
     | '/.well-known/oauth-protected-resource'
@@ -269,6 +280,7 @@ export interface FileRouteTypes {
     | '/live'
     | '/mcp'
     | '/order'
+    | '/party'
     | '/tv'
     | '/you'
     | '/.well-known/oauth-protected-resource'
@@ -293,6 +305,7 @@ export interface RootRouteChildren {
   LiveRoute: typeof LiveRoute
   McpRoute: typeof McpRoute
   OrderRoute: typeof OrderRoute
+  PartyRoute: typeof PartyRoute
   TvRoute: typeof TvRoute
   YouRoute: typeof YouRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -390,6 +403,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrderRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/party': {
+      id: '/party'
+      path: '/party'
+      fullPath: '/party'
+      preLoaderRoute: typeof PartyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tv': {
       id: '/tv'
       path: '/tv'
@@ -469,6 +489,7 @@ const rootRouteChildren: RootRouteChildren = {
   LiveRoute: LiveRoute,
   McpRoute: McpRoute,
   OrderRoute: OrderRoute,
+  PartyRoute: PartyRoute,
   TvRoute: TvRoute,
   YouRoute: YouRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:

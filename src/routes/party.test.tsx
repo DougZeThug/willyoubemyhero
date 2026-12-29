@@ -1,0 +1,239 @@
+// Where a printed code leads. Whoever holds the phone is put on the list without a tap, as the
+// person they turn out to be, and is told what that is worth at this moment.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { createQueryWrapper } from "@/test/query";
+import { setAccountSyncState } from "@/lib/account-sync-state";
+import { clearGuestToken, setGuestToken } from "@/lib/guest-token";
+import { clearMemberToken, setMemberToken } from "@/lib/member-token";
+import type { PackStep } from "@/lib/pack";
+import { packStatusKey } from "@/lib/query-keys";
+import { Route } from "./party";
+
+const search = vi.hoisted(() => vi.fn(() => ({ pass: "TESTC0DE99" }) as { pass?: string }));
+const auth = vi.hoisted(() => ({ user: null as { id: string } | null, loading: false }));
+const step = vi.hoisted(() => ({ now: { kind: "open" } as unknown }));
+const fns = vi.hoisted(() => ({
+  checkInToParty: vi.fn(),
+  startGuestSession: vi.fn(),
+  getMySecrets: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  Link: ({
+    to,
+    search: at,
+    children,
+  }: {
+    to: string;
+    search?: Record<string, string>;
+    children: ReactNode;
+  }) =>
+    // prettier-ignore
+    <a href={at?.next ? `${to}?next=${at.next}` : to}>{children}</a>,
+  createFileRoute: () => (opts: Record<string, unknown>) => ({ ...opts, options: opts, useSearch: search }), // prettier-ignore
+}));
+vi.mock("@tanstack/react-start", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useServerFn: (fn: unknown) => fn,
+}));
+vi.mock("@/lib/party.functions", () => ({ checkInToParty: fns.checkInToParty }));
+vi.mock("@/lib/guest.functions", () => ({ startGuestSession: fns.startGuestSession }));
+vi.mock("@/lib/secret-cards.functions", () => ({ getMySecrets: fns.getMySecrets }));
+vi.mock("@/hooks/use-account", () => ({ useAuthUser: () => auth }));
+vi.mock("@/hooks/use-pack-today", () => ({ usePackToday: () => ({ step: step.now as PackStep }) }));
+vi.mock("@/hooks/use-active-event", () => ({ useActiveEvent: () => ({ data: { id: "event" } }) }));
+vi.mock("@/hooks/use-photo-urls", () => ({ useEventCardBack: () => ({ data: null }) }));
+vi.mock("@/components/bought-pull-reveal", () => ({
+  BoughtPullReveal: (props: {
+    card: { name: string };
+    duplicate: boolean;
+    mark: string;
+    onDone: () => void;
+  }) =>
+    // prettier-ignore
+    <div role="dialog" aria-label={props.mark}>
+      {props.card.name} {props.duplicate ? "again" : "for the first time"}
+      <button onClick={props.onDone}>Done</button>
+    </div>,
+}));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
+
+const SOON = Date.now() + 60 * 60_000;
+const guestToken = `g.guest-1.${SOON}.sig`;
+const aliceToken = `m.p-alice.${SOON}.sig`;
+const onTheList = () => screen.findByRole("heading", { name: "You're on the list" });
+
+function mount() {
+  const { wrapper, client } = createQueryWrapper();
+  const Page = (Route as unknown as { component: () => ReactNode }).component;
+  render(<Page />, { wrapper });
+  return client;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  for (const fn of Object.values(fns)) fn.mockReset();
+  fns.checkInToParty.mockResolvedValue({ ok: true, lateCardId: null });
+  fns.startGuestSession.mockResolvedValue({ ok: true, token: guestToken });
+  search.mockReturnValue({ pass: "TESTC0DE99" });
+  step.now = { kind: "open" };
+  auth.user = null;
+  auth.loading = false;
+  setAccountSyncState({ status: "idle", userId: null, message: null });
+});
+afterEach(() => {
+  act(() => {
+    clearMemberToken();
+    clearGuestToken();
+  });
+});
+
+describe("scanning it", () => {
+  it("puts a phone that has never been here on the list, and offers it a name", async () => {
+    mount();
+    expect(await onTheList()).toBeVisible();
+    expect(fns.startGuestSession).toHaveBeenCalledTimes(1);
+    expect(fns.checkInToParty).toHaveBeenCalledWith({ data: { pass: "TESTC0DE99" } });
+    expect(screen.getByRole("link", { name: "Open today's pack" })).toHaveAttribute(
+      "href",
+      "/players/pack",
+    );
+    // The way back is the pack, where being on the list is worth something.
+    expect(screen.getByRole("link", { name: /Collect as a friend/ })).toHaveAttribute(
+      "href",
+      "/auth?next=/players/pack",
+    );
+  });
+
+  it("asks nothing more of somebody who has a name", async () => {
+    setMemberToken(aliceToken, "Alice");
+    mount();
+    expect(await onTheList()).toBeVisible();
+    expect(fns.startGuestSession).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: /Collect as a friend/ })).toBeNull();
+  });
+
+  it("asks about the pack again, which holds something else for them now", async () => {
+    setMemberToken(aliceToken, "Alice");
+    const client = mount();
+    client.setQueryData(packStatusKey("m:p-alice"), { line: "Five of ours." });
+    await onTheList();
+    expect(client.getQueryState(packStatusKey("m:p-alice"))?.isInvalidated).toBe(true);
+  });
+
+  // A guest made here would be thrown away a second later, and the player not be on the list.
+  it("waits until an account that is signed in has its player on this phone", async () => {
+    auth.user = { id: "user-alice" };
+    mount();
+    expect(await screen.findByText("Putting you on the list…")).toBeVisible();
+    act(() => setAccountSyncState({ status: "syncing", userId: "user-alice", message: null }));
+    expect(fns.startGuestSession).not.toHaveBeenCalled();
+    expect(fns.checkInToParty).not.toHaveBeenCalled();
+    act(() => {
+      setMemberToken(aliceToken, "Alice");
+      setAccountSyncState({ status: "ready", userId: "user-alice", message: null });
+    });
+    expect(await onTheList()).toBeVisible();
+    expect(fns.checkInToParty).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks them in once more under the name they take", async () => {
+    setGuestToken(guestToken);
+    mount();
+    await onTheList();
+    act(() => setMemberToken(aliceToken, "Alice"));
+    await waitFor(() => expect(fns.checkInToParty).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: /Collect as a friend/ })).toBeNull(),
+    );
+  });
+});
+
+describe("what it says about the pack", () => {
+  it.each([
+    [{ kind: "early", opensAt: "2027-06-01T04:01:00Z" }, /opens at 12:01 AM\.$/, "To the pack"],
+    [{ kind: "early", opensAt: null }, /Your draw is safe/, "To the pack"],
+    [{ kind: "spent", elsewhere: false }, /The next one is yours at midnight\.$/, "To your vault"],
+    [{ kind: "finish", left: 2 }, /any pack you open/, "Finish today's pack"],
+    [{ kind: "checking" }, /any pack you open/, "To the pack"],
+  ])("%o", async (now, line, go) => {
+    step.now = now;
+    mount();
+    expect(await screen.findByText(line)).toBeVisible();
+    expect(screen.getByRole("link", { name: go })).toBeVisible();
+  });
+});
+
+describe("a pack opened before they got here", () => {
+  beforeEach(() => {
+    setMemberToken(aliceToken, "Alice");
+    step.now = { kind: "spent", elsewhere: false };
+    fns.checkInToParty.mockResolvedValue({ ok: true, lateCardId: "late" });
+  });
+
+  it("is made good with a card that is turned over here", async () => {
+    fns.getMySecrets.mockResolvedValue({
+      cards: [
+        { id: "old", name: "Old one", count: 1 },
+        { id: "late", name: "Late one", count: 1 },
+      ],
+      pulled: 2,
+    });
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "Turn it over" }));
+    expect(await screen.findByRole("dialog", { name: "From the party" })).toHaveTextContent(
+      "Late one for the first time",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("link", { name: "To your vault" })).toBeVisible();
+  });
+
+  it("can be asked for again when the phone lost its signal", async () => {
+    fns.getMySecrets.mockRejectedValue(new Error("offline"));
+    mount();
+    const turn = await screen.findByRole("button", { name: "Turn it over" });
+    await userEvent.click(turn);
+    await waitFor(() => expect(turn).toBeEnabled());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("when it does not work", () => {
+  it.each([
+    ["unknown", "Not one of our codes"],
+    ["over", "The list is closed"],
+  ])("says why: %s", async (reason, title) => {
+    fns.checkInToParty.mockResolvedValue({ ok: false, reason });
+    mount();
+    expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "You're on the list" })).toBeNull();
+  });
+
+  it("does not claim they are on it, and tries again", async () => {
+    fns.checkInToParty.mockRejectedValueOnce(new Error("offline"));
+    mount();
+    expect(await screen.findByText(/You are not on the list yet/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(await onTheList()).toBeVisible();
+  });
+
+  it("tries again for a phone that could not even be made a guest", async () => {
+    fns.startGuestSession.mockRejectedValueOnce(new Error("offline"));
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: /Try again/ }));
+    expect(await onTheList()).toBeVisible();
+  });
+
+  it("explains itself to somebody who came without a code, and makes nobody of them", async () => {
+    search.mockReturnValue({});
+    mount();
+    expect(await screen.findByRole("heading", { name: "Scan the code" })).toBeVisible();
+    expect(fns.startGuestSession).not.toHaveBeenCalled();
+    expect(fns.checkInToParty).not.toHaveBeenCalled();
+  });
+});

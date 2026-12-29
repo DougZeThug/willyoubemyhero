@@ -117,6 +117,7 @@ describe("getCardLaunch", () => {
           day: "2027-01-01",
           cardCount: 5,
           promisedSet: "party",
+          forGuests: false,
           sets: ["party", "pets"],
           title: "Happy New Year",
           heldUntil: "infinity",
@@ -125,6 +126,15 @@ describe("getCardLaunch", () => {
       films: { players: ["ep-alice"], secrets: 1 },
     });
     expect(mock.client.rpc).toHaveBeenCalledWith("pack_held_until", { _day: "2027-01-01" });
+  });
+
+  it("knows a promise that is only made to a party's guests", async () => {
+    withDb({
+      "special_packs.select": { data: [planned, { ...planned, promised_set: "pets" }] },
+      "party_sets.select": { data: [{ collection: "party" }] },
+    });
+    const { packs } = await call<CardLaunch>("getCardLaunch");
+    expect(packs.map((p) => p.forGuests)).toEqual([true, false]);
   });
 
   it("has nothing planned once the time has been", async () => {

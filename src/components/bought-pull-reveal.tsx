@@ -37,6 +37,8 @@ export function BoughtPullReveal({
   card,
   duplicate,
   universalBack = null,
+  mark = "Bought pull",
+  label = "Bought secret card",
   onDone,
 }: {
   /** With its introduction, when it has one: the shop reads the card out of the vault. */
@@ -48,6 +50,9 @@ export function BoughtPullReveal({
    * the same bug the milestone reveal was fixed for.
    */
   universalBack?: ImageUrlSet | string | null;
+  /** Over the card, and what a screen reader calls the room: how this one was come by. */
+  mark?: string;
+  label?: string;
   onDone: () => void;
 }) {
   const rarity = secretFoil(card.foil, card.borderFx, card.tier);
@@ -78,7 +83,7 @@ export function BoughtPullReveal({
         ref={surfaceRef}
         modal
         testId="bought-pull-reveal"
-        label="Bought secret card"
+        label={label}
         tint={landed ? rarity.accent : null}
         ambience={
           <RevealAmbience
@@ -91,7 +96,7 @@ export function BoughtPullReveal({
         }
         head={
           <>
-            <p className="nf-mark">Bought pull</p>
+            <p className="nf-mark">{mark}</p>
             <h2 className="nf-title mt-1">{landed ? card.name : "Who's inside?"}</h2>
             {/* A blank line until the card has turned, so its level is the card's to say and
                 the card does not move when it does. */}

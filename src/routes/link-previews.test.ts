@@ -6,8 +6,9 @@ import { Route as Player } from "./players.$id";
 import { Route as Pack } from "./players.pack";
 import { Route as Market } from "./players.shop";
 import { Route as Trade } from "./players.trade";
+import { Route as Party } from "./party";
 
-const routes = { Vault, Player, Pack, Market, Trade } as Record<string, { options: { head?: unknown } }>; // prettier-ignore
+const routes = { Vault, Player, Pack, Market, Trade, Party } as Record<string, { options: { head?: unknown } }>; // prettier-ignore
 
 describe("a link to the app", () => {
   it.each(Object.keys(routes))("says Nobody Famous for %s, and never the combine", (name) => {

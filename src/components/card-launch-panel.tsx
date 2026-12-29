@@ -92,7 +92,8 @@ function PackDay({
         {day}: {plural(pack.cardCount, "card")} in every pack
       </p>
       <p className="mt-1 text-meta leading-snug text-muted-foreground">
-        {name && `At least one from ${name} (${plural(promised, "card")} there now). `}
+        {name &&
+          `At least one from ${name} (${plural(promised, "card")} there now)${pack.forGuests ? ", for the party's guests alone" : ""}. `}
         The rest from {plural(pack.sets.length, "set")} with {plural(all, "card")} between them.
         {all < pack.cardCount && " That does not fill a pack, so other cards join in."}
         {pack.heldUntil && !never && ` It opens at ${leagueTime(pack.heldUntil)}.`}
@@ -107,8 +108,11 @@ function PackDay({
       {name && never && (
         <>
           <p className="mt-2 text-meta font-semibold leading-snug text-warn">
-            No card from {name} can be in a pack by then. Until one can, nobody can open the {day}{" "}
-            pack, and a day nobody can open ends everybody&apos;s streak.{" "}
+            No card from {name} can be in a pack by then. Until one can,{" "}
+            {pack.forGuests ? "none of the party's guests" : "nobody"} can open the {day} pack, and
+            a day{" "}
+            {pack.forGuests ? "they cannot open ends their" : "nobody can open ends everybody's"}{" "}
+            streak.{" "}
             {goesLiveAt
               ? "It opens by itself once the set has a card."
               : "Set a time a few minutes from now, then add the whole set: otherwise the first card alone opens it, and finishes the set for whoever pulls it."}

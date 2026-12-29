@@ -58,6 +58,11 @@ knows a time then, so nothing calls it early, soon or almost there. There is a *
 the page looks again every minute by itself and says so, and neither the day nor a streak is used up by trying. What it is waiting for
 is not said. A pack that is already open is not touched by any of this.
 
+The set it promises one from can belong to a party. Then the promise, and every card of that set in any
+pack after it, is for the people [who were there](secret-sets.md#a-set-that-belongs-to-a-party).
+Everybody else opens a pack with as many cards at the same minute, from the day's other sets, and the
+line over the wrapper is one that promises them nothing.
+
 > Technical note: the pack used to be dealt on the phone from a seed, with the
 > last slot swapped for a card the local collection did not hold, and a fourth
 > slot for a secret drawn separately. Two authorities over one pack, two
