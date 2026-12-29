@@ -112,9 +112,10 @@ const TIED = "\u00a0";
  *
  * Under a medal it takes two lines, and the second is the number and the day together.
  */
-export const completedWith = (trophy: Pick<CollectionTrophy, "size" | "via" | "completedOn">) =>
-  `Completed with ${trophy.size}` +
-  (hasDate(trophy) ? ` · ${formatDay(trophy.completedOn)}`.replaceAll(" ", TIED) : "");
+export function completedWith(trophy: Pick<CollectionTrophy, "size" | "via" | "completedOn">) {
+  const day = hasDate(trophy) ? ` · ${formatDay(trophy.completedOn)}` : "";
+  return `Completed with ${trophy.size}${day.replaceAll(" ", TIED)}`;
+}
 
 /** Trophies belonging to one person, newest first — the order a shelf reads in. */
 export function trophiesFor(
