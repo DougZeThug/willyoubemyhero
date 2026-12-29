@@ -817,6 +817,8 @@ test.describe("the vault's secret shelf", () => {
       .filter({ hasText: "The Gazebo" })
       .locator(".nf-tile-meta");
     await expect(words).toContainText("Held by 5 collectors");
+    // Until its own letters are there the ticket is a line taller than anybody will see it.
+    await page.evaluate(() => document.fonts.ready);
     const [text, pack] = await Promise.all([
       words.boundingBox(),
       page.locator(".nf-dock .nf-tab-pack").boundingBox(),

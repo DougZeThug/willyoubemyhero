@@ -969,6 +969,97 @@ test.describe("opening a pack", () => {
     await expect(page.locator('img[src$="/old.svg"]')).toHaveCount(0);
   });
 
+  // The same phone by the clock: an ordinary pack nobody opened, the minute in which the new one is
+  // shut, the new one, and an ordinary day again. The clock is moved and not faked, for the reason
+  // given at "left open across midnight".
+  test("a pack left on the table over New Year is the right one at every minute", async ({
+    page,
+    server,
+  }) => {
+    const party = { ...SECRET_CARD, id: "party-1", name: "Midnight Mo" };
+    const status = {
+      claimed: true,
+      openedToday: false,
+      dealable: true,
+      secretsOwned: 0,
+      resetsAt: null,
+      opensAt: null,
+      held: false,
+    };
+    const back = (name: string) => {
+      const url = `https://card-art.test/${name}.svg`;
+      server.set("getEventCardBack", { urls: { thumb: url, medium: url, large: url } });
+    };
+    await page.route("https://card-art.test/**", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="5" height="7"/>',
+      }),
+    );
+    /** Somebody looks at the phone again, until it has noticed what time it is. */
+    const look = (what: import("@playwright/test").Locator) =>
+      expect
+        .poll(
+          async () => {
+            await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+            return what.count();
+          },
+          { timeout: 25_000 },
+        )
+        .toBe(1);
+    const newYear = page.getByRole("heading", { name: "Happy New Year" });
+
+    back("old");
+    server.set("getPackStatus", { ...status, day: "2026-12-31" });
+    await page.clock.setFixedTime("2026-12-31T23:59:30-05:00");
+    await page.goto("/players/pack");
+    await expect(sealedPack(page)).toBeVisible();
+    await expect(newYear).toHaveCount(0);
+
+    // Two seconds before it opens. It says so by itself then, with nobody looking.
+    server.set("getPackStatus", {
+      ...status,
+      day: "2027-01-01",
+      dealable: false,
+      held: true,
+      opensAt: "2027-01-01T05:01:00.000Z",
+    });
+    await page.clock.setFixedTime("2027-01-01T00:00:58-05:00");
+    await look(page.getByRole("heading", { name: "Almost time" }));
+    await expect(sealedPack(page)).toHaveCount(0);
+
+    back("new");
+    const five = { packSize: 5, title: "Happy New Year", line: "Five cards, today only." };
+    server.set("getPackStatus", { ...status, ...five, day: "2027-01-01" });
+    server.set(
+      "openPack",
+      packResponse(
+        [
+          rosterSlot("ep-bob"),
+          rosterSlot("ep-carol"),
+          secretSlot({ id: "party-1", pullId: "pull-party-1", card: party }),
+          rosterSlot("ep-dave"),
+          rosterSlot("ep-alice"),
+        ],
+        { day: "2027-01-01" },
+      ),
+    );
+    await page.clock.setFixedTime("2027-01-01T00:01:01-05:00");
+    await expect(newYear).toBeVisible();
+    await tearPack(page);
+    await expect(page.getByTestId("stand-step")).toHaveText(/1\s*\/\s*5/, { timeout: 20_000 });
+    await expect(page.locator('img[src$="/new.svg"]').first()).toBeAttached();
+    await expect(page.locator('img[src$="/old.svg"]')).toHaveCount(0);
+    await page.getByRole("button", { name: /reveal all/i }).click();
+    await expect(page.getByTestId("summary-card")).toHaveCount(5, { timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Look at Midnight Mo" })).toBeVisible();
+
+    server.set("getPackStatus", { ...status, day: "2027-01-02" });
+    await page.clock.setFixedTime("2027-01-02T00:00:05-05:00");
+    await look(sealedPack(page));
+    await expect(newYear).toHaveCount(0);
+  });
+
   // January 1, on the screens: the day's five cards, held first because nothing of the promised
   // set is out yet. Players and secrets are mixed on purpose, since the order has to survive that.
   test("a stocked five-card pack keeps its words, order and layout from the tear to a reload", async ({
