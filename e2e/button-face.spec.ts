@@ -144,7 +144,7 @@ test.describe("buttons are printed, not lit", () => {
     expect(await shadowOf(page.getByRole("button", { name: "Decline" }))).toBe("none");
 
     await page.goto("/players");
-    const quiet = page.getByRole("button", { name: /claim three days/i });
+    const quiet = page.getByRole("button", { name: /claim day 3 reward/i });
     await expect(quiet).toBeVisible();
     const quietEdge = await shadowOf(quiet);
 
@@ -188,7 +188,7 @@ test.describe("buttons are printed, not lit", () => {
     server.set("getMyCardStats", BEEN_BEFORE);
     server.set("getStreakStatus", CLAIMABLE);
     await page.goto("/players");
-    const claim = page.getByRole("button", { name: /claim three days/i });
+    const claim = page.getByRole("button", { name: /claim day 3 reward/i });
     await expect(claim).toBeVisible();
     expect(await shadowOf(claim)).not.toBe("none");
     await page.context().setOffline(true);
