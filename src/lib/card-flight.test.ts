@@ -244,6 +244,17 @@ describe("off the stand and into the recap", () => {
     expect(pictured()).toEqual(["", "", ""]);
   });
 
+  it("takes the card that lies there, not the one still sliding off over it", () => {
+    inTheAir();
+    onTheStand();
+    document.body.insertAdjacentHTML("afterbegin", `<div inert="">${stand}</div>`);
+    const [going, card] = document.querySelectorAll<HTMLElement>("[data-stand-card]");
+    going!.getBoundingClientRect = () => seen as DOMRect;
+    flyToRecap(fan(3));
+    expect(going!.style.viewTransitionName).toBeFalsy();
+    expect(card!.style.viewTransitionName).toBe(FLIGHT_NAME);
+  });
+
   it("has nothing in front of the last card where they lie side by side", () => {
     inTheAir();
     onTheStand();

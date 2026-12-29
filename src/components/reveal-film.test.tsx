@@ -185,6 +185,15 @@ describe("how it goes", () => {
     expect(answered).toHaveBeenCalledExactlyOnceWith("cut");
   });
 
+  it("was no party for somebody who put the app away before the paper fell", async () => {
+    festive();
+    await playing();
+    // The engine goes straight to its end then, without its card having come to stand there.
+    act(() => engine.last().onEnd());
+    await pass(FILM_LANDS_MS);
+    expect(answered).toHaveBeenCalledExactlyOnceWith("ended");
+  });
+
   it("runs to its end, turns the card under its last frame and is gone", async () => {
     await playing();
     expect(onStart).toHaveBeenCalledTimes(1);
@@ -349,5 +358,16 @@ describe("the way down", () => {
     act(() => engine.last().onLost());
     expect(ends()).toEqual([{ opacity: 0 }, { opacity: 0 }]);
     expect(engine.film.leave).not.toHaveBeenCalled();
+  });
+
+  it("only lets the light clear when the film broke under it: there is no dark to come out of", async () => {
+    await lit();
+    act(() => engine.last().onLost());
+    animate.mockClear();
+    await pass(FILM_LIGHTS_MS);
+    // Both halves of the light, and neither the black behind the film nor the film.
+    expect(ends()).toEqual([{ opacity: 0 }, { opacity: 0 }]);
+    const light = dialog()!.querySelector("[aria-hidden].pointer-events-none")!;
+    expect(animate.mock.contexts).toEqual([...light.children]);
   });
 });

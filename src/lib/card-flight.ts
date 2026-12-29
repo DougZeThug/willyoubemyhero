@@ -167,7 +167,10 @@ export function flyCard(id: string, direction: "open" | "close", update: () => v
  * the glass the whole way.
  */
 export function flyToRecap(update: () => void) {
-  const card = document.querySelector<HTMLElement>("[data-stand-card]");
+  // The one before it may still be sliding off over it, for somebody in a hurry.
+  const card = [...document.querySelectorAll<HTMLElement>("[data-stand-card]")].find(
+    (el) => !el.closest("[inert]"),
+  );
   if (!card || !canFly() || !onScreen(card)) {
     update();
     return;

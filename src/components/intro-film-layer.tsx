@@ -43,7 +43,10 @@ export function IntroFilmLayer({
    */
   onReady?: (start: (() => void) | null) => void;
   onStart: (film: RunningFilm) => void;
-  /** The finished card stands where it will stay. Its film may go on round it until `onEnd`. */
+  /**
+   * The finished card has come to stand where it will stay. Its film may go on round it until
+   * `onEnd`, which comes without this when the film was cut short.
+   */
   onStands?: () => void;
   /** The last frame is drawn, and stays. */
   onEnd: () => void;

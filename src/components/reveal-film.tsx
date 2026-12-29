@@ -85,10 +85,16 @@ function FilmOverCard({
     if (stage === "lit") lightUp(lightRef.current, surface, target.current);
     if (stage === "up") lightOff(lightRef.current);
     if (stage !== "landing" || !surface) return;
+    // It broke before it had the screen. The light is all there is up there, and the card lies
+    // under it: no black in between.
+    if (!film) {
+      lightOff(lightRef.current);
+      return;
+    }
     const onto = broken ? null : wayDown(surface, film, target.current);
     if (onto) {
       // The film lets the room in by itself, so it keeps what falls round its card until then.
-      film?.leave(FILM_LANDS_MS, onto.keep, CORNER / onto.scale);
+      film.leave(FILM_LANDS_MS, onto.keep, CORNER / onto.scale);
       glide(pictureRef.current, onto);
       return;
     }
@@ -126,7 +132,9 @@ function FilmOverCard({
           />
         )}
       </div>
-      {(stage === "lit" || stage === "up") && <Light ref={lightRef} glow={glow} />}
+      {(stage === "lit" || stage === "up" || (stage === "landing" && !film)) && (
+        <Light ref={lightRef} glow={glow} />
+      )}
       {on && <PageStandsStill onEscape={onSkip} />}
       {on && (
         // Still here while it lands, when it does nothing: a second tap would otherwise
@@ -196,10 +204,10 @@ function PageStandsStill({ onEscape }: { onEscape: () => void }) {
 }
 
 /** From the card in the film to the one on the page, or null when either has no box. */
-function wayDown(surface: HTMLElement, film: RunningFilm | null, target: HTMLElement | null) {
+function wayDown(surface: HTMLElement, film: RunningFilm, target: HTMLElement | null) {
   const frame = surface.getBoundingClientRect();
   const to = boxOn(frame, target);
-  return film && to && landOn(film.placeCard(frame.width, frame.height), to);
+  return to && landOn(film.placeCard(frame.width, frame.height), to);
 }
 
 /** Where something on the page is within the frame, or null when either has no size. */

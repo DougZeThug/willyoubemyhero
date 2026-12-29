@@ -340,6 +340,34 @@ describe("playing", () => {
     expect(onEnd).toHaveBeenCalledTimes(1);
   });
 
+  it("does not say its card came to stand there when the page was put away before it did", async () => {
+    const onStands = vi.fn();
+    (await opened({ onStands })).play();
+    seconds(1);
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(onStands).not.toHaveBeenCalled();
+  });
+
+  it("goes on leaving when the page is put away on its way out, and not a picture longer", async () => {
+    const made = await opened({ file: { ...file, meta: { ...file.meta, whole: true } } });
+    made.play();
+    seconds(T.close[0] + 0.1);
+    made.leave(500, { x: 0, y: 0, w: 100, h: 140 }, 12);
+    seconds(0.1);
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    const before = drawn();
+    seconds(0.3);
+    expect(drawn()).toBeGreaterThan(before + 10);
+    seconds(0.2);
+    const gone = drawn();
+    seconds(1);
+    expect(drawn()).toBe(gone);
+  });
+
   it("does not end before play has returned, on a page that is already away", async () => {
     const it = await opened();
     Object.defineProperty(document, "hidden", { value: true, configurable: true });

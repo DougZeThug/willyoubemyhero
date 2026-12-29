@@ -73,7 +73,8 @@ type Options = {
   onEnd: () => void;
   /**
    * The finished card stands where it will stay, and the film may be told to `leave`. One that is
-   * a single take says so while its paper is still falling, any other at its end.
+   * a single take says so while its paper is still falling, any other at its end. Not said by one
+   * that was cut short: there the card is only put down, and `onEnd` is all there is to say.
    */
   onStands?: () => void;
   /** The context was lost or a draw threw. Nothing more is drawn. */
@@ -355,7 +356,10 @@ function project(
     used = true;
     if (!attempt(() => paint(end + AT_REST))) return;
     finished = true;
-    standing();
+    // It was on its way out already, and nobody else goes on with that. Told to go from here on,
+    // it sees to it itself.
+    if (way) raf = requestAnimationFrame(linger);
+    if (!skipped) standing();
     onEnd();
   }
 
@@ -378,7 +382,6 @@ function project(
     if (way) way.from ??= now;
     if (t >= end) {
       finish(false);
-      if (way) raf = requestAnimationFrame(linger);
       return;
     }
     // Without its moving picture the figure would stand still for the rest of the film.

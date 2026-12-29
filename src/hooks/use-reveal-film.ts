@@ -82,12 +82,12 @@ export function useRevealFilm({ cardId, url }: { cardId: string | null; url: str
 
   /** The film gives way to the card. Only the first reason counts: it may break afterwards. */
   const land = useCallback(
-    (how: "ended" | "cut", broken = false) => {
+    (how: NonNullable<FilmAnswer>, broken = false) => {
       const it = run.current;
       if (it?.stage !== "up") return;
       it.stage = "landing";
-      if (how === "cut") it.how = how;
-      else if (it.how === "ended" && it.film?.festive) it.how = "feted";
+      // Whoever cut it short said so before the engine did.
+      if (it.how === "ended") it.how = how;
       clearTimeout(it.timer);
       it.timer = setTimeout(() => finish(it.how), FILM_LANDS_MS);
       setShowing((was) => was && { ...was, stage: "landing", broken });
@@ -96,6 +96,9 @@ export function useRevealFilm({ cardId, url }: { cardId: string | null; url: str
     },
     [finish],
   );
+
+  /** Its card came to stand there by itself, so the paper of its own that it has is falling. */
+  const stands = useCallback(() => land(run.current?.film?.festive ? "feted" : "ended"), [land]);
 
   const cut = useCallback(() => {
     const it = run.current;
@@ -195,6 +198,6 @@ export function useRevealFilm({ cardId, url }: { cardId: string | null; url: str
       setLanded(null);
     },
     /** For `RevealFilm`. */
-    layer: drawn && { ...drawn, onReady: ready, onStart: started, onStands: () => land("ended"), onEnd: () => land("ended"), onFail: failed, onSkip: cut }, // prettier-ignore
+    layer: drawn && { ...drawn, onReady: ready, onStart: started, onStands: stands, onEnd: () => land("ended"), onFail: failed, onSkip: cut }, // prettier-ignore
   };
 }
