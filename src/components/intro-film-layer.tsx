@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { Box } from "@/lib/film-landing";
 import type { IntroFilm } from "@/lib/intro/film";
 import type { IntroFile } from "@/lib/intro/intro-file";
 import { loadIntroEngine, loadIntroFilm } from "@/lib/intro-films";
@@ -12,6 +13,10 @@ export type RunningFilm = {
   skip: () => void;
   /** Where the finished card stands in a frame this size. */
   placeCard: (width: number, height: number) => ReturnType<Engine["introPlace"]>;
+  /** Everything but `keep`, the card in it, gives way to the page over this long. */
+  leave: (ms: number, keep: Box, round: number) => void;
+  /** Paper of its own is falling round the finished card, so nobody else has to throw any. */
+  festive: boolean;
 };
 
 /**
@@ -24,16 +29,25 @@ export type RunningFilm = {
 export function IntroFilmLayer({
   url,
   audio,
-  hold = false,
+  onReady,
   onStart,
+  onStands,
   onEnd,
   onFail,
 }: {
   url: string;
   audio: AudioContext | null;
-  /** Get it ready and no further: it waits, unseen, and starts when this goes false. */
-  hold?: boolean;
+  /**
+   * Get it ready and no further: it waits, unseen, until what this is handed is called. Handed
+   * null when that film is gone again. Without it, a film starts as soon as it can.
+   */
+  onReady?: (start: (() => void) | null) => void;
   onStart: (film: RunningFilm) => void;
+  /**
+   * The finished card has come to stand where it will stay. Its film may go on round it until
+   * `onEnd`, which comes without this when the film was cut short.
+   */
+  onStands?: () => void;
   /** The last frame is drawn, and stays. */
   onEnd: () => void;
   /** There was no film, or it stopped for good. */
@@ -44,19 +58,11 @@ export function IntroFilmLayer({
   // Fixed for this playing. The address is signed again now and then for the same file,
   // and the sound cannot be handed over halfway.
   const [source] = useState({ url, audio });
-  const tell = useRef({ onStart, onEnd, onFail });
+  const held = onReady !== undefined;
+  const tell = useRef({ onReady, onStart, onStands, onEnd, onFail });
   useEffect(() => {
-    tell.current = { onStart, onEnd, onFail };
+    tell.current = { onReady, onStart, onStands, onEnd, onFail };
   });
-  const holding = useRef(hold);
-  /** Starts the film that is ready and being held. */
-  const release = useRef<(() => void) | null>(null);
-  useEffect(() => {
-    holding.current = hold;
-    if (hold) return;
-    release.current?.();
-    release.current = null;
-  }, [hold]);
 
   useEffect(() => {
     const leaving = new AbortController();
@@ -77,6 +83,9 @@ export function IntroFilmLayer({
         file,
         audio: source.audio,
         signal: leaving.signal,
+        onStands: () => {
+          if (!gone()) tell.current.onStands?.();
+        },
         onEnd: () => {
           if (!gone()) tell.current.onEnd();
         },
@@ -101,16 +110,19 @@ export function IntroFilmLayer({
         tell.current.onStart({
           skip: () => made.skip(),
           placeCard: (width, height) => engine.introPlace(width, height, file.meta),
+          leave: (ms, keep, round) => made.leave(ms, keep, round),
+          festive: file.meta.whole === true,
         });
       };
-      if (holding.current) release.current = start;
+      if (tell.current.onReady) tell.current.onReady(start);
       else start();
     };
     open().catch(onLost);
 
     return () => {
       leaving.abort();
-      release.current = null;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- whoever is listening by then
+      tell.current.onReady?.(null);
       film?.dispose();
       canvas.remove();
     };
@@ -121,7 +133,10 @@ export function IntroFilmLayer({
       ref={host}
       aria-hidden
       className={cn(
-        "absolute inset-0 transition-opacity duration-150",
+        "absolute inset-0",
+        // One that starts by itself comes up out of the dark. One that was held is started when
+        // whoever held it has something in front of it, and has to be all there behind that.
+        !held && "transition-opacity duration-150",
         // What the engine draws while it warms up is not for anybody to see, nor is the
         // first frame of a film that is being held.
         !playing && "opacity-0",

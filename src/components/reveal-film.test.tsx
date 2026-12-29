@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RevealFilm } from "./reveal-film";
 import { FILM_GRACE_MS, useRevealFilm, type FilmAnswer } from "@/hooks/use-reveal-film";
 import { setCardSfxMuted } from "@/lib/card-sfx";
-import { FILM_LANDS_MS } from "@/lib/film-landing";
+import { FILM_LANDS_MS, FILM_LIGHTS_MS } from "@/lib/film-landing";
 import { engine, loadIntroFilm, resetIntroductions, savesData } from "@/test/introductions";
 import { setMatchMedia } from "@/test/setup";
 
@@ -49,8 +49,8 @@ const dialog = () => screen.queryByRole("dialog", { name: "Your new card" });
 const skip = () => screen.getByRole("button", { name: "Skip" });
 const never = () => new Promise<never>(() => undefined);
 
-/** Lies there long enough to be ready, and is then turned. */
-async function playing() {
+/** Lies there long enough to be ready, and is then turned: the light is on its way up. */
+async function lit() {
   const view = render(<Reveal />);
   await pass(1_000);
   card().focus();
@@ -58,6 +58,14 @@ async function playing() {
   await pass(0);
   return view;
 }
+/** And the film has come on under it. */
+async function playing() {
+  const view = await lit();
+  await pass(FILM_LIGHTS_MS);
+  return view;
+}
+/** The film is one of those that end in a shower over the finished card. */
+const festive = () => loadIntroFilm.mockResolvedValue({ meta: { W: 560, H: 784, whole: true } });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -108,7 +116,7 @@ describe("getting ready", () => {
     await pass(0);
     expect(engine.last().audio).toBeNull();
     fireEvent.click(card());
-    await pass(0);
+    await pass(FILM_LIGHTS_MS);
     expect(engine.film.play).toHaveBeenCalledTimes(1);
   });
 
@@ -131,7 +139,61 @@ describe("getting ready", () => {
   });
 });
 
+describe("the light it comes up out of", () => {
+  it("is over the page before the film starts under it", async () => {
+    await lit();
+    expect(dialog()).toBeInTheDocument();
+    await pass(FILM_LIGHTS_MS - 1);
+    expect(engine.film.play).not.toHaveBeenCalled();
+    expect(onStart).not.toHaveBeenCalled();
+    await pass(1);
+    expect(engine.film.play).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the card face up when the film breaks under it", async () => {
+    await lit();
+    act(() => engine.last().onLost());
+    await pass(FILM_LIGHTS_MS);
+    expect(engine.film.play).not.toHaveBeenCalled();
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onTurn).toHaveBeenCalledTimes(1);
+    await pass(FILM_LANDS_MS);
+    expect(answered).toHaveBeenCalledExactlyOnceWith("cut");
+    expect(dialog()).toBeNull();
+  });
+});
+
 describe("how it goes", () => {
+  it("comes down as soon as its card stands there, and says it was a party", async () => {
+    festive();
+    await playing();
+    act(() => engine.last().onStands?.());
+    expect(onTurn).toHaveBeenCalledTimes(1);
+    // Its own end comes while it is landing, and lands it no second time.
+    act(() => engine.last().onEnd());
+    await pass(FILM_LANDS_MS);
+    expect(onTurn).toHaveBeenCalledTimes(1);
+    expect(answered).toHaveBeenCalledExactlyOnceWith("feted");
+  });
+
+  it("was no party for somebody who skipped it", async () => {
+    festive();
+    await playing();
+    fireEvent.click(skip());
+    await pass(FILM_LANDS_MS);
+    expect(answered).toHaveBeenCalledExactlyOnceWith("cut");
+  });
+
+  it("was no party for somebody who put the app away before the paper fell", async () => {
+    festive();
+    await playing();
+    // The engine goes straight to its end then, without its card having come to stand there.
+    act(() => engine.last().onEnd());
+    await pass(FILM_LANDS_MS);
+    expect(answered).toHaveBeenCalledExactlyOnceWith("ended");
+  });
+
   it("runs to its end, turns the card under its last frame and is gone", async () => {
     await playing();
     expect(onStart).toHaveBeenCalledTimes(1);
@@ -194,7 +256,7 @@ describe("how it goes", () => {
     fireEvent.click(card());
     await pass(FILM_GRACE_MS - 100);
     arrive({ meta: { W: 5, H: 7 } });
-    await pass(0);
+    await pass(FILM_LIGHTS_MS);
     expect(engine.film.play).toHaveBeenCalledTimes(1);
     await pass(5_000);
     expect(dialog()).toBeInTheDocument();
@@ -258,7 +320,7 @@ describe("the way down", () => {
   const animate = vi.fn<(frames: Keyframe[], how: KeyframeAnimationOptions) => Animation>();
   const box = (left: number, top: number, width: number, height: number) =>
     ({ left, top, width, height }) as DOMRect;
-  /** What was animated, as the last frame of each: the dark first and then the picture. */
+  /** What was animated since the film landed, as the last frame of each. */
   const ends = () => animate.mock.calls.map(([frames]) => frames.at(-1));
 
   beforeEach(() => {
@@ -276,24 +338,36 @@ describe("the way down", () => {
     vi.restoreAllMocks();
   });
 
-  it("cuts the last frame down to its card and carries that onto the box", async () => {
+  it("carries the film's card onto the box and lets the engine clear what is round it", async () => {
     await playing();
+    animate.mockClear();
     act(() => engine.last().onEnd());
-    expect(ends()).toEqual([
-      { opacity: 0 },
-      {
-        clipPath: "inset(40px 70px 384px 20px round 24px)",
-        transform: "translate(110px, 180px) scale(0.5)",
-        opacity: 0,
-      },
-    ]);
-    for (const [, how] of animate.mock.calls)
-      expect(how).toMatchObject({ duration: FILM_LANDS_MS });
+    expect(ends()).toEqual([{ transform: "translate(110px, 180px) scale(0.5)", opacity: 0 }]);
+    // The part of the frame that is on the page's card in the end, and that card's corner in it.
+    expect(engine.film.leave).toHaveBeenCalledExactlyOnceWith(
+      FILM_LANDS_MS,
+      { x: 20, y: 40, w: 300, h: 420 },
+      24,
+    );
+    expect(animate.mock.calls[0]?.[1]).toMatchObject({ duration: FILM_LANDS_MS });
   });
 
   it("only fades when there is no last frame to carry", async () => {
     await playing();
+    animate.mockClear();
     act(() => engine.last().onLost());
     expect(ends()).toEqual([{ opacity: 0 }, { opacity: 0 }]);
+    expect(engine.film.leave).not.toHaveBeenCalled();
+  });
+
+  it("only lets the light clear when the film broke under it: there is no dark to come out of", async () => {
+    await lit();
+    act(() => engine.last().onLost());
+    animate.mockClear();
+    await pass(FILM_LIGHTS_MS);
+    // Both halves of the light, and neither the black behind the film nor the film.
+    expect(ends()).toEqual([{ opacity: 0 }, { opacity: 0 }]);
+    const light = dialog()!.querySelector("[aria-hidden].pointer-events-none")!;
+    expect(animate.mock.contexts).toEqual([...light.children]);
   });
 });

@@ -34,8 +34,13 @@ export async function hearIntroduction(eventParticipantId: string) {
 
 // ── @/lib/intro-films
 
-type FilmOptions = { audio: AudioContext | null; onEnd: () => void; onLost: () => void };
-const film = { play: vi.fn(), skip: vi.fn(), dispose: vi.fn() };
+type FilmOptions = {
+  audio: AudioContext | null;
+  onStands?: () => void;
+  onEnd: () => void;
+  onLost: () => void;
+};
+const film = { play: vi.fn(), skip: vi.fn(), leave: vi.fn(), dispose: vi.fn() };
 
 /** The engine as the last film was made with it. */
 export const engine = {

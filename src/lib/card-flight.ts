@@ -14,6 +14,10 @@ export const FLIGHT_NAME = "nf-card";
 const FLIGHT_TYPE = "nf-flight";
 /** Worn as well on the way back, which is the shorter trip: they have seen the card. */
 const HOME_TYPE = "nf-home";
+/** The last card of a pack, off the stand and into the fan of the recap. */
+const RECAP_TYPE = "nf-recap";
+/** The print the fan has in front of that one, so it is dealt in behind it. */
+const OVER_NAME = "nf-over";
 
 /** Which card left last, so the shelf can put it back where it came from. */
 let away: string | null = null;
@@ -155,6 +159,43 @@ export function flyCard(id: string, direction: "open" | "close", update: () => v
   // Skipped by the browser (a hidden tab, a second one started): the update has run.
   transition.ready.catch(() => undefined);
   transition.finished.catch(() => undefined);
+}
+
+/**
+ * From the stand to the recap: the dark room gives way to the page, and the card that was being
+ * looked at goes to its place among the others. It is the one thing on both screens, so it is on
+ * the glass the whole way.
+ */
+export function flyToRecap(update: () => void) {
+  // The one before it may still be sliding off over it, for somebody in a hurry.
+  const card = [...document.querySelectorAll<HTMLElement>("[data-stand-card]")].find(
+    (el) => !el.closest("[inert]"),
+  );
+  if (!card || !canFly() || !onScreen(card)) {
+    update();
+    return;
+  }
+  card.style.viewTransitionName = FLIGHT_NAME;
+  const named: HTMLElement[] = [];
+  const name = (print: Element | undefined, as: string) => {
+    // What is in the button, not the button, which leans in the fan.
+    const el = print?.firstElementChild;
+    if (!(el instanceof HTMLElement)) return;
+    el.style.viewTransitionName = as;
+    named.push(el);
+  };
+  const transition = document.startViewTransition({
+    types: [RECAP_TYPE],
+    update: () => {
+      flushSync(update);
+      const fan = [...document.querySelectorAll(".nf-roll-card")];
+      name(fan.at(-1), FLIGHT_NAME);
+      if (fan.length === 3) name(fan[1], OVER_NAME);
+    },
+  });
+  const landed = () => named.forEach((el) => (el.style.viewTransitionName = ""));
+  transition.ready.catch(() => undefined);
+  transition.finished.then(landed, landed);
 }
 
 const CARD_PAGE = /^\/players\/[0-9a-f-]{36}$/;

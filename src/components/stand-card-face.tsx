@@ -11,7 +11,7 @@ import type { Edition } from "@/lib/card-edition";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { secretFront, type SecretCardView } from "@/lib/secret-cards";
 import type { StatsBundle } from "@/lib/card-stats";
-import { turnOf, type StandBeat, type StandFilm } from "@/lib/stand-view";
+import { isFilmed, turnOf, type StandBeat, type StandFilm } from "@/lib/stand-view";
 import { cn } from "@/lib/utils";
 
 const TAP_REFUSED: HoloGestures = { ...NO_FLICK, tapDisabled: true };
@@ -131,7 +131,6 @@ function backContentFor(args: {
  * PackStand. This is the part that only ever draws.
  */
 export function StandCardFace({
-  slotId,
   shownIndex,
   onSecret,
   climb,
@@ -156,7 +155,6 @@ export function StandCardFace({
   bundle,
   onReveal,
 }: {
-  slotId: string;
   shownIndex: number;
   onSecret: boolean;
   /** The step the light behind it has climbed to, or null at rest. */
@@ -210,10 +208,10 @@ export function StandCardFace({
 
   return (
     <motion.div
-      // The layout id is what carries this card into its column when the
-      // sequence ends. On a wrapper, never on HoloCard itself, whose
-      // subtree is preserve-3d and projects badly.
-      layoutId={`pack-card-${slotId}`}
+      // What flies into the recap when the sequence ends (flyToRecap in
+      // card-flight.ts). A wrapper, never HoloCard itself, whose subtree is
+      // preserve-3d and would be flattened by it.
+      data-stand-card=""
       animate={{ scale: 1 + step * 0.012 }}
       transition={{ type: "spring", stiffness: 420, damping: 22 }}
       className={faceClassName({
@@ -237,7 +235,7 @@ export function StandCardFace({
           name={isRevealed ? name : "Your next card"}
           rarity={isRevealed ? rarity : FACE_DOWN}
           tilt="hero"
-          {...turnOf({ onSecret, filmed: film === "landed" && flipped === null, beat })}
+          {...turnOf({ onSecret, filmed: isFilmed(film) && flipped === null, beat })}
           faceDown={!isRevealed}
           flipped={isRevealed && flipped === true}
           onFlippedChange={isRevealed ? setFlipped : undefined}

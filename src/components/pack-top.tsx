@@ -33,7 +33,9 @@ export function PackTop({
       </Link>
       <p className="nf-mark flex items-center gap-2.5 text-gold">
         <span aria-hidden>✦</span>
-        {title}
+        <span key={title} className="animate-in fade-in duration-300">
+          {title}
+        </span>
         <span aria-hidden>✦</span>
       </p>
       <SoundToggle className="nf-round justify-self-end" />

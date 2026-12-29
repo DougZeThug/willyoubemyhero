@@ -6,9 +6,10 @@
 // and a handful of facts out, so it lives here where a test can exhaust it.
 import type { Variants } from "motion/react";
 import type { Edition } from "@/lib/card-edition";
-import { FILM_LANDS_MS, FILM_TURN } from "@/lib/film-landing";
+import { FILM_SITS_MS, FILM_TURN } from "@/lib/film-landing";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
 import type { PackSlot } from "@/lib/pack";
+import { restingDeckOffset } from "@/lib/pack-handoff";
 import type { CopyNow } from "@/lib/pack-now";
 import { upgradeLabel, type PackOutcome } from "@/lib/pack-outcome";
 
@@ -108,13 +109,17 @@ export function flipMsFor(onSecret: boolean): number {
 
 /**
  * The introduction over the card on the stand: it has the screen, or it has just shown
- * the card and is on its way down onto it. Null for every other card.
+ * the card and is on its way down onto it. "feted" is landed too, with the film's own paper
+ * still falling round it. Null for every other card.
  */
-export type StandFilm = "up" | "landed" | null;
+export type StandFilm = "up" | "landed" | "feted" | null;
+
+/** Whether a film has shown this card already, so it does not land the way the others do. */
+export const isFilmed = (film: StandFilm) => film === "landed" || film === "feted";
 
 /** From the start of a turn to its face being there, and to the turn being over. */
 export function turnTimes(onSecret: boolean, filmed: boolean) {
-  if (filmed) return { lands: FILM_LANDS_MS, settles: FILM_LANDS_MS };
+  if (filmed) return { lands: FILM_SITS_MS, settles: FILM_SITS_MS };
   const ms = flipMsFor(onSecret);
   return { lands: ms * FACE_LANDS_AT, settles: ms + 40 };
 }
@@ -165,8 +170,8 @@ export function resolveStand(current?: StandSlot) {
   return { onSecret, ep, secret, rarity, edition, name, outcome, isDupe, standCopies, standHeld, climbed }; // prettier-ignore
 }
 
-/** How long a card takes to leave the stand. Short, because the next one waits for it. */
-export const STEP_OUT_MS = 180;
+/** How long a card takes to leave the stand. The next one is there from the first of it. */
+export const STEP_OUT_MS = 340;
 
 /**
  * Where the card starts when the ceremony has just gathered a deck onto this mark.
@@ -180,29 +185,52 @@ export const STEP_OUT_MS = 180;
  * ref escaping — so the choice between them stays in the JSX, where it was.
  */
 export function gatheredInitial(reduced: boolean) {
-  return { opacity: 0, x: 0, scale: reduced ? 1 : 0.94 };
-}
-
-/** Where the card starts when the sequence is stepping on: in from the right. */
-export function steppedInitial(reduced: boolean) {
-  return { opacity: 0, x: reduced ? 0 : 64, scale: 0.94 };
+  return { opacity: 0, x: 0, y: 0, rotate: 0, scale: reduced ? 1 : 0.94 };
 }
 
 /**
- * A variant, so the exit can read where the finger left the card.
+ * Where the card starts when the sequence is stepping on: on the deck behind the last one,
+ * where it has been lying all along. The card in front of it goes, and it straightens up.
  *
- * On its own short tween rather than the entrance's spring. The stand shows one card at a
- * time, so the next one waits for this to be over, and a spring spends most of its length
- * settling by fractions of a pixel on a card that has already faded out: a third of a second
- * of empty stand between one card and the next.
+ * Solid from the first frame, so there is never a moment without a card on the stand. With no
+ * box to measure the deck against, and with less motion, it fades in where it will stand.
+ */
+export function steppedInitial(reduced: boolean, width: number) {
+  if (reduced || width <= 0) return { opacity: 0, x: 0, y: 0, rotate: 0, scale: 1 };
+  return { opacity: 1, ...restingDeckOffset(0, width) };
+}
+
+/** What a card on its way out goes by. */
+export type StepOut = {
+  /** How wide the card is, which is how far it has to go to be off the next one. */
+  width: number;
+  /** A finger threw it, so it is moving already. From a button it has to get going first. */
+  thrown: boolean;
+};
+
+/**
+ * A variant, so the exit can read how the card was sent off.
+ *
+ * Off to the side it was thrown to and over the next card, which is already lying there, and
+ * whole until it is nearly clear of it: two cards fading through each other are neither.
  */
 export function exitVariants(reduced: boolean): Variants {
   return {
-    out: (x: number) => ({
-      opacity: 0,
-      x: reduced ? 0 : x,
-      scale: 0.94,
-      transition: { duration: STEP_OUT_MS / 1000, ease: "easeOut" },
-    }),
+    out: ({ width, thrown }: StepOut) => {
+      if (reduced || width <= 0) return { opacity: 0, transition: { duration: 0.18 } };
+      return {
+        // In front of the card that comes after it in the page.
+        zIndex: 2,
+        x: -1.16 * width,
+        rotate: -7,
+        opacity: [1, 1, 0],
+        transition: {
+          duration: STEP_OUT_MS / 1000,
+          ease: thrown ? [0.25, 0.5, 0.5, 1] : [0.5, 0.05, 0.6, 1],
+          opacity: { duration: STEP_OUT_MS / 1000, times: [0, 0.6, 1], ease: "linear" },
+          zIndex: { duration: 0 },
+        },
+      };
+    },
   };
 }

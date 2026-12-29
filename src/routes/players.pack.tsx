@@ -50,6 +50,7 @@ import { useMyCollection } from "@/hooks/use-my-collection";
 import { usePackSignals } from "@/hooks/use-pack-signals";
 import { useTradeSpares } from "@/hooks/use-trades";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
+import { flyToRecap } from "@/lib/card-flight";
 import { playReveal, playTear } from "@/lib/card-sfx";
 import { celebrate, celebrateSecret, celebrateUpgrade } from "@/lib/card-confetti";
 import { openPack } from "@/lib/pack.functions";
@@ -1167,8 +1168,11 @@ function PackPage() {
       // Which burst, if any: the tier's own for a champion or a good finish, the
       // framed shot for a new secret, the lift for a rung climbed. None for a card
       // already stepped past, or it would go off over the next one, still face down.
+      // And none for one whose film has thrown its own.
       const burst =
-        cursorRef.current === i ? celebrationFor({ slot, outcome, tier: rarity.tier }) : "quiet";
+        cursorRef.current === i && filmed !== "feted"
+          ? celebrationFor({ slot, outcome, tier: rarity.tier })
+          : "quiet";
       if (burst === "tier") {
         await celebrate(rarity, slot.kind === "roster" ? (slot.edition ?? "standard") : "standard");
       } else if (burst === "secret") {
@@ -1305,6 +1309,14 @@ function PackPage() {
     if (stage !== "revealing" && entering) setEntering(null);
   }, [stage, entering]);
 
+  /** Off the last card and into the recap, with that card in the air between the two. */
+  function finishPack() {
+    flyToRecap(() => {
+      setCursor(slots?.length ?? PACK_SIZE);
+      setFinishedHere(true);
+    });
+  }
+
   /**
    * Turn every card, in order, without waiting for a tap between them.
    *
@@ -1341,8 +1353,7 @@ function PackPage() {
         await revealAt(i, true);
         await wait(AUTO_STEP_MS);
       }
-      setCursor(slots.length);
-      setFinishedHere(true);
+      finishPack();
     } finally {
       autoRef.current = false;
       setAutoRunning(false);
@@ -1483,7 +1494,8 @@ function PackPage() {
         title={
           stage === "complete" && (!dealing || recapDue)
             ? "Pack recap"
-            : (stage === "revealing" && issue.title) || "Daily pack"
+            : // From the tear on. Until then the day's name stands over the pack, in large.
+              (presenting && issue.title) || "Daily pack"
         }
         opening={stage === "opening"}
         covered={quiet.open !== null}
@@ -1593,9 +1605,12 @@ function PackPage() {
             onEntered={() => setEntering(null)}
             onReveal={(i) => void revealAt(i)}
             onAdvance={() => {
+              if (cursor + 1 >= standSlots.length) {
+                finishPack();
+                return;
+              }
               steppedAtRef.current = performance.now();
               setCursor((c) => c + 1);
-              setFinishedHere(true);
             }}
             footer={
               <button
@@ -1674,7 +1689,7 @@ function PackPage() {
       </div>
       {/* Out here and not in the stand, whose card column has a transform on it at all
           times. PresentationMode above goes on holding the chrome while it plays. */}
-      <RevealFilm film={packFilm.film} target={packFilm.boxRef} />
+      <RevealFilm film={packFilm.film} target={packFilm.boxRef} glow={packFilm.glow} />
     </div>
   );
 }

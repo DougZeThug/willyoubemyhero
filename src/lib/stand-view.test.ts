@@ -1,10 +1,10 @@
 // What the reveal stand reads off the slot it is on — walked branch by branch,
 // since the reason it was lifted out of the component is that a test can.
 import { describe, expect, it } from "vitest";
-import type { StandSlot } from "./stand-view";
 import { rarityStyle } from "@/lib/card-rarity";
 import type { PackRosterSlot, PackSecretSlot } from "@/lib/pack";
 import { upgradeLabel } from "@/lib/pack-outcome";
+import { restingDeckOffset } from "@/lib/pack-handoff";
 import {
   exitVariants,
   FLIP_MS,
@@ -13,6 +13,8 @@ import {
   resolveStand,
   SECRET_FLIP_MS,
   steppedInitial,
+  type StandSlot,
+  type StepOut,
 } from "./stand-view";
 
 const EP = {
@@ -168,40 +170,56 @@ describe("resolveStand", () => {
 
 describe("gatheredInitial", () => {
   it("fades in on the spot when the ceremony handed the deck over", () => {
-    expect(gatheredInitial(false)).toEqual({ opacity: 0, x: 0, scale: 0.94 });
+    expect(gatheredInitial(false)).toMatchObject({ opacity: 0, x: 0, scale: 0.94 });
   });
 
   it("does not shrink the handed-over card under reduced motion", () => {
-    expect(gatheredInitial(true)).toEqual({ opacity: 0, x: 0, scale: 1 });
+    expect(gatheredInitial(true)).toMatchObject({ opacity: 0, x: 0, scale: 1 });
   });
 });
 
 describe("steppedInitial", () => {
-  it("slides in from the right when stepping on", () => {
-    expect(steppedInitial(false)).toEqual({ opacity: 0, x: 64, scale: 0.94 });
+  it("starts where it lay on the deck behind the last card, and solid", () => {
+    expect(steppedInitial(false, 300)).toEqual({ opacity: 1, ...restingDeckOffset(0, 300) });
   });
 
-  it("does not slide under reduced motion", () => {
-    expect(steppedInitial(true)).toEqual({ opacity: 0, x: 0, scale: 0.94 });
+  it("fades in where it will stand under reduced motion, or with nothing to measure", () => {
+    const still = { opacity: 0, x: 0, y: 0, rotate: 0, scale: 1 };
+    expect(steppedInitial(true, 300)).toEqual(still);
+    expect(steppedInitial(false, 0)).toEqual(still);
   });
 });
 
 describe("exitVariants", () => {
-  const out = (reduced: boolean, x: number) =>
-    (exitVariants(reduced).out as (x: number) => unknown)(x);
+  type Out = { x?: number; opacity: number | number[]; zIndex?: number };
+  const out = (reduced: boolean, how: StepOut) =>
+    (exitVariants(reduced).out as (how: StepOut) => Out)(how);
 
-  it("leaves to wherever the finger left the card", () => {
-    expect(out(false, -120)).toMatchObject({ opacity: 0, x: -120, scale: 0.94 });
+  it("goes all the way off the next card, over it, and is solid while they overlap", () => {
+    const { x = 0, opacity, zIndex } = out(false, { width: 300, thrown: false });
+    expect(x).toBeLessThan(-300);
+    expect(opacity).toEqual([1, 1, 0]);
+    expect(zIndex).toBeGreaterThan(0);
   });
 
-  it("stays put under reduced motion", () => {
-    expect(out(true, -120)).toMatchObject({ opacity: 0, x: 0, scale: 0.94 });
+  it("starts from rest off a button and is moving already off a finger", () => {
+    // The first control point of the curve: steeper than the diagonal is off at once.
+    const ease = (thrown: boolean) =>
+      (out(false, { width: 300, thrown }) as unknown as { transition: { ease: number[] } })
+        .transition.ease;
+    const [bx = 0, by = 0] = ease(false);
+    const [fx = 0, fy = 0] = ease(true);
+    expect(by).toBeLessThan(bx);
+    expect(fy).toBeGreaterThan(fx);
   });
 
-  it("is over quickly, because the next card waits for it", () => {
-    // A spring here left the stand empty for a third of a second after the card had faded.
-    const { transition } = out(false, -64) as { transition: { type?: string; duration: number } };
-    expect(transition.type).toBeUndefined();
-    expect(transition.duration).toBeLessThanOrEqual(0.2);
+  it("only fades under reduced motion, or with nothing to measure", () => {
+    for (const how of [
+      out(true, { width: 300, thrown: true }),
+      out(false, { width: 0, thrown: true }),
+    ]) {
+      expect(how.opacity).toBe(0);
+      expect(how.x).toBeUndefined();
+    }
   });
 });
