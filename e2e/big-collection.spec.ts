@@ -6,7 +6,7 @@
 // behind Details and back. None of it may write anything, so every test ends by saying so.
 import { bigCollection, BIG_SETS } from "../src/test/big-collection";
 import { BUNDLE, expect, test, type ServerFnMock } from "./fixtures";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const { secrets, spares, trophies } = bigCollection(119, "p-alice");
 /** The cards of one made-up household, for a search that leaves five of the 119. */
@@ -404,6 +404,87 @@ test("the medal of a set has the part of the card in it where the face is", asyn
   }
 });
 
+test("the next card starts at its top, however it was asked for", async ({ page, server }) => {
+  await collector(page, server);
+  // More to read than either screen holds, so there is a place to be left at.
+  const cardText = `Volume 97\n\nKnown for\n${"The third verse. The extra lap. Leaving last. ".repeat(40)}`;
+  server.set("getMySecrets", {
+    pulled: spares.secrets.length,
+    cards: secrets.map((card) => ({ ...card, cardText })),
+  });
+  await page.goto("/players");
+  const open = page.locator("section").getByRole("button", { name: /^Bean Ashby/ });
+  await open.first().click();
+  const viewer = page.locator(".nf-viewer");
+  const print = viewer.getByTestId("card-viewer-card");
+  const name = viewer.getByRole("heading", { level: 2 });
+  const words = viewer.locator("details").first();
+  const at = () => viewer.evaluate((room) => Math.round(room.scrollTop));
+  /** Down among the words, with the card on its way out at the top. */
+  const readOn = async () => {
+    if (!(await words.evaluate((d: HTMLDetailsElement) => d.open)))
+      await words.locator("summary").click();
+    await viewer.evaluate((room) => void (room.scrollTop = 130));
+    expect(await at()).toBe(130);
+  };
+  const box = async (what: Locator) => (await what.boundingBox())!;
+  const throwLeft = async () => {
+    const { x, y, width, height } = await box(print);
+    const [px, py] = [x + width / 2, Math.max(y, 0) + height / 3];
+    await page.mouse.move(px, py);
+    await page.mouse.down();
+    await page.mouse.move(px - 120, py, { steps: 4 });
+    await page.mouse.up();
+  };
+  const ways = [
+    () => viewer.getByRole("button", { name: /^Next: / }).click(),
+    () => viewer.getByRole("button", { name: /^Previous: / }).click(),
+    () => page.keyboard.press("ArrowRight"),
+    () => page.keyboard.press("ArrowLeft"),
+    throwLeft,
+  ];
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    await page.emulateMedia({ reducedMotion });
+    for (const step of ways) {
+      const was = await name.textContent();
+      await readOn();
+      await step();
+      await expect(name).not.toHaveText(was!);
+      expect(await at()).toBe(0);
+      await expect(words).not.toHaveAttribute("open");
+      // The way out is all there, and so is the top of the card.
+      expect((await box(viewer.getByRole("button", { name: "Vault" }))).y).toBeGreaterThanOrEqual(0); // prettier-ignore
+      expect((await box(print)).y).toBeGreaterThanOrEqual(0);
+    }
+  }
+
+  // Turned from the line that was being read, it is still a place to go on from.
+  await readOn();
+  await words.locator("summary").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(at).toBe(0);
+  await expect(words.locator("summary")).toBeFocused();
+
+  // A look at its other finish has a page of its own, and Back is where the reading was.
+  await viewer.getByRole("button", { name: "Vault" }).click();
+  await page
+    .locator("section")
+    .getByRole("button", { name: /2 copies/ })
+    .first()
+    .click();
+  await readOn();
+  await viewer.getByRole("button", { name: /^View both/ }).click();
+  const [under, other] = [page.locator(".nf-viewer").first(), page.locator(".nf-viewer").last()];
+  await other.getByRole("button", { name: /^Next: / }).click();
+  const place = await under.evaluate((room) => Math.round(room.scrollTop));
+  expect(place).toBeGreaterThan(100);
+  await page.goBack();
+  await expect(viewer).toHaveCount(1);
+  expect(await at()).toBe(place);
+  await expect(words).toHaveAttribute("open");
+  expect(writes(server)).toEqual([]);
+});
+
 // With a real finger: a mouse has a wheel, and never felt that the card held on to the page.
 test("a finger on the artwork scrolls to what the card says", async ({
   page,
@@ -472,6 +553,12 @@ test("a finger on the artwork scrolls to what the card says", async ({
   await put(0);
   await drag(-200, { rest: 450 });
   expect(await at()).toBe(0);
+  // Down too, from the middle of the page: quick at the end of a rest is not a throw.
+  await put(130);
+  await drag(90, { rest: 400, step: 16 });
+  expect(await at()).toBe(130);
+  await expect(viewer).toBeVisible();
+  await put(0);
   // And from the top, down is still the way out.
   await drag(200);
   await expect(viewer).toBeHidden();
