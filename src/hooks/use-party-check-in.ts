@@ -5,7 +5,7 @@ import { useSecretActor } from "@/hooks/use-daily-secret";
 import { useEnsureGuestSession } from "@/hooks/use-guest-session";
 import { useAccountSyncState } from "@/lib/account-sync-state";
 import { checkInToParty } from "@/lib/party.functions";
-import { packStatusKey, partyCheckInKey, readAfresh } from "@/lib/query-keys";
+import { mySecretsKey, packStatusKey, partyCheckInKey, readAfresh } from "@/lib/query-keys";
 
 /**
  * Puts whoever holds this phone on the party's list, by themselves, as soon as the page knows who
@@ -31,6 +31,7 @@ export function usePartyCheckIn(pass: string | undefined) {
       const res = await checkInFn({ data: { pass: pass! } });
       // What today's pack holds, and whether it is shut, has just changed for them.
       if (res.ok) await readAfresh(qc, packStatusKey(actor));
+      if (res.ok && res.lateCardId) await readAfresh(qc, mySecretsKey(actor));
       return res;
     },
     enabled: !!pass && !!actor && !settling,

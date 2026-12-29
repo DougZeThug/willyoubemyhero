@@ -9,10 +9,11 @@ import { setAccountSyncState } from "@/lib/account-sync-state";
 import { clearGuestToken, setGuestToken } from "@/lib/guest-token";
 import { clearMemberToken, setMemberToken } from "@/lib/member-token";
 import type { PackStep } from "@/lib/pack";
-import { packStatusKey } from "@/lib/query-keys";
+import { mySecretsKey, packStatusKey } from "@/lib/query-keys";
 import { Route } from "./party";
 
 const search = vi.hoisted(() => vi.fn(() => ({ pass: "TESTC0DE99" }) as { pass?: string }));
+const navigate = vi.hoisted(() => vi.fn());
 const auth = vi.hoisted(() => ({ user: null as { id: string } | null, loading: false }));
 const step = vi.hoisted(() => ({ now: { kind: "open" } as unknown }));
 const fns = vi.hoisted(() => ({
@@ -34,7 +35,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   }) =>
     // prettier-ignore
     <a href={at?.next ? `${to}?next=${at.next}` : to}>{children}</a>,
-  createFileRoute: () => (opts: Record<string, unknown>) => ({ ...opts, options: opts, useSearch: search }), // prettier-ignore
+  createFileRoute: () => (opts: Record<string, unknown>) => ({ ...opts, options: opts, useSearch: search, useNavigate: () => navigate }), // prettier-ignore
 }));
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -67,8 +68,7 @@ const guestToken = `g.guest-1.${SOON}.sig`;
 const aliceToken = `m.p-alice.${SOON}.sig`;
 const onTheList = () => screen.findByRole("heading", { name: "You're on the list" });
 
-function mount() {
-  const { wrapper, client } = createQueryWrapper();
+function mount({ wrapper, client } = createQueryWrapper()) {
   const Page = (Route as unknown as { component: () => ReactNode }).component;
   render(<Page />, { wrapper });
   return client;
@@ -76,7 +76,7 @@ function mount() {
 
 beforeEach(() => {
   localStorage.clear();
-  for (const fn of Object.values(fns)) fn.mockReset();
+  for (const fn of [navigate, ...Object.values(fns)]) fn.mockReset();
   fns.checkInToParty.mockResolvedValue({ ok: true, lateCardId: null });
   fns.startGuestSession.mockResolvedValue({ ok: true, token: guestToken });
   search.mockReturnValue({ pass: "TESTC0DE99" });
@@ -203,6 +203,14 @@ describe("a pack opened before they got here", () => {
     expect(screen.getByRole("link", { name: "To your vault" })).toBeVisible();
   });
 
+  it("is in the vault for somebody who goes there without turning it over", async () => {
+    const app = createQueryWrapper();
+    app.client.setQueryData(mySecretsKey("m:p-alice"), { cards: [], pulled: 0 });
+    mount(app);
+    await onTheList();
+    expect(app.client.getQueryState(mySecretsKey("m:p-alice"))?.isInvalidated).toBe(true);
+  });
+
   it("can be asked for again when the phone lost its signal", async () => {
     fns.getMySecrets.mockRejectedValue(new Error("offline"));
     mount();
@@ -238,12 +246,33 @@ describe("when it does not work", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Try again/ }));
     expect(await onTheList()).toBeVisible();
   });
+});
 
-  it("explains itself to somebody who came without a code, and makes nobody of them", async () => {
+describe("typing the code", () => {
+  const field = () => screen.getByRole("textbox", { name: "Party code" });
+
+  it("is asked of somebody who came without one, and makes nobody of them", async () => {
     search.mockReturnValue({});
     mount();
-    expect(await screen.findByRole("heading", { name: "Scan the code" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Got the code?" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Put me on the list" })).toBeDisabled();
     expect(fns.startGuestSession).not.toHaveBeenCalled();
     expect(fns.checkInToParty).not.toHaveBeenCalled();
+  });
+
+  it("goes on as if it had been scanned, however it was typed", async () => {
+    search.mockReturnValue({});
+    mount();
+    await userEvent.type(field(), " testc-0de 99{Enter}");
+    expect(navigate).toHaveBeenCalledWith({ search: { pass: "TESTC0DE99" } });
+  });
+
+  it("leaves a wrong one there to be put right", async () => {
+    fns.checkInToParty.mockResolvedValue({ ok: false, reason: "unknown" });
+    mount();
+    await screen.findByRole("heading", { name: "Not one of our codes" });
+    expect(field()).toHaveValue("TESTC0DE99");
+    await userEvent.type(field(), "{Backspace}8{Enter}");
+    expect(navigate).toHaveBeenCalledWith({ search: { pass: "TESTC0DE98" } });
   });
 });

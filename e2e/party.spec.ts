@@ -15,6 +15,20 @@ test("a phone nobody knows gets on the list by itself, and is offered a name", a
   await expect(page).toHaveURL(/\/players\/pack$/);
 });
 
+test("a code that was read out can be typed", async ({ page, server }) => {
+  server.set("checkInToParty", { ok: true, lateCardId: null });
+  await page.goto("/party");
+  const go = page.getByRole("button", { name: "Put me on the list" });
+  // What is typed before the page is awake is lost, and the button stays off.
+  await expect(async () => {
+    await page.getByRole("textbox", { name: "Party code" }).fill("testc0de99");
+    await expect(go).toBeEnabled({ timeout: 1_000 });
+  }).toPass();
+  await go.click();
+  await expect(page.getByRole("heading", { name: "You're on the list" })).toBeVisible();
+  await expect(page).toHaveURL(/\/party\?pass=TESTC0DE99$/);
+});
+
 test("a pack that was opened too early is made good with a card turned over there", async ({
   page,
   server,

@@ -71,12 +71,16 @@ now on."), and a button to today's pack. It works for somebody who has never bee
 them the two doors to a name underneath, because a phone's camera often opens another browser than the
 one somebody collects in. Whichever name they take is on the list too. Scanning again changes nothing.
 
+The same code can be typed: **Party code** on the You screen opens that page with a box for it. Capitals,
+spaces and dashes do not matter. That is the way in for somebody who was only told the code, and for the
+app on a home screen.
+
 - **They had opened that day's pack already**, and it promised a card of the set: "You had opened your
   pack before you got here, so the party's card was missing from it. Here it is." **Turn it over** shows
   it, with its introduction if it has one. There is one per person, however many phones they scan with.
 - **The code has stopped working:** "The list is closed", and to ask the commissioner. Somebody who is on
   the list already is told so all the same.
-- **Any other code:** "Not one of our codes". Without one, the page says to scan it.
+- **Any other code:** "Not one of our codes", over the box with what they typed, to be put right.
 - **No signal:** "That did not go through. You are not on the list yet.", with **Try again**.
 
 Where the commissioner sees the list is in [secret card sets](../admin/secret-card-sets.md#the-guests-of-a-party).

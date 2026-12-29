@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -8,6 +8,8 @@ import { MascotPose } from "@/components/brand/brand-art";
 import { FeedError, FeedLoading } from "@/components/feed-state";
 import { FrontDoor } from "@/components/front-door";
 import { PresentationMode } from "@/components/presentation-mode";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useActiveEvent } from "@/hooks/use-active-event";
 import { usePackToday } from "@/hooks/use-pack-today";
 import { usePartyCheckIn } from "@/hooks/use-party-check-in";
@@ -142,6 +144,62 @@ function Said({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/**
+ * For a code somebody read out, and for the app on a home screen: a camera opens the browser
+ * instead, which on an iPhone shares nothing with it.
+ */
+function TypeTheCode({
+  title,
+  was = "",
+  children,
+}: {
+  title: string;
+  was?: string;
+  children: ReactNode;
+}) {
+  const navigate = Route.useNavigate();
+  const [code, setCode] = useState(was);
+  // As it is printed, whatever spaces or dashes it was sent with.
+  const pass = code.replace(/[^a-z0-9]/gi, "").toUpperCase();
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (pass) void navigate({ search: { pass } });
+  }
+
+  return (
+    <>
+      <div className="space-y-4 text-center" role="status">
+        <h1 className="nf-title">{title}</h1>
+        <p className="text-muted-foreground">{children}</p>
+      </div>
+      <form onSubmit={submit} className="mt-6 space-y-4">
+        <div>
+          <Label htmlFor="party-code" className="mb-2 block text-label text-muted-foreground">
+            Party code
+          </Label>
+          {/* Set as on /claim, where the reasons are. */}
+          <Input
+            id="party-code"
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            maxLength={64}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            inputMode="text"
+            enterKeyHint="go"
+            className="text-center font-mono text-2xl tracking-[0.2em] pointer-fine:text-2xl"
+          />
+        </div>
+        <button type="submit" disabled={!pass} className="nf-btn nf-btn-lg w-full">
+          Put me on the list
+        </button>
+      </form>
+    </>
+  );
+}
+
 function PartyPage() {
   const { pass } = Route.useSearch();
   const { actor, answer, failed, retry } = usePartyCheckIn(pass);
@@ -150,9 +208,9 @@ function PartyPage() {
     <div className="card-bg min-h-[var(--page-min-h)]">
       <div className="mx-auto max-w-lg px-page-x py-8">
         {!pass ? (
-          <Said title="Scan the code">
-            Point your camera at the code at the party. It opens this page and puts you on the list.
-          </Said>
+          <TypeTheCode title="Got the code?">
+            Type it in here, or point your camera at the printed one.
+          </TypeTheCode>
         ) : answer?.ok && actor ? (
           <OnTheList actor={actor} lateCardId={answer.lateCardId} />
         ) : answer?.ok === false ? (
@@ -161,9 +219,9 @@ function PartyPage() {
               This code has stopped working. If you were there, ask the commissioner to add you.
             </Said>
           ) : (
-            <Said title="Not one of our codes">
-              Scan the printed one again. A photo of it works too.
-            </Said>
+            <TypeTheCode key={pass} title="Not one of our codes" was={pass}>
+              Check it letter by letter, or scan the printed one.
+            </TypeTheCode>
           )
         ) : failed ? (
           <FeedError
