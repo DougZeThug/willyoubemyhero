@@ -8,6 +8,7 @@ import {
   secretCollectionLabel,
   type SecretCollection,
 } from "@/lib/secret-cards";
+import type { TradeItemView } from "@/lib/trades";
 
 /**
  * The sets, purely for their names, their colours and their order.
@@ -67,6 +68,15 @@ export function useSetName(): (collection: string | null | undefined) => string 
     },
     [sets, asking],
   );
+}
+
+/**
+ * Whose card a copy of your own is, for the line under its name: its set, or that it is a
+ * player's. Two cards can share a name and a finish and differ in nothing but this.
+ */
+export function useSetOf(): (item: TradeItemView) => string | null {
+  const setName = useSetName();
+  return (item) => (item.kind === "secret" ? setName(item.collection) : "Player card");
 }
 
 /** `labelsOf`, for cards that know their set by its id. One without the field is on the roster. */

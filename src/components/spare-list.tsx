@@ -4,7 +4,7 @@ import { CardSearch, useBackAt, worthSearching } from "@/components/card-search"
 import { LevelPips } from "@/components/level-pips";
 import { CardThumb } from "@/components/quote-panel";
 import type { KnownAs } from "@/hooks/use-known-as";
-import { useSetName } from "@/hooks/use-secret-collections";
+import { useSetOf } from "@/hooks/use-secret-collections";
 import { editionStyle, toEdition } from "@/lib/card-edition";
 import type { ImageUrlSet } from "@/lib/media";
 import { secretTierStyle } from "@/lib/secret-rarity";
@@ -76,7 +76,7 @@ export function SpareList<Copy extends SpareCopy>({
   movesClass = "text-mint",
   titleMoves,
 }: SpareListProps<Copy>) {
-  const setName = useSetName();
+  const setOf = useSetOf();
   const list = useBackAt(look.at);
   const all = useMemo(() => titlesOf(copies), [copies]);
   const finds = vaultSearch(look.query);
@@ -92,7 +92,7 @@ export function SpareList<Copy extends SpareCopy>({
     const [first] = title.copies;
     const { item } = first;
     const face = faceOf(item);
-    const set = item.kind === "secret" ? setName(item.collection) : "Player card";
+    const set = setOf(item);
     const single = title.copies.length === 1;
     const open = !single && look.open === title.key;
     const free = title.copies.filter((copy) => !copy.taken);

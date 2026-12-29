@@ -29,7 +29,9 @@ stays for as long as something is typed in it.
 
 You tap a card and its copies open under it, each with its finish and what would
 stay: "Rare. You keep Mythic". Two copies of one finish are both there, as "copy 1"
-and "copy 2". You tap one and are asked to set a price. It is already filled in with what the house would
+and "copy 2". You tap one and are asked to set a price. Beside the picture stand the card's name and the
+print that goes, "Hero Art · Rare" or "Player card · Gold", since two cards can share a name and a finish
+and differ only in their set. The price is already filled in with what the house would
 pay, and over it stands "You keep Mythic" again. You change it to 60 and tap "List
 for 60 dust". The drawer closes, a toast says "Up for 60 dust", and the card
 appears in your stall. Back goes to the list as it was left: the search, the open
@@ -252,7 +254,8 @@ record — the deliberate difference from a trade, which does; see
 **The second device.** The shelf and the stall are facts about the member, so
 both phones agree at their own pace.
 
-**Accessibility.** Every price is on its button as text, every level and finish
+**Accessibility.** "List for 60 dust" is described by the card, its set and finish and what stays, so
+the button says which print it is about to anybody who does not see the picture. Every price is on its button as text, every level and finish
 is a word beside a colour, a face-down tile is labelled as one, and refusals are
 sentences. See [accessibility](../cross-cutting/accessibility.md).
 

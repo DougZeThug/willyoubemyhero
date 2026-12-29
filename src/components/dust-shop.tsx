@@ -700,6 +700,7 @@ export function DustShopPanel({
         open={counter !== null}
         onClose={close}
         title={open?.title ?? ""}
+        step={rolled ? "rolled" : picked ? "terms" : (counter ?? "")}
         description={open?.detail ?? ""}
       >
         {onCounter()}

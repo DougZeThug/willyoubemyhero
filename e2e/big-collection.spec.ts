@@ -72,7 +72,17 @@ test("the Market starts with the four that can go, and says which copy stays", a
 
   await sheet.getByRole("button", { name: new RegExp(secrets[38]!.name) }).click();
   await sheet.getByRole("button", { name: /Rare.*You keep Mythic/ }).click();
-  await expect(page.getByRole("dialog", { name: "Set a price" })).toContainText("Mythic");
+  // The price is asked for one print, in words: the set, the finish, and what stays behind.
+  const price = page.getByRole("dialog", { name: "Set a price" });
+  const said = new RegExp(`^${secrets[38]!.name} .+ · Rare You keep Mythic$`);
+  const list = price.getByRole("button", { name: /^List for/ });
+  await expect(list).toHaveAccessibleDescription(said);
+  await expect(price.getByText(/^.+ · Rare$/)).toBeInViewport({ ratio: 1 });
+  await expect(list).toBeInViewport({ ratio: 1 });
+  // Shut from the keyboard, nothing has gone up, and the way in has the focus again.
+  await page.keyboard.press("Escape");
+  await expect(price).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "List a spare" }).first()).toBeFocused();
   expect(writes(server)).toEqual([]);
 });
 
