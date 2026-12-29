@@ -249,6 +249,8 @@ describe("getTradeSpares", () => {
     withDb(db);
     const mine = (await spares(ME)).ownedRoster;
     expect(mine.map((r) => r.committed)).toEqual(["offer", "market", undefined]);
+    // And that it is in two of them, because the server counts both when one copy has to stay.
+    expect(mine.map((r) => r.commitments)).toEqual([undefined, 2, undefined]);
     expect(mine.map((r) => r.pulledOn)).toEqual([OLD_DAY, undefined, undefined]);
     // Only what is still open counts, on either side of it, and only this member's.
     const asked = mock.callsFor("trade_offers", "select");
@@ -261,7 +263,8 @@ describe("getTradeSpares", () => {
 
     withDb(db);
     const theirs = await spares(THEM);
-    expect(theirs.roster.some((r) => "committed" in r || "pulledOn" in r)).toBe(false);
+    const own = ["committed", "commitments", "pulledOn"];
+    expect(theirs.roster.flatMap((r) => own.filter((key) => key in r))).toEqual([]);
     expect(mock.callsFor("trade_offers", "select")).toEqual([]);
   });
 

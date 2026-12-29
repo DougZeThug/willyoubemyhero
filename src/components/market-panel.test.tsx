@@ -819,6 +819,17 @@ describe("a spare that is spoken for", () => {
     expect(player.getByText("In a pending offer")).toBeInTheDocument();
     expect(player.getByText("You keep this one")).toBeInTheDocument();
   });
+
+  it("offers neither of the other two while the third is up for sale and in an offer", async () => {
+    // The server counts that one twice and answers last_copy for both, so a price would be typed
+    // for nothing.
+    const copy = (copyId: string, over = {}) => ({ copyId, eventParticipantId: "ep-1", edition: "gold", viewerOwns: true, assertedBy: "server", ...over }); // prettier-ignore
+    mine({ roster: [copy("a1", { committed: "market", commitments: 2 }), copy("a2"), copy("a3")] });
+    renderStall();
+    const copies = await copiesOf(await picker(), "Alice Ace");
+    expect(copies.queryAllByRole("button")).toEqual([]);
+    expect(copies.getAllByText("Can go once an offer or a sale ends")).toHaveLength(2);
+  });
 });
 
 describe("pricing a spare", () => {

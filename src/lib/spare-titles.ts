@@ -6,7 +6,7 @@ import { editionStyle, toEdition } from "./card-edition";
 import { listed } from "./format";
 import { NOW_SAYS, type CopyAs } from "./pack-now";
 import { secretTierStyle } from "./secret-rarity";
-import type { CommittedTo, TradeItemView } from "./trades";
+import type { CommittedTo, RosterSpare, TradeItemView } from "./trades";
 
 /**
  * A copy in one of those lists, why it cannot go from there right now if it cannot, and what it is
@@ -30,24 +30,30 @@ export type SpareTitle<Copy> = {
 export const houseRefuses = ({ committed }: { committed?: CommittedTo }): string | undefined =>
   committed && NOW_SAYS[committed];
 
+type Promised = Pick<RosterSpare, "committed" | "commitments">;
+
 /**
  * Why a copy cannot go up for sale, by the two rules `list_card_for_dust` keeps.
  *
- * One listing a copy; and of a player card one copy always stays, with every one that is up or
- * promised counted as gone already. A secret has no such rule, and a promised copy of either may
- * still be listed: whichever settles first wins.
+ * One listing a copy; and of a player card one copy always stays, with every offer and listing
+ * that is open for the card counted as a copy gone already. That is counted by offer and listing
+ * and not by copy: one that is up for sale and in an offer too takes two off. A secret has no such
+ * rule, and a promised copy of either may still be listed: whichever settles first wins.
  */
 export function shelfRefuses(
-  copy: { committed?: CommittedTo },
+  copy: Promised,
   /** Every copy of that player card, this one too. Left out for a secret. */
-  ofPlayer?: readonly { committed?: CommittedTo }[],
+  ofPlayer?: readonly Promised[],
 ): string | undefined {
   if (copy.committed === "market") return NOW_SAYS.market;
   if (!ofPlayer) return undefined;
-  const promised = ofPlayer.filter((c) => c.committed).length;
+  const open = ofPlayer.reduce((n, c) => n + (c.commitments ?? (c.committed ? 1 : 0)), 0);
   // With none promised every one of them may go: what is held once is never on this list.
-  if (promised === 0 || promised + 1 < ofPlayer.length) return undefined;
-  return copy.committed ? NOW_SAYS[copy.committed] : "You keep this one";
+  if (open === 0 || open + 1 < ofPlayer.length) return undefined;
+  if (copy.committed) return NOW_SAYS[copy.committed];
+  // Two that are free and neither may go: the one that is promised twice is in their way.
+  const free = ofPlayer.filter((c) => !c.committed).length;
+  return free === 1 ? "You keep this one" : "Can go once an offer or a sale ends";
 }
 
 /**

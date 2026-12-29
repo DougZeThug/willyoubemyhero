@@ -166,6 +166,9 @@ async function viewerHoldings(
   };
 }
 
+/** What a copy is said to be promised to, and how many offers and listings it really is in. */
+type Commitment = { to: CommittedTo; times: number };
+
 /**
  * Which of somebody's own copies are spoken for, by the id of the copy or the pull.
  *
@@ -173,7 +176,7 @@ async function viewerHoldings(
  * can say why a card they still have cannot be sold. Either side of an offer counts there, one
  * somebody else made for a card of theirs included, so either side counts here.
  */
-async function committedCopies(me: string): Promise<ReadonlyMap<string, CommittedTo>> {
+async function committedCopies(me: string): Promise<ReadonlyMap<string, Commitment>> {
   const sb = await adminDb();
   // Two queries a side rather than an `.or(…)`, as in getMyTradeOffers.
   const pending = (side: "proposer_id" | "recipient_id") =>
@@ -191,11 +194,11 @@ async function committedCopies(me: string): Promise<ReadonlyMap<string, Committe
   if (error) throw error;
   const offers = [...(made.data ?? []), ...(got.data ?? [])].map((o) => o.id);
   const staked = offers.length > 0 ? await readItems(offers) : [];
-  const out = new Map<string, CommittedTo>();
+  const out = new Map<string, Commitment>();
   const mark = (rows: typeof listed.data, to: CommittedTo) => {
     for (const { card_copy_id, secret_pull_id } of rows ?? []) {
       const id = card_copy_id ?? secret_pull_id;
-      if (id) out.set(id, to);
+      if (id) out.set(id, { to, times: (out.get(id)?.times ?? 0) + 1 });
     }
   };
   // One copy can be both. Up for sale is said then: it is the one its owner can take back alone,
@@ -343,10 +346,15 @@ export const getTradeSpares = createServerFn({ method: "GET" })
       : await viewerHoldings(asker);
     // And nobody else's business either way: which of a counterparty's cards are in another
     // offer is that offer's.
-    const spokenFor = mine ? await committedCopies(asker) : new Map<string, CommittedTo>();
+    const spokenFor = mine ? await committedCopies(asker) : new Map<string, Commitment>();
     const commitment = (id: string) => {
-      const committed = spokenFor.get(id);
-      return committed ? { committed } : {};
+      const found = spokenFor.get(id);
+      return found ? { committed: found.to } : {};
+    };
+    /** Said of a player's copy only: a secret has no last copy that must stay. */
+    const commitments = (id: string) => {
+      const { times = 0 } = spokenFor.get(id) ?? {};
+      return times > 1 ? { commitments: times } : {};
     };
 
     const secrets = await hydrateSecrets(
@@ -413,6 +421,7 @@ export const getTradeSpares = createServerFn({ method: "GET" })
       viewerOwns: mine || viewer.roster.has(r.event_participant_id),
       ...mintDay(r.id),
       ...commitment(r.id),
+      ...commitments(r.id),
     });
 
     return {

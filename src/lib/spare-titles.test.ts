@@ -98,6 +98,17 @@ describe("a copy that is spoken for", () => {
     expect(all(listed, free, free)).toEqual(["Up for sale", undefined, undefined]);
     expect(all(listed, promised, free)).toEqual(["Up for sale", "In a pending offer", "You keep this one"]); // prettier-ignore
   });
+
+  it("counts a copy as often as it is promised, as the server does", () => {
+    // Held to the real rule in tests/db/market.test.ts.
+    const twice = { ...listed, commitments: 2 };
+    const all = (...copies: (typeof twice | typeof free)[]) =>
+      copies.map((copy) => shelfRefuses(copy, copies));
+    const waits = "Can go once an offer or a sale ends";
+    expect(all(twice, free, free)).toEqual(["Up for sale", waits, waits]);
+    expect(all(twice, free)).toEqual(["Up for sale", "You keep this one"]);
+    expect(all(twice, free, free, free)).toEqual(["Up for sale", undefined, undefined, undefined]);
+  });
 });
 
 describe("what stays behind", () => {

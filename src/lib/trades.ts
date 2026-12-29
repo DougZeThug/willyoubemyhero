@@ -193,6 +193,11 @@ export type RosterSpare = {
   pulledToday?: true;
   /** See `CommittedTo`. Your own list only. */
   committed?: CommittedTo;
+  /**
+   * How many offers and listings this copy is in, where that is more than one. It can leave only
+   * once, but `list_card_for_dust` counts what is open when it keeps the last copy with you.
+   */
+  commitments?: number;
 };
 
 /**
