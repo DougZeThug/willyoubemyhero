@@ -168,11 +168,20 @@ describe("getCardLaunch", () => {
     else expect((await asked).packs[0]).toMatchObject({ heldUntil: null });
   });
 
+  it("does not call a promise everybody's when it could not check whose it is", async () => {
+    withDb({ "party_sets.select": { error: { message: "timeout" } } });
+    await expect(call("getCardLaunch")).rejects.toThrow("timeout");
+  });
+
   // The screen that reads this refuses to add a card, which is the whole point: there is no
   // column to wait in yet, so the card would be dealt.
   it("is not ready before the script has been run", async () => {
     const missing = { error: { code: "PGRST205", message: "no such table" } };
-    withDb({ "card_launch.select": missing, "special_packs.select": missing });
+    withDb({
+      "card_launch.select": missing,
+      "special_packs.select": missing,
+      "party_sets.select": missing,
+    });
     expect(await call<CardLaunch>("getCardLaunch")).toEqual({
       ready: false,
       goesLiveAt: null,

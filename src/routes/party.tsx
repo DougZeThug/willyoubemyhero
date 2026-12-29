@@ -72,12 +72,7 @@ function LateCards({ cardIds, actor }: { cardIds: string[]; actor: string }) {
       if (cards.length === 0) toast("Nothing left to turn over. You have let go of what it was.");
       setLeft(cards);
     },
-    onError: () =>
-      toast(
-        several
-          ? "Could not fetch them just now. They are in your vault already."
-          : "Could not fetch it just now. It is in your vault already.",
-      ),
+    onError: () => toast(`Could not fetch ${several ? "them" : "it"} just now. Try again.`),
   });
 
   return (

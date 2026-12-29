@@ -137,10 +137,14 @@ export const keepPartyOpen = createServerFn({ method: "POST" })
     if (!party.data) throw new Error("That party is gone. Reload the page.");
     const from = Math.max(Date.now(), Date.parse(party.data.closes_at));
     const closesAt = new Date(from + DAY_MS).toISOString();
-    const { error } = await db
+    const kept = await db
       .from("party_sets")
       .update({ closes_at: closesAt })
-      .eq("collection", data.set);
-    if (error) throw new Error(error.message);
+      .eq("collection", data.set)
+      // Two at once would both add their day to the same time, and one of the days would be lost.
+      .eq("closes_at", party.data.closes_at)
+      .select("collection");
+    if (kept.error) throw new Error(kept.error.message);
+    if (kept.data.length === 0) throw new Error("Somebody else just changed it. Reload the page.");
     return { ok: true as const, closesAt };
   });

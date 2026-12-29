@@ -238,7 +238,7 @@ describe("a pack opened before they got here", () => {
     mount();
     const turn = await screen.findByRole("button", { name: "Turn it over" });
     await userEvent.click(turn);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/in your vault/)));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Try again/)));
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(turn).toHaveAttribute("aria-disabled", "false"));
   });

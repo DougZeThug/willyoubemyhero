@@ -69,9 +69,10 @@ export const getCardLaunch = createServerFn({ method: "GET" }).handler(
         .gte("day", leagueDay())
         .order("day", { ascending: true })
         .returns<SpecialPackRow[]>(),
-      // No such table is no party.
       db.from("party_sets").select("collection").returns<{ collection: string }[]>(),
     ]);
+    // No such table is no party. Any other failure would call a promise to a few one to everybody.
+    if (parties.error && parties.error.code !== "PGRST205") throw new Error(parties.error.message);
     const held = await Promise.all((packs.data ?? []).map((row) => heldUntil(db, row.day)));
     const guestsOnly = new Set(parties.data?.map((party) => party.collection));
     const goesLiveAt = launch?.goes_live_at ?? null;

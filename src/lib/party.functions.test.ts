@@ -173,15 +173,28 @@ describe("keepPartyOpen", () => {
   ])("adds a day %s", async (_, closesIn, until) => {
     const now = Date.now();
     const closes_at = new Date(now + closesIn * HOUR).toISOString();
-    withDb({ "party_sets.select": { data: { closes_at } } });
+    withDb({
+      "party_sets.select": { data: { closes_at } },
+      "party_sets.update": { data: [{ collection: "party" }] },
+    });
     const { closesAt } = await call<{ closesAt: string }>("keepPartyOpen", admin(), {
       set: "party",
     });
     expect(Math.abs(Date.parse(closesAt) - (now + until * HOUR))).toBeLessThan(10_000);
-    expect(mock.callsFor("party_sets", "update")[0]).toMatchObject({
-      payload: { closes_at: closesAt },
-      filters: [{ method: "eq", args: ["collection", "party"] }],
+    const [update] = mock.callsFor("party_sets", "update");
+    expect(update?.payload).toEqual({ closes_at: closesAt });
+    expect(update?.filters.filter((f) => f.method === "eq").map((f) => f.args)).toEqual([
+      ["collection", "party"],
+      ["closes_at", closes_at],
+    ]);
+  });
+
+  it("does not claim a day that somebody else's took the place of", async () => {
+    withDb({
+      "party_sets.select": { data: { closes_at: new Date().toISOString() } },
+      "party_sets.update": { data: [] },
     });
+    await expect(call("keepPartyOpen", admin(), { set: "party" })).rejects.toThrow(/Somebody else/);
   });
 
   it("says so when the party is gone", async () => {

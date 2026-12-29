@@ -108,4 +108,13 @@ describe("the party's list", () => {
     render(<PartyPanel />, { wrapper: createQueryWrapper().wrapper });
     expect(await screen.findByText(/Couldn't check who is on the party's list/)).toBeVisible();
   });
+
+  it("says so over a list it could not read again", async () => {
+    mount(party());
+    const longer = await screen.findByRole("button", { name: /24 hours longer/ });
+    fns.getParties.mockRejectedValue(new Error("offline"));
+    await userEvent.click(longer);
+    expect(await screen.findByText(/Couldn't check who is on the party's list/)).toBeVisible();
+    expect(longer).toBeVisible();
+  });
 });

@@ -93,7 +93,9 @@ it.
 ### The guests of a party
 
 While a set belongs to a party there is a **Party Guests** panel under Card Launch, and none otherwise.
-Making a set a party's, and the code itself, is done in the database.
+It can neither make a set a party's nor change the code.
+
+> Technical note: both are rows of `party_sets`, written in the database.
 
 - **Until when the printed code works**, by New York's clock. **24 hours longer** adds a day, and once the
   code has stopped the same button opens it for 24 hours from now.
@@ -104,6 +106,11 @@ Making a set a party's, and the code itself, is done in the database.
   has stopped.
 - **Taking somebody off** asks first. Cards they have stay theirs, and while the code works they can
   scan it again.
+
+Every change is saved as it is made, one at a time, and the list is read again after it. If that fails, a
+line above the list says that it could not be checked, and the list below is the last one that was read.
+A change made on another device shows once you come back to the app. Of two people who extend the code in
+the same moment, one adds a day and the other is told to reload.
 
 Card Launch says of a day's pack when its promise is "for the party's guests alone", and a promise that
 cannot be kept then holds back the pack of those guests and nobody else's.

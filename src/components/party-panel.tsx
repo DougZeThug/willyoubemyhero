@@ -144,14 +144,12 @@ function OneParty({ party }: { party: Party }) {
 export function PartyPanel() {
   const partiesFn = useServerFn(getParties);
   const parties = useQuery({ queryKey: partiesKey(), queryFn: () => partiesFn() });
-  if (parties.isError && !parties.data) {
-    return (
-      <p role="status" className="text-meta text-warn">
-        Couldn&apos;t check who is on the party&apos;s list. Reload the page.
-      </p>
-    );
-  }
-  if (!parties.data?.length) return null;
+  const unread = parties.isError && (
+    <p role="status" className="text-meta text-warn">
+      Couldn&apos;t check who is on the party&apos;s list. Reload the page.
+    </p>
+  );
+  if (!parties.data?.length) return unread || null;
   const there = parties.data.reduce((n, p) => n + p.guests.length + p.nameless, 0);
   return (
     <AdminSection
@@ -161,6 +159,7 @@ export function PartyPanel() {
       defaultOpen
     >
       <div className="space-y-6">
+        {unread}
         {parties.data.map((party) => (
           <OneParty key={party.set} party={party} />
         ))}
