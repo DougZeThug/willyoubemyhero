@@ -7,9 +7,8 @@ import type { OwnedSecret } from "@/lib/secret-cards";
 const card = (id: string, collection: string, artUrl: string | null = `/${id}.webp`) =>
   ({ id, collection, artUrl }) as OwnedSecret;
 
-const badge = (collection: string, cards: OwnedSecret[], size = 1) =>
-  render(<SetEmblem collection={collection} name="Porch Lights" size={size} cards={cards} />)
-    .container;
+const badge = (collection: string, cards: OwnedSecret[]) =>
+  render(<SetEmblem collection={collection} name="Porch Lights" cards={cards} />).container;
 
 describe("SetEmblem", () => {
   it("wears one card of its own set, whatever order they are held in", () => {
@@ -19,13 +18,17 @@ describe("SetEmblem", () => {
     expect(badge("pets", held).querySelector("img")).toHaveAttribute("src", "/a.webp");
   });
 
-  it("asks for the set's own crop only while the whole set is held", () => {
-    // That crop is cut for one card. With it gone another is up, and its face is somewhere else.
-    const set = [card("a", "pets"), card("b", "pets"), card("c", "pets")];
-    const own = (cards: OwnedSecret[]) => badge("pets", cards, 3).querySelector("[data-face-of]");
-    expect(own(set)).toHaveAttribute("data-face-of", "pets");
-    expect(own(set.slice(1))).toBeNull();
-    expect(own([...set.slice(1), set[2]!, card("a", "porch")])).toBeNull();
+  it("asks for a crop of its own only for the card that crop is cut for", () => {
+    // However many of the set are held: with that card gone, or in another set, the next one is up.
+    const rest = [card("aa", "pets"), card("bb", "pets"), card("cc", "pets")];
+    const own = (collection: string, cards: OwnedSecret[]) =>
+      badge(collection, cards).querySelector(".nf-emblem")!.getAttribute("data-low");
+    expect(own("pets", [...rest, card("023e-up", "pets")])).toBe("pets");
+    expect(own("legacyPets", [card("0457-up", "legacyPets")])).toBe("legacyPets");
+    expect(own("pets", rest)).toBeNull();
+    expect(own("pets", [...rest, card("023e-up", "porch")])).toBeNull();
+    expect(own("porch", [card("023e-up", "porch")])).toBeNull();
+    expect(own("pets", [])).toBeNull();
   });
 
   it("is the set's initials once no card of it is held, or none has art", () => {

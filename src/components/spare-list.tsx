@@ -225,7 +225,10 @@ export function SpareList<Copy extends SpareCopy>({
   );
 }
 
-/** A line of the list: a button, or nothing to press where the copy on it can't go. */
+/**
+ * A line of the list: a button, or nothing to press where the copy on it can't go. That one can
+ * still be given the focus, for a copy that went while somebody was asking for it (useBackAt).
+ */
 function PickLine({
   taken,
   onClick,
@@ -234,7 +237,7 @@ function PickLine({
   if (!taken) return <button type="button" onClick={onClick} {...line} />;
   const { className, children, "data-row": row } = line;
   return (
-    <div className={className} data-row={row} data-taken="">
+    <div tabIndex={-1} className={className} data-row={row} data-taken="">
       {children}
     </div>
   );

@@ -260,7 +260,6 @@ function YouPage() {
         <SetEmblem
           collection={trophy.collection}
           name={title}
-          size={trophy.size}
           cards={ownedSecrets ?? []}
           sets={sets}
         />

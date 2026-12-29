@@ -1193,13 +1193,13 @@ test.describe("the vault's Today card", () => {
     });
 
     await page.goto("/players");
-    await expect(page.getByRole("button", { name: "Claim Thirty Days" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Claim day 30 reward" })).toBeVisible();
     await expect(page.getByText("2 more after this one.")).toBeVisible();
 
     // The ladder behind the streak offers the same one, and says why it is not the big one.
     await page.getByRole("button", { name: /^day 60 of your streak/i }).click();
     const ladder = page.getByRole("dialog", { name: "Your streak" });
-    await expect(ladder.getByRole("button", { name: "Claim Thirty Days" })).toBeVisible();
+    await expect(ladder.getByRole("button", { name: "Claim day 30 reward" })).toBeVisible();
     await expect(ladder.getByText(/collected last/i)).toBeVisible();
   });
 });

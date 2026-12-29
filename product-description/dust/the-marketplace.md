@@ -39,7 +39,7 @@ A copy that is on your stall already stays in the list with "Up for sale" beside
 and can't be tapped a second time. Of a player card one copy always stays: when the
 others are up for sale or in an offer, the last one reads "You keep this one". A
 secret that is in a pending offer can still be listed, and whichever settles first
-wins. None of these count as spare.
+wins, so it counts as spare. The copies that can't be tapped don't.
 
 A secret you hold once can be sold too, and is not in the list until it is asked
 for. Under the spares is **Include last copies** with how many that is, off every

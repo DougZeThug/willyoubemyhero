@@ -624,8 +624,14 @@ describe("a copy that is spoken for", () => {
     const sheet = await at("Sell a secret");
     await pick(sheet, /Loose Leaf/);
     const reads = sparesFn.mock.calls.length;
+    holding({ secrets: [{ ...secretCopy("p-1", "Loose Leaf", "rare"), committed: "market" }] });
     await pick(sheet, `Sell for ${v.rare} dust`);
     await waitFor(() => expect(sparesFn.mock.calls.length).toBeGreaterThan(reads));
+    // Back in the list at the line they came from, which has nothing left to press.
+    await pick(sheet, "Pick another");
+    const line = await sheet.findByText("Up for sale");
+    expect(line.closest("[data-row]")).toHaveFocus();
+    expect(sheet.queryByRole("button", { name: /Loose Leaf/ })).toBeNull();
   });
 });
 

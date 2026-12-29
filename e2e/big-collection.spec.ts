@@ -334,8 +334,11 @@ const FACES = [
   { x: 0.55, y: 0.47 },
 ];
 
-/** Of the two sets whose badge starts out with an animal lying low on its card, between its eyes. */
-const LOW = { pets: { x: 0.62, y: 0.53 }, legacyPets: { x: 0.72, y: 0.52 } };
+/** The two badges that start out with an animal lying low on its card, and the middle of its eyes. */
+const LOW = {
+  pets: { id: "023e", x: 0.62, y: 0.53 },
+  legacyPets: { id: "0457", x: 0.72, y: 0.52 },
+};
 
 test("the medal of a set has the part of the card in it where the face is", async ({
   page,
@@ -353,10 +356,10 @@ test("the medal of a set has the part of the card in it where the face is", asyn
     pulled: spares.secrets.length,
     cards: [
       ...secrets.map((card) => ({ ...card, artUrl: art })),
-      ...Object.keys(LOW).map((set) => ({
+      ...Object.entries(LOW).map(([collection, { id }]) => ({
         ...secrets[0],
-        id: set,
-        collection: set,
+        id,
+        collection,
         artUrl: art,
       })),
     ],
@@ -373,7 +376,7 @@ test("the medal of a set has the part of the card in it where the face is", asyn
   await medals.first().scrollIntoViewIfNeeded();
   await expect(medals.locator("img")).toHaveCount(8);
   for (const medal of await medals.all()) {
-    const set = await medal.getAttribute("data-face-of");
+    const set = await medal.getAttribute("data-low");
     const low = set && set in LOW ? LOW[set as keyof typeof LOW] : null;
     const off = await medal.evaluate(
       (circle, faces) => {

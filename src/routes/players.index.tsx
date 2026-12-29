@@ -1121,7 +1121,6 @@ function PlayersPage() {
       <SetEmblem
         collection={set.collection}
         name={set.label}
-        size={set.size}
         cards={ownedSecrets}
         sets={collections}
       />
