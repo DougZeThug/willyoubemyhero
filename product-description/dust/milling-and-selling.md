@@ -53,9 +53,13 @@ stateDiagram-v2
 ### Arrive
 
 Both counters read one list: what you hold that could go. It is the same list
-[the Trading Post](../trading/the-trading-post.md) composes offers from, which is
-why a card already staked on a pending offer or already up for sale never appears
-as burnable in the first place.
+[the Trading Post](../trading/the-trading-post.md) composes offers from. A copy that
+is up for sale or staked on a pending offer is still yours, so it is still shown with
+the card's other copies, and says "Up for sale" or "In a pending offer" where the
+others have a price. It can't be tapped, and "up to", the number of spares and the
+sum on the desk leave it out. A card with no copy free reads "2 copies, none to
+spare" and goes to the end. Withdrawing the listing, or ending the offer, brings the
+copy back without a reload.
 
 The burnable list is roster copies beyond the first of a card. The sellable list
 is every secret copy you hold, and the ones you own exactly one of wait behind

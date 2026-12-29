@@ -20,6 +20,7 @@ import {
   sql,
   together,
 } from "./helpers";
+import { SELL_BY_SECRET_TIER } from "../../src/lib/dust";
 import { MARKET_MAX_ACTIVE } from "../../src/lib/market";
 
 afterAll(closeDb);
@@ -589,6 +590,34 @@ describe("a listed card is spoken for", () => {
     const { copyId, listingId } = await shelf();
     await cancel(IDS.alice, listingId);
     expect((await mill(IDS.alice, copyId)).ok).toBe(true);
+  });
+
+  it("leaves the other copy of the same secret free, and is free again once withdrawn", async () => {
+    // What the picker and the Dust desk show for a Mythic that is up and a Rare that is not: see
+    // `houseRefuses` and `shelfRefuses` in src/lib/spare-titles.ts.
+    const { pullId: mythic, cardId } = await heldSecret(IDS.alice, "gary", "mythic");
+    const rare = await one<string>(
+      `INSERT INTO public.secret_card_pulls
+         (participant_id, secret_card_id, pulled_on, event_id, is_duplicate, granted, tier)
+       VALUES ($1, $2, ${NY} - 1, $3, true, true, 'rare') RETURNING id AS r`,
+      [IDS.alice, cardId, IDS.event],
+    );
+    const sell = (pullId: string) =>
+      rpc<Answer & { awarded?: number }>("sell_secret_card", [IDS.alice, pullId]);
+    const held = () => count("FROM public.secret_card_pulls WHERE participant_id = $1", [IDS.alice]); // prettier-ignore
+
+    const listingId = await listedId(IDS.alice, { pullId: mythic, price: 90 });
+    expect(await held()).toBe(2);
+    expect(await list(IDS.alice, { pullId: mythic })).toMatchObject({ ok: false, reason: "already_listed" }); // prettier-ignore
+    expect(await sell(mythic)).toMatchObject({ ok: false, reason: "staked" });
+    // The one that is free goes up and comes back down like any other.
+    const second = await listedId(IDS.alice, { pullId: rare, price: 9 });
+    expect((await cancel(IDS.alice, second)).ok).toBe(true);
+    expect(await sell(rare)).toMatchObject({ ok: true, awarded: SELL_BY_SECRET_TIER.rare });
+
+    expect(await sell(mythic)).toMatchObject({ ok: false, reason: "staked" });
+    expect((await cancel(IDS.alice, listingId)).ok).toBe(true);
+    expect(await sell(mythic)).toMatchObject({ ok: true, awarded: SELL_BY_SECRET_TIER.mythic });
   });
 });
 

@@ -242,7 +242,8 @@ describe("getTradeSpares", () => {
         copyRow(COPY_3, CARD_A, "gold", "server"),
       ),
       "trade_offers.select": [{ data: [{ id: OFFER_ID }] }, { data: [] }],
-      "trade_offer_items.select": { data: [{ card_copy_id: COPY_1, secret_pull_id: null }] },
+      // The second is in the offer too. Up for sale is what is said: it can't be put up again.
+      "trade_offer_items.select": { data: [COPY_1, COPY_2].map((id) => ({ card_copy_id: id, secret_pull_id: null })) }, // prettier-ignore
       "market_listings.select": { data: [{ card_copy_id: COPY_2, secret_pull_id: null }] },
     };
     withDb(db);

@@ -92,7 +92,8 @@ works. This is the app's answer to the one failure that would hurt most here —
 lost response on a purchase.
 
 The reroll's list includes every copy you hold, not just spares, because a card
-you own exactly one of is the one most worth settling.
+you own exactly one of is the one most worth settling. One that is up for sale or in
+an offer is there too, with that beside it and nothing to tap.
 
 ### While it runs
 

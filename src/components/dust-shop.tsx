@@ -1,4 +1,4 @@
-import { collectionTrophiesKey, mySecretsKey } from "@/lib/query-keys";
+import { collectionTrophiesKey, invalidateSpares, mySecretsKey } from "@/lib/query-keys";
 import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -36,7 +36,7 @@ import {
 import { PresentationMode } from "@/components/presentation-mode";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
 import { useOverdue } from "@/hooks/use-overdue";
-import { cardKeyOf } from "@/lib/spare-titles";
+import { cardKeyOf, houseRefuses } from "@/lib/spare-titles";
 import { spendId, spendLanded } from "@/lib/spend-id";
 import type { OwnedSecret } from "@/lib/secret-cards";
 import { memberIdentityOrNull } from "@/lib/identity";
@@ -87,6 +87,7 @@ function onTheDesk(copy: RosterSpare, at: "burn" | "roll"): DeskCopy {
     },
     // A finish from before the server decided them. It pays the flat rate.
     note: copy.assertedBy !== "server" && <span>unsettled</span>,
+    taken: houseRefuses(copy),
     worth,
     moves: at === "burn" ? `+${worth}` : `${DUST_PRICES.reroll}`,
     pick: { at, copy },
@@ -102,8 +103,9 @@ function bestCardFirst(
   nameFor: (eventParticipantId: string) => string,
 ): DeskCopy[] {
   const best = new Map<string, number>();
-  for (const { item, worth } of copies) {
-    best.set(cardKeyOf(item), Math.max(best.get(cardKeyOf(item)) ?? 0, worth));
+  for (const { item, worth, taken } of copies) {
+    // What can't be sold pays nothing, so a card with no copy free goes to the end.
+    if (!taken) best.set(cardKeyOf(item), Math.max(best.get(cardKeyOf(item)) ?? 0, worth));
   }
   const name = ({ item }: DeskCopy) =>
     item.kind === "roster" ? nameFor(item.eventParticipantId) : item.name;
@@ -246,6 +248,8 @@ export function DustShopPanel({
   });
 
   const spares = useDustSpares(participantId);
+  // The list this copy was picked from is behind: another phone put it up for sale, or promised it.
+  const refused = () => void invalidateSpares(qc, participantId);
 
   const burnable = useMemo(
     () =>
@@ -265,6 +269,7 @@ export function DustShopPanel({
     onSuccess: (res, v) => {
       if (!res.ok) {
         toast(MILL_REFUSALS[res.reason] ?? "Could not burn that one");
+        refused();
         return;
       }
       settleDustMutation(qc, ids, res.balance, { stats: true });
@@ -284,6 +289,7 @@ export function DustShopPanel({
         (spares.data?.secrets ?? []).map((copy) => ({
           key: copy.pullId,
           item: { kind: "secret" as const, ...copy },
+          taken: houseRefuses(copy),
           worth: secretSellValue(copy.tier),
           moves: `+${secretSellValue(copy.tier)}`,
           pick: { at: "sell" as const, copy },
@@ -300,6 +306,7 @@ export function DustShopPanel({
     onSuccess: (res, v) => {
       if (!res.ok) {
         toast(SELL_REFUSALS[res.reason] ?? "Could not sell that one");
+        refused();
         return;
       }
       settleDustMutation(qc, ids, res.balance, { secrets: true });
@@ -334,6 +341,7 @@ export function DustShopPanel({
     onSuccess: (res, copy) => {
       if (!res.ok) {
         toast(REROLL_REFUSALS[res.reason] ?? "Could not re-roll that one");
+        refused();
         return;
       }
       settleDustMutation(qc, ids, res.balance, { stats: true });
@@ -602,7 +610,11 @@ export function DustShopPanel({
     );
   }
 
-  const best = (values: number[]) => (values.length > 0 ? `+${Math.max(...values)}` : "—");
+  /** The most a counter pays right now, or a dash with nothing to lay on it. */
+  const best = (copies: readonly DeskCopy[]) => {
+    const worth = copies.filter((c) => !c.taken).map((c) => c.worth);
+    return worth.length > 0 ? `+${Math.max(...worth)}` : "—";
+  };
   const counters: {
     key: Counter;
     icon: ReactNode;
@@ -625,7 +637,7 @@ export function DustShopPanel({
       icon: <Flame />,
       title: "Burn a spare",
       detail: "Player cards. You always keep one.",
-      moves: best(burnable.map((c) => c.worth)),
+      moves: best(burnable),
       pays: true,
     },
     {
@@ -633,7 +645,7 @@ export function DustShopPanel({
       icon: <Gem />,
       title: "Sell a secret",
       detail: "Any copy, even your last.",
-      moves: best(sellable.map((c) => c.worth)),
+      moves: best(sellable),
       pays: true,
     },
     {

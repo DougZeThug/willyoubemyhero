@@ -4,15 +4,48 @@
 // finish are still two, and which of them goes is for whoever holds them to say.
 import { editionStyle, toEdition } from "./card-edition";
 import { listed } from "./format";
+import { NOW_SAYS } from "./pack-now";
 import { secretTierStyle } from "./secret-rarity";
-import type { TradeItemView } from "./trades";
+import type { CommittedTo, TradeItemView } from "./trades";
+
+/** A copy in one of those lists, and why it cannot go from there right now if it cannot. */
+export type Listed = { item: TradeItemView; taken?: string };
 
 export type SpareTitle<Copy> = {
   key: string;
   copies: [Copy, ...Copy[]];
   /** Whether one of these can go and leave the card with its owner. */
   spare: boolean;
+  /**
+   * How many could go today with one staying behind. A copy that is up for sale or promised in an
+   * offer is still held and still in the list, and is neither of the two.
+   */
+  toSpare: number;
 };
+
+/** Why the house won't have a copy: what the burn, the sale and the re-roll refuse as `staked`. */
+export const houseRefuses = ({ committed }: { committed?: CommittedTo }): string | undefined =>
+  committed && NOW_SAYS[committed];
+
+/**
+ * Why a copy cannot go up for sale, by the two rules `list_card_for_dust` keeps.
+ *
+ * One listing a copy; and of a player card one copy always stays, with every one that is up or
+ * promised counted as gone already. A secret has no such rule, and a promised copy of either may
+ * still be listed: whichever settles first wins.
+ */
+export function shelfRefuses(
+  copy: { committed?: CommittedTo },
+  /** Every copy of that player card, this one too. Left out for a secret. */
+  ofPlayer?: readonly { committed?: CommittedTo }[],
+): string | undefined {
+  if (copy.committed === "market") return NOW_SAYS.market;
+  if (!ofPlayer) return undefined;
+  const promised = ofPlayer.filter((c) => c.committed).length;
+  // With none promised every one of them may go: what is held once is never on this list.
+  if (promised === 0 || promised + 1 < ofPlayer.length) return undefined;
+  return copy.committed ? NOW_SAYS[copy.committed] : "You keep this one";
+}
 
 /**
  * Which card a copy is of. By its id and never by its name, which two cards can share; a copy
@@ -24,10 +57,8 @@ export function cardKeyOf(item: TradeItemView): string {
 }
 
 /** One row of copies per card, in the order the first copy of each comes in. */
-export function titlesOf<Copy extends { item: TradeItemView }>(
-  copies: readonly Copy[],
-): SpareTitle<Copy>[] {
-  const titles = new Map<string, SpareTitle<Copy>>();
+export function titlesOf<Copy extends Listed>(copies: readonly Copy[]): SpareTitle<Copy>[] {
+  const titles = new Map<string, Omit<SpareTitle<Copy>, "toSpare">>();
   for (const copy of copies) {
     const key = cardKeyOf(copy.item);
     const title = titles.get(key);
@@ -40,12 +71,18 @@ export function titlesOf<Copy extends { item: TradeItemView }>(
     const spare = copy.item.kind === "roster" || !copy.item.lastCopy;
     titles.set(key, { key, copies: [copy], spare });
   }
-  return [...titles.values()];
+  return [...titles.values()].map((title) => {
+    const free = title.copies.filter((copy) => !copy.taken).length;
+    // One for each that can go, less the one that stays: a pair with one half up for sale still
+    // has the other half to spare.
+    const toSpare = title.spare && free > 0 ? Math.max(1, free - 1) : 0;
+    return { ...title, toSpare };
+  });
 }
 
 /** How many copies could go without any card leaving: four pairs are four, not eight. */
 export const sparesIn = (titles: readonly SpareTitle<unknown>[]) =>
-  titles.reduce((sum, t) => sum + (t.spare ? Math.max(1, t.copies.length - 1) : 0), 0);
+  titles.reduce((sum, t) => sum + t.toSpare, 0);
 
 /** "Gold", "Mythic": what sets one copy of a card apart from the next. */
 export function finishName(item: TradeItemView): string {

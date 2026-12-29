@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, type ComponentProps, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { CardSearch, useBackAt, worthSearching } from "@/components/card-search";
 import { LevelPips } from "@/components/level-pips";
@@ -22,6 +22,8 @@ export type SpareCopy = {
   moves?: ReactNode;
   /** A word about this copy alone. */
   note?: ReactNode;
+  /** Why it can't be picked right now. It is still theirs, so it is still in the list. */
+  taken?: string;
 };
 
 /** Where somebody is in such a list. Kept by whoever opens it, so Back finds it as it was. */
@@ -82,7 +84,7 @@ export function SpareList<Copy extends SpareCopy>({
   const spare = once ? found.filter((t) => t.spare) : found;
   const last = once ? found.filter((t) => !t.spare) : [];
   const spares = sparesIn(all);
-  const inAll = all.filter((t) => t.spare).length;
+  const inAll = all.filter((t) => t.toSpare > 0).length;
 
   const row = (title: SpareTitle<Copy>) => {
     const [first] = title.copies;
@@ -91,14 +93,16 @@ export function SpareList<Copy extends SpareCopy>({
     const set = item.kind === "secret" ? setName(item.collection) : "Player card";
     const single = title.copies.length === 1;
     const open = !single && look.open === title.key;
+    const free = title.copies.filter((copy) => !copy.taken);
+    const moves = single ? first.moves : titleMoves?.(free);
     const pick = (copy: Copy) => {
       onLook({ ...look, at: title.key });
       onPick(copy);
     };
     return (
       <li key={title.key} data-spare={title.spare || undefined}>
-        <button
-          type="button"
+        <PickLine
+          taken={single && !!first.taken}
           // At twice the text size the numbers go under the name instead of squeezing it.
           className={cn("nf-line flex-wrap gap-y-1", open && "border-transparent")}
           data-row={title.key}
@@ -122,17 +126,15 @@ export function SpareList<Copy extends SpareCopy>({
             ) : (
               <span className="block text-meta text-muted-foreground">
                 {title.copies.length} copies
-                {once && `, ${title.copies.length - 1} to spare`}
+                {once && `, ${title.toSpare || "none"} to spare`}
               </span>
             )}
           </span>
-          {(single ? first.moves : titleMoves) && (
-            <span className={cn("nf-moves", movesClass)}>
-              {single ? first.moves : titleMoves?.(title.copies)}
-            </span>
-          )}
+          {moves && free.length > 0 && <span className={cn("nf-moves", movesClass)}>{moves}</span>}
           {single ? (
-            <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+            !first.taken && (
+              <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+            )
           ) : (
             <ChevronDown
               aria-hidden
@@ -142,27 +144,36 @@ export function SpareList<Copy extends SpareCopy>({
               )}
             />
           )}
-        </button>
+        </PickLine>
         {open && (
           <ul aria-label={`Your copies of ${face.name}`} className="mb-2 ml-[58px]">
             {title.copies.map((copy) => (
               <li key={copy.key}>
-                <button
-                  type="button"
+                <PickLine
+                  taken={!!copy.taken}
                   className="nf-line min-h-[52px] flex-wrap gap-y-1"
                   onClick={() => pick(copy)}
                 >
                   <span className="min-w-0 flex-[1_1_6rem]">
                     <CopyLine copy={copy} place={placeAmongAlike(title.copies, copy)} />
-                    {keeps && (
+                    {keeps && !copy.taken && (
                       <span className="block text-meta text-muted-foreground">
                         You keep {keptFinishes(title.copies, copy)}
                       </span>
                     )}
                   </span>
-                  {copy.moves && <span className={cn("nf-moves", movesClass)}>{copy.moves}</span>}
-                  <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </button>
+                  {!copy.taken && (
+                    <>
+                      {copy.moves && (
+                        <span className={cn("nf-moves", movesClass)}>{copy.moves}</span>
+                      )}
+                      <ChevronRight
+                        aria-hidden
+                        className="h-4 w-4 shrink-0 text-muted-foreground"
+                      />
+                    </>
+                  )}
+                </PickLine>
               </li>
             ))}
           </ul>
@@ -184,7 +195,9 @@ export function SpareList<Copy extends SpareCopy>({
         <p className="text-meta text-muted-foreground">
           {spares > 0
             ? `${spares} spare ${spares === 1 ? "copy" : "copies"}, of ${plural(inAll, "card")}.`
-            : "No spare copies yet."}
+            : all.some((t) => t.spare)
+              ? "No spare copies free right now."
+              : "No spare copies yet."}
         </p>
       )}
       {spare.length > 0 && <ul>{spare.map(row)}</ul>}
@@ -212,6 +225,21 @@ export function SpareList<Copy extends SpareCopy>({
   );
 }
 
+/** A line of the list: a button, or nothing to press where the copy on it can't go. */
+function PickLine({
+  taken,
+  onClick,
+  ...line
+}: ComponentProps<"button"> & { taken: boolean; "data-row"?: string }) {
+  if (!taken) return <button type="button" onClick={onClick} {...line} />;
+  const { className, children, "data-row": row } = line;
+  return (
+    <div className={className} data-row={row} data-taken="">
+      {children}
+    </div>
+  );
+}
+
 /** "copy 2", for the second of two that are alike: both are there, and they are not one. */
 function placeAmongAlike(copies: readonly SpareCopy[], copy: SpareCopy): number | null {
   const alike = copies.filter((c) => finishName(c.item) === finishName(copy.item));
@@ -219,7 +247,13 @@ function placeAmongAlike(copies: readonly SpareCopy[], copy: SpareCopy): number 
 }
 
 /** A secret's level or a player card's finish. */
-function CopyLine({ copy: { item, note }, place }: { copy: SpareCopy; place?: number | null }) {
+function CopyLine({
+  copy: { item, note, taken },
+  place,
+}: {
+  copy: SpareCopy;
+  place?: number | null;
+}) {
   const accent =
     item.kind === "roster"
       ? editionStyle(toEdition(item.edition)).accent
@@ -236,6 +270,7 @@ function CopyLine({ copy: { item, note }, place }: { copy: SpareCopy; place?: nu
       {item.kind === "secret" && item.lastCopy && (
         <span className="font-bold text-warn">Last copy</span>
       )}
+      {taken && <span className="font-semibold text-foreground">{taken}</span>}
     </span>
   );
 }

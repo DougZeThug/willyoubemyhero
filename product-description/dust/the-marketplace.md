@@ -35,6 +35,12 @@ for 60 dust". The drawer closes, a toast says "Up for 60 dust", and the card
 appears in your stall. Back goes to the list as it was left: the search, the open
 card and the place in it.
 
+A copy that is on your stall already stays in the list with "Up for sale" beside it
+and can't be tapped a second time. Of a player card one copy always stays: when the
+others are up for sale or in an offer, the last one reads "You keep this one". A
+secret that is in a pending offer can still be listed, and whichever settles first
+wins. None of these count as spare.
+
 A secret you hold once can be sold too, and is not in the list until it is asked
 for. Under the spares is **Include last copies** with how many that is, off every
 time the drawer opens, and what it means: the card leaves your vault. Somebody

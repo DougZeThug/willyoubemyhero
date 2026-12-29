@@ -559,6 +559,76 @@ describe("the secrets on the counter", () => {
   });
 });
 
+// A copy that is on the market or in an offer is still held. The house refuses it, so it is shown
+// with the reason and not with a price.
+describe("a copy that is spoken for", () => {
+  const v = SELL_BY_SECRET_TIER;
+  const mythic = (over: object = {}) => secretCopy("p-mythic", "Gary The Grill", "mythic", over);
+  const rare = secretCopy("p-rare", "Gary The Grill", "rare");
+  const counter = (name: RegExp) => screen.getByRole("button", { name });
+
+  it("stays in the list, out of reach and out of the sum, until its listing comes down", async () => {
+    holding({ secrets: [mythic({ committed: "market" }), rare] });
+    const { client } = renderShop();
+    // The most the counter pays is what can be sold today.
+    await waitFor(() => expect(counter(/sell a secret/i)).toHaveTextContent(`up to+${v.rare}`));
+    const sheet = await at("Sell a secret");
+    expect(sheet.getByText("1 spare copy, of 1 card.")).toBeInTheDocument();
+    const row = sheet.getByRole("button", { name: /Gary The Grill/ });
+    expect(row).toHaveTextContent(`2 copies, 1 to spareup to+${v.rare}`);
+    await userEvent.click(row);
+    const list = () => within(sheet.getByRole("list", { name: "Your copies of Gary The Grill" }));
+    expect(list().getAllByRole("listitem")).toHaveLength(2);
+    expect(list().getAllByRole("button").map((b) => b.textContent)).toEqual([`RareYou keep Mythic+${v.rare}`]); // prettier-ignore
+    expect(list().getByText("Mythic").closest("li")).toHaveTextContent(/^MythicUp for sale$/);
+
+    // Taken off the market, on this phone or another: the next read has it back.
+    holding({ secrets: [mythic(), rare] });
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(list().getAllByRole("button")).toHaveLength(2));
+    expect(sheet.getByRole("button", { name: /Gary The Grill/ })).toHaveTextContent(`up to+${v.mythic}`); // prettier-ignore
+    expect(list().queryByText("Up for sale")).toBeNull();
+  });
+
+  it("is not burnt or re-rolled either, and a card with none free pays nothing", async () => {
+    const pair = [
+      { ...rosterCopy("c1"), committed: "offer" },
+      { ...rosterCopy("c2"), committed: "market" },
+    ];
+    holding({ roster: pair, ownedRoster: pair, secrets: [mythic({ committed: "market", lastCopy: true })] }); // prettier-ignore
+    const { unmount } = renderShop();
+    const burn = await at("Burn a spare");
+    expect(await burn.findByText("No spare copies free right now.")).toBeInTheDocument();
+    const row = burn.getByRole("button", { name: /2 copies, none to spare/ });
+    expect(row).not.toHaveTextContent(/\+/);
+    await userEvent.click(row);
+    const copies = within(burn.getByRole("list", { name: /Your copies of/ }));
+    expect(copies.queryAllByRole("button")).toEqual([]);
+    const [first, second] = copies.getAllByRole("listitem");
+    expect(first).toHaveTextContent(/In a pending offer$/);
+    expect(second).toHaveTextContent(/Up for sale$/);
+    unmount();
+    renderShop();
+    await waitFor(() => expect(sparesFn).toHaveBeenCalledTimes(2));
+    expect(counter(/burn a spare/i)).toHaveTextContent("—");
+    expect(counter(/sell a secret/i)).toHaveTextContent("—");
+    const roll = await at("Re-roll a finish");
+    await userEvent.click(roll.getByRole("button", { name: /2 copies/ }));
+    expect(within(roll.getByRole("list", { name: /Your copies of/ })).queryAllByRole("button")).toEqual([]); // prettier-ignore
+  });
+
+  it("is asked after again when the house says no, because the list was behind", async () => {
+    holding({ secrets: [secretCopy("p-1", "Loose Leaf", "rare")] });
+    sellFn.mockResolvedValue({ ok: false, reason: "staked" });
+    renderShop();
+    const sheet = await at("Sell a secret");
+    await pick(sheet, /Loose Leaf/);
+    const reads = sparesFn.mock.calls.length;
+    await pick(sheet, `Sell for ${v.rare} dust`);
+    await waitFor(() => expect(sparesFn.mock.calls.length).toBeGreaterThan(reads));
+  });
+});
+
 // A returning collector, at each of the three counters that take a card.
 describe("a long list on the desk", () => {
   const { spares, secrets } = bigCollection();
