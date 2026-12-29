@@ -32,7 +32,7 @@ function stand() {
     move: (x: number, y = 0, ms = 16) => send("Move", x, y, ms),
     up: (x: number, y = 0, id = 1) => send("Up", x, y, 0, id),
     step: () => rerender({ shownKey: "b" }),
-    exited: () => result.current.onExited(),
+    thrown: () => result.current.thrown,
   };
 }
 
@@ -118,23 +118,30 @@ describe("following a throw", () => {
     const card = stand();
     card.down();
     card.move(-10);
-    const left = card.move(-30);
+    card.move(-30);
     card.step();
-    expect(card.move(-80)).toBe(left);
+    expect(card.move(-80)).toBe(0);
     card.up(-80);
     expect(onAdvance).not.toHaveBeenCalled();
   });
 
-  it("leaves the card on its way out alone until it has gone", () => {
+  it("follows the next card at once, while the last one is still on its way out", () => {
     const card = stand();
     card.step();
     card.down();
     card.move(-10);
-    expect(card.move(-60)).toBe(0);
-    card.up(0);
-    card.exited();
+    expect(card.move(-60)).toBeCloseTo(-45);
+  });
+
+  it("says whether a finger sent the card off, and only of that card", () => {
+    const card = stand();
     card.down();
     card.move(-10);
-    expect(card.move(-60)).toBeCloseTo(-45);
+    card.move(-80);
+    expect(card.thrown()).toBe(false);
+    card.up(-80);
+    expect(card.thrown()).toBe(true);
+    card.step();
+    expect(card.thrown()).toBe(false);
   });
 });

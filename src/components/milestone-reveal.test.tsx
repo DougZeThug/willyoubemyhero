@@ -6,7 +6,7 @@ import { MilestoneReveal } from "./milestone-reveal";
 import { secretLadder } from "@/lib/reveal-ladder";
 import type { SecretCardView } from "@/lib/secret-cards";
 import { FACE_LANDS_AT, FLIP_MS } from "@/lib/stand-view";
-import { FILM_LANDS_MS } from "@/lib/film-landing";
+import { FILM_LANDS_MS, FILM_LIGHTS_MS } from "@/lib/film-landing";
 import { FILM_GRACE_MS } from "@/hooks/use-reveal-film";
 import { engine, loadIntroFilm, resetIntroductions } from "@/test/introductions";
 
@@ -339,6 +339,7 @@ describe("a first copy with an introduction", () => {
     expect(film()).toBeNull();
     await toTurn();
     expect(film()).toBeInTheDocument();
+    await tick(FILM_LIGHTS_MS);
     expect(engine.film.play).toHaveBeenCalledTimes(1);
     expect(face()).toBeNull();
     expect(playReveal).not.toHaveBeenCalled();
@@ -361,7 +362,7 @@ describe("a first copy with an introduction", () => {
     const { onDone } = renderReveal({ film: FILM });
     await tick(300);
     fireEvent.click(done());
-    // The film is up by now, and the second half of a double tap is on the skip of it.
+    // The light is on its way up by now, and the second half of a double tap is on the skip of it.
     await tick(90);
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     fireEvent.click(done());
@@ -410,6 +411,7 @@ describe("a first copy with an introduction", () => {
     const { onDone } = renderReveal({ film: FILM });
     await toCard();
     await toTurn();
+    await tick(FILM_LIGHTS_MS);
     const skip = screen.getByRole("button", { name: "Skip" });
     fireEvent.click(skip);
     fireEvent.click(skip);

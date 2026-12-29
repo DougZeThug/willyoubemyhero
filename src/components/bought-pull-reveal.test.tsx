@@ -210,6 +210,18 @@ describe("a bought card with an introduction", () => {
     expect(cue).not.toHaveBeenCalledWith("secretImpact");
   });
 
+  it("throws no confetti on a film that ends in a shower of its own", async () => {
+    loadIntroFilm.mockResolvedValue({ meta: { W: 560, H: 784, whole: true } });
+    render(reveal({ intro: FILM }));
+    await pass(climb);
+    await pass(9_000);
+    act(() => engine.last().onStands?.());
+    expect(caption()).toHaveTextContent("Legendary");
+    await pass(FILM_LANDS_MS + 5_000);
+    expect(done()).not.toHaveClass("invisible");
+    expect(celebrateSecret).not.toHaveBeenCalled();
+  });
+
   it.each<[string, () => void]>([
     ["is skipped", () => fireEvent.click(screen.getByRole("button", { name: "Skip" }))],
     ["breaks halfway", () => engine.last().onLost()],

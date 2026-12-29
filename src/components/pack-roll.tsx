@@ -1,4 +1,3 @@
-import { motion } from "motion/react";
 import { PackCardBack } from "@/components/pack-card-back";
 import { PrintImage } from "@/components/print-image";
 import { pulledIdOf } from "@/components/viewer-cards";
@@ -46,11 +45,8 @@ export function PackRoll({
             }}
             aria-label={turned ? `Look at ${slotName(stand)}` : "A card still face down"}
           >
-            {/* The layout id is shared with the stand, so the card flies here from where it
-                was looked at instead of appearing. */}
-            <motion.div
-              layoutId={`pack-card-${slot.id}`}
-              transition={{ type: "spring", stiffness: 260, damping: 28, delay: i * 0.06 }}
+            {/* What the card on the stand flies into (flyToRecap in card-flight.ts). */}
+            <div
               data-flight={id ?? undefined}
               className="h-full w-full overflow-hidden rounded-[5%/3.6%] shadow-[0_8px_18px_oklch(0.12_0.04_283/80%)]"
             >
@@ -59,7 +55,7 @@ export function PackRoll({
               ) : (
                 <PackCardBack art={universalBack} className="rounded-none" />
               )}
-            </motion.div>
+            </div>
           </button>
         );
       })}

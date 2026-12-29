@@ -1,6 +1,7 @@
-import { motion, AnimatePresence } from "motion/react";
+import type { ComponentProps, ReactNode } from "react";
+import { motion, AnimatePresence, useIsPresent } from "motion/react";
 import { StandDeck, StandEntrance } from "@/components/stand-entrance";
-import type { PackHandoff, SlotRect } from "@/lib/pack-handoff";
+import { deckShade, type PackHandoff, type SlotRect } from "@/lib/pack-handoff";
 import type { ImageUrlSet } from "@/lib/media";
 import { SLAM_MS, type StandBeat } from "@/lib/stand-view";
 
@@ -31,9 +32,11 @@ export function SecretScrim({ onSecret, reduced }: { onSecret: boolean; reduced:
 /**
  * The secret landing.
  *
- * Blackout first, so the flash has something to be brighter than, then white
- * through the secret's own colour. This is the frame the whole sequence has been
- * building to and it is allowed to be the loudest thing the app does.
+ * White through the secret's own colour, up within a frame or two of the face arriving and then
+ * slowly off it. No blackout before it: the scrim has the room dark by then, and black over the
+ * card for a frame was seen as the screen dropping out, not as something to be brighter than.
+ * This is the frame the whole sequence has been building to and it is allowed to be the
+ * loudest thing the app does.
  */
 export function SlamFlash({
   slam,
@@ -51,29 +54,53 @@ export function SlamFlash({
         <motion.div
           aria-hidden
           className="pointer-events-none fixed inset-0 z-20"
-          initial={{ opacity: 1 }}
-          animate={{ opacity: 0 }}
+          style={{
+            background: `radial-gradient(70% 50% at 50% 44%, oklch(1 0 0 / 92%) 0%, ${accent} 42%, transparent 78%)`,
+          }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: [0, 0.95, 0] }}
           exit={{ opacity: 0 }}
-          transition={{ duration: SLAM_MS / 1000, ease: "easeOut" }}
-        >
-          <motion.div
-            className="absolute inset-0 bg-black"
-            initial={{ opacity: 0.85 }}
-            animate={{ opacity: 0 }}
-            transition={{ duration: 0.14, ease: "easeOut" }}
-          />
-          <motion.div
-            className="absolute inset-0"
-            style={{
-              background: `radial-gradient(70% 50% at 50% 44%, oklch(1 0 0 / 92%) 0%, ${accent} 42%, transparent 78%)`,
-            }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: [0, 0.95, 0] }}
-            transition={{ duration: 0.34, times: [0, 0.18, 1], ease: "easeOut" }}
-          />
-        </motion.div>
+          transition={{ duration: SLAM_MS / 1000, times: [0, 0.16, 1], ease: "easeOut" }}
+        />
       )}
     </AnimatePresence>
+  );
+}
+
+/**
+ * One card's place on the stand, from being the next in the deck to being gone.
+ *
+ * On its way out it is a picture and nothing else: it lies over the next card for a third of a
+ * second, and a tap there is meant for the card that is staying.
+ */
+export function StandMark({
+  shaded,
+  children,
+  ...mark
+}: Omit<ComponentProps<typeof motion.div>, "children"> & {
+  /** It comes up out of the deck, where it was the darker for lying under another card. */
+  shaded: boolean;
+  children: ReactNode;
+}) {
+  const here = useIsPresent();
+  return (
+    <motion.div
+      {...mark}
+      inert={!here}
+      aria-hidden={!here || undefined}
+      className="absolute inset-0"
+    >
+      {children}
+      {shaded && (
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-xl bg-black"
+          initial={{ opacity: deckShade(1) }}
+          animate={{ opacity: 0 }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
+        />
+      )}
+    </motion.div>
   );
 }
 
@@ -99,9 +126,8 @@ export function DeckBehind({
 /**
  * The things that sit over the card in its slot: the beat and the deck arriving.
  *
- * Siblings of the card and never children of it, because the card carries a
- * layoutId and a projected subtree drags its children through the same
- * distortion.
+ * Siblings of the card and never children of it: whatever is animated in the
+ * card's own subtree is in the 3D context it turns in.
  */
 export function StandCardOverlays({
   beat,
@@ -120,15 +146,11 @@ export function StandCardOverlays({
     <>
       {/* The beat between "it's Bob" and "…in Gold".
 
-          A sibling of the card and never a child: the card carries a layoutId and a projected subtree
-          drags its children through the same distortion.
-
           A black scrim rather than a brightness filter, and not an opacity on
           anything above the card either. `filter` is a grouping property — an
           element carrying one is flattened out of its 3D context and the flip
           stops being a rotation and becomes a squash (see .holo-turning in
-          styles.css) — and `opacity` groups the same way on the very element
-          motion is projecting. This composites the face at 60% and touches
+          styles.css) — and `opacity` groups the same way. This composites the face at 60% and touches
           nothing the card is made of.
 
           `initial` at zero is load-bearing rather than taste:

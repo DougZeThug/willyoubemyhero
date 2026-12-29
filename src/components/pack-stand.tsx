@@ -13,7 +13,13 @@ import { motion, AnimatePresence } from "motion/react";
 import { StandCardFace } from "@/components/stand-card-face";
 import { StandHeader } from "@/components/stand-header";
 import { StandCaption } from "@/components/stand-caption";
-import { DeckBehind, SecretScrim, SlamFlash, StandCardOverlays } from "@/components/stand-overlays";
+import {
+  DeckBehind,
+  SecretScrim,
+  SlamFlash,
+  StandCardOverlays,
+  StandMark,
+} from "@/components/stand-overlays";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
 import { editionEarnsTheBeat, type Edition } from "@/lib/card-edition";
 import { RevealAmbience } from "@/components/reveal-ambience";
@@ -37,8 +43,10 @@ import {
   type StandSlot,
   SLAM_MS,
   type StandBeat,
+  type StepOut,
   exitVariants,
   flipMsFor,
+  isFilmed,
   gatheredInitial,
   resolveStand,
   steppedInitial,
@@ -199,8 +207,7 @@ export function PackStand({
   // Dark from the moment a film is up. The ladder keeps answering its last step, and the
   // light draws until it is told to stop.
   const climb = film ? null : ladder;
-  /** Its film has shown this card already, so it does not land the way the others do. */
-  const filmed = film === "landed";
+  const filmed = isFilmed(film);
   /** How many cards are still waiting behind the one on the stand. */
   const behind = slots.length - shownIndex - 1;
 
@@ -317,7 +324,7 @@ export function PackStand({
    *
    * The confetti was doing more work than the reveal itself, which is exactly the
    * wrong way round: the confetti is the lap of honour and the *impact* is the
-   * event. This is the impact — a blackout, a flash and a shake, all inside the
+   * event. This is the impact — a flash and a shake, all inside the
    * ~200ms either side of the face arriving.
    */
   const [slam, setSlam] = useState(false);
@@ -325,6 +332,8 @@ export function PackStand({
     if (reduced || !isRevealed) return;
     // Once per card. `settled` flips back and forth across a step.
     if (burstFiredRef.current === shownKey) return;
+    // Its film is still raining paper on it. More, in other colours, is a second party.
+    if (film === "feted") return;
     const t = setTimeout(() => {
       burstFiredRef.current = shownKey;
       void burst(
@@ -347,7 +356,7 @@ export function PackStand({
     return () => clearTimeout(t);
     // `rarity` is read through a ref so a bundle arriving mid-flip cannot
     // re-schedule the burst and fire it twice.
-  }, [isRevealed, onSecret, reduced, filmed, shownKey]);
+  }, [isRevealed, onSecret, reduced, film, filmed, shownKey]);
 
   /**
    * The second beat.
@@ -408,7 +417,7 @@ export function PackStand({
   const canAdvance = isRevealed && !busy && !peeking;
 
   // The step gesture, and the card following the finger through it.
-  const { dragX, exitX, onExited, handlers } = useStandSwipe({
+  const { dragX, thrown, handlers } = useStandSwipe({
     reduced,
     canAdvance,
     onAdvance,
@@ -443,6 +452,7 @@ export function PackStand({
   // it is a web page explaining itself. A secret keeps the same position — that
   // it is a secret is the card's news to break, not the heading's.
   const heading = `${shownIndex + 1} / ${slots.length}`;
+  const word = !isRevealed ? "Reveal card" : behind > 0 ? "Next card" : "Finish pack";
 
   return (
     // The camera shakes when a secret lands, and the *scene* is what shakes —
@@ -517,11 +527,11 @@ export function PackStand({
           {!landing && <DeckBehind count={behind} art={universalBack} slot={slot} />}
           {!reduced && <RevealLight at={climb} turned={isRevealed} flipMs={flipMsFor(onSecret)} />}
 
-          {/* `mode="wait"` serialises the two mounts, so the card leaving and the
-              card arriving never share the mark. */}
-          <AnimatePresence mode="wait" custom={exitX} onExitComplete={onExited}>
+          {/* Both at once: the card leaving goes over the one arriving, which has been
+              lying under it, so the stand is never empty between two cards. */}
+          <AnimatePresence custom={{ width: slot?.width ?? 0, thrown } satisfies StepOut}>
             {current && (
-              <motion.div
+              <StandMark
                 key={shownKey}
                 style={{ x: dragX }}
                 // A fact about the card on the stand, for the suite that has to
@@ -538,17 +548,21 @@ export function PackStand({
                 // zeroed initial, so nothing here animates at all and there is no
                 // second transition to fight the flight.
                 initial={
-                  landing ? false : gathered ? gatheredInitial(reduced) : steppedInitial(reduced)
+                  landing
+                    ? false
+                    : gathered
+                      ? gatheredInitial(reduced)
+                      : steppedInitial(reduced, slot?.width ?? 0)
                 }
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                // A variant, so the exit can read where the finger left the card.
+                animate={{ opacity: 1, x: 0, y: 0, rotate: 0, scale: 1 }}
+                // A variant, so the exit can read how the card was sent off.
                 exit="out"
                 variants={exitVariants(reduced)}
                 transition={{ type: "spring", stiffness: 240, damping: 26 }}
-                className="absolute inset-0"
+                // Off the deck, and out of the shade it lay in there.
+                shaded={!landing && !gathered && !reduced && (slot?.width ?? 0) > 0}
               >
                 <StandCardFace
-                  slotId={current.slot.id}
                   shownIndex={shownIndex}
                   onSecret={onSecret}
                   climb={climb}
@@ -573,7 +587,7 @@ export function PackStand({
                   bundle={bundle}
                   onReveal={onReveal}
                 />
-              </motion.div>
+              </StandMark>
             )}
           </AnimatePresence>
 
@@ -586,7 +600,12 @@ export function PackStand({
           />
         </div>
 
-        <div className="nf-pack-foot">
+        {/* Away while a film has the screen, or its ends stick out from under the film as it
+            comes down, and back once the card is in its place. */}
+        <div
+          className="nf-pack-foot animate-in fade-in duration-300"
+          data-away={film === "up" ? "" : undefined}
+        >
           <StepDots total={slots.length} at={shownIndex} />
           {/* The same thing the card's own tap and swipe do, for a keyboard, a screen reader,
               and anybody whose swipe the browser took for a scroll. One button that changes
@@ -597,7 +616,9 @@ export function PackStand({
             disabled={isRevealed ? !canAdvance || !settled : tapRefused || landing}
             className="nf-btn nf-btn-lg w-full"
           >
-            {!isRevealed ? "Reveal card" : behind > 0 ? "Next card" : "Finish pack"}
+            <span key={word} className="animate-in fade-in duration-200">
+              {word}
+            </span>
             <ArrowRight aria-hidden className="h-5 w-5" />
           </button>
           {footer}

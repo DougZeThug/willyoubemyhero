@@ -348,11 +348,11 @@ export const AUTO_MOUNT_MS = 300;
 /**
  * And how long the sequence gives the next card to get there first.
  *
- * The stand never shows two cards at once: the last one springs away for about
- * 650ms before the next one starts in. Anything shorter lights up an empty stand
- * and turns a card that is still arriving.
+ * It lies on the deck from the first moment, and takes about half a second to
+ * straighten up while the last one leaves over it. Anything shorter lights up
+ * behind, and turns, a card that is still arriving.
  */
-export const AUTO_ARRIVE_MS = 950;
+export const AUTO_ARRIVE_MS = 620;
 
 /**
  * How long to hold a guest's pack while a claim in another tab carries it.

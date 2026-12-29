@@ -28,6 +28,8 @@ export type SecretTurn = {
   turn: Pick<HoloCardProps, "faceDown" | "flipped" | "onFlippedChange" | "flipMs" | "shineDelayMs">;
   /** The card's introduction, for `RevealFilm`. */
   film: ReturnType<typeof useRevealFilm>;
+  /** What the light behind it climbs to, for the same. */
+  glow: string | undefined;
   /** Straight to the turn, or to the film before it. Null once either has begun. */
   hurry: (() => void) | null;
   /** The face, picture and all, has been up for a moment: putting the card away loses nothing. */
@@ -154,7 +156,8 @@ export function useSecretRevealTurn({
     // One that ran to its end has only just finished on music of its own.
     if (filmOver === "cut") playReveal(SECRET_CHIME);
     setLanded(true);
-    void celebrateSecret(cardRef.current.rarity);
+    // Nor on paper that is falling already.
+    if (filmOver !== "feted") void celebrateSecret(cardRef.current.rarity);
   }, [filmOver]);
 
   const hurryUp = useCallback(() => setHurried(true), []);
@@ -171,6 +174,7 @@ export function useSecretRevealTurn({
       ...(filmed && flipped === null && FILM_TURN),
     },
     film: { ...film, layer: layer && { ...layer, onSkip } },
+    glow: steps.at(-1),
     hurry: revealed || hurried || film.up ? null : hurryUp,
     seen,
   };

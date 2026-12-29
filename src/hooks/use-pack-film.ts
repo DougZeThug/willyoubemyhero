@@ -5,6 +5,7 @@ import { cardAudio } from "@/lib/card-sfx";
 import { loadIntroAhead } from "@/lib/intro-films";
 import { FILMS_AT_FIRST_PULL } from "@/lib/introductions";
 import type { CardUrls } from "@/lib/media";
+import { ladderFor } from "@/lib/reveal-ladder";
 import type { PackSlot } from "@/lib/pack";
 import { introOf, type OwnedSecret } from "@/lib/secret-cards";
 import type { StandFilm, StandSlot } from "@/lib/stand-view";
@@ -73,11 +74,15 @@ export function usePackFilm({
     if (next) loadIntroAhead(next);
   }, [ahead, first, next]);
 
-  const stand: StandFilm =
-    id === null ? null : film.up === id ? "up" : film.landed === id ? "landed" : null;
+  let stand: StandFilm = null;
+  if (id !== null && film.up === id) stand = "up";
+  else if (id !== null && film.landed?.cardId === id)
+    stand = film.landed.feted ? "feted" : "landed";
   return {
     film,
     boxRef,
+    /** What the light behind this card climbs to, which is what its film comes up out of. */
+    glow: current && ladderFor(current.slot, current.outcome)?.steps.at(-1),
     stand,
     /** The cards the stand may show as turned: not the one whose film is still on. */
     shown: stand === "up" ? revealed.filter((i) => i !== cursor) : revealed,

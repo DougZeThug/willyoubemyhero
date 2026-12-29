@@ -54,7 +54,6 @@ const surfaces: [string, (card: SecretCardView) => React.ReactElement][] = [
     "the pack stand",
     (card) => (
       <StandCardFace
-        slotId="s"
         shownIndex={0}
         onSecret
         climb={null}

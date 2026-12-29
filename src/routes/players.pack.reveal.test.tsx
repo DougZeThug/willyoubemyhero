@@ -143,7 +143,7 @@ vi.mock("@/hooks/use-card-pulls", async (importOriginal) => {
 import { savePackState, type PackState } from "@/lib/card-collection";
 import { burst, celebrate, celebrateSecret, celebrateUpgrade } from "@/lib/card-confetti";
 import { cardAudio, cue, playEditionShine, playReveal } from "@/lib/card-sfx";
-import { FILM_LANDS_MS } from "@/lib/film-landing";
+import { FILM_LANDS_MS, FILM_LIGHTS_MS, FILM_SITS_MS } from "@/lib/film-landing";
 import { FILM_GRACE_MS } from "@/hooks/use-reveal-film";
 import { engine, loadIntroAhead, loadIntroFilm, resetIntroductions, savesData } from "@/test/introductions"; // prettier-ignore
 
@@ -337,10 +337,10 @@ describe("Reveal all", () => {
       if (vi.mocked(playReveal).mock.calls.length > waited.length) waited.push(at - came[step()!]!);
       await pass(20);
     }
-    // The first is on the stand already. The last one takes 650ms to leave for the others.
+    // The first is on the stand already. The others straighten up while the last one leaves.
     expect(waited).toHaveLength(3);
     expect(waited[0]).toBeLessThan(400);
-    for (const ms of waited.slice(1)) expect(ms).toBeGreaterThan(900);
+    for (const ms of waited.slice(1)) expect(ms).toBeGreaterThan(600);
   });
 
   it("gives a card you have only just stepped on to the same time", async () => {
@@ -352,9 +352,9 @@ describe("Reveal all", () => {
     fireEvent.click(screen.getByRole("button", { name: /^next card$/i }));
     await pass(100);
     fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
-    await pass(800);
+    await pass(450);
     expect(playReveal).toHaveBeenCalledTimes(1);
-    await pass(100);
+    await pass(150);
     expect(playReveal).toHaveBeenCalledTimes(2);
   });
 
@@ -712,6 +712,7 @@ describe("a new secret with an introduction", () => {
     await pass(500);
     tap();
     await pass(climb);
+    await pass(FILM_LIGHTS_MS);
     expect(film()).toBeInTheDocument();
     return view;
   }
@@ -744,6 +745,13 @@ describe("a new secret with an introduction", () => {
     expect(film()).toBeNull();
     expect(saved()).toMatchObject({ revealed: [] });
 
+    // The light goes up first, and nothing has been shown yet.
+    await pass(1);
+    expect(film()).toBeInTheDocument();
+    await pass(FILM_LIGHTS_MS - 1);
+    expect(engine.film.play).not.toHaveBeenCalled();
+    expect(saved()).toMatchObject({ revealed: [] });
+
     await pass(1);
     expect(engine.film.play).toHaveBeenCalledTimes(1);
     // Written down from its first frame. The stand hears of it when the film is over.
@@ -755,9 +763,9 @@ describe("a new secret with an introduction", () => {
     act(() => engine.last().onEnd());
     expect(faceDown()).toBe(false);
     expect(flip()).toBe("0ms");
-    await pass(FILM_LANDS_MS - 1);
+    await pass(FILM_SITS_MS - 1);
     quiet();
-    await pass(1);
+    await pass(FILM_LANDS_MS - FILM_SITS_MS + 1);
     expect(film()).toBeNull();
     expect(burst).toHaveBeenCalledTimes(1);
     expect(celebrateSecret).toHaveBeenCalledTimes(1);
@@ -768,6 +776,17 @@ describe("a new secret with an introduction", () => {
     expect(playReveal).not.toHaveBeenCalled();
     expect(cue).not.toHaveBeenCalledWith("secretImpact");
     expect(saved()).toMatchObject({ revealed: [0] });
+  });
+
+  it("throws no confetti on a film that ends in a shower of its own", async () => {
+    loadIntroFilm.mockResolvedValue({ meta: { W: 560, H: 784, whole: true } });
+    await playing();
+    act(() => engine.last().onStands?.());
+    expect(faceDown()).toBe(false);
+    await pass(FILM_LANDS_MS + 3_000);
+    expect(film()).toBeNull();
+    expect(screen.getByRole("heading", { name: "Pickles" })).toBeInTheDocument();
+    quiet();
   });
 
   it("takes a tap, another one and an arrow as one skip, and leaves the card to be looked at", async () => {
@@ -839,6 +858,7 @@ describe("a new secret with an introduction", () => {
     await pass(1_000);
     fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
     await pass(climb - 1_000);
+    await pass(FILM_LIGHTS_MS);
     expect(film()).toBeInTheDocument();
     act(() => engine.last().onEnd());
     for (let ms = 0; ms < 12_000 && step() !== null; ms += 50) await pass(50);
@@ -932,6 +952,7 @@ describe("a new secret with an introduction", () => {
     expect(faceDown()).toBe(true);
     tap();
     await pass(climb);
+    await pass(FILM_LIGHTS_MS);
     expect(engine.film.play).toHaveBeenCalledTimes(films);
     if (films === 2) {
       expect(film()).toBeInTheDocument();
@@ -963,6 +984,7 @@ describe("a new athlete with an introduction", () => {
     await pass(500);
     tap();
     await pass(climb);
+    await pass(FILM_LIGHTS_MS);
     expect(film()).toBeInTheDocument();
     return view;
   }
@@ -1004,7 +1026,7 @@ describe("a new athlete with an introduction", () => {
     const { unmount } = await onTheStand([platinum]);
     await pass(500);
     tap();
-    await pass(climb - 1);
+    await pass(climb + FILM_LIGHTS_MS - 1);
     expect(collectCard).not.toHaveBeenCalled();
     await pass(1);
     expect(collectCard).toHaveBeenCalledExactlyOnceWith("ep-1", "base", "platinum");
@@ -1020,7 +1042,7 @@ describe("a new athlete with an introduction", () => {
   it("gets its usual chime when somebody taps the film away, and then its finish", async () => {
     await playing();
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
-    await pass(FILM_LANDS_MS + 100);
+    await pass(FILM_LANDS_MS);
     expect(film()).toBeNull();
     expect(playReveal).toHaveBeenCalledExactlyOnceWith("base");
     expect(playEditionShine).not.toHaveBeenCalled();
@@ -1056,6 +1078,7 @@ describe("a new athlete with an introduction", () => {
     await pass(500);
     tap();
     await pass(stepAt(1));
+    await pass(FILM_LIGHTS_MS);
     expect(engine.film.play).toHaveBeenCalledTimes(films);
   });
 
@@ -1088,6 +1111,7 @@ describe("a new athlete with an introduction", () => {
     expect(step()).toBe("2 / 2");
     tap();
     await pass(stepAt(1));
+    await pass(FILM_LIGHTS_MS);
     expect(film()).toBeInTheDocument();
     expect(loadIntroFilm).toHaveBeenLastCalledWith("/ep-2.webp.intro.webp");
     expect(engine.film.play).toHaveBeenCalledTimes(2);

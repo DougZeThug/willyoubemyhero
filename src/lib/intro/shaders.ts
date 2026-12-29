@@ -200,6 +200,30 @@ void main(){
   o=vec4(col*a+vec3(uFlash)*uFlashCol*(1.-dark*.6)+max(g,0.),clamp(a+max(-g,0.),0.,1.));
 }`;
 
+/**
+ * A film leaving its card on the page. First the picture it was cut from, fading over the finished
+ * card (`uKept`), and then what stays of all of it: the card whole, and round it a light that lets
+ * go from the outside in. Alpha is what the page behind shows through.
+ */
+export const LEAVE_FRAG = `#version 300 es
+precision highp float;
+in vec2 vS;out vec4 o;
+uniform sampler2D uWas;uniform float uKept,uGone,uRound;uniform vec4 uKeep,uScreen;
+float outside(vec2 p,vec4 r,float round){vec2 d=abs(p-(r.xy+r.zw)*.5)-(r.zw-r.xy)*.5+round;return length(max(d,0.))+min(max(d.x,d.y),0.)-round;}
+void main(){
+  if(uKept>0.){o=vec4(texture(uWas,vec2(vS.x,1.-vS.y)).rgb*uKept,uKept);return;}
+  vec2 p=vS*uScreen.zw,q=min(p,uScreen.zw-p);
+  // The edge of the frame comes into sight as soon as the card starts to shrink, so it goes first.
+  float rim=smoothstep(0.,1.,min(q.x,q.y)/(34.*smoothstep(0.,.22,uGone)+56.*smoothstep(.12,.5,uGone)+.01));
+  float d=max(outside(p,uKeep,uRound),0.);
+  float near=exp(-d*d/pow(mix(900.,46.,smoothstep(0.,.8,uGone)),2.));
+  float left=rim*near*(1.-smoothstep(.3,.94,uGone));
+  // Outside the card the dark of the film goes at once, and what is lit in it stays, added to
+  // the page: light and paper need no ground of their own.
+  float ground=1.-smoothstep(0.,.35,uGone),off=smoothstep(0.,1.2,d);
+  o=vec4(vec3(mix(1.,left,off)),mix(1.,left*ground,off));
+}`;
+
 export const FRAME_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv,vArt;out vec4 o;

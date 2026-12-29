@@ -431,8 +431,9 @@ export const packRecap = (page: Page) =>
 export const stepOn = (page: Page) =>
   page.getByRole("button", { name: /^(next card|finish pack)$/i });
 
-/** The card currently on the reveal stand. */
-export const standCard = (page: Page) => page.locator('[role="button"][aria-pressed]').first();
+/** The card currently on the reveal stand. The last one is inert while it slides away over it. */
+export const standCard = (page: Page) =>
+  page.locator('[role="button"][aria-pressed]:not([inert] *)').first();
 
 /** One leftward throw across the card, in as few round trips as it can be done. */
 async function throwCardLeft(page: Page) {

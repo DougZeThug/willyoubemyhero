@@ -227,7 +227,7 @@ describe("buying a pull", () => {
     // `hidden`: the sheet's way out is an animation, which never ends in jsdom, and until it
     // does everything outside it is hidden from the accessibility tree.
     const film = await screen.findByRole("dialog", { name: "Your new card", hidden: true }, { timeout: secretLadder("common").ms + 2_000 }); // prettier-ignore
-    expect(engine.film.play).toHaveBeenCalled();
+    await waitFor(() => expect(engine.film.play).toHaveBeenCalled());
     act(() => engine.last().onEnd());
     await waitFor(() => expect(film).not.toBeInTheDocument());
     expect(screen.getByTestId("bought-pull-done")).not.toHaveClass("invisible");

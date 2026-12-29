@@ -33,7 +33,7 @@ export type Gear = {
   gl: WebGL2RenderingContext;
   lens: Lens;
   programs: Record<
-    "plate" | "lit" | "frame" | "sweep" | "air" | "dark" | "ball" | "bits" | "name",
+    "plate" | "lit" | "frame" | "sweep" | "air" | "dark" | "ball" | "bits" | "name" | "leave",
     Program
   >;
   /** The same rectangle, whole, in many cells and in fewer. */
@@ -44,8 +44,21 @@ export type Gear = {
   glyphs: Many;
   noise: WebGLTexture;
   digits: WebGLTexture;
+  /** The picture a film was cut off at. */
+  was: WebGLTexture;
   /** Puts this on the scoreboard clock. */
   setClock: (text: string) => void;
+};
+
+/** A film on its way off the screen: its card stays, and the page comes in round it. */
+export type Leaving = {
+  /** From 0, all of it still there, to 1, only the card. */
+  gone: number;
+  /** The part that stays, in CSS pixels: left, top, right, bottom. */
+  keep: readonly [number, number, number, number];
+  round: number;
+  /** How much of the picture it was cut off at still lies over the card. */
+  kept: number;
 };
 
 const BLACK = [0, 0, 0] as const;
@@ -421,9 +434,10 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     return 1 - clamp((Math.max(sx, sy) - 1) / 0.3);
   }
 
-  function drawDark(f: Frame) {
+  function drawDark(f: Frame, shuts: boolean) {
     begin(dark);
-    const k = Math.min(clamp(f.closing * 1.25), rim(f.t));
+    const k = shuts ? Math.min(clamp(f.closing * 1.25), rim(f.t)) : 0;
+    if (!shuts) gl.uniform1f(dark.u("uShut"), 0);
     const [l, t, r, b, soft, round] = opening(f);
     gl.uniform4f(dark.u("uHole"), mix(l, 0, k), mix(t, 0, k), mix(r, meta.W, k), mix(b, meta.H, k));
     gl.uniform1f(dark.u("uSoft"), mix(soft, 0, k));
@@ -444,6 +458,23 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     begin(dark);
     gl.blendColor(left, left, left, 1);
     gl.blendFunc(gl.ZERO, gl.CONSTANT_COLOR);
+    mesh(quad);
+  }
+
+  /** The last thing done to a picture, and the only one that lets the page show through it. */
+  function drawLeaving({ gone, keep, round, kept }: Leaving) {
+    const p = gear.programs.leave;
+    begin(p);
+    bind(p, "uWas", 0, gear.was);
+    gl.uniform4fv(p.u("uKeep"), keep);
+    gl.uniform1f(p.u("uRound"), round);
+    gl.uniform1f(p.u("uGone"), gone);
+    if (kept > 0) {
+      gl.uniform1f(p.u("uKept"), kept);
+      mesh(quad);
+    }
+    gl.uniform1f(p.u("uKept"), 0);
+    gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
     mesh(quad);
   }
 
@@ -497,8 +528,11 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     copies(glyphs, new Float32Array(rows));
   }
 
-  return function draw(t: number) {
-    const f = frameOf(t, scene);
+  return function draw(t: number, leaving?: Leaving) {
+    // A film that leaves while it runs does not go dark round its card first: the page is what
+    // comes in there, and its light and paper go on until it has.
+    const shuts = !leaving || t >= beats.end;
+    const f = shuts ? frameOf(t, scene) : { ...frameOf(t, scene), closing: 0 };
     aim(lens, f, meta);
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
     gl.clearColor(0, 0, 0, 1);
@@ -536,7 +570,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     drawBits([...swung, ...loose, ...near]);
     if (f.lampL + f.lampR > 0.004) drawAir(f, 1);
 
-    drawDark(f);
+    drawDark(f, shuts);
     if (t > beats.close[0]) {
       drawFrame(f);
       drawSweep(f);
@@ -545,5 +579,6 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     if (!nameBehind) drawName(f);
     const seam = seamAt(t, scene);
     if (seam < 1) dim(seam);
+    if (leaving) drawLeaving(leaving);
   };
 }

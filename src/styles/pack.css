@@ -144,6 +144,10 @@
 .nf-pack-head[data-long] :is(h1, h2) {
   font-size: clamp(1.75rem, 8vw, 2.75rem);
 }
+/* By the variable, because that is what .nf-title goes by. */
+.nf-pack-head [data-long] {
+  --title-size: clamp(1.75rem, 8vw, 2.75rem);
+}
 .nf-pack-here {
   z-index: 1;
   grid-area: stage;
@@ -168,6 +172,21 @@
   justify-items: center;
   gap: 4px;
   text-align: center;
+  transition: opacity 260ms linear 240ms;
+}
+/* Gone behind the light a film comes up out of, where nobody sees it go. */
+.nf-pack-foot[data-away] {
+  opacity: 0;
+  transition: none;
+}
+/* Refused for as long as a card takes to turn. That is a light going down and up again, and not
+   two different buttons. */
+.nf-pack-foot .nf-btn {
+  transition:
+    translate 90ms var(--ease-out),
+    box-shadow 160ms var(--ease-out),
+    filter 160ms ease,
+    opacity 200ms linear;
 }
 .nf-pack-note {
   display: flex;
@@ -218,6 +237,15 @@
   );
   opacity: 0.8;
   transition: opacity 420ms var(--ease-snap);
+}
+.nf-pack-halo[data-out] {
+  opacity: 0;
+}
+/* The first tinted one comes in with the card it is for, and has nothing to change from. */
+.nf-pack-halo + .nf-pack-halo {
+  @starting-style {
+    opacity: 0;
+  }
 }
 .nf-pack-halo::before,
 .nf-pack-halo::after {
@@ -660,6 +688,11 @@ button.nf-receipt-what:active:not(:disabled),
   }
   .nf-pack-foot {
     align-self: start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-pack-foot .nf-btn {
+    transition: none;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

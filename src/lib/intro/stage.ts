@@ -5,7 +5,7 @@ import type { ClipPlayer } from "./clip";
 import { createLens, type Place } from "./lens";
 import { GLYPH_ATTRIBUTES } from "./letters";
 import { smokeTile } from "./smoke";
-import { createPainter, type Gear, type Layer, type Textures } from "./painter";
+import { createPainter, type Gear, type Layer, type Leaving, type Textures } from "./painter";
 import * as S from "./shaders";
 import type { Scene } from "./types";
 
@@ -26,7 +26,9 @@ export type Stage = {
   /** Puts back the picture the clip starts from, for a film that is seen again. */
   rewind: () => void;
   /** Any moment of the film, in seconds. Below 0 is the empty place waiting for it to start. */
-  draw: (t: number) => void;
+  draw: (t: number, leaving?: Leaving) => void;
+  /** Holds on to the picture just drawn, for a `leaving` to fade from. In the same task as it. */
+  keep: () => void;
   /** Waits until everything asked for so far has really been drawn. */
   finish: () => void;
   lost: () => boolean;
@@ -45,6 +47,7 @@ function startPrograms(gl: WebGL2RenderingContext): Gear["programs"] {
     ball: startProgram(gl, S.BALL_VERT, S.BALL_FRAG),
     bits: startProgram(gl, S.BITS_VERT, S.BITS_FRAG),
     name: startProgram(gl, S.NAME_VERT, S.NAME_FRAG),
+    leave: startProgram(gl, S.FULL_VERT, S.LEAVE_FRAG),
   };
 }
 
@@ -80,7 +83,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
     canvas.getContext("webgl2", {
       antialias: false,
       depth: false,
-      alpha: false,
+      // Every picture is drawn solid. It is there for the end, when the page comes in round the card.
+      alpha: true,
       powerPreference: "high-performance",
     });
   // A canvas a film was disposed on still answers, with the context that was lost with it.
@@ -105,6 +109,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
     glyphs: many(gl, GLYPH_ATTRIBUTES),
     noise: texture(gl, smokeTile(), { mip: true, wrap: "repeat" }),
     digits,
+    // No smaller copies: it is only ever seen at the size it was drawn.
+    was: texture(gl, face),
     setClock(text) {
       if (text === shown) return;
       shown = text;
@@ -115,7 +121,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
     },
   };
   let textures: Textures | null = null;
-  let paint: ((t: number) => void) | null = null;
+  let paint: ReturnType<typeof createPainter> | null = null;
   /** `still` is the drawn picture the clip starts from, `into` is where its own pictures go. */
   let moving: {
     player: ClipPlayer;
@@ -170,7 +176,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
     rewind() {
       if (moving && textures) textures.props[moving.prop] = moving.still;
     },
-    draw: (t) => paint?.(t),
+    draw: (t, leaving) => paint?.(t, leaving),
+    keep() {
+      gl.bindTexture(gl.TEXTURE_2D, gear.was);
+      gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, canvas.width, canvas.height, 0);
+    },
     finish: () => gl.finish(),
     lost: () => gl.isContextLost(),
     dispose: () => dropContext(gl),
