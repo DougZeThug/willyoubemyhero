@@ -10,6 +10,11 @@ import type { TradeSpares } from "@/lib/trades";
 const spares = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock("@/hooks/use-trades", () => ({ useTradeSpares: () => ({ data: spares.current }) }));
 
+vi.mock("@/hooks/use-secret-collections", () => ({
+  useSetName: () => (id: string | null) =>
+    id && { "porch-lights": "Porch Lights", "sunday-club": "Sunday Club" }[id],
+}));
+
 const lookup = (id: string) => ({ name: id, frontUrl: null, rarity: rarityStyle("base") });
 const roster = (id: string, copyId: string, edition = "standard") => ({ copyId, eventParticipantId: id, edition }); // prettier-ignore
 const secret = (pullId: string, name: string, over: object = {}) => ({
@@ -38,9 +43,9 @@ describe("TradeTray", () => {
     // that would travel, which is the plainest and never the gold.
     have({ roster: [roster("Alice", "a1", "gold"), roster("Alice", "a2", "bronze"), roster("Alice", "a3", "silver")] }); // prettier-ignore
     const onPick = tray();
-    expect(lines()).toEqual(["Offer Alice"]);
+    expect(lines()).toEqual(["Offer Alice, Roster, Bronze"]);
     expect(screen.getByText("3 copies · Bronze")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Offer Alice" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Offer Alice/ }));
     expect(onPick).toHaveBeenCalledWith({
       side: "give",
       kind: "roster",
@@ -51,8 +56,35 @@ describe("TradeTray", () => {
   it("puts somebody's only copy after every real spare, and says it is the last", () => {
     have({ secrets: [secret("s1", "Only", { lastCopy: true }), secret("s2", "Pickles")] });
     tray();
-    expect(lines()).toEqual(["Offer Pickles", "Offer Only, your last copy"]);
+    expect(lines()).toEqual(["Offer Pickles, Rare", "Offer Only, Rare, your last copy"]);
     expect(screen.getByText("1 copy · Last copy")).toBeInTheDocument();
+  });
+
+  it("tells two cards of one name apart, by eye and by ear, and hands over the one pressed", async () => {
+    // As a player, and in two sets. The finishes are the same on purpose.
+    const kit = (n: number, over: object) =>
+      secret(`s${n}`, "Kit Moss", { cardId: `kit-${n}`, ...over });
+    have({
+      roster: [roster("Kit Moss", "r1"), roster("Kit Moss", "r2")],
+      secrets: [
+        kit(1, { collection: "porch-lights" }),
+        kit(2, { collection: "sunday-club", lastCopy: true }),
+        secret("s3", "Pickles", { collection: "sunday-club", tier: "mythic" }),
+      ],
+    });
+    const onPick = tray();
+    const shown = screen.getAllByRole("button").map((b) => [b.getAttribute("aria-label"), b.querySelector(".text-meta")?.textContent]); // prettier-ignore
+    expect(shown).toEqual(
+      expect.arrayContaining([
+        ["Offer Kit Moss, Roster, Standard", "Roster · 2 copies"],
+        ["Offer Kit Moss, Porch Lights, Rare", "Porch Lights · 1 copy · Rare"],
+        ["Offer Kit Moss, Sunday Club, Rare, your last copy", "Sunday Club · 1 copy · Last copy"],
+        // Nobody else goes by this one, so its line stays short.
+        ["Offer Pickles, Sunday Club, Mythic", "1 copy · Mythic"],
+      ]),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Sunday Club, Rare/ }));
+    expect(onPick).toHaveBeenCalledWith({ side: "give", kind: "secret", secretCardId: "kit-2", name: "Kit Moss" }); // prettier-ignore
   });
 
   it("stays a tray and not a second binder", () => {

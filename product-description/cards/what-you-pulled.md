@@ -17,6 +17,10 @@ everything you just pulled: three cards in a fan, or on a day that deals more th
 finish — or, for a secret, its prism edge and its level — and the stamp the stand
 gave it: NEW, ↑ GOLD, ×3.
 
+A card in the fan is a button, named "Look at" and the card. Where two in one pack share a
+name, its set and its finish are in it too, and which card of the pack it is if that is still
+not enough.
+
 Under them: how many cards you now hold, where your streak stands, a milestone to
 claim if you have earned one, a button to share the pack as an image, and a link
 into the vault.

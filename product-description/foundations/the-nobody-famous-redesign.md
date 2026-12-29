@@ -262,7 +262,9 @@ you?".
 **Trade** has three lists: Inbox, Sent and Feed. An offer lies on a table, yours on the left
 and theirs on the right, and under every card is what you would hold before and after, such
 as "2 → 1 held". Accepting is one more step, Review trade, that says the same in full. Your
-own spares lie in a tray beside or below it, and tapping one starts an offer. With more than
+own spares lie in a tray beside or below it, and tapping one starts an offer. Two cards of the
+same name each open their line there with the set they are from, and every button tells a screen
+reader the card, its set, the finish it offers and whether it is the last copy. With more than
 one offer there are buttons to the previous and the next, and a count, "2 of 5", that follows
 them and a swipe alike.
 

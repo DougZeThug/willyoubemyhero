@@ -461,10 +461,21 @@ describe("selling from the summary", () => {
     ];
     names.forEach((name, i) => expect(prices()[i]).toHaveAccessibleName(name));
     for (const price of prices()) expect(price).toHaveTextContent(/^Sell for 30$/);
+    // In the fan over it a name is enough, until two cards go by it.
+    const fan = () => screen.getAllByTestId("summary-card").map((card) => card.getAttribute("aria-label")); // prettier-ignore
+    expect(fan()).toEqual([
+      "Look at Bean Ashby, Pets, Common, card 1 of 4",
+      "Look at Dana Brook",
+      "Look at Bean Ashby, Pets, Common, card 3 of 4",
+      "Look at Bean Ashby, Pets, Rare",
+    ]);
 
     // One that is still face down is not hinted at by the number on its twin.
     rerender(summary({ slots: twins, revealed: [0, 1, 3], onSell: vi.fn() }));
     expect(prices()[0]).toHaveAccessibleName("Sell for 30 dust, Bean Ashby, Pets, Common");
+    expect(fan()[0]).toBe("Look at Bean Ashby, Pets, Common");
+    rerender(summary({ slots: twins, revealed: [0, 1], onSell: vi.fn() }));
+    expect(fan()).toEqual(["Look at Bean Ashby", "Look at Dana Brook", "A card still face down", "A card still face down"]); // prettier-ignore
   });
 
   it("puts one price on a pack of three spares two of which have left", () => {

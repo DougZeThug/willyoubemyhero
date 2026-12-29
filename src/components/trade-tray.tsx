@@ -2,10 +2,11 @@ import { useMemo } from "react";
 import { Plus } from "lucide-react";
 import { CardThumb } from "@/components/quote-panel";
 import type { RosterCardLookup } from "@/components/trade-offer-card";
+import { useSetName } from "@/hooks/use-secret-collections";
 import { useTradeSpares } from "@/hooks/use-trades";
 import { rarityRank } from "@/lib/card-rarity";
 import { editionLabel } from "@/lib/card-edition";
-import { secretTierStyle } from "@/lib/secret-rarity";
+import { finishName } from "@/lib/spare-titles";
 import type { TradeIntent } from "@/lib/trade-intent";
 import { pickerItems, type Staged } from "@/lib/trade-staging";
 import type { ImageUrlSet } from "@/lib/media";
@@ -17,6 +18,10 @@ type Line = {
   key: string;
   name: string;
   url: ImageUrlSet | string | null;
+  /** The secret set it is filed in, by its id. Left out for a player's card. */
+  collection?: string | null;
+  /** The finish of the copy that would go. A plain one of a player's is not shown, only said. */
+  finish: string;
   detail: string;
   /** Whether it is the only one they have. */
   last: boolean;
@@ -30,12 +35,13 @@ type Line = {
 function linesOf(items: readonly Staged[], cardIds: Map<string, string>, lookup: RosterCardLookup) {
   const lines = new Map<string, Line & { copies: number }>();
   for (const { item } of items) {
+    const finish = finishName(item);
     if (item.kind === "roster") {
       const key = item.eventParticipantId;
+      const detail = editionLabel(item.edition) ?? "";
       const seen = lines.get(key);
       if (seen) {
-        seen.copies += 1;
-        seen.detail = editionLabel(item.edition) ?? "";
+        Object.assign(seen, { copies: seen.copies + 1, finish, detail });
         continue;
       }
       const card = lookup(item.eventParticipantId);
@@ -44,7 +50,8 @@ function linesOf(items: readonly Staged[], cardIds: Map<string, string>, lookup:
         copies: 1,
         name: card.name,
         url: card.frontUrl,
-        detail: editionLabel(item.edition) ?? "",
+        finish,
+        detail,
         last: false,
         intent: { side: "give", kind: "roster", eventParticipantId: item.eventParticipantId },
       });
@@ -55,8 +62,7 @@ function linesOf(items: readonly Staged[], cardIds: Map<string, string>, lookup:
     const key = cardId || item.pullId;
     const seen = lines.get(key);
     if (seen) {
-      seen.copies += 1;
-      seen.detail = secretTierStyle(item.tier).label;
+      Object.assign(seen, { copies: seen.copies + 1, finish, detail: finish });
       continue;
     }
     lines.set(key, {
@@ -64,7 +70,9 @@ function linesOf(items: readonly Staged[], cardIds: Map<string, string>, lookup:
       copies: 1,
       name: item.name,
       url: item.artUrl,
-      detail: item.lastCopy ? "Last copy" : secretTierStyle(item.tier).label,
+      collection: item.collection ?? null,
+      finish,
+      detail: item.lastCopy ? "Last copy" : finish,
       last: item.lastCopy,
       intent: { side: "give", kind: "secret", secretCardId: cardId, name: item.name },
     });
@@ -99,7 +107,12 @@ export function TradeTray({
     return linesOf(items, cardIds, lookup).sort((a, b) => Number(a.last) - Number(b.last));
   }, [spares.data, lookup]);
 
+  const setName = useSetName();
+
   if (outOfSeason || lines.length === 0) return null;
+  const setOf = ({ collection }: Line) =>
+    collection === undefined ? "Roster" : setName(collection);
+  const twice = ({ name }: Line) => lines.filter((line) => line.name === name).length > 1;
   return (
     <aside aria-label="Your trade tray" className="min-w-0">
       <h2 className="nf-mark nf-rule text-paper">Your trade tray</h2>
@@ -109,16 +122,23 @@ export function TradeTray({
             <button
               type="button"
               className="nf-line"
-              aria-label={`Offer ${line.name}${line.last ? ", your last copy" : ""}`}
+              // Everything that tells it from the next one, for whoever has only the names to go by.
+              aria-label={`Offer ${[line.name, setOf(line), line.finish, line.last && "your last copy"].filter(Boolean).join(", ")}`}
               onClick={() => onPick(line.intent)}
             >
               <CardThumb url={line.url} name={line.name} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">{line.name}</span>
                 <span className="block text-meta text-muted-foreground">
-                  {/* Copies and not spares: of a player's card one always stays behind. */}
-                  {line.copies} {line.copies === 1 ? "copy" : "copies"}
-                  {line.detail && ` · ${line.detail}`}
+                  {/* Its set where another one here goes by that name. And copies, not spares: of a
+                      player's card one always stays behind. */}
+                  {[
+                    twice(line) && setOf(line),
+                    `${line.copies} ${line.copies === 1 ? "copy" : "copies"}`,
+                    line.detail,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </span>
               <Plus aria-hidden className="h-5 w-5 text-mint" />
