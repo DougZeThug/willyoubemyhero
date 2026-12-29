@@ -321,6 +321,21 @@ describe("server-only tables", () => {
       ["2099-01-01"],
     ],
     [
+      "a printed code",
+      "public.party_sets",
+      `INSERT INTO public.party_sets (collection, code, closes_at) VALUES ($1, 'TESTC0DE99', now())`,
+      ["pets"],
+    ],
+    [
+      "who was at a party",
+      "public.party_guests",
+      `WITH party AS (
+         INSERT INTO public.party_sets (collection, code, closes_at)
+         VALUES ($1, 'TESTC0DE99', now()) ON CONFLICT DO NOTHING)
+       INSERT INTO public.party_guests (collection, guest_id) VALUES ($1, gen_random_uuid())`,
+      ["pets"],
+    ],
+    [
       "a cast ballot, before the reveal",
       "public.award_votes",
       `INSERT INTO public.award_votes (event_id, category, voter_participant_id, target_participant_id)

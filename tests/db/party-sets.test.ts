@@ -448,9 +448,13 @@ describe("a day that promises three", () => {
 describe("a guest who signs in", () => {
   const signIn = (g = GUEST) => rpc<unknown>("attach_device_to_player", [IDS.alice, g]);
 
-  it("stays on the list, under their own name", async () => {
+  // The second is what an account does whose link failed at the party and goes through later.
+  it.each([
+    ["attach_device_to_player", [IDS.alice, GUEST]],
+    ["merge_guest_into_collector", [IDS.alice, GUEST]],
+  ])("stays on the list, under their own name: %s", async (fn, args) => {
     await checkIn(guest);
-    await signIn();
+    await rpc<unknown>(fn, args);
     expect(await sql("SELECT participant_id, guest_id FROM public.party_guests")).toEqual([
       { participant_id: IDS.alice, guest_id: null },
     ]);

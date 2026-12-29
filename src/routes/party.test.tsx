@@ -143,6 +143,20 @@ describe("scanning it", () => {
     expect(fns.checkInToParty).toHaveBeenCalledTimes(1);
   });
 
+  // Better on the list as a guest than not at all: the link brings their place along.
+  it("does not keep out somebody whose account could not be linked", async () => {
+    auth.user = { id: "user-alice" };
+    setGuestToken(guestToken);
+    mount();
+    act(() => setAccountSyncState({ status: "error", userId: "user-alice", message: "no luck" }));
+    expect(await onTheList()).toBeVisible();
+    act(() => {
+      setMemberToken(aliceToken, "Alice");
+      setAccountSyncState({ status: "ready", userId: "user-alice", message: null });
+    });
+    await waitFor(() => expect(fns.checkInToParty).toHaveBeenCalledTimes(2));
+  });
+
   it("offers no second try as a guest while the account is still on its way", async () => {
     setGuestToken(guestToken);
     fns.checkInToParty.mockRejectedValue(new Error("offline"));
