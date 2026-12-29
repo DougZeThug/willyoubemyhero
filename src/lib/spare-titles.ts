@@ -4,12 +4,15 @@
 // finish are still two, and which of them goes is for whoever holds them to say.
 import { editionStyle, toEdition } from "./card-edition";
 import { listed } from "./format";
-import { NOW_SAYS } from "./pack-now";
+import { NOW_SAYS, type CopyAs } from "./pack-now";
 import { secretTierStyle } from "./secret-rarity";
 import type { CommittedTo, TradeItemView } from "./trades";
 
-/** A copy in one of those lists, and why it cannot go from there right now if it cannot. */
-export type Listed = { item: TradeItemView; taken?: string };
+/**
+ * A copy in one of those lists, why it cannot go from there right now if it cannot, and what it is
+ * promised to: a secret in an offer may still go up for sale, so the two are not the same.
+ */
+export type Listed = { item: TradeItemView; taken?: string; committed?: CommittedTo };
 
 export type SpareTitle<Copy> = {
   key: string;
@@ -94,17 +97,29 @@ export function finishName(item: TradeItemView): string {
 /** One copy and no other, whichever read of the spares it came out of. */
 const copyIdOf = (item: TradeItemView) => (item.kind === "roster" ? item.copyId : item.pullId);
 
-/** "Rare and Mythic", "2 × Rare": what is still in the Vault once this copy of it has gone. */
-export function keptFinishes(
-  copies: readonly { item: TradeItemView }[],
-  going: { item: TradeItemView },
-): string | null {
-  const left = new Map<string, number>();
-  for (const copy of copies) {
-    if (copyIdOf(copy.item) === copyIdOf(going.item)) continue;
-    const name = finishName(copy.item);
-    left.set(name, (left.get(name) ?? 0) + 1);
+const PROMISED: Record<CommittedTo, string> = {
+  market: " (up for sale)",
+  offer: " (in a pending offer)",
+};
+
+/**
+ * "Rare and Mythic", "2 × Rare": copies by their finish.
+ *
+ * One that is up for sale or in an offer is still held, and says so: whoever lets another copy go
+ * because of it may soon hold neither.
+ */
+export function finishesOf(copies: readonly CopyAs[]): string {
+  const each = new Map<string, number>();
+  for (const { finish, committed } of copies) {
+    const name = finish + (committed ? PROMISED[committed] : "");
+    each.set(name, (each.get(name) ?? 0) + 1);
   }
-  if (left.size === 0) return null;
-  return listed([...left].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)));
+  return listed([...each].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)));
+}
+
+/** What is still in the Vault once this copy of it has gone, or null for nothing. */
+export function keptFinishes(copies: readonly Listed[], going: Listed): string | null {
+  const left = copies.filter((copy) => copyIdOf(copy.item) !== copyIdOf(going.item));
+  if (left.length === 0) return null;
+  return finishesOf(left.map(({ item, committed }) => ({ finish: finishName(item), committed })));
 }

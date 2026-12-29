@@ -3,10 +3,10 @@
 // A receipt is a record of what was dealt, and stays one. What somebody can do with a card is a
 // question about the very copy that was dealt, and only the server's list of what they hold
 // answers it: neither a count nor another copy at the same level says that this one is still here.
-import { toEdition } from "./card-edition";
+import { editionStyle, toEdition } from "./card-edition";
 import type { PackSlot } from "./pack";
-import { toSecretTier } from "./secret-rarity";
-import type { TradeSpares } from "./trades";
+import { secretTierStyle, toSecretTier } from "./secret-rarity";
+import type { CommittedTo, TradeSpares } from "./trades";
 
 export type CopyNow =
   /** Theirs, spoken for by nobody, and as it was dealt. */
@@ -50,18 +50,53 @@ export const dealtCopy = (
   day: string | null,
 ) => owned.find((c) => c.eventParticipantId === slot.id && c.pulledOn === day);
 
-/** The same for either kind of slot, with whether it still is what was dealt. */
+/** A copy by its finish, and what it is promised to: enough to say what somebody would keep. */
+export type CopyAs = { finish: string; committed?: CommittedTo };
+
+const secretAs = (tier: string | null | undefined) => secretTierStyle(toSecretTier(tier)).label;
+const playerAs = (edition: string | null | undefined) => editionStyle(toEdition(edition)).label;
+
+/** "Common", "Gold": the finish a slot was dealt with. */
+export const dealtFinish = (slot: PackSlot) =>
+  slot.kind === "secret" ? secretAs(slot.card.tier) : playerAs(slot.edition);
+
+/** The copy one slot dealt, with whether it still is what was dealt, and every other of the card. */
 function find(slot: PackSlot, day: string | null, data: NonNullable<HeldCopies["data"]>) {
   if (slot.kind === "secret") {
     const pull = data.secrets.find((s) => s.pullId === slot.pullId);
-    // Any copy of a secret can go, the last one too.
-    return pull && { ...pull, same: pull.tier === toSecretTier(slot.card.tier), last: false };
+    const others = data.secrets.filter((s) => s.cardId === slot.id && s !== pull);
+    return {
+      dealt: pull && { ...pull, same: pull.tier === toSecretTier(slot.card.tier) },
+      others: others.map(({ tier, committed }) => ({ finish: secretAs(tier), committed })),
+      // The list says of every pull whether it is the last one. Not the last, and no other to be
+      // found, is an answer with a card's id missing: nobody can say then what would be left.
+      known: !pull || pull.lastCopy || others.length > 0,
+    };
   }
   const copy = dealtCopy(data.ownedRoster, slot, day);
-  if (!copy) return undefined;
-  const held = data.ownedRoster.filter((c) => c.eventParticipantId === slot.id).length;
-  const same = copy.edition === toEdition(slot.edition) && copy.assertedBy === "server";
-  return { committed: copy.committed, same, last: held < 2 };
+  const others = data.ownedRoster.filter((c) => c.eventParticipantId === slot.id && c !== copy);
+  const same = copy?.edition === toEdition(slot.edition) && copy.assertedBy === "server";
+  return {
+    dealt: copy && { ...copy, same },
+    others: others.map(({ edition, committed }) => ({ finish: playerAs(edition), committed })),
+    known: true,
+  };
+}
+
+/**
+ * What is theirs of the card in one slot, or null while nobody can say.
+ *
+ * Out of the very answer that says whether the dealt copy can go. The two used to come from two
+ * reads, and with one of them slow or lost a sale was on offer that could not say what it cost.
+ */
+export function copiesNow(
+  slot: PackSlot,
+  day: string | null,
+  held: HeldCopies,
+): { count: number; others: CopyAs[] } | null {
+  if (held.errored || !held.data) return null;
+  const { dealt, others, known } = find(slot, day, held.data);
+  return known ? { count: others.length + (dealt ? 1 : 0), others } : null;
 }
 
 /**
@@ -72,11 +107,12 @@ export function copyNow(slot: PackSlot, day: string | null, held: HeldCopies): C
   if (slot.kind === "secret" ? !slot.pullId : slot.edition == null) return null;
   if (held.errored) return "unread";
   if (!held.data) return "checking";
-  const copy = find(slot, day, held.data);
+  const { dealt, others } = find(slot, day, held.data);
   // An answer on its way may be the first one that knows of this pack.
-  if (!copy) return held.fetching ? "checking" : "gone";
-  if (copy.committed) return copy.committed;
-  if (!copy.same) return "changed";
-  if (copy.last) return "last";
+  if (!dealt) return held.fetching ? "checking" : "gone";
+  if (dealt.committed) return dealt.committed;
+  if (!dealt.same) return "changed";
+  // Any copy of a secret can go, the last one too.
+  if (slot.kind === "roster" && others.length === 0) return "last";
   return held.fetching ? "confirming" : "held";
 }

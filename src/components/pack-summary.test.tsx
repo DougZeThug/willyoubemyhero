@@ -379,7 +379,7 @@ describe("what a spare is worth", () => {
 describe("selling from the summary", () => {
   const SELL_ALICE = "Sell for 40 dust, Alice Ace, Roster, Base";
   const SELL_PICKLES = "Sell for 30 dust, Pickles, Rare";
-  const spare = () => roster(0, { outcome: "duplicate", copies: 2, now: "held", sellValue: 40 });
+  const spare = () => roster(0, { outcome: "duplicate", copies: 2, now: "held", others: [{ finish: "Gold" }], sellValue: 40 }); // prettier-ignore
 
   it("names no sum nobody can collect", () => {
     renderSummary({ slots: leading(spare()) });
@@ -393,30 +393,12 @@ describe("selling from the summary", () => {
     await userEvent.click(screen.getByRole("button", { name: SELL_ALICE }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("Sell Alice Ace?");
-    expect(dialog).toHaveTextContent("+40 dust. You'll still have 1.");
+    expect(dialog).toHaveTextContent("You’ll keep your Gold. This sale is final.");
     expect(onSell).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Sell for 40" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sell for 40 dust" }));
     expect(onSell).toHaveBeenCalledWith(0);
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  });
-
-  it.each([
-    // Dealt as a third copy, then an older one was traded away: selling leaves one.
-    [
-      "quotes the live holding over the count recorded at the deal",
-      2,
-      "+40 dust. You'll still have 1.",
-    ],
-    ["does not guess at what is left while the live holding is unknown", null, "+40 dust."],
-  ] satisfies [string, number | null, string][])("%s", async (_, held, quote) => {
-    const dealt = roster(0, { outcome: "duplicate", copies: 3, held, now: "held", sellValue: 40 });
-    renderSummary({ slots: leading(dealt), onSell: vi.fn(() => Promise.resolve(null)) });
-
-    await userEvent.click(screen.getByRole("button", { name: SELL_ALICE }));
-    const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent(quote);
-    expect(dialog.textContent?.includes("still have")).toBe(held !== null);
   });
 
   it("sells nothing on no", async () => {
@@ -434,7 +416,7 @@ describe("selling from the summary", () => {
     renderSummary({ slots: leading(spare()), onSell });
 
     await userEvent.click(screen.getByRole("button", { name: SELL_ALICE }));
-    await userEvent.click(await screen.findByRole("button", { name: "Sell for 40" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Sell for 40 dust" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Already gone");
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
@@ -508,29 +490,29 @@ describe("selling from the summary", () => {
     expect(screen.queryByRole("button", { name: /^Sell for/ })).toBeNull();
   });
 
-  it("keeps the price in its place while the vault is asked again, and out of reach", () => {
+  it("keeps the price in its place while the vault is asked again", () => {
     renderSummary({ slots: leading(opened("confirming", null)), onSell: vi.fn() });
-    expect(screen.getByRole("button", { name: SELL_PICKLES })).toBeDisabled();
+    expect(screen.getByRole("button", { name: SELL_PICKLES })).toBeEnabled();
   });
 
   it("offers to ask again when nobody could say, once for the whole pack", async () => {
-    const onRetry = vi.fn();
-    renderSummary({ slots: [opened("unread", null), opened("unread", null), roster(2)], onSell: vi.fn(), onRetry }); // prettier-ignore
+    const onRecheck = vi.fn();
+    renderSummary({ slots: [opened("unread", null), opened("unread", null), roster(2)], onSell: vi.fn(), onRecheck }); // prettier-ignore
     expect(screen.getAllByText("Can’t check right now")).toHaveLength(2);
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onRecheck).toHaveBeenCalledTimes(1);
   });
 
   it.each([
     ["a first copy, which has no price", { onSell: vi.fn() }],
     ["any of them while dust is off", {}],
   ])("offers to ask again about %s", async (_, over) => {
-    const onRetry = vi.fn();
-    renderSummary({ slots: leading(roster(0, { now: "unread" })), onRetry, ...over });
+    const onRecheck = vi.fn();
+    renderSummary({ slots: leading(roster(0, { now: "unread" })), onRecheck, ...over });
     // Beside the line itself there is no price for the words to stand in for.
     expect(within(line(0)).queryByText("Can’t check right now")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onRecheck).toHaveBeenCalledTimes(1);
   });
 
   it("says that a first copy has left, and stops calling it one in the vault", () => {

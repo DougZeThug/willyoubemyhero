@@ -61,7 +61,6 @@ import { clearMemberToken, useMemberSession } from "@/lib/member-token";
 import { deviceId, usePackIdentity } from "@/lib/device-id";
 import { PACK_FOIL } from "@/lib/brand";
 import {
-  copiesAfterSale,
   PACK_SIZE,
   packStage,
   packStep,
@@ -264,7 +263,7 @@ function PackPage() {
   const streakQuery = useStreakStatus(actor);
   const status = usePackStatus(actor);
   const mySecrets = useMySecrets(actor);
-  // What the vault holds of each roster card right now, for the sell dialog. Not
+  // Every copy the vault holds right now, for the receipt and the question before a sale. Not
   // `mine.collection`: its count has a floor pinned to the deal's at every reveal.
   // Asked again on every visit: a second phone may have traded one of them away, and nothing
   // tells this screen.
@@ -1033,7 +1032,8 @@ function PackPage() {
           // One from before the pack was on this screen may not know of it yet.
           data: mySpares.dataUpdatedAt < dealt.at ? undefined : mySparesData,
           fetching: mySpares.isFetching,
-          errored: mySpares.isError,
+          // Asked again after a failure it is being checked, not still unknown.
+          errored: mySpares.isError && !mySpares.isFetching,
         },
         member: !!me?.participantId,
         day: dealt.day,
@@ -1668,9 +1668,9 @@ function PackPage() {
                     if (!stand) return "Couldn't sell it — try again";
                     const res = await sellSlot(stand.slot, stand.edition, dealt.day);
                     if (!res.ok) return res.message;
-                    // A roster sale counted what was left itself; a secret's comes from
-                    // the live secrets holding quoted on the button.
-                    const left = res.remaining ?? copiesAfterSale(stand);
+                    // A roster sale counted what was left itself. For a secret it is the
+                    // copies its question said would stay.
+                    const left = res.remaining ?? stand.others?.length ?? null;
                     setSoldFor((prev) => ({
                       pack: packKey,
                       by: {
@@ -1683,7 +1683,7 @@ function PackPage() {
                 : undefined
             }
             sold={soldAwards}
-            onRetry={() => void mySpares.refetch()}
+            onRecheck={() => void mySpares.refetch()}
           />
         )}
       </div>

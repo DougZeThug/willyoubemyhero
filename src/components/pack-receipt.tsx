@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { motion } from "motion/react";
 import { SellSpareDialog } from "@/components/sell-spare-dialog";
 import { pulledIdOf } from "@/components/viewer-cards";
@@ -7,8 +7,8 @@ import { useSetName } from "@/hooks/use-secret-collections";
 import { heldByLabel } from "@/lib/card-pulls";
 import { EASE_OUT } from "@/lib/motion";
 import { formatFullDay, plural } from "@/lib/format";
-import { copiesAfterSale, type PackIssue } from "@/lib/pack";
-import { NOW_SAYS } from "@/lib/pack-now";
+import type { PackIssue } from "@/lib/pack";
+import { dealtFinish, NOW_SAYS } from "@/lib/pack-now";
 import { slotDetail, slotName, slotNews } from "@/lib/pull-news";
 import type { StandSlot } from "@/lib/stand-view";
 
@@ -32,7 +32,7 @@ export function PackReceipt({
   onLook,
   onSell,
   sold,
-  onRetry,
+  onRecheck,
   offline,
 }: {
   slots: StandSlot[];
@@ -45,13 +45,21 @@ export function PackReceipt({
   onLook: (id: string) => void;
   onSell?: (index: number) => Promise<string | null>;
   sold?: Record<number, number>;
-  /** Ask again what they still hold, after a read that failed. */
-  onRetry?: () => void;
+  /** Ask again what they still hold: after a read that failed, and before anything is sold. */
+  onRecheck?: () => void;
   offline: boolean;
 }) {
   // The slot whose "Sell for" was tapped, while its question is open, at the price it said.
   const [selling, setSelling] = useState<{ slot: number; value: number } | null>(null);
   const target = selling && slots[selling.slot];
+  // And its line, which outlives the price on it: a sale takes that away, and so does an answer
+  // that the card has gone. The focus goes back to the button that was pressed or else to the card.
+  const line = useRef<Element | null>(null);
+  const backToLine = () => {
+    const on = (button: string) =>
+      line.current?.querySelector<HTMLElement>(`button.${button}:enabled`);
+    (on("nf-receipt-act") ?? on("nf-receipt-what"))?.focus({ preventScroll: true });
+  };
   const setName = useSetName();
   const setOf = ({ slot }: StandSlot) =>
     slot.kind === "secret" ? setName(slot.card.collection) : "Roster";
@@ -127,9 +135,14 @@ export function PackReceipt({
                       priced(stand) && (
                         <button
                           type="button"
-                          onClick={() => setSelling({ slot: i, value: sellValue ?? 0 })}
-                          // Its place and its words, and no way to press it until they are true.
-                          disabled={offline || now === "confirming"}
+                          onClick={(e) => {
+                            line.current = e.currentTarget.closest("li");
+                            setSelling({ slot: i, value: sellValue ?? 0 });
+                            // Any secret copy can go, the last one too, so what would stay is
+                            // asked now and not quoted from whenever this screen last heard.
+                            onRecheck?.();
+                          }}
+                          disabled={offline}
                           {...offlineReason(offline)}
                           // Three of them in a row read "Sell for 15" to whoever goes by ear.
                           aria-label={`Sell for ${sellValue} dust, ${saleOf(i)}`}
@@ -147,12 +160,12 @@ export function PackReceipt({
             );
           })}
         </ul>
-        {unread && onRetry && (
+        {unread && onRecheck && (
           <div className="nf-receipt-retry">
             <p role="status">Couldn’t check which of these you still have.</p>
             <button
               type="button"
-              onClick={onRetry}
+              onClick={onRecheck}
               disabled={offline}
               {...offlineReason(offline)}
               className="nf-receipt-act"
@@ -181,18 +194,16 @@ export function PackReceipt({
             if (!next) setSelling(null);
           }}
           name={slotName(target)}
+          set={setOf(target)}
+          finish={dealtFinish(target.slot)}
           value={selling.value}
-          copiesLeft={copiesAfterSale(target)}
           // The other phone can take it away under the question. Gone by this very sale is not that.
-          standing={
-            target.now === "held" ||
-            target.now === "confirming" ||
-            target.now === null ||
-            sold?.[selling.slot] != null
-              ? null
-              : NOW_SAYS[target.now]
-          }
+          now={sold?.[selling.slot] != null ? "held" : target.now}
+          others={target.others ?? null}
+          offline={offline}
           onConfirm={() => onSell(selling.slot)}
+          onRecheck={onRecheck}
+          onClosed={backToLine}
         />
       )}
     </>

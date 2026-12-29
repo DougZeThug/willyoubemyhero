@@ -114,64 +114,6 @@ export type PackStatus = {
 export type PackIssue = { day: string; title: string | null };
 
 /**
- * How many copies of a secret the member holds right now, or null when the
- * secrets query cannot say yet.
- *
- * Null while it is loading or refetching, and after a failed refetch: a duplicate
- * was dealt on top of a copy the member already held, and the answer in the cache
- * may predate the deal or the sale that follows it — a failed refetch leaves exactly
- * that answer in place with nothing in flight. Settled, it is the truth, and a card
- * the list no longer names is a card the member no longer holds.
- */
-export function secretHeldNow(args: {
-  cards: readonly { id: string; count: number }[] | undefined;
-  slotId: string;
-  fetching: boolean;
-  errored?: boolean;
-}): number | null {
-  if (!args.cards || args.fetching || args.errored) return null;
-  return args.cards.find((c) => c.id === args.slotId)?.count ?? 0;
-}
-
-/**
- * How many copies of a roster card the member holds right now, or null when the
- * spares list cannot say yet.
- *
- * `secretHeldNow`'s rule over `ownedRoster`, for the same reason: the pack was dealt
- * as "your Nth copy", and a trade since (the other phone accepting an offer needs
- * nothing from this one) has moved the count under it. Counted off the list rather
- * than `useMyCollection`, whose reveal-time floor pins the count to the deal's.
- */
-export function rosterHeldNow(args: {
-  spares: { ownedRoster: readonly { eventParticipantId: string }[] } | undefined;
-  slotId: string;
-  fetching: boolean;
-  errored?: boolean;
-}): number | null {
-  const { spares, slotId, ...settled } = args;
-  const count = spares?.ownedRoster.filter((c) => c.eventParticipantId === slotId).length ?? 0;
-  return secretHeldNow({ ...settled, slotId, cards: spares && [{ id: slotId, count }] });
-}
-
-/**
- * What the vault holds of a slot's card once that slot is sold, or null when
- * nobody can say.
- *
- * From the live holding where the slot has one, and the count recorded at the deal
- * where it has no such thing (`held` absent: a slot built without a live source).
- * A `held` of null is "the vault cannot say yet" and stays unknown rather than
- * borrowing the ribbon's floored count, which is about the pull: quoting it made
- * "You'll still have 1" of a card held once.
- */
-export function copiesAfterSale(slot: {
-  copies: number | null;
-  held?: number | null;
-}): number | null {
-  const had = slot.held === undefined ? slot.copies : slot.held;
-  return had == null ? null : Math.max(0, had - 1);
-}
-
-/**
  * Is today's pack still sealed?
  *
  * Extracted so the nav's Pack tab and the vault's button cannot drift: two

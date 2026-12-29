@@ -116,6 +116,16 @@ describe("what stays behind", () => {
     expect(keptFinishes([copies[0]!], copies[0]!)).toBeNull();
   });
 
+  it("does not call a copy kept that may be sold or traded away tomorrow", () => {
+    const up = { ...secret("a", "mythic"), committed: "market" as const };
+    const promised = { ...secret("b", "rare"), committed: "offer" as const };
+    const going = secret("c", "rare");
+    expect(keptFinishes([up, going], going)).toBe("Mythic (up for sale)");
+    expect(keptFinishes([up, promised, secret("d", "rare"), going], going)).toBe(
+      "Mythic (up for sale), Rare (in a pending offer) and Rare",
+    );
+  });
+
   it("has a word for a plain player card too", () => {
     expect(finishName(roster("a", "standard").item)).toBe("Standard");
     expect(cardKeyOf(roster("a", "gold").item)).toBe("r:ep-1");

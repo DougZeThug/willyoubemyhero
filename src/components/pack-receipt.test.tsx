@@ -1,0 +1,225 @@
+// The question before a sale, from what the vault answers to where the focus lands. It cannot be
+// taken back, so it names the print that goes and the ones that stay, and is silent on neither.
+import { useState } from "react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { PackReceipt } from "./pack-receipt";
+import type { PackRosterSlot, PackSecretSlot, PackSlot } from "@/lib/pack";
+import type { HeldCopies } from "@/lib/pack-now";
+import { buildStandSlots } from "@/lib/pack-stand-slots";
+import type { RosterSpare, SecretSpare } from "@/lib/trades";
+
+vi.mock("@/hooks/use-secret-collections", () => ({
+  useSetName: () => (id: string | null) => (id === "porch-lights" ? "Porch Lights" : null),
+}));
+
+const DAY = "2026-12-31";
+const pickles: PackSecretSlot = {
+  kind: "secret",
+  id: "pickles",
+  pullId: "dealt",
+  card: { id: "pickles", name: "Pickles", tier: "common", collection: "porch-lights" } as never,
+  duplicate: true,
+  tierBefore: "rare",
+  completedCollection: null,
+};
+const kit: PackRosterSlot = {
+  kind: "roster",
+  id: "ep-kit",
+  edition: "gold",
+  heldBefore: 1,
+  editionBefore: "standard",
+};
+const pull = (pullId: string, tier = "common", over: Partial<SecretSpare> = {}) =>
+  ({ pullId, cardId: "pickles", tier, lastCopy: false, ...over }) as SecretSpare;
+const copy = (copyId: string, over: Partial<RosterSpare> = {}) =>
+  ({ copyId, eventParticipantId: "ep-kit", edition: "standard", assertedBy: "server", ...over }) as RosterSpare; // prettier-ignore
+
+const holding = (
+  secrets: SecretSpare[],
+  ownedRoster: RosterSpare[] = [],
+  state: Partial<HeldCopies> = {},
+): HeldCopies => ({ data: { secrets, ownedRoster }, fetching: false, errored: false, ...state });
+
+type Props = {
+  vault: HeldCopies;
+  slot?: PackSlot;
+  offline?: boolean;
+  onSell?: (index: number) => Promise<string | null>;
+  onRecheck?: () => void;
+};
+
+/** The receipt of a pack of one, over the real reading of what the vault says. */
+function Receipt({ vault, slot = pickles, offline = false, onSell, onRecheck }: Props) {
+  const [sold, setSold] = useState<Record<number, number>>({});
+  const slots = buildStandSlots({
+    slots: [slot],
+    participants: [{ id: "ep-kit", participant: { name: "Kit Moss" } } as never],
+    rarities: new Map(),
+    localBefore: {},
+    mySecrets: { data: undefined, fetching: false, errored: true },
+    mySpares: vault,
+    member: true,
+    day: DAY,
+    sold: Object.fromEntries(Object.entries(sold).map(([i, awarded]) => [i, { awarded, copies: 1 }])), // prettier-ignore
+    pricing: true,
+  });
+  return (
+    <PackReceipt
+      slots={slots}
+      issue={{ day: DAY, title: null }}
+      revealed={[0]}
+      pullCounts={undefined}
+      progress={null}
+      onLook={() => {}}
+      onSell={async (i) => {
+        const failure = (await onSell?.(i)) ?? null;
+        if (!failure) setSold({ [i]: 15 });
+        return failure;
+      }}
+      sold={sold}
+      onRecheck={onRecheck}
+      offline={offline}
+    />
+  );
+}
+
+const price = () => screen.getByRole("button", { name: /^Sell for \d+ dust, / });
+const card = (name = /^Pickles/) => screen.getByRole("button", { name });
+async function ask(props: Props) {
+  const view = render(<Receipt {...props} />);
+  await userEvent.click(price());
+  const dialog = await screen.findByRole("alertdialog");
+  const sell = () => within(dialog).queryByRole("button", { name: /^Sell for/ });
+  return { dialog, sell, answer: (over: Partial<Props>) => view.rerender(<Receipt {...props} {...over} />) }; // prettier-ignore
+}
+const shut = () => waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+describe("what the question says", () => {
+  it("names the print, what stays and what it pays, with the focus on keeping it", async () => {
+    const { dialog, sell } = await ask({ vault: holding([pull("dealt"), pull("old", "rare")]) });
+    expect(dialog).toHaveAccessibleName("Sell Pickles?");
+    expect(dialog).toHaveTextContent("Porch Lights · Common");
+    expect(dialog).toHaveTextContent("You’ll keep your Rare. This sale is final.");
+    expect(sell()).toHaveTextContent(/^Sell for 15 dust$/);
+    expect(within(dialog).getByRole("button", { name: "Keep it" })).toHaveFocus();
+  });
+
+  it.each<[string, SecretSpare[], string]>([
+    ["the same finish", [pull("twin")], "You’ll keep your other Common."],
+    ["two of a finish and one more", [pull("a"), pull("b"), pull("c", "mythic")], "You’ll keep 2 × Common and Mythic."],
+    ["one that is up for sale", [pull("a", "rare", { committed: "market" })], "You’ll keep your Rare (up for sale)."],
+  ])("tells %s apart by the copy and not by the word", async (_, others, says) => {
+    const { dialog, sell } = await ask({ vault: holding([pull("dealt"), ...others]) });
+    expect(dialog).toHaveTextContent(says);
+    expect(sell()).toBeEnabled();
+  }); // prettier-ignore
+
+  it("still sells the last copy of a secret, and says that it is", async () => {
+    const onSell = vi.fn(async () => null);
+    const { dialog, sell } = await ask({ vault: holding([pull("dealt", "common", { lastCopy: true })]), onSell }); // prettier-ignore
+    expect(dialog).toHaveTextContent("This is your last copy. The card leaves your Vault, and this sale is final."); // prettier-ignore
+    await userEvent.click(sell()!);
+    await shut();
+    expect(onSell).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes by a player card's finish, and keeps its last copy off the table", async () => {
+    const mine = [copy("new", { edition: "gold", pulledOn: DAY }), copy("old")];
+    const { dialog, sell, answer } = await ask({ slot: kit, vault: holding([], mine) });
+    expect(dialog).toHaveTextContent("Roster · Gold");
+    expect(dialog).toHaveTextContent("You’ll keep your Standard. This sale is final.");
+    // The other phone trades the older one away with the question up.
+    answer({ vault: holding([], mine.slice(0, 1)) });
+    expect(dialog).toHaveTextContent("Nothing was sold. Your last copy.");
+    expect(sell()).toBeNull();
+  });
+});
+
+describe("while nobody can say what would stay", () => {
+  const two = [pull("dealt"), pull("old", "rare")];
+
+  it("asks the vault again with the question, and waits for it", async () => {
+    const onRecheck = vi.fn();
+    const { dialog, sell, answer } = await ask({ vault: holding(two), onRecheck });
+    expect(onRecheck).toHaveBeenCalledTimes(1);
+    answer({ vault: holding(two, [], { fetching: true }) });
+    expect(dialog).toHaveTextContent("You’ll keep your Rare.");
+    expect(sell()).toBeDisabled();
+    // The Rare went to somebody on the other phone meanwhile.
+    answer({ vault: holding([pull("dealt", "common", { lastCopy: true })]) });
+    expect(dialog).toHaveTextContent("This is your last copy.");
+    expect(sell()).toBeEnabled();
+  });
+
+  it("sells nothing after a read that failed, and asks again", async () => {
+    const onRecheck = vi.fn();
+    const { dialog, sell, answer } = await ask({ vault: holding(two), onRecheck });
+    answer({ vault: holding(two, [], { errored: true }) });
+    expect(dialog).toHaveTextContent("Couldn’t check which copies you would keep");
+    expect(sell()).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+    expect(onRecheck).toHaveBeenCalledTimes(2);
+    answer({ vault: { data: undefined, fetching: true, errored: false } });
+    expect(sell()).toBeDisabled();
+    answer({ vault: holding(two) });
+    expect(sell()).toBeEnabled();
+  });
+
+  it("does not take a copy without its card's id for none at all", async () => {
+    const nameless = pull("old", "rare", { cardId: undefined });
+    const { dialog, sell } = await ask({ vault: holding([pull("dealt"), nameless]) });
+    expect(dialog).not.toHaveTextContent("last copy");
+    expect(sell()).toBeNull();
+  });
+
+  it("sells nothing offline", async () => {
+    const { sell, answer } = await ask({ vault: holding(two) });
+    answer({ offline: true });
+    expect(sell()).toBeDisabled();
+  });
+});
+
+describe("a sale that did not go through", () => {
+  it("is not said to have sold nothing, when its answer may be all that was lost", async () => {
+    const vault = holding([pull("dealt"), pull("old", "rare")]);
+    const { dialog, sell, answer } = await ask({ vault, onSell: async () => "Couldn't sell it — try again" }); // prettier-ignore
+    await userEvent.click(sell()!);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("try again");
+    answer({ vault: holding([pull("old", "rare", { lastCopy: true })]) });
+    expect(dialog).toHaveTextContent("No longer in your Vault.");
+    expect(dialog).not.toHaveTextContent("Nothing was sold");
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("where the focus goes afterwards", () => {
+  const vault = holding([pull("dealt"), pull("old", "rare")]);
+
+  it.each([
+    ["the button", async () => userEvent.click(screen.getByRole("button", { name: "Keep it" }))],
+    ["Escape", async () => userEvent.keyboard("{Escape}")],
+  ])("is back on the price, dismissed by %s", async (_, dismiss) => {
+    await ask({ vault });
+    await dismiss();
+    await shut();
+    await waitFor(() => expect(price()).toHaveFocus());
+  });
+
+  it("is on the card once the price has gone, by a sale or without one", async () => {
+    const { sell } = await ask({ vault });
+    await userEvent.click(sell()!);
+    await shut();
+    expect(screen.getByText("Sold · +15")).toBeInTheDocument();
+    await waitFor(() => expect(card()).toHaveFocus());
+  });
+
+  it("is on the card when the copy left under the question", async () => {
+    const { dialog, answer } = await ask({ vault });
+    answer({ vault: holding([pull("old", "rare", { lastCopy: true })]) });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await shut();
+    await waitFor(() => expect(card()).toHaveFocus());
+  });
+});
