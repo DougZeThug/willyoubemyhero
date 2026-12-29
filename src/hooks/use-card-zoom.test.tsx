@@ -7,11 +7,12 @@ import { useCardZoom } from "./use-card-zoom";
 
 /** A pointer event as the hook reads one; jsdom lacks pointer capture, so `?.` takes the real
  * pre-capture branch. */
-function pointer(id: number, x: number, y: number) {
+function pointer(id: number, x: number, y: number, timeStamp = 0) {
   return {
     pointerId: id,
     clientX: x,
     clientY: y,
+    timeStamp,
     currentTarget: {},
   } as unknown as React.PointerEvent;
 }
@@ -65,5 +66,64 @@ describe("useCardZoom", () => {
 
     expect(onSwipe).not.toHaveBeenCalled();
     expect(result.current.zoomed).toBe(true);
+  });
+});
+
+describe("a finger that rests on the card before it moves", () => {
+  /** Down, a rest, and then ten even moves of 160 ms altogether. */
+  function drag(rest: number, dx: number, dy: number, restless = 0) {
+    const on = { onSwipe: vi.fn(), onVerticalSwipe: vi.fn(), onTap: vi.fn() };
+    const { result, unmount } = renderHook(() => useCardZoom(on));
+    const h = result.current.handlers;
+    act(() => h.onPointerDown(pointer(1, 200, 200)));
+    act(() => h.onPointerMove(pointer(1, 200, 200 + restless, rest / 2)));
+    for (let i = 1; i <= 10; i++)
+      act(() => h.onPointerMove(pointer(1, 200 + (dx * i) / 10, 200 + (dy * i) / 10, rest + 16 * i))); // prettier-ignore
+    act(() => h.onPointerUp(pointer(1, 200 + dx, 200 + dy, rest + 170)));
+    unmount();
+    return on;
+  }
+
+  it.each([
+    [0, 90],
+    [0, -90],
+    [90, 0],
+    [-90, 0],
+  ])("leans the card and goes nowhere, whichever way it ends (%s, %s)", (dx, dy) => {
+    // The fourth of a second under a throw's limit that is left after the rest is all it took.
+    const held = drag(400, dx, dy);
+    expect(held.onSwipe).not.toHaveBeenCalled();
+    expect(held.onVerticalSwipe).not.toHaveBeenCalled();
+    // No finger is quite still.
+    const restless = drag(400, dx, dy, 4);
+    expect(restless.onSwipe).not.toHaveBeenCalled();
+    expect(restless.onVerticalSwipe).not.toHaveBeenCalled();
+  });
+
+  it("is still a throw when it sets off at once", () => {
+    expect(drag(0, 0, 90).onVerticalSwipe).toHaveBeenCalledWith(1);
+    expect(drag(0, -90, 0).onSwipe).toHaveBeenCalledWith(1);
+    expect(drag(200, 0, 90).onVerticalSwipe).toHaveBeenCalledWith(1);
+  });
+
+  it("does not end in the click a mouse makes by letting go, and swallows no other", () => {
+    const { result } = renderHook(() => useCardZoom({ onSwipe: vi.fn() }));
+    const h = result.current.handlers;
+    const click = () => {
+      const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      h.onClickCapture(event as unknown as React.MouseEvent);
+      return event.stopPropagation.mock.calls.length === 0;
+    };
+    const lean = (pointerType: "mouse" | "touch") => {
+      const at = (x: number, ms: number) => ({ ...pointer(1, x, 200, ms), pointerType });
+      act(() => h.onPointerDown(at(200, 0)));
+      act(() => h.onPointerMove(at(240, 500)));
+      act(() => h.onPointerUp(at(240, 900)));
+    };
+    lean("mouse");
+    expect([click(), click()]).toEqual([false, true]);
+    // A finger that has moved makes none, so the next one is somebody pressing the card.
+    lean("touch");
+    expect(click()).toBe(true);
   });
 });
