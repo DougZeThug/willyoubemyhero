@@ -65,7 +65,11 @@ describe("checkInToParty", () => {
   ])("puts %s on the list, by their token and nothing they send", async (_, headers, who) => {
     withDb({ "rpc.check_in_to_party": { data: { ok: true, lateCardIds: [] } } });
     const sent = { pass: "TESTC0DE99", participantId: BOB };
-    expect(await call("checkInToParty", headers, sent)).toEqual({ ok: true, lateCardIds: [] });
+    expect(await call("checkInToParty", headers, sent)).toEqual({
+      ok: true,
+      lateCardIds: [],
+      promise: null,
+    });
     expect(mock.client.rpc).toHaveBeenCalledWith("check_in_to_party", {
       ...who,
       _code: "TESTC0DE99",
@@ -83,6 +87,59 @@ describe("checkInToParty", () => {
       ok: false,
       reason: "over",
     });
+  });
+
+  describe("with a pack to come that promises cards of the party", () => {
+    const onIt = { data: { ok: true, lateCardIds: [] } };
+    const planned = (over: SupabaseResponses = {}) =>
+      withDb({
+        "rpc.check_in_to_party": onIt,
+        "party_sets.select": { data: { collection: "party" } },
+        "special_packs.select": { data: [{ day: "2027-06-01", card_count: 5, promised_count: 2 }] },
+        ...over,
+      });
+
+    it("tells whoever is on the list what it is set to, and changes nothing about it", async () => {
+      vi.useFakeTimers({ now: new Date("2027-06-01T03:30:00Z"), toFake: ["Date"] });
+      try {
+        planned();
+        const guest = guestHeaders(signGuestToken(GUEST).token);
+        expect(await call("checkInToParty", guest, { pass: " testc0de99 " })).toEqual({
+          ok: true,
+          lateCardIds: [],
+          promise: { day: "2027-06-01", cards: 5, promised: 2 },
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(mock.callsFor("party_sets", "select")[0]?.filters).toContainEqual({
+        method: "eq",
+        args: ["code", "TESTC0DE99"],
+      });
+      const [packs] = mock.callsFor("special_packs", "select");
+      expect(packs?.filters).toContainEqual({ method: "eq", args: ["promised_set", "party"] });
+      // By the league's day, which was still the one before.
+      expect(packs?.filters).toContainEqual({ method: "gte", args: ["day", "2027-05-31"] });
+      expect(mock.calls.filter((c) => c.op !== "select")).toEqual([]);
+    });
+
+    it.each(["unknown", "over"])("does not look for somebody it is not for: %s", async (reason) => {
+      planned({ "rpc.check_in_to_party": { data: { ok: false, reason } } });
+      expect(await call("checkInToParty", member(), { pass: "X" })).toEqual({ ok: false, reason });
+      expect(mock.calls.filter((c) => c.table !== "events")).toEqual([]);
+    });
+
+    it.each(["party_sets.select", "special_packs.select"])(
+      "keeps them on the list when it cannot be read: %s",
+      async (read) => {
+        planned({ [read]: { data: null, error: { message: "down" } } });
+        expect(await call("checkInToParty", member(), { pass: "TESTC0DE99" })).toEqual({
+          ok: true,
+          lateCardIds: [],
+          promise: null,
+        });
+      },
+    );
   });
 
   // An answer would be shown. A failure is asked again, by then as the player they have become.

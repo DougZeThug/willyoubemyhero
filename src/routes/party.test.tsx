@@ -1,7 +1,7 @@
 // Where a printed code leads. Whoever holds the phone is put on the list without a tap, as the
 // person they turn out to be, and is told what that is worth at this moment.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import type { ReactNode } from "react";
@@ -9,6 +9,7 @@ import { createQueryWrapper } from "@/test/query";
 import { setAccountSyncState } from "@/lib/account-sync-state";
 import { clearGuestToken, setGuestToken } from "@/lib/guest-token";
 import { clearMemberToken, setMemberToken } from "@/lib/member-token";
+import { leagueDay } from "@/lib/league-day";
 import type { PackStep } from "@/lib/pack";
 import { mySecretsKey, packStatusKey } from "@/lib/query-keys";
 import { Route } from "./party";
@@ -79,7 +80,7 @@ beforeEach(() => {
   localStorage.clear();
   for (const fn of [navigate, ...Object.values(fns)]) fn.mockReset();
   vi.mocked(toast).mockClear();
-  fns.checkInToParty.mockResolvedValue({ ok: true, lateCardIds: [] });
+  fns.checkInToParty.mockResolvedValue({ ok: true, lateCardIds: [], promise: null });
   fns.startGuestSession.mockResolvedValue({ ok: true, token: guestToken });
   search.mockReturnValue({ pass: "TESTC0DE99" });
   step.now = { kind: "open" };
@@ -194,11 +195,48 @@ describe("what it says about the pack", () => {
   });
 });
 
+describe("what it says of a day that promises some", () => {
+  const today = leagueDay();
+  const told = (day: string, now: unknown = { kind: "open" }) => {
+    step.now = now;
+    fns.checkInToParty.mockResolvedValue({ ok: true, lateCardIds: [], promise: { day, cards: 5, promised: 3 } }); // prettier-ignore
+    mount();
+  };
+  const sure = (whose: string) => `${whose} holds five cards, and at least three of them are from the party. They can be in any pack after it, too.`; // prettier-ignore
+  const dayAfter = (day: string) => new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10);
+
+  it("says it of the pack that is there to open", async () => {
+    told(today);
+    expect(await screen.findByText(sure("Today's pack"))).toBeVisible();
+  });
+
+  it("says when that one opens, as long as it is shut", async () => {
+    told(today, { kind: "early", opensAt: "2027-06-01T04:01:00Z" });
+    expect(await screen.findByText(`${sure("Today's pack")} Today's pack opens at 12:01 AM.`)).toBeVisible(); // prettier-ignore
+  });
+
+  it("says it of tomorrow's the night before, whatever became of today's", async () => {
+    told(dayAfter(today), { kind: "spent", elsewhere: false });
+    expect(await screen.findByText(sure("Tomorrow's pack"))).toBeVisible();
+    expect(screen.queryByText(/any pack you open from now on/)).toBeNull();
+  });
+
+  it("no longer says it of a pack that has been opened, nor of a day gone by", async () => {
+    told(today, { kind: "spent", elsewhere: false });
+    expect(
+      await screen.findByText(/any pack you open from now on.*yours at midnight/),
+    ).toBeVisible();
+    cleanup();
+    told("2026-06-01");
+    expect(await screen.findByText(/any pack you open from now on\.$/)).toBeVisible();
+  });
+});
+
 describe("a pack opened before they got here", () => {
   beforeEach(() => {
     setMemberToken(aliceToken, "Alice");
     step.now = { kind: "spent", elsewhere: false };
-    fns.checkInToParty.mockResolvedValue({ ok: true, lateCardIds: ["late"] });
+    fns.checkInToParty.mockResolvedValue({ ok: true, lateCardIds: ["late"], promise: null });
   });
 
   it("is made good with a card that is turned over here", async () => {
@@ -220,7 +258,11 @@ describe("a pack opened before they got here", () => {
   });
 
   it("is turned over one after the other when it was more than one", async () => {
-    fns.checkInToParty.mockResolvedValue({ ok: true, lateCardIds: ["b", "a", "gone"] });
+    fns.checkInToParty.mockResolvedValue({
+      ok: true,
+      lateCardIds: ["b", "a", "gone"],
+      promise: null,
+    });
     fns.getMySecrets.mockResolvedValue({
       cards: [
         { id: "a", name: "First by name", count: 1 },
@@ -300,6 +342,10 @@ describe("typing the code", () => {
     search.mockReturnValue({});
     mount();
     expect(await screen.findByRole("heading", { name: "Got the code?" })).toBeVisible();
+    // What it is for, how, and nothing about whose party it was or what is planned for its guests.
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /^Got the code\?Check in to unlock party cards in your packs\. ?Type it in here, or point your camera at the printed one\.$/,
+    );
     expect(screen.getByRole("button", { name: "Put me on the list" })).toBeDisabled();
     expect(fns.startGuestSession).not.toHaveBeenCalled();
     expect(fns.checkInToParty).not.toHaveBeenCalled();
@@ -316,6 +362,7 @@ describe("typing the code", () => {
     fns.checkInToParty.mockResolvedValue({ ok: false, reason: "unknown" });
     mount();
     await screen.findByRole("heading", { name: "Not one of our codes" });
+    expect(screen.queryByText(/unlock party cards/)).toBeNull();
     expect(field()).toHaveValue("TESTC0DE99");
     await userEvent.type(field(), "{Backspace}8{Enter}");
     expect(navigate).toHaveBeenCalledWith({ search: { pass: "TESTC0DE98" } });

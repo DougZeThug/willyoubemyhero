@@ -16,7 +16,9 @@ import { usePartyCheckIn } from "@/hooks/use-party-check-in";
 import { useEventCardBack } from "@/hooks/use-photo-urls";
 import { universalBack } from "@/lib/collection-view";
 import { isMemberIdentity } from "@/lib/identity";
+import { leagueDay } from "@/lib/league-day";
 import { heldHead, type PackStep } from "@/lib/pack";
+import { promiseLine, type PartyPromise } from "@/lib/party";
 import { mySecretsKey } from "@/lib/query-keys";
 import type { OwnedSecret } from "@/lib/secret-cards";
 import { getMySecrets } from "@/lib/secret-cards.functions";
@@ -36,8 +38,18 @@ export const Route = createFileRoute("/party")({
 });
 
 /** What the pack is good for at this moment, for somebody who has just got on the list. */
-function packLine(step: PackStep): { line: string; go: string; to: "/players/pack" | "/players" } {
-  const line = "The party's cards can be in any pack you open from now on.";
+function packLine(
+  step: PackStep,
+  promise: PartyPromise | null,
+): { line: string; go: string; to: "/players/pack" | "/players" } {
+  const today = leagueDay();
+  // The pack that is sure to hold some, before the ones that only may. Not once it has been opened:
+  // then they have them.
+  const sure =
+    promise && promise.day >= today && !(promise.day === today && step.kind === "spent")
+      ? `${promiseLine(promise, today)} They can be in any pack after it, too.`
+      : null;
+  const line = sure ?? "The party's cards can be in any pack you open from now on.";
   switch (step.kind) {
     case "open":
       return { line, go: "Open today's pack", to: "/players/pack" };
@@ -46,7 +58,7 @@ function packLine(step: PackStep): { line: string; go: string; to: "/players/pac
     case "early":
       return { line: `${line} ${heldHead(step.opensAt).line}`, go: "To the pack", to: "/players/pack" }; // prettier-ignore
     case "spent":
-      return { line: `${line} The next one is yours at midnight.`, go: "To your vault", to: "/players" }; // prettier-ignore
+      return { line: sure ?? `${line} The next one is yours at midnight.`, go: "To your vault", to: "/players" }; // prettier-ignore
     default:
       return { line, go: "To the pack", to: "/players/pack" };
   }
@@ -117,8 +129,16 @@ function LateCards({ cardIds, actor }: { cardIds: string[]; actor: string }) {
   );
 }
 
-function OnTheList({ actor, lateCardIds }: { actor: string; lateCardIds: string[] }) {
-  const pack = packLine(usePackToday(actor).step);
+function OnTheList({
+  actor,
+  lateCardIds,
+  promise,
+}: {
+  actor: string;
+  lateCardIds: string[];
+  promise: PartyPromise | null;
+}) {
+  const pack = packLine(usePackToday(actor).step, promise);
   const late = lateCardIds.length > 0;
   return (
     <>
@@ -225,10 +245,15 @@ function PartyPage() {
       <div className="mx-auto max-w-lg px-page-x py-8">
         {!pass ? (
           <TypeTheCode title="Got the code?">
+            {/* What it is for, and no more than that: whose party, and what its cards are, is for
+                whoever turns out to have been there. */}
+            <span className="mb-2 block text-foreground">
+              Check in to unlock party cards in your packs.
+            </span>
             Type it in here, or point your camera at the printed one.
           </TypeTheCode>
         ) : answer?.ok && actor ? (
-          <OnTheList actor={actor} lateCardIds={answer.lateCardIds} />
+          <OnTheList actor={actor} lateCardIds={answer.lateCardIds} promise={answer.promise} />
         ) : answer?.ok === false ? (
           answer.reason === "over" ? (
             <Said title="The list is closed">
