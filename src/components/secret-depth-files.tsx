@@ -15,6 +15,7 @@ import { secretCardsKey } from "@/lib/query-keys";
 import { saveBlob } from "@/lib/save-blob";
 import {
   getSecretArtFiles,
+  uploadSecretCardArt,
   uploadSecretCardIntro,
   uploadSecretCardLayers,
 } from "@/lib/secret-cards.functions";
@@ -24,6 +25,7 @@ import {
   type DepthPair,
   type IntroUpload,
   type Problem,
+  type Replacement,
 } from "@/lib/secret-depth";
 
 /** "Depth on 3 of 12 cards · Introductions on 1", or nothing when storage could not be asked. */
@@ -37,8 +39,9 @@ function extrasCount(cards: SecretCardAdminRow[]): string | null {
 }
 
 /** What went up: "depth to 3 cards and 4 introductions". Empty when nothing did. */
-function addedText(depth: number, intros: number): string {
+function addedText({ art, depth, intros }: Added): string {
   return [
+    art > 0 ? `new art to ${plural(art, "card")}` : [],
     depth > 0 ? `depth to ${plural(depth, "card")}` : [],
     intros > 0 ? plural(intros, "introduction") : [],
   ]
@@ -46,21 +49,38 @@ function addedText(depth: number, intros: number): string {
     .join(" and ");
 }
 
-type Upload = DepthPair | IntroUpload;
+type Upload = DepthPair | IntroUpload | Replacement;
+/** How many of each went up. A replacement counts as art, whatever it brought along. */
+type Added = { art: number; depth: number; intros: number };
+
+function countOf(upload: Upload): keyof Added {
+  if ("art" in upload) return "art";
+  return "film" in upload ? "intros" : "depth";
+}
 
 /** The same upload with its bytes in memory. Throws when they cannot be read or played. */
 async function readUpload(upload: Upload): Promise<Upload> {
-  if ("film" in upload) {
-    const film = await snapshotFile(upload.film);
-    const { intro } = await readIntroUpload(film);
-    if (intro !== "ready") throw new Error(INTRO_PROBLEM[intro ?? "stripped"]);
-    return { ...upload, film };
+  if ("art" in upload) {
+    const art = await snapshotFile(upload.art);
+    return { ...upload, ...(await readDepth(upload)), film: await readFilm(upload), art };
   }
+  if ("film" in upload) return { ...upload, film: await readFilm(upload) };
+  return { ...upload, ...(await readDepth(upload)) };
+}
+
+async function readFilm(upload: IntroUpload): Promise<File> {
+  const film = await snapshotFile(upload.film);
+  const { intro } = await readIntroUpload(film);
+  if (intro !== "ready") throw new Error(INTRO_PROBLEM[intro ?? "stripped"]);
+  return film;
+}
+
+async function readDepth(upload: DepthPair) {
   const [maps, backdrop] = await Promise.all([
     snapshotFile(upload.maps),
     snapshotFile(upload.backdrop),
   ]);
-  return { ...upload, maps, backdrop };
+  return { maps, backdrop };
 }
 
 /**
@@ -82,7 +102,7 @@ async function readUploads(uploads: Upload[]) {
 
 /** A card can be in the list twice, for its depth and for its film. */
 function problemWith(upload: Upload, text: string): Problem {
-  const key = "film" in upload ? `${upload.id} film` : upload.id;
+  const key = countOf(upload) === "intros" ? `${upload.id} film` : upload.id;
   return { key, text: `${upload.name}: ${text}` };
 }
 
@@ -95,6 +115,7 @@ function problemWith(upload: Upload, text: string): Problem {
 export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
   const qc = useQueryClient();
   const artFn = useServerFn(getSecretArtFiles);
+  const newArtFn = useServerFn(uploadSecretCardArt);
   const layersFn = useServerFn(uploadSecretCardLayers);
   const introFn = useServerFn(uploadSecretCardIntro);
   const { busy, run } = useAdminAction();
@@ -125,26 +146,45 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
   }
 
   async function send(upload: Upload) {
+    if (!("art" in upload)) return sendExtras(upload);
+    // First, because the rest is only taken for the art it was made from. Its own bytes, too: the
+    // depth was cut from exactly this picture.
+    const { id, version, art } = upload;
+    await newArtFn({ data: { id, version, dataUrl: await untouchedDataUrl(art) } });
+    try {
+      await sendExtras(upload);
+    } catch (e) {
+      // The old depth and film went with the old art, so this card is worse off than before.
+      const why = errorMessage(e, "upload failed");
+      throw new Error(
+        `its new art is up without all that goes with it. Add its files again: ${why}`,
+        { cause: e },
+      );
+    }
+  }
+
+  async function sendExtras(upload: Upload) {
     const { id, version } = upload;
+    if ("maps" in upload) {
+      const maps = await untouchedDataUrl(upload.maps);
+      const backdrop = await untouchedDataUrl(upload.backdrop);
+      await layersFn({ data: { id, version, maps, backdrop } });
+    }
     if ("film" in upload) {
       await introFn({ data: { id, version, file: await untouchedDataUrl(upload.film) } });
-      return;
     }
-    const maps = await untouchedDataUrl(upload.maps);
-    const backdrop = await untouchedDataUrl(upload.backdrop);
-    await layersFn({ data: { id, version, maps, backdrop } });
   }
 
   async function addFiles(files: File[]) {
     setProgress("Checking the files…");
     await run("Upload failed", async () => {
       const unpacked = (await unpack(files)).map(({ file }) => file);
-      const { pairs, intros, problems: leftOut } = sortCardFiles(unpacked, cards);
+      const { replacements, pairs, intros, problems: leftOut } = sortCardFiles(unpacked, cards);
       setProblems(leftOut);
       const found = [...leftOut];
-      const added = { depth: 0, intros: 0 };
+      const added: Added = { art: 0, depth: 0, intros: 0 };
       try {
-        const { read, unreadable } = await readUploads([...pairs, ...intros]);
+        const { read, unreadable } = await readUploads([...replacements, ...pairs, ...intros]);
         found.push(...unreadable);
         // A film that is gone or broken is named before anything is sent. In a copy: adding
         // to the list React is holding would change it under a render.
@@ -153,7 +193,7 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
           setProgress(`Uploading ${index + 1} of ${read.length}. Keep this page open.`);
           try {
             await send(upload);
-            added["film" in upload ? "intros" : "depth"] += 1;
+            added[countOf(upload)] += 1;
           } catch (e) {
             found.push(problemWith(upload, errorMessage(e, "upload failed")));
           }
@@ -164,7 +204,7 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
         await qc.invalidateQueries({ queryKey: secretCardsKey() });
       }
       setProblems(found);
-      const done = addedText(added.depth, added.intros);
+      const done = addedText(added);
       if (found.length === 0) return `Added ${done}`;
       toast.error(done ? `Added ${done}, but not everything went up` : "Nothing was added");
       return undefined;
@@ -177,8 +217,8 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
       <p className="text-meta leading-snug text-muted-foreground">
         Depth files make a card&apos;s subject stand out from its background. Download the art, make
         a <code>-maps</code> and a <code>-backdrop</code> WebP for each card, and keep the rest of
-        the filename as it is. An <code>-introduction</code> file is the film of a card. A zip of
-        them works too.
+        the filename as it is. An <code>-introduction</code> file is the film of a card, and a{" "}
+        <code>-new-art</code> file with all three replaces the card. A zip of them works too.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button

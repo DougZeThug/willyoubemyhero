@@ -215,6 +215,7 @@ describe("a card's own files dropped where new art goes", () => {
   it.each([
     [`${GARY}-maps.webp`, "1 depth file left out. Use Add files in Secret Cards"],
     [`${GARY}-introduction.webp`, "1 introduction left out. Use Add files in Secret Cards"],
+    [`${GARY}-new-art.webp`, "1 new picture left out. Use Add files in Secret Cards"],
     [`${GARY}.webp`, "1 file left out: art of a secret card you already have. Edit that card and use Replace art"], // prettier-ignore
     // A player card's, which carry no id. All 26 were staged as "Danielo Cancela Maps" and so on.
     ["danielo-cancela-maps.webp", "1 depth file left out. Player cards take them in Bulk Card Upload"], // prettier-ignore

@@ -101,6 +101,13 @@ describe("encodeUploadImageVariants", () => {
     },
   );
 
+  it("sends new art to the box that takes its depth along", async () => {
+    const art = new File(["x"], `${SECRET}-new-art.webp`, { type: "image/webp" });
+    await expect(encodeUploadImageVariants(art)).rejects.toThrow(
+      `${SECRET}-new-art.webp goes up with its depth files. Use Add files in Secret Cards`,
+    );
+  });
+
   it.each(["alice-introduction.webp", "alice-front.webp", "card.png"])(
     "AC 11: refuses an introduction film called %s, and every picture box comes through here",
     async (name) => {

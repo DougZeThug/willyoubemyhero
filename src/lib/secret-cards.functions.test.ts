@@ -847,6 +847,48 @@ describe("the admin catalogue", () => {
     expect(uploadOrder).toBeLessThan(removeOrder);
   });
 
+  describe("art that comes with its depth and film", () => {
+    const VERSION = "1798000000000";
+    const uploadAs = (version: string) => {
+      const dataUrl = `data:image/webp;base64,${btoa("hello world!!")}`;
+      return call("uploadSecretCardArt", { id: CARD_ID, dataUrl, version }, asAdmin());
+    };
+    const withArt = (art_path: string) =>
+      withDb({
+        "secret_cards.select": { data: { art_path } },
+        "storage.createSignedUrl": { data: { signedUrl: "https://signed/art" } },
+      });
+
+    it("goes where its files expect it", async () => {
+      withArt("secrets/x/art-1700000000000.png");
+      await uploadAs(VERSION);
+      expect(mock.storageBucket.upload.mock.calls[0][0]).toBe(
+        `secrets/${CARD_ID}/art-${VERSION}.webp`,
+      );
+      expect(mock.callsFor("secret_cards", "update")).toHaveLength(1);
+    });
+
+    it("changes nothing when it is there already", async () => {
+      withArt(`secrets/${CARD_ID}/art-${VERSION}.webp`);
+      await expect(uploadAs(VERSION)).resolves.toMatchObject({ ok: true });
+      expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+      expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+      expect(mock.callsFor("secret_cards", "update")).toHaveLength(0);
+    });
+
+    it("never undoes a newer picture", async () => {
+      withArt("secrets/x/art-1799000000000.webp");
+      await expect(uploadAs(VERSION)).rejects.toThrow("This card has newer art already.");
+      expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+    });
+
+    it.each(["7", "../../event", "17980000000001"])("takes no version like %s", async (version) => {
+      withArt("secrets/x/art-1700000000000.png");
+      await expect(uploadAs(version)).rejects.toThrow();
+      expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+    });
+  });
+
   it("AC 11: rejects an introduction film as art, and says where both kinds go", async () => {
     const film = Buffer.from(buildIntroFile()).toString("base64");
     await expect(upload("image/webp", film)).rejects.toThrow(

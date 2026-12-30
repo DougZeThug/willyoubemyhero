@@ -792,8 +792,13 @@ async function storeFirstArt(row: SecretCardRow, dataUrl: string): Promise<Added
   return alreadyThere({ ...now, art_path: now.art_path });
 }
 
-/** Give a card other art: upload the bytes, then point the row at them. */
-async function storeArt(cardId: string, dataUrl: string) {
+/**
+ * Give a card other art: upload the bytes, then point the row at them.
+ *
+ * `version` is for art that comes with its depth and film, which carry it in their names. Sent a
+ * second time it is already there, so a batch that broke off is simply dropped again.
+ */
+async function storeArt(cardId: string, dataUrl: string, version?: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db = await adminDb();
 
@@ -803,7 +808,14 @@ async function storeArt(cardId: string, dataUrl: string) {
     .eq("id", cardId)
     .maybeSingle<Pick<SecretCardRow, "art_path">>();
 
-  const path = await uploadArt(cardId, dataUrl, Date.now());
+  if (version && prev?.art_path) {
+    const now = artFile(prev.art_path).version;
+    if (now === version) return prev.art_path;
+    // An old package found again must not undo a newer picture.
+    if (Number(now) > Number(version)) throw new Error("This card has newer art already.");
+  }
+
+  const path = await uploadArt(cardId, dataUrl, version ? Number(version) : Date.now());
 
   const { error: dbErr } = await db
     .from("secret_cards")
@@ -826,10 +838,22 @@ function filesBesideArt(artPath: string): string[] {
 }
 
 export const uploadSecretCardArt = createServerFn({ method: "POST" })
-  .validator((d: unknown) => z.object({ id: zuuid(), dataUrl: cardArt }).parse(d))
+  .validator((d: unknown) =>
+    z
+      .object({
+        id: zuuid(),
+        dataUrl: cardArt,
+        // A moment in milliseconds, like every version this app gives.
+        version: z
+          .string()
+          .regex(/^\d{13}$/)
+          .optional(),
+      })
+      .parse(d),
+  )
   .handler(async ({ data }) => {
     await requireLeagueAdmin();
-    const path = await storeArt(data.id, data.dataUrl);
+    const path = await storeArt(data.id, data.dataUrl, data.version);
     return { ok: true as const, url: await signPath(path) };
   });
 

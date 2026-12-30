@@ -146,6 +146,22 @@ function resizeCanvas(source: CanvasImageSource, width: number, height: number):
   return canvas;
 }
 
+/** Throws for a file that goes with a card and is not a card, and says where it belongs. */
+async function refuseExtras(input: File) {
+  const mark = readExportName(input.name);
+  if (mark?.kind === "newArt") {
+    throw new Error(`${input.name} goes up with its depth files. Use Add files in Secret Cards`);
+  }
+  if (mark?.kind) {
+    const what = mark.kind === "intro" ? "an introduction" : "a depth file";
+    throw new Error(`${input.name} is ${what}, not card art. Use Add files in Secret Cards`);
+  }
+  if (await isIntroduction(input)) {
+    const place = mark ? "Add files in Secret Cards" : "Bulk Card Upload";
+    throw new Error(`${input.name} is an introduction, not a picture. Use ${place} for it`);
+  }
+}
+
 /**
  * Returns three data URLs for a single image: thumb, medium, and large. The
  * browser canvas is used, so this never needs server-side image libraries.
@@ -162,15 +178,7 @@ export async function encodeUploadImageVariants(input: File): Promise<EncodedIma
   // card in any viewer, and taken for one it would replace the real art, which deletes it.
   // The name is asked first, because it is what tells a secret's film from a player's. The
   // downloaded art itself is fine: that is how a touched-up copy goes back.
-  const mark = readExportName(input.name);
-  if (mark?.kind) {
-    const what = mark.kind === "intro" ? "an introduction" : "a depth file";
-    throw new Error(`${input.name} is ${what}, not card art. Use Add files in Secret Cards`);
-  }
-  if (await isIntroduction(input)) {
-    const place = mark ? "Add files in Secret Cards" : "Bulk Card Upload";
-    throw new Error(`${input.name} is an introduction, not a picture. Use ${place} for it`);
-  }
+  await refuseExtras(input);
   // Every passthrough below forwards the original bytes, and the server reads the
   // type off the data URL prefix — so the type has to be settled before the first
   // read.

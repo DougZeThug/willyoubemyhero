@@ -63,6 +63,8 @@ export async function zipArt(
 type CardOf = { id: string; name: string; version: string };
 export type DepthPair = CardOf & Record<LayerKind, File>;
 export type IntroUpload = CardOf & { film: File };
+/** Other art for a card, and everything that was made from it. */
+export type Replacement = DepthPair & IntroUpload & { art: File };
 
 const LABEL: Record<LayerKind, string> = { maps: "depth map", backdrop: "backdrop" };
 
@@ -104,6 +106,32 @@ function onlyIntro(
 }
 
 /**
+ * A card's new art with what belongs to it, or why it cannot go up.
+ *
+ * Only whole. Replacing art deletes the depth and the film that were made from the old one, so
+ * art that came alone would quietly take both away.
+ */
+function replacementOf(
+  card: { id: string; name: string },
+  [art, ...more]: [Part, ...Part[]],
+  pair: DepthPair | string | null,
+  intro: IntroUpload | string | null,
+): Replacement | string {
+  if (more.length > 0) return `${card.name}: two new art files`;
+  const bad = fileProblem(art);
+  if (bad) return `${card.name}: ${bad}`;
+  if (typeof pair === "string") return pair;
+  if (typeof intro === "string") return intro;
+  if (!pair || !intro) {
+    return `${card.name}: new art has to come with its depth files and introduction`;
+  }
+  if (pair.version !== art.version || intro.version !== art.version) {
+    return `${card.name}: its files were made from different art`;
+  }
+  return { ...pair, ...intro, art: art.file };
+}
+
+/**
  * Sort a pile of files into cards, by the id in each name and nothing else.
  *
  * Never a guess from the card's own name: a pair on the wrong card looks broken to
@@ -113,7 +141,12 @@ function onlyIntro(
 export function sortCardFiles(
   files: File[],
   cards: { id: string; name: string }[],
-): { pairs: DepthPair[]; intros: IntroUpload[]; problems: Problem[] } {
+): {
+  replacements: Replacement[];
+  pairs: DepthPair[];
+  intros: IntroUpload[];
+  problems: Problem[];
+} {
   const known = new Map(cards.map((card) => [card.id.toLowerCase(), card]));
   const byCard = new Map<string, Part[]>();
   const problems: Problem[] = [];
@@ -131,25 +164,29 @@ export function sortCardFiles(
       problems.push({ key: file.name, text: `${file.name}: no card with that id` });
     }
   }
+  const replacements: Replacement[] = [];
   const pairs: DepthPair[] = [];
   const intros: IntroUpload[] = [];
   for (const [id, parts] of byCard) {
     const found = known.get(id);
     if (!found) continue;
     const card = { id: found.id, name: found.name };
-    const halves = parts.filter((part) => part.kind !== "intro");
-    if (halves.length > 0) {
-      const pair = pairUp(card, halves);
-      if (typeof pair === "string") problems.push({ key: id, text: pair });
-      else pairs.push(pair);
-    }
+    const halves = parts.filter((part) => part.kind === "maps" || part.kind === "backdrop");
+    const pair = halves.length > 0 ? pairUp(card, halves) : null;
     const [film, ...more] = parts.filter((part) => part.kind === "intro");
-    if (film) {
-      const intro = onlyIntro(card, film, more.length);
-      // Its own key: the same card can be in the list for its depth as well.
-      if (typeof intro === "string") problems.push({ key: `${id} film`, text: intro });
-      else intros.push(intro);
+    const intro = film ? onlyIntro(card, film, more.length) : null;
+    const [art, ...moreArt] = parts.filter((part) => part.kind === "newArt");
+    if (art) {
+      const whole = replacementOf(card, [art, ...moreArt], pair, intro);
+      if (typeof whole === "string") problems.push({ key: id, text: whole });
+      else replacements.push(whole);
+      continue;
     }
+    if (typeof pair === "string") problems.push({ key: id, text: pair });
+    else if (pair) pairs.push(pair);
+    // Its own key: the same card can be in the list for its depth as well.
+    if (typeof intro === "string") problems.push({ key: `${id} film`, text: intro });
+    else if (intro) intros.push(intro);
   }
-  return { pairs, intros, problems };
+  return { replacements, pairs, intros, problems };
 }
