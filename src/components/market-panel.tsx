@@ -973,8 +973,17 @@ function ListingWarning({
   news: boolean;
   onRead: () => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  const says = stop ?? news;
+  // The press that found it out switched its own button off, and the focus was on that one. A
+  // price that is being typed keeps it.
+  useEffect(() => {
+    const at = document.activeElement;
+    const lost = at === document.body || at?.matches(":disabled, [role=dialog]");
+    if (says && lost) box.current?.focus({ preventScroll: true });
+  }, [says]);
   return (
-    <div role={news || stop ? "alert" : undefined}>
+    <div ref={box} tabIndex={-1} role={says ? "alert" : undefined} className="rounded-lg">
       <DealWarning>
         <span id={id}>
           {stop ?? (

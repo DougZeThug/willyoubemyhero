@@ -1161,15 +1161,24 @@ describe("a price being named while the collection changes", () => {
   // The poke is a courtesy and can get lost. The server lets somebody's only secret go without a
   // word, so what was read here is held against a fresh answer before anything is sent.
   it.each([
-    ["the other copy went", { secrets: [{ ...rare, lastCopy: true }] }, /now your last copy/],
-    ["this copy went", { secrets: [secret("common", "common")] }, /no longer in your vault/],
-  ])("asks once more before it lists, and stops when %s unheard", async (_, over, says) => {
+    [
+      "the other copy went",
+      { secrets: [{ ...rare, lastCopy: true }] },
+      /now your last copy/,
+      "Got it",
+    ],
+    ["this copy went", { secrets: [secret("common", "common")] }, /no longer in your vault/, "Pick another copy"], // prettier-ignore
+  ])("asks once more before it lists, and stops when %s unheard", async (_, over, says, next) => {
     holds({ secrets: [rare, common] });
     renderStall();
     const sheet = await pricing(/Kit Moss/, RARE);
     holds(over);
     await userEvent.click(go(sheet));
-    expect(await sheet.findByRole("alert")).toHaveTextContent(says);
+    const alert = await sheet.findByRole("alert");
+    expect(alert).toHaveTextContent(says);
+    // What there is to do about it comes next, or is that button now: the one that was pressed.
+    if (next === "Got it") await userEvent.tab();
+    expect(sheet.getByRole("button", { name: next })).toHaveFocus();
     expect(listFn).not.toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();
     expect(price(sheet)).toHaveValue(30);
