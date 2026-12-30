@@ -554,8 +554,25 @@ describe("a secret's terms being read while the collection changes", () => {
     await pick(sheet, /alice ace/i);
     await pick(sheet, /^Standard/);
     expect(sheet.getByText("You keep").parentElement).toHaveTextContent(
-      "Gold (in a pending offer) and Gold",
+      "Gold and Gold (in a pending offer)",
     );
+  });
+
+  it.each([
+    ["as they came the first time", (list: object[]) => list],
+    ["in another order the next time", (list: object[]) => [...list].reverse()],
+  ])("sells one of many with nothing changed, the copies listed %s", async (_, next) => {
+    // The server promises no order, and the list on the screen has its own.
+    const many = [rare, common, { ...rare, pullId: "listed", committed: "market" }, { ...common, pullId: "epic", tier: "epic" }, { ...rare, pullId: "third" }]; // prettier-ignore
+    holding({ secrets: many });
+    renderShop();
+    const sheet = await at("Sell a secret");
+    await pick(sheet, /Kit Moss/);
+    await pick(sheet, /^Level \d of 5 ?Epic/);
+    expect(sheet.getByText("You keep").parentElement).toHaveTextContent("Common, 2 × Rare and Rare (up for sale)"); // prettier-ignore
+    holding({ secrets: next(many) });
+    await userEvent.click(sheet.getByRole("button", { name: /^Sell for \d+ dust$/ }));
+    await waitFor(() => expect(sellFn.mock.calls).toEqual([[{ data: { secretPullId: "epic" } }]]));
   });
 
   it("shows what stays now, and sells that very copy once that has been read", async () => {

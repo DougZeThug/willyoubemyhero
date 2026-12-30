@@ -2,10 +2,10 @@
 //
 // Nothing is dropped and nothing is chosen here: each copy keeps its own id, two copies of one
 // finish are still two, and which of them goes is for whoever holds them to say.
-import { editionStyle, toEdition } from "./card-edition";
+import { editionRank, editionStyle, toEdition } from "./card-edition";
 import { listed } from "./format";
 import { NOW_SAYS, type CopyAs } from "./pack-now";
-import { secretTierStyle } from "./secret-rarity";
+import { secretTierRank, secretTierStyle } from "./secret-rarity";
 import type { CommittedTo, RosterSpare, TradeItemView } from "./trades";
 
 /**
@@ -142,10 +142,23 @@ export function finishesOf(copies: readonly CopyAs[]): string {
   return listed([...each].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)));
 }
 
-/** What is still in the Vault once this copy of it has gone, or null for nothing. */
+const finishRank = (item: TradeItemView) =>
+  item.kind === "roster" ? editionRank(toEdition(item.edition)) : secretTierRank(item.tier);
+
+/**
+ * What is still in the Vault once this copy of it has gone, or null for nothing.
+ *
+ * The plainest first, and of one finish the ones that are free. Two reads of the same copies are
+ * held against each other by this text, and the server promises no order.
+ */
 export function keptFinishes(copies: readonly Listed[], going: Listed): string | null {
   const left = copies.filter((copy) => copyIdOf(copy.item) !== copyIdOf(going.item));
   if (left.length === 0) return null;
+  left.sort(
+    (a, b) =>
+      finishRank(b.item) - finishRank(a.item) ||
+      (a.committed ?? "").localeCompare(b.committed ?? ""),
+  );
   return finishesOf(left.map(({ item, committed }) => ({ finish: finishName(item), committed })));
 }
 

@@ -155,8 +155,18 @@ describe("what stays behind", () => {
     const going = secret("c", "rare");
     expect(keptFinishes([up, going], going)).toBe("Mythic (up for sale)");
     expect(keptFinishes([up, promised, secret("d", "rare"), going], going)).toBe(
-      "Mythic (up for sale), Rare (in a pending offer) and Rare",
+      "Rare, Rare (in a pending offer) and Mythic (up for sale)",
     );
+  });
+
+  it("says the same of the same copies, in whatever order they are read", () => {
+    const [free, listed] = [roster("b", "gold"), { ...roster("c", "gold"), committed: "market" as const }]; // prettier-ignore
+    const [plain, going] = [roster("d", "standard"), roster("a", "gold")];
+    const one = copyTerms([going, listed, plain, free], going)!;
+    const other = copyTerms([free, plain, going, listed], going)!;
+    expect(one.keeps).toBe("Standard, Gold and Gold (up for sale)");
+    expect(other.keeps).toBe(one.keeps);
+    expect(sameTerms(one, other)).toBe(true);
   });
 
   it("has a word for a plain player card too", () => {
