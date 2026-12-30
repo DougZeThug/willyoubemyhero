@@ -2,7 +2,7 @@
 // came before it, with no depth buffer to put a mistake right.
 import type { Rect } from "./intro-file";
 import { onto, type Many, type Mesh, type Program } from "./gl";
-import { aim, depthOf, onScreen, throughEye, type Lens } from "./lens";
+import { aim, depthOf, onScreen, placeSides, throughEye, type Lens } from "./lens";
 import { nameGlyphs } from "./letters";
 import { cameraFlashes, nameSparks, type Bit } from "./specks";
 import { beatsOf, frameOf, piecesAt, seamAt } from "./show";
@@ -230,6 +230,7 @@ export function createPainter(gear: Gear, scene: Scene, tex: Textures) {
     gl.uniform1f(plate.u("uCount"), clock ? 1.15 * smooth(ramp(f.t, 0.02, 0.14)) : 0);
     if (clock) gl.uniformMatrix3fv(plate.u("uDigitsAt"), false, onto(clock.quad));
     gl.uniform4f(plate.u("uSpan"), -0.15, -0.35, 1.15, 1.15);
+    gl.uniform2fv(plate.u("uSides"), placeSides(meta));
     layer(plate, meta.plate, BLACK, [-620, 575, 0], slab);
   }
 

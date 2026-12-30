@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aim, createLens, depthOf, throughEye, type Lens } from "./lens";
+import { aim, createLens, depthOf, placeSides, throughEye, type Lens } from "./lens";
 import type { IntroMeta, Rect } from "./intro-file";
 import type { Frame } from "./timeline";
 
@@ -61,5 +61,21 @@ describe("where the camera points", () => {
       expect(zoom).toBeCloseTo(atTheCard.zoom);
       expect(screen).toEqual(atTheCard.screen);
     }
+  });
+});
+
+describe("how far the place is seen", () => {
+  const sides = (over: Partial<IntroMeta>) => placeSides({ props: [], ...over } as IntroMeta);
+  const SHOT: Rect = [-57, -514, 814, 2008];
+
+  it("ends with the shot in a film that is one, or it would stand beside it on a wide screen", () => {
+    expect(sides({ whole: true, props: [SHOT] })).toEqual([-57, 757]);
+  });
+
+  it("is all there is of it in every other film", () => {
+    const [left, right] = sides({ props: [SHOT] });
+    expect(left).toBeLessThan(-1e4);
+    expect(right).toBeGreaterThan(1e4);
+    expect(sides({ whole: true })).toEqual([left, right]);
   });
 });

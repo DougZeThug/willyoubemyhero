@@ -50,9 +50,10 @@ export const PLATE_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv,vArt;out vec4 o;
 uniform sampler2D uTex,uSoft,uAux,uDigits;
-uniform float uBlur,uStrings,uBoard,uReal,uTime,uDx,uPoolY,uCount,uEdge;uniform vec3 uAmb,uPoolCol,uTintL,uTintR,uTintC,uBoardCol;uniform mat3 uDigitsAt;uniform vec3 uBulb;uniform vec4 uPool;uniform vec3 uLamps;uniform vec4 uLampX;${SPOTS}${GRADE}
+uniform float uBlur,uStrings,uBoard,uReal,uTime,uDx,uPoolY,uCount,uEdge;uniform vec3 uAmb,uPoolCol,uTintL,uTintR,uTintC,uBoardCol;uniform mat3 uDigitsAt;uniform vec3 uBulb;uniform vec4 uPool;uniform vec3 uLamps;uniform vec4 uLampX;uniform vec2 uSides;${SPOTS}${GRADE}
 float hash(float n){return fract(sin(n*91.7)*43758.5);}
 void main(){
+  if(vArt.x<uSides.x||vArt.x>uSides.y)discard;
   // past the edges the picture is turned round: soft there, so no lettering can be read backwards
   vec2 past=max(-vUv,vUv-1.);float over=max(past.x,past.y);
   vec3 c=mix(texture(uTex,vUv).rgb,texture(uSoft,vUv).rgb,max(uBlur*(1.-uReal),uEdge*smoothstep(-.012,.03,over)));
