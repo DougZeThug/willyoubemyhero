@@ -822,6 +822,26 @@ describe("arriving from a card", () => {
     expect(tray("You give")).toHaveTextContent("0 / 4");
   });
 
+  it("has the print beside the sentence, and none where there is nothing of theirs to show", () => {
+    const give = { side: "give", kind: "roster", eventParticipantId: "ep-alice" } as const;
+    // Nothing for whoever goes by ear: the sentence says all of it.
+    const shown = () =>
+      screen
+        .getByText(/^(Offer|Asking|That copy)/)
+        .parentElement!.querySelector("img[alt=''], [aria-hidden]");
+    const names = [
+      [{ side: "give", kind: "secret", secretCardId: "", name: "Gary The Grill" }, true],
+      [give, true],
+      [{ ...give, copyId: "sold-since" }, false],
+      [ASK, false],
+    ] as const;
+    for (const [intent, seen] of names) {
+      const { unmount } = renderBuilder({ intent });
+      expect(!!shown(), JSON.stringify(intent)).toBe(seen);
+      unmount();
+    }
+  });
+
   it("never calls somebody's only copy a spare", async () => {
     renderBuilder({
       intent: { side: "give", kind: "secret", secretCardId: "", name: "Gary The Grill" },

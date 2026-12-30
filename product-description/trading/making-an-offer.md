@@ -103,6 +103,11 @@ card on the table, and picking another puts it on the table again if they have i
 failed, the line over the list says "Couldn't check whether Bob Blitz has a spare Hank Hustle." and
 has Try again. "Bob Blitz has no spare Hank Hustle." is only ever said out of an answer.
 
+Somebody who came with a card to give has a sentence there too, "Offering your Common Pickles — pick
+who to send it to.", with the print itself small beside it: one face can be in several sets. It is only
+there for a card of their own. One they are asking for is named and never pictured, since it can be one
+they have not earned.
+
 Their strip is redacted in one direction: any card you have never pulled yourself
 is drawn face-down against the event's universal card back, captioned "not yours
 yet". The name and, for a secret, the level of that copy stay readable — you

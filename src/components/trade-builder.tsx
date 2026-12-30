@@ -24,6 +24,7 @@ import {
 import type { HeldOf } from "@/hooks/use-held";
 import type { KnownAs } from "@/hooks/use-known-as";
 import { ParticipantAvatar } from "@/components/participant-avatar";
+import { CardThumb } from "@/components/quote-panel";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
 import {
   FRESH_PICK,
@@ -392,9 +393,12 @@ export function TradeBuilder({
             // Announced, not just drawn: somebody arrives here mid-thought from
             // a card they were looking at, and the screen has to pick that
             // thought back up.
-            <p role="status" className={cn("mb-3", askUnread ? "text-warn" : "text-mint")}>
-              {intentLine}
-            </p>
+            <div className="mb-3 flex items-center gap-3">
+              {asked && <OfferedPrint asked={asked} spares={mySpares} lookup={lookup} />}
+              <p role="status" className={cn("min-w-0", askUnread ? "text-warn" : "text-mint")}>
+                {intentLine}
+              </p>
+            </div>
           )}
           {/* The trays have one of their own, under the side that could not be counted. */}
           {askUnread && step === "who" && (
@@ -558,6 +562,37 @@ export function TradeBuilder({
       )}
     </div>
   );
+}
+
+/** Not with the letters all the way: in the largest they need the room more than it does. */
+const SMALL = "w-[min(2.75rem,14vw)]";
+
+/**
+ * The print somebody came to give away, small, beside the sentence about it: one face can be in
+ * several sets, and its name does not say which of them this is.
+ *
+ * Only ever one of their own. A card they would like from somebody else can be one whose picture
+ * they have not earned, and a copy that has gone is nothing to show.
+ */
+function OfferedPrint({
+  asked,
+  spares,
+  lookup,
+}: {
+  asked: TradeIntent;
+  spares: ReturnType<typeof useTradeSpares>;
+  lookup: RosterCardLookup;
+}) {
+  if (asked.side !== "give") return null;
+  const copy = counted(spares) ? spareForIntent(asked, spares.data) : undefined;
+  if (copy === null) return null;
+  if (asked.kind === "roster") {
+    const { frontUrl, name } = lookup(asked.eventParticipantId);
+    return <CardThumb url={frontUrl} name={name} className={SMALL} />;
+  }
+  // In its frame before the answer is in, or the names below would move as the picture comes.
+  const art = copy?.item.kind === "secret" ? copy.item.artUrl : null;
+  return <CardThumb url={art} name={asked.name} className={SMALL} />;
 }
 
 /**

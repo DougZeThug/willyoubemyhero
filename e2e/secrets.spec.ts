@@ -530,6 +530,9 @@ test.describe("a secret in the pack", () => {
 
     await page.goBack();
     await expect(packRecap(page)).toBeVisible();
+    // On the line they left it from, and not at the top of a page they had read already.
+    await expect(act).toBeFocused();
+    await expect(act).toBeInViewport();
     expect(server.calls.filter((c) => /createTradeOffer|sellSecretCard/.test(c))).toHaveLength(0);
 
     // The plainer one goes, by its own id, and the line goes on being about the better one.

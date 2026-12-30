@@ -68,6 +68,9 @@ films need it stands at the front of the file, so that much of it is read and no
 comes up at once, with "This browser can't play it." and "Done". "Try again" is only for a film that
 did not load. An introduction without video in it plays there like anywhere else.
 
+A card's name is never cut short on the receipt. In large type or on a small phone it takes as many
+lines as it needs, and the stamp and the button go under it where there is no room beside it.
+
 **Trading or selling a spare.** For a member with dust switched on, a spare's line ends in
 "Trade or sell". A tap opens a small window beside it with two buttons, "Trade this spare"
 first and "Sell for 15 dust" under it, and nothing has gone anywhere yet. A tap beside it or
@@ -77,7 +80,14 @@ Escape puts it away.
 this card in mind: "Offering your Common Pickles". It is this very copy that goes on the table and not the plainest one, as
 from anywhere else, and nothing is sent before somebody has been picked, the offer been read
 and "Send offer" pressed. If the copy has gone by then it says "That copy of Pickles can't be offered
-any more." and puts no other in its place. Going back leads to the receipt again.
+any more." and puts no other in its place. The print itself stands small beside that sentence, as long
+as it is there to give.
+
+"Cancel", or going back by any other way, leads to the receipt again: the same line at the same height
+on the screen, with the focus on what was pressed, or on the card where nothing can be done with the
+copy any more. That waits for the pack and the vault to answer, however long they take, and is
+dropped for somebody who has scrolled, tapped or typed in the meantime. A pack page opened from anywhere
+else starts at its top.
 
 **An upgrade** ends in "Compare copies" instead. "This spare" would be the better one there,
 which is what the line is about, so the window has every copy of the card you hold, the plainest

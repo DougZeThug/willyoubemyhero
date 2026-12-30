@@ -3,7 +3,7 @@
 import { useState, type ComponentProps } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackReceipt } from "./pack-receipt";
 import type { PackRosterSlot, PackSecretSlot, PackSlot } from "@/lib/pack";
 import type { HeldCopies } from "@/lib/pack-now";
@@ -470,5 +470,111 @@ describe("an upgrade, with the copy it is better than still there", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Compare copies, Kit Moss/ }));
     await press("Trade the Standard, Kit Moss");
     expect(onTrade).toHaveBeenCalledExactlyOnceWith(0, "old");
+  });
+});
+
+describe("coming back from the Trading Post", () => {
+  const vault = () => holding([pull("dealt"), pull("old", "rare")]);
+  const asking = holding([], [], { data: undefined, fetching: true });
+  const act = () => screen.getByRole("button", { name: /^Trade or sell/ });
+  const entry = (key: string) => window.history.replaceState({ __TSR_key: key }, "");
+  /** Two frames: one for what this does itself, one for what the page does after it. */
+  const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  let top = 0;
+  let scrolled: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    top = 300;
+    entry("recap");
+    vi.spyOn(HTMLLIElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ top }) as DOMRect,
+    );
+    scrolled = vi.spyOn(window, "scrollBy").mockImplementation(((to: ScrollToOptions) => {
+      top -= to.top ?? 0;
+    }) as typeof window.scrollBy);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.history.replaceState(null, "");
+  });
+
+  /** Off with the spare, and the page it was on taken away. */
+  async function leave() {
+    const view = render(<Receipt vault={vault()} onTrade={vi.fn()} onSell={vi.fn()} />);
+    await userEvent.click(act());
+    await userEvent.click(await screen.findByRole("button", { name: /^Trade this spare/ }));
+    view.unmount();
+    entry("trade");
+    entry("recap");
+  }
+  const back = (vault: HeldCopies) =>
+    render(
+      <main tabIndex={-1}>
+        <Receipt vault={vault} onTrade={vi.fn()} onSell={vi.fn()} />
+      </main>,
+    );
+
+  it("has the line where it was, and the focus on what was pressed", async () => {
+    await leave();
+    top = 900;
+    back(vault());
+    expect(scrolled).toHaveBeenCalledWith({ top: 600, behavior: "instant" });
+    expect(act()).toHaveFocus();
+    // The page takes the focus on every change of screen, and can be the later of the two.
+    screen.getByRole("main").focus();
+    await frames();
+    expect(act()).toHaveFocus();
+  });
+
+  it("waits with the focus until it is known what can be done with the copy", async () => {
+    await leave();
+    const view = back(asking);
+    await frames();
+    expect(document.body).toHaveFocus();
+    view.rerender(
+      <main tabIndex={-1}>
+        <Receipt vault={vault()} onTrade={vi.fn()} onSell={vi.fn()} />
+      </main>,
+    );
+    expect(act()).toHaveFocus();
+  });
+
+  it("puts it on the card where the copy is in an offer by then", async () => {
+    await leave();
+    back(holding([pull("dealt", "common", { committed: "offer" }), pull("old", "rare")]));
+    expect(screen.queryByRole("button", { name: /^Trade or sell/ })).toBeNull();
+    expect(card()).toHaveFocus();
+  });
+
+  it("leaves whoever has gone on to something else alone", async () => {
+    await leave();
+    const view = back(asking);
+    await userEvent.keyboard("{Tab}");
+    const at = document.activeElement;
+    top = 900;
+    view.rerender(
+      <main tabIndex={-1}>
+        <Receipt vault={vault()} onTrade={vi.fn()} onSell={vi.fn()} />
+      </main>,
+    );
+    await frames();
+    expect(at).toHaveFocus();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("does it once, and not for a receipt that was opened another way", async () => {
+    await leave();
+    entry("from the dock");
+    const other = back(vault());
+    await frames();
+    expect(document.body).toHaveFocus();
+    other.unmount();
+    entry("recap");
+    const own = back(vault());
+    expect(act()).toHaveFocus();
+    own.unmount();
+    back(vault());
+    await frames();
+    expect(document.body).toHaveFocus();
   });
 });

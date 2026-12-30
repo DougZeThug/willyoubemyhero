@@ -627,16 +627,14 @@
 button.nf-receipt-what:not(:disabled) {
   cursor: pointer;
 }
-/* Two lines, because beside a stamp and a price one line of a long name was its first word. */
+/* All of it, on as many lines as that takes. It is what somebody is about to sell or trade, and
+   two lines of a long one beside a button in large type were not enough to tell which. */
 .nf-receipt-name {
-  display: -webkit-box;
+  display: block;
   max-width: 100%;
-  overflow: hidden;
   font-size: 0.9375rem;
   font-weight: 700;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 .nf-receipt-detail {
   display: block;

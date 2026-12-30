@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { SellSpareDialog } from "@/components/sell-spare-dialog";
 import { CompareCopies, SpareAct } from "@/components/spare-act";
 import { pulledIdOf } from "@/components/viewer-cards";
+import { leaveLine, useLineReturn } from "@/hooks/use-line-return";
 import { offlineReason } from "@/hooks/use-online";
 import { useSlotNames } from "@/hooks/use-slot-names";
 import { heldByLabel } from "@/lib/card-pulls";
@@ -31,6 +32,9 @@ function saleOf({ other }: Selling, stand: StandSlot) {
     others: stand.all.filter((one) => one !== copy),
   };
 }
+
+/** A line by its place in the pack and by the card, as one entry of the history remembers it. */
+const lineName = ({ place, slot }: StandSlot) => `${place} ${slot.id}`;
 
 const STAMP = { new: "New", upgrade: "Upgrade", duplicate: "Spare" } as const;
 
@@ -84,11 +88,22 @@ export function PackReceipt({
   // The line last pressed, which outlives the button at its end: a sale takes that away, and so
   // does an answer that the card has gone. The focus goes back to that button or else to the card.
   const line = useRef<Element | null>(null);
+  const list = useRef<HTMLUListElement>(null);
   const backToLine = () => {
     const on = (button: string) =>
       line.current?.querySelector<HTMLElement>(`button.${button}:enabled`);
     (on("nf-receipt-act") ?? on("nf-receipt-what"))?.focus({ preventScroll: true });
   };
+  // From the Trading Post, with the offer made or let go.
+  const cameBack = useLineReturn({
+    list,
+    lines: slots.map(lineName),
+    unknown: (i) => slots[i]?.now === "checking",
+    focus: (el) => {
+      line.current = el;
+      backToLine();
+    },
+  });
   const askToSell = (sale: Selling) => {
     setSelling(sale);
     // Any secret copy can go, the last one too, so what would stay is asked now and not quoted
@@ -112,7 +127,7 @@ export function PackReceipt({
             {formatFullDay(issue.day)} · {plural(slots.length, "card")}
           </span>
         </div>
-        <ul>
+        <ul ref={list}>
           {slots.map((stand, i) => {
             const { slot } = stand;
             const turned = revealed.includes(i);
@@ -129,7 +144,8 @@ export function PackReceipt({
               <motion.li
                 // By its place: one card can be in a pack twice.
                 key={stand.place}
-                initial={{ opacity: 0, y: 6 }}
+                // Dealt in once, and not again under somebody coming back to one of them.
+                initial={!cameBack && { opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2, delay: 0.12 + i * 0.07, ease: EASE_OUT }}
                 onClickCapture={(e) => {
@@ -165,7 +181,13 @@ export function PackReceipt({
                       name={nameOf(i)}
                       offline={offline}
                       onSell={(value, other) => askToSell({ slot: i, value, other })}
-                      onTrade={onTrade && ((copyId) => onTrade(i, copyId))}
+                      onTrade={
+                        onTrade &&
+                        ((copyId) => {
+                          if (line.current) leaveLine(lineName(stand), line.current);
+                          onTrade(i, copyId);
+                        })
+                      }
                       onGone={backToLine}
                     />
                   </>
