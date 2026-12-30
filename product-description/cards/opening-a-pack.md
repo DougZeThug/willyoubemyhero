@@ -313,8 +313,13 @@ falling, and gets no confetti on top of it. Any other gets the usual, once the c
 A tap anywhere, or Escape, goes straight to the card: the picture it was tapped away at
 dissolves into it.
 
-- **Only a first copy.** A duplicate turns as it always has, and so does one that came
+- **Only the first pull.** After that the card turns as it always has, also when a copy comes
   with a better finish or level.
+- **Counted from when the film came out.** A card you already had when its introduction came
+  out with a launch plays it the next time it comes out of a pack for you, once, copies in hand
+  or not. An introduction added later without one is counted from January 1, 2027.
+  The same goes for a card you got in a trade and then pull yourself. A pull from "Reveal
+  all" counts as that one time, and so does one on another of your phones.
 - **Only a card somebody turned.** "Reveal all" plays none.
 - **It never holds the card up.** The film is fetched while the card lies there. If it is
   not ready a second and a half after the climb, or cannot be loaded, the card turns the
@@ -331,7 +336,8 @@ dissolves into it.
   card's on [its own page](a-player-card.md).
 
 A secret [a streak paid for](pack-streaks.md) and one
-[bought in the shop](../dust/the-shop.md) do the same.
+[bought in the shop](../dust/the-shop.md) do the same for a first copy. They only ever give
+you one you have when you have them all, and that one turns the usual way.
 
 ## Modifiers
 

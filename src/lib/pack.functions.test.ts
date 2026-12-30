@@ -1,6 +1,6 @@
 // The pack handlers above the database: identity from the token, only dealt secret rows looked up,
 // finishes passed through the vocabulary, and no denominator in the response.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
 import { bucketWith, extraFiles, layerFiles, layersOf } from "@/test/layer-bucket";
@@ -273,6 +273,109 @@ describe("openPack", () => {
   it("rethrows a database error rather than dealing an empty pack", async () => {
     withDb({ "rpc.open_pack": { error: { message: "boom" } } });
     await expect(open()).rejects.toThrow("boom");
+  });
+});
+
+describe("a film that came out after the card", () => {
+  const LAUNCH = "2027-01-01T05:01:00+00:00";
+  const DAY = "2027-01-20";
+  const ART = `secrets/${CARD_ID}/art-1.webp`;
+  const PLAYER_ART = "e/ep-a/card.webp";
+  const had = secret(CARD_ID, { duplicate: true, tierBefore: "common" });
+  const hadPlayer = roster(EP_A, { heldBefore: 2 });
+  /** This pull as it was filed, and others of the same card. */
+  const pull = (id: string, at: string, acquired = at) => ({ id, secret_card_id: CARD_ID, created_at: at, acquired_at: acquired }); // prettier-ignore
+  const today = pull("p1", "2027-01-20T15:00:00+00:00");
+  const packOf = (at: string, ...ids: string[]) => ({ created_at: at, cards: ids.map((id) => ({ id })) }); // prettier-ignore
+
+  /** Which cards of the pack are owed their film. */
+  async function owed(
+    cards: unknown[],
+    over: SupabaseResponses = {},
+    headers: Record<string, string> = asMe(),
+  ) {
+    withDb({
+      "rpc.open_pack": dealt(cards, { day: DAY }),
+      "secret_cards.select": { data: [card(CARD_ID), card(OTHER_CARD)] },
+      "event_participants.select": { data: [{ id: EP_A, card_path: PLAYER_ART }] },
+      "launch_films.select": { data: [ART, PLAYER_ART].map((art_path) => ({ art_path, goes_live_at: LAUNCH })) }, // prettier-ignore
+      "secret_card_pulls.select": { data: [today] },
+      ...over,
+    });
+    const res = await open(headers);
+    if (!res.ok) throw new Error("no pack");
+    return res.cards.flatMap((slot) => (slot.filmOwed ? [slot.id] : []));
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2027-01-20T15:00:01Z") });
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  it("is owed to somebody who had the card before, and not on a first copy", async () => {
+    // A first copy plays its film whatever this says.
+    expect(await owed([had, hadPlayer, secret(OTHER_CARD, { pullId: "p2" }), roster(EP_B)])).toEqual([CARD_ID, EP_A]); // prettier-ignore
+    // Asked about this person and the days before this pack, so the pack never counts as a pull
+    // of its own and a reload answers the same.
+    expect(mock.callsFor("pack_opens")[0].filters).toEqual(
+      expect.arrayContaining([
+        { method: "eq", args: ["participant_id", ME] },
+        { method: "lt", args: ["opened_on", DAY] },
+      ]),
+    );
+  });
+
+  it("looks nothing up for a pack of first copies", async () => {
+    expect(await owed([secret(), roster(EP_A)])).toEqual([]);
+    expect(mock.callsFor("pack_opens")).toEqual([]);
+  });
+
+  it("is owed once: a pack since then has shown it, whatever became of the copy", async () => {
+    const packs = { "pack_opens.select": { data: [packOf("2027-01-08T12:00:00+00:00", CARD_ID, EP_A)] } }; // prettier-ignore
+    expect(await owed([had, hadPlayer], packs)).toEqual([]);
+  });
+
+  it("is still owed after a pack from before the film", async () => {
+    // Its film came with a second launch, a week after that pack.
+    const later = [{ art_path: PLAYER_ART, goes_live_at: "2027-01-15T05:01:00+00:00" }];
+    expect(
+      await owed([had, hadPlayer], {
+        "launch_films.select": { data: later },
+        "pack_opens.select": { data: [packOf("2027-01-08T12:00:00+00:00", CARD_ID, EP_A)] },
+      }),
+    ).toEqual([EP_A]);
+  });
+
+  it.each([
+    ["a streak's reward showed it", pull("p0", "2027-01-20T14:00:00+00:00"), []],
+    ["a pull after this one did not", pull("p9", "2027-01-20T15:00:00.5+00:00"), [CARD_ID]],
+    ["a copy traded in is somebody else's pull", pull("p0", "2027-01-09T12:00:00+00:00", "2027-01-12T12:00:00+00:00"), [CARD_ID]], // prettier-ignore
+  ])("counts a secret's other pulls: %s", async (_, other, expected) => {
+    expect(await owed([had], { "secret_card_pulls.select": { data: [today, other] } })).toEqual(expected); // prettier-ignore
+  });
+
+  it("is asked for a guest's player cards too, whose count only the phone knows", async () => {
+    const guestSlot = { kind: "roster", id: EP_A };
+    expect(await owed([guestSlot], {}, asGuest())).toEqual([EP_A]);
+    expect(mock.callsFor("pack_opens")[0].filters).toContainEqual({ method: "eq", args: ["guest_id", GUEST] }); // prettier-ignore
+  });
+
+  it("is nobody's before the first films are out", async () => {
+    vi.setSystemTime(Date.parse(LAUNCH) - 1);
+    expect(await owed([had, hadPlayer])).toEqual([]);
+    expect(mock.callsFor("launch_films")).toEqual([]);
+  });
+
+  it("deals the pack all the same when none of it can be read", async () => {
+    const down = { error: { message: "down" } };
+    expect(
+      await owed([had, hadPlayer], {
+        "launch_films.select": down,
+        "event_participants.select": down,
+        "pack_opens.select": down,
+        "secret_card_pulls.select": down,
+      }),
+    ).toEqual([CARD_ID, EP_A]);
   });
 });
 

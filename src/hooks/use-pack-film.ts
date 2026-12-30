@@ -16,9 +16,9 @@ type Films = {
   cards: Record<string, CardUrls> | undefined;
 };
 
-/** Films are for the first copy only. */
+/** Films are for the first copy, and for the first pull since the film came out. */
 function filmOf(stand: StandSlot | undefined, { mine, cards }: Films) {
-  if (stand?.outcome !== "new") return null;
+  if (!stand || (stand.outcome !== "new" && !stand.slot.filmOwed)) return null;
   const { kind, id } = stand.slot;
   return (kind === "secret" ? introOf(mine, id) : cards?.[id]?.front?.intro) ?? null;
 }

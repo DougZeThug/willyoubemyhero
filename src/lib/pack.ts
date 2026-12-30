@@ -17,6 +17,12 @@ import type { SecretCardView } from "./secret-cards";
 export const PACK_SIZE = 3;
 
 /**
+ * Set on a card somebody had already, when they have not pulled it since its introduction came
+ * out: it plays for them now. A first copy needs no word, and an older server says none.
+ */
+type FilmOwed = true;
+
+/**
  * A roster card in the pack.
  *
  * `edition` is the finish Postgres minted for a member's copy; null when the
@@ -37,6 +43,7 @@ export type PackRosterSlot = {
   edition: Edition | null;
   heldBefore: number | null;
   editionBefore: Edition | null;
+  filmOwed?: FilmOwed;
 };
 
 /** A secret in the pack. The view is signed and sized for the stand already. */
@@ -60,6 +67,7 @@ export type PackSecretSlot = {
    * describes a set that is already complete.
    */
   completedCollection: CompletedCollection | null;
+  filmOwed?: FilmOwed;
 };
 
 export type PackSlot = PackRosterSlot | PackSecretSlot;
