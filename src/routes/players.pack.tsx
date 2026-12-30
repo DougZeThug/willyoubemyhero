@@ -12,7 +12,7 @@ import {
   tradeSparesKey,
 } from "@/lib/query-keys";
 import { deviceIdentity, isMemberIdentity } from "@/lib/identity";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -102,7 +102,9 @@ import { RecapStage } from "@/components/recap-stage";
 import { pulledCards, standIdOf } from "@/components/viewer-cards";
 import { useIsOnline } from "@/hooks/use-online";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
+import { tradeOf } from "@/lib/pack-now";
 import { buildStandSlots, type SoldSlot } from "@/lib/pack-stand-slots";
+import { setTradeIntent } from "@/lib/trade-intent";
 
 export const Route = createFileRoute("/players/pack")({
   head: () => ({
@@ -161,6 +163,7 @@ async function saveTurnFromAway(dayKey: string, identity: string | null, i: numb
 
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function PackPage() {
+  const navigate = useNavigate();
   const {
     event,
     bundle,
@@ -1681,6 +1684,16 @@ function PackPage() {
                       },
                     }));
                     return null;
+                  }
+                : undefined
+            }
+            onTrade={
+              me?.participantId
+                ? (i) => {
+                    const slot = standSlots[i]?.slot;
+                    if (!slot) return;
+                    setTradeIntent(tradeOf(slot, mySparesData?.ownedRoster ?? [], dealt.day));
+                    void navigate({ to: "/players/trade" });
                   }
                 : undefined
             }

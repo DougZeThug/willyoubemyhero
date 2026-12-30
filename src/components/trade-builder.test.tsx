@@ -800,6 +800,21 @@ describe("arriving from a card", () => {
     expect(tray("You give")).toHaveTextContent("1 / 4");
   });
 
+  it("stages the one copy somebody came with, and says when that one can't go", async () => {
+    const intent = { side: "give", kind: "roster", eventParticipantId: "ep-alice" } as const;
+    const view = renderBuilder({ intent: { ...intent, copyId: "mine-plat" } });
+    await pickPartner();
+    expect(tray("You give")).toHaveTextContent("Platinum");
+    view.unmount();
+
+    renderBuilder({ intent: { ...intent, copyId: "sold-since" } });
+    const gone = "That copy of Alice Ace can’t be offered any more.";
+    expect(screen.getByText(gone)).toBeInTheDocument();
+    await pickPartner();
+    expect(screen.getByText(gone)).toBeInTheDocument();
+    expect(tray("You give")).toHaveTextContent("0 / 4");
+  });
+
   it("never calls somebody's only copy a spare", async () => {
     renderBuilder({
       intent: { side: "give", kind: "secret", secretCardId: "", name: "Gary The Grill" },

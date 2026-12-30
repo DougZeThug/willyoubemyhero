@@ -6,6 +6,7 @@
 import { editionStyle, toEdition } from "./card-edition";
 import type { PackSlot } from "./pack";
 import { secretTierStyle, toSecretTier } from "./secret-rarity";
+import type { TradeIntent } from "./trade-intent";
 import type { CommittedTo, TradeSpares } from "./trades";
 
 export type CopyNow =
@@ -49,6 +50,16 @@ export const dealtCopy = (
   slot: { id: string },
   day: string | null,
 ) => owned.find((c) => c.eventParticipantId === slot.id && c.pulledOn === day);
+
+/** That very copy, for the Trading Post: the one on the receipt and not another of the card. */
+export const tradeOf = (
+  slot: PackSlot,
+  owned: TradeSpares["ownedRoster"],
+  day: string | null,
+): TradeIntent =>
+  slot.kind === "secret"
+    ? { side: "give", kind: "secret", secretCardId: slot.id, name: slot.card.name, copyId: slot.pullId } // prettier-ignore
+    : { side: "give", kind: "roster", eventParticipantId: slot.id, copyId: dealtCopy(owned, slot, day)?.copyId }; // prettier-ignore
 
 /** A copy by its finish, and what it is promised to: enough to say what somebody would keep. */
 export type CopyAs = { finish: string; committed?: CommittedTo };

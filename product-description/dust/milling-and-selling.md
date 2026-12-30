@@ -279,7 +279,7 @@ from the other's next read.
   a design look rather than a fix.
 - The promotion of a duplicate when the owning copy is sold was read from the
   database tests and not observed in the vault.
-- The pack summary offers a sale too: a spare's "Sell for N" is a button there,
+- The pack summary offers a sale too: a spare's "Trade or sell" leads to one there,
   behind a confirmation. See [what you pulled](../cards/what-you-pulled.md).
   Otherwise, nothing outside the Shop screen offers a mill or a sale.
 

@@ -179,6 +179,26 @@ describe("spareForIntent", () => {
     expect(staged?.key).toBe("s:common");
   });
 
+  it("means the one copy it names, and no other in its place", () => {
+    const mine = spares({
+      roster: [
+        roster({ copyId: "gold", eventParticipantId: "ep-alice", edition: "gold" }),
+        roster({ copyId: "std", eventParticipantId: "ep-alice", edition: "standard" }),
+      ],
+      secrets: [
+        secret({ pullId: "rare", cardId: "sc-1", tier: "rare" }),
+        secret({ pullId: "common", cardId: "sc-1", tier: "common" }),
+      ],
+    });
+    const player = { side: "give", kind: "roster", eventParticipantId: "ep-alice" } as const;
+    const print = { side: "give", kind: "secret", secretCardId: "sc-1", name: "Gary" } as const;
+    expect(spareForIntent({ ...player, copyId: "gold" }, mine)?.key).toBe("c:gold");
+    expect(spareForIntent({ ...print, copyId: "rare" }, mine)?.key).toBe("s:rare");
+    // Sold or traded on the other phone since. What is left may be the one they meant to keep.
+    expect(spareForIntent({ ...player, copyId: "gone" }, mine)).toBeNull();
+    expect(spareForIntent({ ...print, copyId: "gone" }, mine)).toBeNull();
+  });
+
   it("matches a secret by id, because two cards may share a name", () => {
     const staged = spareForIntent(
       { side: "give", kind: "secret", secretCardId: "sc-2", name: "Gary The Grill" },

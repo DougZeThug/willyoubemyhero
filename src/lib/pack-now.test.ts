@@ -1,6 +1,6 @@
 // What can be done with a card on a receipt is about the very copy that was dealt.
 import { describe, expect, it } from "vitest";
-import { copiesNow, copyNow, dealtFinish, type HeldCopies } from "./pack-now";
+import { copiesNow, copyNow, dealtFinish, tradeOf, type HeldCopies } from "./pack-now";
 import type { PackRosterSlot, PackSecretSlot } from "./pack";
 import type { RosterSpare, SecretSpare } from "./trades";
 
@@ -117,5 +117,14 @@ describe("what would stay", () => {
     expect(others(secret(), answer(nameless))).toBeNull();
     expect(others(secret(), { data: undefined, fetching: true, errored: false })).toBeNull();
     expect(others(secret(), answer([pull("pull-dealt"), pull("o")], [], { errored: true }))).toBeNull(); // prettier-ignore
+  });
+});
+
+describe("the copy taken to the Trading Post", () => {
+  it("is the one the pack dealt, by its own id", () => {
+    const owned = [older, dealt(), copy("next", { pulledOn: NEXT })];
+    expect(tradeOf(roster(), owned, DAY)).toEqual({ side: "give", kind: "roster", eventParticipantId: "ep-1", copyId: "dealt" }); // prettier-ignore
+    const card = { id: "pickles", name: "Pickles", tier: "common" } as never;
+    expect(tradeOf(secret({ card }), owned, DAY)).toEqual({ side: "give", kind: "secret", secretCardId: "pickles", name: "Pickles", copyId: "pull-dealt" }); // prettier-ignore
   });
 });

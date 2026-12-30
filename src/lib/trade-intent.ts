@@ -14,10 +14,11 @@
 // The module-level `let` follows account-sync-state.ts, minus its listener set —
 // nothing renders this, it is read once by the route that consumes it.
 //
-// The intent names a CARD, not a copy. A staged trade item needs a `copyId` or a
-// `pullId` off `getTradeSpares`, and the viewer has neither: it knows which card
-// you tapped and nothing about which of your copies of it should travel. The
-// trade screen resolves that when the spares land.
+// The intent names a CARD. A staged trade item needs a `copyId` or a `pullId` off
+// `getTradeSpares`, and the viewer has neither: it knows which card you tapped and
+// nothing about which of your copies of it should travel. The trade screen resolves
+// that when the spares land. A pack's receipt does know: it is about the very copy
+// that was dealt, and says so with `copyId`.
 
 export type TradeIntent = {
   /**
@@ -25,6 +26,11 @@ export type TradeIntent = {
    * same two words the compose panel's own state uses.
    */
   side: "give" | "want";
+  /**
+   * The one copy it is about: a roster `copyId` or a secret's `pullId`. Only that one is staged
+   * then. With it gone, the plainest of the others could be the Mythic somebody meant to keep.
+   */
+  copyId?: string;
 } & (
   | { kind: "roster"; eventParticipantId: string }
   /**
