@@ -13,7 +13,7 @@ import {
 } from "@/lib/query-keys";
 import { rarityStyle } from "@/lib/card-rarity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { useState } from "react";
@@ -21,6 +21,7 @@ import type { TradeItemView } from "@/lib/trades";
 import { bigCollection } from "@/test/big-collection";
 import { createQueryWrapper } from "@/test/query";
 import { useIsPresenting } from "@/hooks/use-presentation";
+import { useTradeNudge } from "@/hooks/use-trade-nudge";
 import { MarketPanel, type MarketPanelProps } from "./market-panel";
 import { PresentationProvider } from "./presentation-mode";
 
@@ -64,6 +65,15 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
 
 vi.mock("sonner", () => ({ toast: vi.fn() }));
 
+/** The server's poke, for whoever is listening for it. */
+const nudged = vi.hoisted(() => ({ tell: () => {} }));
+vi.mock("@/lib/nudge-channel", () => ({
+  subscribeToNudges: (_topic: string, tell: () => void) => {
+    nudged.tell = tell;
+    return () => (nudged.tell = () => {});
+  },
+}));
+
 // A card bought face down: which one it turned over, and nothing of the ceremony itself.
 vi.mock("./bought-pull-reveal", () => ({
   BoughtPullReveal: (props: { card: { name: string }; onDone: () => void }) => (
@@ -87,6 +97,7 @@ const Taken = () => <p>{useIsPresenting() ? "screen taken" : "screen free"}</p>;
 /** The panel with its page around it: which half is showing, and the "List a spare" sheet. */
 function Panel(props: Partial<MarketPanelProps>) {
   const [listing, setListing] = useState(false);
+  useTradeNudge("of-mine", ME);
   return (
     <MarketPanel
       balance={500}
@@ -955,5 +966,271 @@ describe("pricing a spare", () => {
     const sheet = await staged();
     await userEvent.clear(sheet.getByLabelText(/your price/i));
     expect(sheet.getByRole("button", { name: "Name a price" })).toBeDisabled();
+  });
+
+  it.each(["0", "1.5", "10000", "-3"])(
+    "says what a price can be when %s is typed",
+    async (typed) => {
+      spareOf("gold");
+      renderStall();
+      const sheet = await staged();
+      const box = sheet.getByLabelText(/your price/i);
+      await userEvent.clear(box);
+      // Empty is on its way to a price, and nothing to be told off for.
+      expect(box).not.toBeInvalid();
+      expect(sheet.queryByRole("alert")).toBeNull();
+
+      await userEvent.type(box, typed);
+      const rule = "Enter a whole number from 1 to 9,999 dust.";
+      expect(sheet.getByRole("alert")).toHaveTextContent(rule);
+      expect(box).toBeInvalid();
+      expect(box).toHaveAccessibleDescription(rule);
+      expect(sheet.getByRole("button", { name: "Name a price" })).toBeDisabled();
+
+      await userEvent.clear(box);
+      expect(sheet.queryByRole("alert")).toBeNull();
+      for (const good of ["1", "9999"]) {
+        await userEvent.clear(box);
+        await userEvent.type(box, good);
+        expect(sheet.queryByRole("alert")).toBeNull();
+        expect(box).not.toBeInvalid();
+        expect(sheet.getByRole("button", { name: `List for ${good} dust` })).toBeEnabled();
+      }
+      expect(listFn).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("a price being named while the collection changes", () => {
+  const secret = (pullId: string, tier: string, over = {}) => ({ pullId, cardId: "of-lake-house", name: "Kit Moss", artUrl: null, tier, collection: "lake-house", lastCopy: false, viewerOwns: true, ...over }); // prettier-ignore
+  const player = (copyId: string, over = {}) => ({ copyId, eventParticipantId: "ep-1", edition: "gold", viewerOwns: true, assertedBy: "server", ...over }); // prettier-ignore
+  const holds = (over: object) =>
+    sparesFn.mockResolvedValue({ participantId: ME, ownedRoster: [], roster: [], secrets: [], blocked: [], ...over }); // prettier-ignore
+  /** Something of theirs moved, and this phone is told to go and ask. */
+  async function moved(over: object) {
+    holds(over);
+    await act(async () => nudged.tell());
+  }
+  const rare = secret("rare", "rare");
+  const common = secret("common", "common", { committed: "market" });
+
+  /** The copy that IS rare, and not the one whose line says that a rare one stays. */
+  const RARE = /^Level \d of 5 ?Rare/;
+  /** To the price of one copy, with thirty typed as the price. */
+  async function pricing(card: RegExp, which?: RegExp) {
+    await userEvent.click(await screen.findByRole("button", { name: /list a spare/i }));
+    const list = within(await screen.findByRole("dialog", { name: "List a spare" }));
+    const row = await list.findByRole("button", { name: card });
+    if (row.getAttribute("aria-expanded") === "false") await userEvent.click(row);
+    if (which) await userEvent.click(list.getAllByRole("button", { name: which })[0]!);
+    const sheet = within(await screen.findByRole("dialog", { name: "Set a price" }));
+    await userEvent.clear(price(sheet));
+    await userEvent.type(price(sheet), "30");
+    return sheet;
+  }
+  type Sheet = ReturnType<typeof within>;
+  const price = (sheet: Sheet) => sheet.getByLabelText(/your price/i);
+  const go = (sheet: Sheet) => sheet.getByRole("button", { name: /^List for 30 dust$/ });
+  const listed = (pullId: string) => ({ data: { kind: "secret", pullId, price: 30 } });
+  beforeEach(() => listFn.mockResolvedValue({ ok: true, listingId: LISTING, price: 30 }));
+
+  it("stops at the last copy once the one that was to stay is sold, and keeps the price", async () => {
+    holds({ secrets: [rare, common] });
+    renderStall();
+    const sheet = await pricing(/Kit Moss/, RARE);
+    expect(sheet.getByText(/^You keep/).parentElement).toHaveTextContent("Common (up for sale)");
+    expect(go(sheet)).toBeEnabled();
+
+    await moved({ secrets: [{ ...rare, lastCopy: true }] });
+    const warning = await sheet.findByRole("alert");
+    expect(warning).toHaveTextContent("This is now your last copy of Kit Moss. When it sells, it leaves your vault."); // prettier-ignore
+    expect(sheet.queryByText(/^You keep/)).toBeNull();
+    expect(sheet.getByText("Last copy")).toBeInTheDocument();
+    expect(price(sheet)).toHaveValue(30);
+    const stopped = sheet.getByRole("button", { name: "See the warning" });
+    expect(stopped).toBeDisabled();
+    expect(stopped).toHaveAccessibleDescription(/Kit Moss .*Rare This is now your last copy/);
+
+    await userEvent.click(sheet.getByRole("button", { name: "Got it" }));
+    expect(listFn).not.toHaveBeenCalled();
+    await waitFor(() => expect(go(sheet)).toHaveFocus());
+    expect(sheet.getByText(/When it sells, it leaves your vault/)).toBeInTheDocument();
+    await userEvent.click(go(sheet));
+    expect(listFn).toHaveBeenCalledWith(listed("rare"));
+  });
+
+  it("takes the warning back when another copy comes in, and asks again when that one goes", async () => {
+    holds({ secrets: [{ ...rare, lastCopy: true }] });
+    renderStall();
+    await userEvent.click(await screen.findByRole("button", { name: /list a spare/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /include last copies/i }));
+    await userEvent.keyboard("{Escape}");
+    const sheet = await lastOnePriced();
+    // Chosen as the last one, with the warning over the button: nothing is asked twice.
+    expect(sheet.getByText(/^Last copy of/)).toBeInTheDocument();
+    expect(go(sheet)).toBeEnabled();
+
+    await moved({ secrets: [rare, { ...common, committed: undefined }] });
+    await waitFor(() => expect(sheet.queryByText(/leaves your vault/)).toBeNull());
+    expect(sheet.getByText(/^You keep/).parentElement).toHaveTextContent(/^You keep ?Common$/);
+    expect(go(sheet)).toBeEnabled();
+
+    await moved({ secrets: [{ ...rare, lastCopy: true }] });
+    expect(await sheet.findByRole("alert")).toHaveTextContent(/now your last copy/);
+    expect(sheet.getByRole("button", { name: "See the warning" })).toBeDisabled();
+  });
+
+  /** The same way in, past the button that lets last copies into the list. */
+  async function lastOnePriced() {
+    await userEvent.click(await screen.findByRole("button", { name: /list a spare/i, hidden: true })); // prettier-ignore
+    const list = within(await screen.findByRole("dialog", { name: "List a spare" }));
+    const include = list.queryByRole("button", { name: /include last copies/i });
+    if (include) await userEvent.click(include);
+    await userEvent.click(await list.findByRole("button", { name: /Kit Moss/ }));
+    const sheet = within(await screen.findByRole("dialog", { name: "Set a price" }));
+    await userEvent.clear(price(sheet));
+    await userEvent.type(price(sheet), "30");
+    return sheet;
+  }
+
+  it("never puts the other of two that are alike in the place of one that is gone", async () => {
+    const twin = secret("rare-too", "rare");
+    holds({ secrets: [rare, twin] });
+    renderStall();
+    const sheet = await pricing(/Kit Moss/, RARE);
+    await moved({ secrets: [{ ...twin, lastCopy: true }] });
+    expect(await sheet.findByRole("alert")).toHaveTextContent("This copy is no longer in your vault."); // prettier-ignore
+    expect(sheet.queryByRole("button", { name: /^List for/ })).toBeNull();
+    await userEvent.click(sheet.getByRole("button", { name: "Pick another copy" }));
+    expect(await screen.findByRole("dialog", { name: "List a spare" })).toBeInTheDocument();
+    expect(listFn).not.toHaveBeenCalled();
+  });
+
+  it("does not list a copy again that went up for sale from another phone", async () => {
+    holds({ secrets: [rare, secret("common", "common")] });
+    renderStall();
+    const sheet = await pricing(/Kit Moss/, RARE);
+    await moved({ secrets: [{ ...rare, committed: "market" }, secret("common", "common")] });
+    expect(await sheet.findByRole("alert")).toHaveTextContent("This copy is already up for sale."); // prettier-ignore
+    expect(sheet.getByRole("button", { name: "Pick another copy" })).toBeEnabled();
+  });
+
+  it("keeps the one player card that is left, whatever was being asked for it", async () => {
+    holds({ roster: [player("a1"), player("a2", { edition: "standard" })] });
+    renderStall();
+    const sheet = await pricing(/Alice Ace/, /^Gold/);
+    const { copyId, eventParticipantId, edition } = player("a1");
+    await moved({
+      blocked: [{ item: { kind: "roster", copyId, eventParticipantId, edition }, reason: "only-copy" }], // prettier-ignore
+    });
+    expect(await sheet.findByRole("alert")).toHaveTextContent("A player card always leaves one with you, so this copy can’t go up now."); // prettier-ignore
+    expect(sheet.queryByRole("button", { name: /^List for/ })).toBeNull();
+    expect(listFn).not.toHaveBeenCalled();
+  });
+
+  it("goes by the print and not by its name when two sets have one", async () => {
+    const wags = { cardId: "of-wags", collection: "wags" };
+    holds({ secrets: [rare, secret("common", "common"), secret("w-rare", "rare", wags), secret("w-epic", "epic", wags)] }); // prettier-ignore
+    renderStall();
+    const sheet = await pricing(/Kit Moss ?Lake House/i, RARE);
+    // The other set is down to one, and that is not this card's business.
+    await moved({ secrets: [rare, secret("common", "common"), secret("w-rare", "rare", { ...wags, lastCopy: true })] }); // prettier-ignore
+    await waitFor(() => expect(sparesFn).toHaveBeenCalledTimes(2));
+    expect(sheet.queryByRole("alert")).toBeNull();
+    expect(go(sheet)).toHaveAccessibleDescription(/Kit Moss .*Rare You keep Common$/);
+    await userEvent.click(go(sheet));
+    expect(listFn).toHaveBeenCalledWith(listed("rare"));
+  });
+
+  it("lists nothing while the collection cannot be read, and goes on once it can", async () => {
+    holds({ secrets: [rare, common] });
+    renderStall();
+    const sheet = await pricing(/Kit Moss/, RARE);
+    sparesFn.mockRejectedValue(new Error("offline"));
+    await act(async () => nudged.tell());
+    expect(await sheet.findByRole("alert")).toHaveTextContent("Could not check your copies just now, so nothing is listed."); // prettier-ignore
+    expect(sheet.queryByRole("button", { name: /^List for/ })).toBeNull();
+
+    holds({ secrets: [rare, common] });
+    await userEvent.click(sheet.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(go(sheet)).toBeEnabled());
+    expect(price(sheet)).toHaveValue(30);
+    expect(sheet.queryByRole("alert")).toBeNull();
+  });
+
+  // The poke is a courtesy and can get lost. The server lets somebody's only secret go without a
+  // word, so what was read here is held against a fresh answer before anything is sent.
+  it.each([
+    [
+      "the other copy went",
+      { secrets: [{ ...rare, lastCopy: true }] },
+      /now your last copy/,
+      "Got it",
+    ],
+    ["this copy went", { secrets: [secret("common", "common")] }, /no longer in your vault/, "Pick another copy"], // prettier-ignore
+  ])("asks once more before it lists, and stops when %s unheard", async (_, over, says, next) => {
+    holds({ secrets: [rare, common] });
+    renderStall();
+    const sheet = await pricing(/Kit Moss/, RARE);
+    holds(over);
+    await userEvent.click(go(sheet));
+    const alert = await sheet.findByRole("alert");
+    expect(alert).toHaveTextContent(says);
+    // What there is to do about it comes next, or is that button now: the one that was pressed.
+    if (next === "Got it") await userEvent.tab();
+    expect(sheet.getByRole("button", { name: next })).toHaveFocus();
+    expect(listFn).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+    expect(price(sheet)).toHaveValue(30);
+  });
+
+  it("stops when what stays behind has changed unheard, and lists at the next press", async () => {
+    holds({ secrets: [rare, common] });
+    renderStall();
+    const sheet = await pricing(/Kit Moss/, RARE);
+    holds({ secrets: [rare, { ...common, committed: "offer" }] });
+    await userEvent.click(go(sheet));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Your copies just changed. Check what you keep, then list it")); // prettier-ignore
+    expect(listFn).not.toHaveBeenCalled();
+    expect(sheet.getByText(/^You keep/).parentElement).toHaveTextContent("in a pending offer");
+    await userEvent.click(go(sheet));
+    expect(listFn).toHaveBeenCalledWith(listed("rare"));
+  });
+
+  // Going back is open while the collection is asked, so another card can be on the step by then.
+  it.each([
+    ["that it was not listed", { secrets: [secret("w-rare", "rare", { cardId: "of-wags", name: "Bean Ashby" })] }, "Not listed. Your copies just changed"], // prettier-ignore
+    ["that it is up", {}, "Up for 30 dust"],
+  ])("says %s to somebody who is pricing another card by then", async (_, over, says) => {
+    const bean = secret("w-rare", "rare", { cardId: "of-wags", name: "Bean Ashby" });
+    const all = { secrets: [rare, common, bean, { ...bean, pullId: "w-too" }] };
+    holds(all);
+    renderStall();
+    const sheet = await pricing(/Kit Moss/, RARE);
+    let answer = (_: unknown) => {};
+    sparesFn.mockReturnValue(new Promise((done) => (answer = done)));
+    await userEvent.click(go(sheet));
+    await userEvent.click(sheet.getByRole("button", { name: "Back" }));
+    const list = within(await screen.findByRole("dialog", { name: "List a spare" }));
+    await userEvent.click(list.getByRole("button", { name: /Bean Ashby/ }));
+    await userEvent.click(list.getAllByRole("button", { name: RARE })[0]!);
+    await act(async () => answer({ participantId: ME, ownedRoster: [], roster: [], blocked: [], ...all, ...over })); // prettier-ignore
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(says));
+    const other = screen.getByRole("dialog", { name: "Set a price" });
+    expect(other).toHaveAttribute("data-state", "open");
+    expect(within(other).getByText("Bean Ashby")).toBeInTheDocument();
+  });
+
+  it("says so to somebody who had closed it by then", async () => {
+    holds({ secrets: [rare, common] });
+    renderStall();
+    const sheet = await pricing(/Kit Moss/, RARE);
+    let answer = (_: unknown) => {};
+    sparesFn.mockReturnValue(new Promise((done) => (answer = done)));
+    await userEvent.click(go(sheet));
+    await userEvent.keyboard("{Escape}");
+    await act(async () => answer({ participantId: ME, ownedRoster: [], roster: [], secrets: [], blocked: [] })); // prettier-ignore
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Not listed. Your copies just changed"));
+    expect(listFn).not.toHaveBeenCalled();
   });
 });

@@ -85,7 +85,25 @@ nothing. Nothing is reserved and no card is marked.
 Choosing a copy only opens its terms: the card, what leaves, what you keep and what
 comes back. "Burn for 10 dust" or "Sell for 120 dust" is the commitment. There is
 no basket and no undo. For a secret you hold only one copy of, the terms open with
-"Last copy" and say that it leaves your vault.
+"Last copy" and say that, if you sell it, it leaves your vault.
+
+Your collection can change while you are reading a secret's terms: somebody buys the
+other copy, or it goes from another phone. The terms follow it. They stay with the copy
+you tapped, by its own id, and never put another one in its place.
+
+- The other copy is gone and this is now your last: "This is now your last copy of Kit
+  Moss. If you sell it, it leaves your vault." comes, and the button reads "See the
+  warning" and does nothing until you tap "Got it".
+- Another copy comes in: the warning goes.
+- The copy itself is gone, is up for sale or is in a pending offer: the terms say which,
+  and "Pick another" is all that is left to tap.
+- The collection can't be read: "Could not check your copies just now, so nothing is
+  sold.", with "Try again".
+
+Tapping "Sell for 120 dust" asks for the collection once more before it sells, because
+the server lets the only copy of a secret go without a word. If this has become the last
+copy, or can't go any more, nothing is sold and the terms show the new answer. A burn
+needs none of this: the server itself refuses the last copy of a player card.
 
 What is decided at that instant, and decided in Postgres rather than on the
 phone:

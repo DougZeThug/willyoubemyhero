@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardKeyOf, finishName, houseRefuses, keptFinishes, shelfRefuses, shelfRoom, sparesIn, titlesOf } from "./spare-titles"; // prettier-ignore
+import { cardKeyOf, copyTerms, finishName, houseRefuses, keptFinishes, sameTerms, shelfRefuses, shelfRoom, sparesIn, titlesOf } from "./spare-titles"; // prettier-ignore
 import type { SecretTier } from "./secret-rarity";
 import type { TradeItemView } from "./trades";
 import { bigCollection } from "@/test/big-collection";
@@ -162,5 +162,27 @@ describe("what stays behind", () => {
   it("has a word for a plain player card too", () => {
     expect(finishName(roster("a", "standard").item)).toBe("Standard");
     expect(cardKeyOf(roster("a", "gold").item)).toBe("r:ep-1");
+  });
+});
+
+describe("the terms of one copy", () => {
+  it("are of that copy and no other, and gone when it is", () => {
+    const [mine, twin] = [secret("a", "rare"), secret("b", "rare")];
+    expect(copyTerms([twin, mine], mine)).toEqual({ copy: mine, held: 2, keeps: "Rare", last: false }); // prettier-ignore
+    expect(copyTerms([twin], mine)).toBeNull();
+  });
+
+  it("follow the read they come out of, not the copy as it was picked", () => {
+    const picked = secret("a", "rare");
+    const copy = secret("a", "epic", { lastCopy: true });
+    const now = copyTerms([copy], picked)!;
+    expect(now).toEqual({ copy, held: 1, keeps: null, last: true });
+    expect(sameTerms(now, copyTerms([picked], picked)!)).toBe(false);
+    expect(sameTerms(now, now)).toBe(true);
+  });
+
+  it("never call a player card the last, which one always is", () => {
+    const [gold, plain] = [roster("a", "gold"), roster("b", "standard")];
+    expect(copyTerms([gold, plain], gold)).toMatchObject({ keeps: "Standard", last: false });
   });
 });

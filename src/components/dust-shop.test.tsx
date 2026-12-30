@@ -350,11 +350,13 @@ describe("selling a secret", () => {
   it("quotes the copy's own level, sells the pull row, and refreshes the vault on the actor", async () => {
     // Mythic and common dupes once both paid 25. Keys need the "m:" prefix, or the sold card
     // lingers.
-    withSecret();
+    const others = ["common", "rare"].map((t) => secretCopy(`p-${t}`, "Gary The Grill", t));
+    holding({ secrets: [secretCopy(PULL, "Gary The Grill", "legendary"), ...others] });
     sellFn.mockResolvedValue(sold);
     const { invalidate, client } = renderShop(20);
     const sheet = await at("Sell a secret");
     await pick(sheet, /gary the grill/i);
+    await pick(sheet, /^Level \d of 5 ?Legendary/);
     expect(sheet.getByText("3 → 2")).toBeInTheDocument();
     expect(sheet.getByText(`20 → ${20 + SELL_BY_SECRET_TIER.legendary}`)).toBeInTheDocument();
     await pick(sheet, `Sell for ${SELL_BY_SECRET_TIER.legendary} dust`);
@@ -404,6 +406,158 @@ describe("selling a secret", () => {
     await waitFor(() => expect(sellFn).toHaveBeenCalled());
     expect(keys(invalidate)).not.toContain(key(mySecretsKey(ACTOR)));
     expect(client.getQueryData(dustBalanceKey(ME))).toBeUndefined();
+  });
+});
+
+describe("a secret's terms being read while the collection changes", () => {
+  const rare = secretCopy("rare", "Kit Moss", "rare", { cardId: "of-lake-house" });
+  const common = secretCopy("common", "Kit Moss", "common", { cardId: "of-lake-house" });
+  const last = { ...rare, lastCopy: true };
+  const PAYS = SELL_BY_SECRET_TIER.rare;
+  type Sheet = ReturnType<typeof within>;
+  const go = (sheet: Sheet) => sheet.getByRole("button", { name: `Sell for ${PAYS} dust` });
+  /** The rare one of the two on the counter, and its terms open. */
+  async function reading() {
+    holding({ secrets: [rare, common] });
+    const shop = renderShop();
+    const sheet = await at("Sell a secret");
+    await pick(sheet, /Kit Moss/);
+    // The copy that IS rare, and not the one whose line says that a rare one stays.
+    await pick(sheet, /^Level \d of 5 ?Rare/);
+    /** Something of theirs moved, and this phone asks again. */
+    const moved = async (secrets: object[]) => {
+      holding({ secrets });
+      await act(() => shop.client.invalidateQueries());
+    };
+    return { sheet, moved };
+  }
+  beforeEach(() => {
+    sellFn.mockResolvedValue({ ok: true, awarded: PAYS, tier: "rare", secretCardId: "x", balance: 1 }); // prettier-ignore
+  });
+
+  it("stops at the last copy once the other one is gone, and sells it after a word", async () => {
+    const { sheet, moved } = await reading();
+    expect(sheet.getByText("2 → 1")).toBeInTheDocument();
+    expect(sheet.queryByText(/leaves your vault/)).toBeNull();
+    expect(go(sheet)).toBeEnabled();
+
+    await moved([last]);
+    const warning = await sheet.findByRole("alert");
+    expect(warning).toHaveTextContent("This is now your last copy of Kit Moss. If you sell it, it leaves your vault."); // prettier-ignore
+    expect(sheet.getByText("1 → 0")).toBeInTheDocument();
+    expect(sheet.getByText("Last copy")).toBeInTheDocument();
+    const stopped = sheet.getByRole("button", { name: "See the warning" });
+    expect(stopped).toBeDisabled();
+    expect(stopped).toHaveAccessibleDescription(/now your last copy/);
+
+    await pick(sheet, "Got it");
+    expect(sellFn).not.toHaveBeenCalled();
+    await waitFor(() => expect(go(sheet)).toHaveFocus());
+    expect(sheet.getByText(/^Last copy of/)).toHaveTextContent(/it leaves your vault/);
+    await userEvent.click(go(sheet));
+    await waitFor(() => expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: "rare" } }));
+  });
+
+  it("takes the warning back when another copy comes in, and asks again when it goes", async () => {
+    holding({ secrets: [last] });
+    const { client } = renderShop();
+    const sheet = await at("Sell a secret");
+    await pick(sheet, /include last copies/i);
+    await pick(sheet, /Kit Moss/);
+    // Chosen as the last one, with the warning over the button: nothing is asked twice.
+    expect(sheet.getByText(/^Last copy of/)).toBeInTheDocument();
+    expect(go(sheet)).toBeEnabled();
+
+    holding({ secrets: [rare, common] });
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(sheet.queryByText(/leaves your vault/)).toBeNull());
+    expect(go(sheet)).toBeEnabled();
+
+    holding({ secrets: [last] });
+    await act(() => client.invalidateQueries());
+    expect(await sheet.findByRole("alert")).toHaveTextContent(/now your last copy/);
+    expect(sheet.getByRole("button", { name: "See the warning" })).toBeDisabled();
+  });
+
+  it.each([
+    [
+      "is gone, for its twin",
+      [{ ...last, pullId: "twin" }],
+      "This copy is no longer in your vault.",
+    ],
+    ["went up for sale", [{ ...rare, committed: "market" }, common], "This copy is up for sale, so the house can’t take it."], // prettier-ignore
+    ["went into an offer", [{ ...rare, committed: "offer" }, common], "This copy is in a pending offer, so the house can’t take it."], // prettier-ignore
+  ])("sells nothing once the copy %s", async (_, secrets, says) => {
+    const { sheet, moved } = await reading();
+    await moved(secrets);
+    expect(await sheet.findByRole("alert")).toHaveTextContent(says);
+    expect(sheet.queryByRole("button", { name: /^Sell for/ })).toBeNull();
+    expect(sheet.queryByText("Copies held")).toBeNull();
+    await pick(sheet, "Pick another");
+    expect(await sheet.findByRole("button", { name: /Kit Moss|last copies/ })).toBeInTheDocument();
+    expect(sellFn).not.toHaveBeenCalled();
+  });
+
+  it("sells nothing while the collection cannot be read, and goes on once it can", async () => {
+    const { sheet, moved } = await reading();
+    sparesFn.mockRejectedValue(new Error("offline"));
+    await userEvent.click(go(sheet));
+    expect(await sheet.findByRole("alert")).toHaveTextContent("Could not check your copies just now, so nothing is sold."); // prettier-ignore
+    expect(sheet.queryByRole("button", { name: /^Sell for/ })).toBeNull();
+    expect(sellFn).not.toHaveBeenCalled();
+
+    holding({ secrets: [rare, common] });
+    await pick(sheet, "Try again");
+    await waitFor(() => expect(go(sheet)).toBeEnabled());
+    expect(sheet.queryByRole("alert")).toBeNull();
+    await moved([rare, common]);
+    expect(go(sheet)).toBeEnabled();
+  });
+
+  // Nothing tells this phone what another one sold. The server lets somebody's only secret go
+  // without a word, and a sale to the house is final, so it is asked once more before that.
+  it.each([
+    ["the other copy went", [last], /now your last copy/, "Got it"],
+    ["this copy went", [{ ...common, lastCopy: true }], /no longer in your vault/, "Pick another"],
+  ])(
+    "asks once more before it sells, and stops when %s unheard",
+    async (_, secrets, says, next) => {
+      const { sheet } = await reading();
+      holding({ secrets });
+      await userEvent.click(go(sheet));
+      expect(await sheet.findByRole("alert")).toHaveTextContent(says);
+      await userEvent.tab();
+      expect(sheet.getByRole("button", { name: next })).toHaveFocus();
+      expect(sellFn).not.toHaveBeenCalled();
+      expect(toast).not.toHaveBeenCalled();
+    },
+  );
+
+  it("says so to somebody who had closed it by then", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { sheet } = await reading();
+      let answer = (_: unknown) => {};
+      sparesFn.mockReturnValue(new Promise((done) => (answer = done)));
+      await userEvent.click(go(sheet));
+      // It can only be closed once the answer is long overdue.
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      await userEvent.keyboard("{Escape}");
+      await act(async () => answer({ participantId: ME, ownedRoster: [], roster: [], secrets: [last], blocked: [] })); // prettier-ignore
+      await waitFor(() => expect(toast).toHaveBeenCalledWith("Not sold. Your copies just changed"));
+      expect(sellFn).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sells when it was another card of the same name that changed", async () => {
+    const wags = { cardId: "of-wags", lastCopy: true };
+    const { sheet } = await reading();
+    holding({ secrets: [rare, common, secretCopy("w", "Kit Moss", "epic", wags)] });
+    await userEvent.click(go(sheet));
+    await waitFor(() => expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: "rare" } }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(`Sold Kit Moss · +${PAYS} dust`));
   });
 });
 

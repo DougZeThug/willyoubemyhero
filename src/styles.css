@@ -318,6 +318,23 @@
   }
 }
 
+/*
+ * The install service's round badge. Theirs puts it at the very bottom right, on top of
+ * everything we have. On a phone that is the "You" tab, which nobody could tap until the app was
+ * installed, and the last button of every sheet. So it stands over the tab bar, under whatever
+ * opens over the page, and nowhere on a screen that has the device to itself
+ * (presentation-mode.tsx): there it took the taps in that corner from full-screen art.
+ */
+.progressier-widget {
+  z-index: 30 !important;
+}
+.progressier-widget-icon {
+  bottom: var(--above-tab-bar) !important;
+}
+:root[data-presenting] .progressier-widget {
+  display: none !important;
+}
+
 /* `wide`, where the dock moves into the header and the clearance goes with it. */
 @media (min-width: 60rem) {
   :root {

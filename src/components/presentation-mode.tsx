@@ -9,8 +9,16 @@ export function PresentationProvider({ children }: { children: ReactNode }) {
     setClaims((n) => n + 1);
     return () => setClaims((n) => n - 1);
   }, []);
+  const active = claims > 0;
+  // For the one thing on the page that is not ours to render: the install service's badge, which
+  // styles.css takes away while this is set. Theirs decides whether there is one at all.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-presenting", active);
+    return () => root.removeAttribute("data-presenting");
+  }, [active]);
   return (
-    <PresentationContext.Provider value={{ active: claims > 0, claim }}>
+    <PresentationContext.Provider value={{ active, claim }}>
       {children}
     </PresentationContext.Provider>
   );

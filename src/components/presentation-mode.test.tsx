@@ -86,3 +86,33 @@ describe("two screens at once", () => {
     expect(chrome()).toBe("shown");
   });
 });
+
+describe("what the page itself is told", () => {
+  // The install service's badge is not ours to leave out of the tree, so the stylesheet hides it
+  // while this is on the page.
+  const told = () => document.documentElement.hasAttribute("data-presenting");
+
+  it("says so from the first presentation to the last, and not a moment longer", () => {
+    function Shell({ under, over }: { under: boolean; over: boolean }) {
+      return (
+        <PresentationProvider>
+          {under && <PresentationMode active />}
+          {over && <PresentationMode active />}
+        </PresentationProvider>
+      );
+    }
+    const { rerender, unmount } = render(<Shell under={false} over={false} />);
+    expect(told()).toBe(false);
+    rerender(<Shell under over={false} />);
+    expect(told()).toBe(true);
+    rerender(<Shell under over />);
+    rerender(<Shell under over={false} />);
+    expect(told()).toBe(true);
+    rerender(<Shell under={false} over={false} />);
+    expect(told()).toBe(false);
+
+    rerender(<Shell under over={false} />);
+    unmount();
+    expect(told()).toBe(false);
+  });
+});

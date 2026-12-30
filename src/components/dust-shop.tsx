@@ -20,13 +20,12 @@ import { LevelPips } from "@/components/level-pips";
 import { ChevronDown, ChevronRight, Dices, Flame, Gem, Gift } from "lucide-react";
 import { ListError } from "@/components/list-error";
 import { CardThumb, MarketSheet, QuotePanel } from "@/components/quote-panel";
-import { DealWarning } from "@/components/trade-table";
+import { SellSecretTerms } from "@/components/sell-secret-terms";
 import type { RosterCardLookup } from "@/components/trade-offer-card";
 import type { HeldOf } from "@/hooks/use-held";
 import type { KnownAs } from "@/hooks/use-known-as";
 import { settleDustMutation, useDustSpares } from "@/hooks/use-dust-cache";
 import { cardAudio, cue } from "@/lib/card-sfx";
-import { SetChip } from "@/components/set-chip";
 import {
   FRESH_LOOK,
   SpareList,
@@ -36,7 +35,7 @@ import {
 import { PresentationMode } from "@/components/presentation-mode";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
 import { useOverdue } from "@/hooks/use-overdue";
-import { cardKeyOf, houseRefuses } from "@/lib/spare-titles";
+import { cardKeyOf, copyTerms, houseRefuses, type CopyTerms } from "@/lib/spare-titles";
 import { spendId, spendLanded } from "@/lib/spend-id";
 import type { OwnedSecret } from "@/lib/secret-cards";
 import { memberIdentityOrNull } from "@/lib/identity";
@@ -61,7 +60,12 @@ const MILL_REFUSALS: Record<string, string> = {
   staked: STAKED,
   too_fresh: TOO_FRESH,
 };
-const SELL_REFUSALS: Record<string, string> = { staked: STAKED, too_fresh: TOO_FRESH };
+const SELL_REFUSALS: Record<string, string> = {
+  staked: STAKED,
+  too_fresh: TOO_FRESH,
+  // Said by this app and not by the server: see `sell`.
+  told: "Not sold. Your copies just changed",
+};
 const REROLL_REFUSALS: Record<string, string> = {
   insufficient: `Not enough dust — a re-roll is ${DUST_PRICES.reroll}`,
   staked: STAKED,
@@ -92,6 +96,19 @@ function onTheDesk(copy: RosterSpare, at: "burn" | "roll"): DeskCopy {
     worth,
     moves: at === "burn" ? `+${worth}` : `${DUST_PRICES.reroll}`,
     pick: { at, copy },
+  };
+}
+
+function secretOnDesk(copy: SecretSpare): DeskCopy {
+  const worth = secretSellValue(copy.tier);
+  return {
+    key: copy.pullId,
+    item: { kind: "secret", ...copy },
+    taken: houseRefuses(copy),
+    committed: copy.committed,
+    worth,
+    moves: `+${worth}`,
+    pick: { at: "sell", copy },
   };
 }
 
@@ -285,28 +302,26 @@ export function DustShopPanel({
   // `secrets` is already exactly the right subset: every copy you hold, today's pull included,
   // which is precisely what sell_secret_card accepts. So this needs no query of its own.
   const sellable = useMemo(
-    () =>
-      bestCardFirst(
-        (spares.data?.secrets ?? []).map((copy) => ({
-          key: copy.pullId,
-          item: { kind: "secret" as const, ...copy },
-          taken: houseRefuses(copy),
-          committed: copy.committed,
-          worth: secretSellValue(copy.tier),
-          moves: `+${secretSellValue(copy.tier)}`,
-          pick: { at: "sell" as const, copy },
-        })),
-        nameFor,
-      ),
+    () => bestCardFirst((spares.data?.secrets ?? []).map(secretOnDesk), nameFor),
     [spares.data, nameFor],
   );
 
   const sellFn = useServerFn(sellSecretCard);
   const sell = useMutation({
-    mutationFn: (v: { secretPullId: string; name: string }) =>
-      sellFn({ data: { secretPullId: v.secretPullId } }),
+    mutationFn: async ({ read }: { read: CopyTerms<DeskCopy>; name: string }) => {
+      // The server takes somebody's only secret without a word, and nothing tells this phone what
+      // another one sold: what was read is held against a fresh answer first.
+      const { data, isError } = await spares.refetch();
+      const now = copyTerms((data?.secrets ?? []).map(secretOnDesk), read.copy);
+      if (isError || !now || now.copy.taken || (now.last && !read.last))
+        return { ok: false as const, reason: "told" as const };
+      return sellFn({ data: { secretPullId: read.copy.key } });
+    },
     onSuccess: (res, v) => {
       if (!res.ok) {
+        // Its terms have the new answer by now and say themselves what is in the way.
+        const reading = picked?.at === "sell" && picked.copy.pullId === v.read.copy.key;
+        if (res.reason === "told" && reading) return;
         toast(SELL_REFUSALS[res.reason] ?? "Could not sell that one");
         refused();
         return;
@@ -387,16 +402,6 @@ export function DustShopPanel({
       </span>
     );
   };
-  const levelOf = (copy: SecretSpare) => (
-    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-muted-foreground">
-      <LevelPips tier={copy.tier} />
-      <span style={{ color: secretTierStyle(copy.tier).accent }}>
-        {secretTierStyle(copy.tier).label}
-      </span>
-      {copy.lastCopy && <span>Last copy</span>}
-      <SetChip collection={copy.collection} />
-    </span>
-  );
   const rosterFace = (copy: RosterSpare) => ({
     name: nameFor(copy.eventParticipantId),
     url: lookup(copy.eventParticipantId).frontUrl,
@@ -511,28 +516,20 @@ export function DustShopPanel({
     }
     if (picked?.at === "sell") {
       const { copy } = picked;
-      const worth = secretSellValue(copy.tier);
-      const now = heldOf?.({ kind: "secret", ...copy }) ?? null;
+      const terms = copyTerms(sellable, secretOnDesk(copy));
       return (
-        <QuotePanel
-          card={{ name: copy.name, url: copy.artUrl, detail: levelOf(copy) }}
+        <SellSecretTerms
+          copy={copy}
+          terms={terms}
+          unread={spares.isError}
           balance={balance}
-          change={worth}
-          held={now ? { now, after: now - 1 } : null}
-          warning={
-            copy.lastCopy && (
-              <DealWarning>
-                Last copy of <b>{copy.name}</b>. It leaves your vault.
-              </DealWarning>
-            )
-          }
-          note="A sale cannot be taken back."
-        >
-          {confirmButton(`Sell for ${worth} dust`, "Selling…", () =>
-            sell.mutate({ secretPullId: copy.pullId, name: copy.name }),
-          )}
-          {backButton}
-        </QuotePanel>
+          selling={sell.isPending}
+          busy={busy || (spares.isError && spares.isFetching)}
+          offline={offline}
+          onSell={() => terms && sell.mutate({ read: terms, name: copy.name })}
+          onRetry={() => void spares.refetch()}
+          onBack={() => setPicked(null)}
+        />
       );
     }
     if (picked) {

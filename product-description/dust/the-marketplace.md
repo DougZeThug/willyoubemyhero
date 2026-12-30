@@ -37,6 +37,23 @@ for 60 dust". The drawer closes, a toast says "Up for 60 dust", and the card
 appears in your stall. Back goes to the list as it was left: the search, the open
 card and the place in it.
 
+Your collection can change while you are naming a price: somebody buys the other copy,
+or a trade goes through. The step follows it. It stays with the copy you tapped, by its
+own id, and never puts another one in its place, not even one that looks the same.
+
+- The other copy is gone and this is now your last: "You keep" goes, "This is now your
+  last copy of Kit Moss. When it sells, it leaves your vault." comes, and the button
+  reads "See the warning" and does nothing until you tap "Got it". Your price stays.
+- Another copy comes in: the warning goes and "You keep" is back.
+- The copy itself is gone, is already up for sale, or is the one player card that has to
+  stay: the step says which, and the button is "Pick another copy".
+- The collection can't be read: "Could not check your copies just now, so nothing is
+  listed.", and the button is "Try again".
+
+Tapping "List for 30 dust" asks for the collection once more before it lists, because the
+server lets the only copy of a secret go without a word. If the answer is not what the
+step said, nothing is listed and the step shows the new answer.
+
 A copy that is on your stall already stays in the list with "Up for sale" beside it and
 can't be tapped a second time. Of a player card one copy always stays: when the others
 are up for sale or in an offer, the last one reads "You keep this one". What stays is
@@ -177,6 +194,10 @@ rather see in somebody's collection than burn. The hint exists so nobody shelves
 a platinum for three by accident, which is the one mistake a free-text price
 field invites.
 
+Anything else in the price box, "0", "1.5" or "10000", brings "Enter a whole number
+from 1 to 9,999 dust." under it, and the button stays off. An empty box says nothing: it
+is on its way to a price.
+
 > Technical note: a price is immutable for the life of a listing. Re-pricing is
 > take it down and list it again. That is what lets a buyer trust the number on
 > the tile they tapped — the buy call carries no expected price, because the
@@ -259,7 +280,9 @@ both phones agree at their own pace.
 **Accessibility.** "List for 60 dust" is described by the card, its set and finish and what stays, so
 the button says which print it is about to anybody who does not see the picture. Every price is on its button as text, every level and finish
 is a word beside a colour, a face-down tile is labelled as one, and refusals are
-sentences. See [accessibility](../cross-cutting/accessibility.md).
+sentences. Closing "List a spare", from either of its steps and at any moment, puts the focus on the
+"List a spare" button of the stall, wherever the sheet was opened from: the button beside the shelf and
+the one under an empty shelf leave the page as the stall comes. See [accessibility](../cross-cutting/accessibility.md).
 
 ## Edge cases
 

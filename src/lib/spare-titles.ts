@@ -148,3 +148,38 @@ export function keptFinishes(copies: readonly Listed[], going: Listed): string |
   if (left.length === 0) return null;
   return finishesOf(left.map(({ item, committed }) => ({ finish: finishName(item), committed })));
 }
+
+/** What putting one copy up would mean, all of it out of one read of the spares. */
+export type CopyTerms<Copy> = {
+  /** The copy itself, as that read has it. */
+  copy: Copy;
+  /** Copies of its card, this one too. */
+  held: number;
+  /** The finishes that stay behind, or null where nothing does. */
+  keeps: string | null;
+  /** Whether the card leaves its owner with it. Only a secret can. */
+  last: boolean;
+};
+
+/**
+ * The terms of one copy, found by its own id: null when the read has no such copy. Another copy of
+ * the same card and finish is never an answer, however alike the two are.
+ */
+export function copyTerms<Copy extends Listed>(
+  copies: readonly Copy[],
+  picked: Listed,
+): CopyTerms<Copy> | null {
+  const copy = copies.find((c) => copyIdOf(c.item) === copyIdOf(picked.item));
+  if (!copy) return null;
+  const same = copies.filter((c) => cardKeyOf(c.item) === cardKeyOf(copy.item));
+  return {
+    copy,
+    held: same.length,
+    keeps: keptFinishes(same, copy),
+    last: copy.item.kind === "secret" && copy.item.lastCopy,
+  };
+}
+
+/** Whether two reads say the same about a copy: what it is, and what stays once it has gone. */
+export const sameTerms = (a: CopyTerms<Listed>, b: CopyTerms<Listed>) =>
+  finishName(a.copy.item) === finishName(b.copy.item) && a.keeps === b.keeps && a.last === b.last;

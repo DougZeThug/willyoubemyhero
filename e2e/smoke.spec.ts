@@ -109,6 +109,15 @@ test.describe("smoke", () => {
     await expect(current).toHaveAttribute("href", "/you");
   });
 
+  // The page comes in pieces on a slow signal, and a tap on Menu before the app is awake is only
+  // remembered by a listener that was there before the button was.
+  test("listens for an early tap before it draws the button", async ({ page }) => {
+    const html = await (await page.request.get("/players")).text();
+    const listener = html.indexOf("__nfEarlyTap");
+    expect(listener).toBeGreaterThan(-1);
+    expect(html.indexOf('data-early-tap="menu"')).toBeGreaterThan(listener);
+  });
+
   test("puts a skip link ahead of the whole nav", async ({ page, server }) => {
     void server;
     await page.goto("/leaderboard");
