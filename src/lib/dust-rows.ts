@@ -19,6 +19,8 @@ export type DustFailure =
   | "last_copy"
   | "too_fresh"
   | "staked"
+  // Not what was agreed to any more: the copy, its price, or what was said to stay.
+  | "changed"
   | "insufficient"
   | "unavailable";
 

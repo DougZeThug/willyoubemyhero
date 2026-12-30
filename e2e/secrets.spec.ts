@@ -530,6 +530,9 @@ test.describe("a secret in the pack", () => {
 
     await page.goBack();
     await expect(packRecap(page)).toBeVisible();
+    // On the line they left it from, and not at the top of a page they had read already.
+    await expect(act).toBeFocused();
+    await expect(act).toBeInViewport();
     expect(server.calls.filter((c) => /createTradeOffer|sellSecretCard/.test(c))).toHaveLength(0);
 
     // The plainer one goes, by its own id, and the line goes on being about the better one.
@@ -541,7 +544,10 @@ test.describe("a secret in the pack", () => {
     await expect(question).toContainText("You’ll keep your Rare. This sale is final.");
     const sale = page.waitForRequest((r) => !!r.postData()?.includes("secretPullId"));
     await question.getByRole("button", { name: "Sell for 15 dust" }).click();
-    expect((await sale).postData()).toContain('"older"');
+    const sent = (await sale).postData()!;
+    expect(sent).toContain('"older"');
+    // What the question had said would stay goes along, for the database to hold the sale to.
+    expect(sent).toMatch(/"agreed"[\s\S]*"keeps"/);
     await expect(question).toBeHidden();
     await expect(packRecord(page).getByText("Common sold · +15")).toBeVisible();
     await expect(packRecord(page).getByText("Upgrade", { exact: true })).toBeVisible();

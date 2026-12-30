@@ -10,7 +10,7 @@ import { FILM_SITS_MS, FILM_TURN } from "@/lib/film-landing";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
 import type { PackSlot } from "@/lib/pack";
 import { restingDeckOffset } from "@/lib/pack-handoff";
-import type { CopyAs, CopyNow, HeldCopy } from "@/lib/pack-now";
+import type { CopyNow, HeldCopy, KeptCopy } from "@/lib/pack-now";
 import { upgradeLabel, type PackOutcome } from "@/lib/pack-outcome";
 
 export type StandParticipant = {
@@ -58,7 +58,7 @@ export type StandSlot = {
    * The copies of this card that stay when the one in the slot goes, or null while nobody can
    * say. No sale is on offer then: a sale is final, and what it would leave is the question.
    */
-  others?: CopyAs[] | null;
+  others?: KeptCopy[] | null;
   /** Every copy of it they hold, the plainest first and this one among them, or null like `others`. */
   all?: HeldCopy[] | null;
   /** Where the very copy in this slot is today, or null for a slot that names none. */

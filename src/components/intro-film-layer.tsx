@@ -2,8 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import type { Box } from "@/lib/film-landing";
 import type { IntroFilm } from "@/lib/intro/film";
 import type { IntroFile } from "@/lib/intro/intro-file";
-import { loadIntroEngine, loadIntroFilm } from "@/lib/intro-films";
+import { loadIntroEngine, loadIntroFilm, UNDECODABLE } from "@/lib/intro-films";
 import { cn } from "@/lib/utils";
+
+/**
+ * The skip button's own words, for the eye. Under the card in every film, whatever the shape of the
+ * screen: the engine leaves that much room there (introPlace).
+ */
+export function SkipHint() {
+  return (
+    <p aria-hidden className="nf-film-hint">
+      Tap to skip
+    </p>
+  );
+}
 
 type Engine = Awaited<ReturnType<typeof loadIntroEngine>>;
 
@@ -50,8 +62,8 @@ export function IntroFilmLayer({
   onStands?: () => void;
   /** The last frame is drawn, and stays. */
   onEnd: () => void;
-  /** There was no film, or it stopped for good. */
-  onFail: () => void;
+  /** There was no film, or it stopped for good. "never" is one this browser cannot play at all. */
+  onFail: (again?: "never") => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -92,7 +104,17 @@ export function IntroFilmLayer({
         onLost,
       });
     const open = async () => {
-      const [engine, file] = await Promise.all([loadIntroEngine(), loadIntroFilm(source.url)]);
+      // Fetched side by side and waited for one after the other: a film that can never play here
+      // is no better off with an engine, so one that is slow or did not come has no say in it.
+      const coming = loadIntroEngine();
+      coming.catch(() => undefined);
+      const file = await loadIntroFilm(source.url);
+      if (gone()) return;
+      if (file === UNDECODABLE) {
+        tell.current.onFail("never");
+        return;
+      }
+      const engine = await coming;
       if (gone()) return;
       const made = file && (await makeFilm(engine, file));
       if (gone()) {

@@ -63,6 +63,18 @@ late, and goes when your last copy of a secret does. Nothing is downloaded befor
 so with Data Saver on it is there too. Where no introduction plays at all, with reduced motion or
 in a browser that cannot draw one, there is no button.
 
+Some browsers can draw but have no way to decode the video that nearly every film is made with. The
+card then comes up instead, with "This browser can't play it." and "Done". "Try again" is only for a
+film that did not load. An introduction without video in it plays there like anywhere else.
+
+> Technical note: which films need the video stands at the front of the file. A browser without any
+> decoder reads that much and no more, so its card comes up at once. One that has a decoder but not
+> for this kind of video finds out from the first film, which it downloads whole; from then on it
+> stops at the front as well.
+
+A card's name is never cut short on the receipt. In large type or on a small phone it takes as many
+lines as it needs, and the stamp and the button go under it where there is no room beside it.
+
 **Trading or selling a spare.** For a member with dust switched on, a spare's line ends in
 "Trade or sell". A tap opens a small window beside it with two buttons, "Trade this spare"
 first and "Sell for 15 dust" under it, and nothing has gone anywhere yet. A tap beside it or
@@ -72,7 +84,14 @@ Escape puts it away.
 this card in mind: "Offering your Common Pickles". It is this very copy that goes on the table and not the plainest one, as
 from anywhere else, and nothing is sent before somebody has been picked, the offer been read
 and "Send offer" pressed. If the copy has gone by then it says "That copy of Pickles can't be offered
-any more." and puts no other in its place. Going back leads to the receipt again.
+any more." and puts no other in its place. The print itself stands small beside that sentence, as long
+as it is there to give.
+
+"Cancel", or going back by any other way, leads to the receipt again: the same line at the same height
+on the screen, with the focus on what was pressed, or on the card where nothing can be done with the
+copy any more. That waits for the pack and the vault to answer, however long they take, and is
+dropped for somebody who has scrolled, tapped or typed in the meantime. A pack page opened from anywhere
+else starts at its top.
 
 **An upgrade** ends in "Compare copies" instead. "This spare" would be the better one there,
 which is what the line is about, so the window has every copy of the card you hold, the plainest
@@ -83,8 +102,7 @@ own finish and price. Two that are alike are one entry, "2 × Common", and one o
 that is up for sale or in an offer says so and has no buttons. With an older copy sold from here
 the line goes on being about the card this pack dealt: it keeps its stamp and ends in "Common sold
 · +15". A chosen copy that has left or changed by the time of the question is not sold, and no other
-is sold in its place. That is looked up right before the sale and not in it: a finish that
-is re-rolled on another phone in that very moment is paid at its new price.
+is sold in its place.
 
 Where no other copy would stay there is no spare to hand on, and the line says "Sell for N"
 alone, which only a secret's last copy can.
@@ -105,7 +123,13 @@ it when two lines would sound the same.
 
 The question asks the vault again as it opens, and selling waits for the answer: the
 other phone may have traded the other copy away. When the vault cannot be read there is
-no way to sell, only "Keep it" and "Try again". Put away, by its button or Escape, the
+no way to sell, only "Keep it" and "Try again". What the question said goes along with the sale: the
+finish of the copy, what it pays and every copy that stays. If any of it is no longer true
+at the very moment of the sale, because another phone was quicker, nothing is sold. The line beside
+the button says "Not sold. Your copies just changed", the question shows what is true now, and it
+takes another press to sell on that. (The database has to have
+been given a function for that: see
+[the tap that starts something](../dust/milling-and-selling.md#the-tap-that-starts-something).) Put away, by its button or Escape, the
 focus is back on the button at the end of that line, or on the card's name in it when that
 button has gone.
 

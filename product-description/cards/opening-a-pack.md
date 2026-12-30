@@ -311,8 +311,9 @@ onto the one on the stand, which now lies face up, and its name and the button f
 film that ends in a shower of its own over the finished card comes down while that is still
 falling, and gets no confetti on top of it. Any other gets the usual, once the card is there.
 A tap anywhere, or Escape, goes straight to the card: the picture it was tapped away at
-dissolves into it. The first film in a pack says so, with "Tap to skip" at the bottom edge for
-about three seconds. The ones after it play clean.
+dissolves into it. The first film you see of a pack says so, with "Tap to skip" at the bottom edge
+for about three seconds, here or in [the recap](what-you-pulled.md) when none has played before it.
+The ones after it play clean. One that never came on the screen does not count.
 
 - **Only the first pull.** After that the card turns as it always has, also when a copy comes
   with a better finish or level. A card you no longer have a copy of counts as new when it
@@ -421,6 +422,9 @@ card", "You now hold 3 of this card").
   itself, holding each face-down for a beat so the flip is seen and waiting for
   each face to arrive before the next. Pressed while a card is still on its way
   over, it waits for that one too, and no card is passed by.
+  Three spares take 6.4 seconds to the recap, three new Commons 7.9, and more
+  with each step a card's light climbs. Each face is on its own for about two
+  thirds of a second before the next card comes.
 - **A query answering mid-climb** rebuilds the cards behind the stand. The climb
   goes on from the step it was on rather than starting again.
 - **Turning a card twice** is impossible. Two independent latches, both read

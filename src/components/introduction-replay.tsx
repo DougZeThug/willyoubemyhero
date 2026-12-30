@@ -8,17 +8,19 @@ import {
 } from "react";
 import { Clapperboard } from "lucide-react";
 import { HoloCard, type HoloGestures } from "@/components/holo-card";
-import { IntroFilmLayer, type RunningFilm } from "@/components/intro-film-layer";
+import { IntroFilmLayer, SkipHint, type RunningFilm } from "@/components/intro-film-layer";
 import { IntroductionTitle } from "@/components/introduction-takeover";
 import { PresentationMode } from "@/components/presentation-mode";
 import { TierScope } from "@/components/tier-scope";
 import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
 import { useCardGyro } from "@/hooks/use-card-gyro";
 import type { useIntroductionReplay } from "@/hooks/use-introduction-replay";
+import type { SkipCue } from "@/hooks/use-pack-film";
 import { useBodyScrollLock, useEscape, useModalSurface } from "@/hooks/use-modal-surface";
 import type { Edition } from "@/lib/card-edition";
 import type { Rarity } from "@/lib/card-rarity";
 import { swallowSecondTap } from "@/lib/double-tap";
+import { introPlace } from "@/lib/intro/place";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +48,8 @@ export function IntroductionChip({
   );
 }
 
-type Stage = "waiting" | "film" | "ending" | "card" | "failed";
+/** "still" is the card with no film before it: this browser cannot play that one. */
+type Stage = "waiting" | "film" | "ending" | "card" | "still" | "failed";
 
 /**
  * As on the crowd screens, a film that is stuck is overruled on a timer. A longer wait
@@ -58,6 +61,9 @@ const DEADLINES: Partial<Record<Stage, { ms: number; next: Stage }>> = {
   // The film's last frame fades off the live card, which stands in the same place.
   ending: { ms: 200, next: "card" },
 };
+
+/** Where the card stands without a film to say so: as in one, with its own shape for the art's. */
+const stillPlace: RunningFilm["placeCard"] = (w, h) => introPlace(w, h, { W: 5, H: 7 });
 
 /** The way a card leans when it has the screen to itself. */
 const LEANING: HoloGestures = { gyro: true };
@@ -95,6 +101,7 @@ function ReplayScreen({
   rarity,
   edition = "standard",
   backContent,
+  cue,
 }: {
   playing: NonNullable<Replay["playing"]>;
   onAgain: () => void;
@@ -106,10 +113,15 @@ function ReplayScreen({
   /** Left out for a secret, which has a level and no finish. */
   edition?: Edition;
   backContent: ReactNode;
+  /** Where the first film is the one to say that a tap skips it. Left out, none of them does. */
+  cue?: SkipCue;
 }) {
   const [stage, setStage] = useState<Stage>("waiting");
   const [film, setFilm] = useState<RunningFilm | null>(null);
-  const { gyro } = useCardGyro(stage === "card");
+  /** This one says it, to its end: by then it has been said, and no other film is to. */
+  const [hint, setHint] = useState(false);
+  const live = stage === "card" || stage === "still";
+  const { gyro } = useCardGyro(live);
 
   useEffect(() => {
     const deadline = DEADLINES[stage];
@@ -121,7 +133,7 @@ function ReplayScreen({
   const surfaceRef = useModalSurface<HTMLDivElement>();
   useBodyScrollLock();
   useEscape(onDone);
-  const over = stage === "card" || stage === "failed";
+  const over = live || stage === "failed";
   useEffect(() => {
     // Off the skip button, which has just gone. On a reader this says the name again.
     if (over) surfaceRef.current?.focus();
@@ -139,19 +151,9 @@ function ReplayScreen({
       className="fixed inset-0 z-50 overflow-hidden bg-black text-foreground outline-none"
     >
       <PresentationMode active />
-      {(stage === "waiting" || stage === "failed") && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center px-6">
-          {stage === "waiting" ? (
-            <IntroductionTitle name={name} team={null} />
-          ) : (
-            <p role="alert" className="text-center text-body">
-              The introduction didn&apos;t load.
-            </p>
-          )}
-        </div>
-      )}
-      {film && (stage === "ending" || stage === "card") && (
-        <PlacedCard place={film.placeCard}>
+      <NoFilmYet stage={stage} name={name} />
+      {(stage === "ending" || live) && (
+        <PlacedCard place={film?.placeCard ?? stillPlace}>
           <HoloCard
             frontUrl={card?.front ?? null}
             backUrl={card?.back ?? null}
@@ -160,7 +162,7 @@ function ReplayScreen({
             edition={edition}
             tilt="hero"
             // Its light takes a WebGL context, and the film has to have given its own back.
-            interactive={stage === "card"}
+            interactive={live}
             gestures={gyro ? LEANING : undefined}
             backContent={backContent}
           />
@@ -179,13 +181,19 @@ function ReplayScreen({
             onStart={(running) => {
               setFilm(running);
               setStage("film");
+              // One started behind a locked screen is over at once, and has told nobody anything.
+              if (!cue?.due || document.hidden) return;
+              setHint(true);
+              cue.said();
             }}
             onEnd={() => setStage("ending")}
             // Halfway through there is a card to go to. Before that there is nothing.
-            onFail={() => setStage(film ? "ending" : "failed")}
+            // Asking again is for a film that did not come, and not for one that never will.
+            onFail={(again) => setStage(film ? "ending" : again === "never" ? "still" : "failed")}
           />
         </div>
       )}
+      {hint && stage === "film" && <SkipHint />}
       {film && stage === "film" && (
         <button
           type="button"
@@ -200,6 +208,22 @@ function ReplayScreen({
       )}
       <ReplayButtons stage={stage} onAgain={onAgain} onDone={onDone} />
     </TierScope>
+  );
+}
+
+/** Who it is about while it loads, and what became of it when it did not. */
+function NoFilmYet({ stage, name }: { stage: Stage; name: string }) {
+  if (stage !== "waiting" && stage !== "failed") return null;
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center px-6">
+      {stage === "waiting" ? (
+        <IntroductionTitle name={name} team={null} />
+      ) : (
+        <p role="alert" className="text-center text-body">
+          The introduction didn&apos;t load.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -219,7 +243,15 @@ function ReplayButtons({
     onDone();
   };
   return (
-    <div className="absolute inset-x-0 bottom-0 flex justify-center gap-3 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+    <div className="absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-x-3 gap-y-2 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      {stage === "still" && (
+        // Large letters reach up over the foot of the card, so it brings a ground of its own.
+        <p className="mx-auto w-full text-center text-sm" role="status">
+          <span className="rounded-md bg-black/80 box-decoration-clone px-2 py-1">
+            This browser can’t play it.
+          </span>
+        </p>
+      )}
       {stage === "waiting" ? (
         // Late, so that it does not flash by when the film is here already.
         <button
@@ -231,9 +263,11 @@ function ReplayButtons({
         </button>
       ) : (
         <>
-          <button type="button" onClick={onAgain} className="nf-btn nf-btn-alt nf-btn-sm">
-            {stage === "failed" ? "Try again" : "Play again"}
-          </button>
+          {stage !== "still" && (
+            <button type="button" onClick={onAgain} className="nf-btn nf-btn-alt nf-btn-sm">
+              {stage === "failed" ? "Try again" : "Play again"}
+            </button>
+          )}
           <button type="button" onClick={leave} className="nf-btn nf-btn-alt nf-btn-sm">
             Done
           </button>

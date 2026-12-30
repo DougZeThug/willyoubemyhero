@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireAdmin, requireMember } from "./require-auth.server";
@@ -11,6 +12,7 @@ import { uuid as zuuid } from "./zod-uuid";
 import { sqlNull } from "./rpc-null";
 import { adminDb } from "./admin-db.server";
 import { noStore } from "./no-store.server";
+import type { AgreedSale } from "./agreed-sale";
 
 /**
  * Dust: what a spare is worth, and what it buys.
@@ -48,6 +50,53 @@ export const getDustBalance = createServerFn({ method: "GET" }).handler(async ()
   return { balance: data ?? 0 };
 });
 
+/** Left out by an app that was opened before there was any, and then the sale asks for none. */
+const agreed = z
+  .object({
+    finish: z.string().max(40),
+    pays: z.number().int(),
+    keeps: z.array(z.string().max(60)).max(1000),
+  })
+  .optional();
+
+/**
+ * One copy to the house, on the terms its owner read and no other.
+ *
+ * The phone looks at the collection before it asks, and another phone can be quicker than that.
+ * So what was said to go, to come in and to stay is compared once more by the database, in the
+ * same locked transaction that takes the copy, and answered `changed` when any of it is no longer
+ * so. Nothing is written then.
+ *
+ * A database that has not been given that function yet sells as it always did. Migrations are run
+ * by hand in production, and the app must not stop selling in between.
+ */
+async function sellAsAgreed(
+  me: string,
+  kind: "roster" | "secret",
+  copyId: string,
+  terms: AgreedSale | undefined,
+): Promise<unknown> {
+  // The generated types have not met this one, which is added by hand in production.
+  const db: SupabaseClient = await adminDb();
+  if (terms) {
+    const { data, error } = await db.rpc("sell_copy_as_agreed", {
+      _participant_id: me,
+      _kind: kind,
+      _copy_id: copyId,
+      _finish: terms.finish,
+      _pays: terms.pays,
+      _keeps: terms.keeps,
+    });
+    if (!error) return data;
+    if (error.code !== "PGRST202") throw new Error(error.message);
+  }
+  const { data, error } = await (kind === "roster"
+    ? db.rpc("mill_card_copy", { _participant_id: me, _card_copy_id: copyId })
+    : db.rpc("sell_secret_card", { _participant_id: me, _secret_pull_id: copyId }));
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 /**
  * Burn a spare roster copy for dust.
  *
@@ -57,17 +106,16 @@ export const getDustBalance = createServerFn({ method: "GET" }).handler(async ()
  * asking.
  */
 export const millCardCopy = createServerFn({ method: "POST" })
-  .validator((d: unknown) => z.object({ cardCopyId: zuuid() }).parse(d))
+  .validator((d: unknown) => z.object({ cardCopyId: zuuid(), agreed }).parse(d))
   .handler(async ({ data }) => {
     const me = await requireMember();
     noStore();
-    const sb = await adminDb();
-    const { data: raw, error } = await sb.rpc("mill_card_copy", {
-      _participant_id: me,
-      _card_copy_id: data.cardCopyId,
-    });
-    if (error) throw new Error(error.message);
-    const result = raw as MillCardCopyResult | null;
+    const result = (await sellAsAgreed(
+      me,
+      "roster",
+      data.cardCopyId,
+      data.agreed,
+    )) as MillCardCopyResult | null;
     if (!result?.ok) {
       return { ok: false as const, reason: result?.reason ?? ("not_found" as const) };
     }
@@ -93,17 +141,16 @@ export const millCardCopy = createServerFn({ method: "POST" })
  * participant row lock, and this handler's whole job is to prove who is asking.
  */
 export const sellSecretCard = createServerFn({ method: "POST" })
-  .validator((d: unknown) => z.object({ secretPullId: zuuid() }).parse(d))
+  .validator((d: unknown) => z.object({ secretPullId: zuuid(), agreed }).parse(d))
   .handler(async ({ data }) => {
     const me = await requireMember();
     noStore();
-    const sb = await adminDb();
-    const { data: raw, error } = await sb.rpc("sell_secret_card", {
-      _participant_id: me,
-      _secret_pull_id: data.secretPullId,
-    });
-    if (error) throw new Error(error.message);
-    const result = raw as SellSecretResult | null;
+    const result = (await sellAsAgreed(
+      me,
+      "secret",
+      data.secretPullId,
+      data.agreed,
+    )) as SellSecretResult | null;
     if (!result?.ok) {
       return { ok: false as const, reason: result?.reason ?? ("not_found" as const) };
     }

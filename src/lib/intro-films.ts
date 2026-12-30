@@ -2,7 +2,7 @@
 //
 // The engine that plays them is reached through import() only: it is a page of shaders
 // and sound that most screens never run.
-import { readIntroFile, type IntroFile } from "./intro/intro-file";
+import { clipAhead, readIntroFile, type ClipKind, type IntroFile } from "./intro/intro-file";
 import { MAX_INTRO_BYTES } from "./media";
 
 export const loadIntroEngine = () => import("./intro/film");
@@ -17,8 +17,15 @@ const KEEP = 2;
  */
 export const ASK_AGAIN_MS = 5 * 60_000;
 
+/**
+ * A film whose moving pictures this browser has no decoder for. Not null, which is a film that did
+ * not come: this one will not play however often it is asked for.
+ */
+export const UNDECODABLE = "undecodable";
+type Film = IntroFile | typeof UNDECODABLE;
+
 /** A film, the address it came from, which edition of the file that was, and when we asked. */
-type Fetched = { url: string; edition: string; file: IntroFile | null; askedAt: number };
+type Fetched = { url: string; edition: string; file: Film | null; askedAt: number };
 
 const kept = new Map<string, Promise<Fetched>>();
 
@@ -43,15 +50,63 @@ async function fetchFilm(url: string, held?: Fetched): Promise<Fetched> {
   return { url, edition, file: await readFilm(res), askedAt };
 }
 
-async function readFilm(res: Response): Promise<IntroFile | null> {
+/** What the browser said about each kind of video. It would say the same again. */
+const decodes = new Map<string, Promise<boolean>>();
+/** It has said no before, or has no decoder that a film could drive. */
+let refuses = typeof VideoDecoder === "undefined";
+
+async function canDecode({ codec, w, h }: ClipKind) {
+  if (typeof VideoDecoder === "undefined") return false;
+  const kind = `${codec} ${w} ${h}`;
+  const says =
+    decodes.get(kind) ??
+    VideoDecoder.isConfigSupported({ codec, codedWidth: w, codedHeight: h }).then(
+      ({ supported }) => supported !== false,
+      // Not an answer. The engine finds out for itself, and that can be tried again.
+      () => true,
+    );
+  decodes.set(kind, says);
+  if (!(await says)) refuses = true;
+  return says;
+}
+
+/**
+ * The body, or that there is no point in it. Most films are a small header and then megabytes of
+ * coded video, so where that is known to be no use it is read as far as the header. The ones
+ * without any play in every browser, and come whole.
+ */
+async function readBody(res: Response): Promise<Uint8Array | typeof UNDECODABLE> {
+  const reader = refuses ? res.body?.getReader() : undefined;
+  if (!reader) return new Uint8Array(await res.arrayBuffer());
+  let bytes = new Uint8Array(0);
+  let clip: ClipKind | null | undefined;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return bytes;
+    const more = new Uint8Array(bytes.length + value.length);
+    more.set(bytes);
+    more.set(value, bytes.length);
+    bytes = more;
+    if (clip !== undefined) continue;
+    clip = clipAhead(bytes);
+    if (clip && !(await canDecode(clip))) {
+      await reader.cancel();
+      return UNDECODABLE;
+    }
+  }
+}
+
+async function readFilm(res: Response): Promise<Film | null> {
   if (!res.ok) return null;
   // Asked before the body is read: something enormous should not reach a phone's memory.
   if (Number(res.headers.get("content-length")) > MAX_INTRO_BYTES) {
     await res.body?.cancel();
     return null;
   }
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  return bytes.length > MAX_INTRO_BYTES ? null : readIntroFile(bytes);
+  const bytes = await readBody(res);
+  if (bytes === UNDECODABLE) return bytes;
+  const file = bytes.length > MAX_INTRO_BYTES ? null : readIntroFile(bytes);
+  return file?.clip && !(await canDecode(file.clip)) ? UNDECODABLE : file;
 }
 
 /** Looks for a better take beside the one in use, which nobody has to wait for. */
@@ -72,8 +127,8 @@ async function current(key: string, url: string, held: Promise<Fetched> | undefi
   return fetchFilm(url, had).catch(() => had ?? { url, edition: "", file: null, askedAt: 0 });
 }
 
-/** The film at `url`, or null when there is none to play. Never rejects. */
-export async function loadIntroFilm(url: string): Promise<IntroFile | null> {
+/** The film at `url`, or null when there is none to play just now. Never rejects. */
+export async function loadIntroFilm(url: string): Promise<Film | null> {
   const key = keyOf(url);
   const film = current(key, url, kept.get(key));
   // Put back at the end, so what goes is what was wanted longest ago.

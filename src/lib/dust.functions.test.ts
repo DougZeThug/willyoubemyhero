@@ -174,6 +174,77 @@ describe("spending dust", () => {
   );
 });
 
+describe("a sale on the terms somebody read", () => {
+  const agreed = { finish: "common", pays: 15, keeps: ["rare", "epic:market"] };
+  const SOLD = { ok: true, awarded: 15, tier: "common", secretCardId: "sc", balance: 15 };
+  const NOT_THERE = { error: { code: "PGRST202", message: "no such function" } };
+  const names = () => mock.client.rpc.mock.calls.map(([name]) => name);
+
+  it.each([
+    ["sellSecretCard", SELL, "secret", PULL_ID],
+    ["millCardCopy", MILL, "roster", COPY],
+  ] satisfies [keyof Mod, object, string, string][])(
+    "%s has the database hold it to them, for the token holder",
+    async (name, data, kind, id) => {
+      withDb({ "rpc.sell_copy_as_agreed": { data: SOLD } });
+      expect(await call(name, { ...data, agreed, participantId: THEM })).toMatchObject({
+        ok: true,
+        awarded: 15,
+      });
+      expect(mock.client.rpc).toHaveBeenCalledExactlyOnceWith("sell_copy_as_agreed", {
+        _participant_id: ME,
+        _kind: kind,
+        _copy_id: id,
+        _finish: "common",
+        _pays: 15,
+        _keeps: ["rare", "epic:market"],
+      });
+    },
+  );
+
+  it("passes on that they are no longer true, and does not sell it the other way instead", async () => {
+    withDb({
+      "rpc.sell_copy_as_agreed": { data: { ok: false, reason: "changed" } },
+      "rpc.sell_secret_card": { data: SOLD },
+    });
+    expect(await call("sellSecretCard", { ...SELL, agreed })).toEqual({
+      ok: false,
+      reason: "changed",
+    });
+    expect(names()).toEqual(["sell_copy_as_agreed"]);
+  });
+
+  it.each([
+    ["sellSecretCard", SELL, "sell_secret_card"],
+    ["millCardCopy", MILL, "mill_card_copy"],
+  ] satisfies [keyof Mod, object, string][])(
+    "%s still sells on a database that has no such function yet",
+    async (name, data, rpc) => {
+      withDb({ "rpc.sell_copy_as_agreed": NOT_THERE, [`rpc.${rpc}`]: { data: SOLD } });
+      expect(await call(name, { ...data, agreed })).toMatchObject({ ok: true });
+      expect(names()).toEqual(["sell_copy_as_agreed", rpc]);
+    },
+  );
+
+  it("does not take any other failure for a database without it", async () => {
+    // It may have sold, or be about to. Asked again the other way it would go without the terms.
+    withDb({
+      "rpc.sell_copy_as_agreed": { error: { code: "57014", message: "timed out" } },
+      "rpc.sell_secret_card": { data: SOLD },
+    });
+    await expect(call("sellSecretCard", { ...SELL, agreed })).rejects.toThrow("timed out");
+    expect(names()).toEqual(["sell_copy_as_agreed"]);
+  });
+
+  it.each([
+    ["no list of what stays", { finish: "common", pays: 15 }],
+    ["a price that is no number", { ...agreed, pays: "15" }],
+  ])("refuses terms with %s", async (_, terms) => {
+    await expect(call("sellSecretCard", { ...SELL, agreed: terms })).rejects.toThrow();
+    expect(names()).toEqual([]);
+  });
+});
+
 describe("setDustEnabled", () => {
   const toggle = (
     enabled: boolean,

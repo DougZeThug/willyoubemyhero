@@ -104,14 +104,24 @@ you tapped, by its own id, and never put another one in its place.
 - The collection can't be read: "Could not check your copies just now, so nothing is
   sold.", with "Try again".
 
-Tapping "Sell for 120 dust" asks for the collection once more before it sells, because
-the server lets the only copy of a secret go without a word. If anything is different from
-what you read (which copies stay, how many, what they are promised to, what it pays, or
-whether this one can go at all), nothing is sold and the terms show the new answer. That
-narrows the gap and does not close it: the server is told which copy to take and not what
-you had read about the others, so a change in the last instant before the sale is not
-caught. A burn asks no second time: the server itself refuses the last copy of a player
-card.
+Tapping "Sell for 120 dust" asks for the collection once more before it sells. If anything
+is different from what you read (which copies stay, how many, what they are promised to,
+what it pays, or whether this one can go at all), nothing is sold and the terms show the
+new answer.
+
+A sale and a burn both take what you read along, and Postgres compares it with what is
+true under the same lock as the sale itself. So a change in the last instant is caught
+too, from whichever phone it came: nothing goes and nothing is paid. A sale says "Not
+sold. Your copies just changed" and shows its terms anew, with "Got it" before it can be
+pressed again. A burn says "Not burned. Your copies just changed" and goes back to the
+list.
+
+> Technical note: the comparison is `sell_copy_as_agreed`, which is added to the live
+> database by hand. Until that has been done the app sells through the older functions,
+> which ask for the copy and not for what was read. Everything in the list below is still
+> checked under the lock then, and the phone still asks for the collection before it sells,
+> but a change in the very last instant goes unnoticed: a secret can be sold with other
+> copies staying than were read.
 
 What is decided at that instant, and decided in Postgres rather than on the
 phone:
@@ -122,7 +132,8 @@ phone:
   race, so it is answered under a lock on your player row rather than in the
   button that was drawn a minute ago.
 - **What it pays.** The edition or the level on that copy, run through the
-  ladder. Not the finish the phone believes; the finish on the row.
+  ladder. Not the finish the phone believes; the finish on the row. Where the two
+  differ, nothing is sold.
 
 ### While it runs
 
@@ -146,11 +157,12 @@ rule guarantees a copy survives, so your claim on the card survives with it.
 
 On refusal, nothing at all is touched and the reason is a sentence:
 
-| What happened                              | What it says                                  |
-| ------------------------------------------ | --------------------------------------------- |
-| It is your only copy of a roster card      | "That is your only copy"                      |
-| It is staked on a pending offer, or listed | "That one is on an open offer or up for sale" |
-| Dust is switched off                       | The screen never offers the counter at all    |
+| What happened                              | What it says                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------------- |
+| It is your only copy of a roster card      | "That is your only copy"                                                        |
+| What you had read is not true any more     | "Not sold. Your copies just changed", or "Not burned. Your copies just changed" |
+| It is staked on a pending offer, or listed | "That one is on an open offer or up for sale"                                   |
+| Dust is switched off                       | The screen never offers the counter at all                                      |
 
 ## Why an unsettled finish pays the floor rather than being refused
 
@@ -190,18 +202,18 @@ exactly that reason. See [the shop](the-shop.md).
 
 ## Cancel and interrupt
 
-| Event                                       | Before the tap                                                                                                                   | After the tap                                                                                                                                                                                             |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Back, or closing a sheet                    | Nothing to cancel. The confirm on a last secret copy is a real cancel: dismiss it and nothing is sent.                           | Nothing to undo. The copy is gone and the dust is banked.                                                                                                                                                 |
-| Navigating away inside the app              | No effect.                                                                                                                       | The call has already left; the answer lands in the cache and the balance is correct wherever you go.                                                                                                      |
-| Reload                                      | No effect.                                                                                                                       | The copy is gone and the balance is what the server says. The screen is rebuilt from that.                                                                                                                |
-| Backgrounded                                | No effect.                                                                                                                       | The write completes or fails on its own. The lists and the balance are re-read on the next focus.                                                                                                         |
-| Network lost mid-request                    | Nothing was in flight.                                                                                                           | The toast says it could not be done. Whether it landed is settled by the balance on the next look — a mill is keyed to the copy it consumed, so it cannot be paid twice however many times it is retried. |
-| The request fails or times out              | Not applicable.                                                                                                                  | "Could not burn that one" or "Could not sell that one". Nothing partial: either the copy is deleted and the dust is filed, or neither.                                                                    |
-| The token expires or is cleared             | The counters stop being drawn, because no balance can be asked for.                                                              | The write already carried a valid token or was refused outright. Nothing half-finished survives the expiry.                                                                                               |
-| Changed by someone else                     | Somebody accepting a trade that takes your second copy away makes a listed row stale; the tap is then refused as your only copy. | A copy that left by another route between the tap and the answer is refused rather than double-spent.                                                                                                     |
-| A second tab or device                      | Both show the same lists.                                                                                                        | The other tab's list is stale until its next focus, and a tap on a milled copy is refused with a reason rather than paying twice.                                                                         |
-| Reduced motion or presentation mode changes | No effect.                                                                                                                       | No effect.                                                                                                                                                                                                |
+| Event                                       | Before the tap                                                                                                                              | After the tap                                                                                                                                                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Back, or closing a sheet                    | Nothing to cancel. The confirm on a last secret copy is a real cancel: dismiss it and nothing is sent.                                      | Nothing to undo. The copy is gone and the dust is banked.                                                                                                                                                 |
+| Navigating away inside the app              | No effect.                                                                                                                                  | The call has already left; the answer lands in the cache and the balance is correct wherever you go.                                                                                                      |
+| Reload                                      | No effect.                                                                                                                                  | The copy is gone and the balance is what the server says. The screen is rebuilt from that.                                                                                                                |
+| Backgrounded                                | No effect.                                                                                                                                  | The write completes or fails on its own. The lists and the balance are re-read on the next focus.                                                                                                         |
+| Network lost mid-request                    | Nothing was in flight.                                                                                                                      | The toast says it could not be done. Whether it landed is settled by the balance on the next look — a mill is keyed to the copy it consumed, so it cannot be paid twice however many times it is retried. |
+| The request fails or times out              | Not applicable.                                                                                                                             | "Could not burn that one" or "Could not sell that one". Nothing partial: either the copy is deleted and the dust is filed, or neither.                                                                    |
+| The token expires or is cleared             | The counters stop being drawn, because no balance can be asked for.                                                                         | The write already carried a valid token or was refused outright. Nothing half-finished survives the expiry.                                                                                               |
+| Changed by someone else                     | Somebody accepting a trade that takes your second copy away makes a listed row stale; the tap is then refused, because your copies changed. | A copy that left by another route between the tap and the answer is refused rather than double-spent.                                                                                                     |
+| A second tab or device                      | Both show the same lists.                                                                                                                   | The other tab's list is stale until its next focus, and a tap on a milled copy is refused with a reason rather than paying twice.                                                                         |
+| Reduced motion or presentation mode changes | No effect.                                                                                                                                  | No effect.                                                                                                                                                                                                |
 
 ## Interactions with other systems
 

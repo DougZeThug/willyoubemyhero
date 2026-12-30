@@ -33,7 +33,7 @@ import { activeEventId } from "./active-event.server";
 import { nudge } from "./send-nudge";
 import { secretFaces, viewerSecretCardIds } from "./secret-visibility.server";
 import { noStore } from "./no-store.server";
-import { readAllRows } from "./paged-read.server";
+import { readAllRows, readAllRowsById } from "./paged-read.server";
 
 /**
  * The Trading Post: moving a spare card from one member to another.
@@ -291,46 +291,52 @@ export const getTradeSpares = createServerFn({ method: "GET" })
     if (epsError) throw epsError;
     const ids = eps.map((r) => r.id);
 
-    const [{ data: allCopies, error }, { data: dupes, error: dupeError }] = await Promise.all([
+    // Whole, and not as much of them as one answer holds: a sale tells the database every copy that
+    // was said to stay, and one that is missing from here would refuse it each time.
+    const [allCopies, held] = await Promise.all([
       ids.length
-        ? sb
-            .from("card_copies")
-            // THE EDITION IS IN THIS RESPONSE, and that is a deliberate widening
-            // rather than an oversight: you cannot choose which copy to hand over,
-            // or judge which one you are being offered, without seeing the finish
-            // on it. The exposure is inherent to per-copy trading.
-            //
-            // It used to carry a caveat that the value was only a client's claim.
-            // It is not, any more — 20260826120000 moved the derivation into
-            // `record_card_pulls`, so a `'pull'` copy's finish is Postgres's own.
-            // `edition_asserted_by` rides along because dust pays by edition and
-            // only for a server-decided one, so the burn affordance has to be able
-            // to quote the honest number; `adopt` and commissioner `grant` copies
-            // stay `'client'` and pay the flat floor.
-            //
-            // It stays out of the PUBLIC record either way: see the summary
-            // builder in accept_trade_offer.
-            .select(
-              "id, event_participant_id, edition, edition_asserted_by, source, acquired_on, created_at",
-            )
-            .eq("participant_id", data.participantId)
-            .in("event_participant_id", ids)
-            .returns<SpareCopyRow[]>()
-        : { data: [], error: null },
+        ? readAllRowsById<SpareCopyRow>((after) =>
+            sb
+              .from("card_copies")
+              // THE EDITION IS IN THIS RESPONSE, and that is a deliberate widening
+              // rather than an oversight: you cannot choose which copy to hand over,
+              // or judge which one you are being offered, without seeing the finish
+              // on it. The exposure is inherent to per-copy trading.
+              //
+              // It used to carry a caveat that the value was only a client's claim.
+              // It is not, any more — 20260826120000 moved the derivation into
+              // `record_card_pulls`, so a `'pull'` copy's finish is Postgres's own.
+              // `edition_asserted_by` rides along because dust pays by edition and
+              // only for a server-decided one, so the burn affordance has to be able
+              // to quote the honest number; `adopt` and commissioner `grant` copies
+              // stay `'client'` and pay the flat floor.
+              //
+              // It stays out of the PUBLIC record either way: see the summary
+              // builder in accept_trade_offer.
+              .select(
+                "id, event_participant_id, edition, edition_asserted_by, source, acquired_on, created_at",
+              )
+              .eq("participant_id", data.participantId)
+              .in("event_participant_id", ids)
+              .gt("id", after)
+              .order("id")
+              .returns<SpareCopyRow[]>(),
+          )
+        : [],
       // EVERY copy, duplicate or not. A secret you own one of is still yours to
       // give — unlike a roster card there is no public count riding on you keeping
       // one. Which means this query is also where `lastCopy` is worked out, so the
       // tile can say so before somebody hands away their only mythic.
-      sb
-        .from("secret_card_pulls")
-        .select("id, secret_card_id, tier")
-        .eq("participant_id", data.participantId)
-        .returns<Pick<SecretPullRow, "id" | "secret_card_id" | "tier">[]>(),
+      readAllRowsById((after) =>
+        sb
+          .from("secret_card_pulls")
+          .select("id, secret_card_id, tier")
+          .eq("participant_id", data.participantId)
+          .gt("id", after)
+          .order("id")
+          .returns<Pick<SecretPullRow, "id" | "secret_card_id" | "tier">[]>(),
+      ),
     ]);
-    if (error) throw error;
-    if (dupeError) throw dupeError;
-
-    const held = dupes;
 
     const perCard = new Map<string, number>();
     for (const r of held) perCard.set(r.secret_card_id, (perCard.get(r.secret_card_id) ?? 0) + 1);

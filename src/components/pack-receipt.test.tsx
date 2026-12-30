@@ -1,9 +1,9 @@
 // The question before a sale, from what the vault answers to where the focus lands. It cannot be
 // taken back, so it names the print that goes and the ones that stay, and is silent on neither.
 import { useState, type ComponentProps } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackReceipt } from "./pack-receipt";
 import type { PackRosterSlot, PackSecretSlot, PackSlot } from "@/lib/pack";
 import type { HeldCopies } from "@/lib/pack-now";
@@ -75,8 +75,8 @@ function Receipt({ vault, slot = pickles, offline = false, onSell, onTrade, onRe
       pullCounts={undefined}
       progress={null}
       onLook={() => {}}
-      onSell={async (i, other) => {
-        const failure = (await onSell?.(i, other)) ?? null;
+      onSell={async (i, agreed, other) => {
+        const failure = (await onSell?.(i, agreed, other)) ?? null;
         if (!failure && !other) setSold({ [i]: 15 });
         return failure;
       }}
@@ -125,7 +125,8 @@ describe("what the question says", () => {
     expect(dialog).toHaveTextContent("This is your last copy. The card leaves your Vault, and this sale is final."); // prettier-ignore
     await userEvent.click(sell()!);
     await shut();
-    expect(onSell).toHaveBeenCalledTimes(1);
+    // An empty list is what they agreed to as well: nothing stays.
+    expect(onSell).toHaveBeenCalledExactlyOnceWith(0, { finish: "common", pays: 15, keeps: [] }, undefined); // prettier-ignore
   });
 
   it("goes by a player card's finish, and keeps its last copy off the table", async () => {
@@ -195,6 +196,25 @@ describe("a sale that did not go through", () => {
     expect(dialog).not.toHaveTextContent("Nothing was sold");
     expect(within(dialog).queryByRole("alert")).toBeNull();
   });
+});
+
+it("puts what is true now in the question when the sale was refused for it, and asks again", async () => {
+  // Another phone sold the Rare in the moment between the question and the press.
+  const onSell = vi.fn<NonNullable<Props["onSell"]>>(async () => null);
+  onSell.mockResolvedValueOnce("Not sold. Your copies just changed");
+  const { dialog, sell, answer } = await ask({
+    vault: holding([pull("dealt"), pull("old", "rare")]),
+    onSell,
+  });
+  await userEvent.click(sell()!);
+  expect(await within(dialog).findByText("Not sold. Your copies just changed")).toBeInTheDocument();
+
+  answer({ vault: holding([pull("dealt", "common", { lastCopy: true })]) });
+  expect(dialog).toHaveTextContent("This is your last copy.");
+  expect(onSell).toHaveBeenCalledTimes(1);
+  await userEvent.click(sell()!);
+  await shut();
+  expect(onSell.mock.calls.map(([, agreed]) => agreed.keeps)).toEqual([["rare"], []]);
 });
 
 describe("where the focus goes afterwards", () => {
@@ -374,7 +394,7 @@ describe("an upgrade, with the copy it is better than still there", () => {
     expect(onSell).not.toHaveBeenCalled();
     await userEvent.click(within(question).getByRole("button", { name: "Sell for 15 dust" }));
     await shut();
-    expect(onSell).toHaveBeenCalledExactlyOnceWith(0, expect.objectContaining({ id: "old", finish: "Common", value: 15 })); // prettier-ignore
+    expect(onSell).toHaveBeenCalledExactlyOnceWith(0, { finish: "common", pays: 15, keeps: ["rare"] }, expect.objectContaining({ id: "old", finish: "Common", value: 15 })); // prettier-ignore
     answer({ vault: holding([pull("dealt", "rare", { lastCopy: true })]) });
     expect(screen.getByText("Common sold · +15")).toBeInTheDocument();
     expect(screen.getByText("Upgrade")).toBeInTheDocument();
@@ -390,7 +410,11 @@ describe("an upgrade, with the copy it is better than still there", () => {
     expect(question).toHaveTextContent("You’ll keep your Common. This sale is final.");
     await userEvent.click(within(question).getByRole("button", { name: "Sell for 30 dust" }));
     await shut();
-    expect(onSell).toHaveBeenCalledExactlyOnceWith(0, undefined);
+    expect(onSell).toHaveBeenCalledExactlyOnceWith(
+      0,
+      { finish: "rare", pays: 30, keeps: ["common"] },
+      undefined,
+    );
     expect(screen.getByText("Sold · +15")).toBeInTheDocument();
   });
 
@@ -446,5 +470,126 @@ describe("an upgrade, with the copy it is better than still there", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Compare copies, Kit Moss/ }));
     await press("Trade the Standard, Kit Moss");
     expect(onTrade).toHaveBeenCalledExactlyOnceWith(0, "old");
+  });
+});
+
+describe("coming back from the Trading Post", () => {
+  const vault = () => holding([pull("dealt"), pull("old", "rare")]);
+  const asking = holding([], [], { data: undefined, fetching: true });
+  const act = () => screen.getByRole("button", { name: /^Trade or sell/ });
+  const entry = (key: string) => window.history.replaceState({ __TSR_key: key }, "");
+  /** Two frames: one for what this does itself, one for what the page does after it. */
+  const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  let top = 0;
+  let scrolled: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    top = 300;
+    entry("recap");
+    vi.spyOn(HTMLLIElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ top }) as DOMRect,
+    );
+    scrolled = vi.spyOn(window, "scrollBy").mockImplementation(((to: ScrollToOptions) => {
+      top -= to.top ?? 0;
+    }) as typeof window.scrollBy);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.history.replaceState(null, "");
+  });
+
+  /** Off with the spare, and the page it was on taken away. */
+  async function leave() {
+    const view = render(<Receipt vault={vault()} onTrade={vi.fn()} onSell={vi.fn()} />);
+    await userEvent.click(act());
+    await userEvent.click(await screen.findByRole("button", { name: /^Trade this spare/ }));
+    view.unmount();
+    entry("trade");
+    entry("recap");
+  }
+  const back = (vault: HeldCopies) =>
+    render(
+      <main tabIndex={-1}>
+        <Receipt vault={vault} onTrade={vi.fn()} onSell={vi.fn()} />
+      </main>,
+    );
+
+  it("has the line where it was, and the focus on what was pressed", async () => {
+    await leave();
+    top = 900;
+    back(vault());
+    expect(scrolled).toHaveBeenCalledWith({ top: 600, behavior: "instant" });
+    expect(act()).toHaveFocus();
+    // The page takes the focus on every change of screen, and can be the later of the two.
+    screen.getByRole("main").focus();
+    await frames();
+    expect(act()).toHaveFocus();
+  });
+
+  it("waits with the focus until it is known what can be done with the copy", async () => {
+    await leave();
+    const view = back(asking);
+    await frames();
+    expect(document.body).toHaveFocus();
+    view.rerender(
+      <main tabIndex={-1}>
+        <Receipt vault={vault()} onTrade={vi.fn()} onSell={vi.fn()} />
+      </main>,
+    );
+    expect(act()).toHaveFocus();
+  });
+
+  it("puts it on the card where the copy is in an offer by then", async () => {
+    await leave();
+    back(holding([pull("dealt", "common", { committed: "offer" }), pull("old", "rare")]));
+    expect(screen.queryByRole("button", { name: /^Trade or sell/ })).toBeNull();
+    expect(card()).toHaveFocus();
+  });
+
+  it("leaves whoever has gone on to something else alone", async () => {
+    await leave();
+    const view = back(asking);
+    await userEvent.keyboard("{Tab}");
+    const at = document.activeElement;
+    top = 900;
+    view.rerender(
+      <main tabIndex={-1}>
+        <Receipt vault={vault()} onTrade={vi.fn()} onSell={vi.fn()} />
+      </main>,
+    );
+    await frames();
+    expect(at).toHaveFocus();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, string, number]>([
+    ["leaves them alone too when they had moved on before the receipt was there", "recap", 0],
+    ["does not take what they did on the way back for that", "trade", 1],
+  ])("%s", async (_, where, times) => {
+    await leave();
+    entry(where);
+    fireEvent.wheel(document.body);
+    entry("recap");
+    top = 900;
+    back(vault());
+    await frames();
+    expect(scrolled).toHaveBeenCalledTimes(times);
+    expect(document.activeElement === act()).toBe(times === 1);
+  });
+
+  it("does it once, and not for a receipt that was opened another way", async () => {
+    await leave();
+    entry("from the dock");
+    const other = back(vault());
+    await frames();
+    expect(document.body).toHaveFocus();
+    other.unmount();
+    entry("recap");
+    const own = back(vault());
+    expect(act()).toHaveFocus();
+    own.unmount();
+    back(vault());
+    await frames();
+    expect(document.body).toHaveFocus();
   });
 });

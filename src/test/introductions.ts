@@ -54,6 +54,8 @@ export const engine = {
     return options;
   },
 };
+/** What `loadIntroFilm` answers for one this browser has no decoder for. */
+export const UNDECODABLE = "undecodable";
 export const loadIntroEngine = vi.fn();
 export const loadIntroFilm = vi.fn();
 export const loadIntroAhead = vi.fn();

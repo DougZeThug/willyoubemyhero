@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useBackStep } from "@/hooks/use-back-step";
 import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
 import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
-import { introFor, type Films } from "@/hooks/use-pack-film";
+import { introFor, type Films, type SkipCue } from "@/hooks/use-pack-film";
 import type { StandSlot } from "@/lib/stand-view";
 
 /**
@@ -18,6 +18,7 @@ export function useRecapIntros(
   slots: readonly StandSlot[],
   revealed: readonly number[],
   of: Films,
+  cue: SkipCue,
 ) {
   const able = useCanPlayIntroductions();
   const { close, ...replay } = useIntroductionReplay("recap", false);
@@ -37,6 +38,7 @@ export function useRecapIntros(
       step.take();
     },
     replay: { ...replay, close: step.back },
+    cue,
     /** The card whose film has the screen. */
     place: replay.playing ? asked : null,
   };
