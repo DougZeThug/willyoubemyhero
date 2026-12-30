@@ -28,7 +28,7 @@ import { offlineReason, useIsOnline } from "@/hooks/use-online";
 import { useOverdue } from "@/hooks/use-overdue";
 import { useSetOf } from "@/hooks/use-secret-collections";
 import { counted } from "@/lib/trade-staging";
-import { cardKeyOf, finishName, keptFinishes, shelfRefuses } from "@/lib/spare-titles";
+import { cardKeyOf, finishName, keptFinishes, shelfRefuses, shelfRoom } from "@/lib/spare-titles";
 import { spendId, spendLanded } from "@/lib/spend-id";
 import type { HeldOf } from "@/hooks/use-held";
 import type { KnownAs } from "@/hooks/use-known-as";
@@ -42,7 +42,7 @@ import { cardAudio, cue } from "@/lib/card-sfx";
 import { memberIdentityOrNull } from "@/lib/identity";
 import { getMySecrets } from "@/lib/secret-cards.functions";
 import type { OwnedSecret } from "@/lib/secret-cards";
-import type { TradeItemView } from "@/lib/trades";
+import type { RosterSpare, TradeItemView } from "@/lib/trades";
 
 /**
  * The marketplace: a spare priced by the person selling it.
@@ -339,14 +339,14 @@ export function MarketPanel({
   const sellable: Sellable[] = useMemo(() => {
     const data = spares.data;
     if (!data) return [];
+    const ofPlayer = ({ eventParticipantId }: RosterSpare) =>
+      data.roster.filter((c) => c.eventParticipantId === eventParticipantId);
     const copies: Sellable[] = [
       ...data.roster.map((r) => ({
         key: r.copyId,
         note: r.assertedBy === "server" ? undefined : <span>unsettled</span>,
-        taken: shelfRefuses(
-          r,
-          data.roster.filter((c) => c.eventParticipantId === r.eventParticipantId),
-        ),
+        taken: shelfRefuses(r, ofPlayer(r)),
+        room: shelfRoom(ofPlayer(r)),
         committed: r.committed,
         item: {
           kind: "roster" as const,

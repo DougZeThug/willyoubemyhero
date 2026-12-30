@@ -26,6 +26,8 @@ export type SpareCopy = {
   taken?: string;
   /** What it is promised to, for the line of another copy that says this one stays. */
   committed?: CommittedTo;
+  /** How many of this card can still go from here, where that is fewer than are free. */
+  room?: number;
 };
 
 /** Where somebody is in such a list. Kept by whoever opens it, so Back finds it as it was. */

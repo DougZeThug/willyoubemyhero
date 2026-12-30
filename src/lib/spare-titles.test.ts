@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardKeyOf, finishName, houseRefuses, keptFinishes, shelfRefuses, sparesIn, titlesOf } from "./spare-titles"; // prettier-ignore
+import { cardKeyOf, finishName, houseRefuses, keptFinishes, shelfRefuses, shelfRoom, sparesIn, titlesOf } from "./spare-titles"; // prettier-ignore
 import type { SecretTier } from "./secret-rarity";
 import type { TradeItemView } from "./trades";
 import { bigCollection } from "@/test/big-collection";
@@ -97,6 +97,28 @@ describe("a copy that is spoken for", () => {
     expect(all(promised, free)).toEqual(["In a pending offer", "You keep this one"]);
     expect(all(listed, free, free)).toEqual(["Up for sale", undefined, undefined]);
     expect(all(listed, promised, free)).toEqual(["Up for sale", "In a pending offer", "You keep this one"]); // prettier-ignore
+  });
+
+  it("leaves room on the shelf for fewer than are free, and every one of those to choose from", () => {
+    const shelf = (...copies: { committed?: "market" | "offer"; commitments?: number }[]) =>
+      titlesOf(
+        copies.map((copy, i) => ({
+          ...roster(`${i}`, "gold"),
+          taken: shelfRefuses(copy, copies),
+          room: shelfRoom(copies),
+        })),
+      )[0]!;
+    const can = ({ copies, toSpare }: ReturnType<typeof shelf>) => [toSpare, copies.filter((c) => !c.taken).length]; // prettier-ignore
+    const twice = { ...listed, commitments: 2 };
+    expect(can(shelf(free, free, free, free))).toEqual([3, 4]);
+    expect(can(shelf(listed, free, free, free))).toEqual([2, 3]);
+    expect(can(shelf(twice, free, free, free))).toEqual([1, 3]);
+    // The offered one may be listed too, and is no more room for it.
+    expect(can(shelf(promised, free, free, free))).toEqual([2, 4]);
+    expect(can(shelf(twice, free, free))).toEqual([0, 0]);
+    // A secret has no such rule: nothing it is promised to takes away from the others.
+    const secrets = [secret("a", "rare"), secret("b", "rare"), secret("c", "rare")];
+    expect(titlesOf(secrets)[0]!.toSpare).toBe(2);
   });
 
   it("counts a copy as often as it is promised, as the server does", () => {

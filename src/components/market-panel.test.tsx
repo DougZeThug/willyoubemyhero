@@ -832,6 +832,16 @@ describe("a spare that is spoken for", () => {
     expect(copies.queryAllByRole("button")).toEqual([]);
     expect(copies.getAllByText("Can go once an offer or a sale ends")).toHaveLength(2);
   });
+
+  it("counts no more to spare than the stall will take, and leaves the choice of which", async () => {
+    const copy = (copyId: string, over = {}) => ({ copyId, eventParticipantId: "ep-1", edition: "gold", viewerOwns: true, assertedBy: "server", ...over }); // prettier-ignore
+    mine({ roster: [copy("a1", { committed: "market", commitments: 2 }), copy("a2"), copy("a3"), copy("a4")] }); // prettier-ignore
+    renderStall();
+    const sheet = await picker();
+    expect(sheet.getByText("1 spare copy, of 1 card.")).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: /Alice Ace/ })).toHaveTextContent("4 copies, 1 to spare"); // prettier-ignore
+    expect((await copiesOf(sheet, "Alice Ace")).getAllByRole("button")).toHaveLength(3);
+  });
 });
 
 describe("pricing a spare", () => {

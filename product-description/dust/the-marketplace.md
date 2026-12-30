@@ -43,7 +43,9 @@ are up for sale or in an offer, the last one reads "You keep this one". What sta
 named with that beside it, "You keep Mythic (up for sale)", here and at the Dust desk:
 it is still yours and may not be for long. A secret that is in a pending offer can still
 be listed, and whichever settles first wins, so it counts as spare. The copies that
-can't be tapped don't.
+can't be tapped don't. Nor does the number promise more than the stall will still take: of four
+copies with one both up for sale and in an offer, any of the other three can be chosen, and the line says
+"4 copies, 1 to spare".
 
 A secret you hold once can be sold too, and is not in the list until it is asked
 for. Under the spares is **Include last copies** with how many that is, off every

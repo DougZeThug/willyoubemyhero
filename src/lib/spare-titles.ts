@@ -12,7 +12,13 @@ import type { CommittedTo, RosterSpare, TradeItemView } from "./trades";
  * A copy in one of those lists, why it cannot go from there right now if it cannot, and what it is
  * promised to: a secret in an offer may still go up for sale, so the two are not the same.
  */
-export type Listed = { item: TradeItemView; taken?: string; committed?: CommittedTo };
+export type Listed = {
+  item: TradeItemView;
+  taken?: string;
+  committed?: CommittedTo;
+  /** How many of this card can still go from there, where a rule lets fewer go than are free. */
+  room?: number;
+};
 
 export type SpareTitle<Copy> = {
   key: string;
@@ -32,6 +38,19 @@ export const houseRefuses = ({ committed }: { committed?: CommittedTo }): string
 
 type Promised = Pick<RosterSpare, "committed" | "commitments">;
 
+/** The offers and listings that are open for one player card, counted as the server counts them. */
+const openFor = (ofPlayer: readonly Promised[]) =>
+  ofPlayer.reduce((n, c) => n + (c.commitments ?? (c.committed ? 1 : 0)), 0);
+
+/**
+ * How many more of a player card `list_card_for_dust` will take, whichever copies they are.
+ *
+ * Fewer than are free as soon as one is promised twice, or is in an offer and could itself go up
+ * for sale: of four with one both listed and offered three are free, and one of them may go.
+ */
+export const shelfRoom = (ofPlayer: readonly Promised[]) =>
+  Math.max(0, ofPlayer.length - 1 - openFor(ofPlayer));
+
 /**
  * Why a copy cannot go up for sale, by the two rules `list_card_for_dust` keeps.
  *
@@ -47,9 +66,8 @@ export function shelfRefuses(
 ): string | undefined {
   if (copy.committed === "market") return NOW_SAYS.market;
   if (!ofPlayer) return undefined;
-  const open = ofPlayer.reduce((n, c) => n + (c.commitments ?? (c.committed ? 1 : 0)), 0);
   // With none promised every one of them may go: what is held once is never on this list.
-  if (open === 0 || open + 1 < ofPlayer.length) return undefined;
+  if (openFor(ofPlayer) === 0 || shelfRoom(ofPlayer) > 0) return undefined;
   if (copy.committed) return NOW_SAYS[copy.committed];
   // Two that are free and neither may go: the one that is promised twice is in their way.
   const free = ofPlayer.filter((c) => !c.committed).length;
@@ -85,7 +103,8 @@ export function titlesOf<Copy extends Listed>(copies: readonly Copy[]): SpareTit
     // One for each that can go, less the one that stays: a pair with one half up for sale still
     // has the other half to spare.
     const toSpare = title.spare && free > 0 ? Math.max(1, free - 1) : 0;
-    return { ...title, toSpare };
+    const room = Math.min(...title.copies.map((copy) => copy.room ?? Infinity));
+    return { ...title, toSpare: Math.min(toSpare, room) };
   });
 }
 

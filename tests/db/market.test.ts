@@ -22,7 +22,7 @@ import {
 } from "./helpers";
 import { SELL_BY_SECRET_TIER } from "../../src/lib/dust";
 import { MARKET_MAX_ACTIVE } from "../../src/lib/market";
-import { shelfRefuses } from "../../src/lib/spare-titles";
+import { shelfRefuses, shelfRoom, titlesOf } from "../../src/lib/spare-titles";
 
 afterAll(closeDb);
 beforeEach(async () => {
@@ -325,6 +325,8 @@ describe("list_card_for_dust", () => {
     ["one of three listed and offered", 3, (a: string) => [() => staked(a), () => list(IDS.alice, { copyId: a })]], // prettier-ignore
     ["one of three in two offers", 3, (a: string) => [() => staked(a), () => staked(a)]],
     ["one of four listed and offered", 4, (a: string) => [() => staked(a), () => list(IDS.alice, { copyId: a })]], // prettier-ignore
+    ["one of four in an offer", 4, (a: string) => [() => staked(a)]],
+    ["one of five in three offers", 5, (a: string) => [() => staked(a), () => staked(a), () => staked(a)]], // prettier-ignore
   ] satisfies [string, number, (a: string) => (() => Promise<unknown>)[]][])(
     "answers what the picker says, with %s",
     async (_, copies, open) => {
@@ -338,6 +340,18 @@ describe("list_card_for_dust", () => {
       expect(await list(IDS.alice, { copyId: others[0] })).toMatchObject(
         offered ? { ok: true } : { ok: false, reason: "last_copy" },
       );
+      // And as many of them go as it says are to spare, one after the other, until no copy will.
+      const [title] = titlesOf(
+        asShown.map((copy, i) => ({
+          item: { kind: "roster" as const, copyId: `${i}`, eventParticipantId: cardId!, edition: "gold" as const }, // prettier-ignore
+          taken: shelfRefuses(copy, asShown),
+          room: shelfRoom(asShown),
+        })),
+      );
+      let went = offered ? 1 : 0;
+      for (const copyId of [...others.slice(1), a])
+        if ((await list(IDS.alice, { copyId })).ok) went += 1;
+      expect(title!.toSpare).toBe(went);
     },
   );
 
