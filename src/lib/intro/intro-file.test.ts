@@ -12,6 +12,7 @@ import {
 } from "./build-intro-file";
 import {
   INTRO_OPENINGS,
+  clipAhead,
   hasIntroChunk,
   introPictureNames,
   isIntroOpening,
@@ -121,9 +122,32 @@ describe("a film with drawn shots and a recording", () => {
     expect(film({ ...TINY_CLIP, ...wrong })).toBeNull();
   });
 
+  it("says what its video is as soon as its header is here, and nothing before that", () => {
+    const whole = buildIntroFile({
+      opening: "swish",
+      meta: { ...meta, props },
+      clip: TINY_CLIP,
+      pictures: { clip: coded },
+    });
+    const at = Array.from(whole.keys(), (n) => clipAhead(whole.subarray(0, n)));
+    const { codec, w, h } = TINY_CLIP;
+    const known = at.findIndex((says) => says !== undefined);
+    expect(at.slice(known).every((says) => says?.codec === codec && says.w === w && says.h === h)).toBe(true); // prettier-ignore
+    // The pictures behind it have not come by then.
+    expect(whole.length - known).toBeGreaterThan(coded.length);
+  });
+
   it("reads as no film when the bytes are there and nothing says what they are", () => {
     expect(film(null)).toBeNull();
   });
+});
+
+it("has nothing to say about video ahead of a film that needs none, or of a broken header", () => {
+  expect(clipAhead(buildIntroFile())).toBeNull();
+  expect(clipAhead(wrapIntroPayload(new Uint8Array([2, 0, 0, 0, 0x7b, 0x7b])))).toBeNull();
+  expect(clipAhead(wrapIntroPayload(new Uint8Array([255, 255, 255, 255, 0])))).toBeNull();
+  // A plain picture never gets that far.
+  expect(clipAhead(TINY_WEBP)).toBeUndefined();
 });
 
 describe("telling a film from a picture", () => {

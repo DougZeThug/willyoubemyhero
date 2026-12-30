@@ -63,6 +63,11 @@ late, and goes when your last copy of a secret does. Nothing is downloaded befor
 so with Data Saver on it is there too. Where no introduction plays at all, with reduced motion or
 in a browser that cannot draw one, there is no button.
 
+Some browsers can draw but have no way to decode the video that nearly every film is made with. Which
+films need it stands at the front of the file, so that much of it is read and no more. The card then
+comes up at once, with "This browser can't play it." and "Done". "Try again" is only for a film that
+did not load. An introduction without video in it plays there like anywhere else.
+
 **Trading or selling a spare.** For a member with dust switched on, a spare's line ends in
 "Trade or sell". A tap opens a small window beside it with two buttons, "Trade this spare"
 first and "Sell for 15 dust" under it, and nothing has gone anywhere yet. A tap beside it or

@@ -6,6 +6,7 @@ import { isIntroOpening, type IntroFile } from "./intro-file";
 import { createClip, type ClipPlayer } from "./clip";
 import { introAct } from "./openings";
 import { decodeIntroPictures } from "./pictures";
+import { introPlace } from "./place";
 import { renderSound } from "./sound";
 import { createStage, type Stage } from "./stage";
 import { beatsOf } from "./show";
@@ -13,6 +14,8 @@ import { AT_REST, clamp, mix, ramp, smooth } from "./timeline";
 import type { Leaving } from "./painter";
 import type { Scene } from "./types";
 import type { Place } from "./lens";
+
+export { introPlace };
 
 export type IntroFilm = {
   /** From the beginning, also when it has played before. */
@@ -31,13 +34,6 @@ export type IntroFilm = {
    */
   dispose(): void;
 };
-
-/** Where the finished card stands: as large as fits, with room under it for a row of buttons. */
-export function introPlace(w: number, h: number, card: { W: number; H: number }): Place {
-  const cw = Math.min(w * 0.88, 460, ((h - 132) * card.W) / card.H);
-  const ch = (cw * card.H) / card.W;
-  return { w: cw, h: ch, x: (w - cw) / 2, y: Math.max(16, (h - 84 - ch) / 2) };
-}
 
 /** What a file plays, or null for an opening this version of the app does not have. */
 export function introScene(file: IntroFile): Scene | null {

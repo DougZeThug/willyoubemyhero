@@ -147,7 +147,7 @@ import { burst, celebrate, celebrateSecret, celebrateUpgrade } from "@/lib/card-
 import { cardAudio, cue, playEditionShine, playReveal } from "@/lib/card-sfx";
 import { FILM_LANDS_MS, FILM_LIGHTS_MS, FILM_SITS_MS } from "@/lib/film-landing";
 import { FILM_GRACE_MS } from "@/hooks/use-reveal-film";
-import { engine, loadIntroAhead, loadIntroFilm, resetIntroductions, savesData } from "@/test/introductions"; // prettier-ignore
+import { engine, loadIntroAhead, loadIntroFilm, resetIntroductions, savesData, UNDECODABLE } from "@/test/introductions"; // prettier-ignore
 
 const roster = (id: string, over: Partial<PackRosterSlot> = {}): PackRosterSlot => ({
   kind: "roster",
@@ -1199,6 +1199,7 @@ describe("a new secret with an introduction", () => {
   it.each<[string, () => void, number]>([
     ["is not ready in time", () => loadIntroFilm.mockReturnValue(new Promise(() => undefined)), climb + FILM_GRACE_MS], // prettier-ignore
     ["does not load", () => loadIntroFilm.mockResolvedValue(null), climb],
+    ["can never play in this browser", () => loadIntroFilm.mockResolvedValue(UNDECODABLE), climb],
   ])("turns the card as ever when it %s", async (_, breakIt, held) => {
     breakIt();
     await onTheStand([secret("mythic")]);

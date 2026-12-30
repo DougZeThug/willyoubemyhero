@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { buildIntroFile, TINY_WEBP } from "./intro/build-intro-file";
+import { buildIntroFile, introParts, TINY_CLIP, TINY_WEBP } from "./intro/build-intro-file";
+import { readIntroFile } from "./intro/intro-file";
 import { MAX_INTRO_BYTES } from "./media";
 
 vi.mock("./intro/film", () => ({ createIntroFilm: vi.fn() }));
@@ -9,13 +10,28 @@ let films: Films;
 const fetched = vi.fn<(url: string) => Promise<Response>>();
 const urls = () => fetched.mock.calls.map(([url]) => url);
 
-beforeEach(async () => {
-  // The kept films live in the module.
+/** What the browser says about a kind of video. As a rule that it plays it. */
+const supports = vi.fn<(kind: { codec: string }) => Promise<{ supported?: boolean }>>();
+/** The kept films live in the module, and so does what is known about this browser. */
+async function freshly(decoder: "decoder" | "none" = "decoder") {
+  vi.stubGlobal("VideoDecoder", decoder === "none" ? undefined : { isConfigSupported: supports });
   vi.resetModules();
   films = await import("./intro-films");
+}
+
+beforeEach(async () => {
+  supports.mockReset().mockResolvedValue({ supported: true });
+  await freshly();
   fetched.mockReset().mockImplementation(async () => new Response(buildIntroFile()));
   vi.stubGlobal("fetch", fetched);
 });
+
+/** The film itself, for a test that is not about one that never plays. */
+async function film(url: string) {
+  const file = await films.loadIntroFilm(url);
+  if (file === films.UNDECODABLE) throw new Error("cannot be decoded");
+  return file;
+}
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -32,7 +48,7 @@ describe("loadIntroFilm", () => {
     fetched
       .mockResolvedValueOnce(upload("Mon, 04 Jan 2027 10:00:00 GMT"))
       .mockResolvedValueOnce(same);
-    const first = await films.loadIntroFilm("https://bucket/alice.intro.webp?token=one");
+    const first = await film("https://bucket/alice.intro.webp?token=one");
     const again = await films.loadIntroFilm("https://bucket/alice.intro.webp?token=two");
     expect(first?.opening).toBeTruthy();
     expect(again).toBe(first);
@@ -48,8 +64,8 @@ describe("loadIntroFilm", () => {
         upload("Mon, 04 Jan 2027 10:05:00 GMT", buildIntroFile({ first: "Second take" })),
       );
     await films.loadIntroFilm("https://bucket/alice.intro.webp?token=one");
-    const film = await films.loadIntroFilm("https://bucket/alice.intro.webp?token=two");
-    expect(film?.first).toBe("Second take");
+    const now = await film("https://bucket/alice.intro.webp?token=two");
+    expect(now?.first).toBe("Second take");
   });
 
   // A server other than the one that took the upload goes on handing out the old address.
@@ -60,7 +76,7 @@ describe("loadIntroFilm", () => {
       .mockResolvedValueOnce(upload("Mon, 04 Jan 2027 10:00:00 GMT"))
       .mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
     const first = await films.loadIntroFilm("/a?token=1");
-    const get = () => films.loadIntroFilm("/a?token=1");
+    const get = () => film("/a?token=1");
     vi.setSystemTime(Date.now() + films.ASK_AGAIN_MS - 1);
     await expect(get()).resolves.toBe(first);
     expect(urls()).toHaveLength(1);
@@ -126,6 +142,92 @@ describe("loadIntroFilm", () => {
   it("answers null offline", async () => {
     fetched.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await expect(films.loadIntroFilm("/a")).resolves.toBeNull();
+  });
+});
+
+describe("a film whose drawn shots are coded video", () => {
+  const coded = new Uint8Array(400_000).fill(7);
+  const drawn = (codec = "avc1.640028") =>
+    buildIntroFile({
+      opening: "swish",
+      meta: { ...introParts().header.meta, props: [[10, 20, 30, 40]] },
+      clip: { ...TINY_CLIP, codec, setup: 0, sizes: [coded.length], shown: [0], keys: [0] },
+      pictures: { clip: coded },
+    });
+  /** Sent in pieces, as over a phone's connection, and what of it somebody took. */
+  function sent(bytes: Uint8Array) {
+    const piece = 1_000;
+    const took = { bytes: 0, left: false };
+    let at = 0;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(to) {
+          if (at >= bytes.length) return to.close();
+          to.enqueue(bytes.slice(at, (at += piece)));
+          took.bytes = Math.min(at, bytes.length);
+        },
+        cancel: () => void (took.left = true),
+      },
+      { highWaterMark: 0 },
+    );
+    return { took, answer: new Response(body) };
+  }
+
+  it("is read whole and played where the browser decodes that, asking once a kind", async () => {
+    fetched.mockImplementation(async () => new Response(drawn()));
+    expect((await film("/a"))?.clip?.codec).toBe("avc1.640028");
+    expect((await film("/b"))?.pictures.clip).toHaveLength(coded.length);
+    expect(supports).toHaveBeenCalledTimes(1);
+  });
+
+  it("is left after its header by a browser without a decoder, and not asked for again", async () => {
+    await freshly("none");
+    const { took, answer } = sent(drawn());
+    fetched.mockResolvedValueOnce(answer);
+    await expect(films.loadIntroFilm("/a")).resolves.toBe(films.UNDECODABLE);
+    expect(took.left).toBe(true);
+    expect(took.bytes).toBeLessThan(10_000);
+    await expect(films.loadIntroFilm("/a")).resolves.toBe(films.UNDECODABLE);
+    expect(urls()).toEqual(["/a"]);
+  });
+
+  it("leaves the ones that need no decoder playable there, whole and to the byte", async () => {
+    await freshly("none");
+    const { took, answer } = sent(buildIntroFile({ first: "Alice" }));
+    fetched.mockResolvedValueOnce(answer);
+    expect(await film("/a")).toEqual(readIntroFile(buildIntroFile({ first: "Alice" })));
+    expect(took.left).toBe(false);
+  });
+
+  it("is found out by its first film where only this kind of video is refused", async () => {
+    supports.mockImplementation(async ({ codec }) => ({ supported: !codec.startsWith("avc1") }));
+    fetched.mockResolvedValueOnce(new Response(drawn()));
+    await expect(films.loadIntroFilm("/a")).resolves.toBe(films.UNDECODABLE);
+    const next = sent(drawn());
+    fetched.mockResolvedValueOnce(next.answer);
+    await expect(films.loadIntroFilm("/b")).resolves.toBe(films.UNDECODABLE);
+    expect(next.took.bytes).toBeLessThan(10_000);
+    expect(supports).toHaveBeenCalledTimes(1);
+    // And one in a kind it does know plays.
+    fetched.mockResolvedValueOnce(sent(drawn("vp09.00.31.08")).answer);
+    expect((await film("/c"))?.pictures.clip).toHaveLength(coded.length);
+  });
+
+  it("is not given up on because the question went wrong", async () => {
+    supports.mockRejectedValue(new Error("busy"));
+    fetched.mockResolvedValueOnce(new Response(drawn()));
+    expect((await film("/a"))?.clip).toBeDefined();
+  });
+
+  it("that does not come is one that did not come, decoder or not", async () => {
+    await freshly("none");
+    fetched.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(films.loadIntroFilm("/a")).resolves.toBeNull();
+    // Cut off before its header was here.
+    fetched.mockResolvedValueOnce(new Response(drawn().slice(0, 200)));
+    await expect(films.loadIntroFilm("/a")).resolves.toBeNull();
+    fetched.mockResolvedValueOnce(new Response(drawn()));
+    await expect(films.loadIntroFilm("/a")).resolves.toBe(films.UNDECODABLE);
   });
 });
 

@@ -1,12 +1,12 @@
 // The introduction replayed from a player's page, by somebody who holds the card.
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEffect, type ComponentProps } from "react";
 import { IntroductionChip, IntroductionReplay } from "./introduction-replay";
 import type { HoloCard } from "./holo-card";
 import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import { rarityStyle } from "@/lib/card-rarity";
-import { engine, loadIntroEngine, loadIntroFilm, resetIntroductions } from "@/test/introductions";
+import { engine, loadIntroEngine, loadIntroFilm, resetIntroductions, UNDECODABLE } from "@/test/introductions"; // prettier-ignore
 import { setMatchMedia } from "@/test/setup";
 
 vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
@@ -210,6 +210,23 @@ describe("a replay that goes wrong", () => {
     fireEvent.click(button("Try again"));
     await pass(50);
     expect(engine.film.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts the card there where it can never play, with nothing to try again", async () => {
+    loadIntroFilm.mockResolvedValue(UNDECODABLE);
+    await open();
+    expect(shown.card).toMatchObject({ frontUrl: urls().front, edition: "platinum", interactive: true }); // prettier-ignore
+    expect(screen.getByRole("status")).toHaveTextContent("This browser can’t play it."); // prettier-ignore
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(dialog()!).getAllByRole("button").map((b) => b.textContent)).toEqual(["Done"]); // prettier-ignore
+    expect(dialog()).toHaveFocus();
+    // No deadline comes for it afterwards.
+    await pass(16_000);
+    expect(screen.queryByText("The introduction didn't load.")).toBeNull();
+    expect(engine.createIntroFilm).not.toHaveBeenCalled();
+    fireEvent.click(button("Done"));
+    expect(dialog()).toBeNull();
+    expect(chip()).toHaveFocus();
   });
 
   it("can be left while it is still loading", async () => {

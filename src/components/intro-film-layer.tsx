@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Box } from "@/lib/film-landing";
 import type { IntroFilm } from "@/lib/intro/film";
 import type { IntroFile } from "@/lib/intro/intro-file";
-import { loadIntroEngine, loadIntroFilm } from "@/lib/intro-films";
+import { loadIntroEngine, loadIntroFilm, UNDECODABLE } from "@/lib/intro-films";
 import { cn } from "@/lib/utils";
 
 /**
@@ -62,8 +62,8 @@ export function IntroFilmLayer({
   onStands?: () => void;
   /** The last frame is drawn, and stays. */
   onEnd: () => void;
-  /** There was no film, or it stopped for good. */
-  onFail: () => void;
+  /** There was no film, or it stopped for good. "never" is one this browser cannot play at all. */
+  onFail: (again?: "never") => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -106,6 +106,10 @@ export function IntroFilmLayer({
     const open = async () => {
       const [engine, file] = await Promise.all([loadIntroEngine(), loadIntroFilm(source.url)]);
       if (gone()) return;
+      if (file === UNDECODABLE) {
+        tell.current.onFail("never");
+        return;
+      }
       const made = file && (await makeFilm(engine, file));
       if (gone()) {
         made?.dispose();

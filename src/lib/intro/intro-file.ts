@@ -441,6 +441,33 @@ function readPayload(payload: Uint8Array): IntroFile {
   };
 }
 
+/** What a decoder is asked about before it is given anything. */
+export type ClipKind = Pick<IntroClip, "codec" | "w" | "h">;
+
+/**
+ * What the front of a file says about the coded video in it, while the rest is still on its way:
+ * undefined until enough of it is here, and null when there is none, or none that can be read.
+ */
+export function clipAhead(bytes: Uint8Array): ClipKind | null | undefined {
+  const at = introChunkAt(bytes);
+  const payload = at < 0 ? null : bytes.subarray(at + 8);
+  if (!payload || payload.length < 4) return undefined;
+  const size = view(payload).getUint32(0, true);
+  if (size > MAX_HEADER_BYTES) return null;
+  if (payload.length < 4 + size) return undefined;
+  try {
+    const json: unknown = JSON.parse(new TextDecoder().decode(payload.subarray(4, 4 + size)));
+    const { codec, w, h } = object(object(json, "header").clip, "clip");
+    return {
+      codec: text(codec, "clip"),
+      w: whole(w, 16, 2048, "clip"),
+      h: whole(h, 16, 2048, "clip"),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** The film in a file, or null if anything at all about it is out of place. Never throws. */
 export function readIntroFile(bytes: Uint8Array): IntroFile | null {
   try {
