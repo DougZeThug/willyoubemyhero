@@ -55,17 +55,36 @@ test("is there once, however many screens somebody has been to", async ({ page, 
   await page.goto("/players");
   await expect(badge(page)).toHaveCount(1);
 
-  const tabs = [/^Trade/, /^Market/, /^Vault/];
+  // "You" is the tab in the corner, where theirs puts it on a phone.
+  const tabs = [/^You/, /^Trade/, /^Market/, /^Vault/];
   for (let step = 0; step < 10; step++) {
     const link = page.getByRole("link", { name: tabs[step % tabs.length] }).first();
     await link.click();
     await expect(link).toHaveAttribute("aria-current", "page");
   }
   await page.goBack();
-  await expect(page).toHaveURL(/\/players\/?$/);
+  await expect(page).toHaveURL(/\/you$/);
   await expect(badge(page)).toHaveCount(1);
   await expect(badge(page)).toBeVisible();
   expect(await started(page)).toBe(1);
+});
+
+test("lies under whatever opens over the page", async ({ page, server }) => {
+  await withTheirs(page, server);
+  await page.goto("/players");
+  await expect(badge(page)).toBeVisible();
+  // An open sheet switches off taps on everything beside it. This asks what is seen on top.
+  await badge(page).evaluate((icon) => (icon.style.pointerEvents = "auto"));
+  const at = await badge(page).boundingBox();
+  const onTop = () =>
+    page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".progressier-widget"), [
+      at!.x + at!.width / 2,
+      at!.y + at!.height / 2,
+    ] as const);
+  expect(await onTop()).toBe(true);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(await onTop()).toBe(false);
 });
 
 test("stays off full-screen art, and off the card's page over it", async ({ page, server }) => {

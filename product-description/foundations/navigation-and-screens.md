@@ -27,8 +27,9 @@ From 960 px wide there is no dock. The same tabs stand in the top bar.
 
 Until the app is installed, a round badge offers to install it. It is put there by an
 outside service, once per page load however many screens somebody goes to. It stands
-at the bottom right, and it is gone while a card, a pack or an introduction has the
-whole screen. It comes back when the last of those closes.
+at the bottom right, above the dock, under any sheet or dialog, and it is gone while a
+card, a pack or an introduction has the whole screen. It comes back when the last of
+those closes.
 
 Tapping a tab replaces the screen between the bars. The bars stay, with one exception:
 the pack screen has no bars at all. It has its own way back to the vault and a sound
