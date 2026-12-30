@@ -318,6 +318,14 @@
   }
 }
 
+/*
+ * The install service's round badge, on a screen that has the device to itself
+ * (presentation-mode.tsx). It took the taps in the bottom right corner from full-screen art.
+ */
+:root[data-presenting] .progressier-widget {
+  display: none !important;
+}
+
 /* `wide`, where the dock moves into the header and the clearance goes with it. */
 @media (min-width: 60rem) {
   :root {

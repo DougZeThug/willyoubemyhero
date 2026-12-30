@@ -150,11 +150,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
     ],
     scripts: [
-      { children: EARLY_TAP_SCRIPT },
-      {
-        src: "https://progressier.app/exUpvbkPunrEKfGQew3K/script.js",
-        defer: true,
-      },
       {
         type: "application/ld+json",
         children: JSON.stringify({
@@ -189,6 +184,11 @@ function RootShell({ children }: { children: ReactNode }) {
       </head>
       <body suppressHydrationWarning>
         {children}
+        {/* Here and not in the route's `scripts`: the router takes those out of the page and puts
+            them in again on every change of screen, and a script put in again runs again. The
+            install service then left one more badge in the corner per screen, on the same spot. */}
+        <script dangerouslySetInnerHTML={{ __html: EARLY_TAP_SCRIPT }} />
+        <script src="https://progressier.app/exUpvbkPunrEKfGQew3K/script.js" defer />
         <Scripts />
       </body>
     </html>
