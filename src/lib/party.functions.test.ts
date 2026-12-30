@@ -91,11 +91,17 @@ describe("checkInToParty", () => {
 
   describe("with a pack to come that promises cards of the party", () => {
     const onIt = { data: { ok: true, lateCardIds: [] } };
+    /** The set's cards, each by when it comes out. */
+    const cards = (...out: (string | null)[]) => ({
+      "secret_cards.select": { data: out.map((goes_live_at) => ({ goes_live_at })) },
+    });
+    const AT_12_01 = "2027-06-01T04:01:00+00:00";
     const planned = (over: SupabaseResponses = {}) =>
       withDb({
         "rpc.check_in_to_party": onIt,
         "party_sets.select": { data: { collection: "party" } },
         "special_packs.select": { data: [{ day: "2027-06-01", card_count: 5, promised_count: 2 }] },
+        ...cards(AT_12_01, AT_12_01, AT_12_01),
         ...over,
       });
 
@@ -123,13 +129,43 @@ describe("checkInToParty", () => {
       expect(mock.calls.filter((c) => c.op !== "select")).toEqual([]);
     });
 
+    it.each([
+      ["one card of it that is out", [null], 1],
+      ["one that comes out when the pack opens", [AT_12_01], 1],
+      ["a second one only in the evening", [AT_12_01, "2027-06-01T23:00:00+00:00"], 1],
+      ["the other one the day after", [null, "2027-06-02T04:00:00+00:00"], 1],
+      ["none before the day is over", ["2027-06-02T04:00:00+00:00"], null],
+      ["none at all", [], null],
+    ])("promises no more than the pack will find: %s", async (_, out, promised) => {
+      vi.useFakeTimers({ now: new Date("2027-06-01T03:30:00Z"), toFake: ["Date"] });
+      try {
+        planned(cards(...out));
+        const res = await call("checkInToParty", member(), { pass: "TESTC0DE99" });
+        expect(res).toMatchObject({
+          ok: true,
+          promise: promised && { day: "2027-06-01", cards: 5, promised },
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+      // The cards open_pack draws from: switched on, with a picture and a weight.
+      expect(mock.callsFor("secret_cards", "select")[0]?.filters).toEqual(
+        expect.arrayContaining([
+          { method: "eq", args: ["collection", "party"] },
+          { method: "eq", args: ["active", true] },
+          { method: "not", args: ["art_path", "is", null] },
+          { method: "gt", args: ["weight", 0] },
+        ]),
+      );
+    });
+
     it.each(["unknown", "over"])("does not look for somebody it is not for: %s", async (reason) => {
       planned({ "rpc.check_in_to_party": { data: { ok: false, reason } } });
       expect(await call("checkInToParty", member(), { pass: "X" })).toEqual({ ok: false, reason });
       expect(mock.calls.filter((c) => c.table !== "events")).toEqual([]);
     });
 
-    it.each(["party_sets.select", "special_packs.select"])(
+    it.each(["party_sets.select", "special_packs.select", "secret_cards.select"])(
       "keeps them on the list when it cannot be read: %s",
       async (read) => {
         planned({ [read]: { data: null, error: { message: "down" } } });

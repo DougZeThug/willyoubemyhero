@@ -12,6 +12,28 @@ import { uuid as zuuid } from "./zod-uuid";
 const DAY_MS = 24 * 60 * 60_000;
 
 /**
+ * How many cards of a set a pack is sure to find when it opens on `day`, counted as open_pack does.
+ *
+ * It opens with the first of them (pack_held_for), so one that comes out later that day is not sure.
+ * When it cannot be read it is none: a number nobody checked is not one to promise.
+ */
+async function sureOf(db: SupabaseClient, set: string, day: string): Promise<number> {
+  const { data } = await db
+    .from("secret_cards")
+    .select("goes_live_at")
+    .eq("collection", set)
+    .eq("active", true)
+    .not("art_path", "is", null)
+    .gt("weight", 0)
+    .returns<{ goes_live_at: string | null }[]>();
+  const out = (data ?? [])
+    .map((card) => (card.goes_live_at ? Date.parse(card.goes_live_at) : 0))
+    .filter((at) => leagueDay(new Date(at)) <= day);
+  const opens = Math.max(Date.now(), Math.min(...out));
+  return out.filter((at) => at <= opens).length;
+}
+
+/**
  * What the next pack that promises cards of this party's set has in it, as it is set up.
  *
  * Asked only for somebody the database has just said is on the list. They are on it whatever comes
@@ -34,7 +56,10 @@ async function promiseTo(db: SupabaseClient, code: string): Promise<PartyPromise
     .limit(1)
     .returns<{ day: string; card_count: number; promised_count: number }[]>();
   const [next] = packs ?? [];
-  return next ? { day: next.day, cards: next.card_count, promised: next.promised_count } : null;
+  if (!next) return null;
+  // The day can ask for more than there are. Then the pack holds those there are.
+  const promised = Math.min(next.promised_count, await sureOf(db, party.data.collection, next.day));
+  return promised > 0 ? { day: next.day, cards: next.card_count, promised } : null;
 }
 
 /**
