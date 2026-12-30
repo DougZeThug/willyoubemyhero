@@ -8,6 +8,7 @@ import PackPage from "./players.pack";
 import { editionStyle } from "@/lib/card-edition";
 import { setMatchMedia } from "@/test/setup";
 import { leagueDay } from "@/lib/league-day";
+import { AUTO_ARRIVE_MS, AUTO_STEP_MS } from "@/lib/pack-ceremony";
 import type { PackRosterSlot, PackSecretSlot, PackSlot, PackStatus } from "@/lib/pack";
 import { FIRST_STEP_MS, stepAt } from "@/lib/reveal-ladder";
 import { BEAT_MS, FACE_LANDS_AT, FLIP_MS, SECRET_FLIP_MS } from "@/lib/stand-view";
@@ -358,6 +359,95 @@ describe("Reveal all", () => {
     expect(playReveal).toHaveBeenCalledTimes(1);
     await pass(150);
     expect(playReveal).toHaveBeenCalledTimes(2);
+  });
+
+  describe("pressed on a card that was turned by hand", () => {
+    const plain = (id: string) => roster(id, { heldBefore: 2, editionBefore: "gold" });
+    const pack = () => [plain("ep-1"), plain("ep-2"), secret("rare")];
+    const press = () => fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    /** How long until the stand is at that step. */
+    const until = async (at: string | null) => {
+      let ms = 0;
+      for (; ms < 20_000 && step() !== at; ms += 10) await pass(10);
+      return ms;
+    };
+    const filed = () => collectCard.mock.calls.map(([id]: unknown[]) => id);
+    /** From the turn to when that card is done with. */
+    const done = FLIP_MS * FACE_LANDS_AT + BEAT_MS;
+
+    it("sends the next one at once when it has been read", async () => {
+      await onTheStand(pack());
+      tap();
+      await pass(done + AUTO_STEP_MS + 50);
+      press();
+      expect(await until("2 / 3")).toBeLessThanOrEqual(20);
+      // From there it is the run it always is: the card arrives, and only then turns.
+      expect(faceDown()).toBe(true);
+      await pass(AUTO_ARRIVE_MS - 60);
+      expect(playReveal).toHaveBeenCalledTimes(1);
+      await pass(100);
+      expect(playReveal).toHaveBeenCalledTimes(2);
+      await until(null);
+      expect(step()).toBeNull();
+      expect(playReveal).toHaveBeenCalledTimes(3);
+      expect(filed()).toEqual(["ep-1", "ep-2"]);
+    });
+
+    it.each([
+      ["while it turns", 100, done - 100 + AUTO_STEP_MS],
+      ["as it lies there", done + 120, AUTO_STEP_MS - 120],
+    ])("lets it be read for as long as any other, pressed %s", async (_, at, left) => {
+      await onTheStand(pack());
+      tap();
+      await pass(at);
+      press();
+      const took = await until("2 / 3");
+      expect(took).toBeGreaterThanOrEqual(left - 20);
+      expect(took).toBeLessThan(left + 80);
+      await until(null);
+      expect(playReveal).toHaveBeenCalledTimes(3);
+      expect(filed()).toEqual(["ep-1", "ep-2"]);
+    });
+
+    it("goes to the recap with nothing filed again when that was the last one", async () => {
+      await onTheStand([plain("ep-1"), roster("ep-2")], { revealed: [0], cursor: 1 });
+      tap();
+      const all = screen.getByRole("button", { name: "Reveal all" });
+      fireEvent.click(all);
+      fireEvent.click(all);
+      await until(null);
+      expect(step()).toBeNull();
+      await pass(2_000);
+      expect(playReveal).toHaveBeenCalledTimes(1);
+      expect(filed()).toEqual(["ep-2"]);
+    });
+
+    it("moves nothing on another person's pack that came while it was being read", async () => {
+      const { rerender } = await onTheStand(pack());
+      tap();
+      await pass(done + 50);
+      press();
+      const theirs = { ...((await loadPackState()) as PackState), identity: "m:them", revealed: [], cursor: 0 }; // prettier-ignore
+      loadPackState.mockResolvedValue(theirs);
+      openPack.mockResolvedValue({ ok: true, day: leagueDay(), fresh: false, packsOpened: 1, cards: pack() }); // prettier-ignore
+      phone.holder = "m:them";
+      rerender(<PackPage />);
+      for (let ms = 0; ms < 5_000; ms += 50) await pass(50);
+      expect(step()).toBe("1 / 3");
+      expect(faceDown()).toBe(true);
+      expect(filed()).toEqual(["ep-1"]);
+    });
+
+    it("is as quick with less motion", async () => {
+      setMatchMedia((q) => q.includes("reduce"));
+      await onTheStand(pack());
+      tap();
+      await pass(AUTO_STEP_MS + 50);
+      press();
+      expect(await until("2 / 3")).toBeLessThanOrEqual(20);
+      await until(null);
+      expect(playReveal).toHaveBeenCalledTimes(3);
+    });
   });
 
   it("stops when the phone changes hands, and files nothing twice", async () => {

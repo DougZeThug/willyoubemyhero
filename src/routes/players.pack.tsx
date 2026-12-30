@@ -369,6 +369,8 @@ function PackPage() {
   }, [slots]);
   /** When the stand was last sent the next card, which then has to get there. */
   const steppedAtRef = useRef(-Infinity);
+  /** When the last card that was turned lay there with its own celebration over. */
+  const settledAtRef = useRef(-Infinity);
   /** Set while "Reveal all" owns the sequence, so nothing else can drive it. */
   const autoRef = useRef(false);
   const [autoRunning, setAutoRunning] = useState(false);
@@ -1210,6 +1212,7 @@ function PackPage() {
       }
     } finally {
       revealingRef.current = false;
+      settledAtRef.current = performance.now();
       setRevealing(false);
       releaseDeferredResume();
     }
@@ -1347,7 +1350,15 @@ function PackPage() {
       // A card somebody tapped may still be on its way over, and `revealAt` turns away a
       // second caller. A run that did not wait would walk past cards and leave them unturned.
       while (revealingRef.current) await wait(50);
-      for (let i = cursor; i < slots.length; i++) {
+      let i = cursor;
+      if (revealedRef.current.includes(i)) {
+        // Turned by hand already. It gets as long to be read as a card that is turned in here, and
+        // where it has had that, the next one sets off with the press.
+        await wait(settledAtRef.current + AUTO_STEP_MS - performance.now());
+        if (packRef.current !== slots) return;
+        i++;
+      }
+      for (; i < slots.length; i++) {
         if (i !== cursor) steppedAtRef.current = performance.now();
         setCursor(i);
         // Let the card arrive face-down and paint before it turns. Without this
@@ -1366,6 +1377,7 @@ function PackPage() {
         if (packRef.current !== slots) return;
         await revealAt(i, true);
         await wait(AUTO_STEP_MS);
+        if (packRef.current !== slots) return;
       }
       finishPack();
     } finally {
