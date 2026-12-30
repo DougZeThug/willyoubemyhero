@@ -33,6 +33,8 @@ type Place = {
   target: RefObject<HTMLElement | null>;
   /** The colour the light behind that card has climbed to. It is what the film comes up out of. */
   glow?: string;
+  /** Say that a tap skips it, for a moment and once it does. */
+  hint?: boolean;
 };
 
 /**
@@ -54,6 +56,7 @@ function FilmOverCard({
   broken,
   target,
   glow = NEUTRAL_LIGHT,
+  hint = false,
   onReady,
   onStart,
   onStands,
@@ -134,6 +137,13 @@ function FilmOverCard({
       </div>
       {(stage === "lit" || stage === "up" || (stage === "landing" && !film)) && (
         <Light ref={lightRef} glow={glow} />
+      )}
+      {/* The button's own words, for the eye. Under the card in every film, whatever the shape of
+          the screen: the engine leaves that much room there (introPlace). */}
+      {hint && stage === "up" && (
+        <p aria-hidden className="nf-film-hint">
+          Tap to skip
+        </p>
       )}
       {on && <PageStandsStill onEscape={onSkip} />}
       {on && (

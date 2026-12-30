@@ -7,12 +7,23 @@ import { heldAfter, printsLost, tradeItemsLabel, type TradeItemView } from "@/li
 
 const keyOf = (item: TradeItemView) => (item.kind === "secret" ? item.pullId : item.copyId);
 
+/** The finishes of a card that stay with whoever gives this copy of it, where those are others. */
+export type KeepsOf = (item: TradeItemView) => string | null;
+
 /** "3 → 2 held": what is in the vault now, and what will be. */
-export function HeldDelta({ held }: { held: ReturnType<typeof heldAfter> }) {
+export function HeldDelta({
+  held,
+  keeps,
+}: {
+  held: ReturnType<typeof heldAfter>;
+  keeps?: string | null;
+}) {
   if (!held) return null;
   return (
     <span className="nf-delta" data-none={held.after === 0 || undefined}>
       {held.now} → {held.after} held
+      {/* The count and the copies are two reads, and one of them can be the older. */}
+      {keeps && held.after > 0 && <span className="block text-balance">You keep {keeps}</span>}
     </span>
   );
 }
@@ -30,6 +41,7 @@ export function TradeTable({
   lookup,
   backUrl,
   heldOf,
+  keepsOf,
   compact = false,
 }: {
   give: TradeItemView[];
@@ -38,6 +50,7 @@ export function TradeTable({
   /** The event's universal back, shown instead of art the viewer has not pulled. */
   backUrl: ImageUrlSet | string | null;
   heldOf?: HeldOf;
+  keepsOf?: KeepsOf;
   /** Inside a sheet, over buttons that have to stay on the screen. */
   compact?: boolean;
 }) {
@@ -62,7 +75,10 @@ export function TradeTable({
                   concealed={conceal && item.viewerOwns === false}
                   backUrl={backUrl}
                 />
-                <HeldDelta held={heldAfter(item, heldOf?.(item), give, get)} />
+                <HeldDelta
+                  held={heldAfter(item, heldOf?.(item), give, get)}
+                  keeps={conceal ? null : keepsOf?.(item)}
+                />
               </li>
             );
           })}

@@ -9,11 +9,13 @@ import {
   pickerItems,
   restaged,
   counted,
+  offeringLine,
   mustKeep,
   settledSide,
   spareForIntent,
   stagedRoster,
   stagedSecret,
+  staysOf,
   stepBlocker,
   toggleStaged,
   tradeableCount,
@@ -390,5 +392,52 @@ describe("isIntended", () => {
     expect(isIntended(alice, stagedRoster(roster({ eventParticipantId: "ep-alice" })))).toBe(true);
     expect(isIntended(alice, stagedRoster(roster({ eventParticipantId: "ep-bob" })))).toBe(false);
     expect(isIntended(alice, stagedSecret(secret()))).toBe(false);
+  });
+});
+
+describe("what stays of a card that is going", () => {
+  const [common, rare] = [
+    secret({ pullId: "old", cardId: "gary" }),
+    secret({ pullId: "new", cardId: "gary", tier: "rare" }),
+  ];
+  const [plain, gold] = [roster({ copyId: "old" }), roster({ copyId: "new", edition: "gold" })];
+  const item = (s: SecretSpare) => ({ ...stagedSecret(s).item, cardId: s.cardId });
+
+  it("names the other finish, of either kind of card", () => {
+    const mine = spares({ secrets: [rare, common], ownedRoster: [plain, gold] });
+    expect(staysOf(item(common), [item(common)], mine)).toBe("Rare");
+    expect(staysOf(item(rare), [item(rare)], mine)).toBe("Common");
+    expect(staysOf(stagedRoster(gold).item, [stagedRoster(gold).item], mine)).toBe("Standard");
+  });
+
+  it("says that one is up for sale, and leaves out all that go", () => {
+    const listed = { ...rare, committed: "market" as const };
+    const mythic = secret({ pullId: "best", cardId: "gary", tier: "mythic" });
+    const mine = spares({ secrets: [mythic, listed, common] });
+    expect(staysOf(item(common), [item(common)], mine)).toBe("Rare (up for sale) and Mythic");
+    expect(staysOf(item(common), [item(common), item(mythic)], mine)).toBe("Rare (up for sale)");
+  });
+
+  it("has nothing to add where they are alike, none stays or nobody can say", () => {
+    const twin = { ...common, pullId: "twin" };
+    const other = secret({ pullId: "x", cardId: "another", tier: "epic" });
+    expect(staysOf(item(common), [item(common)], spares({ secrets: [common, twin] }))).toBeNull();
+    expect(staysOf(item(common), [item(common)], spares({ secrets: [common, other] }))).toBeNull();
+    expect(staysOf(item(common), [item(common)], undefined)).toBeNull();
+    // A phone from before the id was sent: another card can have this one's name.
+    const nameless = { ...common, cardId: undefined };
+    expect(staysOf(item(nameless), [item(nameless)], spares({ secrets: [nameless, rare] }))).toBeNull(); // prettier-ignore
+  });
+});
+
+describe("the line over the list of people", () => {
+  const rare = stagedSecret(secret({ tier: "rare" }));
+
+  it("calls a copy somebody chose by its finish, and any other a spare", () => {
+    expect(offeringLine("Gary", null, rare, true)).toBe("Offering your Rare Gary — pick who to send it to."); // prettier-ignore
+    expect(offeringLine("Gary", null, rare)).toBe("Offering your spare Gary — pick who to send it to."); // prettier-ignore
+    expect(offeringLine("Gary", "Bob", rare, true)).toBe("Offering Rare Gary to Bob.");
+    // Before the answer is in, neither is known.
+    expect(offeringLine("Gary", null, undefined, true)).toBe("Offering Gary — pick who to send it to."); // prettier-ignore
   });
 });

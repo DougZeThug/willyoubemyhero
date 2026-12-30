@@ -85,8 +85,10 @@ describe("before anybody has said", () => {
 });
 
 describe("what would stay", () => {
-  const others = (slot: PackSecretSlot | PackRosterSlot, held: HeldCopies) =>
-    copiesNow(slot, DAY, held);
+  const others = (slot: PackSecretSlot | PackRosterSlot, held: HeldCopies) => {
+    const mine = copiesNow(slot, DAY, held);
+    return mine && { count: mine.count, others: mine.others };
+  };
 
   it("is every other copy of the card by its finish, and never the one that goes", () => {
     const held = answer(
@@ -120,11 +122,47 @@ describe("what would stay", () => {
   });
 });
 
+describe("every copy side by side", () => {
+  const all = (slot: PackSecretSlot | PackRosterSlot, held: HeldCopies) =>
+    copiesNow(slot, DAY, held)?.all;
+
+  it("has each by its own id with its own price, the plainest first", () => {
+    const held = answer(
+      [
+        pull("older", "mythic", { committed: "market" }),
+        pull("pull-dealt"),
+        pull("another-card", "epic", { cardId: "loose-change" }),
+      ],
+      [dealt(), older, copy("else", { eventParticipantId: "ep-2" })],
+    );
+    expect(all(secret(), held)).toEqual([
+      { id: "pull-dealt", finish: "Common", value: 15, dealt: true, now: "held", committed: undefined }, // prettier-ignore
+      { id: "older", finish: "Mythic", value: 300, dealt: false, now: "market", committed: "market" }, // prettier-ignore
+    ]);
+    expect(all(roster(), held)).toMatchObject([
+      { id: "older", finish: "Standard", dealt: false, now: "held" },
+      { id: "dealt", finish: "Gold", dealt: true, now: "held" },
+    ]);
+  });
+
+  it("does not take an answer that is being asked for again for one", () => {
+    const held = answer([pull("pull-dealt"), pull("older", "rare")], [], { fetching: true });
+    expect(all(secret(), held)?.map(({ now }) => now)).toEqual(["confirming", "confirming"]);
+  });
+
+  it("keeps the only player card back", () => {
+    expect(all(roster(), answer([], [older]))).toMatchObject([{ id: "older", now: "last" }]);
+  });
+});
+
 describe("the copy taken to the Trading Post", () => {
   it("is the one the pack dealt, by its own id", () => {
     const owned = [older, dealt(), copy("next", { pulledOn: NEXT })];
     expect(tradeOf(roster(), owned, DAY)).toEqual({ side: "give", kind: "roster", eventParticipantId: "ep-1", copyId: "dealt" }); // prettier-ignore
     const card = { id: "pickles", name: "Pickles", tier: "common" } as never;
     expect(tradeOf(secret({ card }), owned, DAY)).toEqual({ side: "give", kind: "secret", secretCardId: "pickles", name: "Pickles", copyId: "pull-dealt" }); // prettier-ignore
+    // Or the one that was chosen beside it.
+    expect(tradeOf(roster(), owned, DAY, "older")).toMatchObject({ copyId: "older" });
+    expect(tradeOf(secret({ card }), owned, DAY, "pull-old")).toMatchObject({ copyId: "pull-old" });
   });
 });

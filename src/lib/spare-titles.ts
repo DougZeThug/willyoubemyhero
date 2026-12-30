@@ -120,7 +120,8 @@ export function finishName(item: TradeItemView): string {
 }
 
 /** One copy and no other, whichever read of the spares it came out of. */
-const copyIdOf = (item: TradeItemView) => (item.kind === "roster" ? item.copyId : item.pullId);
+export const copyIdOf = (item: TradeItemView) =>
+  item.kind === "roster" ? item.copyId : item.pullId;
 
 const PROMISED: Record<CommittedTo, string> = {
   market: " (up for sale)",
@@ -146,13 +147,17 @@ const finishRank = (item: TradeItemView) =>
   item.kind === "roster" ? editionRank(toEdition(item.edition)) : secretTierRank(item.tier);
 
 /**
- * What is still in the Vault once this copy of it has gone, or null for nothing.
+ * What is still in the Vault once this copy of it has gone, or these, or null for nothing.
  *
  * The plainest first, and of one finish the ones that are free. Two reads of the same copies are
  * held against each other by this text, and the server promises no order.
  */
-export function keptFinishes(copies: readonly Listed[], going: Listed): string | null {
-  const left = copies.filter((copy) => copyIdOf(copy.item) !== copyIdOf(going.item));
+export function keptFinishes(
+  copies: readonly Listed[],
+  ...going: Pick<Listed, "item">[]
+): string | null {
+  const gone = new Set(going.map(({ item }) => copyIdOf(item)));
+  const left = copies.filter(({ item }) => !gone.has(copyIdOf(item)));
   if (left.length === 0) return null;
   left.sort(
     (a, b) =>

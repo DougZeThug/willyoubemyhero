@@ -1,7 +1,7 @@
 // The pack's curtain call, the one screen showing all three cards. Pinned: each card's sentence
 // (new, better, another, a spare's worth), secrets in their dealt slot, and both exits.
 import { createElement, type ReactNode } from "react";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PackSummary } from "./pack-summary";
@@ -258,6 +258,32 @@ describe("a secret in its slot", () => {
   });
 });
 
+describe("an introduction in the fan", () => {
+  it("is on the cards that have one, says whose, and is not a look at the card", () => {
+    const onPlay = vi.fn();
+    const onLook = vi.fn();
+    renderSummary({
+      slots: [roster(0), roster(1), secret()],
+      onLook,
+      playable: [true, false, true],
+      onPlay,
+    });
+    const plays = screen.getAllByRole("button", { name: /^Play intro/ });
+    expect(plays.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Play intro, Alice Ace",
+      "Play intro, Pickles",
+    ]);
+    fireEvent.click(plays[1]!);
+    expect(onPlay).toHaveBeenCalledExactlyOnceWith(2, plays[1]);
+    expect(onLook).not.toHaveBeenCalled();
+  });
+
+  it("gives nothing away about a card that is still face down", () => {
+    renderSummary({ revealed: [0], playable: [true, true, true] });
+    expect(screen.getAllByRole("button", { name: /^Play intro/ })).toHaveLength(1);
+  });
+});
+
 describe("the gold edge in the fan", () => {
   const print = (name: string, tier: string, outcome: StandSlot["outcome"] = "new") =>
     secret({
@@ -444,7 +470,7 @@ describe("selling from the summary", () => {
     expect(onSell).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "Sell for 40 dust" }));
-    expect(onSell).toHaveBeenCalledWith(0);
+    expect(onSell).toHaveBeenCalledWith(0, undefined);
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 

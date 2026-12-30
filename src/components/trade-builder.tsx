@@ -19,6 +19,7 @@ import {
   LeavesNone,
   TradeTable,
   WhoSees,
+  type KeepsOf,
 } from "@/components/trade-table";
 import type { HeldOf } from "@/hooks/use-held";
 import type { KnownAs } from "@/hooks/use-known-as";
@@ -43,6 +44,7 @@ import {
   isIntended,
   mustKeep,
   offeringLine,
+  staysOf,
   restaged,
   settledSide,
   spareForIntent,
@@ -301,7 +303,7 @@ export function TradeBuilder({
     // under it would all move up as one of them was pressed.
     const staged = (giving ? give : want).some((s) => isIntended(asked, s));
     if (!intentLeft && (step !== "who" || !staged)) return null;
-    return giving ? offeringLine(what, them, copy ?? undefined) : `Asking ${them} for ${what}.`;
+    return giving ? offeringLine(what, them, copy ?? undefined, !!asked.copyId) : `Asking ${them} for ${what}.`;
   }, [asked, askUnread, intentLeft, lookup, mySpares, theirSpares, theirId, nameOf, step, give, want]); // prettier-ignore
 
   function toggle(side: "give" | "want", staged: Staged) {
@@ -429,6 +431,7 @@ export function TradeBuilder({
                 settled={giving}
                 leaves={<LeavesNone who="You" items={giving} />}
                 heldOf={(item) => heldAfter(item, heldOf(item), giving, getting)}
+                keepsOf={(item) => staysOf(item, giving, mySpares.data)}
                 spares={mySpares.data}
                 loading={!mySpares.isError && !counted(mySpares)}
                 failed={mySpares.isError}
@@ -467,6 +470,7 @@ export function TradeBuilder({
               lookup={lookup}
               backUrl={backUrl}
               heldOf={heldOf}
+              keepsOf={(item) => staysOf(item, giving, mySpares.data)}
               theirName={theirName}
             />
           )}
@@ -711,6 +715,7 @@ function Tray({
   settled,
   leaves,
   heldOf,
+  keepsOf,
   spares,
   loading,
   lookup,
@@ -731,6 +736,8 @@ function Tray({
   leaves: ReactNode;
   /** Your own side: how many of a card there are now, and would be. */
   heldOf?: PickerHeld;
+  /** The finishes of a card that stay behind, on your own side only. */
+  keepsOf?: KeepsOf;
   spares: TradeSpares | undefined;
   loading: boolean;
   lookup: RosterCardLookup;
@@ -782,7 +789,12 @@ function Tray({
                   concealed={conceal && s.item.viewerOwns === false}
                   backUrl={backUrl}
                 />
-                {heldOf && <HeldDelta held={heldOf(settled[i] ?? s.item)} />}
+                {heldOf && (
+                  <HeldDelta
+                    held={heldOf(settled[i] ?? s.item)}
+                    keeps={keepsOf?.(settled[i] ?? s.item)}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => onRemove(s)}
@@ -845,6 +857,7 @@ function Review({
   lookup,
   backUrl,
   heldOf,
+  keepsOf,
   theirName,
 }: {
   giving: TradeItemView[];
@@ -852,6 +865,7 @@ function Review({
   lookup: RosterCardLookup;
   backUrl: ImageUrlSet | null;
   heldOf: HeldOf;
+  keepsOf: KeepsOf;
   theirName: string;
 }) {
   return (
@@ -864,7 +878,14 @@ function Review({
         <span className="text-muted-foreground">, with {theirName}.</span>
       </p>
       <div className="overflow-hidden rounded-xl">
-        <TradeTable give={giving} get={getting} lookup={lookup} backUrl={backUrl} heldOf={heldOf} />
+        <TradeTable
+          give={giving}
+          get={getting}
+          lookup={lookup}
+          backUrl={backUrl}
+          heldOf={heldOf}
+          keepsOf={keepsOf}
+        />
       </div>
       <LastCopyWarning give={giving} get={getting} theirName={theirName} />
       <WhoSees

@@ -53,6 +53,7 @@ vi.mock("@/hooks/use-guest-session", () => ({
 }));
 vi.mock("@/hooks/use-print-settled", () => ({ usePrintSettled: () => true }));
 vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
+vi.mock("@/hooks/use-back-step", () => import("@/test/back-step"));
 vi.mock("@/hooks/use-daily-secret", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {

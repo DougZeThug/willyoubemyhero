@@ -12,8 +12,9 @@ import { millCardCopy, sellSecretCard } from "@/lib/dust.functions";
 import { getTradeSpares } from "@/lib/trades.functions";
 import type { DustFailure } from "@/lib/dust-rows";
 import type { PackSlot } from "@/lib/pack";
-import { dealtCopy } from "@/lib/pack-now";
-import type { Edition } from "@/lib/card-edition";
+import { dealtCopy, type HeldCopy } from "@/lib/pack-now";
+import { millValue } from "@/lib/dust";
+import { editionStyle, toEdition, type Edition } from "@/lib/card-edition";
 
 /**
  * What the pack screen hears back: the dust it got, or one line to show inline.
@@ -62,6 +63,8 @@ const REROLLED = "Its finish has changed — sell it from the Shop";
  *   replayed slot would otherwise burn an older copy for every reload and
  *   confirm. Gone, it answers "already gone"; re-rolled since, it refuses too,
  *   because the button is quoting a finish that copy no longer has.
+ * - Another copy of the card, where somebody set the two side by side and chose the older one:
+ *   that row by its own id, and only while it is the finish and the price they were shown.
  *
  * A plain async call rather than useMutation, the useMilestoneClaim pattern: the
  * summary owns its pending state per dialog, and one hook serves three slots.
@@ -93,6 +96,8 @@ export function usePackSell(
       edition: Edition | null,
       /** The league day the pack was dealt on. */
       day: string | null,
+      /** The other copy they chose instead, as it was shown to them. */
+      other?: Pick<HeldCopy, "id" | "finish" | "value">,
     ): Promise<PackSellResult> => {
       if (!participantId) return { ok: false, message: FALLBACK };
       /** The receipt still offered it, so what it goes by is out of date. */
@@ -103,8 +108,9 @@ export function usePackSell(
       };
       try {
         if (slot.kind === "secret") {
-          if (!slot.pullId) return { ok: false, message: FALLBACK };
-          const res = await sellFn({ data: { secretPullId: slot.pullId } });
+          const secretPullId = other?.id ?? slot.pullId;
+          if (!secretPullId) return { ok: false, message: FALLBACK };
+          const res = await sellFn({ data: { secretPullId } });
           if (!res.ok) return refuse(REFUSALS[res.reason] ?? FALLBACK);
           settle(res.balance);
           return { ok: true, awarded: res.awarded };
@@ -116,9 +122,15 @@ export function usePackSell(
         // so the day's pull vanishes from it the moment it is the member's only copy
         // and "Already gone" would be said of a card that is still in the vault. Found
         // here, a lone copy goes on to the RPC, which answers `last_copy` itself.
-        const copy = dealtCopy(spares.ownedRoster, slot, day);
+        const copy = other
+          ? spares.ownedRoster.find((c) => c.copyId === other.id)
+          : dealtCopy(spares.ownedRoster, slot, day);
         if (!copy) return refuse(REFUSALS.not_yours ?? FALLBACK);
-        if (copy.edition !== edition || copy.assertedBy !== "server") return refuse(REROLLED);
+        const same = other
+          ? editionStyle(toEdition(copy.edition)).label === other.finish &&
+            millValue(toEdition(copy.edition), copy.assertedBy) === other.value
+          : copy.edition === edition && copy.assertedBy === "server";
+        if (!same) return refuse(REROLLED);
         const res = await millFn({ data: { cardCopyId: copy.copyId } });
         if (!res.ok) return refuse(REFUSALS[res.reason] ?? FALLBACK);
         settle(res.balance);

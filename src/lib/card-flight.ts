@@ -190,7 +190,7 @@ export function flyToRecap(update: () => void) {
     types: [RECAP_TYPE],
     update: () => {
       flushSync(update);
-      const fan = [...document.querySelectorAll(".nf-roll-card")];
+      const fan = [...document.querySelectorAll(".nf-roll-look")];
       name(fan.at(-1), FLIGHT_NAME);
       if (fan.length === 3) name(fan[1], OVER_NAME);
     },

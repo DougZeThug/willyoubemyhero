@@ -29,6 +29,8 @@ import { PackStand } from "@/components/pack-stand";
 import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandSlot } from "@/lib/stand-view";
 import { PresentationMode } from "@/components/presentation-mode";
 import { PackSummary } from "@/components/pack-summary";
+import { RevealAll } from "@/components/reveal-all";
+import { RecapIntroduction } from "@/components/recap-introduction";
 import { RevealFilm } from "@/components/reveal-film";
 import { PackTop } from "@/components/pack-top";
 import { MilestoneReveal } from "@/components/milestone-reveal";
@@ -85,7 +87,6 @@ import { useCardPullCounts } from "@/hooks/use-card-pulls";
 import { CollectorSignupGate } from "@/components/collector-signup";
 import { FeedDegradedBanner, FeedError } from "@/components/feed-state";
 import { universalBack } from "@/lib/collection-view";
-import { cn } from "@/lib/utils";
 import {
   AUTO_ARRIVE_MS,
   AUTO_MOUNT_MS,
@@ -101,6 +102,7 @@ import { PackRecapWaiting } from "@/components/pack-recap-waiting";
 import { RecapStage } from "@/components/recap-stage";
 import { pulledCards, standIdOf } from "@/components/viewer-cards";
 import { useIsOnline } from "@/hooks/use-online";
+import { useRecapIntros } from "@/hooks/use-recap-intros";
 import { useQuietStage } from "@/hooks/use-quiet-stage";
 import { tradeOf } from "@/lib/pack-now";
 import { buildStandSlots, type SoldSlot } from "@/lib/pack-stand-slots";
@@ -1074,6 +1076,7 @@ function PackPage() {
     mine: mySecretCards,
     cards: cards.data,
   });
+  const intros = useRecapIntros(standSlots, revealed, { mine: mySecretCards, cards: cards.data });
 
   /** Writes a roster card into the collection, on the phone and where it has to be on the server. */
   function fileRosterCard(slot: PackRosterSlot, tier: Rarity["tier"]) {
@@ -1431,6 +1434,8 @@ function PackPage() {
     setOpenState("pending");
     setOpenRequest((r) => ({ kind: r?.kind ?? "tear", nonce: (r?.nonce ?? 0) + 1 }));
   };
+  /** A card is up over the recap, or its film. */
+  const covered = quiet.open !== null || intros.place !== null;
   /** What the recap can hold up: this pack's own prints, and only those turned over. */
   const pulled =
     stage === "complete"
@@ -1504,7 +1509,7 @@ function PackPage() {
               (presenting && issue.title) || "Daily pack"
         }
         opening={stage === "opening"}
-        covered={quiet.open !== null}
+        covered={covered}
       />
       {/* The same banner five other screens show. Silent while the ceremony has
           the screen: a warning strip over the one moment this app is asking for
@@ -1513,7 +1518,7 @@ function PackPage() {
       {!presentingAny && (realtimeDegraded || !!error) && (
         <FeedDegradedBanner className="relative z-10 mx-auto mt-2 w-full max-w-[568px]" />
       )}
-      <div className="nf-pack-main" inert={quiet.open !== null}>
+      <div className="nf-pack-main" inert={covered}>
         {/* Same gate as the vault, and here for the same reason: a pack opened
             before they pick a name lands on the device, not on them. Kept out of
             the ceremony itself — only while the pack is still sealed. */}
@@ -1619,25 +1624,14 @@ function PackPage() {
               setCursor((c) => c + 1);
             }}
             footer={
-              <button
-                type="button"
-                onClick={() => void revealEverything()}
+              <RevealAll
+                onPress={() => void revealEverything()}
                 // Also off while the deck is still landing: for those few
                 // hundred milliseconds the real card is invisible behind the
                 // flight, and this would turn a card nobody can see.
                 disabled={autoRunning || entering != null}
-                // Full-strength words at a single opacity step: this is off for the whole
-                // automatic run, and has to be readable in a garden for all of it.
-                // Gone once there is nothing left for it to turn, and its place kept: the
-                // button above it is the one being pressed.
-                className={cn(
-                  "nf-btn nf-btn-ghost nf-btn-sm disabled:opacity-55",
-                  !standSlots.some((_, i) => i >= cursor && !packFilm.shown.includes(i)) &&
-                    "invisible",
-                )}
-              >
-                Reveal all
-              </button>
+                done={!standSlots.some((_, i) => i >= cursor && !packFilm.shown.includes(i))}
+              />
             }
           />
         ) : (
@@ -1657,6 +1651,8 @@ function PackPage() {
             justFinished={finishedHere}
             guest={!me}
             onLook={(id) => quiet.show(pulled.map(standIdOf), id)}
+            playable={intros.playable}
+            onPlay={intros.play}
             issue={issue}
             streak={streak}
             resetsAt={status.data?.resetsAt}
@@ -1669,11 +1665,13 @@ function PackPage() {
             }}
             onSell={
               me?.participantId && dustLive(event)
-                ? async (i) => {
+                ? async (i, other) => {
                     const stand = standSlots[i];
                     if (!stand) return "Couldn't sell it — try again";
-                    const res = await sellSlot(stand.slot, stand.edition, dealt.day);
+                    const res = await sellSlot(stand.slot, stand.edition, dealt.day, other);
                     if (!res.ok) return res.message;
+                    // The card that came out of this pack is still theirs.
+                    if (other) return null;
                     // A roster sale counted what was left itself. For a secret it is the
                     // copies its question said would stay.
                     const left = res.remaining ?? stand.others?.length ?? null;
@@ -1690,10 +1688,11 @@ function PackPage() {
             }
             onTrade={
               me?.participantId
-                ? (i) => {
+                ? (i, copyId) => {
                     const slot = standSlots[i]?.slot;
                     if (!slot) return;
-                    setTradeIntent(tradeOf(slot, mySparesData?.ownedRoster ?? [], dealt.day));
+                    const owned = mySparesData?.ownedRoster ?? [];
+                    setTradeIntent(tradeOf(slot, owned, dealt.day, copyId));
                     void navigate({ to: "/players/trade" });
                   }
                 : undefined
@@ -1705,7 +1704,13 @@ function PackPage() {
       </div>
       {/* Out here and not in the stand, whose card column has a transform on it at all
           times. PresentationMode above goes on holding the chrome while it plays. */}
-      <RevealFilm film={packFilm.film} target={packFilm.boxRef} glow={packFilm.glow} />
+      <RevealFilm
+        film={packFilm.film}
+        target={packFilm.boxRef}
+        glow={packFilm.glow}
+        hint={packFilm.hint}
+      />
+      <RecapIntroduction intros={intros} cards={pulled} />
     </div>
   );
 }

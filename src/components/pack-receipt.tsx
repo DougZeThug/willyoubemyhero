@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { motion } from "motion/react";
 import { SellSpareDialog } from "@/components/sell-spare-dialog";
-import { SpareAct } from "@/components/spare-act";
+import { CompareCopies, SpareAct } from "@/components/spare-act";
 import { pulledIdOf } from "@/components/viewer-cards";
 import { offlineReason } from "@/hooks/use-online";
 import { useSlotNames } from "@/hooks/use-slot-names";
@@ -9,9 +9,27 @@ import { heldByLabel } from "@/lib/card-pulls";
 import { EASE_OUT } from "@/lib/motion";
 import { formatFullDay, plural } from "@/lib/format";
 import type { PackIssue } from "@/lib/pack";
-import { dealtFinish, NOW_SAYS } from "@/lib/pack-now";
+import { dealtFinish, NOW_SAYS, type HeldCopy } from "@/lib/pack-now";
 import { slotDetail, slotName, slotNews } from "@/lib/pull-news";
 import type { StandSlot } from "@/lib/stand-view";
+
+/** What is being asked about: the copy a slot dealt, or another of the card that was chosen by name. */
+type Selling = { slot: number; value: number; other?: HeldCopy };
+
+/** Where that is today, and the copies that would stay. */
+function saleOf({ other }: Selling, stand: StandSlot) {
+  if (!other) return { now: stand.now, others: stand.others ?? null };
+  // An answer that cannot count them is none, and is not one that is still to come either.
+  if (!stand.all) {
+    return { now: stand.now === "checking" ? stand.now : ("unread" as const), others: null };
+  }
+  const copy = stand.all.find(({ id }) => id === other.id);
+  const same = copy?.finish === other.finish && copy.value === other.value;
+  return {
+    now: !copy ? ("gone" as const) : same || copy.committed ? copy.now : ("changed" as const),
+    others: stand.all.filter((one) => one !== copy),
+  };
+}
 
 const STAMP = { new: "New", upgrade: "Upgrade", duplicate: "Spare" } as const;
 
@@ -45,16 +63,20 @@ export function PackReceipt({
   progress: { collected: number; total: number } | null;
   /** Hold one of them up, by its sleeve's name. */
   onLook: (id: string) => void;
-  onSell?: (index: number) => Promise<string | null>;
-  /** Off to the Trading Post with the copy in this slot in mind. */
-  onTrade?: (index: number) => void;
+  /** The copy in this slot, or another one of the card, which is named then. */
+  onSell?: (index: number, other?: HeldCopy) => Promise<string | null>;
+  /** Off to the Trading Post with the copy in this slot in mind, or with another by its own id. */
+  onTrade?: (index: number, copyId?: string) => void;
   sold?: Record<number, number>;
   /** Ask again what they still hold: after a read that failed, and before anything is sold. */
   onRecheck?: () => void;
   offline: boolean;
 }) {
   // The slot whose sale was tapped, while its question is open, at the price it said.
-  const [selling, setSelling] = useState<{ slot: number; value: number } | null>(null);
+  const [selling, setSelling] = useState<Selling | null>(null);
+  // Another copy than the pack's, sold from here: by its line, which goes on being about a card
+  // they have.
+  const [parted, setParted] = useState<Record<string, HeldCopy>>({});
   const target = selling && slots[selling.slot];
   // The line last pressed, which outlives the button at its end: a sale takes that away, and so
   // does an answer that the card has gone. The focus goes back to that button or else to the card.
@@ -64,8 +86,8 @@ export function PackReceipt({
       line.current?.querySelector<HTMLElement>(`button.${button}:enabled`);
     (on("nf-receipt-act") ?? on("nf-receipt-what"))?.focus({ preventScroll: true });
   };
-  const askToSell = (slot: number, value: number) => {
-    setSelling({ slot, value });
+  const askToSell = (sale: Selling) => {
+    setSelling(sale);
     // Any secret copy can go, the last one too, so what would stay is asked now and not quoted
     // from whenever this screen last heard.
     onRecheck?.();
@@ -74,7 +96,7 @@ export function PackReceipt({
   // The one count this pack could have moved. Under a pack of secrets it read as a verdict
   // on them: three new prints, and "0 / 18" at the foot of the receipt.
   const moved = slots.some(({ slot }, i) => slot.kind === "roster" && revealed.includes(i));
-  /** Whether a line had a price on it. Of any other, only that it has left is news. */
+  /** Whether a line had a price on it. */
   const priced = ({ sellValue }: StandSlot) => sellValue !== null && onSell !== undefined;
   // Of any card and not only one with a price: a print that is worth nothing can have left too.
   const unread = slots.some((s, i) => revealed.includes(i) && s.now === "unread");
@@ -89,10 +111,9 @@ export function PackReceipt({
         </div>
         <ul>
           {slots.map((stand, i) => {
-            const { slot, sellValue, now } = stand;
+            const { slot } = stand;
             const turned = revealed.includes(i);
             const news = turned ? slotNews(stand) : null;
-            const soldFor = sold?.[i];
             const id = turned ? pulledIdOf(stand) : null;
             const detail = [
               setOf(stand),
@@ -132,23 +153,18 @@ export function PackReceipt({
                         {STAMP[news.kind]}
                       </span>
                     )}
-                    {soldFor != null ? (
-                      <span className="nf-receipt-detail">Sold · +{soldFor}</span>
-                    ) : now === "held" || now === "confirming" ? (
-                      priced(stand) && (
-                        <SpareAct
-                          name={nameOf(i).full}
-                          value={sellValue ?? 0}
-                          offline={offline}
-                          // Only where another copy stays: the last one is no spare to hand on.
-                          onTrade={onTrade && stand.others?.length ? () => onTrade(i) : undefined}
-                          onSell={() => askToSell(i, sellValue ?? 0)}
-                          onGone={backToLine}
-                        />
-                      )
-                    ) : now === "gone" || (now && priced(stand)) ? (
-                      <span className="nf-receipt-detail nf-receipt-now">{NOW_SAYS[now]}</span>
-                    ) : null}
+                    <LineEnd
+                      stand={stand}
+                      upgrade={news?.kind === "upgrade"}
+                      priced={priced(stand)}
+                      soldFor={sold?.[i]}
+                      parted={parted[stand.place]}
+                      name={nameOf(i)}
+                      offline={offline}
+                      onSell={(value, other) => askToSell({ slot: i, value, other })}
+                      onTrade={onTrade && ((copyId) => onTrade(i, copyId))}
+                      onGone={backToLine}
+                    />
                   </>
                 )}
               </motion.li>
@@ -183,24 +199,92 @@ export function PackReceipt({
           refusal said about one card is not shown on the next. */}
       {onSell && selling && target && (
         <SellSpareDialog
-          key={selling.slot}
+          key={`${selling.slot} ${selling.other?.id ?? ""}`}
           open
           onOpenChange={(next) => {
             if (!next) setSelling(null);
           }}
           name={slotName(target)}
           set={setOf(target)}
-          finish={dealtFinish(target.slot)}
+          finish={selling.other?.finish ?? dealtFinish(target.slot)}
           value={selling.value}
+          {...saleOf(selling, target)}
           // The other phone can take it away under the question. Gone by this very sale is not that.
-          now={sold?.[selling.slot] != null ? "held" : target.now}
-          others={target.others ?? null}
+          {...((sold?.[selling.slot] != null || parted[target.place]) && { now: "held" })}
           offline={offline}
-          onConfirm={() => onSell(selling.slot)}
+          onConfirm={async () => {
+            const { slot, other } = selling;
+            const refused = await onSell(slot, other);
+            if (!refused && other) setParted((was) => ({ ...was, [target.place]: other }));
+            return refused;
+          }}
           onRecheck={onRecheck}
           onClosed={backToLine}
         />
       )}
     </>
+  );
+}
+
+/** What a line ends in: something to do about its copy, or a word on where that has gone. */
+function LineEnd({
+  stand: { now, sellValue, others, all },
+  upgrade,
+  priced,
+  soldFor,
+  parted,
+  name,
+  offline,
+  onSell,
+  onTrade,
+  onGone,
+}: {
+  stand: StandSlot;
+  upgrade: boolean;
+  priced: boolean;
+  /** Dust its own copy went for on this screen, and the other copy that did. */
+  soldFor: number | undefined;
+  parted: HeldCopy | undefined;
+  name: { short: string; full: string };
+  offline: boolean;
+  onSell: (value: number, other?: HeldCopy) => void;
+  onTrade?: (copyId?: string) => void;
+  onGone: () => void;
+}) {
+  if (soldFor != null) return <span className="nf-receipt-detail">Sold · +{soldFor}</span>;
+  if (parted) {
+    return (
+      <span className="nf-receipt-detail">
+        {parted.finish} sold · +{parted.value}
+      </span>
+    );
+  }
+  if (now !== "held" && now !== "confirming") {
+    // Of one without a price on it only that it has left is news.
+    if (!now || (now !== "gone" && !priced)) return null;
+    return <span className="nf-receipt-detail nf-receipt-now">{NOW_SAYS[now]}</span>;
+  }
+  if (!priced) return null;
+  const doing = { name: name.full, offline, onGone };
+  // Only where another copy stays: the last one is no spare to hand on.
+  const more = onTrade && others?.length ? onTrade : undefined;
+  if (more && upgrade && all) {
+    return (
+      <CompareCopies
+        {...doing}
+        short={name.short}
+        copies={all}
+        onTrade={(copy) => more(copy.id)}
+        onSell={(copy) => onSell(copy.value, copy.dealt ? undefined : copy)}
+      />
+    );
+  }
+  return (
+    <SpareAct
+      {...doing}
+      value={sellValue ?? 0}
+      onTrade={more && (() => more())}
+      onSell={() => onSell(sellValue ?? 0)}
+    />
   );
 }

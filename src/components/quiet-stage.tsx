@@ -30,6 +30,7 @@ import { useBodyScrollLock, useEscape, useModalSurface } from "@/hooks/use-modal
 import type { useQuietStage } from "@/hooks/use-quiet-stage";
 import { useCardLabels, useSetName } from "@/hooks/use-secret-collections";
 import { playFlip } from "@/lib/card-sfx";
+import { swallowSecondTap } from "@/lib/double-tap";
 import { formatDay } from "@/lib/format";
 import { prefersReducedMotionNow } from "@/lib/motion";
 import { stepIndex } from "@/lib/zoom";
@@ -416,7 +417,14 @@ function Print({
 
 function BackButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="nf-backlink">
+    <button
+      type="button"
+      onClick={(e) => {
+        swallowSecondTap(e);
+        onClick();
+      }}
+      className="nf-backlink"
+    >
       <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
       Back
     </button>

@@ -44,6 +44,7 @@ import { editionStyle, type Edition } from "@/lib/card-edition";
 import { NOW_SAYS, type CopyNow } from "@/lib/pack-now";
 import { TierScope } from "@/components/tier-scope";
 import { FLIGHT_NAME } from "@/lib/card-flight";
+import { swallowSecondTap } from "@/lib/double-tap";
 import { holdTop } from "@/lib/hold-top";
 import { useSetName } from "@/hooks/use-secret-collections";
 import { playFlip } from "@/lib/card-sfx";
@@ -496,7 +497,14 @@ export function CardViewer({
 
       <div ref={room} inert={covered} className="nf-viewer">
         <div className="nf-inspect-top">
-          <button type="button" onClick={onClose} className="nf-backlink">
+          <button
+            type="button"
+            onClick={(e) => {
+              swallowSecondTap(e);
+              onClose();
+            }}
+            className="nf-backlink"
+          >
             <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
             {fromStage ? backToPlace : backLabel}
           </button>

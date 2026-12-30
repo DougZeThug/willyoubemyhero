@@ -795,14 +795,12 @@ test.describe("opening a pack", () => {
 
     await page.getByRole("region", { name: "Pack record" }).getByRole("button").first().click();
     await expect(back).toBeVisible();
-    const spot = (await back.boundingBox())!;
     // It takes a fifth of a second. Long enough here to be pressed in the middle of it for certain.
     await page.addStyleTag({ content: ":root { --flight: 5s !important }" });
-    await back.click();
+    // Twice, as a thumb in a hurry does. The way back lies on the pack's own way out, which is not
+    // what was pressed.
+    await back.dblclick();
     await expect(stage).toHaveCount(0);
-
-    // Once more on the way back lies on the pack's own way out, and does nothing.
-    await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
     await expect(page).toHaveURL(/\/players\/pack$/);
     // Anything else answers at once.
     await page.getByRole("link", { name: /^See my/ }).click({ timeout: 2_500 });

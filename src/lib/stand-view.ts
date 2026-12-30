@@ -10,7 +10,7 @@ import { FILM_SITS_MS, FILM_TURN } from "@/lib/film-landing";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
 import type { PackSlot } from "@/lib/pack";
 import { restingDeckOffset } from "@/lib/pack-handoff";
-import type { CopyAs, CopyNow } from "@/lib/pack-now";
+import type { CopyAs, CopyNow, HeldCopy } from "@/lib/pack-now";
 import { upgradeLabel, type PackOutcome } from "@/lib/pack-outcome";
 
 export type StandParticipant = {
@@ -59,6 +59,8 @@ export type StandSlot = {
    * say. No sale is on offer then: a sale is final, and what it would leave is the question.
    */
   others?: CopyAs[] | null;
+  /** Every copy of it they hold, the plainest first and this one among them, or null like `others`. */
+  all?: HeldCopy[] | null;
   /** Where the very copy in this slot is today, or null for a slot that names none. */
   now: CopyNow | null;
   /** What it would fetch as the spare it was, or null for nothing to say. Whether it can go is `now`. */

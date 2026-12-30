@@ -1,6 +1,6 @@
 // The question before a sale, from what the vault answers to where the focus lands. It cannot be
 // taken back, so it names the print that goes and the ones that stay, and is silent on neither.
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -46,8 +46,8 @@ type Props = {
   vault: HeldCopies;
   slot?: PackSlot;
   offline?: boolean;
-  onSell?: (index: number) => Promise<string | null>;
-  onTrade?: (index: number) => void;
+  onSell?: ComponentProps<typeof PackReceipt>["onSell"];
+  onTrade?: ComponentProps<typeof PackReceipt>["onTrade"];
   onRecheck?: () => void;
 };
 
@@ -75,9 +75,9 @@ function Receipt({ vault, slot = pickles, offline = false, onSell, onTrade, onRe
       pullCounts={undefined}
       progress={null}
       onLook={() => {}}
-      onSell={async (i) => {
-        const failure = (await onSell?.(i)) ?? null;
-        if (!failure) setSold({ [i]: 15 });
+      onSell={async (i, other) => {
+        const failure = (await onSell?.(i, other)) ?? null;
+        if (!failure && !other) setSold({ [i]: 15 });
         return failure;
       }}
       onTrade={onTrade}
@@ -255,7 +255,7 @@ describe("a spare that can be traded as well", () => {
   it("goes off to trade this very card, without a question and without a sale", async () => {
     const { buttons, onTrade, onSell } = await choose();
     await userEvent.click(buttons[0]!);
-    expect(onTrade.mock.calls).toEqual([[0]]);
+    expect(onTrade.mock.calls).toEqual([[0, undefined]]);
     expect(onSell).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
@@ -316,5 +316,135 @@ describe("a spare that can be traded as well", () => {
     answer({ vault: left });
     await waitFor(() => expect(lands()).toHaveFocus());
     expect(choice()).toBeNull();
+  });
+});
+
+describe("an upgrade, with the copy it is better than still there", () => {
+  const rare: PackSecretSlot = { ...pickles, card: { ...pickles.card, tier: "rare" }, tierBefore: "common" }; // prettier-ignore
+  const both = (older: Partial<SecretSpare> = {}, state: Partial<HeldCopies> = {}) =>
+    holding([pull("dealt", "rare"), pull("old", "common", older)], [], state);
+  const FULL = "Pickles, Porch Lights, Rare";
+  const act = () => screen.getByRole("button", { name: `Compare copies, ${FULL}` });
+  async function compare(props: Partial<Props> = {}) {
+    const all = { slot: rare, vault: both(), onTrade: vi.fn(), onSell: vi.fn(async () => null), onRecheck: vi.fn() }; // prettier-ignore
+    const view = render(<Receipt {...all} {...props} />);
+    await userEvent.click(act());
+    const pop = await screen.findByRole("dialog", { name: `Compare copies, ${FULL}` });
+    const lines = () => within(pop).getAllByRole("listitem").map((li) => li.textContent); // prettier-ignore
+    const answer = (over: Partial<Props>) => view.rerender(<Receipt {...all} {...props} {...over} />); // prettier-ignore
+    return { ...all, pop, lines, answer };
+  }
+  const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+
+  it("sets them side by side, each with what stays, and does nothing by itself", async () => {
+    const { pop, lines, onTrade, onSell, onRecheck } = await compare();
+    expect(lines()).toEqual([
+      "CommonYours beforeWithout it you keep RareTradeSell for 15",
+      "RareFrom this packWithout it you keep CommonTradeSell for 30",
+    ]);
+    const names = within(pop).getAllByRole("button").map((b) => b.getAttribute("aria-label")); // prettier-ignore
+    expect(names).toEqual([
+      "Trade the Common, Pickles",
+      "Sell the Common for 15 dust, Pickles",
+      "Trade the Rare, Pickles",
+      "Sell the Rare for 30 dust, Pickles",
+    ]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(act()).toHaveFocus());
+    for (const went of [onTrade, onSell, onRecheck]) expect(went).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Trade the Common, Pickles", "old"],
+    ["Trade the Rare, Pickles", "dealt"],
+  ])("takes the very one along: %s", async (button, id) => {
+    const { onTrade, onSell } = await compare();
+    await press(button);
+    expect(onTrade).toHaveBeenCalledExactlyOnceWith(0, id);
+    expect(onSell).not.toHaveBeenCalled();
+  });
+
+  it("sells the older one by its name and its price, and leaves the line about the new one", async () => {
+    const { onSell, onRecheck, answer } = await compare();
+    await press("Sell the Common for 15 dust, Pickles");
+    const question = await screen.findByRole("alertdialog", { name: "Sell Pickles?" });
+    expect(question).toHaveTextContent("Porch Lights · Common");
+    expect(question).toHaveTextContent("You’ll keep your Rare. This sale is final.");
+    expect(onRecheck).toHaveBeenCalledTimes(1);
+    expect(onSell).not.toHaveBeenCalled();
+    await userEvent.click(within(question).getByRole("button", { name: "Sell for 15 dust" }));
+    await shut();
+    expect(onSell).toHaveBeenCalledExactlyOnceWith(0, expect.objectContaining({ id: "old", finish: "Common", value: 15 })); // prettier-ignore
+    answer({ vault: holding([pull("dealt", "rare", { lastCopy: true })]) });
+    expect(screen.getByText("Common sold · +15")).toBeInTheDocument();
+    expect(screen.getByText("Upgrade")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Sell|Trade|Compare)/ })).toBeNull();
+    await waitFor(() => expect(card()).toHaveFocus());
+  });
+
+  it("sells the new one the way it always did", async () => {
+    const { onSell } = await compare();
+    await press("Sell the Rare for 30 dust, Pickles");
+    const question = await screen.findByRole("alertdialog");
+    expect(question).toHaveTextContent("Porch Lights · Rare");
+    expect(question).toHaveTextContent("You’ll keep your Common. This sale is final.");
+    await userEvent.click(within(question).getByRole("button", { name: "Sell for 30 dust" }));
+    await shut();
+    expect(onSell).toHaveBeenCalledExactlyOnceWith(0, undefined);
+    expect(screen.getByText("Sold · +15")).toBeInTheDocument();
+  });
+
+  it.each<[string, HeldCopies, string]>([
+    [
+      "has gone",
+      holding([pull("dealt", "rare", { lastCopy: true })]),
+      "Nothing was sold. No longer in your Vault.",
+    ],
+    [
+      "is one nobody can count",
+      holding([pull("dealt", "rare")]),
+      "Couldn’t check which copies you would keep",
+    ],
+    [
+      "has another finish",
+      holding([pull("dealt", "rare"), pull("old", "epic")]),
+      "Nothing was sold. Its finish has changed.",
+    ],
+    ["is in an offer", both({ committed: "offer" }), "Nothing was sold. In a pending offer."],
+    ["would be the last one", holding([pull("old", "common", { lastCopy: true })]), "This is your last copy."], // prettier-ignore
+    ["is being looked for", both({}, { fetching: true }), "You’ll keep your Rare."],
+  ])("says so when the chosen one %s under the question", async (_, vault, says) => {
+    const { answer, onSell } = await compare();
+    await press("Sell the Common for 15 dust, Pickles");
+    const question = await screen.findByRole("alertdialog");
+    answer({ vault });
+    expect(question).toHaveTextContent(says);
+    expect(onSell).not.toHaveBeenCalled();
+  });
+
+  it("has a word and no button for one that is spoken for", async () => {
+    const { lines } = await compare({ vault: both({ committed: "market" }) });
+    expect(lines()).toEqual([
+      "CommonYours beforeUp for sale",
+      "RareFrom this packWithout it you keep Common (up for sale)TradeSell for 30",
+    ]);
+  });
+
+  it("names two that are alike once", async () => {
+    const { lines } = await compare({ vault: holding([pull("dealt", "rare"), pull("a"), pull("b")]) }); // prettier-ignore
+    expect(lines()).toEqual([
+      "2 × CommonYours beforeWithout it you keep Common and RareTradeSell for 15",
+      "RareFrom this packWithout it you keep 2 × CommonTradeSell for 30",
+    ]);
+    expect(screen.getByRole("button", { name: "Trade one Common, Pickles" })).toBeInTheDocument();
+  });
+
+  it("tells two player cards apart the same way", async () => {
+    const vault = holding([], [copy("old"), copy("new", { edition: "gold", pulledOn: DAY })]);
+    const onTrade = vi.fn();
+    render(<Receipt slot={kit} vault={vault} onTrade={onTrade} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Compare copies, Kit Moss/ }));
+    await press("Trade the Standard, Kit Moss");
+    expect(onTrade).toHaveBeenCalledExactlyOnceWith(0, "old");
   });
 });

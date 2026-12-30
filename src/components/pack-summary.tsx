@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { ArrowRight, Flame, Share2 } from "lucide-react";
@@ -49,6 +49,8 @@ export function PackSummary({
   justFinished = false,
   guest,
   onLook,
+  playable,
+  onPlay,
   issue,
   streak,
   waiting,
@@ -82,6 +84,9 @@ export function PackSummary({
   guest: boolean;
   /** Hold one of the prints up, by its sleeve's name. */
   onLook: (id: string) => void;
+  /** By slot, whether its introduction can be played here, and how. */
+  playable?: readonly boolean[];
+  onPlay?: (index: number, button: HTMLButtonElement) => void;
   /** Whose pack this is by the calendar, and by name where the day had one for it. */
   issue: PackIssue;
   /** Null until the streak query answers, which is a missing block and not a zero. */
@@ -99,9 +104,9 @@ export function PackSummary({
    * refusal. Absent for a guest or with dust switched off, and then no price is
    * quoted either: a receipt does not name a sum nobody can collect.
    */
-  onSell?: (index: number) => Promise<string | null>;
+  onSell?: ComponentProps<typeof PackReceipt>["onSell"];
   /** Take the copy in one slot to the Trading Post. Absent for a guest. */
-  onTrade?: (index: number) => void;
+  onTrade?: ComponentProps<typeof PackReceipt>["onTrade"];
   /** Dust each slot has already been sold for this visit, by slot index. */
   sold?: Record<number, number>;
   /** Ask again what they still hold, after a read that failed. */
@@ -186,6 +191,8 @@ export function PackSummary({
         revealed={revealed}
         universalBack={universalBack}
         onLook={onLook}
+        playable={playable}
+        onPlay={onPlay}
       />
       <PackReceipt
         slots={slots}

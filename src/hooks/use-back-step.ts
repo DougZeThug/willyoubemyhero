@@ -7,10 +7,12 @@ declare module "@tanstack/react-router" {
     vaultCard?: true;
     /** The looks of a card they have several copies of are up, over its details. */
     cardLooks?: true;
+    /** An introduction plays over a pack's recap. */
+    recapIntro?: true;
   }
 }
 
-type Step = "vaultCard" | "cardLooks";
+type Step = "vaultCard" | "cardLooks" | "recapIntro";
 
 /** How far back what lies under it is: the looks of a card can be up over any of the others. */
 export const stepsBack = (step: Step | null, state: HistoryState) =>

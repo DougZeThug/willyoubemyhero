@@ -28,7 +28,8 @@ handful of cards, or with nothing spare, sees everything at once.
 
 As soon as one of a card's copies is chosen, all of them say what that leaves: "2 → 1 held". With the
 last of them it is "2 → 0 held", and over Done stands "You will have no copy of Wren Cobble left." The
-tray behind the sheet says both again. It counts what comes back: your only Wren for theirs is "1 → 1
+tray behind the sheet says both again, and so does the last look before it is sent. Where the copies
+that stay have another finish than the one that goes, those two say which: "You keep Rare". It counts what comes back: your only Wren for theirs is "1 → 1
 held" and no warning. A secret may still go, all copies of it. A player's card may not: with every copy
 of one chosen it says "Keep one copy of Alice Ace.", Review stays grey under the same words, and either
 finish can be the one that goes. Their side is held to that too: "Bob Blitz has to keep one copy of
