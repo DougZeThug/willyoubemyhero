@@ -311,7 +311,8 @@ onto the one on the stand, which now lies face up, and its name and the button f
 film that ends in a shower of its own over the finished card comes down while that is still
 falling, and gets no confetti on top of it. Any other gets the usual, once the card is there.
 A tap anywhere, or Escape, goes straight to the card: the picture it was tapped away at
-dissolves into it.
+dissolves into it. The first film in a pack says so, with "Tap to skip" at the bottom edge for
+about three seconds. The ones after it play clean.
 
 - **Only the first pull.** After that the card turns as it always has, also when a copy comes
   with a better finish or level. A card you no longer have a copy of counts as new when it
@@ -321,7 +322,10 @@ dissolves into it.
   or not. An introduction added later without one is counted from January 1, 2027.
   The same goes for a card you got in a trade and then pull yourself. A pull from "Reveal
   all" counts as that one time, and so does one on another of your phones.
-- **Only a card somebody turned.** "Reveal all" plays none.
+- **Only a card somebody turned.** "Reveal all" plays none, and says "Skips intros" underneath.
+  That line goes by the phone and never by the cards: it is there over a pack of spares too, or
+  its absence would tell what is coming. It is missing only where no introduction plays at all.
+  Films that were not fetched yet when it was pressed are not fetched after it.
 - **It never holds the card up.** The film is fetched while the card lies there. If it is
   not ready a second and a half after the climb, or cannot be loaded, the card turns the
   usual way and nothing is said about it. One that breaks off halfway ends on the card.

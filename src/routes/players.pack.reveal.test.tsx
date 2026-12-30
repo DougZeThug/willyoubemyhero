@@ -623,10 +623,11 @@ describe("the end of a pack", () => {
   it("has no Reveal all once there is nothing left to reveal", async () => {
     await onTheStand([roster("ep-1"), roster("ep-2")], { revealed: [0], cursor: 1 });
     // Its place is kept, so it goes by its class: there is no stylesheet in here.
-    expect(screen.getByRole("button", { name: "Reveal all" })).not.toHaveClass("invisible");
+    const away = () => screen.getByRole("button", { name: "Reveal all" }).closest(".invisible");
+    expect(away()).toBeNull();
     tap();
     for (let ms = 0; ms < 3000; ms += 50) await pass(50);
-    expect(screen.getByRole("button", { name: "Reveal all" })).toHaveClass("invisible");
+    expect(away()).not.toBeNull();
     expect(screen.getByRole("button", { name: "Finish pack" })).toBeEnabled();
   });
 
@@ -972,6 +973,8 @@ describe("a new secret with an introduction", () => {
         tap();
         await played(n);
         expect(loadIntroFilm).toHaveBeenLastCalledWith(urlOf(n));
+        // How to leave one is said over the first, and the rest are left alone.
+        expect(screen.queryAllByText("Tap to skip")).toHaveLength(n === 1 ? 1 : 0);
         act(() => engine.last().onEnd());
         await pass(3_000);
         // It has ended, and the next card waits for its own tap.
@@ -982,6 +985,48 @@ describe("a new secret with an introduction", () => {
       await pass(1_000);
       expect(step()).toBeNull();
       expect(fetched()).toEqual([1, 2, 3, 4, 5].map(urlOf));
+    });
+
+    it("turns the one card a skip was meant for, and leaves the next for its own tap", async () => {
+      await onTheStand(five);
+      await pass(500);
+      tap();
+      await played(1);
+      expect(screen.getByText("Tap to skip")).toBeInTheDocument();
+      const skip = screen.getByRole("button", { name: "Skip" });
+      // Somebody impatient. The screen stays covered until the card has landed.
+      for (let i = 0; i < 4; i++) fireEvent.click(skip);
+      expect(screen.queryByText("Tap to skip")).toBeNull();
+      await pass(8_000);
+      expect(step()).toBe("1 / 5");
+      expect(saved()).toMatchObject({ revealed: [0] });
+      expect(engine.film.play).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("what Reveal all says it costs", () => {
+    const button = () => screen.getByRole("button", { name: "Reveal all" });
+
+    it.each<[string, PackSecretSlot[]]>([
+      [
+        "cards that have an introduction coming",
+        [secret("mythic"), secret("rare", { id: "sec-2" })],
+      ],
+      ["spares, or its absence would give them away", [secret("rare", { duplicate: true, tierBefore: "rare" }), secret("rare", { id: "sec-2", duplicate: true, tierBefore: "rare" })]], // prettier-ignore
+    ])("is said over %s", async (_, slots) => {
+      await onTheStand(slots);
+      expect(button()).toHaveAccessibleDescription("Skips intros");
+      expect(screen.getByText("Skips intros")).toBeInTheDocument();
+    });
+
+    it.each<[string, () => void]>([
+      ["the phone asks for less motion", () => setMatchMedia((q) => q.includes("reduce"))],
+      ["the phone saves data", () => savesData.mockReturnValue(true)],
+    ])("is not said when %s, for none would play", async (_, set) => {
+      set();
+      await onTheStand([secret("mythic")]);
+      expect(button()).not.toHaveAccessibleDescription();
+      expect(screen.queryByText("Skips intros")).toBeNull();
     });
   });
 

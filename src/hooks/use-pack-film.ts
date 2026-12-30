@@ -23,6 +23,13 @@ function filmOf(stand: StandSlot | undefined, { mine, cards }: Films) {
   return (kind === "secret" ? introOf(mine, id) : cards?.[id]?.front?.intro) ?? null;
 }
 
+/** The first film of a pack says how to leave it. Once is enough: the ones after it are kept clean. */
+function useHint(up: string | null) {
+  const [opener, setOpener] = useState<string | null>(null);
+  if (up !== null && opener === null) setOpener(up);
+  return { due: up !== null && (opener ?? up) === up, forget: () => setOpener(null) };
+}
+
 /**
  * The introduction over the pack: which card's is due, what the stand is told about it,
  * and the one behind it fetched while there is time.
@@ -56,12 +63,14 @@ export function usePackFilm({
   const due = onStand && !revealed.includes(cursor) && (!automatic || tapped === id);
   const url = filmOf(current, { mine, cards });
   const film = useRevealFilm({ cardId: due ? id : null, url });
+  const hint = useHint(film.up);
 
   // The page can stay open over midnight, and tomorrow's pack may hold the same card.
   const [pack, setPack] = useState(dealt);
   if (pack !== dealt) {
     setPack(dealt);
     setTapped(null);
+    hint.forget();
     film.forget();
   }
 
@@ -86,6 +95,8 @@ export function usePackFilm({
     /** What the light behind this card climbs to, which is what its film comes up out of. */
     glow: current && ladderFor(current.slot, current.outcome)?.steps.at(-1),
     stand,
+    /** Whether the film says that a tap skips it. */
+    hint: hint.due,
     /** The cards the stand may show as turned: not the one whose film is still on. */
     shown: stand === "up" ? revealed.filter((i) => i !== cursor) : revealed,
     /**

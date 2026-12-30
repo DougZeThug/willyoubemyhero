@@ -29,6 +29,7 @@ import { PackStand } from "@/components/pack-stand";
 import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandSlot } from "@/lib/stand-view";
 import { PresentationMode } from "@/components/presentation-mode";
 import { PackSummary } from "@/components/pack-summary";
+import { RevealAll } from "@/components/reveal-all";
 import { RevealFilm } from "@/components/reveal-film";
 import { PackTop } from "@/components/pack-top";
 import { MilestoneReveal } from "@/components/milestone-reveal";
@@ -85,7 +86,6 @@ import { useCardPullCounts } from "@/hooks/use-card-pulls";
 import { CollectorSignupGate } from "@/components/collector-signup";
 import { FeedDegradedBanner, FeedError } from "@/components/feed-state";
 import { universalBack } from "@/lib/collection-view";
-import { cn } from "@/lib/utils";
 import {
   AUTO_ARRIVE_MS,
   AUTO_MOUNT_MS,
@@ -1619,25 +1619,14 @@ function PackPage() {
               setCursor((c) => c + 1);
             }}
             footer={
-              <button
-                type="button"
-                onClick={() => void revealEverything()}
+              <RevealAll
+                onPress={() => void revealEverything()}
                 // Also off while the deck is still landing: for those few
                 // hundred milliseconds the real card is invisible behind the
                 // flight, and this would turn a card nobody can see.
                 disabled={autoRunning || entering != null}
-                // Full-strength words at a single opacity step: this is off for the whole
-                // automatic run, and has to be readable in a garden for all of it.
-                // Gone once there is nothing left for it to turn, and its place kept: the
-                // button above it is the one being pressed.
-                className={cn(
-                  "nf-btn nf-btn-ghost nf-btn-sm disabled:opacity-55",
-                  !standSlots.some((_, i) => i >= cursor && !packFilm.shown.includes(i)) &&
-                    "invisible",
-                )}
-              >
-                Reveal all
-              </button>
+                done={!standSlots.some((_, i) => i >= cursor && !packFilm.shown.includes(i))}
+              />
             }
           />
         ) : (
@@ -1705,7 +1694,12 @@ function PackPage() {
       </div>
       {/* Out here and not in the stand, whose card column has a transform on it at all
           times. PresentationMode above goes on holding the chrome while it plays. */}
-      <RevealFilm film={packFilm.film} target={packFilm.boxRef} glow={packFilm.glow} />
+      <RevealFilm
+        film={packFilm.film}
+        target={packFilm.boxRef}
+        glow={packFilm.glow}
+        hint={packFilm.hint}
+      />
     </div>
   );
 }
