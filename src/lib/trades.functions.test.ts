@@ -164,6 +164,28 @@ describe("getTradeSpares", () => {
     expect(res.ownedRoster.find((r) => r.copyId === COPY_3)?.assertedBy).toBe("client");
   });
 
+  it("reads every copy of a collection that does not fit in one answer", async () => {
+    // A sale names every copy that stays, so one left out here would have it refused each time.
+    const id = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
+    const some = Array.from({ length: 1_200 }, (_, n) => n);
+    /** What the server does with a plain read: the first thousand, and no word about the rest. */
+    const capped = (rows: { id: string }[]) => (read: RecordedCall) => {
+      const after = read.filters.find((f) => f.method === "gt")?.args[1] ?? "";
+      return { data: rows.filter((r) => r.id > String(after)).slice(0, 1_000) };
+    };
+    withDb({
+      ...holding(),
+      "card_copies.select": capped(some.map((n) => copyRow(id(n), CARD_A, "gold", "server"))),
+      "secret_card_pulls.select": capped(
+        some.map((n) => pullRow(id(n), SECRET_ID, "rare", false, OLD_DAY)),
+      ),
+      "secret_cards.select": { data: [secretCard(SECRET_ID, "Gary", "gary.png", "pets")] },
+    });
+    const res = await spares(ME);
+    expect(new Set(res.ownedRoster.map((r) => r.copyId)).size).toBe(1_200);
+    expect(new Set(res.secrets.map((r) => r.pullId)).size).toBe(1_200);
+  });
+
   it("shows a counterparty's finishes, but keeps ownedRoster and blocked to yourself", async () => {
     // The finish is a deliberate widening: you cannot choose or judge a copy without it. Only the
     // public record must never carry one (asserted in tests/db/trades.test.ts).
