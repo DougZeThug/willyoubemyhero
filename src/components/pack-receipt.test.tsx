@@ -1,7 +1,7 @@
 // The question before a sale, from what the vault answers to where the focus lands. It cannot be
 // taken back, so it names the print that goes and the ones that stay, and is silent on neither.
 import { useState, type ComponentProps } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackReceipt } from "./pack-receipt";
@@ -560,6 +560,21 @@ describe("coming back from the Trading Post", () => {
     await frames();
     expect(at).toHaveFocus();
     expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, string, number]>([
+    ["leaves them alone too when they had moved on before the receipt was there", "recap", 0],
+    ["does not take what they did on the way back for that", "trade", 1],
+  ])("%s", async (_, where, times) => {
+    await leave();
+    entry(where);
+    fireEvent.wheel(document.body);
+    entry("recap");
+    top = 900;
+    back(vault());
+    await frames();
+    expect(scrolled).toHaveBeenCalledTimes(times);
+    expect(document.activeElement === act()).toBe(times === 1);
   });
 
   it("does it once, and not for a receipt that was opened another way", async () => {

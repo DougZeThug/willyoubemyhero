@@ -1,7 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ParsedLocation } from "@tanstack/react-router";
 
-type Place = { entry: string; line: string; top: number };
+type Place = {
+  entry: string;
+  line: string;
+  top: number;
+  /** Whoever left it is on the page again and busy with something else. */
+  busy: boolean;
+};
 
 /**
  * The line of a receipt somebody went to the Trading Post from.
@@ -11,13 +17,32 @@ type Place = { entry: string; line: string; top: number };
  * to that entry finds it and a pack page opened afresh starts at its top.
  */
 let left: Place | null = null;
+let unwatch = () => {};
 
 const entryHere = () => (window.history.state as ParsedLocation["state"] | null)?.__TSR_key ?? null;
 
+/** Listens for a hand on that page. What is done on the way to it or on the way back is not one. */
+function watch(place: Place) {
+  const over = new AbortController();
+  const hand = () => {
+    if (entryHere() === place.entry) place.busy = true;
+  };
+  for (const does of ["pointerdown", "wheel", "keydown"]) {
+    window.addEventListener(does, hand, { signal: over.signal, passive: true });
+  }
+  return () => over.abort();
+}
+
 /** Called in the press that leaves the page. */
 export function leaveLine(line: string, el: Element) {
+  unwatch();
+  left = null;
   const entry = entryHere();
-  left = entry === null ? null : { entry, line, top: el.getBoundingClientRect().top };
+  if (entry === null) return;
+  left = { entry, line, top: el.getBoundingClientRect().top, busy: false };
+  // From now on and not from when the receipt is there again: on a slow phone the page is come back
+  // to seconds before that, and can be scrolled all the while.
+  unwatch = watch(left);
 }
 
 /** How long the page is held: the router puts its own distance back a moment after this has run. */
@@ -50,9 +75,8 @@ export function useLineReturn({
   const [back] = useState(() => {
     if (!left || typeof window === "undefined" || left.entry !== entryHere()) return null;
     const index = lines.indexOf(left.line);
-    return index < 0 ? null : { index, top: left.top };
+    return index < 0 ? null : { index, place: left };
   });
-  const theirs = useRef(false);
   const toFocus = useRef(focus);
   useEffect(() => {
     toFocus.current = focus;
@@ -61,12 +85,8 @@ export function useLineReturn({
   useEffect(() => {
     if (!back) return;
     left = null;
-    const taken = new AbortController();
-    const { signal } = taken;
-    for (const does of ["pointerdown", "wheel", "keydown"]) {
-      window.addEventListener(does, () => (theirs.current = true), { signal, passive: true });
-    }
-    return () => taken.abort();
+    unwatch();
+    return watch(back.place);
   }, [back]);
 
   const waiting = back !== null && unknown(back.index);
@@ -75,8 +95,8 @@ export function useLineReturn({
     let frame = 0;
     const hold = (frames: number) => {
       const line = list.current?.children[back.index];
-      if (!line || theirs.current) return;
-      const off = line.getBoundingClientRect().top - back.top;
+      if (!line || back.place.busy) return;
+      const off = line.getBoundingClientRect().top - back.place.top;
       if (Math.abs(off) > 1) window.scrollBy({ top: off, behavior: "instant" });
       // The page itself takes the focus on every change of screen, before or after this.
       if (!waiting && document.activeElement?.matches("body, main")) toFocus.current(line);
