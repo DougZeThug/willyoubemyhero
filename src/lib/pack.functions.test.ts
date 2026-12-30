@@ -347,6 +347,15 @@ describe("a film that came out after the card", () => {
   });
 
   it.each([
+    ["when the films came out", "launch_films", [CARD_ID, EP_A]],
+    ["which art a player's card has", "event_participants", [EP_A]],
+  ])("is owed again rather than missed when it cannot be read %s", async (_, table, expected) => {
+    const packs = { data: [packOf("2027-01-08T12:00:00+00:00", CARD_ID, EP_A)] };
+    const down = { error: { message: "down" } };
+    expect(await owed([had, hadPlayer], { "pack_opens.select": packs, [`${table}.select`]: down })).toEqual(expected); // prettier-ignore
+  });
+
+  it.each([
     ["a streak's reward showed it", pull("p0", "2027-01-20T14:00:00+00:00"), []],
     ["a pull after this one did not", pull("p9", "2027-01-20T15:00:00.5+00:00"), [CARD_ID]],
     ["a copy traded in is somebody else's pull", pull("p0", "2027-01-09T12:00:00+00:00", "2027-01-12T12:00:00+00:00"), [CARD_ID]], // prettier-ignore

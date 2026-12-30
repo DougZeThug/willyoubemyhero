@@ -314,7 +314,8 @@ A tap anywhere, or Escape, goes straight to the card: the picture it was tapped 
 dissolves into it.
 
 - **Only the first pull.** After that the card turns as it always has, also when a copy comes
-  with a better finish or level.
+  with a better finish or level. A card you no longer have a copy of counts as new when it
+  comes back, and plays it again.
 - **Counted from when the film came out.** A card you already had when its introduction came
   out with a launch plays it the next time it comes out of a pack for you, once, copies in hand
   or not. An introduction added later without one is counted from January 1, 2027.

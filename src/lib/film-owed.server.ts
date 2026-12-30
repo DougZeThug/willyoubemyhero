@@ -17,8 +17,8 @@ const FIRST_FILMS_AT = "2027-01-01T05:01:00Z";
  * their film came out. Whether there is a film is for whoever plays it: a secret's never comes with
  * a pack.
  *
- * It never fails the pack. A list that cannot be read counts as empty, which at worst shows
- * somebody a film a second time.
+ * It never fails the pack. Where a list cannot be read the film is owed, which at worst shows it to
+ * somebody a second time.
  */
 export async function filmsOwed(
   actor: Actor,
@@ -85,6 +85,8 @@ export async function filmsOwed(
   ];
 
   const owed = held.filter(({ kind, id }) => {
+    // Without its date a film that came later would pass for one from the first day, and be missed.
+    if (films.error || (kind === "roster" && players.error)) return true;
     const art = kind === "secret" ? secrets.get(id)?.art_path : playerArt.get(id);
     const since = Math.max(Date.parse(FIRST_FILMS_AT), outSince.get(art ?? "") ?? 0);
     return !pulled.some((p) => p.id === id && Date.parse(p.at) >= since);
