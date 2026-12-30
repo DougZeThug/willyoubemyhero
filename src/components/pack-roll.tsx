@@ -5,7 +5,24 @@ import { useSlotNames } from "@/hooks/use-slot-names";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { slotName } from "@/lib/pull-news";
 import { secretFront } from "@/lib/secret-cards";
+import { secretTierCelebrates } from "@/lib/secret-rarity";
 import type { StandSlot } from "@/lib/stand-view";
+import { cn } from "@/lib/utils";
+
+/**
+ * The one card of the fan that keeps a gold edge: a Legendary print they did not have, when it is
+ * the only find of its kind in the pack. The card in the middle lies over its neighbours, and the
+ * best of the pack can be one of those. Two would be a pattern and not a find.
+ */
+function goldEdge(slots: readonly StandSlot[], revealed: readonly number[]): number {
+  const finds = slots.flatMap(({ slot, outcome }, i) =>
+    slot.kind === "secret" && outcome === "new" && secretTierCelebrates(slot.card.tier) ? [i] : [],
+  );
+  const [only = -1] = finds;
+  const { slot } = slots[only] ?? {};
+  const legendary = slot?.kind === "secret" && slot.card.tier === "legendary";
+  return finds.length === 1 && legendary && revealed.length >= slots.length ? only : -1;
+}
 
 /** The pack fanned out to be looked at, and any one of them held up on a tap. */
 export function PackRoll({
@@ -22,6 +39,7 @@ export function PackRoll({
   onLook: (id: string) => void;
 }) {
   const { nameOf } = useSlotNames(slots, revealed);
+  const gold = goldEdge(slots, revealed);
   return (
     <div
       className="nf-roll"
@@ -51,7 +69,11 @@ export function PackRoll({
             {/* What the card on the stand flies into (flyToRecap in card-flight.ts). */}
             <div
               data-flight={id ?? undefined}
-              className="h-full w-full overflow-hidden rounded-[5%/3.6%] shadow-[0_8px_18px_oklch(0.12_0.04_283/80%)]"
+              data-edge={i === gold ? "gold" : undefined}
+              className={cn(
+                "h-full w-full overflow-hidden rounded-[5%/3.6%] shadow-[0_8px_18px_oklch(0.12_0.04_283/80%)]",
+                i === gold && "ring-[2.5px] ring-gold",
+              )}
             >
               {turned ? (
                 <PrintImage url={front} name={slotName(stand)} />

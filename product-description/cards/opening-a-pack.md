@@ -185,6 +185,10 @@ one is in sight from the start: it was lying behind, and straightens up as the l
 leaves it. After the last card the button says "Finish pack", and that card flies to its
 place in the recap while the dark room gives way to the page.
 
+In the recap's fan the middle card lies over its neighbours. When the pack held one big find, a
+Legendary secret you did not have, that card keeps a gold edge there, wherever it was dealt. Two
+big finds, a Legendary you already had, or a card still face down leave the fan plain.
+
 A roster card whose finish the server did not mint — the daily cap was reached —
 settles as Standard and claims nothing.
 
