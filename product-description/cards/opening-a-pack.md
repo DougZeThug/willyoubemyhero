@@ -422,6 +422,14 @@ card", "You now hold 3 of this card").
   itself, holding each face-down for a beat so the flip is seen and waiting for
   each face to arrive before the next. Pressed while a card is still on its way
   over, it waits for that one too, and no card is passed by.
+  Three spares take 6.4 seconds to the recap, three new Commons 7.9, and more
+  with each step a card's light climbs. A quicker rhythm from the second card on
+  was built and laid beside it (December 2026): secrets turning at a player card's
+  speed, and no light for a Common. It saved one second on three spares and two on
+  three new Commons, and was left out. A face is already on its own for only two
+  thirds of a second, so all of the saving came out of the light, which is what a
+  new card is owed, and out of the turn. Five cards, where it would save four
+  seconds, are dealt on one day.
 - **A query answering mid-climb** rebuilds the cards behind the stand. The climb
   goes on from the step it was on rather than starting again.
 - **Turning a card twice** is impossible. Two independent latches, both read
