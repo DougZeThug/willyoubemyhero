@@ -496,6 +496,15 @@ test.describe("trading post", () => {
     await expect(last).toContainText(/last copy/i);
     await last.click();
     await expect(last).toHaveAttribute("aria-pressed", "true");
+    // Back up to the search with the pointer still on that card: the cards move first, and then
+    // the sheet. A second for each turn of the wheel, as one that follows at once still goes to
+    // the cards.
+    const search = picker.getByRole("searchbox");
+    await expect(search).not.toBeInViewport();
+    await expect(async () => {
+      await page.mouse.wheel(0, -4000);
+      await expect(search).toBeInViewport({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
     await picker.getByRole("button", { name: /^done$/i }).click();
     await expect(page.getByRole("region", { name: "You get" })).toContainText(/last copy/i);
   });

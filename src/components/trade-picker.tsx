@@ -214,7 +214,9 @@ export function TradePicker(props: TradePickerProps) {
             ref={arrive}
             onScroll={(e) => places.set(place, e.currentTarget.scrollTop)}
             className={cn(
-              "flex-1 overflow-y-auto px-5 pt-1 pb-6",
+              // Past its end it hands a swipe on to the sheet, which can be scrolled itself and keeps
+              // it from the page. Kept in here, the way back up to the search was lost.
+              "flex-1 overflow-y-auto overscroll-y-auto px-5 pt-1 pb-6",
               // Never more than fits over "Done", and less than one card is high: no gap under a few.
               view.shown.length > 0 ? "min-h-[min(10rem,calc(85dvh-6rem))]" : "shrink-0 basis-auto",
             )}
