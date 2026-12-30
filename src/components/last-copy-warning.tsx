@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import { DealWarning } from "@/components/trade-table";
 
 /**
- * What stands over the button that lets a card go: that this is their last copy, or why it cannot
- * go at all.
+ * What stands over the button that lets a card go: that this is their last copy, why it cannot go
+ * at all, or what about it is no longer what they read.
  *
  * Read out when it turns up over terms that are open already; one that was there from the start is
  * read with the rest.
@@ -13,6 +13,7 @@ export function LastCopyWarning({
   name,
   then,
   stop,
+  change = null,
   news,
   onRead,
 }: {
@@ -23,12 +24,14 @@ export function LastCopyWarning({
   then: string;
   /** Why it cannot go as things are now. */
   stop: string | null;
-  /** It has become their last copy since they opened this, and they have not said that they know. */
+  /** What else has become of their copies since they opened this, where one still stays. */
+  change?: string | null;
+  /** Something has, that or this being their last copy, and they have not said that they know. */
   news: boolean;
   onRead: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const says = stop ?? news;
+  const says = stop ?? change ?? news;
   // The press that found it out switched its own button off, and the focus was on that one. A
   // price that is being typed keeps it.
   useEffect(() => {
@@ -40,7 +43,7 @@ export function LastCopyWarning({
     <div ref={box} tabIndex={-1} role={says ? "alert" : undefined} className="rounded-lg">
       <DealWarning>
         <span id={id}>
-          {stop ?? (
+          {stop ?? change ?? (
             <>
               {news ? "This is now your last copy of " : "Last copy of "}
               <b>{name}</b>. {then}

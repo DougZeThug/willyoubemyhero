@@ -35,7 +35,7 @@ import {
 import { PresentationMode } from "@/components/presentation-mode";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
 import { useOverdue } from "@/hooks/use-overdue";
-import { cardKeyOf, copyTerms, houseRefuses, type CopyTerms } from "@/lib/spare-titles";
+import { cardKeyOf, copyTerms, houseRefuses, sameTerms, type CopyTerms } from "@/lib/spare-titles";
 import { spendId, spendLanded } from "@/lib/spend-id";
 import type { OwnedSecret } from "@/lib/secret-cards";
 import { memberIdentityOrNull } from "@/lib/identity";
@@ -310,10 +310,13 @@ export function DustShopPanel({
   const sell = useMutation({
     mutationFn: async ({ read }: { read: CopyTerms<DeskCopy>; name: string }) => {
       // The server takes somebody's only secret without a word, and nothing tells this phone what
-      // another one sold: what was read is held against a fresh answer first.
+      // another one sold: what was read is held against a fresh answer first. All of it, because
+      // whoever lets a copy go for the one that stays has to know that it still does, and that it
+      // isn't up for sale by now. It narrows the gap and does not close it: the server is told
+      // which copy to take, and not what was read about the others.
       const { data, isError } = await spares.refetch();
       const now = copyTerms((data?.secrets ?? []).map(secretOnDesk), read.copy);
-      if (isError || !now || now.copy.taken || (now.last && !read.last))
+      if (isError || !now || now.copy.taken || !sameTerms(now, read))
         return { ok: false as const, reason: "told" as const };
       return sellFn({ data: { secretPullId: read.copy.key } });
     },
@@ -566,7 +569,11 @@ export function DustShopPanel({
           card={{ ...face, detail: finishOf(copy) }}
           balance={balance}
           change={worth}
-          held={now ? { now, after: now - 1 } : null}
+          held={
+            now
+              ? { now, after: now - 1, keeps: copyTerms(burnable, onTheDesk(copy, "burn"))?.keeps }
+              : null
+          }
           note="Burning destroys this copy."
         >
           {confirmButton(`Burn for ${worth} dust`, "Burning…", () =>

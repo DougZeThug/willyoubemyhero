@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { motion } from "motion/react";
 import { SellSpareDialog } from "@/components/sell-spare-dialog";
+import { SpareAct } from "@/components/spare-act";
 import { pulledIdOf } from "@/components/viewer-cards";
 import { offlineReason } from "@/hooks/use-online";
 import { useSlotNames } from "@/hooks/use-slot-names";
@@ -19,7 +20,7 @@ const STAMP = { new: "New", upgrade: "Upgrade", duplicate: "Spare" } as const;
  *
  * What each card was at the moment it was pulled, which a sale or a trade later the same day
  * does not undo. What can be done with it is about today, and stands at the end of the line: a
- * price only for a copy that is still here and free to go, and a word about any other. The set
+ * trade or a sale for a copy that is still here and free to go, and a word about any other. The set
  * is on every line because the same face can be printed in more than one of them, and a print
  * from one set never counts towards another.
  */
@@ -31,6 +32,7 @@ export function PackReceipt({
   progress,
   onLook,
   onSell,
+  onTrade,
   sold,
   onRecheck,
   offline,
@@ -44,21 +46,29 @@ export function PackReceipt({
   /** Hold one of them up, by its sleeve's name. */
   onLook: (id: string) => void;
   onSell?: (index: number) => Promise<string | null>;
+  /** Off to the Trading Post with the copy in this slot in mind. */
+  onTrade?: (index: number) => void;
   sold?: Record<number, number>;
   /** Ask again what they still hold: after a read that failed, and before anything is sold. */
   onRecheck?: () => void;
   offline: boolean;
 }) {
-  // The slot whose "Sell for" was tapped, while its question is open, at the price it said.
+  // The slot whose sale was tapped, while its question is open, at the price it said.
   const [selling, setSelling] = useState<{ slot: number; value: number } | null>(null);
   const target = selling && slots[selling.slot];
-  // And its line, which outlives the price on it: a sale takes that away, and so does an answer
-  // that the card has gone. The focus goes back to the button that was pressed or else to the card.
+  // The line last pressed, which outlives the button at its end: a sale takes that away, and so
+  // does an answer that the card has gone. The focus goes back to that button or else to the card.
   const line = useRef<Element | null>(null);
   const backToLine = () => {
     const on = (button: string) =>
       line.current?.querySelector<HTMLElement>(`button.${button}:enabled`);
     (on("nf-receipt-act") ?? on("nf-receipt-what"))?.focus({ preventScroll: true });
+  };
+  const askToSell = (slot: number, value: number) => {
+    setSelling({ slot, value });
+    // Any secret copy can go, the last one too, so what would stay is asked now and not quoted
+    // from whenever this screen last heard.
+    onRecheck?.();
   };
   const { setOf, nameOf } = useSlotNames(slots, revealed);
   // The one count this pack could have moved. Under a pack of secrets it read as a verdict
@@ -98,6 +108,9 @@ export function PackReceipt({
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2, delay: 0.12 + i * 0.07, ease: EASE_OUT }}
+                onClickCapture={(e) => {
+                  line.current = e.currentTarget;
+                }}
               >
                 {!turned ? (
                   <span className="nf-receipt-what nf-receipt-detail">Still face down</span>
@@ -123,23 +136,15 @@ export function PackReceipt({
                       <span className="nf-receipt-detail">Sold · +{soldFor}</span>
                     ) : now === "held" || now === "confirming" ? (
                       priced(stand) && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            line.current = e.currentTarget.closest("li");
-                            setSelling({ slot: i, value: sellValue ?? 0 });
-                            // Any secret copy can go, the last one too, so what would stay is
-                            // asked now and not quoted from whenever this screen last heard.
-                            onRecheck?.();
-                          }}
-                          disabled={offline}
-                          {...offlineReason(offline)}
-                          // Three of them in a row read "Sell for 15" to whoever goes by ear.
-                          aria-label={`Sell for ${sellValue} dust, ${nameOf(i).full}`}
-                          className="nf-receipt-act"
-                        >
-                          Sell for {sellValue}
-                        </button>
+                        <SpareAct
+                          name={nameOf(i).full}
+                          value={sellValue ?? 0}
+                          offline={offline}
+                          // Only where another copy stays: the last one is no spare to hand on.
+                          onTrade={onTrade && stand.others?.length ? () => onTrade(i) : undefined}
+                          onSell={() => askToSell(i, sellValue ?? 0)}
+                          onGone={backToLine}
+                        />
                       )
                     ) : now === "gone" || (now && priced(stand)) ? (
                       <span className="nf-receipt-detail nf-receipt-now">{NOW_SAYS[now]}</span>

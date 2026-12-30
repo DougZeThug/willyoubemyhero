@@ -247,6 +247,39 @@ test.describe("selling a secret", () => {
     expect(sold()).toHaveLength(1);
   });
 
+  test("says which copy stays, and stops when that one went up for sale meanwhile", async ({
+    page,
+    server,
+  }) => {
+    const copy = (pullId: string, tier: string, over: object = {}) => ({ pullId, cardId: "sc-gary", name: "Gary The Grill", artUrl: null, tier, collection: null, lastCopy: false, viewerOwns: true, ...over }); // prettier-ignore
+    const holding = (...secrets: object[]) =>
+      server.set("getTradeSpares", { participantId: "p-alice", ownedRoster: [], roster: [], secrets, blocked: [] }); // prettier-ignore
+    const sold = () => server.calls.filter((c) => c.includes("sellSecretCard"));
+    await shopWithSecret(page, server);
+    holding(copy(PULL, "legendary"), copy("other", "rare"));
+    await page.reload();
+    await page.getByRole("button", { name: "Dust desk" }).click();
+    await page.getByRole("button", { name: /^sell a secret/i }).click();
+    const counter = page.getByRole("dialog", { name: "Sell a secret" });
+    await counter.getByRole("button", { name: /gary the grill/i }).click();
+    await counter.getByRole("button", { name: /You keep Rare/ }).click();
+    const sell = counter.getByRole("button", { name: "Sell for 120 dust" });
+    await expect(sell).toHaveAccessibleDescription("You keep Rare");
+
+    holding(copy(PULL, "legendary"), copy("other", "rare", { committed: "market" }));
+    await sell.click();
+    await expect(counter.getByRole("alert")).toContainText("You now keep Rare (up for sale).");
+    await expect(sell).toHaveCount(0);
+    expect(sold()).toHaveLength(0);
+
+    await counter.getByRole("button", { name: "Got it" }).click();
+    await expect(sell).toBeFocused();
+    await expect(sell).toHaveAccessibleDescription("You keep Rare (up for sale)");
+    await sell.click();
+    await expect(page.getByText(/you have 120/i)).toBeVisible();
+    expect(sold()).toHaveLength(1);
+  });
+
   test("prints the ladder beside the mill's, so the two are read together", async ({
     page,
     server,

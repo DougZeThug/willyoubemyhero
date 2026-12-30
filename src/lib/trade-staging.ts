@@ -157,7 +157,7 @@ export function toggleStaged(
  * The MODEST copy on both sides: hand over the plainest spare you hold rather
  * than your platinum, and ask for their plainest rather than their best. You
  * asked for the card, not for the metal — and either can be swapped in the
- * picker, which is one tap away.
+ * picker, which is one tap away. An intent that names its copy means that one and no other.
  */
 export function spareForIntent(want: TradeIntent, spares: TradeSpares | undefined): Staged | null {
   if (!spares) return null;
@@ -173,12 +173,13 @@ export function spareForIntent(want: TradeIntent, spares: TradeSpares | undefine
     // which is the opposite of what the roster branch does. secretTierRank counts
     // UP from the rarest, so sorting by it descending puts the plainest first.
     const copies = spares.secrets
-      .filter(isThisCard)
+      .filter((s) => isThisCard(s) && (!want.copyId || s.pullId === want.copyId))
       .sort((a, b) => secretTierRank(b.tier) - secretTierRank(a.tier));
     return copies[0] ? stagedSecret(copies[0]) : null;
   }
   const copies = spares.roster
     .filter((r) => r.eventParticipantId === want.eventParticipantId)
+    .filter((r) => !want.copyId || r.copyId === want.copyId)
     .sort((a, b) => editionRank(b.edition) - editionRank(a.edition));
   return copies[0] ? stagedRoster(copies[0]) : null;
 }
@@ -291,8 +292,14 @@ export function offeringLine(
   them: string | null,
   /** The copy that would go, null when there is none, undefined while nobody has said. */
   copy: Staged | null | undefined,
+  /** It was one copy they came with, and others may still be there. */
+  named = false,
 ): string {
-  if (copy === null) return `You have no spare ${what} to offer.`;
+  if (copy === null) {
+    return named
+      ? `That copy of ${what} can’t be offered any more.`
+      : `You have no spare ${what} to offer.`;
+  }
   const last = copy?.item.kind === "secret" && copy.item.lastCopy;
   if (them) return `Offering ${what} to ${them}${last ? " · Your last copy" : "."}`;
   if (last) return `Offer ${what} · Your last copy`;

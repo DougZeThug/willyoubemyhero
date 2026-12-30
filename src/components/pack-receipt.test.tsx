@@ -47,11 +47,12 @@ type Props = {
   slot?: PackSlot;
   offline?: boolean;
   onSell?: (index: number) => Promise<string | null>;
+  onTrade?: (index: number) => void;
   onRecheck?: () => void;
 };
 
 /** The receipt of a pack of one, over the real reading of what the vault says. */
-function Receipt({ vault, slot = pickles, offline = false, onSell, onRecheck }: Props) {
+function Receipt({ vault, slot = pickles, offline = false, onSell, onTrade, onRecheck }: Props) {
   const [sold, setSold] = useState<Record<number, number>>({});
   const slots = buildStandSlots({
     slots: [slot],
@@ -79,6 +80,7 @@ function Receipt({ vault, slot = pickles, offline = false, onSell, onRecheck }: 
         if (!failure) setSold({ [i]: 15 });
         return failure;
       }}
+      onTrade={onTrade}
       sold={sold}
       onRecheck={onRecheck}
       offline={offline}
@@ -222,5 +224,97 @@ describe("where the focus goes afterwards", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     await shut();
     await waitFor(() => expect(card()).toHaveFocus());
+  });
+});
+
+describe("a spare that can be traded as well", () => {
+  const vault = holding([pull("dealt"), pull("old", "rare")]);
+  const FULL = "Pickles, Porch Lights, Common";
+  const act = () => screen.getByRole("button", { name: `Trade or sell, ${FULL}` });
+  const choice = () => screen.queryByRole("dialog", { name: `Trade or sell, ${FULL}` });
+  async function choose(props: Partial<Props> = {}) {
+    const all = { vault, onTrade: vi.fn(), onSell: vi.fn(async () => null), onRecheck: vi.fn() };
+    const view = render(<Receipt {...all} {...props} />);
+    await userEvent.click(act());
+    const buttons = within(await screen.findByRole("dialog")).getAllByRole("button");
+    return { ...all, buttons, answer: (over: Partial<Props>) => view.rerender(<Receipt {...all} {...props} {...over} />) }; // prettier-ignore
+  }
+
+  it("offers the trade first, each naming the card, and does nothing by itself", async () => {
+    const { buttons, onTrade, onSell, onRecheck } = await choose();
+    expect(buttons.map((b) => b.textContent)).toEqual(["Trade this spare", "Sell for 15 dust"]);
+    expect(buttons[0]).toHaveAccessibleName(`Trade this spare, ${FULL}`);
+    expect(buttons[1]).toHaveAccessibleName(`Sell for 15 dust, ${FULL}`);
+    expect(buttons[0]).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(act()).toHaveFocus());
+    expect(choice()).toBeNull();
+    for (const went of [onTrade, onSell, onRecheck]) expect(went).not.toHaveBeenCalled();
+  });
+
+  it("goes off to trade this very card, without a question and without a sale", async () => {
+    const { buttons, onTrade, onSell } = await choose();
+    await userEvent.click(buttons[0]!);
+    expect(onTrade.mock.calls).toEqual([[0]]);
+    expect(onSell).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("asks the same question as ever before it sells, and comes back to the line", async () => {
+    const { buttons, onTrade, onSell, onRecheck } = await choose();
+    await userEvent.click(buttons[1]!);
+    const question = await screen.findByRole("alertdialog", { name: "Sell Pickles?" });
+    expect(question).toHaveTextContent("You’ll keep your Rare. This sale is final.");
+    const keep = within(question).getByRole("button", { name: "Keep it" });
+    await waitFor(() => expect(keep).toHaveFocus());
+    expect(onRecheck).toHaveBeenCalledTimes(1);
+    await userEvent.click(keep);
+    await shut();
+    await waitFor(() => expect(act()).toHaveFocus());
+
+    await userEvent.click(act());
+    await userEvent.click(screen.getByRole("button", { name: `Sell for 15 dust, ${FULL}` }));
+    await userEvent.click(await screen.findByRole("button", { name: "Sell for 15 dust" }));
+    await shut();
+    expect(onSell).toHaveBeenCalledTimes(1);
+    expect(onTrade).not.toHaveBeenCalled();
+    await waitFor(() => expect(card()).toHaveFocus());
+  });
+
+  it.each<[string, HeldCopies]>([
+    ["the last copy", holding([pull("dealt", "common", { lastCopy: true })])],
+    ["one nobody can count", holding([pull("dealt"), pull("old", "rare", { cardId: undefined })])],
+  ])("has only the sale to offer for %s", (_, only) => {
+    render(<Receipt vault={only} onTrade={vi.fn()} />);
+    expect(price()).toHaveTextContent(/^Sell for 15$/);
+    expect(screen.queryByRole("button", { name: /^Trade/ })).toBeNull();
+  });
+
+  it("has nothing to offer for one that is on an offer already", () => {
+    const dealt = pull("dealt", "common", { committed: "offer" });
+    render(<Receipt vault={holding([dealt, pull("old", "rare")])} onTrade={vi.fn()} />);
+    expect(screen.getByText("In a pending offer")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Trade|Sell)/ })).toBeNull();
+  });
+
+  it("waits for the signal, before it is opened and after", async () => {
+    const { buttons, answer } = await choose();
+    answer({ offline: true });
+    for (const button of buttons) expect(button).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(choice()).toBeNull());
+    expect(act()).toBeDisabled();
+    expect(act()).toHaveAccessibleDescription(/offline/i);
+    await waitFor(() => expect(card()).toHaveFocus());
+  });
+
+  it.each<[string, HeldCopies, () => HTMLElement]>([
+    ["that card has gone", holding([pull("old", "rare", { lastCopy: true })]), () => card()],
+    ["the other one has", holding([pull("dealt", "common", { lastCopy: true })]), () => price()],
+  ])("closes when %s, and leaves the focus on the line", async (_, left, lands) => {
+    const { answer } = await choose();
+    answer({ vault: left });
+    await waitFor(() => expect(lands()).toHaveFocus());
+    expect(choice()).toBeNull();
   });
 });

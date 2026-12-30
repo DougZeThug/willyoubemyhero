@@ -50,8 +50,21 @@ slot it was dealt in, wearing its prism edge, with its level pips and either its
 level line or — on a plain duplicate — the wink and what it would sell for. The
 subtitle admits a secret was in the pack only once it has been turned.
 
-**Selling a spare.** For a member with dust switched on, "Sell for N" under a
-spare is a button. Tapping it asks first: "Sell Pickles?", the set and finish of the
+**Trading or selling a spare.** For a member with dust switched on, a spare's line ends in
+"Trade or sell". A tap opens a small window beside it with two buttons, "Trade this spare"
+first and "Sell for 15 dust" under it, and nothing has gone anywhere yet. A tap beside it or
+Escape puts it away.
+
+"Trade this spare" goes to the Trading Post, which opens on "Who are you trading with?" with
+this card in mind. It is this very copy that goes on the table and not the plainest one, as
+from anywhere else, and nothing is sent before somebody has been picked, the offer been read
+and "Send offer" pressed. If the copy has gone by then it says "That copy of Pickles can't be offered
+any more." and puts no other in its place. Going back leads to the receipt again.
+
+Where no other copy would stay there is no spare to hand on, and the line says "Sell for N"
+alone, which only a secret's last copy can.
+
+"Sell for N dust" asks first, from either place: "Sell Pickles?", the set and finish of the
 copy that goes ("Pets · Common"), and what stays: "You'll keep your Rare. This sale is
 final." It is "your other Common" when both are alike, "2 × Common and Mythic" for more,
 and a copy that stays but is up for sale or in an offer says so. The last copy of a
@@ -60,21 +73,26 @@ the focus, and "Sell for N dust". Yes sells the copy
 the pack just dealt: a secret by the very row it minted, a roster card by the copy
 pulled on the pack's own day. The line then reads "Sold · +N". A refusal stays in
 the dialog as one line beside the button, and the receipt looks again at what you
-hold. Offline, the button is disabled. A screen reader hears which card each button
-sells: "Sell for 15 dust, Pickles, Pets, Common", and "card 1 of 3" after it when two
-lines would sound the same.
+hold. Offline, all of these are disabled. A screen reader hears which card each button is
+for: "Trade or sell, Pickles, Pets, Common", and "card 1 of 3" after it when two lines
+would sound the same.
 
 The question asks the vault again as it opens, and selling waits for the answer: the
 other phone may have traded the other copy away. When the vault cannot be read there is
 no way to sell, only "Keep it" and "Try again". Put away, by its button or Escape, the
-focus is back on the price that was pressed, or on the card's name in that line when the
-price has gone.
+focus is back on the button at the end of that line, or on the card's name in it when that
+button has gone.
 
 **Looking closer.** A tap on a line, or on the card above it, holds that card up, and
 Details there reads like Details in the vault, with who is on a secret and what it
 says. It stays the copy this pack dealt, at the level it was dealt at. Those two are
 there only while that copy is yours: not once it has left, and not while the receipt
 is still asking.
+
+Put away, the card goes back to its place among the others, and the page under it can be
+pressed from the moment it is in sight, not only once the card is home. Only the bar at the
+top waits for that: "Back" lay over it, and a second tap on "Back" is not a wish to leave the
+pack.
 
 **Opened again later.** The pack can be looked at all day, and the receipt goes on
 saying what each card was when it came out: its level, its finish, its stamp. What
@@ -83,13 +101,13 @@ of the same card, at the same level or a better one, never takes its place.
 
 | Where the copy is now                        | What the line says                                        |
 | -------------------------------------------- | --------------------------------------------------------- |
-| Yours, and free to go                        | "Sell for N"                                              |
+| Yours, and free to go                        | "Trade or sell", or "Sell for N" for a secret's last copy |
 | Not in your vault any more, however it left  | "No longer in your Vault"                                 |
 | In an offer that is waiting, whoever made it | "In a pending offer"                                      |
 | On your stall                                | "Up for sale"                                             |
 | Re-rolled to another finish                  | "Its finish has changed"                                  |
 | The only copy left of a player card          | "Your last copy"                                          |
-| Not answered yet                             | "Checking…", in the room the price has                    |
+| Not answered yet                             | "Checking…", in the room the button has                   |
 | Could not be read                            | "Can't check right now", and one "Try again" for the pack |
 
 Only a card that had a price gets one of these, except that a card which has left

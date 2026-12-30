@@ -57,6 +57,7 @@ export function PackSummary({
   claimError,
   onClaim,
   onSell,
+  onTrade,
   sold,
   onRecheck,
   resetsAt,
@@ -99,6 +100,8 @@ export function PackSummary({
    * quoted either: a receipt does not name a sum nobody can collect.
    */
   onSell?: (index: number) => Promise<string | null>;
+  /** Take the copy in one slot to the Trading Post. Absent for a guest. */
+  onTrade?: (index: number) => void;
   /** Dust each slot has already been sold for this visit, by slot index. */
   sold?: Record<number, number>;
   /** Ask again what they still hold, after a read that failed. */
@@ -192,6 +195,7 @@ export function PackSummary({
         progress={progress}
         onLook={onLook}
         onSell={onSell}
+        onTrade={onTrade}
         sold={sold}
         onRecheck={onRecheck}
         offline={offline}

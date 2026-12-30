@@ -783,6 +783,32 @@ test.describe("opening a pack", () => {
     }
   });
 
+  test("can be pressed again while the card that was held up is still on its way back", async ({
+    page,
+  }) => {
+    await page.goto("/players/pack");
+    await tearPack(page);
+    await page.getByRole("button", { name: /reveal all/i }).click();
+    await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
+    const stage = page.getByTestId("quiet-stage");
+    const back = stage.getByRole("button", { name: "Back", exact: true });
+
+    await page.getByRole("region", { name: "Pack record" }).getByRole("button").first().click();
+    await expect(back).toBeVisible();
+    const spot = (await back.boundingBox())!;
+    // It takes a fifth of a second. Long enough here to be pressed in the middle of it for certain.
+    await page.addStyleTag({ content: ":root { --flight: 5s !important }" });
+    await back.click();
+    await expect(stage).toHaveCount(0);
+
+    // Once more on the way back lies on the pack's own way out, and does nothing.
+    await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    await expect(page).toHaveURL(/\/players\/pack$/);
+    // Anything else answers at once.
+    await page.getByRole("link", { name: /^See my/ }).click({ timeout: 2_500 });
+    await expect(page).toHaveURL(/\/players$/);
+  });
+
   test("turns the cards it deals face-up in the vault, and only those", async ({ page }) => {
     await page.goto("/players/pack");
     await tearPack(page);

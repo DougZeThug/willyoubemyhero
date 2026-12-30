@@ -121,8 +121,11 @@ export function QuotePanel({
   balance: number | undefined;
   /** Dust in (positive) or out (negative). */
   change: number;
-  /** Copies in the vault now and afterwards; null while nobody can say. */
-  held?: { now: number; after: number } | null;
+  /**
+   * Copies in the vault now and afterwards; null while nobody can say. `keeps` is which ones those
+   * are, by finish and by what they are promised to, and `keepsId` is for a button described by it.
+   */
+  held?: { now: number; after: number; keeps?: string | null; keepsId?: string } | null;
   warning?: ReactNode;
   note?: ReactNode;
   /** The buttons. */
@@ -143,6 +146,11 @@ export function QuotePanel({
       )}
       <dl>
         {held && <QuoteLine label="Copies held">{`${held.now} → ${held.after}`}</QuoteLine>}
+        {held?.keeps && (
+          <QuoteLine id={held.keepsId} label="You keep">
+            {held.keeps}
+          </QuoteLine>
+        )}
         <QuoteLine label={change < 0 ? "Price" : "You earn"}>
           {`${Math.abs(change).toLocaleString()} dust`}
         </QuoteLine>

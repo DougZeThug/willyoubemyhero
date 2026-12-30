@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { LastCopyWarning } from "@/components/last-copy-warning";
 import { LevelPips } from "@/components/level-pips";
 import { QuotePanel } from "@/components/quote-panel";
@@ -6,7 +6,7 @@ import { SetChip } from "@/components/set-chip";
 import { offlineReason } from "@/hooks/use-online";
 import { secretSellValue } from "@/lib/dust";
 import { secretTierStyle } from "@/lib/secret-rarity";
-import type { CopyTerms, Listed } from "@/lib/spare-titles";
+import { finishName, sameTerms, type CopyTerms, type Listed } from "@/lib/spare-titles";
 import type { SecretSpare } from "@/lib/trades";
 
 /** Why the house won't have the copy as things are now, or null where it will. */
@@ -21,10 +21,47 @@ function whyNot(terms: CopyTerms<Listed> | null, unread: boolean): string | null
   return `This copy is ${where}, so the house can’t take it.`;
 }
 
+/** What a sale would come to now that it would not when they read it. Of one that leaves a copy. */
+function changeOf(read: CopyTerms<Listed>, now: CopyTerms<Listed>): string {
+  const finish = finishName(now.copy.item);
+  return [
+    "Your copies just changed.",
+    finish !== finishName(read.copy.item) && `This one is now ${finish}.`,
+    now.keeps !== read.keeps && `You now keep ${now.keeps}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** The terms as they stand, against what somebody has read of them. */
+function useReading(terms: CopyTerms<Listed> | null, unread: boolean, selling: boolean) {
+  /** What this opened with, or what they said they had seen since. */
+  const [read, setRead] = useState(terms);
+  if (!read && terms) setRead(terms);
+  // While it is being sold there is nothing left to decide about it, and a copy that has just gone
+  // is on its way to its dust.
+  const stop = selling ? null : whyNot(terms, unread);
+  const open = stop ? null : terms;
+  const news = !selling && !!open && !!read && !sameTerms(read, open);
+  return {
+    stop,
+    open,
+    last: open?.last ?? false,
+    news,
+    change: news && !open.last ? changeOf(read, open) : null,
+    seen: () => setRead(terms),
+  };
+}
+
+/** The level that copy has in the same read as everything else about it. */
+const levelNow = (terms: CopyTerms<Listed> | null) =>
+  terms?.copy.item.kind === "secret" ? terms.copy.item.tier : undefined;
+
 /** What the button that sells it says: what it does, or what is still in its way. */
-function sellLabel(at: { selling: boolean; news: boolean; worth: number }): string {
+function sellLabel(at: { selling: boolean; news: boolean; last: boolean; worth: number }): string {
   if (at.selling) return "Selling…";
-  return at.news ? "See the warning" : `Sell for ${at.worth} dust`;
+  if (at.news) return at.last ? "See the warning" : "See what changed";
+  return `Sell for ${at.worth} dust`;
 }
 
 /**
@@ -32,7 +69,8 @@ function sellLabel(at: { selling: boolean; news: boolean; worth: number }): stri
  *
  * What goes and what stays is what the collection says NOW, and not what it said when the copy was
  * tapped: the other copy can go from another phone while this is being read, and a sale to the
- * house cannot be taken back.
+ * house cannot be taken back. Whatever of it has changed since is said, and has to be read, before
+ * there is a way to sell again.
  */
 export function SellSecretTerms({
   copy,
@@ -64,21 +102,12 @@ export function SellSecretTerms({
 }) {
   const id = useId();
   const go = useRef<HTMLButtonElement>(null);
-  /** Whether they know that it is their last copy: picked as that, or told so since. */
-  const [warned, setWarned] = useState(copy.lastCopy);
-  const last = terms?.last ?? false;
-  // A copy that is no longer the last one is read about as one that is not, so if it is the last
-  // again later that is news again.
-  useEffect(() => {
-    if (!last) setWarned(false);
-  }, [last]);
-  // Not while it is being sold: a copy that has just gone is then on its way to its dust.
-  const stop = selling ? null : whyNot(terms, unread);
-  const open = stop ? null : terms;
-  const news = last && !warned;
-  const warns = stop !== null || last;
-  const worth = secretSellValue(copy.tier);
-  const level = secretTierStyle(copy.tier);
+  const { stop, open, last, news, change, seen } = useReading(terms, unread, selling);
+  const warns = stop !== null || last || news;
+  const keepsId = open?.keeps ? `${id}-keeps` : undefined;
+  const tier = levelNow(terms) ?? copy.tier;
+  const worth = secretSellValue(tier);
+  const level = secretTierStyle(tier);
   return (
     <QuotePanel
       card={{
@@ -86,16 +115,23 @@ export function SellSecretTerms({
         url: copy.artUrl,
         detail: (
           <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-muted-foreground">
-            <LevelPips tier={copy.tier} />
+            <LevelPips tier={tier} />
             <span style={{ color: level.accent }}>{level.label}</span>
-            {open?.last && <span>Last copy</span>}
+            {last && <span>Last copy</span>}
             <SetChip collection={copy.collection} />
           </span>
         ),
       }}
       balance={balance}
       change={worth}
-      held={open && { now: open.held, after: open.held - 1 }}
+      held={
+        open && {
+          now: open.held,
+          after: open.held - 1,
+          keeps: open.keeps,
+          keepsId,
+        }
+      }
       warning={
         warns && (
           <LastCopyWarning
@@ -103,9 +139,10 @@ export function SellSecretTerms({
             name={copy.name}
             then="If you sell it, it leaves your vault."
             stop={stop}
+            change={change}
             news={news}
             onRead={() => {
-              setWarned(true);
+              seen();
               // The button that was pressed goes with what it answered. On to the one it was in
               // the way of.
               setTimeout(() => go.current?.focus());
@@ -122,11 +159,11 @@ export function SellSecretTerms({
           className="nf-btn w-full"
           disabled={news || busy || offline}
           // Not over the word on why it is off: of the two, only one is read.
-          aria-describedby={warns && !offline ? id : undefined}
+          aria-describedby={offline ? undefined : warns ? id : keepsId}
           {...offlineReason(offline)}
           onClick={onSell}
         >
-          {sellLabel({ selling, news, worth })}
+          {sellLabel({ selling, news, last, worth })}
         </button>
       )}
       {stop && unread && (

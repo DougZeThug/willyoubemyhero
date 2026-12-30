@@ -287,7 +287,7 @@ export function TradeBuilder({
     // The copy it is about, which is undefined for as long as nobody has said.
     const copy = counted(read) ? spareForIntent(asked, read.data) : undefined;
     if (!them) {
-      return giving ? offeringLine(what, null, copy) : `Asking for ${what} — pick who to ask.`;
+      return giving ? offeringLine(what, null, copy, !!asked.copyId) : `Asking for ${what} — pick who to ask.`;
     }
     if (askUnread) {
       return giving
@@ -295,7 +295,7 @@ export function TradeBuilder({
         : `Couldn't check whether ${them} has a spare ${what}.`;
     }
     if (intentLeft && copy === null) {
-      return giving ? offeringLine(what, them, null) : `${them} has no spare ${what}.`;
+      return giving ? offeringLine(what, them, null, !!asked.copyId) : `${them} has no spare ${what}.`;
     }
     // On the table by then, which says it better. Over the list it stays, because the names
     // under it would all move up as one of them was pressed.

@@ -516,11 +516,14 @@
   letter-spacing: 0.07em;
   text-transform: uppercase;
 }
+/* In large type a name beside a stamp and a button had no room at all, so those two go under it. */
 .nf-receipt li {
   display: flex;
   min-height: 60px;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 2px 10px;
   padding-block: 5px;
   border-bottom: 1px solid oklch(0.39 0.06 78 / 20%);
 }
@@ -529,7 +532,7 @@
 }
 .nf-receipt-what {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 5.5rem;
   line-height: 1.35;
 }
 button.nf-receipt-what:not(:disabled) {
