@@ -83,7 +83,8 @@ own finish and price. Two that are alike are one entry, "2 × Common", and one o
 that is up for sale or in an offer says so and has no buttons. With an older copy sold from here
 the line goes on being about the card this pack dealt: it keeps its stamp and ends in "Common sold
 · +15". A chosen copy that has left or changed by the time of the question is not sold, and no other
-is sold in its place.
+is sold in its place. That is looked up right before the sale and not in it: a finish that
+is re-rolled on another phone in that very moment is paid at its new price.
 
 Where no other copy would stay there is no spare to hand on, and the line says "Sell for N"
 alone, which only a secret's last copy can.
@@ -93,13 +94,14 @@ copy that goes ("Pets · Common"), and what stays: "You'll keep your Rare. This 
 final." It is "your other Common" when both are alike, "2 × Common and Mythic" for more,
 and a copy that stays but is up for sale or in an offer says so. The last copy of a
 secret can go too, after "This is your last copy." The buttons are "Keep it", which has
-the focus, and "Sell for N dust". Yes sells the copy
-the pack just dealt: a secret by the very row it minted, a roster card by the copy
-pulled on the pack's own day. The line then reads "Sold · +N". A refusal stays in
+the focus, and "Sell for N dust". Yes sells the copy the question was about. That is the one
+the pack just dealt, a secret by the very row it minted and a roster card by the copy
+pulled on the pack's own day, unless another was chosen under "Compare copies": then it is that
+one, by its own id. The line then reads "Sold · +N", or "Common sold · +N" for another. A refusal stays in
 the dialog as one line beside the button, and the receipt looks again at what you
 hold. Offline, all of these are disabled. A screen reader hears which card each button is
-for: "Trade or sell, Pickles, Pets, Common", "Trade the Rare, Pickles", and "card 1 of 3" after it when two lines
-would sound the same.
+for: "Trade or sell, Pickles, Pets, Common", "Trade the Rare, Pickles", and "card 1 of 3" after
+it when two lines would sound the same.
 
 The question asks the vault again as it opens, and selling waits for the answer: the
 other phone may have traded the other copy away. When the vault cannot be read there is

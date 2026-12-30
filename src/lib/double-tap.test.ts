@@ -79,10 +79,10 @@ describe("everything else", () => {
   });
 
   it("is listened to no longer than it has to be", () => {
-    const off = vi.spyOn(window, "removeEventListener");
     swallowSecondTap(back);
     vi.runAllTimers();
-    expect(off).toHaveBeenCalledTimes(3);
-    off.mockRestore();
+    // Within a double tap by its own clock, so only a listener that is gone lets it through.
+    press(40, 30, 1_050);
+    expect(heard).toHaveBeenCalledTimes(3);
   });
 });
