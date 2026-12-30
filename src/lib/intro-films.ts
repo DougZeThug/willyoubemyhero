@@ -30,11 +30,17 @@ type Film = IntroFile | typeof UNDECODABLE;
  */
 let unplayable: ReadonlySet<string> = new Set();
 const hearing = new Set<() => void>();
+/** Every time a film is asked for has a number, and each path the last one that was answered. */
+let asked = 0;
+const answered = new Map<string, number>();
 
-function noteFilm(key: string, file: Film | null) {
+function noteFilm(key: string, turn: number, file: Film | null) {
+  // One that did not come has said nothing about itself. It can still be asked for. And one asked
+  // for before a newer one can come in after it: it may be the file that was replaced since.
+  if (!file || turn < (answered.get(key) ?? 0)) return;
+  answered.set(key, turn);
   const never = file === UNDECODABLE;
-  // One that did not come has said nothing about itself. It can still be asked for.
-  if (!file || unplayable.has(key) === never) return;
+  if (unplayable.has(key) === never) return;
   const now = new Set(unplayable);
   if (never) now.add(key);
   // The commissioner has put one there since that this browser does play.
@@ -141,10 +147,11 @@ async function readFilm(res: Response): Promise<Film | null> {
 /** Looks for a better take beside the one in use, which nobody has to wait for. */
 async function refresh(key: string, held: Fetched) {
   held.askedAt = Date.now();
+  const turn = ++asked;
   const now = await fetchFilm(held.url, held);
   if ((await kept.get(key)) !== held) return;
   kept.set(key, Promise.resolve(now));
-  noteFilm(key, now.file);
+  noteFilm(key, turn, now.file);
 }
 
 /** What is kept for this path, when it came from this very address. Otherwise asked for. */
@@ -161,6 +168,7 @@ async function current(key: string, url: string, held: Promise<Fetched> | undefi
 /** The film at `url`, or null when there is none to play just now. Never rejects. */
 export async function loadIntroFilm(url: string): Promise<Film | null> {
   const key = keyOf(url);
+  const turn = ++asked;
   const film = current(key, url, kept.get(key));
   // Put back at the end, so what goes is what was wanted longest ago.
   kept.delete(key);
@@ -172,7 +180,7 @@ export async function loadIntroFilm(url: string): Promise<Film | null> {
   const { file } = await film;
   // Not kept when it failed: the next try may have a signal.
   if (!file && kept.get(key) === film) kept.delete(key);
-  noteFilm(key, file);
+  noteFilm(key, turn, file);
   return file;
 }
 

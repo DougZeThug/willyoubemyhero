@@ -275,6 +275,21 @@ describe("a film whose drawn shots are coded video", () => {
       await films.loadIntroFilm("/a?token=2");
       expect(never("/a")).toBe(false);
     });
+
+    it("are not told by a file that was replaced while it was on its way", async () => {
+      refuseDrawn();
+      let arrive = (_: Response) => {};
+      fetched.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+      const old = films.loadIntroFilm("/a?token=1");
+      fetched.mockImplementation(async () => new Response(drawn("vp09.00.31.08")));
+      // Enough others for it not to be waited for any more.
+      await films.loadIntroFilm("/b");
+      await films.loadIntroFilm("/c");
+      await films.loadIntroFilm("/a?token=2");
+      arrive(new Response(drawn()));
+      await expect(old).resolves.toBe(films.UNDECODABLE);
+      expect(never("/a")).toBe(false);
+    });
   });
 });
 
