@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CardViewer, type ViewerCard } from "./card-viewer";
 import { rarityStyle } from "@/lib/card-rarity";
@@ -281,6 +282,79 @@ describe("CardViewer, turning the card over", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("on a tap that is still waiting for its second half", () => {
+    /** The viewer as its caller holds it: a step really is another card. */
+    function Stepping({ cards = THREE }: { cards?: ViewerCard[] }) {
+      const [index, setIndex] = useState(0);
+      return <CardViewer cards={cards} index={index} onStep={setIndex} onClose={vi.fn()} />;
+    }
+    const tap = () => throwCard(0, 0);
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const faceUp = () => screen.queryByRole("button", { name: "Flip" }) !== null;
+    const levels = [secret(), secret({ tier: "common" })];
+    const places = [secret({ place: "pack:1" }), secret({ place: "pack:2" })];
+    const key = (name: string) => () => fireEvent.keyDown(document, { key: name });
+    const arrow = (name: RegExp) => () => fireEvent.click(screen.getByRole("button", { name }));
+
+    beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+    afterEach(() => {
+      // jsdom keeps one timer for all its frames. One it is still waiting for when the clock
+      // goes back never comes, and no later test in the file would draw another.
+      cleanup();
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+    });
+
+    it.each([
+      ["the right arrow key", key("ArrowRight"), THREE],
+      ["the left arrow key", key("ArrowLeft"), THREE],
+      ["Next", arrow(/^Next: /), THREE],
+      ["Previous", arrow(/^Previous: /), THREE],
+      ["a swipe", () => throwCard(-90, 0), THREE],
+      ["a step to its other level", key("ArrowRight"), levels],
+      ["a step to its twin in the pack", key("ArrowRight"), places],
+    ])("turns no other card over after %s", async (_, step, cards) => {
+      render(<Stepping cards={cards} />, { wrapper });
+      tap();
+      await wait(140);
+      step();
+      await wait(1_000);
+      expect(faceUp()).toBe(true);
+      expect(playFlip).not.toHaveBeenCalled();
+      // A tap on the one that is up now is that one's, and turns it once.
+      tap();
+      await wait(1_000);
+      expect(faceUp()).toBe(false);
+      expect(playFlip).toHaveBeenCalledTimes(1);
+    });
+
+    it("counts no half of a double tap on the last card for the next one", async () => {
+      render(<Stepping />, { wrapper });
+      tap();
+      key("ArrowRight")();
+      await wait(100);
+      tap();
+      await wait(1_000);
+      expect(screen.queryByRole("button", { name: "Zoom out" })).toBeNull();
+      expect(faceUp()).toBe(false);
+      // Two on the same card are still a closer look, and turn nothing.
+      tap();
+      await wait(100);
+      tap();
+      await wait(1_000);
+      expect(screen.getByRole("button", { name: "Zoom out" })).toBeInTheDocument();
+      expect(playFlip).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets it turn its own card when that one is only read again", async () => {
+      const { props, rerender } = renderViewer();
+      tap();
+      rerender(<CardViewer {...props} cards={THREE.map((card) => ({ ...card, copies: 2 }))} />);
+      await wait(1_000);
+      expect(faceUp()).toBe(false);
+    });
   });
 
   it("cannot flip a card nobody has packed", () => {
@@ -631,6 +705,25 @@ describe("CardViewer, a print from its top", () => {
       readOn();
       rerender(<CardViewer {...props} index={index} />);
       expect(left()).toEqual([0, false]);
+    }
+  });
+
+  it("stays there while a scroll from the last one runs out, and then lets go", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { props, rerender } = renderViewer({ cards: [worded({}), worded({ id: "b" })] });
+      readOn();
+      rerender(<CardViewer {...props} index={1} />);
+      const scroll = (to: number) => {
+        room().scrollTop = to;
+        fireEvent.scroll(room());
+        return room().scrollTop;
+      };
+      expect(scroll(21)).toBe(0);
+      vi.advanceTimersByTime(1_000);
+      expect(scroll(21)).toBe(21);
+    } finally {
+      vi.useRealTimers();
     }
   });
 

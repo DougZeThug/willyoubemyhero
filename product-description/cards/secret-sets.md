@@ -67,11 +67,23 @@ card of it.
 
 People get on the list with a code printed at the party. Scanning it opens a page that does the rest by
 itself: "You're on the list", what that is worth ("The party's cards can be in any pack you open from
-now on."), and a button to today's pack. It works for somebody who has never been here, and offers
-them the two doors to a name underneath, because a phone's camera often opens another browser than the
-one somebody collects in. Whichever name they take is on the list too. Scanning again changes nothing.
+now on."), and a button to today's pack. While a day is ahead whose pack promises cards of the set, or
+that day's pack is still to be opened, it says so first and in the numbers the day is set up with:
+"Tomorrow's pack holds five cards, and at least three of them are from the party. They can be in any
+pack after it, too." Should the set have fewer cards out than the day asks for, it names the number the
+pack will find. Only somebody who is on the list is told.
 
-The same code can be typed: **Party code** on the You screen opens that page with a box for it. Capitals,
+Two things take the place of those numbers. Somebody whose pack was open before they got on the list
+reads about the cards that make up for it. When the numbers cannot be read, the first, general sentence
+stands alone: nobody loses their place on the list over it.
+
+The page works for somebody who has never been here, and offers them the two doors to a name
+underneath, because a phone's camera often opens another browser than the one somebody collects in.
+Whichever name they take is on the list too. Scanning again changes nothing.
+
+The same code can be typed: **Party code** on the You screen opens that page with a box for it, over it
+what it is for ("Check in to unlock party cards in your packs.") and nothing about whose party it is or
+what is planned. Capitals,
 spaces and dashes do not matter. That is the way in for somebody who was only told the code, and for the
 app on a home screen.
 

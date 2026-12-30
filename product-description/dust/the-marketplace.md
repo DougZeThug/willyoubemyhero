@@ -29,7 +29,9 @@ stays for as long as something is typed in it.
 
 You tap a card and its copies open under it, each with its finish and what would
 stay: "Rare. You keep Mythic". Two copies of one finish are both there, as "copy 1"
-and "copy 2". You tap one and are asked to set a price. It is already filled in with what the house would
+and "copy 2". You tap one and are asked to set a price. Beside the picture stand the card's name and the
+print that goes, "Hero Art · Rare" or "Player card · Gold", since two cards can share a name and a finish
+and differ only in their set. The price is already filled in with what the house would
 pay, and over it stands "You keep Mythic" again. You change it to 60 and tap "List
 for 60 dust". The drawer closes, a toast says "Up for 60 dust", and the card
 appears in your stall. Back goes to the list as it was left: the search, the open
@@ -41,7 +43,9 @@ are up for sale or in an offer, the last one reads "You keep this one". What sta
 named with that beside it, "You keep Mythic (up for sale)", here and at the Dust desk:
 it is still yours and may not be for long. A secret that is in a pending offer can still
 be listed, and whichever settles first wins, so it counts as spare. The copies that
-can't be tapped don't.
+can't be tapped don't. Nor does the number promise more than the stall will still take: of four
+copies with one both up for sale and in an offer, any of the other three can be chosen, and the line says
+"4 copies, 1 to spare".
 
 A secret you hold once can be sold too, and is not in the list until it is asked
 for. Under the spares is **Include last copies** with how many that is, off every
@@ -252,7 +256,8 @@ record — the deliberate difference from a trade, which does; see
 **The second device.** The shelf and the stall are facts about the member, so
 both phones agree at their own pace.
 
-**Accessibility.** Every price is on its button as text, every level and finish
+**Accessibility.** "List for 60 dust" is described by the card, its set and finish and what stays, so
+the button says which print it is about to anybody who does not see the picture. Every price is on its button as text, every level and finish
 is a word beside a colour, a face-down tile is labelled as one, and refusals are
 sentences. See [accessibility](../cross-cutting/accessibility.md).
 

@@ -6,7 +6,7 @@ import {
   mySecretsKey,
   myStallKey,
 } from "@/lib/query-keys";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -26,8 +26,9 @@ import { ListError } from "@/components/list-error";
 import { useMarketListings, useMyStall } from "@/hooks/use-market";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
 import { useOverdue } from "@/hooks/use-overdue";
+import { useSetOf } from "@/hooks/use-secret-collections";
 import { counted } from "@/lib/trade-staging";
-import { cardKeyOf, keptFinishes, shelfRefuses } from "@/lib/spare-titles";
+import { cardKeyOf, finishName, keptFinishes, shelfRefuses, shelfRoom } from "@/lib/spare-titles";
 import { spendId, spendLanded } from "@/lib/spend-id";
 import type { HeldOf } from "@/hooks/use-held";
 import type { KnownAs } from "@/hooks/use-known-as";
@@ -41,7 +42,7 @@ import { cardAudio, cue } from "@/lib/card-sfx";
 import { memberIdentityOrNull } from "@/lib/identity";
 import { getMySecrets } from "@/lib/secret-cards.functions";
 import type { OwnedSecret } from "@/lib/secret-cards";
-import type { TradeItemView } from "@/lib/trades";
+import type { RosterSpare, TradeItemView } from "@/lib/trades";
 
 /**
  * The marketplace: a spare priced by the person selling it.
@@ -338,14 +339,14 @@ export function MarketPanel({
   const sellable: Sellable[] = useMemo(() => {
     const data = spares.data;
     if (!data) return [];
+    const ofPlayer = ({ eventParticipantId }: RosterSpare) =>
+      data.roster.filter((c) => c.eventParticipantId === eventParticipantId);
     const copies: Sellable[] = [
       ...data.roster.map((r) => ({
         key: r.copyId,
         note: r.assertedBy === "server" ? undefined : <span>unsettled</span>,
-        taken: shelfRefuses(
-          r,
-          data.roster.filter((c) => c.eventParticipantId === r.eventParticipantId),
-        ),
+        taken: shelfRefuses(r, ofPlayer(r)),
+        room: shelfRoom(ofPlayer(r)),
         committed: r.committed,
         item: {
           kind: "roster" as const,
@@ -751,20 +752,41 @@ function ListingForm({
   onBack: () => void;
   onList: () => void;
 }) {
+  const id = useId();
+  const { item } = staged;
+  const set = useSetOf()(item);
+  const leaves = item.kind === "secret" && item.lastCopy;
   return (
     <div>
-      <div className="mb-2 flex items-center gap-4">
+      {/* At twice the text size the words go under the picture instead of breaking beside it. */}
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
         <CardThumb {...face} className="w-16 rounded-[5px]" />
-        <div className="min-w-0">
-          <p className="text-lg font-bold leading-tight">{face.name}</p>
-          <ItemMeta item={staged.item} />
+        <div className="min-w-0 flex-[1_1_8rem] [overflow-wrap:anywhere]">
+          <p id={`${id}-name`} className="text-lg font-bold leading-tight">
+            {face.name}
+          </p>
+          {/* The copy that goes, in words: two cards of one name and one finish differ only in
+              their set, and the picture is all that told them apart here. Yours to read and
+              nobody else's: a shelf that everybody sees is sent no set at all. */}
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
+            <span id={`${id}-print`} className="font-semibold text-paper">
+              {set && `${set} · `}
+              <span style={{ color: itemMeta(item).accent }}>{finishName(item)}</span>
+            </span>
+            {item.kind === "secret" && <LevelPips tier={item.tier} />}
+            {leaves && <span>Last copy</span>}
+          </p>
         </div>
       </div>
       <dl>
         {held !== null && held > 0 && (
           <QuoteLine label="Copies held">{`${held} → ${held - 1}`}</QuoteLine>
         )}
-        {keeps && <QuoteLine label="You keep">{keeps}</QuoteLine>}
+        {keeps && (
+          <QuoteLine id={`${id}-stays`} label="You keep">
+            {keeps}
+          </QuoteLine>
+        )}
         {/* A hint, never a rule. Undercutting the mill is a legitimate thing to do for a
             card you would rather see in somebody's collection than burn. */}
         <QuoteLine label="The house would pay">{`${staged.floor} dust`}</QuoteLine>
@@ -783,9 +805,11 @@ function ListingForm({
         className="mt-2 h-12 font-mono text-base"
       />
       {/* A player card always leaves a copy behind; a secret does not have to. */}
-      {staged.item.kind === "secret" && staged.item.lastCopy && (
+      {leaves && (
         <DealWarning>
-          Last copy of <b>{face.name}</b>. When it sells, it leaves your vault.
+          <span id={`${id}-stays`}>
+            Last copy of <b>{face.name}</b>. When it sells, it leaves your vault.
+          </span>
         </DealWarning>
       )}
       <div className="nf-deal px-0 pb-0">
@@ -796,6 +820,9 @@ function ListingForm({
           type="button"
           className="nf-btn"
           disabled={!ok || busy || offline}
+          // Which copy goes and what stays, for whoever hears the button before the card. Not over
+          // the word on why it is off: of the two, only one is read.
+          aria-describedby={offline ? undefined : `${id}-name ${id}-print ${id}-stays`}
           {...offlineReason(offline)}
           onClick={onList}
         >

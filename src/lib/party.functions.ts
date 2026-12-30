@@ -3,12 +3,64 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { launchDb } from "./card-launch.server";
 import { requireLeagueAdmin } from "./league-admin.server";
+import { leagueDay } from "./league-day";
 import { noStore } from "./no-store.server";
-import type { Party, PartyCheckIn } from "./party";
+import type { Party, PartyCheckIn, PartyPromise } from "./party";
 import { actorRpcArgs, requireActor } from "./require-auth.server";
 import { uuid as zuuid } from "./zod-uuid";
 
 const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * How many cards of a set a pack is sure to find when it opens on `day`, counted as open_pack does.
+ *
+ * It opens with the first of them (pack_held_for), so one that comes out later that day is not sure.
+ * When it cannot be read it is none: a number nobody checked is not one to promise.
+ */
+async function sureOf(db: SupabaseClient, set: string, day: string): Promise<number> {
+  const { data } = await db
+    .from("secret_cards")
+    .select("goes_live_at")
+    .eq("collection", set)
+    .eq("active", true)
+    .not("art_path", "is", null)
+    .gt("weight", 0)
+    .returns<{ goes_live_at: string | null }[]>();
+  const out = (data ?? [])
+    .map((card) => (card.goes_live_at ? Date.parse(card.goes_live_at) : 0))
+    .filter((at) => leagueDay(new Date(at)) <= day);
+  const opens = Math.max(Date.now(), Math.min(...out));
+  return out.filter((at) => at <= opens).length;
+}
+
+/**
+ * What the next pack that promises cards of this party's set has in it, as it is set up.
+ *
+ * Asked only for somebody the database has just said is on the list. They are on it whatever comes
+ * of this, so nothing that fails here may take that answer from them: they are told less.
+ */
+async function promiseTo(db: SupabaseClient, code: string): Promise<PartyPromise | null> {
+  const party = await db
+    .from("party_sets")
+    .select("collection")
+    // As check_in_to_party reads it.
+    .eq("code", code.trim().toUpperCase())
+    .maybeSingle<{ collection: string }>();
+  if (!party.data) return null;
+  const { data: packs } = await db
+    .from("special_packs")
+    .select("day, card_count, promised_count")
+    .eq("promised_set", party.data.collection)
+    .gte("day", leagueDay())
+    .order("day", { ascending: true })
+    .limit(1)
+    .returns<{ day: string; card_count: number; promised_count: number }[]>();
+  const [next] = packs ?? [];
+  if (!next) return null;
+  // The day can ask for more than there are. Then the pack holds those there are.
+  const promised = Math.min(next.promised_count, await sureOf(db, party.data.collection, next.day));
+  return promised > 0 ? { day: next.day, cards: next.card_count, promised } : null;
+}
 
 /**
  * The printed code, read by whoever is holding the phone.
@@ -27,11 +79,13 @@ export const checkInToParty = createServerFn({ method: "POST" })
       _code: data.pass,
     });
     if (error) throw new Error(error.message);
-    const res = answer as PartyCheckIn | { ok: false; reason: "claimed" };
+    const res = answer as
+      { ok: true; lateCardIds: string[] } | { ok: false; reason: "unknown" | "over" | "claimed" };
+    if (res.ok) return { ...res, promise: await promiseTo(db, data.pass).catch(() => null) };
     // This guest became a player a moment ago, and the phone is about to know. Nothing to say to
     // anybody: the page asks again as that player.
-    if (!res.ok && res.reason === "claimed") throw new Error("Still signing you in");
-    return res;
+    if (res.reason === "claimed") throw new Error("Still signing you in");
+    return { ok: false, reason: res.reason };
   });
 
 type PartyRow = {

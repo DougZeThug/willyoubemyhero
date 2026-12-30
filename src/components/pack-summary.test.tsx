@@ -1,7 +1,7 @@
 // The pack's curtain call, the one screen showing all three cards. Pinned: each card's sentence
 // (new, better, another, a spare's worth), secrets in their dealt slot, and both exits.
 import { createElement, type ReactNode } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PackSummary } from "./pack-summary";
@@ -255,6 +255,53 @@ describe("a secret in its slot", () => {
     expect(names).toEqual(["Look at Alice Ace", "Look at Bob Blitz", "Look at Pickles"]);
     expect(line(0)).toHaveTextContent("Alice Ace");
     expect(line(2)).toHaveTextContent("Pickles");
+  });
+});
+
+describe("the gold edge in the fan", () => {
+  const print = (name: string, tier: string, outcome: StandSlot["outcome"] = "new") =>
+    secret({
+      place: name,
+      outcome,
+      slot: {
+        id: name,
+        card: { id: name, name, flavour: null, foil: "rosette", borderFx: "none", collection: null, artUrl: null, backUrl: null, tier }, // prettier-ignore
+      },
+    });
+  /** The places in the fan that carry the edge. */
+  const edged = (slots: StandSlot[], revealed = [0, 1, 2]) => {
+    renderSummary({ slots, revealed });
+    return screen
+      .getAllByTestId("summary-card")
+      .flatMap((card, i) => (card.querySelector("[data-edge=gold]") ? [i] : []));
+  };
+
+  it.each([0, 1, 2])("stays on the one new Legendary, dealt to place %i", (at) => {
+    const slots: StandSlot[] = [...THREE];
+    slots[at] = print("Pickles", "legendary");
+    expect(edged(slots)).toEqual([at]);
+  });
+
+  it("changes neither the order of the fan nor what a card is called", () => {
+    renderSummary({ slots: leading(print("Pickles", "legendary")) });
+    const names = screen.getAllByTestId("summary-card").map((c) => c.getAttribute("aria-label"));
+    expect(names).toEqual(["Look at Pickles", "Look at Bob Blitz", "Look at Carol Crush"]);
+  });
+
+  it("is not for a Legendary they already had, nor for a smaller find", () => {
+    expect(edged(leading(print("Pickles", "legendary", "duplicate")))).toEqual([]);
+    cleanup();
+    expect(edged(leading(print("Pickles", "epic")))).toEqual([]);
+  });
+
+  it("is left off when the pack has two big finds, so it never becomes a pattern", () => {
+    expect(edged([print("Pickles", "legendary"), print("Biscuit", "legendary"), roster(0)])).toEqual([]); // prettier-ignore
+    cleanup();
+    expect(edged([print("Pickles", "legendary"), print("Biscuit", "mythic"), roster(0)])).toEqual([]); // prettier-ignore
+  });
+
+  it("says nothing while a card is still face down", () => {
+    expect(edged(leading(print("Pickles", "legendary")), [0, 1])).toEqual([]);
   });
 });
 

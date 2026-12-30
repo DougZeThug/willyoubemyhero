@@ -95,6 +95,39 @@ describe("the night of the launch", () => {
     expect((await open())?.cards).toHaveLength(3);
   });
 
+  it("is worth three to whoever checked in the evening before, once, and nothing to the rest", async () => {
+    await addCards("art", 40);
+    await addCards("party", 20);
+    await sql("UPDATE public.special_packs SET promised_count = 3");
+    await sql(`INSERT INTO public.party_sets (collection, code, closes_at)
+               VALUES ('party', 'TESTC0DE99', '2099-01-02 00:00 America/New_York')`);
+    const scan = (who: string) => rpc("check_in_to_party", [who, null, "TESTC0DE99"]);
+
+    // That day's pack is an ordinary one, opened or not: nothing of the party's is out yet.
+    await at("2098-12-31 21:30");
+    expect(await party(await open())).toBe(0);
+    expect(await scan(IDS.alice)).toEqual({ ok: true, lateCardIds: [] });
+
+    await at("2099-01-01 00:01");
+    const hers = await open();
+    expect(hers?.cards).toHaveLength(5);
+    const dealt = await party(hers);
+    expect(dealt).toBeGreaterThanOrEqual(3);
+    // Scanned again, once or twice, it adds nothing to what the pack had.
+    for (const time of ["2099-01-01 00:02", "2099-01-01 13:00"]) {
+      await at(time);
+      expect(await scan(IDS.alice)).toEqual({ ok: true, lateCardIds: [] });
+    }
+    const his = await open(IDS.bob);
+    expect(his?.cards).toHaveLength(5);
+    expect(await party(his)).toBe(0);
+
+    await at("2099-01-02 00:00");
+    expect(await scan(IDS.bob)).toEqual({ ok: false, reason: "over" });
+    expect(await scan(IDS.alice)).toEqual({ ok: true, lateCardIds: [] });
+    expect(await count("FROM public.secret_card_pulls p JOIN public.secret_cards c ON c.id = p.secret_card_id WHERE c.collection = 'party'")).toBe(dealt); // prettier-ignore
+  });
+
   it("says the same thing of a minute whichever way the clock is gone through", async () => {
     // Seven sets: the small one that is promised, and six of art.
     const art = Array.from({ length: 6 }, (_, i) => `art-${i}`);

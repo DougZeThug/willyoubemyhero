@@ -73,7 +73,7 @@ export function ZoomPanFrame({
 }) {
   const reduced = usePrefersReducedMotion();
   const zoomer = useCardZoom({ onSwipe, onVerticalSwipe, onTap });
-  const { zoom, zoomed, reset, contentRef } = zoomer;
+  const { zoom, zoomed, reset, forget, contentRef } = zoomer;
   useSwipeScroll(zoomer.frameRef, scrolls);
 
   // The ways back to 1x take themselves off the bar, and the keyboard's place with them. Caught
@@ -96,13 +96,15 @@ export function ZoomPanFrame({
   useLayoutEffect(() => {
     if (shown.current === subject) return;
     shown.current = subject;
+    // A tap waits a moment for the second half of a double tap, and is about the card it was on.
+    forget();
     if (!zoomed) return;
     keepFocus();
     reset();
     // Read back at once, while there is no transition on it yet: the new card is whole from
     // its first frame, instead of shrinking down out of somebody else's close-up.
     contentRef.current?.getBoundingClientRect();
-  }, [subject, zoomed, reset, contentRef]);
+  }, [subject, zoomed, reset, forget, contentRef]);
 
   return (
     <div className={className}>

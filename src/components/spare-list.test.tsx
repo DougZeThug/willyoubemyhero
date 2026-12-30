@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { bigCollection } from "@/test/big-collection";
 import { FRESH_LOOK, SpareList } from "./spare-list";
 
-vi.mock("@/hooks/use-secret-collections", () => ({ useSetName: () => () => "Sunday Club" }));
+vi.mock("@/hooks/use-secret-collections", () => ({ useSetOf: () => () => "Sunday Club" }));
 
 const copies = bigCollection()
   .spares.secrets.slice(0, 7)

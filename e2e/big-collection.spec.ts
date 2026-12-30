@@ -72,7 +72,17 @@ test("the Market starts with the four that can go, and says which copy stays", a
 
   await sheet.getByRole("button", { name: new RegExp(secrets[38]!.name) }).click();
   await sheet.getByRole("button", { name: /Rare.*You keep Mythic/ }).click();
-  await expect(page.getByRole("dialog", { name: "Set a price" })).toContainText("Mythic");
+  // The price is asked for one print, in words: the set, the finish, and what stays behind.
+  const price = page.getByRole("dialog", { name: "Set a price" });
+  const said = new RegExp(`^${secrets[38]!.name} .+ · Rare You keep Mythic$`);
+  const list = price.getByRole("button", { name: /^List for/ });
+  await expect(list).toHaveAccessibleDescription(said);
+  await expect(price.getByText(/^.+ · Rare$/)).toBeInViewport({ ratio: 1 });
+  await expect(list).toBeInViewport({ ratio: 1 });
+  // Shut from the keyboard, nothing has gone up, and the way in has the focus again.
+  await page.keyboard.press("Escape");
+  await expect(price).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "List a spare" }).first()).toBeFocused();
   expect(writes(server)).toEqual([]);
 });
 
@@ -402,6 +412,61 @@ test("the medal of a set has the part of the card in it where the face is", asyn
     // And no side of the circle is left without picture. Its own edge is two pixels.
     expect(off.gap).toBeLessThanOrEqual(2);
   }
+});
+
+test("the last card's tap and its scroll both stay with it", async ({ page, server }) => {
+  await collector(page, server);
+  const cardText = `Volume 97\n\nKnown for\n${"The third verse. The extra lap. Leaving last. ".repeat(40)}`;
+  server.set("getMySecrets", {
+    pulled: spares.secrets.length,
+    cards: secrets.map((card) => ({ ...card, cardText })),
+  });
+  await page.goto("/players");
+  const open = page.locator("section").getByRole("button", { name: /^Bean Ashby/ });
+  await open.first().click();
+  const viewer = page.locator(".nf-viewer");
+  const name = viewer.getByRole("heading", { level: 2 });
+  const turned = viewer.getByRole("button", { name: /^(Flip|Front)$/ });
+  const tap = async () => {
+    const card = (await viewer.getByTestId("card-viewer-card").boundingBox())!;
+    await page.mouse.click(card.x + card.width / 2, Math.max(card.y, 60) + card.height / 3);
+  };
+  for (const step of [
+    () => page.keyboard.press("ArrowRight"),
+    () => page.keyboard.press("ArrowLeft"),
+    () => viewer.getByRole("button", { name: /^Next: / }).click(),
+    () => viewer.getByRole("button", { name: /^Previous: / }).click(),
+  ]) {
+    const was = await name.textContent();
+    // Asked for while the tap is still waiting to see if it is a double one.
+    await tap();
+    await step();
+    await expect(name).not.toHaveText(was!);
+    // Longer than it waits.
+    await page.waitForTimeout(500);
+    await expect(turned).toHaveAttribute("aria-pressed", "false");
+    await tap();
+    await expect(turned).toHaveAttribute("aria-pressed", "true");
+    await tap();
+    await expect(turned).toHaveAttribute("aria-pressed", "false");
+  }
+
+  // And asked for while Page Down is still running: no frame of the next one is off its top.
+  await viewer.locator("details").first().locator("summary").click();
+  await page.keyboard.press("PageDown");
+  await page.waitForTimeout(60);
+  await page.keyboard.press("ArrowRight");
+  const furthest = await viewer.evaluate(async (room) => {
+    let most = 0;
+    for (let i = 0; i < 30; i++) {
+      await new Promise(requestAnimationFrame);
+      most = Math.max(most, room.scrollTop);
+    }
+    return most;
+  });
+  expect(furthest).toBeLessThan(1);
+  // Held no longer than that. A page that stayed shut would be worse than one a line down.
+  await expect(viewer).not.toHaveAttribute("style", /overflow/);
 });
 
 test("the next card starts at its top, however it was asked for", async ({ page, server }) => {

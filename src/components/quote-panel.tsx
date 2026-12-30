@@ -35,12 +35,15 @@ export function MarketSheet({
   open,
   onClose,
   title,
+  step = title,
   description,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  /** Which page of it is showing, where the title is the same for more than one. */
+  step?: string;
   description: ReactNode;
   children: ReactNode;
 }) {
@@ -52,7 +55,11 @@ export function MarketSheet({
             <DrawerTitle>{title}</DrawerTitle>
             <DrawerDescription>{description}</DrawerDescription>
           </DrawerHeader>
-          <div className="overflow-y-auto overscroll-contain px-5 pb-6">{children}</div>
+          {/* Each step starts at its top. A card picked from far down the list left its terms
+              scrolled just as far, and at large text that hid which card they were for. */}
+          <div key={step} className="overflow-y-auto overscroll-contain px-5 pb-6">
+            {children}
+          </div>
         </SheetBody>
       </DrawerContent>
     </Drawer>
@@ -60,9 +67,18 @@ export function MarketSheet({
 }
 
 /** One term of a deal: what it is on the left, the number on the right. */
-export function QuoteLine({ label, children }: { label: string; children: ReactNode }) {
+export function QuoteLine({
+  label,
+  id,
+  children,
+}: {
+  label: string;
+  /** For a button that is described by this term. */
+  id?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="nf-quote-line">
+    <div id={id} className="nf-quote-line">
       <dt>{label}</dt>
       <dd>{children}</dd>
     </div>

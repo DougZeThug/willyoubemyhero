@@ -832,6 +832,16 @@ describe("a spare that is spoken for", () => {
     expect(copies.queryAllByRole("button")).toEqual([]);
     expect(copies.getAllByText("Can go once an offer or a sale ends")).toHaveLength(2);
   });
+
+  it("counts no more to spare than the stall will take, and leaves the choice of which", async () => {
+    const copy = (copyId: string, over = {}) => ({ copyId, eventParticipantId: "ep-1", edition: "gold", viewerOwns: true, assertedBy: "server", ...over }); // prettier-ignore
+    mine({ roster: [copy("a1", { committed: "market", commitments: 2 }), copy("a2"), copy("a3"), copy("a4")] }); // prettier-ignore
+    renderStall();
+    const sheet = await picker();
+    expect(sheet.getByText("1 spare copy, of 1 card.")).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: /Alice Ace/ })).toHaveTextContent("4 copies, 1 to spare"); // prettier-ignore
+    expect((await copiesOf(sheet, "Alice Ace")).getAllByRole("button")).toHaveLength(3);
+  });
 });
 
 describe("pricing a spare", () => {
@@ -840,6 +850,88 @@ describe("pricing a spare", () => {
     await userEvent.click(await screen.findByRole("button", { name: /alice ace/i }));
     return within(await screen.findByRole("dialog", { name: "Set a price" }));
   }
+
+  // The name and the finish can both be the same, and then the picture was all there was to go by.
+  describe("for two cards of one name", () => {
+    const copy = (pullId: string, collection: string | null, tier = "rare", over = {}) => ({ pullId, cardId: `of-${collection}`, name: "Bean Ashby", artUrl: null, tier, collection, lastCopy: false, viewerOwns: true, ...over }); // prettier-ignore
+    const gold = { copyId: "a1", eventParticipantId: "ep-1", edition: "gold", viewerOwns: true, assertedBy: "server" }; // prettier-ignore
+    beforeEach(() => {
+      sparesFn.mockResolvedValue({
+        participantId: ME,
+        ownedRoster: [],
+        roster: [gold, { ...gold, copyId: "a2", edition: "standard" }],
+        secrets: [
+          copy("pets-rare", "pets"),
+          copy("pets-common", "pets", "common"),
+          copy("wags-rare", "wags"),
+          copy("wags-legendary", "wags", "legendary"),
+          copy("wags-rare-too", "wags"),
+          copy("loose", null, "rare", { lastCopy: true }),
+        ],
+        blocked: [],
+      });
+      renderStall();
+    });
+    /** To the price of the first copy like that. */
+    async function priced(card: RegExp, which: RegExp) {
+      const list = within(await screen.findByRole("dialog", { name: "List a spare" }));
+      const row = await list.findByRole("button", { name: card });
+      if (row.getAttribute("aria-expanded") === "false") await userEvent.click(row);
+      await userEvent.click(list.getAllByRole("button", { name: which })[0]!);
+      const sheet = within(await screen.findByRole("dialog", { name: "Set a price" }));
+      return { sheet, go: sheet.getByRole("button", { name: /^List for/ }) };
+    }
+    const opened = () =>
+      screen.findByRole("button", { name: /list a spare/i }).then(userEvent.click);
+
+    it.each([
+      ["one set", /Bean Ashby ?Pets/, "Pets · Rare", "Common", "pets-rare"],
+      ["the other", /Bean Ashby ?WAGs/, "WAGs · Rare", "Rare and Legendary", "wags-rare"],
+    ])("says in words that it is the one from %s", async (_, card, print, keeps, pullId) => {
+      await opened();
+      const { sheet, go } = await priced(card, /^Level \d of 5 ?Rare/);
+      expect(sheet.getByText("Bean Ashby")).toBeInTheDocument();
+      expect(sheet.getByText((_, e) => e?.id.endsWith("-print") ?? false)).toHaveTextContent(new RegExp(`^${print}$`)); // prettier-ignore
+      // The same is said of the button that does it, to whoever never sees the card.
+      expect(go).toHaveAccessibleDescription(`Bean Ashby ${print} You keep ${keeps}`);
+      listFn.mockResolvedValue({ ok: true, listingId: LISTING, price: 9 });
+      await userEvent.click(go);
+      expect(listFn).toHaveBeenCalledWith({ data: { kind: "secret", pullId, price: expect.any(Number) } }); // prettier-ignore
+    });
+
+    it("names a player's card for what it is, and one in no set by its finish alone", async () => {
+      await opened();
+      const { sheet, go } = await priced(/Alice Ace/, /^Gold/);
+      expect(go).toHaveAccessibleDescription("Alice Ace Player card · Gold You keep Standard");
+      await userEvent.click(sheet.getByRole("button", { name: "Back" }));
+      await userEvent.click(screen.getByRole("button", { name: /include last copies/i }));
+      const { go: last } = await priced(/Bean Ashby.*Last copy/, /Last copy/);
+      expect(last).toHaveAccessibleDescription(
+        "Bean Ashby Rare Last copy of Bean Ashby. When it sells, it leaves your vault.",
+      );
+    });
+
+    it("starts at its top, however far down the list the card was", async () => {
+      await opened();
+      const page = () => screen.getByRole("dialog").querySelector(".overflow-y-auto")!;
+      page().scrollTop = 400;
+      const { sheet } = await priced(/Bean Ashby ?WAGs/, /^Level \d of 5 ?Rare/);
+      expect(page().scrollTop).toBe(0);
+      // A price that is typed does not start it over.
+      page().scrollTop = 90;
+      await userEvent.type(sheet.getByLabelText(/your price/i), "1");
+      expect(page().scrollTop).toBe(90);
+    });
+
+    it("lists nothing when the keyboard shuts it", async () => {
+      await opened();
+      await priced(/Bean Ashby ?Pets/, /^Level \d of 5 ?Rare/);
+      const sheet = screen.getByRole("dialog");
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(sheet).toHaveAttribute("data-state", "closed"));
+      expect(listFn).not.toHaveBeenCalled();
+    });
+  });
 
   it("does not open the keyboard over the card it is about", async () => {
     spareOf("gold");
