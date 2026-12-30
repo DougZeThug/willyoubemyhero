@@ -95,7 +95,12 @@ export function CompareCopies({
   onTrade: (copy: HeldCopy) => void;
 }) {
   return (
-    <Act word="Compare copies" className="w-68 p-1.5" {...doing}>
+    <Act
+      word="Compare copies"
+      // Five finishes of one card, or large letters, are more than there is room for on a phone.
+      className="max-h-(--radix-popover-content-available-height) w-68 overflow-y-auto overscroll-contain p-1.5"
+      {...doing}
+    >
       {(press) => (
         <ul className="divide-y divide-border">
           {alike(copies).map(({ copy, count }) => {
