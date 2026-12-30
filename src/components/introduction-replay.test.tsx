@@ -197,6 +197,64 @@ describe("the replay", () => {
   });
 });
 
+describe("the buttons under the card", () => {
+  /** What the row of them measures, and that it has changed. */
+  let row = 0;
+  let changed: () => void = () => undefined;
+  const isNow = (height: number) => act(() => ((row = height), changed()));
+  const placed = () => screen.getByTestId("live-card").parentElement;
+
+  beforeEach(() => {
+    row = 64;
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => row);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(hear: () => void) {
+          changed = hear;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("have their room before the film lands, and are not to be seen or pressed until then", async () => {
+    row = 204;
+    await open();
+    expect(engine.film.keepClear).toHaveBeenLastCalledWith(204);
+    expect(within(dialog()!).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Skip"]); // prettier-ignore
+    fireEvent.click(button("Skip"));
+    // While the film still fades off it, the live card has the very same place under it.
+    expect(placed()).toHaveStyle({ top: `${30 - 20.4 + 10}px` });
+    await pass(300);
+    expect(placed()).toHaveStyle({ top: `${30 - 20.4 + 10}px` });
+    expect(button("Play again")).toBeInTheDocument();
+  });
+
+  it("take film and card with them when a late font or a turned phone makes another row", async () => {
+    await open();
+    expect(engine.film.keepClear).toHaveBeenLastCalledWith(64);
+    isNow(143);
+    expect(engine.film.keepClear).toHaveBeenLastCalledWith(143);
+    act(() => engine.last().onEnd());
+    await pass(300);
+    isNow(204);
+    expect(placed()).toHaveStyle({ top: `${30 - 20.4 + 10}px` });
+  });
+
+  it("have theirs under a card with no film before it too", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(568);
+    row = 214;
+    loadIntroFilm.mockResolvedValue(UNDECODABLE);
+    await open();
+    const { top, width } = placed()!.style;
+    expect(568 - 214 - parseFloat(top) - parseFloat(width) * 1.4).toBeGreaterThanOrEqual(12);
+  });
+});
+
 describe("a replay that goes wrong", () => {
   it.each<[string, () => unknown]>([
     ["the engine cannot be fetched", () => loadIntroEngine.mockRejectedValueOnce(new Error("404"))],

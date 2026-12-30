@@ -58,6 +58,11 @@ with "Play again" and "Done". A tap skips to the card. "Done", Escape and the ph
 lead to the recap as it was, with the focus on the same button. Nothing is dealt, written down or
 counted by it.
 
+The film uses the whole screen and comes down onto the card where there is room for it over the two
+buttons. With large letters on a small phone they stand under each other, and the card is then
+higher up and as much smaller as it has to be. No button lies over it, also when the phone is
+turned.
+
 The button goes by today and not by the day of the pack: it comes when a film's address comes in
 late, and goes when your last copy of a secret does. Nothing is downloaded before it is pressed,
 so with Data Saver on it is there too. Where no introduction plays at all, with reduced motion or

@@ -181,6 +181,61 @@ describe("where the finished card stands", () => {
     expect(at.y).toBeGreaterThanOrEqual(16);
     expect(h - at.y - at.h).toBeGreaterThanOrEqual(84);
   });
+
+  // The rows there really are: one, two in letters twice as large, and with a line of text over them.
+  const PHONES = [[320, 568], [375, 667], [360, 640], [390, 844], [568, 320], [844, 390]] as const; // prettier-ignore
+  const FEET = [64, 86, 143, 204, 230];
+  it.each(PHONES.flatMap(([w, h]) => FEET.map((foot) => [w, h, foot] as const)))(
+    "leaves what stands under it on %i by %i alone, with %i of it",
+    (w, h, foot) => {
+      const at = introPlace(w, h, card, foot);
+      expect(at.w / at.h).toBeCloseTo(card.W / card.H);
+      expect(at.x).toBeCloseTo((w - at.w) / 2);
+      expect(at.y).toBeGreaterThanOrEqual(16);
+      // A phone on its side has no room for both, once the letters are that large.
+      if (h - foot >= 116) expect(h - foot - at.y - at.h).toBeGreaterThanOrEqual(12);
+      else expect(at.h).toBe(80);
+    },
+  );
+
+  it("is where it always was while there is room, and goes up before it gets smaller", () => {
+    const usual = introPlace(390, 844, card);
+    expect(introPlace(390, 844, card, 64)).toEqual(usual);
+    const up = introPlace(390, 844, card, 230);
+    expect([up.w, up.h]).toEqual([usual.w, usual.h]);
+    expect(up.y).toBeLessThan(usual.y);
+    expect(introPlace(320, 568, card, 204).h).toBeLessThan(introPlace(320, 568, card).h);
+  });
+});
+
+describe("what stands under the card", () => {
+  it("is taken on by a film that is running, with its next frame", async () => {
+    (await opened()).play();
+    seconds(2);
+    const before = drawn();
+    film?.keepClear(204);
+    expect(drawn()).toBe(before);
+    seconds(0.05);
+    expect(drawn()).toBeGreaterThan(before);
+  });
+
+  it("moves a finished card at once, and only when it is another height", async () => {
+    (await opened()).play();
+    film?.skip();
+    film?.keepClear(204);
+    const moved = drawn();
+    film?.keepClear(204);
+    expect(drawn()).toBe(moved);
+    film?.keepClear(64);
+    expect(drawn()).toBeGreaterThan(moved);
+  });
+
+  it("is nothing to a film that has been given back", async () => {
+    (await opened()).dispose();
+    const before = drawn();
+    film?.keepClear(204);
+    expect(drawn()).toBe(before);
+  });
 });
 
 describe("getting ready", () => {

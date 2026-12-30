@@ -5,6 +5,7 @@ import {
   useState,
   type MouseEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import { Clapperboard } from "lucide-react";
 import { HoloCard, type HoloGestures } from "@/components/holo-card";
@@ -63,7 +64,7 @@ const DEADLINES: Partial<Record<Stage, { ms: number; next: Stage }>> = {
 };
 
 /** Where the card stands without a film to say so: as in one, with its own shape for the art's. */
-const stillPlace: RunningFilm["placeCard"] = (w, h) => introPlace(w, h, { W: 5, H: 7 });
+const stillPlace: RunningFilm["placeCard"] = (w, h, foot) => introPlace(w, h, { W: 5, H: 7 }, foot);
 
 /** The way a card leans when it has the screen to itself. */
 const LEANING: HoloGestures = { gyro: true };
@@ -120,6 +121,7 @@ function ReplayScreen({
   const [film, setFilm] = useState<RunningFilm | null>(null);
   /** This one says it, to its end: by then it has been said, and no other film is to. */
   const [hint, setHint] = useState(false);
+  const [buttonsRef, foot] = useFoot(stage);
   const live = stage === "card" || stage === "still";
   const { gyro } = useCardGyro(live);
 
@@ -153,7 +155,7 @@ function ReplayScreen({
       <PresentationMode active />
       <NoFilmYet stage={stage} name={name} />
       {(stage === "ending" || live) && (
-        <PlacedCard place={film?.placeCard ?? stillPlace}>
+        <PlacedCard place={film?.placeCard ?? stillPlace} foot={foot}>
           <HoloCard
             frontUrl={card?.front ?? null}
             backUrl={card?.back ?? null}
@@ -178,6 +180,7 @@ function ReplayScreen({
           <IntroFilmLayer
             url={playing.url}
             audio={playing.audio}
+            foot={foot}
             onStart={(running) => {
               setFilm(running);
               setStage("film");
@@ -206,7 +209,7 @@ function ReplayScreen({
           className="absolute inset-0 cursor-default outline-none"
         />
       )}
-      <ReplayButtons stage={stage} onAgain={onAgain} onDone={onDone} />
+      <ReplayButtons ref={buttonsRef} stage={stage} onAgain={onAgain} onDone={onDone} />
     </TierScope>
   );
 }
@@ -227,29 +230,56 @@ function NoFilmYet({ stage, name }: { stage: Stage; name: string }) {
   );
 }
 
-/** None while the film plays: the whole screen is one then. */
+/**
+ * How much of the screen the buttons take, up from its lower edge and with the room a phone keeps
+ * there for itself. Read off them as they stand: their letters can be large, come late, or be given
+ * another width by a phone that is turned.
+ */
+function useFoot(stage: Stage) {
+  const buttons = useRef<HTMLDivElement>(null);
+  const [foot, setFoot] = useState(0);
+  // By the stage, which changes what is written there: the card is never drawn over the old answer.
+  useLayoutEffect(() => {
+    const row = buttons.current;
+    if (!row) return undefined;
+    const measure = () => setFoot(row.offsetHeight);
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(row, { box: "border-box" });
+    return () => watcher.disconnect();
+  }, [stage]);
+  return [buttons, foot] as const;
+}
+
+/**
+ * Not to be seen while the film plays: the whole screen is a button then. They have their place
+ * already, though, because the film lands above them.
+ */
 function ReplayButtons({
+  ref,
   stage,
   onAgain,
   onDone,
 }: {
+  ref: Ref<HTMLDivElement>;
   stage: Stage;
   onAgain: () => void;
   onDone: () => void;
 }) {
-  if (stage === "film" || stage === "ending") return null;
+  const coming = stage === "film" || stage === "ending";
   const leave = (e: MouseEvent) => {
     swallowSecondTap(e);
     onDone();
   };
   return (
-    <div className="absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-x-3 gap-y-2 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+    <div
+      ref={ref}
+      style={coming ? { visibility: "hidden" } : undefined}
+      className="absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-x-3 gap-y-2 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+    >
       {stage === "still" && (
-        // Large letters reach up over the foot of the card, so it brings a ground of its own.
         <p className="mx-auto w-full text-center text-sm" role="status">
-          <span className="rounded-md bg-black/80 box-decoration-clone px-2 py-1">
-            This browser can’t play it.
-          </span>
+          This browser can’t play it.
         </p>
       )}
       {stage === "waiting" ? (
@@ -278,18 +308,26 @@ function ReplayButtons({
 }
 
 /** Where the film left it, also after the phone has been turned. */
-function PlacedCard({ place, children }: { place: RunningFilm["placeCard"]; children: ReactNode }) {
+function PlacedCard({
+  place,
+  foot,
+  children,
+}: {
+  place: RunningFilm["placeCard"];
+  foot: number;
+  children: ReactNode;
+}) {
   const frame = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<ReturnType<RunningFilm["placeCard"]> | null>(null);
   useLayoutEffect(() => {
     const measure = () => {
       const { clientWidth = 0, clientHeight = 0 } = frame.current ?? {};
-      setAt(place(clientWidth, clientHeight));
+      setAt(place(clientWidth, clientHeight, foot));
     };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [place]);
+  }, [place, foot]);
   return (
     <div ref={frame} className="absolute inset-0">
       {at && (
