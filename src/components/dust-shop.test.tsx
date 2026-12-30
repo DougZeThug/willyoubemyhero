@@ -361,7 +361,9 @@ describe("selling a secret", () => {
     expect(sheet.getByText(`20 → ${20 + SELL_BY_SECRET_TIER.legendary}`)).toBeInTheDocument();
     await pick(sheet, `Sell for ${SELL_BY_SECRET_TIER.legendary} dust`);
     await waitFor(() => expect(sellFn).toHaveBeenCalled());
-    expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: PULL } });
+    // What the sheet had just said goes along, for the database to hold the sale to.
+    const agreed = { finish: "legendary", pays: SELL_BY_SECRET_TIER.legendary, keeps: ["common", "rare"] }; // prettier-ignore
+    expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: PULL, agreed } });
     const seen = keys(invalidate);
     expect(seen).toContain(key(SPARES_KEY));
     expect(seen).toContain(key(mySecretsKey(ACTOR)));
@@ -416,6 +418,10 @@ describe("a secret's terms being read while the collection changes", () => {
   const PAYS = SELL_BY_SECRET_TIER.rare;
   type Sheet = ReturnType<typeof within>;
   const go = (sheet: Sheet) => sheet.getByRole("button", { name: `Sell for ${PAYS} dust` });
+  /** The call that sells the rare one, with the copies the sheet had said would stay. */
+  const sale = (keeps: string[]) => [
+    { data: { secretPullId: "rare", agreed: { finish: "rare", pays: PAYS, keeps } } },
+  ];
   /** The rare one of the two on the counter, and its terms open. */
   async function reading() {
     holding({ secrets: [rare, common] });
@@ -458,7 +464,7 @@ describe("a secret's terms being read while the collection changes", () => {
     await waitFor(() => expect(go(sheet)).toHaveFocus());
     expect(sheet.getByText(/^Last copy of/)).toHaveTextContent(/it leaves your vault/);
     await userEvent.click(go(sheet));
-    await waitFor(() => expect(sellFn.mock.calls).toEqual([[{ data: { secretPullId: "rare" } }]]));
+    await waitFor(() => expect(sellFn.mock.calls).toEqual([sale([])]));
   });
 
   it("takes the warning back when another copy comes in, and asks again when it goes", async () => {
@@ -572,7 +578,11 @@ describe("a secret's terms being read while the collection changes", () => {
     expect(sheet.getByText("You keep").parentElement).toHaveTextContent("Common, 2 × Rare and Rare (up for sale)"); // prettier-ignore
     holding({ secrets: next(many) });
     await userEvent.click(sheet.getByRole("button", { name: /^Sell for \d+ dust$/ }));
-    await waitFor(() => expect(sellFn.mock.calls).toEqual([[{ data: { secretPullId: "epic" } }]]));
+    await waitFor(() => expect(sellFn).toHaveBeenCalledTimes(1));
+    const { secretPullId, agreed } = sellFn.mock.calls[0][0].data;
+    expect(secretPullId).toBe("epic");
+    // In any order here as well: the database sorts both before it compares them.
+    expect(agreed.keeps.sort()).toEqual(["common", "rare", "rare", "rare:market"]);
   });
 
   it("shows what stays now, and sells that very copy once that has been read", async () => {
@@ -590,7 +600,7 @@ describe("a secret's terms being read while the collection changes", () => {
     expect(go(sheet)).toHaveAccessibleDescription("You keep Common (up for sale)");
     expect(sellFn).not.toHaveBeenCalled();
     await userEvent.click(go(sheet));
-    await waitFor(() => expect(sellFn.mock.calls).toEqual([[{ data: { secretPullId: "rare" } }]]));
+    await waitFor(() => expect(sellFn.mock.calls).toEqual([sale(["common:market"])]));
   });
 
   it("says so to somebody who had closed it by then", async () => {
@@ -611,12 +621,30 @@ describe("a secret's terms being read while the collection changes", () => {
     }
   });
 
+  it("puts the new terms up when only the database saw the change, and sells on those", async () => {
+    // Another phone sold the common one after this one had looked for the last time.
+    const { sheet } = await reading();
+    sellFn.mockImplementationOnce(async () => {
+      holding({ secrets: [last] });
+      return { ok: false, reason: "changed" };
+    });
+    await userEvent.click(go(sheet));
+    expect(await sheet.findByRole("alert")).toHaveTextContent(/now your last copy of Kit Moss/);
+    expect(sheet.getByRole("button", { name: "See the warning" })).toBeDisabled();
+    expect(sellFn.mock.calls).toEqual([sale(["common"])]);
+
+    await pick(sheet, "Got it");
+    expect(sellFn).toHaveBeenCalledTimes(1);
+    await userEvent.click(go(sheet));
+    await waitFor(() => expect(sellFn.mock.calls).toEqual([sale(["common"]), sale([])]));
+  });
+
   it("sells when it was another card of the same name that changed", async () => {
     const wags = { cardId: "of-wags", lastCopy: true };
     const { sheet } = await reading();
     holding({ secrets: [rare, common, secretCopy("w", "Kit Moss", "epic", wags)] });
     await userEvent.click(go(sheet));
-    await waitFor(() => expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: "rare" } }));
+    await waitFor(() => expect(sellFn.mock.calls).toEqual([sale(["common"])]));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(`Sold Kit Moss · +${PAYS} dust`));
   });
 });
@@ -657,7 +685,18 @@ describe("toasts", () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Burned Alice Ace · +40 dust"));
     // The name is for the toast only. What reaches the server is the copy id and
     // nothing else: it is the client's word for who, and the server never needs it.
-    expect(millFn).toHaveBeenCalledWith({ data: { cardCopyId: COPY } });
+    expect(millFn).toHaveBeenCalledWith({ data: { cardCopyId: COPY, agreed: { finish: "gold", pays: 40, keeps: [] } } }); // prettier-ignore
+  });
+
+  it("say that nothing was burned when the copies had changed, and go back to the list", async () => {
+    millFn.mockResolvedValue({ ok: false, reason: "changed" });
+    renderShop();
+    const sheet = await at("Burn a spare");
+    await pick(sheet, /alice ace/i);
+    await pick(sheet, /burn for/i);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Not burned. Your copies just changed"));
+    expect(await sheet.findByRole("button", { name: /alice ace/i })).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: /burn for/i })).toBeNull();
   });
 
   it("name the secret sold and for how much", async () => {
@@ -667,7 +706,7 @@ describe("toasts", () => {
     await pick(sheet, /gary the grill/i);
     await pick(sheet, /sell for/i);
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Sold Gary The Grill · +120 dust"));
-    expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: PULL } });
+    expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: PULL, agreed: { finish: "rare", pays: SELL_BY_SECRET_TIER.rare, keeps: [] } } }); // prettier-ignore
   });
 });
 
@@ -746,7 +785,14 @@ describe("the secrets on the counter", () => {
     await userEvent.click(within(items[0]).getByRole("button"));
     await pick(sheet, /Common.*You keep Legendary/);
     await pick(sheet, `Sell for ${v.common} dust`);
-    await waitFor(() => expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: "p2" } }));
+    await waitFor(() =>
+      expect(sellFn).toHaveBeenCalledWith({
+        data: {
+          secretPullId: "p2",
+          agreed: { finish: "common", pays: v.common, keeps: ["legendary"] },
+        },
+      }),
+    );
   });
 
   it("keeps two cards that share a name apart, and one card's copies together", async () => {

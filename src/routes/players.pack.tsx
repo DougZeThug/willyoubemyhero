@@ -1665,10 +1665,10 @@ function PackPage() {
             }}
             onSell={
               me?.participantId && dustLive(event)
-                ? async (i, other) => {
+                ? async (i, agreed, other) => {
                     const stand = standSlots[i];
                     if (!stand) return "Couldn't sell it — try again";
-                    const res = await sellSlot(stand.slot, stand.edition, dealt.day, other);
+                    const res = await sellSlot(stand.slot, stand.edition, dealt.day, agreed, other);
                     if (!res.ok) return res.message;
                     // The card that came out of this pack is still theirs.
                     if (other) return null;

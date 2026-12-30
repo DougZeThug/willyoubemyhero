@@ -1,6 +1,6 @@
 // What can be done with a card on a receipt is about the very copy that was dealt.
 import { describe, expect, it } from "vitest";
-import { copiesNow, copyNow, dealtFinish, tradeOf, type HeldCopies } from "./pack-now";
+import { copiesNow, copyNow, dealtAs, tradeOf, type HeldCopies } from "./pack-now";
 import type { PackRosterSlot, PackSecretSlot } from "./pack";
 import type { RosterSpare, SecretSpare } from "./trades";
 
@@ -102,10 +102,19 @@ describe("what would stay", () => {
     );
     expect(others(secret(), held)).toEqual({
       count: 3,
-      others: [{ finish: "Common" }, { finish: "Mythic", committed: "market" }],
+      others: [
+        { finish: "Common", grade: "common" },
+        { finish: "Mythic", grade: "mythic", committed: "market" },
+      ],
     });
-    expect(others(roster(), held)).toEqual({ count: 2, others: [{ finish: "Standard" }] });
-    expect([dealtFinish(secret()), dealtFinish(roster())]).toEqual(["Common", "Gold"]);
+    expect(others(roster(), held)).toEqual({
+      count: 2,
+      others: [{ finish: "Standard", grade: "standard" }],
+    });
+    expect([dealtAs(secret()), dealtAs(roster())]).toEqual([
+      { finish: "Common", grade: "common" },
+      { finish: "Gold", grade: "gold" },
+    ]);
   });
 
   it("is nothing for the last one, and does not count one that has gone", () => {
@@ -136,8 +145,8 @@ describe("every copy side by side", () => {
       [dealt(), older, copy("else", { eventParticipantId: "ep-2" })],
     );
     expect(all(secret(), held)).toEqual([
-      { id: "pull-dealt", finish: "Common", value: 15, dealt: true, now: "held", committed: undefined }, // prettier-ignore
-      { id: "older", finish: "Mythic", value: 300, dealt: false, now: "market", committed: "market" }, // prettier-ignore
+      { id: "pull-dealt", grade: "common", finish: "Common", value: 15, dealt: true, now: "held", committed: undefined }, // prettier-ignore
+      { id: "older", grade: "mythic", finish: "Mythic", value: 300, dealt: false, now: "market", committed: "market" }, // prettier-ignore
     ]);
     expect(all(roster(), held)).toMatchObject([
       { id: "older", finish: "Standard", dealt: false, now: "held" },

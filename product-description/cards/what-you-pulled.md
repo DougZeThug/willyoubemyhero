@@ -83,8 +83,7 @@ own finish and price. Two that are alike are one entry, "2 × Common", and one o
 that is up for sale or in an offer says so and has no buttons. With an older copy sold from here
 the line goes on being about the card this pack dealt: it keeps its stamp and ends in "Common sold
 · +15". A chosen copy that has left or changed by the time of the question is not sold, and no other
-is sold in its place. That is looked up right before the sale and not in it: a finish that
-is re-rolled on another phone in that very moment is paid at its new price.
+is sold in its place.
 
 Where no other copy would stay there is no spare to hand on, and the line says "Sell for N"
 alone, which only a secret's last copy can.
@@ -105,7 +104,11 @@ it when two lines would sound the same.
 
 The question asks the vault again as it opens, and selling waits for the answer: the
 other phone may have traded the other copy away. When the vault cannot be read there is
-no way to sell, only "Keep it" and "Try again". Put away, by its button or Escape, the
+no way to sell, only "Keep it" and "Try again". What the question said goes along with the sale: the
+finish of the copy, what it pays and every copy that stays. If any of it is no longer true
+at the very moment of the sale, because another phone was quicker, nothing is sold. The line beside
+the button says "Not sold. Your copies just changed", the question shows what is true now, and it
+takes another press to sell on that. Put away, by its button or Escape, the
 focus is back on the button at the end of that line, or on the card's name in it when that
 button has gone.
 

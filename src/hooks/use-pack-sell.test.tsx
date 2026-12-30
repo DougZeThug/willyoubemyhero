@@ -55,12 +55,22 @@ const spare = (copyId: string, edition: string, over: Record<string, unknown> = 
   ...over,
 });
 
+/** What the question said. The hook hands it on and has no opinion about it. */
+const AGREED = { finish: "gold", pays: 40, keeps: ["standard"] };
+type Head<All extends unknown[]> = All extends [infer A, infer B, infer C, ...unknown[]]
+  ? [A, B, C]
+  : never;
+
 function mount(participantId: string | null = ME) {
   const { wrapper, client } = createQueryWrapper();
   const invalidate = vi.spyOn(client, "invalidateQueries");
   const { result } = renderHook(() => usePackSell(ACTOR, participantId, EVENT), { wrapper });
   const keys = () => invalidate.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));
-  return { sell: result.current, client, keys };
+  type Sell = typeof result.current;
+  const sell = (
+    ...[slot, edition, day, other]: [...Head<Parameters<Sell>>, Parameters<Sell>[4]?]
+  ) => result.current(slot, edition, day, AGREED, other);
+  return { sell, client, keys };
 }
 
 beforeEach(() => {
@@ -75,7 +85,7 @@ describe("a secret", () => {
     const { sell, client, keys } = mount();
 
     await expect(sell(secretSlot(), null, DAY)).resolves.toEqual({ ok: true, awarded: 60 });
-    expect(fns.sell).toHaveBeenCalledWith({ data: { secretPullId: "pull-today" } });
+    expect(fns.sell).toHaveBeenCalledWith({ data: { secretPullId: "pull-today", agreed: AGREED } });
     expect(client.getQueryData(dustBalanceKey(ME))).toEqual({ balance: 160 });
     expect(keys()).toContain(JSON.stringify(mySecretsKey(ACTOR)));
     expect(keys()).toContain(JSON.stringify(packStatusKey(ACTOR)));
@@ -96,6 +106,18 @@ describe("a secret", () => {
     // The receipt had it for sale, so what the receipt goes by is out of date. Nothing was paid.
     expect(keys()).toContain(JSON.stringify(tradeSparesKey(ME)));
     expect(keys()).not.toContain(JSON.stringify(packStatusKey(ACTOR)));
+  });
+
+  it("says that nothing was sold when the terms were no longer true, and reads them again", async () => {
+    // Another phone was quicker, and only the server saw it. The question goes on with new terms.
+    fns.sell.mockResolvedValue({ ok: false, reason: "changed" });
+    const { sell, client, keys } = mount();
+    await expect(sell(secretSlot(), null, DAY)).resolves.toEqual({
+      ok: false,
+      message: "Not sold. Your copies just changed",
+    });
+    expect(client.getQueryData(dustBalanceKey(ME))).toBeUndefined();
+    expect(keys()).toContain(JSON.stringify(tradeSparesKey(ME)));
   });
 
   it("names an older server's same-day refusal rather than saying try again", async () => {
@@ -136,7 +158,7 @@ describe("a roster card", () => {
       remaining: 2,
     });
     expect(fns.spares).toHaveBeenCalledWith({ data: { participantId: ME } });
-    expect(fns.mill).toHaveBeenCalledWith({ data: { cardCopyId: "c-gold" } });
+    expect(fns.mill).toHaveBeenCalledWith({ data: { cardCopyId: "c-gold", agreed: AGREED } });
     expect(client.getQueryData(dustBalanceKey(ME))).toEqual({ balance: 90 });
   });
 
@@ -188,7 +210,7 @@ describe("a roster card", () => {
     fns.spares.mockResolvedValue({ ownedRoster: [spare("c-new", "gold", { pulledOn: "2027-01-01", pulledToday: true }), spare("c-gold", "gold", { pulledOn: DAY })] }); // prettier-ignore
     fns.mill.mockResolvedValue({ ok: true, awarded: 40, balance: 90 });
     await mount().sell(rosterSlot, "gold", DAY);
-    expect(fns.mill).toHaveBeenCalledWith({ data: { cardCopyId: "c-gold" } });
+    expect(fns.mill).toHaveBeenCalledWith({ data: { cardCopyId: "c-gold", agreed: AGREED } });
   });
 
   it("tells a member their last copy is their last, not that it is gone", async () => {
@@ -205,7 +227,7 @@ describe("a roster card", () => {
       ok: false,
       message: "That's your last one",
     });
-    expect(fns.mill).toHaveBeenCalledWith({ data: { cardCopyId: "c-gold" } });
+    expect(fns.mill).toHaveBeenCalledWith({ data: { cardCopyId: "c-gold", agreed: AGREED } });
   });
 
   it("refuses today's copy once its finish has been re-rolled", async () => {
@@ -242,7 +264,9 @@ describe("another copy of the card, chosen by name", () => {
       value: 15,
     });
     expect(res).toEqual({ ok: true, awarded: 15 });
-    expect(fns.sell).toHaveBeenCalledExactlyOnceWith({ data: { secretPullId: "pull-old" } });
+    expect(fns.sell).toHaveBeenCalledExactlyOnceWith({
+      data: { secretPullId: "pull-old", agreed: AGREED },
+    });
   });
 
   it("burns that player card and not the one the pack dealt", async () => {
@@ -250,7 +274,9 @@ describe("another copy of the card, chosen by name", () => {
     fns.mill.mockResolvedValue({ ok: true, awarded: 5, balance: 25 });
     const { sell } = mount();
     await expect(sell(rosterSlot, "gold", DAY, older)).resolves.toMatchObject({ ok: true });
-    expect(fns.mill).toHaveBeenCalledExactlyOnceWith({ data: { cardCopyId: "c-old" } });
+    expect(fns.mill).toHaveBeenCalledExactlyOnceWith({
+      data: { cardCopyId: "c-old", agreed: AGREED },
+    });
   });
 
   it.each<[string, () => void]>([

@@ -12,6 +12,7 @@ import { millCardCopy, sellSecretCard } from "@/lib/dust.functions";
 import { getTradeSpares } from "@/lib/trades.functions";
 import type { DustFailure } from "@/lib/dust-rows";
 import type { PackSlot } from "@/lib/pack";
+import type { AgreedSale } from "@/lib/agreed-sale";
 import { dealtCopy, type HeldCopy } from "@/lib/pack-now";
 import { millValue } from "@/lib/dust";
 import { editionStyle, toEdition, type Edition } from "@/lib/card-edition";
@@ -37,6 +38,7 @@ const REFUSALS: Partial<Record<DustFailure, string>> = {
   last_copy: "That's your last one",
   staked: "It's on an offer or up for sale",
   disabled: "Dust is switched off",
+  changed: "Not sold. Your copies just changed",
   // Only a server from before 20260930120000 says this; read as a rule, not a fault.
   too_fresh: "Today's pull can be dusted from tomorrow",
 };
@@ -65,6 +67,9 @@ const REROLLED = "Its finish has changed — sell it from the Shop";
  *   because the button is quoting a finish that copy no longer has.
  * - Another copy of the card, where somebody set the two side by side and chose the older one:
  *   that row by its own id, and only while it is the finish and the price they were shown.
+ *
+ * And on WHICH TERMS: what the question said goes along, and the sale is refused as `changed` when
+ * another phone was quicker. See sellAsAgreed in dust.functions.ts.
  *
  * A plain async call rather than useMutation, the useMilestoneClaim pattern: the
  * summary owns its pending state per dialog, and one hook serves three slots.
@@ -96,6 +101,8 @@ export function usePackSell(
       edition: Edition | null,
       /** The league day the pack was dealt on. */
       day: string | null,
+      /** What they were told: what goes, what it brings and what stays. The server holds it to that. */
+      agreed: AgreedSale,
       /** The other copy they chose instead, as it was shown to them. */
       other?: Pick<HeldCopy, "id" | "finish" | "value">,
     ): Promise<PackSellResult> => {
@@ -110,7 +117,7 @@ export function usePackSell(
         if (slot.kind === "secret") {
           const secretPullId = other?.id ?? slot.pullId;
           if (!secretPullId) return { ok: false, message: FALLBACK };
-          const res = await sellFn({ data: { secretPullId } });
+          const res = await sellFn({ data: { secretPullId, agreed } });
           if (!res.ok) return refuse(REFUSALS[res.reason] ?? FALLBACK);
           settle(res.balance);
           return { ok: true, awarded: res.awarded };
@@ -131,7 +138,7 @@ export function usePackSell(
             millValue(toEdition(copy.edition), copy.assertedBy) === other.value
           : copy.edition === edition && copy.assertedBy === "server";
         if (!same) return refuse(REROLLED);
-        const res = await millFn({ data: { cardCopyId: copy.copyId } });
+        const res = await millFn({ data: { cardCopyId: copy.copyId, agreed } });
         if (!res.ok) return refuse(REFUSALS[res.reason] ?? FALLBACK);
         settle(res.balance);
         const held = spares.ownedRoster.filter((c) => c.eventParticipantId === slot.id).length;

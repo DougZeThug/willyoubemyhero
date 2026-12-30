@@ -75,8 +75,8 @@ function Receipt({ vault, slot = pickles, offline = false, onSell, onTrade, onRe
       pullCounts={undefined}
       progress={null}
       onLook={() => {}}
-      onSell={async (i, other) => {
-        const failure = (await onSell?.(i, other)) ?? null;
+      onSell={async (i, agreed, other) => {
+        const failure = (await onSell?.(i, agreed, other)) ?? null;
         if (!failure && !other) setSold({ [i]: 15 });
         return failure;
       }}
@@ -125,7 +125,8 @@ describe("what the question says", () => {
     expect(dialog).toHaveTextContent("This is your last copy. The card leaves your Vault, and this sale is final."); // prettier-ignore
     await userEvent.click(sell()!);
     await shut();
-    expect(onSell).toHaveBeenCalledTimes(1);
+    // An empty list is what they agreed to as well: nothing stays.
+    expect(onSell).toHaveBeenCalledExactlyOnceWith(0, { finish: "common", pays: 15, keeps: [] }, undefined); // prettier-ignore
   });
 
   it("goes by a player card's finish, and keeps its last copy off the table", async () => {
@@ -195,6 +196,25 @@ describe("a sale that did not go through", () => {
     expect(dialog).not.toHaveTextContent("Nothing was sold");
     expect(within(dialog).queryByRole("alert")).toBeNull();
   });
+});
+
+it("puts what is true now in the question when the sale was refused for it, and asks again", async () => {
+  // Another phone sold the Rare in the moment between the question and the press.
+  const onSell = vi.fn<NonNullable<Props["onSell"]>>(async () => null);
+  onSell.mockResolvedValueOnce("Not sold. Your copies just changed");
+  const { dialog, sell, answer } = await ask({
+    vault: holding([pull("dealt"), pull("old", "rare")]),
+    onSell,
+  });
+  await userEvent.click(sell()!);
+  expect(await within(dialog).findByText("Not sold. Your copies just changed")).toBeInTheDocument();
+
+  answer({ vault: holding([pull("dealt", "common", { lastCopy: true })]) });
+  expect(dialog).toHaveTextContent("This is your last copy.");
+  expect(onSell).toHaveBeenCalledTimes(1);
+  await userEvent.click(sell()!);
+  await shut();
+  expect(onSell.mock.calls.map(([, agreed]) => agreed.keeps)).toEqual([["rare"], []]);
 });
 
 describe("where the focus goes afterwards", () => {
@@ -374,7 +394,7 @@ describe("an upgrade, with the copy it is better than still there", () => {
     expect(onSell).not.toHaveBeenCalled();
     await userEvent.click(within(question).getByRole("button", { name: "Sell for 15 dust" }));
     await shut();
-    expect(onSell).toHaveBeenCalledExactlyOnceWith(0, expect.objectContaining({ id: "old", finish: "Common", value: 15 })); // prettier-ignore
+    expect(onSell).toHaveBeenCalledExactlyOnceWith(0, { finish: "common", pays: 15, keeps: ["rare"] }, expect.objectContaining({ id: "old", finish: "Common", value: 15 })); // prettier-ignore
     answer({ vault: holding([pull("dealt", "rare", { lastCopy: true })]) });
     expect(screen.getByText("Common sold · +15")).toBeInTheDocument();
     expect(screen.getByText("Upgrade")).toBeInTheDocument();
@@ -390,7 +410,11 @@ describe("an upgrade, with the copy it is better than still there", () => {
     expect(question).toHaveTextContent("You’ll keep your Common. This sale is final.");
     await userEvent.click(within(question).getByRole("button", { name: "Sell for 30 dust" }));
     await shut();
-    expect(onSell).toHaveBeenCalledExactlyOnceWith(0, undefined);
+    expect(onSell).toHaveBeenCalledExactlyOnceWith(
+      0,
+      { finish: "rare", pays: 30, keeps: ["common"] },
+      undefined,
+    );
     expect(screen.getByText("Sold · +15")).toBeInTheDocument();
   });
 

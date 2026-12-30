@@ -3,10 +3,10 @@
 // A receipt is a record of what was dealt, and stays one. What somebody can do with a card is a
 // question about the very copy that was dealt, and only the server's list of what they hold
 // answers it: neither a count nor another copy at the same level says that this one is still here.
-import { editionRank, editionStyle, toEdition } from "./card-edition";
+import { editionRank, editionStyle, toEdition, type Edition } from "./card-edition";
 import { millValue, secretSellValue } from "./dust";
 import type { PackSlot } from "./pack";
-import { secretTierRank, secretTierStyle, toSecretTier } from "./secret-rarity";
+import { secretTierRank, secretTierStyle, toSecretTier, type SecretTier } from "./secret-rarity";
 import type { TradeIntent } from "./trade-intent";
 import type { CommittedTo, TradeSpares } from "./trades";
 
@@ -69,8 +69,11 @@ export const tradeOf = (
 /** A copy by its finish, and what it is promised to: enough to say what somebody would keep. */
 export type CopyAs = { finish: string; committed?: CommittedTo };
 
+/** The same with the finish by its id, which is what the server can hold a promise against. */
+export type KeptCopy = CopyAs & { grade: Edition | SecretTier };
+
 /** One copy they hold, with all it takes to let that one go and no other. */
-export type HeldCopy = CopyAs & {
+export type HeldCopy = KeptCopy & {
   /** Its own: a secret's `pullId`, a player card's `copyId`. */
   id: string;
   /** What the house pays for it. */
@@ -80,11 +83,17 @@ export type HeldCopy = CopyAs & {
   now: CopyNow;
 };
 
-const secretAs = (tier: string | null | undefined) => secretTierStyle(toSecretTier(tier)).label;
-const playerAs = (edition: string | null | undefined) => editionStyle(toEdition(edition)).label;
+const secretAs = (tier: string | null | undefined) => {
+  const grade = toSecretTier(tier);
+  return { grade, finish: secretTierStyle(grade).label };
+};
+const playerAs = (edition: string | null | undefined) => {
+  const grade = toEdition(edition);
+  return { grade, finish: editionStyle(grade).label };
+};
 
-/** "Common", "Gold": the finish a slot was dealt with. */
-export const dealtFinish = (slot: PackSlot) =>
+/** "Common", "Gold": the finish a slot was dealt with, and its id. */
+export const dealtAs = (slot: PackSlot) =>
   slot.kind === "secret" ? secretAs(slot.card.tier) : playerAs(slot.edition);
 
 /** The copy one slot dealt, with whether it still is what was dealt, and every other of the card. */
@@ -94,7 +103,7 @@ function find(slot: PackSlot, day: string | null, data: NonNullable<HeldCopies["
     const others = data.secrets.filter((s) => s.cardId === slot.id && s !== pull);
     return {
       dealt: pull && { ...pull, same: pull.tier === toSecretTier(slot.card.tier) },
-      others: others.map(({ tier, committed }) => ({ finish: secretAs(tier), committed })),
+      others: others.map(({ tier, committed }) => ({ ...secretAs(tier), committed })),
       // The list says of every pull whether it is the last one. Not the last, and no other to be
       // found, is an answer with a card's id missing: nobody can say then what would be left.
       known: !pull || pull.lastCopy || others.length > 0,
@@ -105,7 +114,7 @@ function find(slot: PackSlot, day: string | null, data: NonNullable<HeldCopies["
   const same = copy?.edition === toEdition(slot.edition) && copy.assertedBy === "server";
   return {
     dealt: copy && { ...copy, same },
-    others: others.map(({ edition, committed }) => ({ finish: playerAs(edition), committed })),
+    others: others.map(({ edition, committed }) => ({ ...playerAs(edition), committed })),
     known: true,
   };
 }
@@ -123,7 +132,7 @@ function copiesOf(
       .sort((a, b) => secretTierRank(b.tier) - secretTierRank(a.tier))
       .map(({ pullId, tier, committed }) => ({
         id: pullId,
-        finish: secretAs(tier),
+        ...secretAs(tier),
         committed,
         value: secretSellValue(tier),
         dealt: pullId === slot.pullId,
@@ -136,7 +145,7 @@ function copiesOf(
     .sort((a, b) => editionRank(toEdition(b.edition)) - editionRank(toEdition(a.edition)))
     .map((c, _, all) => ({
       id: c.copyId,
-      finish: playerAs(c.edition),
+      ...playerAs(c.edition),
       committed: c.committed,
       value: millValue(toEdition(c.edition), c.assertedBy),
       dealt: c === dealt,
@@ -154,7 +163,7 @@ export function copiesNow(
   slot: PackSlot,
   day: string | null,
   held: HeldCopies,
-): { count: number; others: CopyAs[]; all: HeldCopy[] } | null {
+): { count: number; others: KeptCopy[]; all: HeldCopy[] } | null {
   const { data, errored } = held;
   if (errored || !data) return null;
   const { dealt, others, known } = find(slot, day, data);

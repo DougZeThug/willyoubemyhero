@@ -41,6 +41,7 @@ import type { OwnedSecret } from "@/lib/secret-cards";
 import { memberIdentityOrNull } from "@/lib/identity";
 import type { ImageUrlSet } from "@/lib/media";
 import type { RosterSpare, SecretSpare } from "@/lib/trades";
+import { agreedFrom, type AgreedSale } from "@/lib/agreed-sale";
 import { millCardCopy, rerollCopyEdition, sellSecretCard } from "@/lib/dust.functions";
 import { counted } from "@/lib/trade-staging";
 
@@ -59,12 +60,15 @@ const MILL_REFUSALS: Record<string, string> = {
   last_copy: "That is your only copy",
   staked: STAKED,
   too_fresh: TOO_FRESH,
+  changed: "Not burned. Your copies just changed",
 };
 const SELL_REFUSALS: Record<string, string> = {
   staked: STAKED,
   too_fresh: TOO_FRESH,
   // Said by this app and not by the server: see `sell`.
   told: "Not sold. Your copies just changed",
+  // And this by the server, when another phone was quicker than that look.
+  changed: "Not sold. Your copies just changed",
 };
 const REROLL_REFUSALS: Record<string, string> = {
   insufficient: `Not enough dust — a re-roll is ${DUST_PRICES.reroll}`,
@@ -282,11 +286,19 @@ export function DustShopPanel({
   const mill = useMutation({
     // The name rides along in the variables: the spares list is invalidated the
     // moment the copy goes, so looking it up in onSuccess would race the refetch.
-    mutationFn: (v: { cardCopyId: string; name: string }) =>
-      millFn({ data: { cardCopyId: v.cardCopyId } }),
+    mutationFn: ({
+      cardCopyId,
+      agreed,
+    }: {
+      cardCopyId: string;
+      name: string;
+      agreed: AgreedSale;
+    }) => millFn({ data: { cardCopyId, agreed } }),
     onSuccess: (res, v) => {
       if (!res.ok) {
         toast(MILL_REFUSALS[res.reason] ?? "Could not burn that one");
+        // The terms on the counter are the ones that are out of date, so it is picked afresh.
+        if (res.reason === "changed") setPicked(null);
         refused();
         return;
       }
@@ -308,17 +320,24 @@ export function DustShopPanel({
 
   const sellFn = useServerFn(sellSecretCard);
   const sell = useMutation({
-    mutationFn: async ({ read }: { read: CopyTerms<DeskCopy>; name: string }) => {
+    mutationFn: async ({
+      read,
+      agreed,
+    }: {
+      read: CopyTerms<DeskCopy>;
+      agreed: AgreedSale;
+      name: string;
+    }) => {
       // The server takes somebody's only secret without a word, and nothing tells this phone what
       // another one sold: what was read is held against a fresh answer first. All of it, because
       // whoever lets a copy go for the one that stays has to know that it still does, and that it
-      // isn't up for sale by now. It narrows the gap and does not close it: the server is told
-      // which copy to take, and not what was read about the others.
+      // isn't up for sale by now. That narrows the gap, and the server closes it: it is told what
+      // was read as well, and holds the sale to it.
       const { data, isError } = await spares.refetch();
       const now = copyTerms((data?.secrets ?? []).map(secretOnDesk), read.copy);
       if (isError || !now || now.copy.taken || !sameTerms(now, read))
         return { ok: false as const, reason: "told" as const };
-      return sellFn({ data: { secretPullId: read.copy.key } });
+      return sellFn({ data: { secretPullId: read.copy.key, agreed } });
     },
     onSuccess: (res, v) => {
       if (!res.ok) {
@@ -529,7 +548,14 @@ export function DustShopPanel({
           selling={sell.isPending}
           busy={busy || (spares.isError && spares.isFetching)}
           offline={offline}
-          onSell={() => terms && sell.mutate({ read: terms, name: copy.name })}
+          onSell={() =>
+            terms &&
+            sell.mutate({
+              read: terms,
+              agreed: agreedFrom(sellable, terms.copy, terms.copy.worth),
+              name: copy.name,
+            })
+          }
           onRetry={() => void spares.refetch()}
           onBack={() => setPicked(null)}
         />
@@ -577,7 +603,11 @@ export function DustShopPanel({
           note="Burning destroys this copy."
         >
           {confirmButton(`Burn for ${worth} dust`, "Burning…", () =>
-            mill.mutate({ cardCopyId: copy.copyId, name: face.name }),
+            mill.mutate({
+              cardCopyId: copy.copyId,
+              agreed: agreedFrom(burnable, onTheDesk(copy, "burn"), worth),
+              name: face.name,
+            }),
           )}
           {backButton}
         </QuotePanel>

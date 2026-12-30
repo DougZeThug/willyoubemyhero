@@ -9,7 +9,8 @@ import { heldByLabel } from "@/lib/card-pulls";
 import { EASE_OUT } from "@/lib/motion";
 import { formatFullDay, plural } from "@/lib/format";
 import type { PackIssue } from "@/lib/pack";
-import { dealtFinish, NOW_SAYS, type HeldCopy } from "@/lib/pack-now";
+import { agreedSale, type AgreedSale } from "@/lib/agreed-sale";
+import { dealtAs, NOW_SAYS, type HeldCopy } from "@/lib/pack-now";
 import { slotDetail, slotName, slotNews } from "@/lib/pull-news";
 import type { StandSlot } from "@/lib/stand-view";
 
@@ -64,7 +65,7 @@ export function PackReceipt({
   /** Hold one of them up, by its sleeve's name. */
   onLook: (id: string) => void;
   /** The copy in this slot, or another one of the card, which is named then. */
-  onSell?: (index: number, other?: HeldCopy) => Promise<string | null>;
+  onSell?: (index: number, agreed: AgreedSale, other?: HeldCopy) => Promise<string | null>;
   /** Off to the Trading Post with the copy in this slot in mind, or with another by its own id. */
   onTrade?: (index: number, copyId?: string) => void;
   sold?: Record<number, number>;
@@ -78,6 +79,8 @@ export function PackReceipt({
   // they have.
   const [parted, setParted] = useState<Record<string, HeldCopy>>({});
   const target = selling && slots[selling.slot];
+  const sale = target && saleOf(selling, target);
+  const going = target && (selling.other ?? dealtAs(target.slot));
   // The line last pressed, which outlives the button at its end: a sale takes that away, and so
   // does an answer that the card has gone. The focus goes back to that button or else to the card.
   const line = useRef<Element | null>(null);
@@ -197,7 +200,7 @@ export function PackReceipt({
 
       {/* One dialog for the receipt, pointed at whichever line was tapped, and keyed on it so a
           refusal said about one card is not shown on the next. */}
-      {onSell && selling && target && (
+      {onSell && target && sale && going && (
         <SellSpareDialog
           key={`${selling.slot} ${selling.other?.id ?? ""}`}
           open
@@ -206,15 +209,17 @@ export function PackReceipt({
           }}
           name={slotName(target)}
           set={setOf(target)}
-          finish={selling.other?.finish ?? dealtFinish(target.slot)}
+          finish={going.finish}
           value={selling.value}
-          {...saleOf(selling, target)}
+          {...sale}
           // The other phone can take it away under the question. Gone by this very sale is not that.
           {...((sold?.[selling.slot] != null || parted[target.place]) && { now: "held" })}
           offline={offline}
           onConfirm={async () => {
-            const { slot, other } = selling;
-            const refused = await onSell(slot, other);
+            const { slot, value, other } = selling;
+            // By what stands in the question: while nobody can say what stays there is no selling.
+            const agreed = agreedSale({ grade: going.grade, value }, sale.others ?? []);
+            const refused = await onSell(slot, agreed, other);
             if (!refused && other) setParted((was) => ({ ...was, [target.place]: other }));
             return refused;
           }}

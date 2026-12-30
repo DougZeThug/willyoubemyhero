@@ -452,7 +452,7 @@ describe("what a spare is worth", () => {
 describe("selling from the summary", () => {
   const SELL_ALICE = "Sell for 40 dust, Alice Ace, Roster, Base";
   const SELL_PICKLES = "Sell for 30 dust, Pickles, Rare";
-  const spare = () => roster(0, { outcome: "duplicate", copies: 2, now: "held", others: [{ finish: "Gold" }], sellValue: 40 }); // prettier-ignore
+  const spare = () => roster(0, { outcome: "duplicate", copies: 2, now: "held", others: [{ finish: "Gold", grade: "gold" }], sellValue: 40 }); // prettier-ignore
 
   it("names no sum nobody can collect", () => {
     renderSummary({ slots: leading(spare()) });
@@ -470,7 +470,11 @@ describe("selling from the summary", () => {
     expect(onSell).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "Sell for 40 dust" }));
-    expect(onSell).toHaveBeenCalledWith(0, undefined);
+    expect(onSell).toHaveBeenCalledWith(
+      0,
+      { finish: "standard", pays: 40, keeps: ["gold"] },
+      undefined,
+    );
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
