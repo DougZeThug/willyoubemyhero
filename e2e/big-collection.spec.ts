@@ -79,6 +79,19 @@ test("the Market starts with the four that can go, and says which copy stays", a
   await expect(list).toHaveAccessibleDescription(said);
   await expect(price.getByText(/^.+ · Rare$/)).toBeInViewport({ ratio: 1 });
   await expect(list).toBeInViewport({ ratio: 1 });
+  // What a price can be is said as soon as something else stands there. "1e" is that too, though
+  // the browser hands it over as nothing at all.
+  const box = price.getByLabel("Your price in dust");
+  for (const typed of ["0", "1.5", "10000", "1e"]) {
+    await box.fill("");
+    await expect(price.getByRole("alert")).toHaveCount(0);
+    await box.pressSequentially(typed);
+    await expect(box).toHaveAccessibleDescription("Enter a whole number from 1 to 9,999 dust.");
+    await expect(price.getByRole("button", { name: "Name a price" })).toBeDisabled();
+  }
+  await box.fill("9999");
+  await expect(price.getByRole("alert")).toHaveCount(0);
+  await expect(price.getByRole("button", { name: "List for 9999 dust" })).toBeEnabled();
   // Shut from the keyboard, nothing has gone up, and the way in has the focus again.
   await page.keyboard.press("Escape");
   await expect(price).toHaveCount(0);

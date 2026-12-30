@@ -7,6 +7,7 @@ import {
   myStallKey,
 } from "@/lib/query-keys";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -39,6 +40,7 @@ import { houseFloor, marketStatusLabel, MARKET_PRICE_MAX, MARKET_PRICE_MIN } fro
 import type { MarketListing, MarketListingItem, MyMarketListing } from "@/lib/market";
 import { buyMarketListing, cancelMarketListing, listCardForDust } from "@/lib/market.functions";
 import type { ImageUrlSet } from "@/lib/media";
+import { cn } from "@/lib/utils";
 import { cardAudio, cue } from "@/lib/card-sfx";
 import { memberIdentityOrNull } from "@/lib/identity";
 import { getMySecrets } from "@/lib/secret-cards.functions";
@@ -861,20 +863,7 @@ function ListingForm({
             card you would rather see in somebody's collection than burn. */}
         <QuoteLine label="The house would pay">{`${staged.floor} dust`}</QuoteLine>
       </dl>
-      <label htmlFor="market-price" className="mt-4 block text-sm font-semibold">
-        Your price in dust
-      </label>
-      <Input
-        ref={input}
-        id="market-price"
-        type="number"
-        inputMode="numeric"
-        min={MARKET_PRICE_MIN}
-        max={MARKET_PRICE_MAX}
-        value={price}
-        onChange={(e) => onPrice(e.target.value)}
-        className="mt-2 h-12 font-mono text-base"
-      />
+      <PriceField field={input} price={price} onPrice={onPrice} ok={ok} />
       {/* A player card always leaves a copy behind; a secret does not have to. */}
       {(stop || open?.last) && (
         <ListingWarning
@@ -915,6 +904,53 @@ function ListingForm({
         )}
       </div>
     </div>
+  );
+}
+
+/** The price, and what one can be as soon as something else stands there. */
+function PriceField({
+  field,
+  price,
+  onPrice,
+  ok,
+}: {
+  field: RefObject<HTMLInputElement | null>;
+  price: string;
+  onPrice: (price: string) => void;
+  ok: boolean;
+}) {
+  const id = useId();
+  // "1e" is no number to the browser, which then hands over nothing at all, as if it were empty.
+  const [garbled, setGarbled] = useState(false);
+  const wrong = garbled || (price !== "" && !ok);
+  return (
+    <>
+      <label htmlFor="market-price" className="mt-4 block text-sm font-semibold">
+        Your price in dust
+      </label>
+      <Input
+        ref={field}
+        id="market-price"
+        type="number"
+        inputMode="numeric"
+        min={MARKET_PRICE_MIN}
+        max={MARKET_PRICE_MAX}
+        value={price}
+        onChange={(e) => {
+          setGarbled(e.target.validity.badInput);
+          onPrice(e.target.value);
+        }}
+        aria-invalid={wrong || undefined}
+        aria-describedby={wrong ? id : undefined}
+        className={cn("mt-2 h-12 font-mono text-base", wrong && "border-destructive")}
+      />
+      {wrong && (
+        <p id={id} role="alert" className="mt-2 text-meta font-semibold text-destructive">
+          Enter a whole number from {MARKET_PRICE_MIN.toLocaleString()} to{" "}
+          {MARKET_PRICE_MAX.toLocaleString()} dust.
+        </p>
+      )}
+    </>
   );
 }
 

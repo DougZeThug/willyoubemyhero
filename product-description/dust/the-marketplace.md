@@ -194,6 +194,10 @@ rather see in somebody's collection than burn. The hint exists so nobody shelves
 a platinum for three by accident, which is the one mistake a free-text price
 field invites.
 
+Anything else in the price box, "0", "1.5" or "10000", brings "Enter a whole number
+from 1 to 9,999 dust." under it, and the button stays off. An empty box says nothing: it
+is on its way to a price.
+
 > Technical note: a price is immutable for the life of a listing. Re-pricing is
 > take it down and list it again. That is what lets a buyer trust the number on
 > the tile they tapped — the buy call carries no expected price, because the

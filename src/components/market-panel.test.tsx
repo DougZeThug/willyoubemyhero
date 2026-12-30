@@ -967,6 +967,38 @@ describe("pricing a spare", () => {
     await userEvent.clear(sheet.getByLabelText(/your price/i));
     expect(sheet.getByRole("button", { name: "Name a price" })).toBeDisabled();
   });
+
+  it.each(["0", "1.5", "10000", "-3"])(
+    "says what a price can be when %s is typed",
+    async (typed) => {
+      spareOf("gold");
+      renderStall();
+      const sheet = await staged();
+      const box = sheet.getByLabelText(/your price/i);
+      await userEvent.clear(box);
+      // Empty is on its way to a price, and nothing to be told off for.
+      expect(box).not.toBeInvalid();
+      expect(sheet.queryByRole("alert")).toBeNull();
+
+      await userEvent.type(box, typed);
+      const rule = "Enter a whole number from 1 to 9,999 dust.";
+      expect(sheet.getByRole("alert")).toHaveTextContent(rule);
+      expect(box).toBeInvalid();
+      expect(box).toHaveAccessibleDescription(rule);
+      expect(sheet.getByRole("button", { name: "Name a price" })).toBeDisabled();
+
+      await userEvent.clear(box);
+      expect(sheet.queryByRole("alert")).toBeNull();
+      for (const good of ["1", "9999"]) {
+        await userEvent.clear(box);
+        await userEvent.type(box, good);
+        expect(sheet.queryByRole("alert")).toBeNull();
+        expect(box).not.toBeInvalid();
+        expect(sheet.getByRole("button", { name: `List for ${good} dust` })).toBeEnabled();
+      }
+      expect(listFn).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("a price being named while the collection changes", () => {
