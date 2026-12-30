@@ -65,7 +65,9 @@ export function usePackFilm({
     film.forget();
   }
 
-  const ahead = useCanPlayIntroductions() && FILMS_AT_FIRST_PULL;
+  // Not under "Reveal all", which plays none of them: each is a couple of megabytes, and the whole
+  // rest of the pack was fetched to be skipped. A film already asked for by hand is not in here.
+  const ahead = useCanPlayIntroductions() && FILMS_AT_FIRST_PULL && !automatic;
   const first = revealed.includes(cursor) ? null : url;
   const next = filmOf(slots[cursor + 1], { mine, cards });
   useEffect(() => {

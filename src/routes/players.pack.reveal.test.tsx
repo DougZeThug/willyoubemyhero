@@ -914,6 +914,77 @@ describe("a new secret with an introduction", () => {
     expect(saved()).toMatchObject({ revealed: [0, 1] });
   });
 
+  describe("in a pack of five new cards", () => {
+    const five = [1, 2, 3, 4, 5].map((n) => secret("rare", { id: `sec-${n}`, card: { ...secret("rare").card, id: `sec-${n}` } })); // prettier-ignore
+    const urlOf = (n: number) => `/sec-${n}.webp.intro.webp`;
+    /** Every film anybody asked for, by either way there is, in the order they were first wanted. */
+    const fetched = () => [
+      ...new Set(
+        [...loadIntroAhead.mock.calls, ...loadIntroFilm.mock.calls].map(([url]) => String(url)),
+      ),
+    ];
+    /** Up to the moment the light has gone up and the film runs under it. */
+    const played = async (times: number) => {
+      const running = () => engine.film.play.mock.calls.length;
+      for (let ms = 0; ms < 5_000 && running() < times; ms += 50) await pass(50);
+      expect(running()).toBe(times);
+    };
+    const toTheRecap = async () => {
+      for (let ms = 0; ms < 40_000 && step() !== null; ms += 50) await pass(50);
+      expect(step()).toBeNull();
+      // And looking at the recap is no reason to fetch one either.
+      await pass(5_000);
+    };
+
+    beforeEach(() => {
+      owned.films = Object.fromEntries(five.map((s, i) => [s.id, urlOf(i + 1)]));
+    });
+
+    it("fetches no more of them once Reveal all is turning the cards", async () => {
+      await onTheStand(five);
+      await pass(500);
+      expect(fetched()).toEqual([urlOf(1), urlOf(2)]);
+      fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+      await toTheRecap();
+      expect(fetched()).toEqual([urlOf(1), urlOf(2)]);
+      expect(engine.film.play).not.toHaveBeenCalled();
+      expect(saved()).toMatchObject({ revealed: [0, 1, 2, 3, 4] });
+    });
+
+    it("plays the one that was tapped and fetches no other when Reveal all comes in its climb", async () => {
+      await onTheStand(five);
+      await pass(500);
+      tap();
+      await pass(200);
+      fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+      await played(1);
+      act(() => engine.last().onEnd());
+      await toTheRecap();
+      expect(engine.film.play).toHaveBeenCalledTimes(1);
+      expect(fetched()).toEqual([urlOf(1), urlOf(2)]);
+    });
+
+    it("plays all five in order for somebody who turns each", async () => {
+      await onTheStand(five);
+      for (const n of [1, 2, 3, 4, 5]) {
+        expect(step()).toBe(`${n} / 5`);
+        await pass(1_000);
+        tap();
+        await played(n);
+        expect(loadIntroFilm).toHaveBeenLastCalledWith(urlOf(n));
+        act(() => engine.last().onEnd());
+        await pass(3_000);
+        // It has ended, and the next card waits for its own tap.
+        expect(step()).toBe(`${n} / 5`);
+        fireEvent.keyDown(document.body, { key: "ArrowRight" });
+        await pass(50);
+      }
+      await pass(1_000);
+      expect(step()).toBeNull();
+      expect(fetched()).toEqual([1, 2, 3, 4, 5].map(urlOf));
+    });
+  });
+
   it.each<[string, () => void, number]>([
     ["is not ready in time", () => loadIntroFilm.mockReturnValue(new Promise(() => undefined)), climb + FILM_GRACE_MS], // prettier-ignore
     ["does not load", () => loadIntroFilm.mockResolvedValue(null), climb],
