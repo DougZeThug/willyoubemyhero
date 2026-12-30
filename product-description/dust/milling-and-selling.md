@@ -83,8 +83,10 @@ nothing. Nothing is reserved and no card is marked.
 ### The tap that starts something
 
 Choosing a copy only opens its terms: the card, what leaves, what you keep and what
-comes back. "Burn for 10 dust" or "Sell for 120 dust" is the commitment. There is
-no basket and no undo. For a secret you hold only one copy of, the terms open with
+comes back. "You keep Rare" stands under the count, with "(up for sale)" or "(in a
+pending offer)" behind a copy that is promised already, and a screen reader hears it with
+the button that sells. "Burn for 10 dust" or "Sell for 120 dust" is the commitment. There
+is no basket and no undo. For a secret you hold only one copy of, the terms open with
 "Last copy" and say that, if you sell it, it leaves your vault.
 
 Your collection can change while you are reading a secret's terms: somebody buys the
@@ -94,16 +96,22 @@ you tapped, by its own id, and never put another one in its place.
 - The other copy is gone and this is now your last: "This is now your last copy of Kit
   Moss. If you sell it, it leaves your vault." comes, and the button reads "See the
   warning" and does nothing until you tap "Got it".
-- Another copy comes in: the warning goes.
+- Anything else about what you keep has changed, such as the other copy going up for sale
+  or another one coming in: "Your copies just changed. You now keep Common (up for sale).",
+  and the button reads "See what changed" until you tap "Got it".
 - The copy itself is gone, is up for sale or is in a pending offer: the terms say which,
   and "Pick another" is all that is left to tap.
 - The collection can't be read: "Could not check your copies just now, so nothing is
   sold.", with "Try again".
 
 Tapping "Sell for 120 dust" asks for the collection once more before it sells, because
-the server lets the only copy of a secret go without a word. If this has become the last
-copy, or can't go any more, nothing is sold and the terms show the new answer. A burn
-needs none of this: the server itself refuses the last copy of a player card.
+the server lets the only copy of a secret go without a word. If anything is different from
+what you read (which copies stay, how many, what they are promised to, what it pays, or
+whether this one can go at all), nothing is sold and the terms show the new answer. That
+narrows the gap and does not close it: the server is told which copy to take and not what
+you had read about the others, so a change in the last instant before the sale is not
+caught. A burn asks no second time: the server itself refuses the last copy of a player
+card.
 
 What is decided at that instant, and decided in Postgres rather than on the
 phone:

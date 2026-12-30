@@ -439,12 +439,15 @@ describe("a secret's terms being read while the collection changes", () => {
     const { sheet, moved } = await reading();
     expect(sheet.getByText("2 → 1")).toBeInTheDocument();
     expect(sheet.queryByText(/leaves your vault/)).toBeNull();
+    // Beside the count, and with the button for whoever goes by ear.
     expect(go(sheet)).toBeEnabled();
+    expect(go(sheet)).toHaveAccessibleDescription("You keep Common");
 
     await moved([last]);
     const warning = await sheet.findByRole("alert");
     expect(warning).toHaveTextContent("This is now your last copy of Kit Moss. If you sell it, it leaves your vault."); // prettier-ignore
     expect(sheet.getByText("1 → 0")).toBeInTheDocument();
+    expect(sheet.queryByText("You keep")).toBeNull();
     expect(sheet.getByText("Last copy")).toBeInTheDocument();
     const stopped = sheet.getByRole("button", { name: "See the warning" });
     expect(stopped).toBeDisabled();
@@ -455,7 +458,7 @@ describe("a secret's terms being read while the collection changes", () => {
     await waitFor(() => expect(go(sheet)).toHaveFocus());
     expect(sheet.getByText(/^Last copy of/)).toHaveTextContent(/it leaves your vault/);
     await userEvent.click(go(sheet));
-    await waitFor(() => expect(sellFn).toHaveBeenCalledWith({ data: { secretPullId: "rare" } }));
+    await waitFor(() => expect(sellFn.mock.calls).toEqual([[{ data: { secretPullId: "rare" } }]]));
   });
 
   it("takes the warning back when another copy comes in, and asks again when it goes", async () => {
@@ -471,6 +474,8 @@ describe("a secret's terms being read while the collection changes", () => {
     holding({ secrets: [rare, common] });
     await act(() => client.invalidateQueries());
     await waitFor(() => expect(sheet.queryByText(/leaves your vault/)).toBeNull());
+    expect(sheet.getByRole("alert")).toHaveTextContent("You now keep Common.");
+    await pick(sheet, "Got it");
     expect(go(sheet)).toBeEnabled();
 
     holding({ secrets: [last] });
@@ -519,6 +524,12 @@ describe("a secret's terms being read while the collection changes", () => {
   it.each([
     ["the other copy went", [last], /now your last copy/, "Got it"],
     ["this copy went", [{ ...common, lastCopy: true }], /no longer in your vault/, "Pick another"],
+    ["this copy went up for sale", [{ ...rare, committed: "market" }, common], /is up for sale/, "Pick another"], // prettier-ignore
+    ["the other one went up for sale", [rare, { ...common, committed: "market" }], "You now keep Common (up for sale).", "Got it"], // prettier-ignore
+    ["the other one went into an offer", [rare, { ...common, committed: "offer" }], "You now keep Common (in a pending offer).", "Got it"], // prettier-ignore
+    ["the other one is another finish", [rare, { ...common, tier: "epic" }], "You now keep Epic.", "Got it"], // prettier-ignore
+    ["a third came in", [rare, common, { ...common, pullId: "third" }], "You now keep 2 × Common.", "Got it"], // prettier-ignore
+    ["what it pays changed", [{ ...rare, tier: "epic" }, common], "This one is now Epic.", "Got it"], // prettier-ignore
   ])(
     "asks once more before it sells, and stops when %s unheard",
     async (_, secrets, says, next) => {
@@ -528,10 +539,42 @@ describe("a secret's terms being read while the collection changes", () => {
       expect(await sheet.findByRole("alert")).toHaveTextContent(says);
       await userEvent.tab();
       expect(sheet.getByRole("button", { name: next })).toHaveFocus();
+      expect(sheet.queryByRole("button", { name: /^Sell for/ })).toBeNull();
       expect(sellFn).not.toHaveBeenCalled();
       expect(toast).not.toHaveBeenCalled();
     },
   );
+
+  it("says at the burn as well which copies stay", async () => {
+    const twin = rosterCopy("second");
+    const roster = [rosterCopy("first"), { ...twin, edition: "standard" }, { ...twin, copyId: "3", committed: "offer" }]; // prettier-ignore
+    holding({ ownedRoster: roster, roster });
+    renderShop();
+    const sheet = await at("Burn a spare");
+    await pick(sheet, /alice ace/i);
+    await pick(sheet, /^Standard/);
+    expect(sheet.getByText("You keep").parentElement).toHaveTextContent(
+      "Gold (in a pending offer) and Gold",
+    );
+  });
+
+  it("shows what stays now, and sells that very copy once that has been read", async () => {
+    const { sheet } = await reading();
+    holding({ secrets: [rare, { ...common, committed: "market" }] });
+    await userEvent.click(go(sheet));
+    const alert = await sheet.findByRole("alert");
+    expect(alert).toHaveTextContent("Your copies just changed. You now keep Common (up for sale).");
+    expect(sheet.getByRole("button", { name: "See what changed" })).toBeDisabled();
+    expect(sheet.getByText("2 → 1")).toBeInTheDocument();
+
+    await pick(sheet, "Got it");
+    expect(sheet.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(go(sheet)).toHaveFocus());
+    expect(go(sheet)).toHaveAccessibleDescription("You keep Common (up for sale)");
+    expect(sellFn).not.toHaveBeenCalled();
+    await userEvent.click(go(sheet));
+    await waitFor(() => expect(sellFn.mock.calls).toEqual([[{ data: { secretPullId: "rare" } }]]));
+  });
 
   it("says so to somebody who had closed it by then", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
