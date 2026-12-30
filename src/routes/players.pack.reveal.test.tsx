@@ -1049,6 +1049,86 @@ describe("a new secret with an introduction", () => {
       expect(burst).toHaveBeenCalledTimes(1);
     });
 
+    describe("how to leave a film", () => {
+      const two = ["sec-1", "sec-2"].map((id) => secret("rare", { id, card: { ...secret("rare").card, id, name: id } })); // prettier-ignore
+      const said = () => screen.queryByText("Tap to skip") !== null;
+      const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+      const playIntro = async (n: number) => {
+        fireEvent.click(again()[n]!);
+        await pass(100);
+      };
+      const endIt = async () => {
+        act(() => engine.last().onEnd());
+        await pass(1_000);
+      };
+      beforeEach(() => {
+        owned.films = Object.fromEntries(two.map(({ id }) => [id, `/${id}.webp.intro.webp`]));
+      });
+
+      it("is said over the first one, and not over the others or the same one again", async () => {
+        await revealAll(two);
+        await playIntro(0);
+        expect(said()).toBe(true);
+        await endIt();
+        expect(said()).toBe(false);
+        press("Play again");
+        await pass(100);
+        expect(engine.film.play).toHaveBeenCalledTimes(2);
+        expect(said()).toBe(false);
+        await endIt();
+        press("Done");
+        expect(again()[0]).toHaveFocus();
+        await playIntro(1);
+        expect(engine.film.play).toHaveBeenCalledTimes(3);
+        expect(said()).toBe(false);
+      });
+
+      it("is not said there when a film on the stand has said it", async () => {
+        await onTheStand(two);
+        await pass(500);
+        tap();
+        for (let ms = 0; ms < 5_000 && !said(); ms += 50) await pass(50);
+        expect(said()).toBe(true);
+        await endIt();
+        await pass(3_000);
+        press("Reveal all");
+        for (let ms = 0; ms < 40_000 && step() !== null; ms += 50) await pass(50);
+        await pass(3_000);
+        await playIntro(1);
+        expect(over()).toBeInTheDocument();
+        expect(said()).toBe(false);
+      });
+
+      it.each<[string, () => void]>([
+        ["did not load", () => loadIntroFilm.mockResolvedValue(null)],
+        ["was left while it was loading", () => loadIntroFilm.mockReturnValue(new Promise(() => undefined))], // prettier-ignore
+      ])("is still to be said after one that %s", async (_, breakIt) => {
+        await revealAll(two);
+        breakIt();
+        await playIntro(0);
+        expect(said()).toBe(false);
+        fireEvent.keyDown(document.body, { key: "Escape" });
+        await pass(100);
+        expect(over()).toBeNull();
+        loadIntroFilm.mockResolvedValue({ meta: { W: 560, H: 784 } });
+        await playIntro(1);
+        expect(said()).toBe(true);
+      });
+
+      it("lands on the card with one tap, and stays there", async () => {
+        engine.film.skip.mockImplementationOnce(() => engine.last().onEnd());
+        await revealAll(two);
+        await playIntro(0);
+        const skip = screen.getByRole("button", { name: "Skip" });
+        fireEvent.click(skip);
+        expect(said()).toBe(false);
+        await pass(1_000);
+        expect(engine.film.skip).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole("button", { name: "Play again" })).toBeInTheDocument();
+        expect(over()).toHaveAccessibleName("Introducing sec-1");
+      });
+    });
+
     it("fetches nothing before it is asked for", async () => {
       const three = ["sec-1", "sec-2", "sec-3"].map((id) => secret("rare", { id, card: { ...secret("rare").card, id, name: id } })); // prettier-ignore
       owned.films = Object.fromEntries(three.map(({ id }) => [id, `/${id}.webp.intro.webp`]));
@@ -1205,6 +1285,8 @@ describe("a new secret with an introduction", () => {
     expect(engine.film.play).toHaveBeenCalledTimes(films);
     if (films === 2) {
       expect(film()).toBeInTheDocument();
+      // Said once a pack, and this is another one.
+      expect(screen.getByText("Tap to skip")).toBeInTheDocument();
       return;
     }
     expect(flip()).toBe(`${SECRET_FLIP_MS}ms`);

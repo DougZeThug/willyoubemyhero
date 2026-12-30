@@ -311,8 +311,9 @@ onto the one on the stand, which now lies face up, and its name and the button f
 film that ends in a shower of its own over the finished card comes down while that is still
 falling, and gets no confetti on top of it. Any other gets the usual, once the card is there.
 A tap anywhere, or Escape, goes straight to the card: the picture it was tapped away at
-dissolves into it. The first film in a pack says so, with "Tap to skip" at the bottom edge for
-about three seconds. The ones after it play clean.
+dissolves into it. The first film you see of a pack says so, with "Tap to skip" at the bottom edge
+for about three seconds, here or in [the recap](what-you-pulled.md) when none has played before it.
+The ones after it play clean. One that never came on the screen does not count.
 
 - **Only the first pull.** After that the card turns as it always has, also when a copy comes
   with a better finish or level. A card you no longer have a copy of counts as new when it

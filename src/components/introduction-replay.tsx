@@ -8,13 +8,14 @@ import {
 } from "react";
 import { Clapperboard } from "lucide-react";
 import { HoloCard, type HoloGestures } from "@/components/holo-card";
-import { IntroFilmLayer, type RunningFilm } from "@/components/intro-film-layer";
+import { IntroFilmLayer, SkipHint, type RunningFilm } from "@/components/intro-film-layer";
 import { IntroductionTitle } from "@/components/introduction-takeover";
 import { PresentationMode } from "@/components/presentation-mode";
 import { TierScope } from "@/components/tier-scope";
 import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
 import { useCardGyro } from "@/hooks/use-card-gyro";
 import type { useIntroductionReplay } from "@/hooks/use-introduction-replay";
+import type { SkipCue } from "@/hooks/use-pack-film";
 import { useBodyScrollLock, useEscape, useModalSurface } from "@/hooks/use-modal-surface";
 import type { Edition } from "@/lib/card-edition";
 import type { Rarity } from "@/lib/card-rarity";
@@ -95,6 +96,7 @@ function ReplayScreen({
   rarity,
   edition = "standard",
   backContent,
+  cue,
 }: {
   playing: NonNullable<Replay["playing"]>;
   onAgain: () => void;
@@ -106,9 +108,13 @@ function ReplayScreen({
   /** Left out for a secret, which has a level and no finish. */
   edition?: Edition;
   backContent: ReactNode;
+  /** Where the first film is the one to say that a tap skips it. Left out, none of them does. */
+  cue?: SkipCue;
 }) {
   const [stage, setStage] = useState<Stage>("waiting");
   const [film, setFilm] = useState<RunningFilm | null>(null);
+  /** This one says it, to its end: by then it has been said, and no other film is to. */
+  const [hint, setHint] = useState(false);
   const { gyro } = useCardGyro(stage === "card");
 
   useEffect(() => {
@@ -179,6 +185,9 @@ function ReplayScreen({
             onStart={(running) => {
               setFilm(running);
               setStage("film");
+              if (!cue?.due) return;
+              setHint(true);
+              cue.said();
             }}
             onEnd={() => setStage("ending")}
             // Halfway through there is a card to go to. Before that there is nothing.
@@ -186,6 +195,7 @@ function ReplayScreen({
           />
         </div>
       )}
+      {hint && stage === "film" && <SkipHint />}
       {film && stage === "film" && (
         <button
           type="button"

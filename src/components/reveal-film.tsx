@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { IntroFilmLayer, type RunningFilm } from "@/components/intro-film-layer";
+import { IntroFilmLayer, SkipHint, type RunningFilm } from "@/components/intro-film-layer";
 import { useBodyScrollLock, useEscape, useModalSurface } from "@/hooks/use-modal-surface";
 import type { useRevealFilm } from "@/hooks/use-reveal-film";
 import { cardAudio, useCardSfx } from "@/lib/card-sfx";
@@ -138,13 +138,7 @@ function FilmOverCard({
       {(stage === "lit" || stage === "up" || (stage === "landing" && !film)) && (
         <Light ref={lightRef} glow={glow} />
       )}
-      {/* The button's own words, for the eye. Under the card in every film, whatever the shape of
-          the screen: the engine leaves that much room there (introPlace). */}
-      {hint && stage === "up" && (
-        <p aria-hidden className="nf-film-hint">
-          Tap to skip
-        </p>
-      )}
+      {hint && stage === "up" && <SkipHint />}
       {on && <PageStandsStill onEscape={onSkip} />}
       {on && (
         // Still here while it lands, when it does nothing: a second tap would otherwise

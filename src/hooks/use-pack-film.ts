@@ -26,11 +26,26 @@ function filmOf(stand: StandSlot | undefined, films: Films) {
   return introFor(stand.slot, films);
 }
 
-/** The first film of a pack says how to leave it. Once is enough: the ones after it are kept clean. */
-function useHint(up: string | null) {
-  const [opener, setOpener] = useState<string | null>(null);
-  if (up !== null && opener === null) setOpener(up);
-  return { due: up !== null && (opener ?? up) === up, forget: () => setOpener(null) };
+/** Whether nobody has been told yet, and that somebody has now. */
+export type SkipCue = { due: boolean; said: () => void };
+
+/** Not the id of any card. */
+const IN_THE_RECAP = "recap";
+
+/**
+ * The first film somebody watches of a pack says how to leave it. Once is enough: the ones after it
+ * are kept clean, whether that first one played as its card was turned or later from the recap. By
+ * then a film that never came to be seen has told nobody anything, so it does not count.
+ */
+function useSkipCue(up: string | null) {
+  /** The film that said it: its card, on the stand. */
+  const [teller, setTeller] = useState<string | null>(null);
+  if (up !== null && teller === null) setTeller(up);
+  return {
+    onStand: up !== null && (teller ?? up) === up,
+    inRecap: { due: teller === null, said: () => setTeller((was) => was ?? IN_THE_RECAP) },
+    forget: () => setTeller(null),
+  };
 }
 
 /**
@@ -66,14 +81,14 @@ export function usePackFilm({
   const due = onStand && !revealed.includes(cursor) && (!automatic || tapped === id);
   const url = filmOf(current, { mine, cards });
   const film = useRevealFilm({ cardId: due ? id : null, url });
-  const hint = useHint(film.up);
+  const cue = useSkipCue(film.up);
 
   // The page can stay open over midnight, and tomorrow's pack may hold the same card.
   const [pack, setPack] = useState(dealt);
   if (pack !== dealt) {
     setPack(dealt);
     setTapped(null);
-    hint.forget();
+    cue.forget();
     film.forget();
   }
 
@@ -99,7 +114,9 @@ export function usePackFilm({
     glow: current && ladderFor(current.slot, current.outcome)?.steps.at(-1),
     stand,
     /** Whether the film says that a tap skips it. */
-    hint: hint.due,
+    hint: cue.onStand,
+    /** The same, for the one played from the recap. */
+    cue: cue.inRecap,
     /** The cards the stand may show as turned: not the one whose film is still on. */
     shown: stand === "up" ? revealed.filter((i) => i !== cursor) : revealed,
     /**

@@ -1076,7 +1076,12 @@ function PackPage() {
     mine: mySecretCards,
     cards: cards.data,
   });
-  const intros = useRecapIntros(standSlots, revealed, { mine: mySecretCards, cards: cards.data });
+  const intros = useRecapIntros(
+    standSlots,
+    revealed,
+    { mine: mySecretCards, cards: cards.data },
+    packFilm.cue,
+  );
 
   /** Writes a roster card into the collection, on the phone and where it has to be on the server. */
   function fileRosterCard(slot: PackRosterSlot, tier: Rarity["tier"]) {

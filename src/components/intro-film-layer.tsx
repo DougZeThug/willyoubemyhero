@@ -5,6 +5,18 @@ import type { IntroFile } from "@/lib/intro/intro-file";
 import { loadIntroEngine, loadIntroFilm } from "@/lib/intro-films";
 import { cn } from "@/lib/utils";
 
+/**
+ * The skip button's own words, for the eye. Under the card in every film, whatever the shape of the
+ * screen: the engine leaves that much room there (introPlace).
+ */
+export function SkipHint() {
+  return (
+    <p aria-hidden className="nf-film-hint">
+      Tap to skip
+    </p>
+  );
+}
+
 type Engine = Awaited<ReturnType<typeof loadIntroEngine>>;
 
 /** What can be done with a film that is running. */
