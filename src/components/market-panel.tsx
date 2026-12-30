@@ -19,7 +19,7 @@ import { PresentationMode } from "@/components/presentation-mode";
 import { PrintImage } from "@/components/print-image";
 import { CardThumb, MarketSheet, QuoteLine, QuotePanel } from "@/components/quote-panel";
 import type { RosterCardLookup } from "@/components/trade-offer-card";
-import { DealWarning } from "@/components/trade-table";
+import { LastCopyWarning } from "@/components/last-copy-warning";
 import { LevelPips } from "@/components/level-pips";
 import { FRESH_LOOK, SpareList, type SpareCopy } from "@/components/spare-list";
 import { settleDustMutation, useDustSpares } from "@/hooks/use-dust-cache";
@@ -866,9 +866,10 @@ function ListingForm({
       <PriceField field={input} price={price} onPrice={onPrice} ok={ok} />
       {/* A player card always leaves a copy behind; a secret does not have to. */}
       {(stop || open?.last) && (
-        <ListingWarning
+        <LastCopyWarning
           id={`${id}-stays`}
           name={face.name}
+          then="When it sells, it leaves your vault."
           stop={stop}
           news={news}
           onRead={() => {
@@ -951,59 +952,6 @@ function PriceField({
         </p>
       )}
     </>
-  );
-}
-
-/**
- * What stands over the button: that this is their last copy, or why it cannot go at all.
- *
- * Read out when it turns up over a price that is being typed; one that was there from the start is
- * read with the rest.
- */
-function ListingWarning({
-  id,
-  name,
-  stop,
-  news,
-  onRead,
-}: {
-  id: string;
-  name: string;
-  stop: string | null;
-  news: boolean;
-  onRead: () => void;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const says = stop ?? news;
-  // The press that found it out switched its own button off, and the focus was on that one. A
-  // price that is being typed keeps it.
-  useEffect(() => {
-    const at = document.activeElement;
-    const lost = at === document.body || at?.matches(":disabled, [role=dialog]");
-    if (says && lost) box.current?.focus({ preventScroll: true });
-  }, [says]);
-  return (
-    <div ref={box} tabIndex={-1} role={says ? "alert" : undefined} className="rounded-lg">
-      <DealWarning>
-        <span id={id}>
-          {stop ?? (
-            <>
-              {news ? "This is now your last copy of " : "Last copy of "}
-              <b>{name}</b>. When it sells, it leaves your vault.
-            </>
-          )}
-        </span>
-      </DealWarning>
-      {!stop && news && (
-        <button
-          type="button"
-          className="nf-btn nf-btn-outline nf-btn-sm mt-2 w-full"
-          onClick={onRead}
-        >
-          Got it
-        </button>
-      )}
-    </div>
   );
 }
 

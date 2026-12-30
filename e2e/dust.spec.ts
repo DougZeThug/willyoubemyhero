@@ -210,6 +210,43 @@ test.describe("selling a secret", () => {
     await expect(page.getByText(/you have 120/i)).toBeVisible();
   });
 
+  // Another phone sold the other copy while these terms were open, and nothing says so to this
+  // one. The house takes an only copy without a word, and a sale to it is final.
+  test("stops when the copy that was to stay has gone, until that has been read", async ({
+    page,
+    server,
+  }) => {
+    const copy = (pullId: string, tier: string, lastCopy = false) => ({ pullId, cardId: "sc-gary", name: "Gary The Grill", artUrl: null, tier, collection: null, lastCopy, viewerOwns: true }); // prettier-ignore
+    const holding = (...secrets: object[]) =>
+      server.set("getTradeSpares", { participantId: "p-alice", ownedRoster: [], roster: [], secrets, blocked: [] }); // prettier-ignore
+    const sold = () => server.calls.filter((c) => c.includes("sellSecretCard"));
+    await shopWithSecret(page, server);
+    holding(copy(PULL, "legendary"), copy("other", "common"));
+    await page.reload();
+    await page.getByRole("button", { name: "Dust desk" }).click();
+    await page.getByRole("button", { name: /^sell a secret/i }).click();
+    const counter = page.getByRole("dialog", { name: "Sell a secret" });
+    await counter.getByRole("button", { name: /gary the grill/i }).click();
+    await counter.getByRole("button", { name: /You keep Common/ }).click();
+    await expect(counter.getByText("2 → 1")).toBeVisible();
+
+    holding(copy(PULL, "legendary", true));
+    await counter.getByRole("button", { name: "Sell for 120 dust" }).click();
+    const warning = counter.getByRole("alert");
+    await expect(warning).toContainText("This is now your last copy of Gary The Grill.");
+    await expect(warning).toBeFocused();
+    await expect(counter.getByText("1 → 0")).toBeVisible();
+    await expect(counter.getByRole("button", { name: "See the warning" })).toBeDisabled();
+    expect(sold()).toHaveLength(0);
+
+    await counter.getByRole("button", { name: "Got it" }).click();
+    const sell = counter.getByRole("button", { name: "Sell for 120 dust" });
+    await expect(sell).toBeFocused();
+    await sell.click();
+    await expect(page.getByText(/you have 120/i)).toBeVisible();
+    expect(sold()).toHaveLength(1);
+  });
+
   test("prints the ladder beside the mill's, so the two are read together", async ({
     page,
     server,
