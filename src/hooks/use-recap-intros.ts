@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useBackStep } from "@/hooks/use-back-step";
-import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
+import { useOffersIntroduction } from "@/hooks/use-can-play-introductions";
 import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import { introFor, type Films, type SkipCue } from "@/hooks/use-pack-film";
 import type { StandSlot } from "@/lib/stand-view";
@@ -20,12 +20,15 @@ export function useRecapIntros(
   of: Films,
   cue: SkipCue,
 ) {
-  const able = useCanPlayIntroductions();
+  const offers = useOffersIntroduction();
   const { close, ...replay } = useIntroductionReplay("recap", false);
   const step = useBackStep("recapIntro", close);
   /** The one it was asked for, by its place: a card can be in a pack twice. */
   const [asked, setAsked] = useState<string | null>(null);
-  const films = slots.map(({ slot }, i) => (able && revealed.includes(i) ? introFor(slot, of) : null)); // prettier-ignore
+  const films = slots.map(({ slot }, i) => {
+    const film = revealed.includes(i) ? introFor(slot, of) : null;
+    return offers(film) ? film : null;
+  });
   return {
     /** By slot, whether there is one to play. */
     playable: films.map((film) => film !== null),

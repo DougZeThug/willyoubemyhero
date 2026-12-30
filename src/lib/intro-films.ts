@@ -24,6 +24,35 @@ export const ASK_AGAIN_MS = 5 * 60_000;
 export const UNDECODABLE = "undecodable";
 type Film = IntroFile | typeof UNDECODABLE;
 
+/**
+ * The films that turned out to be of that kind, by path, so that nobody is promised one again. Only
+ * as long as the page is open: a browser that has been brought up to date is asked afresh.
+ */
+let unplayable: ReadonlySet<string> = new Set();
+const hearing = new Set<() => void>();
+
+function noteFilm(key: string, file: Film | null) {
+  const never = file === UNDECODABLE;
+  // One that did not come has said nothing about itself. It can still be asked for.
+  if (!file || unplayable.has(key) === never) return;
+  const now = new Set(unplayable);
+  if (never) now.add(key);
+  // The commissioner has put one there since that this browser does play.
+  else now.delete(key);
+  unplayable = now;
+  for (const hear of hearing) hear();
+}
+
+export const unplayableFilms = {
+  subscribe(hear: () => void) {
+    hearing.add(hear);
+    return () => hearing.delete(hear);
+  },
+  /** The same set until it changes. */
+  now: () => unplayable,
+  has: (films: ReadonlySet<string>, url: string) => films.has(keyOf(url)),
+};
+
 /** A film, the address it came from, which edition of the file that was, and when we asked. */
 type Fetched = { url: string; edition: string; file: Film | null; askedAt: number };
 
@@ -113,7 +142,9 @@ async function readFilm(res: Response): Promise<Film | null> {
 async function refresh(key: string, held: Fetched) {
   held.askedAt = Date.now();
   const now = await fetchFilm(held.url, held);
-  if ((await kept.get(key)) === held) kept.set(key, Promise.resolve(now));
+  if ((await kept.get(key)) !== held) return;
+  kept.set(key, Promise.resolve(now));
+  noteFilm(key, now.file);
 }
 
 /** What is kept for this path, when it came from this very address. Otherwise asked for. */
@@ -141,6 +172,7 @@ export async function loadIntroFilm(url: string): Promise<Film | null> {
   const { file } = await film;
   // Not kept when it failed: the next try may have a signal.
   if (!file && kept.get(key) === film) kept.delete(key);
+  noteFilm(key, file);
   return file;
 }
 

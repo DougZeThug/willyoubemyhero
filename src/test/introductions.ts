@@ -72,6 +72,27 @@ export const loadIntroFilm = vi.fn();
 export const loadIntroAhead = vi.fn();
 export const savesData = vi.fn<() => boolean>();
 
+let refused: ReadonlySet<string> = new Set();
+const hearing = new Set<() => void>();
+export const unplayableFilms = {
+  subscribe(hear: () => void) {
+    hearing.add(hear);
+    return () => hearing.delete(hear);
+  },
+  now: () => refused,
+  has: (films: ReadonlySet<string>, url: string) => films.has(url),
+};
+/** This browser has no decoder for the film at `url`, which it says when that is asked for. */
+export function cannotDecode(url: string) {
+  loadIntroFilm.mockImplementation(async (asked: string) => {
+    if (asked !== url) return FILM_FILE;
+    refused = new Set([...refused, url]);
+    for (const hear of hearing) hear();
+    return UNDECODABLE;
+  });
+}
+const FILM_FILE = { meta: { W: 560, H: 784 } };
+
 let days = 0;
 
 /** Call in beforeEach: a device that can play films, and an engine that works. */
@@ -83,7 +104,8 @@ export function resetIntroductions() {
   vi.stubGlobal("WebGL2RenderingContext", class {});
   engine.createIntroFilm.mockReset().mockResolvedValue(film);
   loadIntroEngine.mockReset().mockResolvedValue(engine);
-  loadIntroFilm.mockReset().mockResolvedValue({ meta: { W: 560, H: 784 } });
+  loadIntroFilm.mockReset().mockResolvedValue(FILM_FILE);
+  refused = new Set();
   loadIntroAhead.mockReset();
   savesData.mockReset().mockReturnValue(false);
   openIntroduction.mockReset().mockResolvedValue({ ok: false });

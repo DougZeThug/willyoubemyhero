@@ -208,8 +208,9 @@ carries an "Introduction" button under it when it is open full screen, between F
 More; on a narrow phone it says "Intro". It plays the film again, with sound if the app's
 sound is on, and ends on your own copy, at your level, with "Play again" and "Done". Done
 goes back to the same card. The button is not there for a card without a film, nor with
-reduced motion or in a browser that cannot draw one. Data Saver leaves it: this is a film
-somebody asked for.
+reduced motion, in a browser that cannot draw one, or for a film it
+[has turned out to have no way to play](what-you-pulled.md#what-is-on-it). Data Saver
+leaves it: this is a film somebody asked for.
 
 ## Modifiers
 

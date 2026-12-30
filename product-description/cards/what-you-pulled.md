@@ -72,6 +72,11 @@ Some browsers can draw but have no way to decode the video that nearly every fil
 card then comes up instead, with "This browser can't play it." and "Done". "Try again" is only for a
 film that did not load. An introduction without video in it plays there like anywhere else.
 
+A film that has turned out to be one of those is not offered again until the page is loaded anew. Its
+play button goes, here as well as in the Vault and on a player's page, and "Done" leads to the card
+itself: to its picture in the recap, which opens it, or to the "Flip" button beside where the other
+one was. Every other card keeps its button, because its film can be of another kind.
+
 > Technical note: which films need the video stands at the front of the file. A browser without any
 > decoder reads that much and no more, so its card comes up at once. One that has a decoder but not
 > for this kind of video finds out from the first film, which it downloads whole; from then on it

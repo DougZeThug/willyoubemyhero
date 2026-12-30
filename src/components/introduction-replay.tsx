@@ -13,7 +13,7 @@ import { IntroFilmLayer, SkipHint, type RunningFilm } from "@/components/intro-f
 import { IntroductionTitle } from "@/components/introduction-takeover";
 import { PresentationMode } from "@/components/presentation-mode";
 import { TierScope } from "@/components/tier-scope";
-import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
+import { useOffersIntroduction } from "@/hooks/use-can-play-introductions";
 import { useCardGyro } from "@/hooks/use-card-gyro";
 import type { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import type { SkipCue } from "@/hooks/use-pack-film";
@@ -38,9 +38,9 @@ export function IntroductionChip({
   locked: boolean;
   card: CardUrls | undefined;
 }) {
-  const canPlay = useCanPlayIntroductions();
+  const offers = useOffersIntroduction();
   const film = card?.front?.intro;
-  if (locked || !canPlay || !film) return null;
+  if (locked || !offers(film)) return null;
   return (
     <button ref={chipRef} type="button" onClick={() => play(film)} className="nf-turn">
       <Clapperboard aria-hidden className="h-[18px] w-[18px]" />

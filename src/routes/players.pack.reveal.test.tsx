@@ -147,7 +147,7 @@ import { burst, celebrate, celebrateSecret, celebrateUpgrade } from "@/lib/card-
 import { cardAudio, cue, playEditionShine, playReveal } from "@/lib/card-sfx";
 import { FILM_LANDS_MS, FILM_LIGHTS_MS, FILM_SITS_MS } from "@/lib/film-landing";
 import { FILM_GRACE_MS } from "@/hooks/use-reveal-film";
-import { engine, loadIntroAhead, loadIntroFilm, resetIntroductions, savesData, UNDECODABLE } from "@/test/introductions"; // prettier-ignore
+import { cannotDecode, engine, loadIntroAhead, loadIntroFilm, resetIntroductions, savesData, UNDECODABLE } from "@/test/introductions"; // prettier-ignore
 
 const roster = (id: string, over: Partial<PackRosterSlot> = {}): PackRosterSlot => ({
   kind: "roster",
@@ -1142,6 +1142,23 @@ describe("a new secret with an introduction", () => {
         expect(over()).toBeNull();
         loadIntroFilm.mockResolvedValue({ meta: { W: 560, H: 784 } });
         await playIntro(1);
+        expect(said()).toBe(true);
+      });
+
+      it("is still to be said after one that this browser can never play, which goes", async () => {
+        await revealAll(two);
+        cannotDecode("/sec-1.webp.intro.webp");
+        await playIntro(0);
+        expect(screen.getByText("This browser can’t play it.")).toBeInTheDocument();
+        expect(said()).toBe(false);
+        press("Done");
+        await pass(100);
+        expect(over()).toBeNull();
+        // The card itself is still there to be looked at, and the other one keeps its film.
+        expect(names()).toEqual(["Play intro, sec-2"]);
+        expect(screen.getByRole("button", { name: "Look at sec-1" })).toHaveFocus();
+        await playIntro(0);
+        expect(engine.film.play).toHaveBeenCalledTimes(1);
         expect(said()).toBe(true);
       });
 
