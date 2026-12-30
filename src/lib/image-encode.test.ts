@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  assertPicture,
   encodeUploadImage,
   encodeUploadImageVariants,
   imageTypeOf,
@@ -64,6 +65,45 @@ describe("imageTypeOf", () => {
   });
 });
 
+describe("assertPicture", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const webp = (bytes: Uint8Array) =>
+    new File([Uint8Array.from(bytes)], "x.webp", { type: "image/webp" });
+
+  it("lets a picture that opens through, and lets go of it", async () => {
+    const close = vi.fn();
+    vi.stubGlobal("createImageBitmap", () => Promise.resolve({ width: 1, height: 1, close }));
+    await expect(assertPicture(webp(TINY_WEBP), "the new art")).resolves.toBeUndefined();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("names one that is damaged", async () => {
+    vi.stubGlobal("createImageBitmap", () => Promise.reject(new Error("no")));
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined });
+    vi.stubGlobal(
+      "Image",
+      class {
+        onerror: () => void = () => undefined;
+        set src(_: string) {
+          queueMicrotask(() => this.onerror());
+        }
+      },
+    );
+    await expect(assertPicture(webp(TINY_WEBP), "the new art")).rejects.toThrow(
+      "the new art is damaged and does not open",
+    );
+  });
+
+  it("names a film, which opens like a picture", async () => {
+    await expect(assertPicture(webp(buildIntroFile()), "the backdrop")).rejects.toThrow(
+      "the backdrop is an introduction, not a picture",
+    );
+  });
+});
+
 describe("encodeUploadImageVariants", () => {
   // jsdom never decodes a blob URL, so createImageBitmap puts these on the real passthrough branch.
   function decodesAs(width: number, height: number) {
@@ -100,6 +140,13 @@ describe("encodeUploadImageVariants", () => {
       expect(createImageBitmap).not.toHaveBeenCalled();
     },
   );
+
+  it("sends new art to the box that takes its depth along", async () => {
+    const art = new File(["x"], `${SECRET}-new-art.webp`, { type: "image/webp" });
+    await expect(encodeUploadImageVariants(art)).rejects.toThrow(
+      `${SECRET}-new-art.webp goes up with its depth files. Use Add files in Secret Cards`,
+    );
+  });
 
   it.each(["alice-introduction.webp", "alice-front.webp", "card.png"])(
     "AC 11: refuses an introduction film called %s, and every picture box comes through here",

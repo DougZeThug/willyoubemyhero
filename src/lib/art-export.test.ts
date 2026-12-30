@@ -44,6 +44,10 @@ describe("a name coming back", () => {
     [`${base}.webp.introduction.webp`, "intro"],
     [`${base}-intro.webp`, "intro"],
     [`${base.toUpperCase()}_INTRO.WEBP`, "intro"],
+    // The one name that replaces a card's art, so nothing downloaded may ever read like it.
+    [`${base}-new-art.webp`, "newArt"],
+    [`${base}-new-art (1).webp`, "newArt"],
+    [`${base}-newest.webp`, null],
   ])("knows %s", (filename, kind) => {
     expect(readExportName(filename)).toEqual({ id: ID, version: "1767225600000", kind });
   });

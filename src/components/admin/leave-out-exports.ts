@@ -3,7 +3,8 @@ import { plural } from "@/components/plural";
 import { readExportName } from "@/lib/art-export";
 
 /** One line per kind of file, however many there are of it. */
-function sayLeftOut(depth: number, intros: number, where: string) {
+function sayLeftOut(depth: number, intros: number, where: string, newArt = 0) {
+  if (newArt > 0) toast.error(`${plural(newArt, "new picture")} left out. ${where}`);
   if (depth > 0) toast.error(`${plural(depth, "depth file")} left out. ${where}`);
   if (intros > 0) toast.error(`${plural(intros, "introduction")} left out. ${where}`);
 }
@@ -20,8 +21,9 @@ export function leaveOutExports(files: File[]): File[] {
   const marks = files.map((file) => readExportName(file.name));
   const intros = marks.filter((mark) => mark?.kind === "intro").length;
   const art = marks.filter((mark) => mark?.kind === null).length;
-  const depth = marks.filter(Boolean).length - intros - art;
-  sayLeftOut(depth, intros, "Use Add files in Secret Cards");
+  const newArt = marks.filter((mark) => mark?.kind === "newArt").length;
+  const depth = marks.filter(Boolean).length - intros - art - newArt;
+  sayLeftOut(depth, intros, "Use Add files in Secret Cards", newArt);
   if (art > 0) {
     toast.error(
       `${plural(art, "file")} left out: art of a secret card you already have. Edit that card and use Replace art`,
