@@ -470,7 +470,7 @@ describe("selling from the summary", () => {
     expect(onSell).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "Sell for 40 dust" }));
-    expect(onSell).toHaveBeenCalledWith(0);
+    expect(onSell).toHaveBeenCalledWith(0, undefined);
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 

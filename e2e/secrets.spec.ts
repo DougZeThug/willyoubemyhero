@@ -474,7 +474,7 @@ test.describe("a secret in the pack", () => {
     expect(server.calls.filter((c) => c.includes("sellSecretCard"))).toHaveLength(1);
   });
 
-  test("takes the very copy out of the pack to the Trading Post, and sends nothing", async ({
+  test("sets the copies of an upgrade side by side, and lets go of the one that was chosen", async ({
     page,
     server,
   }) => {
@@ -500,32 +500,51 @@ test.describe("a secret in the pack", () => {
     await revealAll(page);
     await expect(packRecap(page)).toBeVisible({ timeout: 30_000 });
 
-    const act = packRecord(page).getByRole("button", { name: /^Trade or sell/ });
-    // By the keyboard: the choice opens on the trade, and Escape goes back to the line.
+    const act = packRecord(page).getByRole("button", { name: /^Compare copies/ });
+    const copies = page.getByRole("dialog", { name: /^Compare copies/ });
+    const [older, dealt] = ["Common", "Rare"].map((finish) => copies.getByRole("listitem").filter({ has: page.getByText(finish, { exact: true }) })); // prettier-ignore
+    // By the keyboard: the choice opens on the first of them, and Escape goes back to the line.
     await act.focus();
     await page.keyboard.press("Enter");
-    const trade = page.getByRole("button", { name: `Trade this spare, ${SECRET_CARD.name}, Rare` });
-    await expect(trade).toBeFocused();
+    await expect(copies.getByRole("button", { name: `Trade the Common, ${SECRET_CARD.name}` })).toBeFocused(); // prettier-ignore
+    await expect(older!).toContainText("Without it you keep Rare");
+    await expect(dealt!).toContainText("Without it you keep Common");
     await page.keyboard.press("Escape");
-    await expect(trade).toHaveCount(0);
+    await expect(copies).toHaveCount(0);
     await expect(act).toBeFocused();
 
     await act.click();
     // Polled, because it grows in.
     for (const option of await page.getByRole("dialog").getByRole("button").all())
       await expect.poll(async () => (await option.boundingBox())!.height).toBeGreaterThanOrEqual(44); // prettier-ignore
-    await trade.click();
+    await dealt!.getByRole("button", { name: /^Trade the Rare/ }).click();
     await expect(page).toHaveURL(/\/players\/trade\?make=1$/);
-    await expect(page.getByText(`Offering your spare ${SECRET_CARD.name}`)).toBeVisible();
+    await expect(page.getByText(`Offering your Rare ${SECRET_CARD.name}`)).toBeVisible();
     await page.getByRole("button", { name: /Bob Blitz/ }).click();
     await page.getByRole("button", { name: "Next" }).click();
     const giving = page.getByRole("region", { name: "You give" });
     await expect(giving).toContainText("1 / 4");
     await expect(giving).toContainText("Rare");
+    await expect(giving).toContainText("2 → 1 held");
+    await expect(giving).toContainText("You keep Common");
 
     await page.goBack();
     await expect(packRecap(page)).toBeVisible();
     expect(server.calls.filter((c) => /createTradeOffer|sellSecretCard/.test(c))).toHaveLength(0);
+
+    // The plainer one goes, by its own id, and the line goes on being about the better one.
+    server.set("sellSecretCard", { ok: true, awarded: 15, tier: "common", secretCardId: SECRET_CARD.id, balance: 15 }); // prettier-ignore
+    await act.click();
+    await older!.getByRole("button", { name: /^Sell the Common for 15 dust/ }).click();
+    const question = page.getByRole("alertdialog");
+    await expect(question).toContainText("Common");
+    await expect(question).toContainText("You’ll keep your Rare. This sale is final.");
+    const sale = page.waitForRequest((r) => !!r.postData()?.includes("secretPullId"));
+    await question.getByRole("button", { name: "Sell for 15 dust" }).click();
+    expect((await sale).postData()).toContain('"older"');
+    await expect(question).toBeHidden();
+    await expect(packRecord(page).getByText("Common sold · +15")).toBeVisible();
+    await expect(packRecord(page).getByText("Upgrade", { exact: true })).toBeVisible();
   });
 
   test("prices only what is still theirs when a finished pack is opened again", async ({

@@ -251,6 +251,7 @@
 }
 .nf-delta {
   display: block;
+  text-align: center;
   margin-top: 5px;
   color: oklch(0.899 0.0297 222);
   font: 500 0.75rem var(--font-mono);

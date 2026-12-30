@@ -1665,11 +1665,13 @@ function PackPage() {
             }}
             onSell={
               me?.participantId && dustLive(event)
-                ? async (i) => {
+                ? async (i, other) => {
                     const stand = standSlots[i];
                     if (!stand) return "Couldn't sell it — try again";
-                    const res = await sellSlot(stand.slot, stand.edition, dealt.day);
+                    const res = await sellSlot(stand.slot, stand.edition, dealt.day, other);
                     if (!res.ok) return res.message;
+                    // The card that came out of this pack is still theirs.
+                    if (other) return null;
                     // A roster sale counted what was left itself. For a secret it is the
                     // copies its question said would stay.
                     const left = res.remaining ?? stand.others?.length ?? null;
@@ -1686,10 +1688,11 @@ function PackPage() {
             }
             onTrade={
               me?.participantId
-                ? (i) => {
+                ? (i, copyId) => {
                     const slot = standSlots[i]?.slot;
                     if (!slot) return;
-                    setTradeIntent(tradeOf(slot, mySparesData?.ownedRoster ?? [], dealt.day));
+                    const owned = mySparesData?.ownedRoster ?? [];
+                    setTradeIntent(tradeOf(slot, owned, dealt.day, copyId));
                     void navigate({ to: "/players/trade" });
                   }
                 : undefined

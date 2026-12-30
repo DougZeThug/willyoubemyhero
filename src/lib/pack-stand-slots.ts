@@ -27,7 +27,7 @@ function standing(
   slot: PackSlot,
   sold: boolean,
   { member, outOfSeason, day, mySecrets, mySpares }: Vault,
-): Pick<StandSlot, "now" | "held" | "others"> {
+): Pick<StandSlot, "now" | "held" | "others" | "all"> {
   // Sold from this screen, it has gone before the vault hears of it.
   if (sold) return { now: "gone", held: null, others: null };
   if (member && !outOfSeason) {
@@ -37,6 +37,7 @@ function standing(
       // Not a number while it is being asked for again: that one may be from before the deal.
       held: mySpares.fetching ? null : (mine?.count ?? null),
       others: mine?.others ?? null,
+      all: mine?.all ?? null,
     };
   }
   // A guest's player cards are on this phone and nowhere else, so the count at the deal is the

@@ -15,7 +15,7 @@
 // server accepts.
 import { editionRank } from "./card-edition";
 import { secretTierRank } from "./secret-rarity";
-import { titlesOf, type SpareTitle } from "./spare-titles";
+import { copyIdOf, finishName, keptFinishes, titlesOf, type Listed, type SpareTitle } from "./spare-titles"; // prettier-ignore
 import type { TradeIntent } from "./trade-intent";
 import type { BlockedSpare, RosterSpare, SecretSpare, TradeItemView, TradeSpares } from "./trades";
 
@@ -273,6 +273,33 @@ export function mustKeep(list: readonly Staged[], spares: TradeSpares | undefine
   });
 }
 
+/**
+ * "Rare", for a Common that is going: the copies of that card which stay, or null where they are
+ * only more of the same, or none.
+ *
+ * What is given lies on the table and can be seen. Of two finishes the one that stays is nowhere
+ * else in the deal, and it is the one somebody would mind having mixed up.
+ */
+export function staysOf(
+  item: TradeItemView,
+  gives: readonly TradeItemView[],
+  mine: TradeSpares | undefined,
+): string | null {
+  const copies: Listed[] =
+    item.kind === "roster"
+      ? (mine?.ownedRoster ?? [])
+          .filter((r) => r.eventParticipantId === item.eventParticipantId)
+          .map((r) => ({ item: stagedRoster(r).item, committed: r.committed }))
+      : (mine?.secrets ?? [])
+          .filter((s) => item.cardId !== undefined && s.cardId === item.cardId)
+          .map((s) => ({ item: stagedSecret(s).item, committed: s.committed }));
+  const going = new Set(gives.map(copyIdOf));
+  const same = copies.every(
+    (copy) => going.has(copyIdOf(copy.item)) || finishName(copy.item) === finishName(item),
+  );
+  return same ? null : keptFinishes(copies, ...gives.map((gone) => ({ item: gone })));
+}
+
 /** Whether there is an answer yet to go by. An empty one that is being asked again is none. */
 export const counted = (read: { data?: TradeSpares; isFetching: boolean }): boolean =>
   !!read.data &&
@@ -285,7 +312,8 @@ export const counted = (read: { data?: TradeSpares; isFetching: boolean }): bool
  * What the Trading Post says back to somebody who arrived from a card to give it away.
  *
  * "Spare" is a claim about their collection, and so is "last": neither is made before the answer
- * is in, and a card that is held once is never called a spare.
+ * is in, and a card that is held once is never called a spare. With one copy in mind it is called
+ * by its finish: they may hold a better one, or a plainer.
  */
 export function offeringLine(
   what: string,
@@ -301,9 +329,11 @@ export function offeringLine(
       : `You have no spare ${what} to offer.`;
   }
   const last = copy?.item.kind === "secret" && copy.item.lastCopy;
-  if (them) return `Offering ${what} to ${them}${last ? " · Your last copy" : "."}`;
-  if (last) return `Offer ${what} · Your last copy`;
-  return `Offering ${copy ? "your spare " : ""}${what} — pick who to send it to.`;
+  const it = named && copy ? `${finishName(copy.item)} ${what}` : what;
+  if (them) return `Offering ${it} to ${them}${last ? " · Your last copy" : "."}`;
+  if (last) return `Offer ${it} · Your last copy`;
+  const whose = copy ? (named ? "your " : "your spare ") : "";
+  return `Offering ${whose}${it} — pick who to send it to.`;
 }
 
 export type BuilderStep = "who" | "trays" | "review";

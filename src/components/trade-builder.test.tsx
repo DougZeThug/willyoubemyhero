@@ -802,9 +802,16 @@ describe("arriving from a card", () => {
 
   it("stages the one copy somebody came with, and says when that one can't go", async () => {
     const intent = { side: "give", kind: "roster", eventParticipantId: "ep-alice" } as const;
-    const view = renderBuilder({ intent: { ...intent, copyId: "mine-plat" } });
+    const mine = SPARES.current[ME]!;
+    SPARES.current[ME] = { ...mine, ownedRoster: mine.roster };
+    const view = renderBuilder({ intent: { ...intent, copyId: "mine-plat" }, heldOf: () => 2 });
+    // By its finish, since they hold a plainer one as well.
+    expect(
+      screen.getByText("Offering your Platinum Alice Ace — pick who to send it to."),
+    ).toBeInTheDocument();
     await pickPartner();
     expect(tray("You give")).toHaveTextContent("Platinum");
+    expect(tray("You give")).toHaveTextContent(/2 → 1 held\s*You keep Standard/);
     view.unmount();
 
     renderBuilder({ intent: { ...intent, copyId: "sold-since" } });

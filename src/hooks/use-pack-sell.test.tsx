@@ -228,6 +228,44 @@ describe("a roster card", () => {
   });
 });
 
+describe("another copy of the card, chosen by name", () => {
+  const older = { id: "c-old", finish: "Silver", value: 20 };
+  const hold = (over: Record<string, unknown> = {}, edition = "silver") =>
+    fns.spares.mockResolvedValue({ ownedRoster: [spare("c-today", "gold", { pulledOn: DAY }), spare("c-old", edition, over)] }); // prettier-ignore
+
+  it("sells that secret and not the one the pack dealt", async () => {
+    fns.sell.mockResolvedValue({ ok: true, awarded: 15, balance: 25 });
+    const { sell } = mount();
+    const res = await sell(secretSlot(), null, DAY, {
+      id: "pull-old",
+      finish: "Common",
+      value: 15,
+    });
+    expect(res).toEqual({ ok: true, awarded: 15 });
+    expect(fns.sell).toHaveBeenCalledExactlyOnceWith({ data: { secretPullId: "pull-old" } });
+  });
+
+  it("burns that player card and not the one the pack dealt", async () => {
+    hold();
+    fns.mill.mockResolvedValue({ ok: true, awarded: 5, balance: 25 });
+    const { sell } = mount();
+    await expect(sell(rosterSlot, "gold", DAY, older)).resolves.toMatchObject({ ok: true });
+    expect(fns.mill).toHaveBeenCalledExactlyOnceWith({ data: { cardCopyId: "c-old" } });
+  });
+
+  it.each<[string, () => void]>([
+    ["has another finish by now", () => hold({}, "standard")],
+    ["pays something else by now", () => hold({ assertedBy: "client" })],
+    ["has gone, and never the other one instead", () => fns.spares.mockResolvedValue({ ownedRoster: [spare("c-today", "gold", { pulledOn: DAY })] })], // prettier-ignore
+  ])("sells nothing when it %s", async (_, set) => {
+    set();
+    const { sell } = mount();
+    const res = await sell(rosterSlot, "gold", DAY, older);
+    expect(res.ok).toBe(false);
+    expect(fns.mill).not.toHaveBeenCalled();
+  });
+});
+
 it("sells nothing for somebody who is not a member", async () => {
   const { sell } = mount(null);
   const res = await sell(secretSlot(), null, DAY);

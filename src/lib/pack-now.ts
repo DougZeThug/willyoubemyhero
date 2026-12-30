@@ -3,9 +3,10 @@
 // A receipt is a record of what was dealt, and stays one. What somebody can do with a card is a
 // question about the very copy that was dealt, and only the server's list of what they hold
 // answers it: neither a count nor another copy at the same level says that this one is still here.
-import { editionStyle, toEdition } from "./card-edition";
+import { editionRank, editionStyle, toEdition } from "./card-edition";
+import { millValue, secretSellValue } from "./dust";
 import type { PackSlot } from "./pack";
-import { secretTierStyle, toSecretTier } from "./secret-rarity";
+import { secretTierRank, secretTierStyle, toSecretTier } from "./secret-rarity";
 import type { TradeIntent } from "./trade-intent";
 import type { CommittedTo, TradeSpares } from "./trades";
 
@@ -51,18 +52,33 @@ export const dealtCopy = (
   day: string | null,
 ) => owned.find((c) => c.eventParticipantId === slot.id && c.pulledOn === day);
 
-/** That very copy, for the Trading Post: the one on the receipt and not another of the card. */
+/**
+ * One very copy, for the Trading Post: the one the slot dealt, or another of the card where somebody
+ * chose that by its own id.
+ */
 export const tradeOf = (
   slot: PackSlot,
   owned: TradeSpares["ownedRoster"],
   day: string | null,
+  chosen?: string,
 ): TradeIntent =>
   slot.kind === "secret"
-    ? { side: "give", kind: "secret", secretCardId: slot.id, name: slot.card.name, copyId: slot.pullId } // prettier-ignore
-    : { side: "give", kind: "roster", eventParticipantId: slot.id, copyId: dealtCopy(owned, slot, day)?.copyId }; // prettier-ignore
+    ? { side: "give", kind: "secret", secretCardId: slot.id, name: slot.card.name, copyId: chosen ?? slot.pullId } // prettier-ignore
+    : { side: "give", kind: "roster", eventParticipantId: slot.id, copyId: chosen ?? dealtCopy(owned, slot, day)?.copyId }; // prettier-ignore
 
 /** A copy by its finish, and what it is promised to: enough to say what somebody would keep. */
 export type CopyAs = { finish: string; committed?: CommittedTo };
+
+/** One copy they hold, with all it takes to let that one go and no other. */
+export type HeldCopy = CopyAs & {
+  /** Its own: a secret's `pullId`, a player card's `copyId`. */
+  id: string;
+  /** What the house pays for it. */
+  value: number;
+  /** The one the slot dealt. */
+  dealt: boolean;
+  now: CopyNow;
+};
 
 const secretAs = (tier: string | null | undefined) => secretTierStyle(toSecretTier(tier)).label;
 const playerAs = (edition: string | null | undefined) => editionStyle(toEdition(edition)).label;
@@ -94,6 +110,40 @@ function find(slot: PackSlot, day: string | null, data: NonNullable<HeldCopies["
   };
 }
 
+/** Every copy of the card in one slot, the plainest first. */
+function copiesOf(
+  slot: PackSlot,
+  day: string | null,
+  { data, fetching }: Pick<HeldCopies, "fetching"> & { data: NonNullable<HeldCopies["data"]> },
+): HeldCopy[] {
+  const free = fetching ? "confirming" : "held";
+  if (slot.kind === "secret") {
+    return data.secrets
+      .filter((s) => s.cardId === slot.id)
+      .sort((a, b) => secretTierRank(b.tier) - secretTierRank(a.tier))
+      .map(({ pullId, tier, committed }) => ({
+        id: pullId,
+        finish: secretAs(tier),
+        committed,
+        value: secretSellValue(tier),
+        dealt: pullId === slot.pullId,
+        now: committed ?? free,
+      }));
+  }
+  const dealt = dealtCopy(data.ownedRoster, slot, day);
+  return data.ownedRoster
+    .filter((c) => c.eventParticipantId === slot.id)
+    .sort((a, b) => editionRank(toEdition(b.edition)) - editionRank(toEdition(a.edition)))
+    .map((c, _, all) => ({
+      id: c.copyId,
+      finish: playerAs(c.edition),
+      committed: c.committed,
+      value: millValue(toEdition(c.edition), c.assertedBy),
+      dealt: c === dealt,
+      now: c.committed ?? (all.length === 1 ? "last" : free),
+    }));
+}
+
 /**
  * What is theirs of the card in one slot, or null while nobody can say.
  *
@@ -104,10 +154,16 @@ export function copiesNow(
   slot: PackSlot,
   day: string | null,
   held: HeldCopies,
-): { count: number; others: CopyAs[] } | null {
-  if (held.errored || !held.data) return null;
-  const { dealt, others, known } = find(slot, day, held.data);
-  return known ? { count: others.length + (dealt ? 1 : 0), others } : null;
+): { count: number; others: CopyAs[]; all: HeldCopy[] } | null {
+  const { data, errored } = held;
+  if (errored || !data) return null;
+  const { dealt, others, known } = find(slot, day, data);
+  if (!known) return null;
+  return {
+    count: others.length + (dealt ? 1 : 0),
+    others,
+    all: copiesOf(slot, day, { ...held, data }),
+  };
 }
 
 /**

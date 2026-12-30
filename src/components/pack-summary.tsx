@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { ArrowRight, Flame, Share2 } from "lucide-react";
@@ -104,9 +104,9 @@ export function PackSummary({
    * refusal. Absent for a guest or with dust switched off, and then no price is
    * quoted either: a receipt does not name a sum nobody can collect.
    */
-  onSell?: (index: number) => Promise<string | null>;
+  onSell?: ComponentProps<typeof PackReceipt>["onSell"];
   /** Take the copy in one slot to the Trading Post. Absent for a guest. */
-  onTrade?: (index: number) => void;
+  onTrade?: ComponentProps<typeof PackReceipt>["onTrade"];
   /** Dust each slot has already been sold for this visit, by slot index. */
   sold?: Record<number, number>;
   /** Ask again what they still hold, after a read that failed. */
