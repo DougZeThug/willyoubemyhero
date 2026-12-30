@@ -6,7 +6,7 @@ import {
   mySecretsKey,
   myStallKey,
 } from "@/lib/query-keys";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -27,8 +27,9 @@ import { useMarketListings, useMyStall } from "@/hooks/use-market";
 import { offlineReason, useIsOnline } from "@/hooks/use-online";
 import { useOverdue } from "@/hooks/use-overdue";
 import { useSetOf } from "@/hooks/use-secret-collections";
-import { counted } from "@/lib/trade-staging";
-import { cardKeyOf, finishName, keptFinishes, shelfRefuses, shelfRoom } from "@/lib/spare-titles";
+import { blockedItems, counted } from "@/lib/trade-staging";
+import { copyTerms, finishName, sameTerms, shelfRefuses, shelfRoom } from "@/lib/spare-titles";
+import type { CopyTerms } from "@/lib/spare-titles";
 import { spendId, spendLanded } from "@/lib/spend-id";
 import type { HeldOf } from "@/hooks/use-held";
 import type { KnownAs } from "@/hooks/use-known-as";
@@ -42,7 +43,7 @@ import { cardAudio, cue } from "@/lib/card-sfx";
 import { memberIdentityOrNull } from "@/lib/identity";
 import { getMySecrets } from "@/lib/secret-cards.functions";
 import type { OwnedSecret } from "@/lib/secret-cards";
-import type { RosterSpare, TradeItemView } from "@/lib/trades";
+import type { RosterSpare, TradeItemView, TradeSpares } from "@/lib/trades";
 
 /**
  * The marketplace: a spare priced by the person selling it.
@@ -156,6 +157,85 @@ function itemMeta(item: MarketListingItem | TradeItemView): {
 /** One of the viewer's own cards that could go on the shelf, and what the house pays for it. */
 type Sellable = SpareCopy & { floor: number };
 
+/** Somebody's own spares as the picker lists them, by name. */
+function sellableOf(
+  data: TradeSpares | undefined,
+  nameFor: (eventParticipantId: string) => string,
+): Sellable[] {
+  if (!data) return [];
+  const ofPlayer = ({ eventParticipantId }: RosterSpare) =>
+    data.roster.filter((c) => c.eventParticipantId === eventParticipantId);
+  const copies: Sellable[] = [
+    ...data.roster.map((r) => ({
+      key: r.copyId,
+      note: r.assertedBy === "server" ? undefined : <span>unsettled</span>,
+      taken: shelfRefuses(r, ofPlayer(r)),
+      room: shelfRoom(ofPlayer(r)),
+      committed: r.committed,
+      item: {
+        kind: "roster" as const,
+        copyId: r.copyId,
+        eventParticipantId: r.eventParticipantId,
+        edition: toEdition(r.edition),
+      },
+      floor: houseFloor({
+        kind: "roster",
+        eventParticipantId: r.eventParticipantId,
+        edition: toEdition(r.edition),
+        assertedBy: r.assertedBy,
+      }),
+    })),
+    ...data.secrets.map((s) => ({
+      key: s.pullId,
+      taken: shelfRefuses(s),
+      committed: s.committed,
+      item: {
+        kind: "secret" as const,
+        pullId: s.pullId,
+        // Two cards can share a name, and their copies must not end up under one line.
+        cardId: s.cardId,
+        name: s.name,
+        artUrl: s.artUrl,
+        tier: s.tier,
+        // Your own spares, on their way to the picker. The set is safe here for
+        // the reason it is not safe on a stall row above: these are cards you
+        // already hold, so naming their shelf tells you nothing new.
+        collection: s.collection,
+        lastCopy: s.lastCopy,
+      },
+      floor: houseFloor({ kind: "secret", name: s.name, artUrl: s.artUrl, tier: s.tier, concealed: false }), // prettier-ignore
+    })),
+  ];
+  const name = ({ item }: Sellable) =>
+    item.kind === "roster" ? nameFor(item.eventParticipantId) : item.name;
+  // By name, and of one card the plainest copy first: it is the one most people let go of.
+  return copies.sort((a, b) => name(a).localeCompare(name(b)) || a.floor - b.floor);
+}
+
+/**
+ * Why the copy being priced cannot go up as things are now, or null where it can.
+ *
+ * Going on is what the server would refuse as well, except where the read failed: it lets the only
+ * copy of a secret go without a word, so with nothing to read here there is nobody to say so.
+ */
+function whyNot(
+  picked: Sellable,
+  terms: CopyTerms<Sellable> | null,
+  read: { data: TradeSpares | undefined; isError: boolean },
+): string | null {
+  if (read.isError) return "Could not check your copies just now, so nothing is listed.";
+  if (terms && !terms.copy.taken) return null;
+  if (terms?.copy.committed === "market") return "This copy is already up for sale.";
+  const { item } = picked;
+  // Held once it is not among the spares, and is still theirs.
+  const only = blockedItems(read.data).some(
+    (b) => b.item.kind === "roster" && item.kind === "roster" && b.item.copyId === item.copyId,
+  );
+  return terms || only
+    ? "A player card always leaves one with you, so this copy can’t go up now."
+    : "This copy is no longer in your vault.";
+}
+
 /** Said under the button that lets somebody's only copy into the list. */
 const LAST_COPIES = "A secret can go even when it's your only one, and then it leaves your vault. A player card always leaves a copy with you."; // prettier-ignore
 
@@ -206,7 +286,10 @@ export function MarketPanel({
   /** From that purchase until its card has been looked at. The screen is taken all along. */
   const [turning, setTurning] = useState(false);
   const [pulling, setPulling] = useState<string | null>(null);
+  /** The copy being priced, as it was picked. What it is NOW comes out of `terms`. */
   const [staged, setStaged] = useState<Sellable | null>(null);
+  /** Whether they know that it is their last copy: picked as that, or told so since. */
+  const [warned, setWarned] = useState(false);
   const [price, setPrice] = useState("");
   const [look, setLook] = useState(FRESH_LOOK);
   /**
@@ -292,15 +375,27 @@ export function MarketPanel({
   }
 
   const putUp = useMutation({
-    mutationFn: (args: { item: TradeItemView; price: number }) =>
-      listFn({
+    mutationFn: async ({ read, price }: { read: CopyTerms<Sellable>; price: number }) => {
+      // The server takes somebody's only secret without a word: that it IS the only one is said
+      // here or nowhere. So what was read is held against a fresh answer, which a poke that got
+      // lost would have brought.
+      const { data, isError } = await spares.refetch();
+      const { item } = read.copy;
+      const now = copyTerms(sellableOf(data, nameFor), read.copy);
+      if (isError || !now || now.copy.taken || (now.last && !read.last))
+        return { ok: false as const, reason: "told" as const };
+      if (!sameTerms(now, read)) return { ok: false as const, reason: "changed" as const };
+      return listFn({
         data:
-          args.item.kind === "roster"
-            ? { kind: "roster" as const, copyId: args.item.copyId, price: args.price }
-            : { kind: "secret" as const, pullId: args.item.pullId, price: args.price },
-      }),
+          item.kind === "roster"
+            ? { kind: "roster" as const, copyId: item.copyId, price }
+            : { kind: "secret" as const, pullId: item.pullId, price },
+      });
+    },
     onSuccess: (res) => {
       if (!res.ok) {
+        // The price step has the new answer by now and says itself what is in the way.
+        if (res.reason === "told" && staged) return;
         toast(LIST_REFUSALS[res.reason] ?? "Could not list that one");
         // Told here and not in the list it was picked from, so that one is behind.
         void invalidateSpares(qc, participantId);
@@ -336,57 +431,15 @@ export function MarketPanel({
   const recent = stall.data?.recent ?? [];
 
   /** Your spares, in the order the picker reads them. */
-  const sellable: Sellable[] = useMemo(() => {
-    const data = spares.data;
-    if (!data) return [];
-    const ofPlayer = ({ eventParticipantId }: RosterSpare) =>
-      data.roster.filter((c) => c.eventParticipantId === eventParticipantId);
-    const copies: Sellable[] = [
-      ...data.roster.map((r) => ({
-        key: r.copyId,
-        note: r.assertedBy === "server" ? undefined : <span>unsettled</span>,
-        taken: shelfRefuses(r, ofPlayer(r)),
-        room: shelfRoom(ofPlayer(r)),
-        committed: r.committed,
-        item: {
-          kind: "roster" as const,
-          copyId: r.copyId,
-          eventParticipantId: r.eventParticipantId,
-          edition: toEdition(r.edition),
-        },
-        floor: houseFloor({
-          kind: "roster",
-          eventParticipantId: r.eventParticipantId,
-          edition: toEdition(r.edition),
-          assertedBy: r.assertedBy,
-        }),
-      })),
-      ...data.secrets.map((s) => ({
-        key: s.pullId,
-        taken: shelfRefuses(s),
-        committed: s.committed,
-        item: {
-          kind: "secret" as const,
-          pullId: s.pullId,
-          // Two cards can share a name, and their copies must not end up under one line.
-          cardId: s.cardId,
-          name: s.name,
-          artUrl: s.artUrl,
-          tier: s.tier,
-          // Your own spares, on their way to the picker. The set is safe here for
-          // the reason it is not safe on a stall row above: these are cards you
-          // already hold, so naming their shelf tells you nothing new.
-          collection: s.collection,
-          lastCopy: s.lastCopy,
-        },
-        floor: houseFloor({ kind: "secret", name: s.name, artUrl: s.artUrl, tier: s.tier, concealed: false }), // prettier-ignore
-      })),
-    ];
-    const name = ({ item }: Sellable) =>
-      item.kind === "roster" ? nameFor(item.eventParticipantId) : item.name;
-    // By name, and of one card the plainest copy first: it is the one most people let go of.
-    return copies.sort((a, b) => name(a).localeCompare(name(b)) || a.floor - b.floor);
-  }, [spares.data, nameFor]);
+  const sellable = useMemo(() => sellableOf(spares.data, nameFor), [spares.data, nameFor]);
+  /** What is on the price step, out of the same read as the list: null once the copy has left it. */
+  const terms = staged && copyTerms(sellable, staged);
+  const last = terms?.last ?? false;
+  // A copy that is no longer the last one was read about as one that is not, so if it is the last
+  // again later that is news again.
+  useEffect(() => {
+    if (!last) setWarned(false);
+  }, [last]);
 
   const asking = Number(price);
   const priceOk =
@@ -394,6 +447,7 @@ export function MarketPanel({
 
   function stage(entry: Sellable) {
     setStaged(entry);
+    setWarned(entry.item.kind === "secret" && entry.item.lastCopy);
     // Pre-filled with what the house would pay, so nobody shelves a platinum for
     // three by accident — the one mistake a free-text price field invites.
     setPrice(String(entry.floor));
@@ -671,20 +725,20 @@ export function MarketPanel({
         >
           {staged ? (
             <ListingForm
-              staged={staged}
+              staged={terms?.copy ?? staged}
+              terms={terms}
               face={faceOf(staged.item)}
-              held={heldOf?.(staged.item) ?? null}
-              keeps={keptFinishes(
-                sellable.filter((s) => cardKeyOf(s.item) === cardKeyOf(staged.item)),
-                staged,
-              )}
+              stop={whyNot(staged, terms, spares)}
+              onRetry={spares.isError ? () => void spares.refetch() : undefined}
+              news={last && !warned}
+              onRead={() => setWarned(true)}
               price={price}
               onPrice={setPrice}
               ok={priceOk}
-              busy={putUp.isPending}
+              busy={putUp.isPending || (spares.isError && spares.isFetching)}
               offline={offline}
               onBack={() => setStaged(null)}
-              onList={() => putUp.mutate({ item: staged.item, price: asking })}
+              onList={() => terms && putUp.mutate({ read: terms, price: asking })}
             />
           ) : spares.isError ? (
             <ListError what="your spares" onRetry={() => void spares.refetch()} />
@@ -728,9 +782,12 @@ export function MarketPanel({
 /** The last step before a card goes on the shelf: its price. */
 function ListingForm({
   staged,
+  terms,
   face,
-  held,
-  keeps,
+  stop,
+  onRetry,
+  news,
+  onRead,
   price,
   onPrice,
   ok,
@@ -740,10 +797,16 @@ function ListingForm({
   onList,
 }: {
   staged: Sellable;
+  /** What goes and what stays, or null when the copy is not there to go. */
+  terms: CopyTerms<Sellable> | null;
   face: { name: string; url: ImageUrlSet | string | null };
-  held: number | null;
-  /** The finishes that stay behind, or null when this is the only copy. */
-  keeps: string | null;
+  /** Why it cannot go up as things are now. */
+  stop: string | null;
+  /** To ask again, where the reason is that nobody could say. */
+  onRetry?: () => void;
+  /** It has become their last copy while the price was being named, and they have not said so. */
+  news: boolean;
+  onRead: () => void;
   price: string;
   onPrice: (price: string) => void;
   ok: boolean;
@@ -755,7 +818,10 @@ function ListingForm({
   const id = useId();
   const { item } = staged;
   const set = useSetOf()(item);
-  const leaves = item.kind === "secret" && item.lastCopy;
+  // Nothing is said about what stays while nobody knows, or while nothing can go.
+  const open = stop ? null : terms;
+  const input = useRef<HTMLInputElement>(null);
+  const go = useRef<HTMLButtonElement>(null);
   return (
     <div>
       {/* At twice the text size the words go under the picture instead of breaking beside it. */}
@@ -774,17 +840,15 @@ function ListingForm({
               <span style={{ color: itemMeta(item).accent }}>{finishName(item)}</span>
             </span>
             {item.kind === "secret" && <LevelPips tier={item.tier} />}
-            {leaves && <span>Last copy</span>}
+            {open?.last && <span>Last copy</span>}
           </p>
         </div>
       </div>
       <dl>
-        {held !== null && held > 0 && (
-          <QuoteLine label="Copies held">{`${held} → ${held - 1}`}</QuoteLine>
-        )}
-        {keeps && (
+        {open && <QuoteLine label="Copies held">{`${open.held} → ${open.held - 1}`}</QuoteLine>}
+        {open?.keeps && (
           <QuoteLine id={`${id}-stays`} label="You keep">
-            {keeps}
+            {open.keeps}
           </QuoteLine>
         )}
         {/* A hint, never a rule. Undercutting the mill is a legitimate thing to do for a
@@ -795,6 +859,7 @@ function ListingForm({
         Your price in dust
       </label>
       <Input
+        ref={input}
         id="market-price"
         type="number"
         inputMode="numeric"
@@ -805,32 +870,97 @@ function ListingForm({
         className="mt-2 h-12 font-mono text-base"
       />
       {/* A player card always leaves a copy behind; a secret does not have to. */}
-      {leaves && (
-        <DealWarning>
-          <span id={`${id}-stays`}>
-            Last copy of <b>{face.name}</b>. When it sells, it leaves your vault.
-          </span>
-        </DealWarning>
+      {(stop || open?.last) && (
+        <ListingWarning
+          id={`${id}-stays`}
+          name={face.name}
+          stop={stop}
+          news={news}
+          onRead={() => {
+            onRead();
+            // The button that was pressed goes with what it answered. On to the one it was in the
+            // way of, or to the price that still is.
+            setTimeout(() => (go.current?.disabled ? input : go).current?.focus());
+          }}
+        />
       )}
       <div className="nf-deal px-0 pb-0">
         <button type="button" className="nf-btn nf-btn-ghost" onClick={onBack}>
           Back
         </button>
-        <button
-          type="button"
-          className="nf-btn"
-          disabled={!ok || busy || offline}
-          // Which copy goes and what stays, for whoever hears the button before the card. Not over
-          // the word on why it is off: of the two, only one is read.
-          aria-describedby={offline ? undefined : `${id}-name ${id}-print ${id}-stays`}
-          {...offlineReason(offline)}
-          onClick={onList}
-        >
-          {busy ? "…" : ok ? `List for ${Number(price)} dust` : "Name a price"}
-        </button>
+        {stop ? (
+          <button type="button" className="nf-btn" disabled={busy} onClick={onRetry ?? onBack}>
+            {onRetry ? (busy ? "…" : "Try again") : "Pick another copy"}
+          </button>
+        ) : (
+          <button
+            ref={go}
+            type="button"
+            className="nf-btn"
+            disabled={!ok || busy || offline || news}
+            // Which copy goes and what stays, for whoever hears the button before the card. Not
+            // over the word on why it is off: of the two, only one is read.
+            aria-describedby={offline ? undefined : `${id}-name ${id}-print ${id}-stays`}
+            {...offlineReason(offline)}
+            onClick={onList}
+          >
+            {listLabel({ busy, news, ok, price })}
+          </button>
+        )}
       </div>
     </div>
   );
+}
+
+/**
+ * What stands over the button: that this is their last copy, or why it cannot go at all.
+ *
+ * Read out when it turns up over a price that is being typed; one that was there from the start is
+ * read with the rest.
+ */
+function ListingWarning({
+  id,
+  name,
+  stop,
+  news,
+  onRead,
+}: {
+  id: string;
+  name: string;
+  stop: string | null;
+  news: boolean;
+  onRead: () => void;
+}) {
+  return (
+    <div role={news || stop ? "alert" : undefined}>
+      <DealWarning>
+        <span id={id}>
+          {stop ?? (
+            <>
+              {news ? "This is now your last copy of " : "Last copy of "}
+              <b>{name}</b>. When it sells, it leaves your vault.
+            </>
+          )}
+        </span>
+      </DealWarning>
+      {!stop && news && (
+        <button
+          type="button"
+          className="nf-btn nf-btn-outline nf-btn-sm mt-2 w-full"
+          onClick={onRead}
+        >
+          Got it
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** What the button that lists it says: what it does, or what is still in its way. */
+function listLabel(at: { busy: boolean; news: boolean; ok: boolean; price: string }): string {
+  if (at.busy) return "…";
+  if (at.news) return "See the warning";
+  return at.ok ? `List for ${Number(at.price)} dust` : "Name a price";
 }
 
 /** A secret's level or a player card's finish, under its name. */
@@ -898,5 +1028,8 @@ const LIST_REFUSALS: Record<string, string> = {
   too_many: "Your stall is full. Withdraw something first",
   bad_price: "That price is out of range",
   not_yours: "That one is not yours",
+  // These two are said by this app and not by the server: see putUp.
+  told: "Not listed. Your copies just changed",
+  changed: "Your copies just changed. Check what you keep, then list it",
   disabled: "Dust is switched off",
 };
