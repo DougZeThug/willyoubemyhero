@@ -208,12 +208,12 @@ describe("off the stand and into the recap", () => {
   const fan = (count: number) => () => {
     document.body.innerHTML = Array.from(
       { length: count },
-      (_, i) => `<button class="nf-roll-card"><div id="p${i}"></div></button>`,
+      (_, i) => `<button class="nf-roll-look"><div id="p${i}"></div></button>`,
     ).join("");
   };
   /** The names in the fan as the browser takes its picture of it, which is before they go. */
   const pictured = () =>
-    [...document.querySelectorAll<HTMLElement>(".nf-roll-card > div")].map(
+    [...document.querySelectorAll<HTMLElement>(".nf-roll-look > div")].map(
       (el) => el.style.viewTransitionName,
     );
   /** Holds the flight in the air until it is told otherwise. */

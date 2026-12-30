@@ -34,8 +34,12 @@ export function useIntroductionReplay(id: string, viewing: boolean) {
     wasOpen.current = open;
   }, [open]);
 
-  /** From a tap only: that is when Safari lets a sound begin. */
-  const play = (url: string) => {
+  /**
+   * From a tap only: that is when Safari lets a sound begin. A page with several buttons for it
+   * says which was pressed, since Safari does not focus one on a tap.
+   */
+  const play = (url: string, from?: HTMLButtonElement) => {
+    if (from) chipRef.current = from;
     const audio = cardAudio();
     setStarted((was) => ({ id, url, audio, count: (was?.count ?? 0) + 1 }));
   };

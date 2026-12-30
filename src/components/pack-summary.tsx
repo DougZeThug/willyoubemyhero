@@ -49,6 +49,8 @@ export function PackSummary({
   justFinished = false,
   guest,
   onLook,
+  playable,
+  onPlay,
   issue,
   streak,
   waiting,
@@ -82,6 +84,9 @@ export function PackSummary({
   guest: boolean;
   /** Hold one of the prints up, by its sleeve's name. */
   onLook: (id: string) => void;
+  /** By slot, whether its introduction can be played here, and how. */
+  playable?: readonly boolean[];
+  onPlay?: (index: number, button: HTMLButtonElement) => void;
   /** Whose pack this is by the calendar, and by name where the day had one for it. */
   issue: PackIssue;
   /** Null until the streak query answers, which is a missing block and not a zero. */
@@ -186,6 +191,8 @@ export function PackSummary({
         revealed={revealed}
         universalBack={universalBack}
         onLook={onLook}
+        playable={playable}
+        onPlay={onPlay}
       />
       <PackReceipt
         slots={slots}

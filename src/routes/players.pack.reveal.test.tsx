@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import PackPage from "./players.pack";
+import { editionStyle } from "@/lib/card-edition";
 import { setMatchMedia } from "@/test/setup";
 import { leagueDay } from "@/lib/league-day";
 import type { PackRosterSlot, PackSecretSlot, PackSlot, PackStatus } from "@/lib/pack";
@@ -122,6 +123,7 @@ vi.mock("@/hooks/use-guest-session", () => ({
 }));
 vi.mock("@/hooks/use-print-settled", () => ({ usePrintSettled: () => true }));
 vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
+vi.mock("@/hooks/use-back-step", () => import("@/test/back-step"));
 /** What the server says about today, on top of the collection. */
 let said: Partial<PackStatus> = {};
 vi.mock("@/hooks/use-pack-status", async (importOriginal) => {
@@ -1004,6 +1006,90 @@ describe("a new secret with an introduction", () => {
     });
   });
 
+  describe("played from the recap", () => {
+    const again = () => screen.queryAllByRole("button", { name: /^Play intro/ });
+    const names = () => again().map((b) => b.getAttribute("aria-label"));
+    const over = () => screen.queryByRole("dialog", { name: /^Introducing/ });
+    const recap = () => screen.getByRole("button", { name: /^Look at/, hidden: true }).closest<HTMLElement>(".nf-pack-main")!; // prettier-ignore
+    const revealAll = async (cards: PackSlot[]) => {
+      const view = await onTheStand(cards);
+      fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+      for (let ms = 0; ms < 40_000 && step() !== null; ms += 50) await pass(50);
+      await pass(3_000);
+      return view;
+    };
+
+    it("plays one that Reveal all skipped, and only shows it", async () => {
+      await revealAll([secret("mythic")]);
+      expect(names()).toEqual(["Play intro, Pickles"]);
+      expect(loadIntroFilm.mock.calls.length + loadIntroAhead.mock.calls.length).toBeLessThan(3);
+      loadIntroFilm.mockClear();
+      const dealt = openPack.mock.calls.length;
+      vi.mocked(savePackState).mockClear();
+      collectCard.mockClear();
+      vi.mocked(cardAudio).mockClear();
+
+      fireEvent.click(again()[0]!);
+      expect(cardAudio).toHaveBeenCalled();
+      await pass(100);
+      expect(over()).toHaveAccessibleName("Introducing Pickles");
+      expect(loadIntroFilm.mock.calls).toEqual([[FILM]]);
+      expect(recap()).toHaveAttribute("inert");
+      act(() => engine.last().onEnd());
+      await pass(1_000);
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      expect(over()).toBeNull();
+      expect(recap()).not.toHaveAttribute("inert");
+      expect(again()[0]).toHaveFocus();
+      // Not a pull, not a reveal, and nothing that was put down anywhere.
+      await pass(3_000);
+      expect(openPack).toHaveBeenCalledTimes(dealt);
+      expect(savePackState).not.toHaveBeenCalled();
+      expect(collectCard).not.toHaveBeenCalled();
+      expect(burst).toHaveBeenCalledTimes(1);
+    });
+
+    it("fetches nothing before it is asked for", async () => {
+      const three = ["sec-1", "sec-2", "sec-3"].map((id) => secret("rare", { id, card: { ...secret("rare").card, id, name: id } })); // prettier-ignore
+      owned.films = Object.fromEntries(three.map(({ id }) => [id, `/${id}.webp.intro.webp`]));
+      await revealAll(three);
+      expect(names()).toEqual(three.map(({ id }) => `Play intro, ${id}`));
+      const wanted = [...loadIntroFilm.mock.calls, ...loadIntroAhead.mock.calls].flat();
+      expect(wanted).not.toContain("/sec-3.webp.intro.webp");
+      fireEvent.click(again()[2]!);
+      await pass(100);
+      expect(loadIntroFilm).toHaveBeenLastCalledWith("/sec-3.webp.intro.webp");
+    });
+
+    it("goes by what is theirs at that moment, and by the phone", async () => {
+      owned.films = {};
+      const { rerender } = await revealAll([secret("mythic")]);
+      expect(again()).toEqual([]);
+      // The address was late.
+      owned.films = { "sec-1": FILM };
+      rerender(<PackPage />);
+      expect(names()).toEqual(["Play intro, Pickles"]);
+      // The last copy of it has gone.
+      owned.films = {};
+      rerender(<PackPage />);
+      expect(again()).toEqual([]);
+    });
+
+    it("is not there for somebody who asked for less motion", async () => {
+      setMatchMedia((q) => q.includes("reduce"));
+      await revealAll([secret("mythic")]);
+      expect(again()).toEqual([]);
+    });
+
+    it("is there for somebody saving data, who gets none by itself", async () => {
+      savesData.mockReturnValue(true);
+      await revealAll([secret("mythic")]);
+      // Fetching ahead asks the same question for itself (intro-films.test.ts).
+      expect(loadIntroFilm).not.toHaveBeenCalled();
+      expect(names()).toEqual(["Play intro, Pickles"]);
+    });
+  });
+
   describe("what Reveal all says it costs", () => {
     const button = () => screen.getByRole("button", { name: "Reveal all" });
 
@@ -1183,6 +1269,20 @@ describe("a new athlete with an introduction", () => {
     // The film had music of its own, and nothing landed: the card was there all along.
     expect(playReveal).not.toHaveBeenCalled();
     expect(cue).not.toHaveBeenCalledWith("cardFace");
+  });
+
+  it("can be played again from the recap, in the finish that came out of the pack", async () => {
+    await onTheStand([platinum]);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    for (let ms = 0; ms < 20_000 && step() !== null; ms += 50) await pass(50);
+    await pass(3_000);
+    markCollected.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /^Play intro/ }));
+    await pass(100);
+    const again = screen.getByRole("dialog", { name: /^Introducing/ });
+    expect(loadIntroFilm).toHaveBeenLastCalledWith(FILM);
+    expect(again.style.getPropertyValue("--edn")).toBe(editionStyle("platinum").accent);
+    expect(markCollected).not.toHaveBeenCalled();
   });
 
   it("plays for somebody who had them before the film came out", async () => {

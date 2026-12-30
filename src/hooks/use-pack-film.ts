@@ -11,16 +11,19 @@ import { introOf, type OwnedSecret } from "@/lib/secret-cards";
 import type { StandFilm, StandSlot } from "@/lib/stand-view";
 
 /** Where the films are: a secret's in its owner's collection and nowhere else, an athlete's beside their art. */
-type Films = {
+export type Films = {
   mine: readonly OwnedSecret[] | undefined;
   cards: Record<string, CardUrls> | undefined;
 };
 
+/** The film of the card in a slot, for as long as whoever is asking may have it. */
+export const introFor = ({ kind, id }: PackSlot, { mine, cards }: Films) =>
+  (kind === "secret" ? introOf(mine, id) : cards?.[id]?.front?.intro) ?? null;
+
 /** Films are for the first copy, and for the first pull since the film came out. */
-function filmOf(stand: StandSlot | undefined, { mine, cards }: Films) {
+function filmOf(stand: StandSlot | undefined, films: Films) {
   if (!stand || (stand.outcome !== "new" && !stand.slot.filmOwed)) return null;
-  const { kind, id } = stand.slot;
-  return (kind === "secret" ? introOf(mine, id) : cards?.[id]?.front?.intro) ?? null;
+  return introFor(stand.slot, films);
 }
 
 /** The first film of a pack says how to leave it. Once is enough: the ones after it are kept clean. */

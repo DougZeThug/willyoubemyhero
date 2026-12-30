@@ -50,6 +50,19 @@ slot it was dealt in, wearing its prism edge, with its level pips and either its
 level line or — on a plain duplicate — the wink and what it would sell for. The
 subtitle admits a secret was in the pack only once it has been turned.
 
+**Its introduction.** A card that has one shows a small play button in the corner of its picture,
+"Play intro". It makes no difference whether the film played when the card was turned, was
+skipped, was not ready in time or was passed over by "Reveal all", and a copy you already had has
+the button too. It plays over the whole screen and ends on the card as it came out of this pack,
+with "Play again" and "Done". A tap skips to the card. "Done", Escape and the phone's own Back all
+lead to the recap as it was, with the focus on the same button. Nothing is dealt, written down or
+counted by it.
+
+The button goes by today and not by the day of the pack: it comes when a film's address comes in
+late, and goes when your last copy of a secret does. Nothing is downloaded before it is pressed,
+so with Data Saver on it is there too. Where no introduction plays at all, with reduced motion or
+in a browser that cannot draw one, there is no button.
+
 **Trading or selling a spare.** For a member with dust switched on, a spare's line ends in
 "Trade or sell". A tap opens a small window beside it with two buttons, "Trade this spare"
 first and "Sell for 15 dust" under it, and nothing has gone anywhere yet. A tap beside it or

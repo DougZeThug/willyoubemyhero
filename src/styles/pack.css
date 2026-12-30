@@ -470,13 +470,52 @@
   position: relative;
   width: 33%;
   aspect-ratio: 5/7;
-  cursor: pointer;
   rotate: var(--r);
   translate: var(--x) var(--y);
   transition:
     translate 180ms var(--ease-snap),
-    rotate 180ms var(--ease-snap),
-    scale 120ms var(--ease-snap);
+    rotate 180ms var(--ease-snap);
+}
+.nf-roll-look {
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  transition: scale 120ms var(--ease-snap);
+}
+/* A thumb's worth of it, and a coin to see. In the corner nothing lies over. */
+.nf-roll-play {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  cursor: pointer;
+}
+.nf-roll[data-count="3"] .nf-roll-card:nth-child(1) .nf-roll-play {
+  right: auto;
+  left: -4px;
+}
+.nf-roll-play > span {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+  background: oklch(0.14 0.03 283 / 74%);
+  box-shadow: 0 0 0 1px oklch(1 0 0 / 34%);
+  color: white;
+  transition: scale 120ms var(--ease-snap);
+}
+.nf-roll-play svg {
+  width: 11px;
+  height: 11px;
+  margin-left: 1.5px;
+  fill: currentColor;
+}
+.nf-roll-play:active > span {
+  scale: 0.88;
 }
 .nf-roll[data-count="3"] .nf-roll-card:nth-child(1) {
   --r: -8deg;
@@ -508,19 +547,31 @@
 .nf-roll[data-count="5"] .nf-roll-card:nth-child(4) {
   grid-column: 2 / span 2;
 }
-.nf-roll-card:focus-visible {
+.nf-roll-card:has(:focus-visible) {
   z-index: 2;
+}
+.nf-roll-look:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 4px;
 }
+.nf-roll-play:focus-visible {
+  outline: none;
+}
+.nf-roll-play:focus-visible > span {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
 /* Pressed back into the fan it came out of. */
-.nf-roll-card:active {
+.nf-roll-look:active {
   scale: 0.97;
 }
 @media (hover: hover) {
   .nf-roll-card:hover {
     --y: -6%;
     z-index: 2;
+  }
+  .nf-roll-play:hover > span {
+    background: oklch(0.14 0.03 283 / 92%);
   }
 }
 /* A sentence and not a word: at the size of the other shouts it is four lines on a small
