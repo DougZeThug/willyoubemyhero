@@ -60,7 +60,8 @@ its art. **Depth** is the effect where a card's subject stands out in front of i
 files, a depth map and a backdrop. An **introduction** is the card's own film, and is one
 file. "Download art" saves every card's artwork as one zip, you make the files from it
 somewhere else, and "Add files" takes the whole pile back at once, both kinds together, as files or
-as a zip.
+as a zip. A corrected card can come the same way: its new picture together with the depth and the film
+that were made from it.
 Beside the buttons it says how far you have got: "Depth on 3 of 12 cards · Introductions on
 1".
 
@@ -213,7 +214,13 @@ the moment you touch them rather than behind a Save button.
 - **Add files.** The id in the filename decides the card and nothing else does, so the
   names have to keep it, with `-maps`, `-backdrop` or `-introduction` added at the end.
   Every file is read and checked before the first one is sent. Then one request goes up
-  per depth pair and one per introduction, exactly as they were made.
+  per depth pair and one per introduction, exactly as they were made. A file ending in
+  `-new-art` replaces the card's picture, and only goes up when that card's depth map, backdrop
+  and introduction are in the same pile with the same number in their names, because a new picture
+  takes the old ones away. That number has to be higher than the one the card's picture has now: a
+  different picture under the same number is refused, and an older one never undoes a newer one. A
+  damaged picture, or a film in the place of one, is named before anything is sent. Adding the same
+  pile twice does no harm.
 - **Grant.** Hands the chosen participant that card, marked as a grant, so it
   neither collides with nor spends their once-a-day pull.
 - **Remove from the set.** A confirm box that states the rule out loud: "Anyone

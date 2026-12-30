@@ -72,6 +72,11 @@ podium is a fact about the real combine results.
 - **An introduction for a card that is already out can wait for the launch too**
   (`launch_films`, `20261228190000`). It is stored where an older published version of the
   app does not look, and plays from the launch on. A film a card had before plays until then.
+- **An introduction plays by itself at the first pull since it came out**, also for somebody who
+  held the card before that (`filmsOwed` in `src/lib/film-owed.server.ts`, counted over
+  `pack_opens` and `secret_card_pulls`; nothing is stored). A film that came with no launch has no
+  date and counts from January 1, 2027. Only a pack looks back like this. A
+  streak's reward and a bought pull deal a card somebody holds only when they hold them all.
 - **A new secret can wait for a launch** (`secret_cards.goes_live_at`, planned in
   `card_launch`, same migration). Until its time it is in no pack, no bonus, no grant
   and no trophy count: `card_is_out` is asked by every function that deals a card, so

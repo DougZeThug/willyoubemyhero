@@ -134,6 +134,7 @@ describe("sortCardFiles", () => {
   const maps = (id: string) => file(id, "-maps.webp");
   const backdrop = (id: string) => file(id, "-backdrop.webp");
   const film = (id: string) => file(id, "-introduction.webp");
+  const newArt = (id: string) => file(id, "-new-art.webp");
   const sized = (picked: File, size: number) => Object.defineProperty(picked, "size", { value: size }); // prettier-ignore
 
   it("pairs by the id in the name, whatever card the rest of it sounds like", () => {
@@ -155,6 +156,19 @@ describe("sortCardFiles", () => {
       { id: ID_B, name: "Tucker", version: "7", film: expect.any(File) },
       { id: ID_A, name: "Gary", version: "7", film: expect.any(File) },
     ]);
+  });
+
+  it("keeps new art together with all that was made from it", () => {
+    const { replacements, pairs, intros, problems } = sortCardFiles(
+      [film(ID_A), maps(ID_A), newArt(ID_A), backdrop(ID_A), film(ID_B)],
+      CARDS,
+    );
+    expect(problems).toEqual([]);
+    const [art, one] = [expect.any(File), { id: ID_A, name: "Gary", version: "7" }];
+    expect(replacements).toEqual([{ ...one, art, maps: art, backdrop: art, film: art }]);
+    // Not a second time by themselves.
+    expect(pairs).toEqual([]);
+    expect(intros.map((intro) => intro.id)).toEqual([ID_B]);
   });
 
   it("tells a card's bad film and its bad pair apart", () => {
@@ -211,6 +225,35 @@ describe("sortCardFiles", () => {
       "-introduction.webp is over 2.5 MB",
     ],
     ["a film with an id nobody has", [film(STRANGER)], "no card with that id"],
+    // Any of these would take away the depth and the film the card has now.
+    [
+      "new art by itself",
+      [newArt(ID_A)],
+      "Gary: new art has to come with its depth files and introduction",
+    ],
+    [
+      "new art without a film",
+      [newArt(ID_A), maps(ID_A), backdrop(ID_A)],
+      "Gary: new art has to come with its depth files and introduction",
+    ],
+    [
+      "new art with half its depth",
+      [newArt(ID_A), maps(ID_A), film(ID_A)],
+      "Gary: missing its backdrop file",
+    ],
+    [
+      "two new arts",
+      [newArt(ID_A), file(ID_A, "-new-art (1).webp"), maps(ID_A), backdrop(ID_A), film(ID_A)],
+      "Gary: two new art files",
+    ],
+    [
+      "new art of another version than its film",
+      [
+        new File(["x"], `gary--${ID_A}--8-new-art.webp`, { type: "image/webp" }),
+        ...[maps, backdrop, film].map((of) => of(ID_A)),
+      ],
+      "Gary: its files were made from different art",
+    ],
   ])("sends nothing for %s, and says so", (_label, files, says) => {
     // prettier-ignore
     const { pairs, intros, problems } = sortCardFiles([...files, maps(ID_B), backdrop(ID_B)], CARDS);

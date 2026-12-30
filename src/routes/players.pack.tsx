@@ -1125,13 +1125,14 @@ function PackPage() {
     try {
       // Hold while the light behind the card climbs to what the card is. The
       // pause is the whole trick — and a duplicate secret you have seen three
-      // times does not need the full production. The stand plays the climb; with
-      // reduced motion it draws none, so there would be nothing to wait for.
+      // times does not need the full production, nor a roster card no better than
+      // yours. Unless its film is about to rise out of that light. The stand plays the climb;
+      // with reduced motion it draws none, so there would be nothing to wait for.
       const reduce = prefersReducedMotionNow();
       const skipHold =
-        isSecret &&
         outcome === "duplicate" &&
-        (status.data?.secretsOwned ?? 0) > DUPE_CEREMONY_LIMIT;
+        !(packFilm.film.expected && !automatic) &&
+        (!isSecret || (status.data?.secretsOwned ?? 0) > DUPE_CEREMONY_LIMIT);
       const ladder = skipHold || reduce ? null : ladderFor(slot, outcome);
       if (ladder) {
         setPeeking(i);

@@ -49,6 +49,11 @@ describe("how long the climb is", () => {
     for (const edition of FINISHES) expect(ladderFor(roster(edition), "duplicate")).toBeNull();
   });
 
+  it("climbs for one of those when its film is still to come out of that light", () => {
+    const owed = { ...roster("gold"), filmOwed: true as const };
+    expect(ladderFor(owed, "duplicate")).toEqual(ladderFor(roster("gold"), "new"));
+  });
+
   it("still climbs for a secret you have", () => {
     expect(ladderFor(secret("epic"), "duplicate")?.ms).toBe(1340);
   });

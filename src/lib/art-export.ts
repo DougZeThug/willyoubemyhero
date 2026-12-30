@@ -3,6 +3,7 @@
 // A card's depth files and its introduction are made by hand from its art, so the filename
 // is all that says which card they belong to: `gary-the-grill--<card id>--<version>.webp`
 // goes out, and the same name with `maps`, `backdrop` or `introduction` after it comes back.
+// `new-art` is other art for the same card, and the version in its name is the one it will have.
 // Every upload box reads it from here, because one of those taken for a card face or for a
 // new card does damage.
 import type { CardLayers } from "./media";
@@ -12,10 +13,13 @@ export type LayerKind = keyof CardLayers;
 
 const MARKER = /--([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})--(.+)$/i;
 /** Loose about spelling, for the reason card-bulk-upload.tsx gives. Not mid-word: "roadmap". */
-const KIND_WORD = /(?:^|[^a-z])(maps?|back[^a-z0-9]*drops?|intro(?:duction)?s?)/i;
+const KIND_WORD = /(?:^|[^a-z])(maps?|back[^a-z0-9]*drops?|intro(?:duction)?s?|new[^a-z0-9]*art)/i;
 
-/** What a file adds to its card. Null is the art itself, so nothing else may ever be null. */
-export type ExportedKind = LayerKind | "intro" | null;
+/**
+ * What a file adds to its card. Null is the art as it was downloaded, so nothing else may ever
+ * be null: a whole download dropped back in must not replace every card.
+ */
+export type ExportedKind = LayerKind | "intro" | "newArt" | null;
 
 export type ExportedName = { id: string; version: string; kind: ExportedKind };
 
@@ -64,5 +68,6 @@ export function readExportName(filename: string): ExportedName | null {
 
 function kindOf(word: string): ExportedKind {
   if (word.startsWith("intro")) return "intro";
+  if (word.startsWith("new")) return "newArt";
   return word.startsWith("back") ? "backdrop" : "maps";
 }

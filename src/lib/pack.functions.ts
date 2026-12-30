@@ -5,6 +5,7 @@ import { startCardLayers } from "./media-sign.server";
 import { signSecretCard } from "./secret-cards.functions";
 import type { OpenPackResult, PackStatusResult, SecretCardRow } from "./secret-cards-rows";
 import type { OpenPackResponse, PackSlot, PackStatus } from "./pack";
+import { filmsOwed } from "./film-owed.server";
 import { sqlNull } from "./rpc-null";
 import { adminDb } from "./admin-db.server";
 import { activeEventId } from "./active-event.server";
@@ -63,6 +64,7 @@ export const openPack = createServerFn({ method: "POST" }).handler(
     }
 
     const layersOf = startCardLayers([...rows.values()].map((row) => row.art_path));
+    const owed = await filmsOwed(actor, pack, rows);
     const cards: PackSlot[] = [];
     for (const slot of pack.cards) {
       if (slot.kind === "roster") {
@@ -76,6 +78,7 @@ export const openPack = createServerFn({ method: "POST" }).handler(
           edition: slot.edition == null ? null : toEdition(slot.edition),
           heldBefore: slot.heldBefore ?? null,
           editionBefore: slot.editionBefore == null ? null : toEdition(slot.editionBefore),
+          ...(owed.has(slot.id) && { filmOwed: true }),
         });
         continue;
       }
@@ -97,6 +100,7 @@ export const openPack = createServerFn({ method: "POST" }).handler(
         // one of them in a season. Null rather than absent, so the client has
         // one shape to check.
         completedCollection: slot.completedCollection ?? null,
+        ...(owed.has(slot.id) && { filmOwed: true }),
       });
     }
 

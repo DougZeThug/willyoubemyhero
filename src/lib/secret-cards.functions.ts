@@ -1,5 +1,6 @@
 import { errorMessage } from "@/lib/errors";
 import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { knownActor } from "./require-auth.server";
 import { requireLeagueAdmin } from "./league-admin.server";
@@ -782,41 +783,91 @@ async function storeFirstArt(row: SecretCardRow, dataUrl: string): Promise<Added
   if (updated.length > 0) {
     return { name, ok: true, id, hasArt: true, version: artFile(path).version, already: false };
   }
-  const { data: now } = await db
-    .from("secret_cards")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle<SecretCardRow>();
-  if (now?.art_path !== path) await removePaths(db, [path]);
+  const now = await cameTooLate(db, id, path);
   if (!now?.art_path) throw new Error("That card was removed meanwhile.");
   return alreadyThere({ ...now, art_path: now.art_path });
 }
 
-/** Give a card other art: upload the bytes, then point the row at them. */
-async function storeArt(cardId: string, dataUrl: string) {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+/** What a card has after all, when `path` was uploaded for it and something else got there first. */
+async function cameTooLate(
+  db: SupabaseClient,
+  id: string,
+  path: string,
+): Promise<SecretCardRow | null> {
+  const { data: now, error } = await db
+    .from("secret_cards")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle<SecretCardRow>();
+  // Not knowing is no reason to delete: the same file sent twice has the same path.
+  if (error) throw error;
+  if (now?.art_path !== path) await removePaths(db, [path]);
+  return now;
+}
+
+/**
+ * Whether a card's art is already what is being sent under the same version.
+ *
+ * A corrected picture that kept the number of the download would otherwise be taken for the old
+ * one, and its depth and film would go beside a picture they were not made from.
+ */
+async function refuseOtherArt(db: SupabaseClient, path: string, dataUrl: string) {
+  const { data, error } = await db.storage.from("participant-photos").download(path);
+  if (error) throw error;
+  const there = new Uint8Array(await data.arrayBuffer());
+  const { bytes } = decodeImageDataUrl(dataUrl);
+  if (there.length === bytes.length && there.every((byte, i) => byte === bytes[i])) return;
+  throw new Error(
+    "This card has a different picture with the same number in its name. Make the number one higher in the names of all four files and add them again.",
+  );
+}
+
+/**
+ * Give a card other art: upload the bytes, then point the row at them.
+ *
+ * `version` is for art that comes with its depth and film, which carry it in their names. Sent a
+ * second time it is already there, so a batch that broke off is simply dropped again.
+ */
+async function storeArt(cardId: string, dataUrl: string, version?: string) {
   const db = await adminDb();
 
-  const { data: prev } = await db
+  const { data: prev, error: readErr } = await db
     .from("secret_cards")
     .select("art_path")
     .eq("id", cardId)
     .maybeSingle<Pick<SecretCardRow, "art_path">>();
+  // Unread, a newer picture would look like no picture at all.
+  if (readErr) throw readErr;
+  const before = prev?.art_path ?? null;
 
-  const path = await uploadArt(cardId, dataUrl, Date.now());
+  if (version && before) {
+    const now = artFile(before).version;
+    if (now === version) {
+      await refuseOtherArt(db, before, dataUrl);
+      return before;
+    }
+    // An old package found again must not undo a newer picture.
+    if (Number(now) > Number(version)) throw new Error("This card has newer art already.");
+  }
 
-  const { error: dbErr } = await db
-    .from("secret_cards")
-    .update({ art_path: path })
-    .eq("id", cardId);
+  const path = await uploadArt(cardId, dataUrl, version ? Number(version) : Date.now());
+
+  // Only over the art looked at above: a newer one can have come in during the upload.
+  const row = db.from("secret_cards").update({ art_path: path }).eq("id", cardId);
+  const { data: updated, error: dbErr } = await (
+    before ? row.eq("art_path", before) : row.is("art_path", null)
+  ).select("id");
   if (dbErr) throw dbErr;
+  if (updated.length === 0) {
+    const now = await cameTooLate(db, cardId, path);
+    if (now?.art_path === path) return path;
+    throw new Error("This card's art changed meanwhile. Add it again.");
+  }
 
   // Only bin the old file once the new one is safely referenced — the same
   // ordering uploadEventCardBack uses, so a failure never leaves a card pointing
   // at bytes that are gone.
-  if (prev?.art_path && prev.art_path !== path) {
-    await removePaths(supabaseAdmin, filesBesideArt(prev.art_path));
-  }
+  if (before && before !== path) await removePaths(db, filesBesideArt(before));
   return path;
 }
 
@@ -826,10 +877,22 @@ function filesBesideArt(artPath: string): string[] {
 }
 
 export const uploadSecretCardArt = createServerFn({ method: "POST" })
-  .validator((d: unknown) => z.object({ id: zuuid(), dataUrl: cardArt }).parse(d))
+  .validator((d: unknown) =>
+    z
+      .object({
+        id: zuuid(),
+        dataUrl: cardArt,
+        // A moment in milliseconds, like every version this app gives.
+        version: z
+          .string()
+          .regex(/^\d{13}$/)
+          .optional(),
+      })
+      .parse(d),
+  )
   .handler(async ({ data }) => {
     await requireLeagueAdmin();
-    const path = await storeArt(data.id, data.dataUrl);
+    const path = await storeArt(data.id, data.dataUrl, data.version);
     return { ok: true as const, url: await signPath(path) };
   });
 
