@@ -103,9 +103,11 @@ there only while that copy is yours: not once it has left, and not while the rec
 is still asking.
 
 Put away, the card goes back to its place among the others, and the page under it can be
-pressed from the moment it is in sight, not only once the card is home. Only the bar at the
-top waits for that: "Back" lay over it, and a second tap on "Back" is not a wish to leave the
-pack.
+pressed from the moment it is in sight, not only once the card is home. Only the very spot of
+"Back" does nothing for half a second: a second tap there is the rest of the first one, and not a
+wish for the card, the sale or the way out of the pack that lies under it. The same goes for every
+way back out of a card's details, and for "Done" and the tap that skips an introduction played
+again.
 
 **Opened again later.** The pack can be looked at all day, and the receipt goes on
 saying what each card was when it came out: its level, its finish, its stamp. What

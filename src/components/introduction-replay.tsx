@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { Clapperboard } from "lucide-react";
 import { HoloCard, type HoloGestures } from "@/components/holo-card";
 import { IntroFilmLayer, type RunningFilm } from "@/components/intro-film-layer";
@@ -11,6 +18,7 @@ import type { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import { useBodyScrollLock, useEscape, useModalSurface } from "@/hooks/use-modal-surface";
 import type { Edition } from "@/lib/card-edition";
 import type { Rarity } from "@/lib/card-rarity";
+import { swallowSecondTap } from "@/lib/double-tap";
 import type { CardUrls, ImageUrlSet } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
@@ -182,7 +190,11 @@ function ReplayScreen({
         <button
           type="button"
           aria-label="Skip"
-          onClick={film.skip}
+          onClick={(e) => {
+            // The live card is there a moment later, and a tap turns that over.
+            swallowSecondTap(e);
+            film.skip();
+          }}
           className="absolute inset-0 cursor-default outline-none"
         />
       )}
@@ -202,13 +214,17 @@ function ReplayButtons({
   onDone: () => void;
 }) {
   if (stage === "film" || stage === "ending") return null;
+  const leave = (e: MouseEvent) => {
+    swallowSecondTap(e);
+    onDone();
+  };
   return (
     <div className="absolute inset-x-0 bottom-0 flex justify-center gap-3 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
       {stage === "waiting" ? (
         // Late, so that it does not flash by when the film is here already.
         <button
           type="button"
-          onClick={onDone}
+          onClick={leave}
           className="nf-btn nf-btn-alt nf-btn-sm animate-in fade-in fill-mode-backwards delay-700 duration-200"
         >
           Cancel
@@ -218,7 +234,7 @@ function ReplayButtons({
           <button type="button" onClick={onAgain} className="nf-btn nf-btn-alt nf-btn-sm">
             {stage === "failed" ? "Try again" : "Play again"}
           </button>
-          <button type="button" onClick={onDone} className="nf-btn nf-btn-alt nf-btn-sm">
+          <button type="button" onClick={leave} className="nf-btn nf-btn-alt nf-btn-sm">
             Done
           </button>
         </>
