@@ -73,6 +73,16 @@ export function onScreen(
   return [(sx * c - sy * k) * warp[0] + screen[0], (sx * k + sy * c) * warp[1] + screen[1]];
 }
 
+/**
+ * How far the place may be seen to the left and to the right, on the card. It is drawn past its own
+ * picture, mirrored, to have something that goes dark there. A film shot for the card's own place
+ * has the card itself for a place, and nothing darkens what is seen as it is printed: a wide screen
+ * would have the card's blurred edge standing on both sides of the shot. So it ends with the shot.
+ */
+export function placeSides({ whole, props: [shot] }: IntroMeta): [number, number] {
+  return whole && shot ? [shot[0], shot[0] + shot[2]] : [-1e5, 1e5];
+}
+
 /** Where a point at that depth is seen on the card's plane, and how much larger. */
 export function throughEye(
   { home, eye }: Lens,
