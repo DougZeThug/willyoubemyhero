@@ -1197,6 +1197,30 @@ describe("a price being named while the collection changes", () => {
     expect(listFn).toHaveBeenCalledWith(listed("rare"));
   });
 
+  // Going back is open while the collection is asked, so another card can be on the step by then.
+  it.each([
+    ["that it was not listed", { secrets: [secret("w-rare", "rare", { cardId: "of-wags", name: "Bean Ashby" })] }, "Not listed. Your copies just changed"], // prettier-ignore
+    ["that it is up", {}, "Up for 30 dust"],
+  ])("says %s to somebody who is pricing another card by then", async (_, over, says) => {
+    const bean = secret("w-rare", "rare", { cardId: "of-wags", name: "Bean Ashby" });
+    const all = { secrets: [rare, common, bean, { ...bean, pullId: "w-too" }] };
+    holds(all);
+    renderStall();
+    const sheet = await pricing(/Kit Moss/, RARE);
+    let answer = (_: unknown) => {};
+    sparesFn.mockReturnValue(new Promise((done) => (answer = done)));
+    await userEvent.click(go(sheet));
+    await userEvent.click(sheet.getByRole("button", { name: "Back" }));
+    const list = within(await screen.findByRole("dialog", { name: "List a spare" }));
+    await userEvent.click(list.getByRole("button", { name: /Bean Ashby/ }));
+    await userEvent.click(list.getAllByRole("button", { name: RARE })[0]!);
+    await act(async () => answer({ participantId: ME, ownedRoster: [], roster: [], blocked: [], ...all, ...over })); // prettier-ignore
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(says));
+    const other = screen.getByRole("dialog", { name: "Set a price" });
+    expect(other).toHaveAttribute("data-state", "open");
+    expect(within(other).getByText("Bean Ashby")).toBeInTheDocument();
+  });
+
   it("says so to somebody who had closed it by then", async () => {
     holds({ secrets: [rare, common] });
     renderStall();

@@ -396,10 +396,12 @@ export function MarketPanel({
             : { kind: "secret" as const, pullId: item.pullId, price },
       });
     },
-    onSuccess: (res) => {
+    onSuccess: (res, { read }) => {
+      // They can go back and pick another card while this one is on its way.
+      const another = staged && staged.key !== read.copy.key;
       if (!res.ok) {
         // The price step has the new answer by now and says itself what is in the way.
-        if (res.reason === "told" && staged) return;
+        if (res.reason === "told" && staged && !another) return;
         toast(LIST_REFUSALS[res.reason] ?? "Could not list that one");
         // Told here and not in the list it was picked from, so that one is behind.
         void invalidateSpares(qc, participantId);
@@ -408,7 +410,7 @@ export function MarketPanel({
       void qc.invalidateQueries({ queryKey: myStallKey(participantId) });
       // Both lists: each copy on them says whether it is up for sale.
       void invalidateSpares(qc, participantId);
-      closeListing();
+      if (!another) closeListing();
       cue("stamp");
       toast(`Up for ${res.price} dust`);
     },
