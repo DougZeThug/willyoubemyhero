@@ -126,6 +126,21 @@ async function loadImage(file: File): Promise<ImageBitmap | HTMLImageElement> {
   }
 }
 
+/**
+ * Throws for a file that is no picture, for one that takes the place of a good one. The server
+ * only sees that it calls itself WebP, and by then the old picture is on its way out.
+ */
+export async function assertPicture(file: File, what: string) {
+  if (await isIntroduction(file)) throw new Error(`${what} is an introduction, not a picture`);
+  let picture: ImageBitmap | HTMLImageElement;
+  try {
+    picture = await loadImage(file);
+  } catch (e) {
+    throw new Error(`${what} is damaged and does not open`, { cause: e });
+  }
+  if ("close" in picture) picture.close();
+}
+
 function encodesWebp(canvas: HTMLCanvasElement) {
   return canvas.toDataURL("image/webp").startsWith("data:image/webp");
 }

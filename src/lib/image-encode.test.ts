@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  assertPicture,
   encodeUploadImage,
   encodeUploadImageVariants,
   imageTypeOf,
@@ -61,6 +62,45 @@ describe("imageTypeOf", () => {
     // past the server's check.
     expect(imageTypeOf(new File([], "card.gif", { type: "image/gif" }))).toBe("image/gif");
     expect(imageTypeOf(new File([], "noextension", { type: "" }))).toBe("");
+  });
+});
+
+describe("assertPicture", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const webp = (bytes: Uint8Array) =>
+    new File([Uint8Array.from(bytes)], "x.webp", { type: "image/webp" });
+
+  it("lets a picture that opens through, and lets go of it", async () => {
+    const close = vi.fn();
+    vi.stubGlobal("createImageBitmap", () => Promise.resolve({ width: 1, height: 1, close }));
+    await expect(assertPicture(webp(TINY_WEBP), "the new art")).resolves.toBeUndefined();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("names one that is damaged", async () => {
+    vi.stubGlobal("createImageBitmap", () => Promise.reject(new Error("no")));
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined });
+    vi.stubGlobal(
+      "Image",
+      class {
+        onerror: () => void = () => undefined;
+        set src(_: string) {
+          queueMicrotask(() => this.onerror());
+        }
+      },
+    );
+    await expect(assertPicture(webp(TINY_WEBP), "the new art")).rejects.toThrow(
+      "the new art is damaged and does not open",
+    );
+  });
+
+  it("names a film, which opens like a picture", async () => {
+    await expect(assertPicture(webp(buildIntroFile()), "the backdrop")).rejects.toThrow(
+      "the backdrop is an introduction, not a picture",
+    );
   });
 });
 

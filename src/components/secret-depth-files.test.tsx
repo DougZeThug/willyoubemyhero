@@ -1,6 +1,6 @@
 // The commissioner's round trip for depth and introductions: what is sent, what is left out and
 // named, and that the list is read again however the run ended.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
@@ -182,6 +182,15 @@ describe("adding files", () => {
 
   describe("new art for a card", () => {
     const whole = (id: string) => [film(id), ...pair(id), named(id, "new-art", `art of ${id}`)];
+    // jsdom opens no pictures.
+    const opens = vi.fn();
+    beforeEach(() => {
+      opens.mockReset().mockResolvedValue({ width: 1, height: 1, close: () => undefined });
+      vi.stubGlobal("createImageBitmap", opens);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
 
     it("sends the art first and then what was made from it, all with the version in the names", async () => {
       const order: string[] = [];
@@ -217,6 +226,16 @@ describe("adding files", () => {
       expect(uploadSecretCardArt).not.toHaveBeenCalled();
     });
 
+    it("keeps the art back when a film is called its backdrop", async () => {
+      show();
+      const [intro, maps, , art] = whole(GARY);
+      await add([intro, maps, named(GARY, "backdrop", FILM), art]);
+      expect(
+        await screen.findByText("Gary: the backdrop is an introduction, not a picture"),
+      ).toBeInTheDocument();
+      expect(uploadSecretCardArt).not.toHaveBeenCalled();
+    });
+
     it("sends nothing after art that was refused", async () => {
       uploadSecretCardArt.mockRejectedValue(new Error("This card has newer art already."));
       show();
@@ -235,6 +254,11 @@ describe("adding files", () => {
           "Gary: its new art is up without all that goes with it. Add its files again: offline",
         ),
       ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "Added new art to 1 card, but not everything went up",
+        ),
+      );
     });
   });
 

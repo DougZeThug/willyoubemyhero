@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import type { SecretCardAdminRow } from "@/components/secret-card-tile";
 import { useAdminAction } from "@/hooks/use-admin-action";
 import { errorMessage } from "@/lib/errors";
-import { snapshotFile, untouchedDataUrl } from "@/lib/image-encode";
+import { assertPicture, snapshotFile, untouchedDataUrl } from "@/lib/image-encode";
 import { INTRO_PROBLEM, readIntroUpload } from "@/lib/intro-upload";
 import { unpack } from "@/lib/new-cards";
 import { secretCardsKey } from "@/lib/query-keys";
@@ -62,7 +62,13 @@ function countOf(upload: Upload): keyof Added {
 async function readUpload(upload: Upload): Promise<Upload> {
   if ("art" in upload) {
     const art = await snapshotFile(upload.art);
-    return { ...upload, ...(await readDepth(upload)), film: await readFilm(upload), art };
+    const { maps, backdrop } = await readDepth(upload);
+    const film = await readFilm(upload);
+    // Before anything is sent, because the new art takes the old depth and film away with it.
+    await assertPicture(art, "the new art");
+    await assertPicture(maps, "the depth map");
+    await assertPicture(backdrop, "the backdrop");
+    return { ...upload, art, maps, backdrop, film };
   }
   if ("film" in upload) return { ...upload, film: await readFilm(upload) };
   return { ...upload, ...(await readDepth(upload)) };
@@ -145,12 +151,18 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
     setProgress(null);
   }
 
-  async function send(upload: Upload) {
-    if (!("art" in upload)) return sendExtras(upload);
+  async function send(upload: Upload, added: Added) {
+    if (!("art" in upload)) {
+      await sendExtras(upload);
+      added[countOf(upload)] += 1;
+      return;
+    }
     // First, because the rest is only taken for the art it was made from. Its own bytes, too: the
     // depth was cut from exactly this picture.
     const { id, version, art } = upload;
     await newArtFn({ data: { id, version, dataUrl: await untouchedDataUrl(art) } });
+    // Counted here: it is up, whatever becomes of the rest.
+    added.art += 1;
     try {
       await sendExtras(upload);
     } catch (e) {
@@ -192,8 +204,7 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
         for (const [index, upload] of read.entries()) {
           setProgress(`Uploading ${index + 1} of ${read.length}. Keep this page open.`);
           try {
-            await send(upload);
-            added[countOf(upload)] += 1;
+            await send(upload, added);
           } catch (e) {
             found.push(problemWith(upload, errorMessage(e, "upload failed")));
           }
@@ -218,7 +229,8 @@ export function SecretDepthFiles({ cards }: { cards: SecretCardAdminRow[] }) {
         Depth files make a card&apos;s subject stand out from its background. Download the art, make
         a <code>-maps</code> and a <code>-backdrop</code> WebP for each card, and keep the rest of
         the filename as it is. An <code>-introduction</code> file is the film of a card, and a{" "}
-        <code>-new-art</code> file with all three replaces the card. A zip of them works too.
+        <code>-new-art</code> file with all three, under a higher number, replaces the card. A zip
+        of them works too.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button

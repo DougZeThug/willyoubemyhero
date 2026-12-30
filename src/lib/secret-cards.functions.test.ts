@@ -815,8 +815,12 @@ describe("the admin catalogue", () => {
   const upload = (mime = "image/webp", body = btoa("hello world!!")) =>
     call("uploadSecretCardArt", { id: CARD_ID, dataUrl: `data:${mime};base64,${body}` }, asAdmin());
 
+  /** What an update answers that found the card as it was read. */
+  const written = { "secret_cards.update": { data: [{ id: CARD_ID }] } };
+
   it("uploads first art to a path that gives nothing away", async () => {
     withDb({
+      ...written,
       "secret_cards.select": { data: { art_path: null } },
       "storage.createSignedUrl": { data: { signedUrl: "https://signed/art" } },
     });
@@ -831,6 +835,7 @@ describe("the admin catalogue", () => {
 
   it("only bins the old art, its depth and its film after the row points at the new file", async () => {
     withDb({
+      ...written,
       "secret_cards.select": { data: { art_path: "secrets/x/art-old.webp" } },
       "storage.createSignedUrl": { data: { signedUrl: "https://signed/art" } },
     });
@@ -849,31 +854,77 @@ describe("the admin catalogue", () => {
 
   describe("art that comes with its depth and film", () => {
     const VERSION = "1798000000000";
+    const PICTURE = "hello world!!";
+    const MINE = `secrets/${CARD_ID}/art-${VERSION}.webp`;
     const uploadAs = (version: string) => {
-      const dataUrl = `data:image/webp;base64,${btoa("hello world!!")}`;
+      const dataUrl = `data:image/webp;base64,${btoa(PICTURE)}`;
       return call("uploadSecretCardArt", { id: CARD_ID, dataUrl, version }, asAdmin());
     };
-    const withArt = (art_path: string) =>
+    const withArt = (art_path: string, stored = PICTURE) =>
       withDb({
+        ...written,
         "secret_cards.select": { data: { art_path } },
+        "storage.download": { data: new Blob([stored]) },
         "storage.createSignedUrl": { data: { signedUrl: "https://signed/art" } },
       });
 
     it("goes where its files expect it", async () => {
       withArt("secrets/x/art-1700000000000.png");
       await uploadAs(VERSION);
-      expect(mock.storageBucket.upload.mock.calls[0][0]).toBe(
-        `secrets/${CARD_ID}/art-${VERSION}.webp`,
-      );
+      expect(mock.storageBucket.upload.mock.calls[0][0]).toBe(MINE);
       expect(mock.callsFor("secret_cards", "update")).toHaveLength(1);
     });
 
     it("changes nothing when it is there already", async () => {
-      withArt(`secrets/${CARD_ID}/art-${VERSION}.webp`);
+      withArt(MINE);
       await expect(uploadAs(VERSION)).resolves.toMatchObject({ ok: true });
       expect(mock.storageBucket.upload).not.toHaveBeenCalled();
       expect(mock.storageBucket.remove).not.toHaveBeenCalled();
       expect(mock.callsFor("secret_cards", "update")).toHaveLength(0);
+    });
+
+    // Corrected from the download, whose name was kept. Its depth would go beside the old picture.
+    it.each(["hello world!?", "hello"])(
+      "refuses another picture under the same number (%s)",
+      async (stored) => {
+        withArt(MINE, stored);
+        await expect(uploadAs(VERSION)).rejects.toThrow("Make the number one higher");
+        expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+      },
+    );
+
+    it("sends nothing when the picture that is there cannot be looked at", async () => {
+      withDb({ "secret_cards.select": { error: { message: "no answer" } } });
+      await expect(uploadAs(VERSION)).rejects.toMatchObject({ message: "no answer" });
+      withDb({
+        "secret_cards.select": { data: { art_path: MINE } },
+        "storage.download": { error: { message: "gone" } },
+      });
+      await expect(uploadAs(VERSION)).rejects.toMatchObject({ message: "gone" });
+      expect(mock.storageBucket.upload).not.toHaveBeenCalled();
+    });
+
+    describe("when the card changes during the upload", () => {
+      const OLD = "secrets/x/art-1700000000000.png";
+      const meanwhile = (art_path: string) =>
+        withDb({
+          "secret_cards.select": [{ data: { art_path: OLD } }, { data: { art_path } }],
+          "secret_cards.update": { data: [] },
+          "storage.createSignedUrl": { data: { signedUrl: "https://signed/art" } },
+        });
+
+      it("leaves the newer picture and takes its own away again", async () => {
+        meanwhile("secrets/x/art-1799000000000.webp");
+        await expect(uploadAs(VERSION)).rejects.toThrow("This card's art changed meanwhile.");
+        expect(mock.eqValue(mock.callsFor("secret_cards", "update")[0], "art_path")).toBe(OLD);
+        expect(mock.storageBucket.remove.mock.calls).toEqual([[[MINE]]]);
+      });
+
+      it("is content when that was the same files sent twice", async () => {
+        meanwhile(MINE);
+        await expect(uploadAs(VERSION)).resolves.toMatchObject({ ok: true });
+        expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+      });
     });
 
     it("never undoes a newer picture", async () => {

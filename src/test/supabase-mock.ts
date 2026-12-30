@@ -185,6 +185,11 @@ export function createSupabaseMock(responses: SupabaseResponses = {}) {
         return { data: r.data, error: r.error };
       },
     ),
+    download: vi.fn(async (path: string) => {
+      void path;
+      const r = resolve("storage.download");
+      return { data: r.data, error: r.error };
+    }),
     remove: vi.fn(async (paths: string[]) => {
       void paths;
       const r = resolve("storage.remove");

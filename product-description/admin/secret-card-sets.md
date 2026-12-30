@@ -217,8 +217,10 @@ the moment you touch them rather than behind a Save button.
   per depth pair and one per introduction, exactly as they were made. A file ending in
   `-new-art` replaces the card's picture, and only goes up when that card's depth map, backdrop
   and introduction are in the same pile with the same number in their names, because a new picture
-  takes the old ones away. Adding the same pile twice does no harm, and an older one never undoes a
-  newer picture.
+  takes the old ones away. That number has to be higher than the one the card's picture has now: a
+  different picture under the same number is refused, and an older one never undoes a newer one. A
+  damaged picture, or a film in the place of one, is named before anything is sent. Adding the same
+  pile twice does no harm.
 - **Grant.** Hands the chosen participant that card, marked as a grant, so it
   neither collides with nor spends their once-a-day pull.
 - **Remove from the set.** A confirm box that states the rule out loud: "Anyone
