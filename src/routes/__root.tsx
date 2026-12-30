@@ -181,13 +181,14 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en">
       <head>
         <HeadContent />
+        {/* Before the first button is drawn, and for the reason below not in the route's `scripts`. */}
+        <script dangerouslySetInnerHTML={{ __html: EARLY_TAP_SCRIPT }} />
       </head>
       <body suppressHydrationWarning>
         {children}
         {/* Here and not in the route's `scripts`: the router takes those out of the page and puts
             them in again on every change of screen, and a script put in again runs again. The
             install service then left one more badge in the corner per screen, on the same spot. */}
-        <script dangerouslySetInnerHTML={{ __html: EARLY_TAP_SCRIPT }} />
         <script src="https://progressier.app/exUpvbkPunrEKfGQew3K/script.js" defer />
         <Scripts />
       </body>
