@@ -99,9 +99,10 @@ as it is there to give.
 
 "Cancel", or going back by any other way, leads to the receipt again: the same line at the same height
 on the screen, with the focus on what was pressed, or on the card where nothing can be done with the
-copy any more. That waits for the pack and the vault to answer, however long they take, and is
-dropped for somebody who has scrolled, tapped or typed in the meantime. A pack page opened from anywhere
-else starts at its top.
+copy any more. That waits for the pack and the vault to answer, however long they take. A page that
+was scrolled in the meantime stays where it was scrolled to, and only the focus goes back to that line;
+a focus that has gone to something else by then stays there. A pack page opened from anywhere else
+starts at its top.
 
 **An upgrade** ends in "Compare copies" instead. "This spare" would be the better one there,
 which is what the line is about, so the window has every copy of the card you hold, the plainest
