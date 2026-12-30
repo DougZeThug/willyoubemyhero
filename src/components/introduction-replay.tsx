@@ -275,6 +275,9 @@ function ReplayButtons({
     <div
       ref={ref}
       style={coming ? { visibility: "hidden" } : undefined}
+      // For the focus trap, which does not look at what can be seen: Tab from the one big button
+      // would be left to go on to these, and the browser passes them over and out of the film.
+      inert={coming}
       className="absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-x-3 gap-y-2 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
     >
       {stage === "still" && (

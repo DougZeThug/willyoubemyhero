@@ -173,6 +173,18 @@ describe("the replay", () => {
     expect(chip()).toHaveFocus();
   });
 
+  it("keeps the focus in the film, whose buttons have their place but not their turn yet", async () => {
+    await open();
+    button("Skip").focus();
+    expect(fireEvent.keyDown(button("Skip"), { key: "Tab" })).toBe(false);
+    expect(button("Skip")).toHaveFocus();
+    act(() => engine.last().onEnd());
+    await pass(300);
+    button("Play again").focus();
+    // The browser's own Tab goes on to "Done" from here.
+    expect(fireEvent.keyDown(button("Play again"), { key: "Tab" })).toBe(true);
+  });
+
   it("skips to the card on a tap", async () => {
     await open();
     fireEvent.click(button("Skip"));

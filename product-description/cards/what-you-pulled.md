@@ -61,7 +61,7 @@ counted by it.
 The film uses the whole screen and comes down onto the card where there is room for it over the two
 buttons. With large letters on a small phone they stand under each other, and the card is then
 higher up and as much smaller as it has to be. No button lies over it, also when the phone is
-turned.
+turned, as long as about 100 px of the screen are left above them. In a window lower than that the card stops getting smaller and its foot goes under the buttons.
 
 The button goes by today and not by the day of the pack: it comes when a film's address comes in
 late, and goes when your last copy of a secret does. Nothing is downloaded before it is pressed,
