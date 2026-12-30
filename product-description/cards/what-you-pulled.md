@@ -63,10 +63,14 @@ late, and goes when your last copy of a secret does. Nothing is downloaded befor
 so with Data Saver on it is there too. Where no introduction plays at all, with reduced motion or
 in a browser that cannot draw one, there is no button.
 
-Some browsers can draw but have no way to decode the video that nearly every film is made with. Which
-films need it stands at the front of the file, so that much of it is read and no more. The card then
-comes up at once, with "This browser can't play it." and "Done". "Try again" is only for a film that
-did not load. An introduction without video in it plays there like anywhere else.
+Some browsers can draw but have no way to decode the video that nearly every film is made with. The
+card then comes up instead, with "This browser can't play it." and "Done". "Try again" is only for a
+film that did not load. An introduction without video in it plays there like anywhere else.
+
+> Technical note: which films need the video stands at the front of the file. A browser without any
+> decoder reads that much and no more, so its card comes up at once. One that has a decoder but not
+> for this kind of video finds out from the first film, which it downloads whole; from then on it
+> stops at the front as well.
 
 A card's name is never cut short on the receipt. In large type or on a small phone it takes as many
 lines as it needs, and the stamp and the button go under it where there is no room beside it.
@@ -123,7 +127,9 @@ no way to sell, only "Keep it" and "Try again". What the question said goes alon
 finish of the copy, what it pays and every copy that stays. If any of it is no longer true
 at the very moment of the sale, because another phone was quicker, nothing is sold. The line beside
 the button says "Not sold. Your copies just changed", the question shows what is true now, and it
-takes another press to sell on that. Put away, by its button or Escape, the
+takes another press to sell on that. (The database has to have
+been given a function for that: see
+[the tap that starts something](../dust/milling-and-selling.md#the-tap-that-starts-something).) Put away, by its button or Escape, the
 focus is back on the button at the end of that line, or on the card's name in it when that
 button has gone.
 

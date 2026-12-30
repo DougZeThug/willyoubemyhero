@@ -116,6 +116,13 @@ sold. Your copies just changed" and shows its terms anew, with "Got it" before i
 pressed again. A burn says "Not burned. Your copies just changed" and goes back to the
 list.
 
+> Technical note: the comparison is `sell_copy_as_agreed`, which is added to the live
+> database by hand. Until that has been done the app sells through the older functions,
+> which ask for the copy and not for what was read. Everything in the list below is still
+> checked under the lock then, and the phone still asks for the collection before it sells,
+> but a change in the very last instant goes unnoticed: a secret can be sold with other
+> copies staying than were read.
+
 What is decided at that instant, and decided in Postgres rather than on the
 phone:
 

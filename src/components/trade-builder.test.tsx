@@ -824,22 +824,30 @@ describe("arriving from a card", () => {
 
   it("has the print beside the sentence, and none where there is nothing of theirs to show", () => {
     const give = { side: "give", kind: "roster", eventParticipantId: "ep-alice" } as const;
-    // Nothing for whoever goes by ear: the sentence says all of it.
-    const shown = () =>
-      screen
-        .getByText(/^(Offer|Asking|That copy)/)
-        .parentElement!.querySelector("img[alt=''], [aria-hidden]");
-    const names = [
-      [{ side: "give", kind: "secret", secretCardId: "", name: "Gary The Grill" }, true],
-      [give, true],
-      [{ ...give, copyId: "sold-since" }, false],
-      [ASK, false],
-    ] as const;
-    for (const [intent, seen] of names) {
-      const { unmount } = renderBuilder({ intent });
-      expect(!!shown(), JSON.stringify(intent)).toBe(seen);
+    const gary = { side: "give", kind: "secret", secretCardId: "", name: "Gary The Grill" } as const; // prettier-ignore
+    const mine = SPARES.current[ME]!;
+    SPARES.current[ME] = { ...mine, secrets: mine.secrets.map((s) => ({ ...s, artUrl: "/gary.webp" })) }; // prettier-ignore
+    const lookup = (id: string) => ({ name: NAMES[id]!, frontUrl: `/${id}.webp`, rarity: rarityStyle("base") }); // prettier-ignore
+    for (const [intent, art] of [
+      [gary, "/gary.webp"],
+      [give, "/ep-alice.webp"],
+      [{ ...give, copyId: "sold-since" }, null],
+      [ASK, null],
+    ] as const) {
+      const { unmount } = renderBuilder({ intent, lookup });
+      const beside = screen.getByText(/^(Offer|Asking|That copy)/).parentElement!;
+      // Nothing for whoever goes by ear: the sentence says all of it.
+      const print = beside.querySelector("img[alt='']");
+      expect(print?.getAttribute("src") ?? null, JSON.stringify(intent)).toBe(art);
       unmount();
     }
+  });
+
+  it("has the frame with the letters in it for a print without a picture", () => {
+    renderBuilder({ intent: { side: "give", kind: "roster", eventParticipantId: "ep-alice" } });
+    const beside = screen.getByText(/^Offer/).parentElement!;
+    expect(beside.querySelector("img")).toBeNull();
+    expect(beside.querySelector("[aria-hidden]")).toHaveTextContent("AA");
   });
 
   it("never calls somebody's only copy a spare", async () => {
