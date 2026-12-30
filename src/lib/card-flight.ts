@@ -14,6 +14,8 @@ export const FLIGHT_NAME = "nf-card";
 const FLIGHT_TYPE = "nf-flight";
 /** Worn as well on the way back, which is the shorter trip: they have seen the card. */
 const HOME_TYPE = "nf-home";
+/** And where what it leaves lay over the page, which can be pressed again from the first of it. */
+const OVER_PAGE_TYPE = "nf-over-page";
 /** The last card of a pack, off the stand and into the fan of the recap. */
 const RECAP_TYPE = "nf-recap";
 /** The print the fan has in front of that one, so it is dealt in behind it. */
@@ -144,7 +146,7 @@ export function flyCard(id: string, direction: "open" | "close", update: () => v
   }
   if (direction === "open") takeOff(id);
   const transition = document.startViewTransition({
-    types: direction === "open" ? [FLIGHT_TYPE] : [FLIGHT_TYPE, HOME_TYPE],
+    types: direction === "open" ? [FLIGHT_TYPE] : [FLIGHT_TYPE, HOME_TYPE, OVER_PAGE_TYPE],
     update: () => {
       flushSync(update);
       if (direction === "open") {

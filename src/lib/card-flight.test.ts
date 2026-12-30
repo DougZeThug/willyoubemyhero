@@ -198,7 +198,7 @@ describe("a card opened in place", () => {
     expect(named()).toEqual(["b"]);
     expect(start.mock.calls.map(([{ types }]) => types)).toEqual([
       ["nf-flight"],
-      ["nf-flight", "nf-home"],
+      ["nf-flight", "nf-home", "nf-over-page"],
     ]);
   });
 });

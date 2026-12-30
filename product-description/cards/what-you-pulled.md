@@ -76,6 +76,11 @@ says. It stays the copy this pack dealt, at the level it was dealt at. Those two
 there only while that copy is yours: not once it has left, and not while the receipt
 is still asking.
 
+Put away, the card goes back to its place among the others, and the page under it can be
+pressed from the moment it is in sight, not only once the card is home. Only the bar at the
+top waits for that: "Back" lay over it, and a second tap on "Back" is not a wish to leave the
+pack.
+
 **Opened again later.** The pack can be looked at all day, and the receipt goes on
 saying what each card was when it came out: its level, its finish, its stamp. What
 stands at the end of a line is about today, and about that very copy. Another copy

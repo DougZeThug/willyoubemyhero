@@ -221,6 +221,26 @@
 :root:active-view-transition-type(nf-home) {
   --flight: 180ms;
 }
+/* Home from something that lay over the page. That alone is pictured, and fades out over the page
+   itself: the browser takes no tap on what it is showing a picture of, so with the page in it a
+   finger that went straight on to the next button pressed nothing. */
+:root:active-view-transition-type(nf-over-page) {
+  view-transition-name: none;
+  &::view-transition {
+    pointer-events: none;
+  }
+  &::view-transition-old(nf-room) {
+    animation-duration: calc(var(--flight) * 0.8);
+  }
+  :is(.nf-quiet, :has(> .nf-viewer)) {
+    view-transition-name: nf-room;
+  }
+  /* All but the bar at the top, which the way back lay over. The second half of a double tap on it
+     lands there, and on a pack's recap that is the way out to the Vault. */
+  header:is(.nf-pack-top, .sticky) {
+    pointer-events: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
