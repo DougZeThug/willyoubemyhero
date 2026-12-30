@@ -104,12 +104,18 @@ export function IntroFilmLayer({
         onLost,
       });
     const open = async () => {
-      const [engine, file] = await Promise.all([loadIntroEngine(), loadIntroFilm(source.url)]);
+      // Fetched side by side and waited for one after the other: a film that can never play here
+      // is no better off with an engine, so one that is slow or did not come has no say in it.
+      const coming = loadIntroEngine();
+      coming.catch(() => undefined);
+      const file = await loadIntroFilm(source.url);
       if (gone()) return;
       if (file === UNDECODABLE) {
         tell.current.onFail("never");
         return;
       }
+      const engine = await coming;
+      if (gone()) return;
       const made = file && (await makeFilm(engine, file));
       if (gone()) {
         made?.dispose();

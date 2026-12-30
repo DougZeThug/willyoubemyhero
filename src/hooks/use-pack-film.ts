@@ -40,7 +40,8 @@ const IN_THE_RECAP = "recap";
 function useSkipCue(up: string | null) {
   /** The film that said it: its card, on the stand. */
   const [teller, setTeller] = useState<string | null>(null);
-  if (up !== null && teller === null) setTeller(up);
+  // Started behind a locked screen it is over at once, and nobody has read it.
+  if (up !== null && teller === null && !document.hidden) setTeller(up);
   return {
     onStand: up !== null && (teller ?? up) === up,
     inRecap: { due: teller === null, said: () => setTeller((was) => was ?? IN_THE_RECAP) },

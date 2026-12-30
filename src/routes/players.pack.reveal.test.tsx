@@ -1,7 +1,7 @@
 // How long a card holds before it turns, what is written down when it does, and what "Reveal all"
 // waits for. The clock is the test here, so it is a fake one and its own file: the others are on
 // real timers.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import PackPage from "./players.pack";
@@ -1098,6 +1098,36 @@ describe("a new secret with an introduction", () => {
         expect(over()).toBeInTheDocument();
         expect(said()).toBe(false);
       });
+
+      it.each(["in the recap", "on the stand"])(
+        "is still to be said after one behind a locked screen %s",
+        async (where) => {
+          const hidden = vi.spyOn(document, "hidden", "get");
+          onTestFinished(() => hidden.mockRestore());
+          if (where === "in the recap") {
+            await revealAll(two);
+            hidden.mockReturnValue(true);
+            await playIntro(0);
+          } else {
+            await onTheStand(two);
+            await pass(500);
+            hidden.mockReturnValue(true);
+            tap();
+            for (let ms = 0; ms < 5_000 && !engine.film.play.mock.calls.length; ms += 50)
+              await pass(50);
+          }
+          await endIt();
+          hidden.mockReturnValue(false);
+          await pass(3_000);
+          if (over()) press("Done");
+          if (step() !== null) press("Reveal all");
+          for (let ms = 0; ms < 40_000 && step() !== null; ms += 50) await pass(50);
+          await pass(3_000);
+          await playIntro(1);
+          expect(engine.film.play).toHaveBeenCalledTimes(2);
+          expect(said()).toBe(true);
+        },
+      );
 
       it.each<[string, () => void]>([
         ["did not load", () => loadIntroFilm.mockResolvedValue(null)],

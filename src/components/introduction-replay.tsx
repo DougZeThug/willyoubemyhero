@@ -181,7 +181,8 @@ function ReplayScreen({
             onStart={(running) => {
               setFilm(running);
               setStage("film");
-              if (!cue?.due) return;
+              // One started behind a locked screen is over at once, and has told nobody anything.
+              if (!cue?.due || document.hidden) return;
               setHint(true);
               cue.said();
             }}

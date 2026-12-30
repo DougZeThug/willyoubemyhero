@@ -229,6 +229,19 @@ describe("a replay that goes wrong", () => {
     expect(chip()).toHaveFocus();
   });
 
+  it.each<[string, () => unknown]>([
+    ["cannot be fetched", () => loadIntroEngine.mockRejectedValue(new Error("404"))],
+    ["never comes", () => loadIntroEngine.mockReturnValue(new Promise(() => undefined))],
+  ])("does not need the engine to say that, so one that %s changes nothing", async (_, breakIt) => {
+    loadIntroFilm.mockResolvedValue(UNDECODABLE);
+    breakIt();
+    await open();
+    await pass(16_000);
+    expect(shown.card?.interactive).toBe(true);
+    expect(screen.getByRole("status")).toHaveTextContent("This browser can’t play it.");
+    expect(within(dialog()!).queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
   it("can be left while it is still loading", async () => {
     loadIntroFilm.mockReturnValueOnce(new Promise(() => undefined));
     await open();
