@@ -14,6 +14,8 @@ export const INTRODUCTIONS_ON_LIVE: boolean = true;
 /**
  * Whether a card's film plays by itself the first time somebody pulls that card: an
  * athlete's or a secret's out of a pack, and a secret's as a streak reward and from the shop.
+ * In a pack, somebody who had the card before its film came out gets it at their first pull
+ * since (film-owed.server.ts).
  *
  * The switch for all of those. Set to false, every card turns over as one without a film
  * does, and the button on a card already owned is the way to see one again.

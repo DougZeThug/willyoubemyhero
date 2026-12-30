@@ -79,11 +79,12 @@ export function secretLadder(tier: string | null | undefined): Ladder {
  * known before the pack was opened, and its own fanfare plays when it lands.
  *
  * A roster card no better than the one you hold gets none: watching a glow while
- * your friends look at their cards is a tax.
+ * your friends look at their cards is a tax. One that is owed its film has a climb for it to rise
+ * out of, and whoever turns the card leaves it out when no film is coming after all.
  */
 export function ladderFor(slot: PackSlot, outcome: PackOutcome): Ladder | null {
   if (slot.kind === "secret") return secretLadder(slot.card.tier);
-  if (outcome === "duplicate") return null;
+  if (outcome === "duplicate" && !slot.filmOwed) return null;
   const rung = EDITION_ORDER.length - EDITION_ORDER.indexOf(toEdition(slot.edition));
   return nth(FINISH_CLIMBS, rung - 1);
 }

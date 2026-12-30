@@ -778,6 +778,53 @@ describe("a new secret with an introduction", () => {
     expect(saved()).toMatchObject({ revealed: [0] });
   });
 
+  it("plays for somebody who had the card before its film came out, as a duplicate", async () => {
+    owned.secrets = 20;
+    const had = secret("mythic", { duplicate: true, tierBefore: "mythic", filmOwed: true });
+    // With the climb it rises out of, which a duplicate no longer gets from somebody with this many.
+    await playing([had]);
+    act(() => engine.last().onEnd());
+    await pass(FILM_LANDS_MS + 3_000);
+    expect(film()).toBeNull();
+    expect(engine.film.play).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("heading", { name: "Pickles" })).toBeInTheDocument();
+    // Another copy, so none of what a first one gets.
+    expect(celebrateSecret).not.toHaveBeenCalled();
+    expect(screen.getByTestId("stand-news")).not.toHaveTextContent("First pull");
+  });
+
+  it.each<[string, PackSlot, () => void]>([
+    ["a secret, for somebody saving data", secret("mythic", { duplicate: true, tierBefore: "mythic", filmOwed: true }), () => savesData.mockReturnValue(true)], // prettier-ignore
+    ["a secret without one", secret("mythic", { duplicate: true, tierBefore: "mythic", filmOwed: true }), () => (owned.films = {})], // prettier-ignore
+    ["an athlete without one", roster("ep-1", { edition: "platinum", heldBefore: 1, editionBefore: "platinum", filmOwed: true }), () => undefined], // prettier-ignore
+  ])(
+    "keeps nobody waiting for a film that is owed and not coming: %s",
+    async (_, slot, arrange) => {
+      owned.secrets = 20;
+      arrange();
+      await onTheStand([slot]);
+      await pass(500);
+      expect(await holdOf()).toBe(0);
+      expect(engine.createIntroFilm).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves Reveal all as quick as it was over cards that are owed one", async () => {
+    owned.secrets = 20;
+    const again = secret("mythic", { duplicate: true, tierBefore: "mythic" });
+    const lasts = async (slot: PackSlot) => {
+      const { unmount } = await onTheStand([slot]);
+      await pass(500);
+      fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+      let ms = 0;
+      for (; ms < 12_000 && step() !== null; ms += 50) await pass(50);
+      unmount();
+      return ms;
+    };
+    expect(await lasts({ ...again, filmOwed: true })).toBe(await lasts(again));
+    expect(engine.film.play).not.toHaveBeenCalled();
+  });
+
   it("throws no confetti on a film that ends in a shower of its own", async () => {
     loadIntroFilm.mockResolvedValue({ meta: { W: 560, H: 784, whole: true } });
     await playing();
@@ -1020,6 +1067,14 @@ describe("a new athlete with an introduction", () => {
     // The film had music of its own, and nothing landed: the card was there all along.
     expect(playReveal).not.toHaveBeenCalled();
     expect(cue).not.toHaveBeenCalledWith("cardFace");
+  });
+
+  it("plays for somebody who had them before the film came out", async () => {
+    await playing([{ ...platinum, heldBefore: 1, editionBefore: "platinum", filmOwed: true }]);
+    act(() => engine.last().onEnd());
+    await pass(FILM_LANDS_MS);
+    expect(faceDown()).toBe(false);
+    expect(collectCard).toHaveBeenCalledTimes(1);
   });
 
   it("is theirs from the first frame, once, whatever becomes of the phone", async () => {
