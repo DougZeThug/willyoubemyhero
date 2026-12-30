@@ -276,7 +276,9 @@ both phones agree at their own pace.
 **Accessibility.** "List for 60 dust" is described by the card, its set and finish and what stays, so
 the button says which print it is about to anybody who does not see the picture. Every price is on its button as text, every level and finish
 is a word beside a colour, a face-down tile is labelled as one, and refusals are
-sentences. See [accessibility](../cross-cutting/accessibility.md).
+sentences. Closing "List a spare", from either of its steps and at any moment, puts the focus on the
+"List a spare" button of the stall, wherever the sheet was opened from: the button beside the shelf and
+the one under an empty shelf leave the page as the stall comes. See [accessibility](../cross-cutting/accessibility.md).
 
 ## Edge cases
 

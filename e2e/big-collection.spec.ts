@@ -86,6 +86,47 @@ test("the Market starts with the four that can go, and says which copy stays", a
   expect(writes(server)).toEqual([]);
 });
 
+// Beside the shelf and under an empty one, "List a spare" opens over the stall and leaves the page
+// as it does: there is no such button to go back to, and Tab began again at the top.
+for (const shelf of ["empty", "full"] as const) {
+  test(`"List a spare" has the focus again however it was left, from an ${shelf} shelf`, async ({
+    page,
+    server,
+  }) => {
+    await collector(page, server);
+    const item = { kind: "secret", name: "Ben Porch", artUrl: null, tier: "rare", concealed: false }; // prettier-ignore
+    const listing = { id: "l-1", sellerId: "p-bob", price: 120, createdAt: "2026-10-28T00:00:00Z", item }; // prettier-ignore
+    server.set("getMarketListings", {
+      listings: shelf === "empty" ? [] : [listing],
+      nudgeTopic: null,
+    });
+    const list = page.getByRole("button", { name: "List a spare" });
+    const sheet = page.getByRole("dialog");
+    for (const way of ["pointer", "keyboard", "at once"]) {
+      await page.goto("/players/shop");
+      await expect(list).toHaveCount(1);
+      if (way === "keyboard") await list.press("Enter");
+      else await list.click();
+      await expect(sheet).toBeVisible();
+      if (way !== "at once") {
+        // From the price step too. Its own Back is still a step and not the way out.
+        await sheet.getByRole("button", { name: new RegExp(secrets[38]!.name) }).click();
+        await sheet.getByRole("button", { name: /Rare.*You keep Mythic/ }).click();
+        await sheet.getByRole("button", { name: "Back" }).click();
+        await expect(page.getByRole("dialog", { name: "List a spare" })).toBeVisible();
+        await sheet.getByRole("button", { name: /Rare.*You keep Mythic/ }).click();
+        await expect(page.getByRole("dialog", { name: "Set a price" })).toBeVisible();
+      }
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+      await expect(list).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Back to cards" })).toBeFocused();
+    }
+    expect(writes(server)).toEqual([]);
+  });
+}
+
 test("a full Showcase takes a searched card for a named one, and keeps it over a reload", async ({
   page,
   server,

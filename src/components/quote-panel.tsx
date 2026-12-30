@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { PrintImage } from "@/components/print-image";
 import { SheetBody } from "@/components/sheet-body";
 import {
@@ -37,6 +37,7 @@ export function MarketSheet({
   title,
   step = title,
   description,
+  returnTo,
   children,
 }: {
   open: boolean;
@@ -45,11 +46,25 @@ export function MarketSheet({
   /** Which page of it is showing, where the title is the same for more than one. */
   step?: string;
   description: ReactNode;
+  /**
+   * Who has the focus once it is closed, where that may not be the button that was pressed: it
+   * can have left the page with the opening. A drawer finds its opener again by itself.
+   */
+  returnTo?: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 }) {
   return (
     <Drawer open={open} onOpenChange={(next) => !next && onClose()}>
-      <DrawerContent className="max-h-[85dvh]">
+      <DrawerContent
+        className="max-h-[85dvh]"
+        onCloseAutoFocus={(event) => {
+          const to = returnTo?.current;
+          if (!to || to.disabled) return;
+          event.preventDefault();
+          // Scrolled to if need be: it may not be where the page was left.
+          to.focus();
+        }}
+      >
         <SheetBody open={open}>
           <DrawerHeader>
             <DrawerTitle>{title}</DrawerTitle>

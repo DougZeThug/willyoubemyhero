@@ -292,6 +292,8 @@ export function MarketPanel({
   const [warned, setWarned] = useState(false);
   const [price, setPrice] = useState("");
   const [look, setLook] = useState(FRESH_LOOK);
+  /** "List a spare" on the stall, which every way into that sheet leads to. */
+  const lister = useRef<HTMLButtonElement>(null);
   /**
    * One id per purchase, reused until it lands: see spend-id.ts. The listing's own status
    * cannot key it — a retry finds it already sold, to this very caller. Per listing, so two
@@ -569,6 +571,7 @@ export function MarketPanel({
           {dustOn ? (
             <>
               <button
+                ref={lister}
                 type="button"
                 className="nf-btn w-full"
                 disabled={spares.isLoading}
@@ -716,6 +719,9 @@ export function MarketPanel({
         <MarketSheet
           open={listing}
           onClose={closeListing}
+          // From beside the shelf or under an empty one it opens over the stall, and the button
+          // that was pressed is gone or is another one by then.
+          returnTo={lister}
           title={staged ? "Set a price" : "List a spare"}
           description={
             staged
