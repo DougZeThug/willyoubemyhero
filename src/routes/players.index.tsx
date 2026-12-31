@@ -26,6 +26,7 @@ import { useWasMember } from "@/hooks/use-was-member";
 import { useTransientId } from "@/hooks/use-transient-id";
 import {
   collectionSettled,
+  identityKnown,
   idOf,
   LOCKED_RARITY_RANK,
   printsHeld,
@@ -54,7 +55,7 @@ import { isFirstVisit, mayBeFirstVisit } from "@/lib/first-visit";
 import { VaultResults } from "@/components/vault-results";
 import { SetEmblem } from "@/components/set-emblem";
 import { SetIndex, SetList } from "@/components/set-index";
-import { VaultSection } from "@/components/vault-section";
+import { ShelfWaiting, VaultSection } from "@/components/vault-section";
 import { VaultHero, VaultNotices } from "@/components/vault-hero";
 import { VaultViewSheet } from "@/components/vault-view-sheet";
 import { MascotPose } from "@/components/brand/brand-art";
@@ -159,6 +160,8 @@ export const Route = createFileRoute("/players/")({
  * query underneath it that keeps everyone waiting.
  */
 const SKELETON_TILES = 6;
+/** And on the first shelf of sets, whose number nobody is to be told either: a row or two. */
+const WAITING_TILES = 4;
 
 /**
  * The streak header and the milestone claim, which only ever make sense together.
@@ -742,7 +745,7 @@ function PlayersPage() {
   );
 
   const presentIds = useMemo(() => sections.map((x) => x.id), [sections]);
-  const { order: arranged, collapsed, toggle, move } = useVaultLayout(presentIds);
+  const { order: arranged, first, collapsed, toggle, move } = useVaultLayout(presentIds);
   /**
    * The shelves as they stand on the screen. A search puts the roster last, wherever its owner
    * keeps it: it is the one shelf that can answer with a card they do not have, and that never
@@ -886,6 +889,7 @@ function PlayersPage() {
     ids: stagedNow,
     editor: stageEditor,
     missing: stageMissing,
+    coming: stageComing,
   } = showcase;
   const display = useDisplayPin(showcase);
   const displayEdit = useDisplayEdit(showcase);
@@ -938,6 +942,11 @@ function PlayersPage() {
   const invited = isFirstVisit(visit);
   /** Nothing to draw the roster as yet: what they hold, or whether this is a first visit. */
   const rosterWaiting = shelfWaiting || mayBeFirstVisit(visit);
+  /**
+   * The sets are still being read. The roster is there first and stands under them, so without a
+   * place held for them it is the whole binder for a moment, and then gone off the screen.
+   */
+  const setsComing = secrets.isLoading && whole && first !== ROSTER_SECTION;
   // For somebody who has not opened a pack, and is deciding by who is in it. There is no search
   // of the binder yet, because there is nothing in the binder.
   const someone = invited ? query.trim() : "";
@@ -1590,7 +1599,7 @@ function PlayersPage() {
                   {/* A search is for finding one card, and Compact is for seeing all of them, so
                       neither has the cards standing over it. And nobody who holds nothing is asked
                       to arrange it. */}
-                  {searching || view === "compact" ? null : shelfWaiting ? (
+                  {searching || view === "compact" ? null : stageComing ? (
                     <div className="nf-stage-waiting" />
                   ) : (
                     heldCards.length > 0 && (
@@ -1613,6 +1622,7 @@ function PlayersPage() {
                 <VaultNotices
                   isMember={!!member}
                   signedIn={!!account.user}
+                  known={identityKnown(member, account, sync)}
                   wasMember={wasMember}
                   syncError={sync.status === "error" ? sync.message : null}
                 />
@@ -1723,6 +1733,15 @@ function PlayersPage() {
               if (!section) return null;
               return (
                 <Fragment key={id}>
+                  {section.kind === "roster" && setsComing && (
+                    <ShelfWaiting>
+                      {cardGrid(
+                        Array.from({ length: WAITING_TILES }, (_, tile) => (
+                          <CardSkeleton key={tile} />
+                        )),
+                      )}
+                    </ShelfWaiting>
+                  )}
                   {/* Scroll target for the finished sets, plus a brief ring so it is
                     obvious which shelf you just landed on. */}
                   <div

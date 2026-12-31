@@ -12,7 +12,8 @@ export function CollectorPass({
   kind,
   facts,
 }: {
-  name: string;
+  /** Null while it is still being read whose it is. */
+  name: string | null;
   kind: string;
   facts: { label: string; value: string }[];
 }) {
@@ -26,7 +27,15 @@ export function CollectorPass({
       <div className="nf-pass-id">
         <div className="min-w-0">
           <p className="nf-mark">{kind}</p>
-          <h1>{name}</h1>
+          <h1>
+            {name ?? (
+              <>
+                <span className="sr-only">You</span>
+                {/* The line a name takes up, so nothing under it moves when it is there. */}
+                <span aria-hidden>&nbsp;</span>
+              </>
+            )}
+          </h1>
           <span aria-hidden className="nf-pass-code" />
         </div>
         <LivePose pose="cards" className="w-[clamp(92px,27vw,128px)]" />

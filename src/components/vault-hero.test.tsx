@@ -60,6 +60,23 @@ describe("VaultNotices", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("calls nobody a guest before it is known who this is", () => {
+    const { container, rerender } = renderNotices({ isMember: false, known: false });
+    expect(container).toBeEmptyDOMElement();
+    rerender(<VaultNotices isMember={false} wasMember={false} known />);
+    expect(screen.getByRole("link", { name: /save your collection/i })).toBeInTheDocument();
+  });
+
+  it("does not wait with the warning where the browser keeps nothing", () => {
+    // Nobody can be signed in there, so there is nothing to wait for.
+    const blocked = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    renderNotices({ isMember: false, known: false });
+    expect(screen.getByRole("status")).toHaveTextContent(/not saved/i);
+    blocked.mockRestore();
+  });
+
   it("takes no room at all from a member", () => {
     const { container } = renderNotices({ isMember: true });
     expect(container).toBeEmptyDOMElement();

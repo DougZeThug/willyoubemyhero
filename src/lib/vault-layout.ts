@@ -252,7 +252,9 @@ export function useVaultLayout(present: readonly string[]) {
     [order],
   );
 
-  return { order, collapsed, toggle, move };
+  /** What its owner put first, whether or not it is here yet. */
+  const first = layout.order[0] ?? null;
+  return { order, first, collapsed, toggle, move };
 }
 
 /**

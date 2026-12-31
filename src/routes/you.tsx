@@ -50,6 +50,7 @@ import { packsSoFar } from "@/lib/card-pulls";
 import {
   collectionSettled,
   dustHolder,
+  identityKnown,
   idOf,
   printsHeld,
   rosterHeld,
@@ -202,7 +203,10 @@ function YouPage() {
   const cards = useEventCardUrls(idOf(event));
   const cardBack = useEventCardBack(idOf(event));
   const quiet = useQuietStage(actor, idOf(event));
-  const { loading: accountLoading } = useAuthUser();
+  const account = useAuthUser();
+  const { loading: accountLoading } = account;
+  /** A pass is made out to somebody. Until it is known to whom, not to a guest. */
+  const whoKnown = identityKnown(member, account, sync);
   const faceUp = useMemo(
     () => (bundle?.participants ?? []).filter((p) => mine.collection[p.id]),
     [bundle, mine.collection],
@@ -314,8 +318,8 @@ function YouPage() {
         <div className="nf-you">
           <div className="min-w-0">
             <CollectorPass
-              name={member?.name ?? "Guest"}
-              kind={member ? "Collector pass" : "Guest pass"}
+              name={whoKnown ? (member?.name ?? "Guest") : null}
+              kind={member || !whoKnown ? "Collector pass" : "Guest pass"}
               facts={[
                 {
                   label: "Prints",
@@ -325,7 +329,10 @@ function YouPage() {
                   label: "Spares",
                   value: known(spares),
                 },
-                { label: "Day streak", value: known(actor ? streak?.current : 0) },
+                {
+                  label: "Day streak",
+                  value: known(actor ? streak?.current : whoKnown ? 0 : null),
+                },
               ]}
             />
             {secretsFailed || countFailed || rosterFailed ? (
@@ -375,7 +382,7 @@ function YouPage() {
             </button>
 
             {/* Nobody who holds nothing is asked to arrange it. */}
-            {players !== null && stage.held.length > 0 && (
+            {players !== null && stage.held.length > 0 && !stage.coming && (
               <ShowcaseStage
                 cards={stage.staged}
                 title="On display"

@@ -18,6 +18,24 @@ export function collectionSettled(mineReady: boolean, sync: { status: string }) 
   return mineReady && sync.status !== "syncing";
 }
 
+/**
+ * Whether it is settled who has this phone in their hand.
+ *
+ * The server, the first render and a sign-in still being read all have no member and no user, and
+ * so has a guest. Anything said to a guest waits for this, or everybody else reads it first: that
+ * their hundred cards are "saved on this device only", for as long as the page takes to wake up.
+ */
+export function identityKnown(
+  member: object | null,
+  account: { user: object | null; loading: boolean },
+  sync: { status: string },
+) {
+  if (member) return true;
+  if (account.loading) return false;
+  // Signed in, and still being told which cards that is.
+  return !account.user || sync.status === "ready" || sync.status === "error";
+}
+
 /** What the two screens that count a collection know about it. */
 type Holdings = {
   /** `collectionSettled`. */

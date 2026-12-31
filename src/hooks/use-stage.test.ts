@@ -53,6 +53,20 @@ describe("editing a display with a shelf missing", () => {
     expect(PINS.map(editor.unread)).toEqual([true, false, true]);
   });
 
+  it.each([
+    ["while the sets are on their way", { secrets: LOADING }, true],
+    ["while nobody knows whose cards these are", { waiting: true }, true],
+    ["but not for a shelf that could not be read", { secrets: FAILED }, false],
+    ["and not once all of it is there", {}, false],
+  ] as const)("holds its place and shows no other display %s", (_, over, coming) => {
+    expect(stage(over).result.current.coming).toBe(coming);
+  });
+
+  it("waits for nothing a chosen display does not need", () => {
+    pin(["p:ep-bob"]);
+    expect(stage({ secrets: LOADING }).result.current.coming).toBe(false);
+  });
+
   it("keeps a player's place too when the count of them failed", () => {
     const { editor, missing } = stage({ roster: [], rosterUnread: true }).result.current;
     expect(editor.start).toEqual(PINS);

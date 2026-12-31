@@ -154,3 +154,57 @@ test.describe("the Showcase", () => {
     await expect(page.getByRole("button", { name: "View", exact: true })).toBeFocused();
   });
 });
+
+/** Everything the page has said so far, a screenful for each frame that read differently. */
+async function overheard(page: Page) {
+  await page.addInitScript(() => {
+    const said = ((window as unknown as { said: string[] }).said = []) as string[];
+    const listen = () => {
+      const words = document.body?.innerText ?? "";
+      if (words !== said.at(-1)) said.push(words);
+      requestAnimationFrame(listen);
+    };
+    requestAnimationFrame(listen);
+  });
+  return () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+}
+
+test.describe("the first seconds of a visit", () => {
+  // Whichever of the answers is the last one in, and none.
+  for (const late of [null, "getEventBundle", "getMySecrets"] as const) {
+    test(`never call a member a guest, ${late ?? "nothing"} being late`, async ({
+      page,
+      server,
+    }) => {
+      await asMember(page);
+      server.set("getMyCardStats", OWNS_ALICE);
+      server.set("getMySecrets", { cards: [{ ...SECRET_CARD, count: 1 }], pulled: 1 });
+      if (late) server.delay(late, 1200);
+      const said = await overheard(page);
+      await page.goto("/players");
+      await expect(page.getByRole("button", { name: "Show your Showcase" })).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Alice Ace/ })).toBeVisible();
+      // Read as it was heard: the notice was there and gone within the first second.
+      for (const words of await said()) expect(words).not.toMatch(/guest|saved on this device/i);
+    });
+  }
+
+  test("call nobody a guest before there is anybody to ask", async ({ request }) => {
+    // What the server sends is what everybody reads until the page wakes up.
+    for (const at of ["/players", "/you"]) {
+      const words = (await (await request.get(at)).text())
+        .replace(/<(script|style)[\s\S]*?<\/\1>/g, "")
+        .replace(/<[^>]+>/g, " ");
+      expect(words, at).toMatch(/my vault|collector pass/i);
+      expect(words, at).not.toMatch(/guest|saved on this device/i);
+    }
+  });
+
+  test("tell a guest that they are one, once that is known", async ({ page, server }) => {
+    void server;
+    await page.goto("/you");
+    const pass = page.getByRole("region", { name: "Collector pass" });
+    await expect(pass.getByText("Guest pass")).toBeVisible();
+    await expect(pass.getByRole("heading", { level: 1, name: "Guest" })).toBeVisible();
+  });
+});

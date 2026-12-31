@@ -33,11 +33,17 @@ export function useAuthUser(): { user: User | null; loading: boolean } {
       setUser(session?.user ?? null);
       setLoading(false);
     });
-    void sb.auth.getSession().then(({ data }) => {
-      if (!alive) return;
-      setUser(data.session?.user ?? null);
-      setLoading(false);
-    });
+    void sb.auth.getSession().then(
+      ({ data }) => {
+        if (!alive) return;
+        setUser(data.session?.user ?? null);
+        setLoading(false);
+      },
+      // Could not be read, and will not be: nobody is signed in, and a guest is waiting to hear it.
+      () => {
+        if (alive) setLoading(false);
+      },
+    );
     return () => {
       alive = false;
       sub.subscription.unsubscribe();

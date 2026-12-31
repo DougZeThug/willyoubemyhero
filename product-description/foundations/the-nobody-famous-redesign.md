@@ -102,6 +102,10 @@ never push one away from a thumb. A guest has one line there, "Guest · Saved on
 Save at the end of it. In a browser that stores nothing it says that instead, and offers no Save,
 because signing in would need the same storage.
 
+Nobody is called a guest before it is known who has the phone. Until then the vault has no guest line
+and You has a pass with no name on it, and the places of the display and of the sets are held open, so
+the first cards do not move when the rest arrives.
+
 On a phone all of that is short enough for the first section and its first print to stand whole above
 the bar, at 393 by 852 and ordinary text. Two prints side by side stand there with the words under
 them, clear of the pack in the middle of the bar, on a day whose pack is open: on phones from 800 high

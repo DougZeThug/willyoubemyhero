@@ -240,6 +240,20 @@ describe("the vault's summary line", () => {
     expect(screen.getByText("2 owned")).toBeInTheDocument();
   });
 
+  it("holds a place over the roster for sets that are on their way, and nothing under it", () => {
+    const held = () => screen.queryByTestId("shelf-waiting");
+    useEventBundle.mockReturnValue(
+      settledBundle({ bundle: makeBundle({ participants: roster() }) }),
+    );
+    useMySecrets.mockReturnValue({ data: undefined, isLoading: true });
+    const { rerender } = render(<PlayersPage />);
+    const roof = screen.getByRole("heading", { level: 2, name: "Roster" });
+    expect(held()!.compareDocumentPosition(roof)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    useMySecrets.mockReturnValue({ data: { cards: PETS, pulled: 2 } });
+    rerender(<PlayersPage />);
+    expect(held()).toBeNull();
+  });
+
   it("says nought to somebody who really has nothing", () => {
     useEventBundle.mockReturnValue(
       settledBundle({ bundle: makeBundle({ participants: roster() }) }),

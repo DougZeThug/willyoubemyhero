@@ -2,11 +2,40 @@ import { describe, expect, it } from "vitest";
 import {
   collectionSettled,
   dustHolder,
+  identityKnown,
   idOf,
   printsHeld,
   rosterHeld,
   spareCards,
 } from "./collection-view";
+
+describe("whose phone this is", () => {
+  const user = { id: "auth-1" };
+  const read = { user: null, loading: false };
+  it.each([
+    [
+      "a member, whatever else is still being read",
+      true,
+      { participantId: "p1" },
+      { user: null, loading: true },
+      "idle",
+    ],
+    ["nobody, while the sign-in is being read", false, null, { user: null, loading: true }, "idle"],
+    ["a guest, once there is none", true, null, read, "idle"],
+    [
+      "nobody, while an account asks which cards are its own",
+      false,
+      null,
+      { user, loading: false },
+      "syncing",
+    ],
+    ["nobody, in the moment before it asks", false, null, { user, loading: false }, "idle"],
+    ["an account without a player", true, null, { user, loading: false }, "ready"],
+    ["an account that could not be linked", true, null, { user, loading: false }, "error"],
+  ] as const)("is %s", (_, known, member, account, status) => {
+    expect(identityKnown(member, account, { status })).toBe(known);
+  });
+});
 
 describe("collection view rules", () => {
   it("reads an event id off a missing event as null", () => {

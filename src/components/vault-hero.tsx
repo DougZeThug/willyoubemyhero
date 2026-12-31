@@ -59,12 +59,15 @@ function useKeepsCards(): boolean | null {
 export function VaultNotices({
   isMember,
   signedIn = false,
+  known = true,
   wasMember,
   syncError = null,
 }: {
   isMember: boolean;
   /** Signed in with no name yet. The name box above this already asks for one. */
   signedIn?: boolean;
+  /** See `identityKnown`. Until then nobody is told that they are a guest. */
+  known?: boolean;
   wasMember: boolean;
   /**
    * Set when this device signed in but could not finish linking the account.
@@ -74,7 +77,8 @@ export function VaultNotices({
   syncError?: string | null;
 }) {
   const keeps = useKeepsCards();
-  const unnamed = !isMember && !signedIn;
+  // A browser that keeps nothing keeps no sign-in either, so there is no other answer to wait for.
+  const unnamed = !isMember && !signedIn && (known || keeps === false);
   if (!unnamed && !syncError) return null;
   return (
     <div className="mb-1.5">

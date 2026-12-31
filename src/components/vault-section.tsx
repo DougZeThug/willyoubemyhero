@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 /**
@@ -123,6 +124,19 @@ export function VaultSection({
         </CollapsibleContent>
       </section>
     </Collapsible>
+  );
+}
+
+/** A shelf that is on its way and has no name yet: room for it, and nothing to read. */
+export function ShelfWaiting({ children }: { children: ReactNode }) {
+  return (
+    <section aria-hidden className="nf-shelf" data-testid="shelf-waiting">
+      <div className="flex min-h-11 items-center gap-2">
+        <Skeleton className="skeleton-sweep h-5 w-40 animate-none rounded" />
+        <span className="nf-shelf-rule" />
+      </div>
+      <div className="nf-shelf-body">{children}</div>
+    </section>
   );
 }
 
