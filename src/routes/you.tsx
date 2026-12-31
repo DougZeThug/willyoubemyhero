@@ -463,8 +463,8 @@ function YouPage() {
               </div>
             </section>
 
-            <section className="mt-9" aria-label="This phone">
-              <h2 className="nf-heading text-section">This phone</h2>
+            <section className="mt-9" aria-label="This device">
+              <h2 className="nf-heading text-section">This device</h2>
               <DeviceSettings className="border-b border-line" />
               {/* Said once here rather than on every row: they are stored on the handset,
                   which is also why they survive a sign-out and do not follow you. */}

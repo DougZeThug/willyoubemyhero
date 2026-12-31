@@ -161,14 +161,14 @@ function NotesRow() {
   const [asking, setAsking] = useState(false);
   if (mine + others === 0) return null;
   const refused = () =>
-    toast.error("This phone wouldn't erase them. Try again.", { id: "edition-note" });
+    toast.error("This device wouldn't erase them. Try again.", { id: "edition-note" });
   return (
     <div className="py-3">
       <div className="flex min-h-8 items-center gap-3">
         <span className="min-w-0 flex-1">
           <span className="block font-bold tracking-tight">Edition notes</span>
           <span className="block text-label text-muted-foreground">
-            {mine > 0 ? `${mine} of yours, on this phone only.` : "None of yours on this phone."}
+            {mine > 0 ? `${mine} of yours, on this device only.` : "None of yours on this device."}
           </span>
         </span>
         {mine > 0 && (
@@ -192,7 +192,7 @@ function NotesRow() {
       {others > 0 && (
         <div className="flex items-center gap-3">
           <span className="min-w-0 flex-1 text-label text-muted-foreground">
-            {others} more, kept under other names on this phone.
+            {others} more, kept under other names on this device.
           </span>
           <button type="button" className="nf-turn -mr-2.5" onClick={() => setAsking(true)}>
             Erase everyone's
@@ -205,7 +205,7 @@ function NotesRow() {
             <AlertDialogTitle>Erase everyone's notes?</AlertDialogTitle>
             <AlertDialogDescription>
               {mine > 0 ? `${mine} of yours and ` : ""}
-              {others} that {others === 1 ? "belongs" : "belong"} to others who used this phone.
+              {others} that {others === 1 ? "belongs" : "belong"} to others who used this device.
               They are nowhere else, so there is no getting them back.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -213,7 +213,7 @@ function NotesRow() {
             <AlertDialogCancel>Leave them</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (eraseAll()) toast("Every note is off this phone", { id: "edition-note" });
+                if (eraseAll()) toast("Every note is off this device", { id: "edition-note" });
                 else refused();
               }}
             >

@@ -28,7 +28,9 @@
 }
 .nf-tabs {
   display: flex;
-  gap: 20px;
+  /* At large text the last one goes under the others instead of off the side of the phone. */
+  flex-wrap: wrap;
+  gap: 0 20px;
   margin: 6px 0 18px;
   border-bottom: 1px solid var(--line);
 }
@@ -537,9 +539,12 @@
 .nf-quote-line {
   display: flex;
   min-height: 46px;
+  /* The amount takes a row of its own once it and its label no longer fit beside each other. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 2px 16px;
+  padding-block: 6px;
   border-bottom: 1px solid var(--line);
   color: var(--muted-foreground);
   font-size: 0.875rem;
@@ -547,7 +552,6 @@
 .nf-quote-line > dd {
   color: var(--paper);
   font: 500 0.875rem var(--font-mono);
-  white-space: nowrap;
 }
 
 @media (min-width: 590px) {

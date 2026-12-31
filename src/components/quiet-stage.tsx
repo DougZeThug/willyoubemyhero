@@ -183,6 +183,18 @@ function useNoteOut(card: ViewerCard | null) {
   };
 }
 
+/** Whether a print in the middle of the glass has one of the buttons at the top lying on it. */
+function liesUnderBar(room: HTMLElement, box: HTMLElement) {
+  const bar = room.querySelector<HTMLElement>(".nf-quiet-top");
+  if (!bar || (room.clientHeight - box.offsetHeight) / 2 >= bar.offsetHeight - 1) return false;
+  // On a phone on its side they stand to the left and the right of it, and take nothing.
+  const { left, right } = box.getBoundingClientRect();
+  return [...bar.querySelectorAll("button")].some((button) => {
+    const at = button.getBoundingClientRect();
+    return at.right > left && at.left < right;
+  });
+}
+
 /**
  * A stage with more under the print than the glass can hold: a short phone, large text, a title
  * and a note all at once. It scrolls then, and the print keeps a size worth looking at.
@@ -195,14 +207,17 @@ function useLongStage() {
   const measure = useCallback(() => {
     const room = box.current?.closest<HTMLElement>(".nf-quiet");
     if (!box.current || !room) return;
+    const tall = box.current.offsetHeight;
     // A display always keeps the bar's room above the print, and a single card only once it is
-    // long: counted for that one, it would come and go with its own answer.
+    // long: counted for that one, it would come and go with its own answer. So what is asked of
+    // it is where it would stand without that room, in the middle of the glass.
     const style = getComputedStyle(room);
-    const bar =
+    const long =
       room.dataset.showcase === undefined
-        ? 0
-        : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-    room.toggleAttribute("data-long", box.current.offsetHeight + bar > room.clientHeight + 1);
+        ? tall > room.clientHeight + 1 || liesUnderBar(room, box.current)
+        : tall + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) >
+          room.clientHeight + 1;
+    room.toggleAttribute("data-long", long);
   }, []);
   // After every render: a note, a title or another card is one.
   useLayoutEffect(measure);

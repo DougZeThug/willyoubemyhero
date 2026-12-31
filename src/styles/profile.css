@@ -15,6 +15,7 @@
   overflow: hidden;
   padding: 7px;
   isolation: isolate;
+  container-type: inline-size;
   border-radius: 14px;
   background:
     radial-gradient(oklch(0.719 0.108 66 / 13%) 1px, transparent 1px) 0 0/4px 4px,
@@ -73,7 +74,8 @@
 }
 .nf-pass-id h1 {
   color: oklch(0.226 0.064 298);
-  font: italic 900 clamp(2.25rem, 11.5vw, 3.75rem) / 0.95 var(--font-display);
+  /* Large text makes it no wider than the paper: past that a name breaks between its letters. */
+  font: italic 900 clamp(min(2.25rem, 15cqi), 11.5vw, 3.75rem) / 0.95 var(--font-display);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
   text-shadow: 2px 2px 0 oklch(0.838 0.161 79);
@@ -118,6 +120,31 @@
 }
 .nf-pass-strip dd {
   font: 800 1.75rem / 1.15 var(--font-display);
+}
+/* Three numbers no longer fit beside each other: each takes a line, its word before it. */
+@container (max-width: 15rem) {
+  /* And the host stands under a name that would have to break beside them. */
+  .nf-pass-id {
+    flex-wrap: wrap;
+  }
+  .nf-pass-id > div {
+    flex: 1 1 7rem;
+  }
+  .nf-pass-strip {
+    grid-template-columns: 1fr;
+    padding: 4px 14px;
+  }
+  .nf-pass-strip > div {
+    flex-flow: row wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 12px;
+    padding: 4px 0;
+  }
+  .nf-pass-strip > div + div {
+    border-top: 1px solid oklch(0.226 0.064 298 / 38%);
+    border-left: 0;
+  }
 }
 
 /* ---- A thing worth opening ------------------------------------------------------ */

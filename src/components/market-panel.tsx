@@ -1,11 +1,14 @@
 import {
   cardPullCountsKey,
   collectionTrophiesKey,
+  dustBalanceKey,
   invalidateSpares,
   marketListingsKey,
+  myCardStatsKey,
   mySecretsKey,
   myStallKey,
 } from "@/lib/query-keys";
+import { BuyAct, type Purse, type Unheard } from "@/components/buy-act";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -67,6 +70,8 @@ import type { RosterSpare, TradeItemView, TradeSpares } from "@/lib/trades";
  */
 export type MarketPanelProps = {
   balance: number | undefined;
+  /** Whether that number could be counted, and how to ask again. */
+  counting?: Omit<Purse, "balance">;
   participantId: string;
   eventId: string | null | undefined;
   nameFor: (eventParticipantId: string) => string;
@@ -87,6 +92,8 @@ export type MarketPanelProps = {
   onList?: () => void;
   /** Off to the counter where dust is made, from a price that cannot be met. */
   onEarn?: () => void;
+  /** Off to the Vault, to see whether a purchase nobody answered for is in it. */
+  onVault?: () => void;
   /**
    * The commissioner's switch. False renders the STALL ALONE — no shelf, no
    * listing flow — and nothing at all when there is neither a listing up nor a
@@ -246,6 +253,7 @@ const byNameOnly: KnownAs = () => [];
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 export function MarketPanel({
   balance,
+  counting,
   participantId,
   eventId,
   nameFor,
@@ -260,6 +268,7 @@ export function MarketPanel({
   onListing,
   onList,
   onEarn,
+  onVault,
 }: MarketPanelProps) {
   const qc = useQueryClient();
   // The shelf is unreachable while the switch is off — every buy would answer
@@ -283,6 +292,8 @@ export function MarketPanel({
   const mySecretsFn = useServerFn(getMySecrets);
   /** The listing whose terms are being read. */
   const [reading, setReading] = useState<MarketListing | null>(null);
+  /** The last purchase no answer came back for, and what the shelf says became of it. */
+  const [unheard, setUnheard] = useState<{ id: string; what: Unheard } | null>(null);
   /** A secret bought unseen, held until it has been turned over. */
   const [bought, setBought] = useState<OwnedSecret | null>(null);
   /** From that purchase until its card has been looked at. The screen is taken all along. */
@@ -321,15 +332,37 @@ export function MarketPanel({
     if (completedCollection) void qc.invalidateQueries({ queryKey: collectionTrophiesKey() });
   }
 
+  /**
+   * Find out what became of a purchase no answer came back for.
+   *
+   * It may have gone through, so it is neither called a failure nor sent again by itself. The
+   * shelf is asked afresh, and so is everything a sale would have moved, for whoever goes to
+   * look in the Vault.
+   */
+  async function lookUp(id: string) {
+    setUnheard({ id, what: "looking" });
+    void qc.invalidateQueries({ queryKey: dustBalanceKey(participantId) });
+    void qc.invalidateQueries({ queryKey: mySecretsKey(actor) });
+    void qc.invalidateQueries({ queryKey: myCardStatsKey(eventId, participantId) });
+    const { data, isError } = await market.refetch();
+    const there = data?.listings.some((listing) => listing.id === id);
+    const what = isError || !data ? "unknown" : there ? "unsold" : "gone";
+    setUnheard((now) => (now?.id === id ? { id, what } : now));
+  }
+
   const buy = useMutation({
     mutationFn: (listing: MarketListing) =>
       buyFn({ data: { listingId: listing.id, requestId: spendId(buySpend(listing.id)) } }),
+    onMutate: () => setUnheard(null),
     onSuccess: (res, listing) => {
       if (!res.ok) {
         toast(BUY_REFUSALS[res.reason] ?? "Could not buy that just now");
         // A refused buy still changed the world when the reason was `resolved` or
         // `voided` — the shelf is stale either way, so it is worth a refresh.
         void qc.invalidateQueries({ queryKey: marketListingsKey(participantId) });
+        // And the balance the button was let through on was behind.
+        if (res.reason === "insufficient")
+          void qc.invalidateQueries({ queryKey: dustBalanceKey(participantId) });
         // Nothing left to read the terms of.
         if (res.reason === "resolved" || res.reason === "voided") setReading(null);
         return;
@@ -351,7 +384,10 @@ export function MarketPanel({
           : `${listing.item.name} is yours — ${res.price} dust`,
       );
     },
-    onError: () => toast("Could not buy that just now"),
+    onError: (_error, listing) => {
+      toast("No answer came back for that purchase");
+      void lookUp(listing.id);
+    },
   });
   const overdue = useOverdue(buy.isPending);
 
@@ -500,7 +536,6 @@ export function MarketPanel({
     return null;
 
   const busy = buy.isPending;
-  const short = reading && balance != null ? reading.price - balance : 0;
   const heldNow = reading ? (heldOf?.(asTradeItem(reading)) ?? null) : null;
 
   return (
@@ -672,7 +707,7 @@ export function MarketPanel({
         {reading && (
           <QuotePanel
             card={{ ...faceOf(reading.item), detail: <ItemMeta item={reading.item} /> }}
-            balance={balance}
+            balance={counting?.failed ? undefined : balance}
             change={-reading.price}
             held={heldNow === null ? null : { now: heldNow, after: heldNow + 1 }}
             note={
@@ -681,40 +716,31 @@ export function MarketPanel({
                 : undefined
             }
           >
-            {short > 0 ? (
-              <>
-                <p className="text-meta text-muted-foreground">
-                  You need {short.toLocaleString()} more dust for this one.
-                </p>
-                {onEarn && (
-                  <button
-                    type="button"
-                    className="nf-btn nf-btn-alt w-full"
-                    onClick={() => {
-                      setReading(null);
-                      onEarn();
-                    }}
-                  >
-                    Earn dust
-                  </button>
-                )}
-              </>
-            ) : (
-              <button
-                type="button"
-                className="nf-btn w-full"
-                disabled={busy || offline}
-                {...offlineReason(offline)}
-                onClick={() => {
-                  // In the tap: a card bought face down may turn over with a film, and an
-                  // iPhone only lets sound begin from a tap.
-                  cardAudio();
-                  buy.mutate(reading);
-                }}
-              >
-                {busy ? "Buying…" : `Buy for ${reading.price} dust`}
-              </button>
-            )}
+            <BuyAct
+              price={reading.price}
+              purse={{ ...counting, balance }}
+              offline={offline}
+              busy={busy}
+              elsewhere={buy.variables?.id !== reading.id}
+              overdue={overdue}
+              unheard={unheard?.id === reading.id ? unheard.what : null}
+              onBuy={() => {
+                // In the tap: a card bought face down may turn over with a film, and an
+                // iPhone only lets sound begin from a tap.
+                cardAudio();
+                buy.mutate(reading);
+              }}
+              onLook={() => void lookUp(reading.id)}
+              onVault={onVault}
+              onEarn={
+                onEarn &&
+                (() => {
+                  setReading(null);
+                  onEarn();
+                })
+              }
+              onClose={() => setReading(null)}
+            />
           </QuotePanel>
         )}
       </MarketSheet>

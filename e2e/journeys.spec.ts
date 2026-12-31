@@ -286,7 +286,7 @@ test.describe("a player's card", () => {
     // Alice owns the fastest official time in the fixture bundle.
     const about = page.getByRole("region", { name: "About the player" });
     await expect(about.getByRole("heading", { name: "Alice Ace" })).toBeVisible();
-    await expect(about).toContainText(/1 of 1/i);
+    await expect(about).toContainText(/combine champion/i);
     await expect(about).toContainText(/fastest official time/i);
   });
 
@@ -297,7 +297,7 @@ test.describe("a player's card", () => {
     const about = page.getByRole("region", { name: "About the player" });
     await expect(about.getByRole("heading", { name: "Alice Ace" })).toBeVisible();
     await expect(about).toContainText("50.00");
-    await expect(page.locator("body")).not.toContainText(/1 of 1/i);
+    await expect(page.locator("body")).not.toContainText(/combine champion/i);
     await expect(page.locator("body")).not.toContainText(/fastest official time/i);
   });
 

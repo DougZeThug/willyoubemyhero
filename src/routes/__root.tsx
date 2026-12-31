@@ -109,7 +109,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         name: "description",
         content:
-          "A pack a day, secret pulls, trades, dust and trophies — and the combine board when game day comes back around.",
+          "Open a daily pack of people you know. Collect friends, family and pets, then trade with your group.",
       },
       { name: "author", content: "Nobody Famous" },
       { name: "theme-color", content: "#0a0b1b" },
@@ -117,7 +117,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         property: "og:description",
         content:
-          "A pack a day, secret pulls, trades, dust and trophies — and the combine board when game day comes back around.",
+          "Open a daily pack of people you know. Collect friends, family and pets, then trade with your group.",
       },
       { property: "og:type", content: "website" },
       // Absolute, because a group chat fetches this without ever knowing the page's

@@ -327,6 +327,22 @@ describe("an empty inbox", () => {
     expect(props.onStart).toHaveBeenCalledOnce();
   });
 
+  it("shows the newest swap under it, and nothing where there has been none", () => {
+    const latest = {
+      id: "t1",
+      proposerId: "p-1",
+      recipientId: "p-2",
+      proposerGave: [{ kind: "secret" as const }],
+      recipientGave: [{ kind: "secret" as const }],
+      executedAt: "2026-12-31T18:00:00Z",
+    };
+    const { unmount } = renderPanel({ inbox: [], latest });
+    expect(screen.getByRole("region", { name: "Latest swap" })).toBeInTheDocument();
+    unmount();
+    renderPanel({ inbox: [] });
+    expect(screen.queryByRole("region", { name: "Latest swap" })).toBeNull();
+  });
+
   it("starts nothing where there is nobody to send it to", () => {
     renderPanel({ inbox: [], reachableCount: 0 });
     expect(screen.getByText("Nobody else can receive an offer yet.")).toBeInTheDocument();

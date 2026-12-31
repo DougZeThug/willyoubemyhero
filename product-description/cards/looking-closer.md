@@ -108,7 +108,8 @@ When the two don't fit side by side the level takes a line of its own, and no li
 slash. A card in the Showcase says "In your Showcase" with a Remove beside it. Any other has the
 button that puts it there.
 
-A secret says who is on it in a line of its own under the name, when an admin has written that down,
+A secret says who is on it in a line of its own under the name, when an admin has written that down.
+One line of the card's own stands there too: the line it was given, or else a short quote it carries,
 and then **What the card says** stands over Print details. It is the card's small print, set to be
 read: what the card calls itself, its line in large letters, the stats in a column with their figures
 under one another, and the scouting report and whatever else is on it as prose. The words are the
@@ -164,7 +165,7 @@ says so before anything is written, and says what loses it: clearing the browser
 with another name. A guest's notes stay behind with the guest, and
 [somebody who claims a name as that guest](../accounts/keeping-your-cards.md#what-stays-on-the-phone)
 is offered a copy. If the card is traded away its note is out of sight, and there again if the card
-comes back. Under "This phone" on You and in the menu Erase takes every note of whoever is using the
+comes back. Under "This device" on You and in the menu Erase takes every note of whoever is using the
 phone, with an Undo. Notes kept under other names there are counted on a line of their own, and
 **Erase everyone's** asks before it takes them.
 

@@ -405,6 +405,26 @@ describe("CardViewer, a secret", () => {
     expect(document.body.textContent).not.toMatch(/\d+ \/ \d+ secrets/i);
   });
 
+  it("has one line of the card by its name: its own, or else a short quote off it", () => {
+    const quoted = (quote: string) => ({ flavour: null, cardText: `Loose Change\n“${quote}”` });
+    const cards = [
+      secret(quoted("Not my dog.")),
+      secret({ ...quoted("Not my dog."), id: "s2", flavour: "Lit at 11am." }),
+      secret({ ...quoted("On and on it goes. ".repeat(8)), id: "s3" }),
+      secret({ id: "s4", flavour: null }),
+    ];
+    const { rerender, props } = renderViewer({ cards, index: 0 });
+    const line = () => document.querySelector(".nf-story")?.textContent;
+    expect(line()).toBe("“Not my dog.”");
+    rerender(<CardViewer {...props} index={1} />);
+    expect(line()).toBe("“Lit at 11am.”");
+    // A speech is for the drawer below.
+    rerender(<CardViewer {...props} index={2} />);
+    expect(line()).toBeUndefined();
+    rerender(<CardViewer {...props} index={3} />);
+    expect(line()).toBeUndefined();
+  });
+
   it("says who is on a card under its name, and what it says when somebody asks", async () => {
     const cards = [
       secret({ people: ["Dana", "KJ", "Sam"], cardText: "We throw shade.\nIntermediate" }),

@@ -430,9 +430,13 @@ describe("a shelf with one card on it", () => {
     guestWith([PETS[0]]);
     const view = render(<PlayersPage />);
     expect(grid().querySelector(".nf-tile-meta")).not.toBeNull();
-    guestWith(PETS);
+    guestWith(PETS.map((card) => ({ ...card, count: 2 })));
     view.rerender(<PlayersPage />);
     expect(grid().querySelector(".nf-tile-meta")).toBeNull();
+    // The name has the line to itself: how many there are stands with the level.
+    const count = grid().querySelector(".nf-tile-count")!;
+    expect(count).toHaveTextContent("×2");
+    expect(count.closest(".nf-tile-cap")).toBeNull();
     setVaultLayout({ ...compact, density: 2, view: "binder" });
   });
 });
@@ -1168,6 +1172,16 @@ describe("finding a card by who is on it", () => {
     await userEvent.clear(screen.getByRole("searchbox"));
     expect(names()[0]).toBe("AKJ Adams");
     expect(status()).toHaveTextContent("");
+  });
+
+  it("says what a card's number is a number of, where both kinds were found", async () => {
+    // Three found, and a card of the sets turned through two of them: "1 / 2" on its own read as
+    // if one of the three had gone.
+    render(<PlayersPage />);
+    await search("kj");
+    await userEvent.click(screen.getByRole("button", { name: /^Bean D.Bag, / }));
+    expect(screen.getByTestId("card-viewer")).toHaveTextContent("Sets 1 / 2");
+    expect(screen.getByRole("link", { name: /^KJ Rowe/, hidden: true })).toBeInTheDocument();
   });
 
   it("stands up what they hold and nothing else, and Back is the same search", async () => {

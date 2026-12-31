@@ -108,7 +108,9 @@ export type Rarity = {
 
 const RARITY: Record<RarityTier, Omit<Rarity, "tier">> = {
   champion: {
-    label: "1 of 1",
+    // What was won, never a count: this stands beside "Held by 15 collectors", and "1 of 1"
+    // there read as the only copy in the world.
+    label: "Combine champion",
     holoA: "oklch(0.92 0.19 95)",
     // Gold into magenta rather than gold into red-orange. Under color-dodge a
     // warm second stop compounds with the crimson the card art is already full

@@ -19,7 +19,7 @@ one, or asking somebody who has the card. It never says that a pack holds it.
 You tap a card in [the vault](the-vault.md) and it opens full-screen, tinted in
 that player's tier colour with a chime and — if the tier or the finish is worth
 it — confetti. A swipe up, or the Details button, drops down to this page: the
-badge in the top right says "1 of 1 · Fastest official time". The slab's plate
+badge in the top right says "Combine champion · Fastest official time". The slab's plate
 reads "Collected · Gold" on the left, the event and year in the middle, and
 "3/18" on the right.
 

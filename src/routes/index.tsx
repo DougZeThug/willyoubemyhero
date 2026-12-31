@@ -10,7 +10,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "A pack a day, secret pulls, trades, dust and trophies — and the combine board when game day comes back around.",
+          "Open a daily pack of people you know. Collect friends, family and pets, then trade with your group.",
       },
       { property: "og:title", content: "Nobody Famous — The Card Game" },
       { property: "og:type", content: "website" },
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/")({
       {
         property: "og:description",
         content:
-          "A pack a day, secret pulls, trades, dust and trophies — and the combine board when game day comes back around.",
+          "Open a daily pack of people you know. Collect friends, family and pets, then trade with your group.",
       },
     ],
   }),

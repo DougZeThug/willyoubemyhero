@@ -1,5 +1,7 @@
 import { ArrowLeftRight } from "lucide-react";
 import { MascotPose } from "@/components/brand/brand-art";
+import { formatFullDay } from "@/lib/format";
+import { leagueDay } from "@/lib/league-day";
 import { tradeSummaryParts, UNKNOWN_CARDS, type TradeFeedEntry } from "@/lib/trades";
 
 /**
@@ -60,19 +62,53 @@ export function TradeFeedPanel({
       <ul>
         {entries.map((t) => (
           <li key={t.id} className="nf-swap">
-            {/* The two people first and on their own, and then what each let go of. In one sentence
-                a card that is named after a player read as one more person in it. */}
-            <p className="nf-swap-who">
-              <b>{nameOf(t.proposerId)}</b>
-              <ArrowLeftRight role="img" aria-label="traded with" className="h-5 w-5 text-mint" />
-              <b>{nameOf(t.recipientId)}</b>
-            </p>
-            <Gave who={nameOf(t.proposerId)} items={t.proposerGave} />
-            <Gave who={nameOf(t.recipientId)} items={t.recipientGave} />
+            <Swap entry={t} nameOf={nameOf} />
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+type NameOf = (participantId: string) => string;
+
+/**
+ * The two people first and on their own, and then what each let go of. In one sentence a card that
+ * is named after a player read as one more person in it.
+ */
+function Swap({ entry, nameOf }: { entry: TradeFeedEntry; nameOf: NameOf }) {
+  return (
+    <>
+      <p className="nf-swap-who">
+        <b>{nameOf(entry.proposerId)}</b>
+        <ArrowLeftRight role="img" aria-label="traded with" className="h-5 w-5 text-mint" />
+        <b>{nameOf(entry.recipientId)}</b>
+      </p>
+      <Gave who={nameOf(entry.proposerId)} items={entry.proposerGave} />
+      <Gave who={nameOf(entry.recipientId)} items={entry.recipientGave} />
+    </>
+  );
+}
+
+/**
+ * The newest line of that record, under an inbox with nothing in it: that cards do change hands
+ * here is the best reason to make an offer. The very entry the Feed shows, in the same words and
+ * without a picture, so it can tell nobody anything the Feed would not.
+ */
+export function LatestSwap({ entry, nameOf }: { entry: TradeFeedEntry; nameOf: NameOf }) {
+  return (
+    <section aria-label="Latest swap" className="mt-7">
+      <p className="nf-mark flex flex-wrap justify-between gap-x-4 text-muted-foreground">
+        <span>Latest swap</span>
+        {/* The day it was here, and not in London: an evening's trade is already tomorrow there. */}
+        <time dateTime={entry.executedAt}>
+          {formatFullDay(leagueDay(new Date(entry.executedAt)))}
+        </time>
+      </p>
+      <div className="nf-swap">
+        <Swap entry={entry} nameOf={nameOf} />
+      </div>
+    </section>
   );
 }
 

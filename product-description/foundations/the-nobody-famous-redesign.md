@@ -116,11 +116,13 @@ somebody by name. Signing in and the player code
 are on it too, above the names. There is no showcase, title, search or sort until there is a card.
 The names on the ticket are to look at: a screen reader gets the full list once, on the roster.
 
-Then **My Vault**, with **Find**, **View** and **Sort** on its line. On a phone the line has no count
+Then **My Vault**, with **Find**, **View** and **Sort & filter** on its line, the last
+one only **Filter** on a phone up to 352 px wide. On a phone the line has no count
 (a screen reader still gets it): how many cards somebody has is on their pass, on You.
 
 View has three ways to lay the cards out: **Binder** is two to a row on a phone, **Gallery** one
-large print at a time, **Compact** three to a row. A section with one card in it, and nothing beside
+large print at a time, **Compact** three to a row, with up to two lines for a name. The number of
+copies of a secret stands beside its level under the name, that of a player card beside the name. A section with one card in it, and nothing beside
 it, puts the name, the level, the count and the star next to the print instead of under it, so the
 first cards of three different sets fit on one screen or nearly. A second card, or the "More in this
 set" slot a member sees, and it is a page like any other. Gallery never does this. Under them,
@@ -299,14 +301,14 @@ pack screen. A phone that had already chosen keeps its choice. The rest is in
 
 ## What a phone keeps
 
-| Kept on the phone | Since the redesign                                                                                                            |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Showcase          | New. Per person and event, with the line over it.                                                                             |
-| Edition notes     | New. Per person and card. On You, "This phone" says how many are yours and erases those. Everyone's is a question of its own. |
-| Guest claims      | New. Which name was claimed as which guest here, for the offer to copy that guest's Showcase and notes.                       |
-| Vault view        | The old choice of two or three a row is still read. The new views are stored beside it, so an older version still opens too.  |
-| Reduce motion     | New. Off unless chosen.                                                                                                       |
-| Everything else   | Unchanged: favourites, order and folds, a pack in progress, sound, haptics, tilt.                                             |
+| Kept on the phone | Since the redesign                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Showcase          | New. Per person and event, with the line over it.                                                                              |
+| Edition notes     | New. Per person and card. On You, "This device" says how many are yours and erases those. Everyone's is a question of its own. |
+| Guest claims      | New. Which name was claimed as which guest here, for the offer to copy that guest's Showcase and notes.                        |
+| Vault view        | The old choice of two or three a row is still read. The new views are stored beside it, so an older version still opens too.   |
+| Reduce motion     | New. Off unless chosen.                                                                                                        |
+| Everything else   | Unchanged: favourites, order and folds, a pack in progress, sound, haptics, tilt.                                              |
 
 ## Open questions and verification
 

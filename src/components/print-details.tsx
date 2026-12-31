@@ -37,6 +37,19 @@ export function PrintDetails({ facts }: { facts: readonly (PrintFact | null)[] }
   );
 }
 
+/** Two lines on a phone. Anything longer is read under "What the card says". */
+const SHORT = 90;
+
+/**
+ * The one line by the name: what the commissioner wrote about the card, and otherwise what
+ * somebody on it is quoted with. The rest of its words stay folded up below.
+ */
+export function CardQuote({ flavour, text }: { flavour: string | null; text?: string }) {
+  const quote = text ? cardWords(text).quote : null;
+  const line = flavour?.trim() ? `“${flavour}”` : quote && quote.length <= SHORT ? quote : null;
+  return line && <p className="nf-story">{line}</p>;
+}
+
 /**
  * The words on the picture, as words: they grow with the phone's text, wrap, and can be read
  * out. Half of what is funny about a card is set in type too small to hold up to anybody.

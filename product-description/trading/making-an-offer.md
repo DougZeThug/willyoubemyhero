@@ -36,7 +36,8 @@ finish can be the one that goes. Their side is held to that too: "Bob Blitz has 
 Alice Ace."
 
 **Ask for Bob's cards** opens theirs, with **Missing from my Vault** to narrow it to what you do not
-have.
+have. When the name you look for is there and only that filter hides it, the list says "You already
+own every match." and **Show matches** lifts the filter and nothing else.
 
 Over either list is a field that finds a card by its name and, for a card you have, by the people on
 it, its team or its set. A secret of theirs that you never held answers to its name alone, which is

@@ -24,7 +24,8 @@ is to know before making one: "15 collectors can receive an offer. You have 4
 spares." and a button, Find a trade. The first number counts everybody who has
 claimed a card or signed in. It says nothing about who is here: nobody knows that.
 With nobody to send one to it is "Nobody else can receive an offer yet." and no
-button.
+button. Below that stands the latest swap, once there has been one: the newest entry
+of the Feed with its day, in the Feed's own words and without pictures.
 
 Under it, "Make an offer": a row of names, one per person you could trade with.
 Tap a name and two strips of cards open — yours and theirs — and a Send button

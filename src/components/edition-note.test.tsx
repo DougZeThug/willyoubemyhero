@@ -103,7 +103,7 @@ describe("writing one", () => {
   it("says where it is kept before anybody has written it, and what loses it", async () => {
     view();
     await userEvent.click(line());
-    const says = (await sheet()).getByText(/kept on this phone only/);
+    const says = (await sheet()).getByText(/kept on this device only/);
     expect(says).toHaveTextContent(/never goes into a share or a trade/);
     expect(says).toHaveTextContent(/not to one copy/);
     expect(says).toHaveTextContent(/Clearing this browser loses it/);
@@ -140,7 +140,7 @@ describe("on a phone that would not save it", () => {
     const no = full();
     await press("Keep it");
     const up = await sheet();
-    expect(up.getByRole("heading", { name: "This phone didn't save it" })).toBeInTheDocument();
+    expect(up.getByRole("heading", { name: "This device didn't save it" })).toBeInTheDocument();
     expect(up.getByText("Snores")).toBeInTheDocument();
     expect(up.getByText(/reloading or closing the app loses it/)).toBeInTheDocument();
     await press("Try again");
@@ -171,7 +171,7 @@ describe("on a phone that would not save it", () => {
     view();
     await userEvent.click(line());
     expect((await sheet()).getByText("Cheats")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "This phone didn't save it" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "This device didn't save it" })).toBeInTheDocument();
     await press("Don't keep it");
     expect(JSON.parse(stored()!).notes.device["p:dana"]).toEqual({ text: "Snores" });
   });
@@ -354,7 +354,7 @@ describe("once there is one", () => {
     await press("Erase it");
     await press("Yes, erase it");
     const up = await sheet();
-    expect(up.getByRole("heading", { name: "This phone didn't erase it" })).toBeInTheDocument();
+    expect(up.getByRole("heading", { name: "This device didn't erase it" })).toBeInTheDocument();
     expect(up.getByText(/off Dana for now.*brings it back/)).toBeInTheDocument();
     await press("Try again");
     expect(up.getByRole("status")).toHaveTextContent("Still not erased, after another try.");
@@ -375,7 +375,7 @@ describe("once there is one", () => {
     const shut = (["getItem", "removeItem"] as const).map((way) => vi.spyOn(Storage.prototype, way).mockImplementation(no)); // prettier-ignore
     await press("Yes, erase it");
     const up = await sheet();
-    expect(up.getByRole("heading", { name: "This phone didn't erase it" })).toBeInTheDocument();
+    expect(up.getByRole("heading", { name: "This device didn't erase it" })).toBeInTheDocument();
     expect(up.getByText("Snores")).toBeInTheDocument();
     for (const spy of shut) spy.mockRestore();
     await press("Try again");
@@ -411,7 +411,7 @@ describe("once there is one", () => {
     settings.unmount();
     await keepOne();
     render(<DeviceSettings />, { wrapper });
-    expect(screen.getByText("1 of yours, on this phone only.")).toBeInTheDocument();
+    expect(screen.getByText("1 of yours, on this device only.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /everyone/ })).toBeNull();
     await press("Erase your edition notes");
     expect(stored()).toBeNull();
@@ -425,10 +425,10 @@ describe("once there is one", () => {
       JSON.stringify({ v: 1, notes: { ...theirs, device: { "p:dana": { text: "Snores" } } } }),
     );
     render(<DeviceSettings />, { wrapper });
-    expect(screen.getByText("1 more, kept under other names on this phone.")).toBeInTheDocument();
+    expect(screen.getByText("1 more, kept under other names on this device.")).toBeInTheDocument();
     await press("Erase your edition notes");
     expect(JSON.parse(stored()!).notes).toEqual(theirs);
-    expect(screen.getByText("None of yours on this phone.")).toBeInTheDocument();
+    expect(screen.getByText("None of yours on this device.")).toBeInTheDocument();
 
     await press("Erase everyone's");
     const asked = within(await screen.findByRole("alertdialog", { name: /everyone's notes/ }));

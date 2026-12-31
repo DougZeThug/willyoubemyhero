@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { TriangleAlert } from "lucide-react";
 import {
   Drawer,
@@ -73,16 +73,25 @@ function narrowed(
   const found = goesBy ? titles.filter((t) => goesBy(t.copies[0].item)) : titles;
   if (!mine) {
     const missing = found.filter(isLacking);
+    // With nothing missing the chip is gone, and a list still narrowed by it had no way out.
+    const some = titles.some(isLacking);
+    const hides = some && look.missing && missing.length === 0 && found.length > 0;
     return {
-      shown: look.missing ? missing : found,
+      shown: some && look.missing ? missing : found,
       stuck: [],
-      chip: titles.some(isLacking) && {
+      chip: some && {
         label: "Missing from my Vault",
         on: look.missing,
         count: missing.length,
         next: { ...look, missing: !look.missing },
       },
-      nothing: "None of these cards goes by that.",
+      hides,
+      nothing: !hides
+        ? "None of these cards goes by that."
+        : // Only where the server said so of each of them.
+          found.every((t) => t.copies[0].item.viewerOwns === true)
+          ? "You already own every match."
+          : "This filter hides the matches.",
     };
   }
   const [spare, lasts] = [found.filter((t) => t.spare), found.filter((t) => !t.spare)];
@@ -100,6 +109,7 @@ function narrowed(
       count: lasts.length,
       next: { ...look, last: !on },
     },
+    hides: false,
     nothing:
       lasts.length > 0
         ? "No spare goes by that."
@@ -142,7 +152,7 @@ type TradePickerProps = {
  * stand between somebody and the four that cost nothing, so they are let in by asking.
  */
 export function TradePicker(props: TradePickerProps) {
-  const { spares, rosterRank, lookup, knownAs, look, places } = props;
+  const { spares, rosterRank, lookup, knownAs, look, onLook, places } = props;
   const mine = props.side === "give";
   // A card's copies next to each other, the card with the best of them first.
   const titles = useMemo(() => stagedTitles(spares, rosterRank), [spares, rosterRank]);
@@ -167,6 +177,12 @@ export function TradePicker(props: TradePickerProps) {
   // clearing it goes back to where the whole list was.
   const place = `${props.side}|${look.query.trim()}|${view.chip && view.chip.on}`;
   const ready = !props.loading && !props.failed;
+  // Let go of for good, and not only while it has nothing to do: the next card they get that is
+  // missing here would otherwise shut out all the others by itself.
+  const spent = ready && !mine && look.missing && !titles.some(isLacking);
+  useEffect(() => {
+    if (spent) onLook({ ...look, missing: false });
+  }, [spent, look, onLook]);
   // As a ref and not an effect: it runs when the view changes, and also when the sheet puts its
   // content on the page, which is a beat after itself.
   const arrive = useCallback(
@@ -264,7 +280,7 @@ export function TradePicker(props: TradePickerProps) {
 
 function PickerList({
   side,
-  view: { shown, stuck, chip, nothing },
+  view: { shown, stuck, chip, hides, nothing },
   empty,
   allLast,
   staged,
@@ -281,10 +297,12 @@ function PickerList({
   allLast: boolean;
 }) {
   const mine = side === "give";
+  const narrower = useRef<HTMLButtonElement>(null);
   return (
     <>
       {chip && (
         <button
+          ref={narrower}
           type="button"
           aria-pressed={chip.on}
           onClick={() => onLook(chip.next)}
@@ -327,6 +345,20 @@ function PickerList({
               ? "Trading opens with the next combine."
               : "No spares to trade."}
         </p>
+      )}
+      {hides && chip && (
+        <button
+          type="button"
+          onClick={() => {
+            // This button goes with its reason. The filter it lifts stays, so the focus goes there
+            // and not into the search, which would bring the keyboard up over the answer.
+            narrower.current?.focus();
+            onLook(chip.next);
+          }}
+          className="nf-btn nf-btn-alt mt-3 w-full"
+        >
+          Show matches
+        </button>
       )}
       {/* Only ever your own side: the server sends `blocked` empty for anybody else. */}
       {stuck.length > 0 && (

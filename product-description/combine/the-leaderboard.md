@@ -40,7 +40,7 @@ commissioner marks it official; an unofficial one never appears at all. What
 makes a run official, and why only official runs count, belongs to
 [time and the clock](../foundations/time-and-the-clock.md#what-makes-a-run-official).
 
-**The board shows places; it does not name tiers.** No "1 of 1" badge, no
+**The board shows places; it does not name tiers.** No "Combine champion" badge, no
 "Station King" chip, no foil anywhere on this screen. The tiers are computed
 from exactly these numbers and are worn by the cards — see
 [the card](../foundations/the-card.md#what-a-tier-is) — but the board speaks

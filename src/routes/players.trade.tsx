@@ -606,6 +606,7 @@ function TradePage() {
                 highlightId={highlightId}
                 reachableCount={roster.data ? counterparties.length : null}
                 spareCount={spareCount}
+                latest={feed.data?.[0]}
                 onStart={openBuilder}
               />
             ) : (

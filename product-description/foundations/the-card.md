@@ -127,14 +127,14 @@ under reduced motion, the card wears the flatter foil that the grid does.
 
 A tier is what a player did on the course. Nothing about it is random.
 
-| Tier          | Label        | What earned it        |
-| ------------- | ------------ | --------------------- |
-| `champion`    | 1 of 1       | Fastest official time |
-| `podium`      | Gold         | Top three finish      |
-| `stationKing` | Station King | Fastest at a station  |
-| `penaltyBox`  | Penalty Box  | Most penalty time     |
-| `dnf`         | DNF          | Did not finish        |
-| `base`        | Base         | Combine athlete       |
+| Tier          | Label            | What earned it        |
+| ------------- | ---------------- | --------------------- |
+| `champion`    | Combine champion | Fastest official time |
+| `podium`      | Gold             | Top three finish      |
+| `stationKing` | Station King     | Fastest at a station  |
+| `penaltyBox`  | Penalty Box      | Most penalty time     |
+| `dnf`         | DNF              | Did not finish        |
+| `base`        | Base             | Combine athlete       |
 
 Tiers are computed from the live event rather than stored, so a card upgrades
 itself mid-combine the moment somebody takes the lead — the screen is watching

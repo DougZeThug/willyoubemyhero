@@ -49,7 +49,7 @@ export function VaultViewSheet({
       <DrawerContent className="max-h-[85dvh]">
         <DrawerHeader>
           <DrawerTitle>View</DrawerTitle>
-          <DrawerDescription>How your cards are laid out. Kept on this phone.</DrawerDescription>
+          <DrawerDescription>How your cards are laid out. Kept on this device.</DrawerDescription>
         </DrawerHeader>
         <div className="overflow-y-auto px-5 pb-8">
           <div role="group" aria-label="View" className="grid gap-1.5">

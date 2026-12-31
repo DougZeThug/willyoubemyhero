@@ -56,6 +56,15 @@ export const Route = createFileRoute("/auth")({
 
 type Mode = "signin" | "signup";
 
+/** What is going on with the cards, in one word with the line under it: a finished link that is
+ *  still headed "Securing" reads as one that never ends. */
+const LINK_TITLE = {
+  idle: "Securing your cards",
+  syncing: "Securing your cards",
+  ready: "Cards saved",
+  error: "Link needs another try",
+};
+
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function AuthPage() {
   const navigate = useNavigate();
@@ -238,9 +247,7 @@ function AuthPage() {
             <LoaderCircle className="mx-auto h-8 w-8 animate-spin text-primary" />
           )}
           <div>
-            <h1 className="nf-title text-[1.75rem]">
-              {sync.status === "error" ? "Link needs another try" : "Securing your cards"}
-            </h1>
+            <h1 className="nf-title text-[1.75rem]">{LINK_TITLE[sync.status]}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{user.email}</p>
             <p className="mt-3 text-sm text-muted-foreground">
               {sync.status === "error"
@@ -365,6 +372,15 @@ function AuthPage() {
               </>
             )}
           </button>
+          {/* There is no reset by email, so this names the way back that there is, and whose it is:
+              a collector has no code. */}
+          {mode === "signin" && (
+            <p className="text-meta text-muted-foreground">
+              <span className="font-bold text-foreground">Forgot your password?</span> If you are on
+              the combine roster, ask the commissioner for a player code. It opens your cards
+              without one.
+            </p>
+          )}
         </form>
 
         <button

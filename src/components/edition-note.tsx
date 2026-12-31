@@ -190,7 +190,7 @@ function Editor({
   if (step === "refused" && note) {
     return (
       <Refused
-        title="This phone didn't save it"
+        title="This device didn't save it"
         says={`Its browser is full, or blocks storage. The note is under ${name} for now, and reloading or closing the app loses it.`}
         still="Still not saved"
         note={note}
@@ -212,7 +212,7 @@ function Editor({
   if (step === "unerased" && !note && left) {
     return (
       <Refused
-        title="This phone didn't erase it"
+        title="This device didn't erase it"
         says={`Its browser is full, or blocks storage. The note is off ${name} for now, and reloading or closing the app brings it back.`}
         still="Still not erased"
         note={left}
@@ -236,7 +236,7 @@ function Editor({
     return (
       <Sheet
         title="Erase this note?"
-        says="It is only on this phone, so there is no getting it back."
+        says="It is only on this device, so there is no getting it back."
       >
         <NoteSlip note={note} />
         <DrawerFooter className="px-0">
@@ -318,7 +318,7 @@ function Editor({
       {/* Before anybody has put anything into it, and not once it is gone. */}
       <p className="mt-3 text-label text-muted-foreground">
         {lasts
-          ? "It is kept on this phone only, and never goes into a share or a trade. It belongs to the card and not to one copy of it. Clearing this browser loses it, and so does signing in with another name."
+          ? "It is kept on this device only, and never goes into a share or a trade. It belongs to the card and not to one copy of it. Clearing this browser loses it, and so does signing in with another name."
           : "This browser isn't saving anything just now. The note can stay under the card for a while, but reloading or closing the app loses it."}
       </p>
       <DrawerFooter className="px-0">

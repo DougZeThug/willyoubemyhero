@@ -307,7 +307,9 @@ function ClaimPage() {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2">
+              // Two beside each other while each has room for a word of a name, and one a line
+              // after that, which on a small phone is as soon as the text is set larger.
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(8.75rem,50%-0.25rem)),1fr))] gap-2">
                 {pickable.map((p) => (
                   <button
                     key={p.id}
@@ -315,17 +317,20 @@ function ClaimPage() {
                     aria-pressed={chosen === p.id}
                     onClick={() => setSelected(p.id)}
                     className={cn(
-                      "flex min-h-12 cursor-pointer items-center rounded-lg border px-3.5 py-2 text-left text-sm font-bold transition-colors",
+                      "flex min-h-12 cursor-pointer items-center rounded-lg border px-3 py-2 text-left text-sm font-bold transition-colors",
                       chosen === p.id
                         ? "border-gold bg-gold/10 text-gold"
                         : "border-border-strong bg-card hover:border-violet",
                     )}
                   >
-                    {/* Two lines, not an ellipsis: on a phone set to large text one
-                        line reads "Alice A…", and this is the screen where somebody
-                        has to find their own name. */}
-                    <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{p.name}</span>
-                    {chosen === p.id && <Check aria-hidden className="ml-auto h-4 w-4 shrink-0" />}
+                    {/* All of it, however many lines that is: two names here can differ in
+                        their last letters only, and this is the screen where somebody has
+                        to find their own. The tick has its place from the start, so a name
+                        does not break anew under the thumb that picked it. */}
+                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{p.name}</span>
+                    <span className="ml-1 w-4 shrink-0">
+                      {chosen === p.id && <Check aria-hidden className="h-4 w-4" />}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -341,7 +346,7 @@ function ClaimPage() {
             )}
           </div>
 
-          <div>
+          <div className="[container-type:inline-size]">
             <Label htmlFor="member-code" className="mb-2 block text-label text-muted-foreground">
               Your code
             </Label>
@@ -367,7 +372,10 @@ function ClaimPage() {
               // an unprefixed one whatever the merge order, so a bare `text-2xl`
               // here would win on a phone and quietly lose to 14px on a mouse —
               // which is the one size this field cannot be, tracked this wide.
-              className="text-center font-mono text-2xl tracking-[0.4em] pointer-fine:text-2xl"
+              //
+              // And never larger than lets all six stand in the field at once: a letter and its
+              // gap are one em, and the rest is the field's own edge.
+              className="h-auto min-h-11 text-center font-mono text-[min(1.5rem,(100cqi-1.5rem-4px)/6.1)] tracking-[0.4em] pointer-fine:text-[min(1.5rem,(100cqi-1.5rem-4px)/6.1)]"
             />
           </div>
 

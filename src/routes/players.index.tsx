@@ -833,6 +833,11 @@ function PlayersPage() {
     [order, sectionsById, shelfOpen, rosterRows],
   );
   /**
+   * Prints of the sets and of the roster stand here together because something was asked for. Each
+   * kind is turned through on its own, so its count says which of the two it is a count of.
+   */
+  const bothKinds = !whole && visibleSecrets.length > 0 && visibleRoster.length > 0;
+  /**
    * What the search found, both kinds of card together: theirs as they stand here with how many
    * copies that is, and a count of the rest.
    */
@@ -1134,11 +1139,15 @@ function PlayersPage() {
   const starCorner = (lone: boolean) =>
     cn("absolute right-0 z-[1]", lone && view !== "gallery" ? "bottom-0" : "top-0");
 
+  // Three across there is no room beside a name for the number of copies: it cost the name its
+  // second line's worth. It stands with the level instead.
   const secretTile = (s: OwnedSecret, onOwnShelf: boolean, lone: boolean) => {
+    const tight = view === "compact" && !lone;
     const rarity = secretFoil(s.foil, s.borderFx, s.tier);
     const favourite = secretFavouriteId(s.id);
     const caption = secretTierLabel(s.tier);
     const copies = s.count > 1 ? `${s.count} copies` : null;
+    const count = copies && <span className="nf-tile-count">×{s.count}</span>;
     const held = heldByLabel(s.ownerCount);
     const people = peopleLine(s.people);
     // The reason it is here, when what was typed is neither its name nor anybody on it.
@@ -1182,10 +1191,10 @@ function PlayersPage() {
           </div>
           <div className="nf-tile-cap">
             <span className="nf-tile-name group-hover:text-primary">{s.name}</span>
-            {copies && <span className="nf-tile-count">×{s.count}</span>}
+            {!tight && count}
           </div>
           {/* In every view once somebody searches: it can be the whole reason this card is here. */}
-          {((people && (lone || view !== "compact" || wanted)) || foundBy) && (
+          {((people && (!tight || wanted)) || foundBy) && (
             <div className="nf-tile-people">
               {people}
               {foundBy && <div>{foundBy}</div>}
@@ -1194,8 +1203,11 @@ function PlayersPage() {
           {/* The level of your copy, in its own colour. The pips are the thing that is actually
               read at this size, and the word stands beside them and not under: two lines for one
               fact pushed the word behind the pack on the dock. */}
-          {!(lone || view !== "compact" || wanted) ? (
-            <LevelPips tier={s.tier} className="mx-0.5 mt-0.5" />
+          {tight && !wanted ? (
+            <div className="nf-tile-level">
+              <LevelPips tier={s.tier} />
+              {count}
+            </div>
           ) : (
             <div className="nf-tile-meta">
               {wanted && <div className="text-mint">{IN_VAULT}</div>}
@@ -1207,6 +1219,7 @@ function PlayersPage() {
               >
                 <LevelPips tier={s.tier} />
                 {caption}
+                {tight && count}
               </div>
               {held && <div>{held}</div>}
               {/* Only off its own shelf: a favourite leaves its set's shelf for the pinned
@@ -1261,7 +1274,7 @@ function PlayersPage() {
           to="/players/$id"
           params={{ id: p.id }}
           search={{ view: 1 }}
-          state={{ binder: visibleRoster }}
+          state={{ binder: visibleRoster, amongSets: bothKinds }}
           onClick={() => takeOff(favourite)}
           className="nf-tile-link group"
           // One sentence, and the parts of it out of the way. Read piece by piece, a card back
@@ -1481,6 +1494,7 @@ function PlayersPage() {
             }))
           }
           onClose={cardStep.back}
+          counts={bothKinds && !openSecret?.cards ? "Sets" : undefined}
           display={display}
           mine={ownedSecrets}
         />

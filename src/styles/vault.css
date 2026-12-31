@@ -876,8 +876,18 @@ a.nf-ticket-main:active {
   margin-top: 6px;
 }
 .nf-grid[data-view="compact"] .nf-tile-name {
-  -webkit-line-clamp: 1;
   font-size: 0.75rem;
+}
+/* What is left of a caption three across: the level, and how many of it there are. */
+.nf-tile-level {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 6px;
+  /* As high with a number in it as without, so the levels of a row stand on one line. */
+  min-height: 1.125rem;
+  margin: 2px 2px 0;
 }
 /* Three across, the star would be a third of the card. Its tap area stays. */
 .nf-grid[data-view="compact"] .nf-star {

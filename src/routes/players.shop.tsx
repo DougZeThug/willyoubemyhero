@@ -1,5 +1,5 @@
 import { claimRosterKey } from "@/lib/query-keys";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 import { ArrowRight, Gem } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +16,7 @@ import { getClaimRoster } from "@/lib/member.functions";
 import { rarityMap, rarityStyle } from "@/lib/card-rarity";
 import type { RosterCardLookup } from "@/components/trade-offer-card";
 import { DustShopPanel } from "@/components/dust-shop";
+import { ListError } from "@/components/list-error";
 import { PageTabs } from "@/components/page-tabs";
 import { useHeld } from "@/hooks/use-held";
 import { playerKnownAs, useKnownAs } from "@/hooks/use-known-as";
@@ -39,6 +40,26 @@ export const Route = createFileRoute("/players/shop")({
   component: ShopPage,
 });
 
+/** What is in the purse. A count that failed says so: "Counting…" promises a number. */
+function Credit({ dust }: { dust: ReturnType<typeof useDustBalance> }) {
+  const balance = dust.data?.balance;
+  if (balance == null && dust.isError)
+    return <ListError what="your balance" onRetry={() => void dust.refetch()} />;
+  return (
+    <p className="nf-credit" aria-live="polite">
+      <Gem aria-hidden />
+      {balance == null ? (
+        <span className="text-meta text-muted-foreground">Counting…</span>
+      ) : (
+        <>
+          <span className="sr-only">You have </span>
+          {balance.toLocaleString()} dust
+        </>
+      )}
+    </p>
+  );
+}
+
 /**
  * The dust economy, with a screen of its own.
  *
@@ -56,6 +77,7 @@ type Area = "cards" | "stall" | "desk";
 
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function ShopPage() {
+  const navigate = useNavigate();
   const { event, bundle, loading, error, realtimeDegraded, refetch } = useEventBundle();
   const member = useMemberSession();
   const participantId = member?.participantId ?? null;
@@ -252,6 +274,11 @@ function ShopPage() {
               ) : (
                 <MarketPanel
                   balance={dust.data?.balance}
+                  counting={{
+                    failed: dust.isError,
+                    asking: dust.isFetching,
+                    onAgain: () => void dust.refetch(),
+                  }}
                   participantId={participantId}
                   eventId={event?.id ?? null}
                   nameFor={nameFor}
@@ -265,6 +292,7 @@ function ShopPage() {
                   onListing={setListing}
                   onList={bare ? list : undefined}
                   onEarn={() => setArea("desk")}
+                  onVault={() => void navigate({ to: "/players" })}
                   dustOn
                 />
               )}
@@ -272,17 +300,7 @@ function ShopPage() {
 
             <aside aria-label="Your balance" className="min-w-0">
               <h2 className="nf-mark nf-rule text-paper">Your balance</h2>
-              <p className="nf-credit" aria-live="polite">
-                <Gem aria-hidden />
-                {dust.data?.balance == null ? (
-                  <span className="text-meta text-muted-foreground">Counting…</span>
-                ) : (
-                  <>
-                    <span className="sr-only">You have </span>
-                    {dust.data.balance.toLocaleString()} dust
-                  </>
-                )}
-              </p>
+              <Credit dust={dust} />
               {area === "cards" ? (
                 !bare && (
                   <button type="button" className="nf-btn nf-btn-alt w-full" onClick={list}>

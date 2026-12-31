@@ -831,6 +831,59 @@ describe("finding a card among a hundred", () => {
       expect(sheet.queryByText(SAID)).toBeNull();
     });
 
+    it("shows what the filter hides, and keeps everything else as it was", async () => {
+      // Twelve, and only one of them missing here.
+      theirs(...Array.from({ length: 12 }, (_, i) => lone(i, { viewerOwns: i !== 5 })));
+      const { sheet } = await look();
+      await userEvent.click(within(cards(sheet)[2]!).getByRole("button"));
+      const filter = () => sheet.getByRole("button", { name: /missing from my vault/i });
+      await userEvent.click(filter());
+      expect(cards(sheet)).toHaveLength(1);
+
+      // A name nobody has is a name nobody has, whatever the filter.
+      await userEvent.type(sheet.getByRole("searchbox"), "Crad");
+      expect(sheet.getByText("None of these cards goes by that.")).toBeInTheDocument();
+      expect(sheet.queryByRole("button", { name: "Show matches" })).toBeNull();
+
+      await userEvent.clear(sheet.getByRole("searchbox"));
+      await userEvent.type(sheet.getByRole("searchbox"), "Card 11");
+      expect(sheet.getByText("You already own every match.")).toBeInTheDocument();
+      await userEvent.click(sheet.getByRole("button", { name: "Show matches" }));
+      expect(cards(sheet)).toHaveLength(1);
+      expect(sheet.getByRole("searchbox")).toHaveValue("Card 11");
+      expect(filter()).toHaveAttribute("aria-pressed", "false");
+      expect(filter()).toHaveFocus();
+      expect(sheet.getByText(/^1 \/ /)).toBeInTheDocument();
+    });
+
+    it("does not call a match owned while nobody has said so", async () => {
+      theirs(...Array.from({ length: 12 }, (_, i) => lone(i, { viewerOwns: i === 5 ? false : undefined }))); // prettier-ignore
+      const { sheet } = await look();
+      await userEvent.click(sheet.getByRole("button", { name: /missing from my vault/i }));
+      await userEvent.type(sheet.getByRole("searchbox"), "Card 11");
+      expect(sheet.getByText("This filter hides the matches.")).toBeInTheDocument();
+    });
+
+    it("lets go of the filter once nothing is missing any more", async () => {
+      const held = (missing?: number) =>
+        theirs(...Array.from({ length: 12 }, (_, i) => lone(i, { viewerOwns: i !== missing })));
+      held(5);
+      const { sheet, rerender, props } = await look();
+      await userEvent.click(sheet.getByRole("button", { name: /missing from my vault/i }));
+      expect(cards(sheet)).toHaveLength(1);
+      held();
+      rerender(<TradeBuilder {...props} />);
+      expect(cards(sheet)).toHaveLength(12);
+      // For good: the next card they get that is missing here does not shut the others out.
+      held(7);
+      rerender(<TradeBuilder {...props} />);
+      expect(cards(sheet)).toHaveLength(12);
+      expect(sheet.getByRole("button", { name: /missing from my vault/i })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+    });
+
     it("leaves it to each card where some are held twice, whatever the list is narrowed to", async () => {
       theirs(...twelve, lone(12, { lastCopy: false }), lone(12, { pullId: "lone-12b", lastCopy: false })); // prettier-ignore
       const { sheet } = await look();

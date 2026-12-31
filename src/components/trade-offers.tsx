@@ -20,12 +20,14 @@ import {
   type RosterCardLookup,
 } from "@/components/trade-offer-card";
 import { SectionTitle } from "@/components/section-title";
+import { LatestSwap } from "@/components/trade-feed";
 import {
   OFFER_CHANGED,
   offerKeys,
   offerPerspective,
   sameDeal,
   tradeSwapPrompt,
+  type TradeFeedEntry,
   type TradeOfferView,
 } from "@/lib/trades";
 import type { ImageUrlSet } from "@/lib/media";
@@ -69,6 +71,8 @@ type TradeOffersPanelProps = {
   reachableCount: number | null;
   /** How many copies the viewer could let go of and still have the card. Null until it is known. */
   spareCount: number | null;
+  /** The newest line of the Feed, for the empty inbox. Left out until there is one. */
+  latest?: TradeFeedEntry;
   onStart: () => void;
 };
 
@@ -139,6 +143,7 @@ export function TradeOffersPanel({
   highlightId,
   reachableCount,
   spareCount,
+  latest,
   onStart,
 }: TradeOffersPanelProps) {
   const { asked, ask, close, reviewed } = useQuestion(inbox);
@@ -150,7 +155,12 @@ export function TradeOffersPanel({
         <section aria-label="Waiting on you" className="mb-7">
           <ReadLine read={read} retry={retry} />
           {inbox.length === 0 ? (
-            known && <NothingWaiting {...{ reachableCount, spareCount, onStart }} />
+            known && (
+              <>
+                <NothingWaiting {...{ reachableCount, spareCount, onStart }} />
+                {latest && <LatestSwap entry={latest} nameOf={nameOf} />}
+              </>
+            )
           ) : (
             <OfferCarousel label="Offers waiting on you">
               {inbox.map((offer) => (
