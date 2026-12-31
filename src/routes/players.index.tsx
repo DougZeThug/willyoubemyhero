@@ -1139,11 +1139,15 @@ function PlayersPage() {
     const favourite = secretFavouriteId(s.id);
     const caption = secretTierLabel(s.tier);
     const copies = s.count > 1 ? `${s.count} copies` : null;
+  // Three across there is no room beside a name for the number of copies: it cost the name its
+  // second line's worth. It stands with the level instead.
     const held = heldByLabel(s.ownerCount);
+    const tight = view === "compact" && !lone;
     const people = peopleLine(s.people);
     // The reason it is here, when what was typed is neither its name nor anybody on it.
     const foundBy = namesFoundBy(asking, {
       name: s.name,
+    const count = copies && <span className="nf-tile-count">×{s.count}</span>;
       people: s.people ?? [],
       aliases: s.aliases ?? [],
       set: setName(s.collection),
@@ -1182,10 +1186,10 @@ function PlayersPage() {
           </div>
           <div className="nf-tile-cap">
             <span className="nf-tile-name group-hover:text-primary">{s.name}</span>
-            {copies && <span className="nf-tile-count">×{s.count}</span>}
+            {!tight && count}
           </div>
           {/* In every view once somebody searches: it can be the whole reason this card is here. */}
-          {((people && (lone || view !== "compact" || wanted)) || foundBy) && (
+          {((people && (!tight || wanted)) || foundBy) && (
             <div className="nf-tile-people">
               {people}
               {foundBy && <div>{foundBy}</div>}
@@ -1194,8 +1198,11 @@ function PlayersPage() {
           {/* The level of your copy, in its own colour. The pips are the thing that is actually
               read at this size, and the word stands beside them and not under: two lines for one
               fact pushed the word behind the pack on the dock. */}
-          {!(lone || view !== "compact" || wanted) ? (
-            <LevelPips tier={s.tier} className="mx-0.5 mt-0.5" />
+          {tight && !wanted ? (
+            <div className="nf-tile-level">
+              <LevelPips tier={s.tier} />
+              {count}
+            </div>
           ) : (
             <div className="nf-tile-meta">
               {wanted && <div className="text-mint">{IN_VAULT}</div>}
@@ -1212,6 +1219,7 @@ function PlayersPage() {
               {/* Only off its own shelf: a favourite leaves its set's shelf for the pinned
                   one and would otherwise arrive with nothing left saying where it is from. */}
               {!onOwnShelf && <SetChip collection={s.collection} className="mt-1" />}
+                {tight && count}
             </div>
           )}
         </button>

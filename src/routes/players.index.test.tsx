@@ -430,9 +430,13 @@ describe("a shelf with one card on it", () => {
     guestWith([PETS[0]]);
     const view = render(<PlayersPage />);
     expect(grid().querySelector(".nf-tile-meta")).not.toBeNull();
-    guestWith(PETS);
+    guestWith(PETS.map((card) => ({ ...card, count: 2 })));
     view.rerender(<PlayersPage />);
     expect(grid().querySelector(".nf-tile-meta")).toBeNull();
+    // The name has the line to itself: how many there are stands with the level.
+    const count = grid().querySelector(".nf-tile-count")!;
+    expect(count).toHaveTextContent("×2");
+    expect(count.closest(".nf-tile-cap")).toBeNull();
     setVaultLayout({ ...compact, density: 2, view: "binder" });
   });
 });
