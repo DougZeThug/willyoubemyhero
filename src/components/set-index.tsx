@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { completedWith, type CollectionTrophy } from "@/lib/collection-trophies";
+import { cn } from "@/lib/utils";
 
 type Emblem = (set: CollectionTrophy) => ReactNode;
 
@@ -26,14 +27,20 @@ export function SetIndex({
   onOpen: (shelf: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const Sign = open ? Minus : Plus;
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
       <section>
         <h2>
           <CollapsibleTrigger className="nf-sets">
             {sets.length} complete set{sets.length === 1 ? "" : "s"}
-            <Sign aria-hidden className="h-5 w-5 shrink-0" />
+            {/* The shelves' own sign, on the same side and turned the same way. */}
+            <ChevronDown
+              aria-hidden
+              className={cn(
+                "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                !open && "-rotate-90",
+              )}
+            />
           </CollapsibleTrigger>
         </h2>
         <CollapsibleContent>

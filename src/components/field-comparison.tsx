@@ -57,13 +57,14 @@ export function FieldComparison({
       {/* Said once here rather than on every row: the gap column was the part
           people could not read, and repeating the caption seven times is worse. */}
       <p className="mb-3 text-meta text-muted-foreground">
-        Place at each station · gap vs. field median
+        Time and place at each station, and the gap to the field’s median. A shorter bar is a faster
+        station.
       </p>
 
       <ul className="space-y-2.5">
         {ladder.map((row) => (
           <li key={row.id} className="flex items-center gap-2.5">
-            <span className="w-16 shrink-0 truncate text-label font-semibold text-muted-foreground">
+            <span className="w-[5.5rem] shrink-0 [overflow-wrap:anywhere] text-label font-semibold text-muted-foreground">
               {row.label}
             </span>
             <span className="hidden h-2 flex-1 overflow-hidden rounded-full bg-white/5 min-[380px]:block">

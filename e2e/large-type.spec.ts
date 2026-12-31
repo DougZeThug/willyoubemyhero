@@ -151,6 +151,27 @@ for (const view of ["binder", "compact"])
     );
   });
 
+test("the vault's tools stay on the line of its title, with the layout's sign where it fits", async ({
+  page,
+  server,
+}) => {
+  server.set("getMySecrets", {
+    pulled: 1,
+    cards: [{ ...SECRET_CARD, firstPulledOn: "2026-08-01", count: 1, ownerCount: 1 }],
+  });
+  await asMember(page);
+  const title = page.getByRole("heading", { name: "My Vault" });
+  const view = page.getByRole("button", { name: "View", exact: true });
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    if (width === 320) await page.goto("/players");
+    const [name, tool] = [await box(title), await box(view)];
+    expect(tool.y, `${width}`).toBeLessThan(name.y + name.height);
+    if (width === 390) await expect(view.locator("svg")).toBeVisible();
+    else await expect(view.locator("svg")).toBeHidden();
+  }
+});
+
 test("a name for sale stays in its own column, and is whole on the terms", async ({
   page,
   server,

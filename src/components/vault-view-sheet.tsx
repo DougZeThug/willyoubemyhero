@@ -1,12 +1,4 @@
-import {
-  BookOpen,
-  Check,
-  ChevronRight,
-  GalleryHorizontalEnd,
-  Grid3x3,
-  Images,
-  type LucideIcon,
-} from "lucide-react";
+import { Check, ChevronRight, GalleryHorizontalEnd } from "lucide-react";
 import {
   Drawer,
   DrawerContent,
@@ -14,13 +6,8 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
+import { VAULT_LOOKS } from "@/components/vault-looks";
 import { VAULT_VIEWS, type VaultView } from "@/lib/vault-layout";
-
-const LOOKS: Record<VaultView, { icon: LucideIcon; says: string }> = {
-  binder: { icon: BookOpen, says: "Pages of clear sleeves" },
-  gallery: { icon: Images, says: "One large print at a time" },
-  compact: { icon: Grid3x3, says: "Small, to see them all" },
-};
 
 /**
  * How the vault is laid out: sleeves, one big print at a time, or small.
@@ -54,7 +41,7 @@ export function VaultViewSheet({
         <div className="overflow-y-auto px-5 pb-8">
           <div role="group" aria-label="View" className="grid gap-1.5">
             {VAULT_VIEWS.map(({ key, label }) => {
-              const { icon: Icon, says } = LOOKS[key];
+              const { icon: Icon, says } = VAULT_LOOKS[key];
               return (
                 <button
                   key={key}

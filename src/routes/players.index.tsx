@@ -57,6 +57,7 @@ import { SetEmblem } from "@/components/set-emblem";
 import { SetIndex, SetList } from "@/components/set-index";
 import { ShelfWaiting, VaultSection } from "@/components/vault-section";
 import { VaultHero, VaultNotices } from "@/components/vault-hero";
+import { VAULT_LOOKS } from "@/components/vault-looks";
 import { VaultViewSheet } from "@/components/vault-view-sheet";
 import { MascotPose } from "@/components/brand/brand-art";
 import { DisplayEdited } from "@/components/display-saved";
@@ -280,6 +281,7 @@ function PlayersPage() {
   // arrangement below, because the sort is what builds the grid the arrangement
   // is then computed from — see useVaultPrefs.
   const { sort, filter, view, setSort, setFilter, setView } = useVaultPrefs();
+  const ViewSign = VAULT_LOOKS[view].icon;
   // Not a preference: a search is a question you ask once, so it is never stored.
   const [searching, setSearching] = useState(place?.searching ?? false);
   const [query, setQuery] = useState(place?.query ?? "");
@@ -1658,6 +1660,9 @@ function PlayersPage() {
                       aria-haspopup="dialog"
                       onClick={() => setViewSheetOpen(true)}
                     >
+                      {/* Which of them it is now, without opening the list to find out. Not on the
+                          narrowest phones: there it pushed all three onto a line of their own. */}
+                      <ViewSign aria-hidden className="h-4 w-4 shrink-0 max-[23.4rem]:hidden" />
                       View
                     </button>
                     <VaultSortTool
