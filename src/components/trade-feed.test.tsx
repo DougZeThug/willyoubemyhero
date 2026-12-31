@@ -1,7 +1,7 @@
 // The league's trade ledger: empty and unreadable look alike from outside, and are tested apart.
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import { TradeFeedPanel } from "./trade-feed";
+import { LatestSwap, TradeFeedPanel } from "./trade-feed";
 import type { TradeFeedEntry } from "@/lib/trades";
 
 const NAMES: Record<string, string> = { "p-alice": "Alice Ace", "p-bob": "Bob Blitz" };
@@ -74,5 +74,20 @@ describe("TradeFeedPanel", () => {
     render(<TradeFeedPanel entries={[entry()]} nameOf={nameOf} failed />);
     expect(screen.getByText("Alice Ace")).toBeInTheDocument();
     expect(screen.queryByText(/couldn't read the ledger/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("LatestSwap", () => {
+  it("says the newest entry in the Feed's own words, on the day it was in the league", () => {
+    // Nine in the evening of New Year's Eve in New York, and January in London.
+    const { container } = render(
+      <LatestSwap entry={entry({ executedAt: "2027-01-01T02:00:00Z" })} nameOf={nameOf} />,
+    );
+    const swap = within(screen.getByRole("region", { name: "Latest swap" }));
+    expect(swap.getByText("31 Dec 2026")).toBeInTheDocument();
+    expect(swap.getByText("Alice Ace")).toBeInTheDocument();
+    expect(swap.getByText("Gary The Grill")).toBeInTheDocument();
+    // Nothing to give a card away by that somebody has not seen.
+    expect(container.querySelector("img, canvas")).toBeNull();
   });
 });
