@@ -1596,10 +1596,11 @@ function PlayersPage() {
                   }}
                   tradeUnread={tradeUnread}
                 >
-                  {/* A search is for finding one card, and Compact is for seeing all of them, so
-                      neither has the cards standing over it. And nobody who holds nothing is asked
-                      to arrange it. */}
-                  {searching || view === "compact" ? null : stageComing ? (
+                  {/* A search is for finding one card, Compact is for seeing all of them and Gallery
+                      for a whole print at a time, so none of them has the cards standing over it:
+                      View has the Showcase there. And nobody who holds nothing is asked to arrange
+                      it. */}
+                  {searching || view !== "binder" ? null : stageComing ? (
                     <div className="nf-stage-waiting" />
                   ) : (
                     heldCards.length > 0 && (

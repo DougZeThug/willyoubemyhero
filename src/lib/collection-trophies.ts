@@ -98,7 +98,7 @@ export function trophySizeLabel(size: number): string {
  * The ones from before anybody wrote it down carry the day the list was made, and a traded card
  * keeps the day it was pulled by the other person, so there is nothing to work it out from.
  */
-export const hasDate = (trophy: Pick<CollectionTrophy, "via">) => trophy.via !== "backfill";
+const hasDate = (trophy: Pick<CollectionTrophy, "via">) => trophy.via !== "backfill";
 
 /** A space no line may be broken at. */
 const TIED = "\u00a0";

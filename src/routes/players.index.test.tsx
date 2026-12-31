@@ -493,7 +493,7 @@ describe("the mystery slot on a set shelf", () => {
     expect(screen.queryByRole("img", { name: "Unknown cards remain" })).toBeNull();
     expect(screen.queryByText("More in this set")).toBeNull();
     // One line in place of the panel, and it can still be moved with the other shelves.
-    expect(screen.getByRole("button", { name: "1 complete set Pets" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "1 complete set" })).toBeVisible();
   });
 
   it("says nothing to a guest, who has no way of knowing a set is done", () => {
@@ -1042,7 +1042,7 @@ describe("a search, a rolled-up shelf and the Showcase", () => {
   });
 
   it.each([
-    ["the ticket of the finished sets", [{ participantId: ME, collection: "pets", label: "Pets", size: 2, completedOn: "2026-07-28", via: "pull" }], ["1 complete set Pets"], "2026-07-01T00:00:00Z"], // prettier-ignore
+    ["the line of the finished sets", [{ participantId: ME, collection: "pets", label: "Pets", size: 2, completedOn: "2026-07-28", via: "pull" }], ["1 complete set"], "2026-07-01T00:00:00Z"], // prettier-ignore
     ["My Vault", [], [], "2026-07-01T01:00:00Z"],
   ])(
     "has what arrived since last time under %s, and over the cards",
@@ -1433,6 +1433,17 @@ describe("finding a card by who is on it", () => {
     expect(status()).toHaveTextContent("");
     expect(screen.queryByRole("button", { name: /^Show th/ })).toBeNull();
   });
+
+  it.each(["gallery", "compact"] as const)(
+    "starts with the cards in %s, and has the Showcase behind View",
+    async (view) => {
+      setVaultLayout({ ...SHELF, order: [], collapsed: [], filter: "all", view });
+      render(<PlayersPage />);
+      expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "View" }));
+      expect(await screen.findByRole("button", { name: /^Showcase/ })).toBeEnabled();
+    },
+  );
 
   it("goes by the name and the people in Compact too, which has no room for either line", async () => {
     setVaultLayout({ ...SHELF, order: [], collapsed: [], filter: "all", view: "compact" });

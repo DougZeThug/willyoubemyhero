@@ -959,9 +959,7 @@ test.describe("the vault's secret shelf", () => {
     });
     await page.goto("/players");
 
-    await expect(
-      page.getByRole("heading", { level: 2, name: "1 complete set Pets" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "1 complete set" })).toBeVisible();
     await expect(page.getByRole("img", { name: "Unknown cards remain" })).toHaveCount(0);
   });
 

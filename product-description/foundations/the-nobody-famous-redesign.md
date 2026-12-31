@@ -125,14 +125,15 @@ one only **Filter** on a phone up to 352 px wide. On a phone the line has no cou
 (a screen reader still gets it): how many cards somebody has is on their pass, on You.
 
 View has three ways to lay the cards out: **Binder** is two to a row on a phone, **Gallery** one
-large print at a time, **Compact** three to a row, with up to two lines for a
+large print at a time with no display over it, **Compact** three to a row, with up to two lines for a
 name. Where the type is so large that a name has no room in its column there are fewer columns, and
 every name is written out. The number of
 copies of a secret stands beside its level under the name, that of a player card beside the name. A section with one card in it, and nothing beside
 it, puts the name, the level, the count and the star next to the print instead of under it, so the
 first cards of three different sets fit on one screen or nearly. A second card, or the "More in this
 set" slot a member sees, and it is a page like any other. Gallery never does this. Under them,
-**Showcase** opens the display on the quiet stage, as Show does, and is there in Compact and during a search too, when the display is put away: one print as large as the screen lets it be, starting
+**Showcase** opens the display on the quiet stage, as Show does, and is there in Gallery, in Compact
+and during a search too, when the display is put away: one print as large as the screen lets it be, starting
 with the one at the front, and the others small under it. The arrows, a swipe or a tap on a small
 one turns to the next, a tap on the card clears everything but the card, and Edit chooses what
 stands there. The bars of the app are gone while it is up. It lies over the vault, so Back finds the

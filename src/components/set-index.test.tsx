@@ -1,5 +1,4 @@
-// The finished sets on one ticket: which of them was the last, what is known about each, and the
-// way to its shelf.
+// The finished sets behind one line: what is known about each, and the way to its shelf.
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -32,11 +31,11 @@ function index(sets: CollectionTrophy[], shelves: string[] = sets.map((s) => s.c
 const SIX = ["Porch Lights", "Sunday Club", "Lost Property", "Loose Change", "Pets", "Cornhole"];
 
 describe("SetIndex", () => {
-  it("is one shut line for six sets, with the last one finished on it", () => {
+  it("is one shut line for six sets", () => {
     index(SIX.map((label) => set(label)));
-    const ticket = screen.getByRole("button", { name: "6 complete sets Latest: Porch Lights" });
-    expect(ticket).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getAllByRole("button")).toEqual([ticket]);
+    const line = screen.getByRole("button", { name: "6 complete sets" });
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getAllByRole("button")).toEqual([line]);
     expect(screen.queryByRole("list")).toBeNull();
   });
 
@@ -55,20 +54,15 @@ describe("SetIndex", () => {
     expect(onOpen).toHaveBeenCalledWith("shelf:pets");
   });
 
-  it("gives no day, and calls none the latest, where nobody wrote it down", async () => {
+  it("gives no day where nobody wrote it down", async () => {
     index([set("Porch Lights", { via: "backfill" }), set("Pets", { via: "backfill" })]);
     await userEvent.click(screen.getByRole("button", { name: "2 complete sets" }));
     expect(screen.getByRole("list")).not.toHaveTextContent("Dec");
   });
 
-  it("calls the last one with a day the latest, over a newer entry without one", () => {
-    index([set("Porch Lights", { via: "backfill" }), set("Pets")]);
-    expect(screen.getByRole("button", { name: "2 complete sets Latest: Pets" })).toBeVisible();
-  });
-
-  it("names the only one, and does not offer cards that are not on a shelf", async () => {
+  it("counts one as one, and does not offer cards that are not on a shelf", async () => {
     index([set("Pets")], []);
-    await userEvent.click(screen.getByRole("button", { name: "1 complete set Pets" }));
+    await userEvent.click(screen.getByRole("button", { name: "1 complete set" }));
     expect(within(screen.getByRole("list")).queryByRole("button")).toBeNull();
     expect(screen.queryByText("View set")).toBeNull();
   });
