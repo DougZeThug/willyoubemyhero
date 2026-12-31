@@ -37,10 +37,10 @@ including your only one — and it can go down." A list of every roster copy you
 hold, unsettled ones first, each with a "Re-roll 50" button.
 
 **Where dust comes from.** Two columns of five rungs each, "Roster finish" beside
-"Secret rarity", so the two are read together and a Rare in one is not taken for a
-Rare in the other. Under them: "Some older player cards, marked “unsettled”, pay 5
+"Secret rarity": Platinum down to Standard for a player card, Mythic down to Common
+for a secret. Under them: "Some older player cards, marked “unsettled”, burn for 5
 dust whatever their finish. A re-roll costs 50 dust and sets a new finish, better or
-worse, that counts when you sell."
+worse, which decides what it burns for."
 
 ## The interaction, event by event
 

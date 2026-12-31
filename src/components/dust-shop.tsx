@@ -786,9 +786,9 @@ export function DustShopPanel({
             </LadderColumn>
           </div>
           <p className="mt-3 text-meta text-muted-foreground">
-            Some older player cards, marked “unsettled”, pay {MILL_CLIENT_FLAT} dust whatever their
-            finish. A re-roll costs {DUST_PRICES.reroll} dust and sets a new finish, better or
-            worse, that counts when you sell.
+            Some older player cards, marked “unsettled”, burn for {MILL_CLIENT_FLAT} dust whatever
+            their finish. A re-roll costs {DUST_PRICES.reroll} dust and sets a new finish, better or
+            worse, which decides what it burns for.
           </p>
         </details>
       </section>

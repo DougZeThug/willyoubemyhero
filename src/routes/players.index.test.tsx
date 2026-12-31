@@ -1439,7 +1439,8 @@ describe("finding a card by who is on it", () => {
     async (view) => {
       setVaultLayout({ ...SHELF, order: [], collapsed: [], filter: "all", view });
       render(<PlayersPage />);
-      expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Edit showcase" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Show your Showcase" })).toBeNull();
       await userEvent.click(screen.getByRole("button", { name: "View" }));
       expect(await screen.findByRole("button", { name: /^Showcase/ })).toBeEnabled();
     },

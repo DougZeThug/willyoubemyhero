@@ -27,10 +27,9 @@ Then the screen goes gold. A medal springs in, and under it "Set complete" and
 One button, reading "Every one". You tap it and you are back on the pack summary,
 where you were.
 
-Open the Vault and there is a cream ticket you have not seen before, sitting above
-your set shelves: "1 complete set", "Pets", and a round badge with the face off one of
-your Pets cards. Tap it and it opens to a line reading "Pets", "9 cards" and today's
-date, with "View set" beside it. Turn over any Pets card from now on and the back says
+Open the Vault and there is a line you have not seen before, sitting above your set
+shelves: "1 complete set". Tap it and it opens to a round badge with the face off one of
+your Pets cards, "Pets", "Completed with 9" and today's date, with "View set" beside it. Turn over any Pets card from now on and the back says
 "Set complete" where it used to say when you pulled it. Your player page carries
 a gold pill reading "Pets · 9", and so does everyone else's for the sets they
 have finished.
