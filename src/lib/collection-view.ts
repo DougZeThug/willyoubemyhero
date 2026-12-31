@@ -27,11 +27,13 @@ export function collectionSettled(mineReady: boolean, sync: { status: string }) 
  */
 export function identityKnown(
   member: object | null,
-  account: { user: object | null; loading: boolean },
+  account: { user: object | null; loading: boolean; unread?: boolean },
   sync: { status: string },
 ) {
   if (member) return true;
-  if (account.loading) return false;
+  // A sign-in that could not be read will not be read: this phone goes on as a guest's, and the
+  // guest is told what that means for the cards.
+  if (account.loading) return !!account.unread;
   // Signed in, and still being told which cards that is.
   return !account.user || sync.status === "ready" || sync.status === "error";
 }

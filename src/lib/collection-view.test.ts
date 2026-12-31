@@ -21,6 +21,13 @@ describe("whose phone this is", () => {
       "idle",
     ],
     ["nobody, while the sign-in is being read", false, null, { user: null, loading: true }, "idle"],
+    [
+      "a guest, where the sign-in could not be read",
+      true,
+      null,
+      { user: null, loading: true, unread: true },
+      "idle",
+    ],
     ["a guest, once there is none", true, null, read, "idle"],
     [
       "nobody, while an account asks which cards are its own",
