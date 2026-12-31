@@ -23,9 +23,12 @@ account is optional — you can keep playing as a guest on this phone."
 
 You fill both fields and tap. A toast says "Welcome back". The page turns into a
 single card headed "Securing your cards", with a spinner and one instruction:
-keep this page open while this phone's collection is linked. A moment later the
-card says your cards are saved — to your player's name if you have claimed one —
+keep this page open while this phone's collection is linked. A moment later it is
+headed "Cards saved" and says your cards are saved — to your player's name if you have claimed one —
 and the app moves you to the vault.
+
+There is no password reset by email. Under the button it says what there is
+instead: a player code from the commissioner opens your cards without a password.
 
 Nothing else about the app looks different. Same tabs, same cards, same buttons.
 The difference only shows up on the second phone.

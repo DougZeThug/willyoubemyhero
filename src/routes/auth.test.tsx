@@ -93,6 +93,25 @@ function signedIn(status: "ready" | "syncing" = "ready") {
   setAccountSyncState({ status, userId: USER.id, message: null });
 }
 
+describe("the account screen", () => {
+  it.each([
+    ["syncing", "Securing your cards", /keep this page open/i],
+    ["ready", "Cards saved", /your cards are saved/i],
+  ] as const)("says the same in its heading and under it while %s", (status, title, line) => {
+    signedIn(status);
+    render(<AuthPage />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(title);
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it("names the way back in for a forgotten password, where one is asked for", async () => {
+    render(<AuthPage />);
+    expect(screen.getByText(/ask the commissioner for a player code/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /create an account/i }));
+    expect(screen.queryByText("Forgot your password?")).toBeNull();
+  });
+});
+
 describe("leaving for an auth round trip", () => {
   it("holds the destination on the device before handing off to Google", async () => {
     // The return URL stays bare `/auth` for the redirect allow-list, so not the query string.
