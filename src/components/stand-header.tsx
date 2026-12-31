@@ -7,9 +7,9 @@ const FADES = {
   initial: { opacity: 0 },
   animate: { opacity: 1, transition: { duration: 0.22 } },
   exit: { opacity: 0, transition: { duration: 0.14 } },
-  // A name that takes a second line all the same goes up into the room over it. The card under
-  // it has been lying there since before the name was known, and is not pushed down by it.
-  className: "col-start-1 row-start-1 -mt-8 max-w-full",
+  // A name that takes a second line all the same has a hair of room over it, and no more: the
+  // way back stands there. The rest is kept free under `.nf-pack-head` from the start.
+  className: "col-start-1 row-start-1 mt-[-8px] max-w-full",
 };
 
 /** Past this a name takes two lines at the usual size, so it is set smaller. */

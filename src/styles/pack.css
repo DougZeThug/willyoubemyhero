@@ -130,7 +130,10 @@
   grid-area: head;
   display: grid;
   width: 100%;
-  min-height: 84px;
+  /* Room for a name of two lines and the line under it, kept from before the card is turned:
+     the card has been lying there all along and is not pushed down by what it is called. It
+     grows faster than the text does, because large text also breaks into more lines. */
+  min-height: max(84px, 8.25rem - 48px);
   align-content: end;
   justify-items: center;
   text-align: center;
@@ -748,7 +751,7 @@ button.nf-receipt-what:active:not(:disabled),
     --pk-chrome: 19rem;
   }
   .nf-pack-head {
-    min-height: 66px;
+    min-height: max(78px, 8.25rem - 54px);
   }
   .nf-pack-head :is(h1, h2) {
     font-size: clamp(2rem, 9.5vw, 2.5rem);
@@ -772,6 +775,10 @@ button.nf-receipt-what:active:not(:disabled),
       "stage head" 1fr
       "stage foot" 1fr / minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 24px;
+  }
+  /* Half as wide, so the same words are more lines. */
+  .nf-pack-head {
+    min-height: max(84px, 10rem - 22px);
   }
   .nf-pack-light {
     min-height: 0;
