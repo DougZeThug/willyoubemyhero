@@ -1174,6 +1174,16 @@ describe("finding a card by who is on it", () => {
     expect(status()).toHaveTextContent("");
   });
 
+  it("says what a card's number is a number of, where both kinds were found", async () => {
+    // Three found, and a card of the sets turned through two of them: "1 / 2" on its own read as
+    // if one of the three had gone.
+    render(<PlayersPage />);
+    await search("kj");
+    await userEvent.click(screen.getByRole("button", { name: /^Bean D.Bag, / }));
+    expect(screen.getByTestId("card-viewer")).toHaveTextContent("Sets 1 / 2");
+    expect(screen.getByRole("link", { name: /^KJ Rowe/, hidden: true })).toBeInTheDocument();
+  });
+
   it("stands up what they hold and nothing else, and Back is the same search", async () => {
     render(<PlayersPage />);
     await search("dana");

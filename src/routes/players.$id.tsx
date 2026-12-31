@@ -98,6 +98,8 @@ declare module "@tanstack/react-router" {
   interface HistoryState {
     /** The roster cards on the binder somebody tapped this one in, in the order they stood. */
     binder?: readonly string[];
+    /** That binder was searched or filtered, and showed prints of the sets beside these. */
+    amongSets?: boolean;
   }
 }
 
@@ -189,6 +191,7 @@ function PlayerCardPage() {
    * and so does anyone who has got to a card the shelf did not have on it.
    */
   const binder = useRouterState({ select: (s) => s.location.state.binder });
+  const amongSets = useRouterState({ select: (s) => s.location.state.amongSets });
   const walk = useMemo(() => {
     if (!binder?.includes(id)) return roster;
     const byId = new Map(roster.map((p) => [p.id, p]));
@@ -1055,6 +1058,7 @@ function PlayerCardPage() {
           onDetails={showDetails}
           display={display}
           backLabel={enlarged ? "Back" : "Vault"}
+          counts={amongSets ? "Roster" : undefined}
           onShare={onShare}
           sharing={sharing}
           // Comparing is a details activity: a vaul drawer over a dialog is two

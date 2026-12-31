@@ -261,6 +261,7 @@ export function CardViewer({
   display,
   backLabel = "Vault",
   fromStage = false,
+  counts,
   copies,
   looking = false,
   over,
@@ -287,6 +288,11 @@ export function CardViewer({
   /** Where closing goes. */
   backLabel?: string;
   /**
+  /**
+   * What the number at the top is a number of, where the list somebody picked this card out of
+   * holds more than is turned here: a search finds prints of the sets and of the roster.
+   */
+  counts?: string;
    * Opened over the quiet stage, with the cards that stand on it. Closing is that stage again at
    * the card that is up by then, so the way back says which one of them that is.
    */
@@ -508,9 +514,15 @@ export function CardViewer({
             <ArrowLeft aria-hidden className="h-[18px] w-[18px]" />
             {fromStage ? backToPlace : backLabel}
           </button>
-          <span className="nf-mark text-muted-foreground">
-            {cards.length > 1 && !fromStage ? `${index + 1} / ${cards.length}` : ""}
-          </span>
+          {cards.length > 1 && !fromStage ? (
+            <span className="nf-mark text-muted-foreground">
+              {/* Over it and not before it: between three buttons there is no width for both. */}
+              {counts && <span className="block">{counts} </span>}
+              {`${index + 1} / ${cards.length}`}
+            </span>
+          ) : (
+            <span />
+          )}
           <div>
             {/* Never on a locked slot: there is nothing to pin about a card you have not
                 seen, and no copy to draw on the shelf if you did. */}

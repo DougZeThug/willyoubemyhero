@@ -19,7 +19,7 @@ const params = vi.hoisted(() => vi.fn(() => ({ id: "" })));
 const useMyCollection = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 /** What the vault left on the history entry: its shelf, in the order it was showing. */
-const binder = vi.hoisted(() => ({ current: undefined as string[] | undefined }));
+const binder = vi.hoisted(() => ({ current: undefined as string[] | undefined, amongSets: false }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -28,7 +28,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     Link: (props: { to: string; children: ReactNode }) => <a href={props.to}>{props.children}</a>,
     useNavigate: () => navigate,
     useRouterState: (opts: { select: (s: unknown) => unknown }) =>
-      opts.select({ location: { state: { binder: binder.current } } }),
+      opts.select({ location: { state: { binder: binder.current, amongSets: binder.amongSets } } }),
     useRouter: () => ({ history: { back: vi.fn() } }),
     useCanGoBack: () => false,
     createFileRoute: () => (opts: Record<string, unknown>) => ({
@@ -439,6 +439,7 @@ describe("which card is next to this one", () => {
   });
   afterEach(() => {
     binder.current = undefined;
+    binder.amongSets = false;
     delete (Element.prototype as Partial<Element>).scrollTo;
   });
 
@@ -466,6 +467,13 @@ describe("which card is next to this one", () => {
     expect(beside("Next")).toHaveAccessibleName("Next: Dave");
     expect(beside("Previous")).toHaveAccessibleName("Previous: Bob");
     expect(screen.getByText("3 / 4")).toBeInTheDocument();
+  });
+
+  it("says that it counts the roster where a search had found cards of the sets too", () => {
+    search.mockReturnValue({ view: 1 });
+    binder.amongSets = true;
+    openCarol((of) => [of("Dave"), of("Carol"), of("Alice")]);
+    expect(screen.getByTestId("card-viewer")).toHaveTextContent("Roster 2 / 3");
   });
 
   it("steps over a player who has left the roster since", () => {

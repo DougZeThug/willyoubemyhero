@@ -172,7 +172,10 @@ export function VaultSortTool({
       aria-label={active ? "Sort and filter, changed" : "Sort and filter"}
       className="nf-tool"
     >
-      Sort
+      {/* Missing and Spares are in there, and nobody looked for them behind "Sort". A phone too
+          narrow for both words beside the title keeps the one that has them. */}
+      <span className="max-[22rem]:hidden">Sort &amp; filter</span>
+      <span className="hidden max-[22rem]:inline">Filter</span>
       {/* Marked while anything is off the default, so a filtered shelf never looks like a
           shelf that has lost cards. A mark and not a colour alone. */}
       {active && <i aria-hidden className="nf-tool-mark" />}

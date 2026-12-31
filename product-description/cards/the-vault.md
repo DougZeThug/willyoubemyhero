@@ -131,6 +131,8 @@ under "Also found by" on the card in Admin. The print keeps its own lettering.
   same place.
 - Two cards with a Dana on them are two results. Nobody has said that it is the same Dana, so the app
   does not either: each card says who is on it.
+- A card opened from the search is turned through with its own kind only, the prints of the sets or the
+  roster. With both kinds found, the count at the top says which: "Sets 3 / 11", "Roster 1 / 3".
 - A filter still counts. A search with "Spares only" on says so, and offers to search all cards.
 - When the cards could not be read there is no count, because half of the answer would be a wrong one.
 

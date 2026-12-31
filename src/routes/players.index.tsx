@@ -833,6 +833,11 @@ function PlayersPage() {
     [order, sectionsById, shelfOpen, rosterRows],
   );
   /**
+   * Prints of the sets and of the roster stand here together because something was asked for. Each
+   * kind is turned through on its own, so its count says which of the two it is a count of.
+   */
+  const bothKinds = !whole && visibleSecrets.length > 0 && visibleRoster.length > 0;
+  /**
    * What the search found, both kinds of card together: theirs as they stand here with how many
    * copies that is, and a count of the rest.
    */
@@ -1134,20 +1139,20 @@ function PlayersPage() {
   const starCorner = (lone: boolean) =>
     cn("absolute right-0 z-[1]", lone && view !== "gallery" ? "bottom-0" : "top-0");
 
+  // Three across there is no room beside a name for the number of copies: it cost the name its
+  // second line's worth. It stands with the level instead.
   const secretTile = (s: OwnedSecret, onOwnShelf: boolean, lone: boolean) => {
+    const tight = view === "compact" && !lone;
     const rarity = secretFoil(s.foil, s.borderFx, s.tier);
     const favourite = secretFavouriteId(s.id);
     const caption = secretTierLabel(s.tier);
     const copies = s.count > 1 ? `${s.count} copies` : null;
-  // Three across there is no room beside a name for the number of copies: it cost the name its
-  // second line's worth. It stands with the level instead.
+    const count = copies && <span className="nf-tile-count">×{s.count}</span>;
     const held = heldByLabel(s.ownerCount);
-    const tight = view === "compact" && !lone;
     const people = peopleLine(s.people);
     // The reason it is here, when what was typed is neither its name nor anybody on it.
     const foundBy = namesFoundBy(asking, {
       name: s.name,
-    const count = copies && <span className="nf-tile-count">×{s.count}</span>;
       people: s.people ?? [],
       aliases: s.aliases ?? [],
       set: setName(s.collection),
@@ -1214,12 +1219,12 @@ function PlayersPage() {
               >
                 <LevelPips tier={s.tier} />
                 {caption}
+                {tight && count}
               </div>
               {held && <div>{held}</div>}
               {/* Only off its own shelf: a favourite leaves its set's shelf for the pinned
                   one and would otherwise arrive with nothing left saying where it is from. */}
               {!onOwnShelf && <SetChip collection={s.collection} className="mt-1" />}
-                {tight && count}
             </div>
           )}
         </button>
@@ -1269,7 +1274,7 @@ function PlayersPage() {
           to="/players/$id"
           params={{ id: p.id }}
           search={{ view: 1 }}
-          state={{ binder: visibleRoster }}
+          state={{ binder: visibleRoster, amongSets: bothKinds }}
           onClick={() => takeOff(favourite)}
           className="nf-tile-link group"
           // One sentence, and the parts of it out of the way. Read piece by piece, a card back
@@ -1489,6 +1494,7 @@ function PlayersPage() {
             }))
           }
           onClose={cardStep.back}
+          counts={bothKinds && !openSecret?.cards ? "Sets" : undefined}
           display={display}
           mine={ownedSecrets}
         />

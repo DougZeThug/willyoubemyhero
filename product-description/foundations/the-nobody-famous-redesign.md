@@ -116,7 +116,7 @@ somebody by name. Signing in and the player code
 are on it too, above the names. There is no showcase, title, search or sort until there is a card.
 The names on the ticket are to look at: a screen reader gets the full list once, on the roster.
 
-Then **My Vault**, with **Find**, **View** and **Sort** on its line. On a phone the line has no count
+Then **My Vault**, with **Find**, **View** and **Sort & filter** on its line. On a phone the line has no count
 (a screen reader still gets it): how many cards somebody has is on their pass, on You.
 
 View has three ways to lay the cards out: **Binder** is two to a row on a phone, **Gallery** one
