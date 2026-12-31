@@ -29,6 +29,11 @@ export type IntroFilm = {
    */
   leave(ms: number, keep: Place, round: number): void;
   /**
+   * How much stands under the finished card, up from the lower edge, in CSS pixels. Said at any
+   * moment and as often as it changes: a film that is running takes it on before it lands.
+   */
+  keepClear(foot: number): void;
+  /**
    * Stops it and gives everything back, for good: the canvas can never be drawn on again, so
    * another film needs another canvas. Safe to call twice.
    */
@@ -239,6 +244,9 @@ function project(
   const stands = file.meta.whole ? close[0] : end;
   const clock = createClock(voice);
   const size = { w: 0, h: 0, dpr: Math.min(2, devicePixelRatio || 1) };
+  let foot = 0;
+  const restingPlace = () => introPlace(size.w, size.h, file.meta, foot);
+  const settle = () => stage.place(introPlace(size.w, size.h, file.meta), restingPlace());
   let raf = 0;
   let playing = false;
   /** The clip has been stopped or has run, so the next time it has to start over. */
@@ -271,7 +279,8 @@ function project(
     if (w < 1 || h <= 132) return false;
     if (w === size.w && h === size.h && dpr === size.dpr) return false;
     Object.assign(size, { w, h, dpr });
-    stage.resize(w, h, dpr, introPlace(w, h, file.meta));
+    stage.resize(w, h, dpr);
+    settle();
     return true;
   }
   const paint = (t: number) => {
@@ -286,7 +295,7 @@ function project(
     // The card on the page has the shape of the page's cards, and this one may be taller. Pared
     // down on the way there, so the last picture of it is as big as what it lies on.
     const at = smooth(ramp(gone, 0, 0.7));
-    const all = introPlace(size.w, size.h, file.meta);
+    const all = restingPlace();
     const { keep } = way;
     return {
       gone,
@@ -434,6 +443,13 @@ function project(
       if (over || way) return;
       way = { from: null, ms, keep, round, cut };
       if (!playing) raf = requestAnimationFrame(linger);
+    },
+    keepClear(px) {
+      if (over || px === foot) return;
+      foot = px;
+      settle();
+      // One that is running draws the next frame by itself.
+      if (!playing) attempt(() => paint(shown));
     },
     dispose() {
       if (disposed) return;

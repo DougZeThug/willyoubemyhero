@@ -1,4 +1,5 @@
 import { useCallback, useMemo, type ReactNode } from "react";
+import { TriangleAlert } from "lucide-react";
 import {
   Drawer,
   DrawerContent,
@@ -176,62 +177,85 @@ export function TradePicker(props: TradePickerProps) {
   );
 
   const searchable = ready && many;
+  // By the whole list and never by what it is narrowed to: found among cards held twice, an only
+  // copy has to say so itself. One card alone has nothing to be said over.
+  const allLast = !mine && titles.length > 1 && titles.every((title) => !title.spare);
 
   return (
     <Drawer open={props.open} onOpenChange={props.onOpenChange}>
       {/* One height whatever is found, or the field would sink away under the thumb typing in it. */}
       <DrawerContent className={searchable ? "h-[85dvh]" : "max-h-[85dvh]"}>
-        <DrawerHeader className="pb-2">
-          <DrawerTitle>{props.title}</DrawerTitle>
-          {/* The cap where the choosing happens, not only on the tray behind. */}
-          <DrawerDescription>
-            {props.staged.length} / {MAX_PER_SIDE} chosen
-          </DrawerDescription>
-          {searchable && (
-            <CardSearch
-              query={look.query}
-              onQuery={(query) => props.onLook({ ...look, query })}
-              label={mine ? "Find one of your cards" : "Find one of their cards"}
-              className="mt-2"
-            />
-          )}
-        </DrawerHeader>
+        {/* With large letters what stands over and under the cards can need the whole sheet. The
+            cards keep a part of it then, and all of it scrolls. */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <DrawerHeader className="pb-2">
+            <DrawerTitle>{props.title}</DrawerTitle>
+            {/* The cap where the choosing happens, not only on the tray behind. */}
+            <DrawerDescription>
+              {props.staged.length} / {MAX_PER_SIDE} chosen
+            </DrawerDescription>
+            {searchable && (
+              <CardSearch
+                query={look.query}
+                onQuery={(query) => props.onLook({ ...look, query })}
+                label={mine ? "Find one of your cards" : "Find one of their cards"}
+                className="mt-2"
+              />
+            )}
+            {ready && allLast && view.shown.length > 0 && (
+              <p className="mt-2 flex items-baseline gap-1.5 text-sm font-semibold text-warn">
+                <TriangleAlert aria-hidden className="h-3.5 w-3.5 shrink-0 translate-y-0.5" />
+                Each of these is their only copy.
+              </p>
+            )}
+          </DrawerHeader>
 
-        <div
-          ref={arrive}
-          onScroll={(e) => places.set(place, e.currentTarget.scrollTop)}
-          className="min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-6"
-        >
-          {props.loading ? (
-            <p className="text-meta text-muted-foreground">Counting spares…</p>
-          ) : props.failed ? (
-            <div role="status">
-              <p className="text-meta text-warn">Couldn&apos;t count the spares.</p>
-              <button
-                type="button"
-                onClick={props.onRetry}
-                className="nf-btn nf-btn-alt mt-2 w-full"
-              >
-                Try again
-              </button>
-            </div>
-          ) : (
-            <PickerList {...props} view={view} empty={titles.length === 0} />
-          )}
-        </div>
+          <div
+            ref={arrive}
+            onScroll={(e) => places.set(place, e.currentTarget.scrollTop)}
+            className={cn(
+              // Past its end it hands a swipe on to the sheet, which can be scrolled itself and keeps
+              // it from the page. Kept in here, the way back up to the search was lost.
+              "flex-1 overflow-y-auto overscroll-y-auto px-5 pt-1 pb-6",
+              // Never more than fits over "Done", and less than one card is high: no gap under a few.
+              view.shown.length > 0 ? "min-h-[min(10rem,calc(85dvh-6rem))]" : "shrink-0 basis-auto",
+            )}
+          >
+            {props.loading ? (
+              <p className="text-meta text-muted-foreground">Counting spares…</p>
+            ) : props.failed ? (
+              <div role="status">
+                <p className="text-meta text-warn">Couldn&apos;t count the spares.</p>
+                <button
+                  type="button"
+                  onClick={props.onRetry}
+                  className="nf-btn nf-btn-alt mt-2 w-full"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : (
+              <PickerList {...props} view={view} empty={titles.length === 0} allLast={allLast} />
+            )}
+          </div>
 
-        {/* Outside the scroller, so a long list cannot bury the way out of it.
+          {/* Outside the scroller, so a long list cannot bury the way out of it.
             The grab handle and a drag down close this too, but neither is
             something a first-time reader knows is there. */}
-        <div className="border-t border-line px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
-          {/* Down here, where it takes its room off the end of the list: over the cards it would
+          <div className="border-t border-line px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
+            {/* Down here, where it takes its room off the end of the list: over the cards it would
               push them out from under the thumb that is choosing. */}
-          <div role="status" className="text-sm font-semibold text-warn [&>*]:mb-3">
-            {typeof props.says === "string" ? <p>{props.says}</p> : props.says}
+            <div role="status" className="text-sm font-semibold text-warn [&>*]:mb-3">
+              {typeof props.says === "string" ? <p>{props.says}</p> : props.says}
+            </div>
+            <button
+              type="button"
+              onClick={() => props.onOpenChange(false)}
+              className="nf-btn w-full"
+            >
+              Done
+            </button>
           </div>
-          <button type="button" onClick={() => props.onOpenChange(false)} className="nf-btn w-full">
-            Done
-          </button>
         </div>
       </DrawerContent>
     </Drawer>
@@ -242,6 +266,7 @@ function PickerList({
   side,
   view: { shown, stuck, chip, nothing },
   empty,
+  allLast,
   staged,
   heldOf,
   lookup,
@@ -249,7 +274,12 @@ function PickerList({
   outOfSeason,
   onToggle,
   onLook,
-}: TradePickerProps & { view: ReturnType<typeof narrowed>; empty: boolean }) {
+}: TradePickerProps & {
+  view: ReturnType<typeof narrowed>;
+  empty: boolean;
+  /** Said once over the list already. */
+  allLast: boolean;
+}) {
   const mine = side === "give";
   return (
     <>
@@ -280,6 +310,7 @@ function PickerList({
                       ? heldOf?.(item)
                       : null
                   }
+                  lastSaid={allLast}
                   concealed={!mine && lacking(copy.item)}
                   backUrl={backUrl}
                   onClick={() => onToggle(copy)}

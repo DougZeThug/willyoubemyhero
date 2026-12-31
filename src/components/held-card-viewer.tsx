@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCardLooks } from "@/components/card-looks";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import { IntroductionReplay } from "@/components/introduction-replay";
-import { useCanPlayIntroductions } from "@/hooks/use-can-play-introductions";
+import { useOffersIntroduction } from "@/hooks/use-can-play-introductions";
 import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import { introOf, type OwnedSecret } from "@/lib/secret-cards";
 import { setTradeIntent } from "@/lib/trade-intent";
@@ -19,12 +19,12 @@ function useViewerIntroduction(
   card: ViewerCard | undefined,
   mine: readonly OwnedSecret[],
 ): Pick<Viewer, "introduction" | "over"> {
-  const canPlay = useCanPlayIntroductions();
+  const offers = useOffersIntroduction();
   const replay = useIntroductionReplay(card?.id ?? "", true);
   if (!card) return {};
-  const film = canPlay ? introOf(mine, card.id) : undefined;
+  const film = introOf(mine, card.id);
   return {
-    introduction: film ? { ref: replay.chipRef, play: () => replay.play(film) } : undefined,
+    introduction: offers(film) ? { ref: replay.chipRef, play: () => replay.play(film) } : undefined,
     over: replay.playing && (
       <IntroductionReplay
         replay={replay}

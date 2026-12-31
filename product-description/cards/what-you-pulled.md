@@ -58,6 +58,11 @@ with "Play again" and "Done". A tap skips to the card. "Done", Escape and the ph
 lead to the recap as it was, with the focus on the same button. Nothing is dealt, written down or
 counted by it.
 
+The film uses the whole screen and comes down onto the card where there is room for it over the two
+buttons. With large letters on a small phone they stand under each other, and the card is then
+higher up and as much smaller as it has to be. No button lies over it, also when the phone is
+turned, as long as about 100 px of the screen are left above them. In a window lower than that the card stops getting smaller and its foot goes under the buttons.
+
 The button goes by today and not by the day of the pack: it comes when a film's address comes in
 late, and goes when your last copy of a secret does. Nothing is downloaded before it is pressed,
 so with Data Saver on it is there too. Where no introduction plays at all, with reduced motion or
@@ -66,6 +71,11 @@ in a browser that cannot draw one, there is no button.
 Some browsers can draw but have no way to decode the video that nearly every film is made with. The
 card then comes up instead, with "This browser can't play it." and "Done". "Try again" is only for a
 film that did not load. An introduction without video in it plays there like anywhere else.
+
+A film that has turned out to be one of those is not offered again until the page is loaded anew. Its
+play button goes, here as well as in the Vault and on a player's page, and "Done" leads to the card
+itself: to its picture in the recap, which opens it, or to the "Flip" button beside where the other
+one was. Every other card keeps its button, because its film can be of another kind.
 
 > Technical note: which films need the video stands at the front of the file. A browser without any
 > decoder reads that much and no more, so its card comes up at once. One that has a decoder but not
@@ -89,9 +99,10 @@ as it is there to give.
 
 "Cancel", or going back by any other way, leads to the receipt again: the same line at the same height
 on the screen, with the focus on what was pressed, or on the card where nothing can be done with the
-copy any more. That waits for the pack and the vault to answer, however long they take, and is
-dropped for somebody who has scrolled, tapped or typed in the meantime. A pack page opened from anywhere
-else starts at its top.
+copy any more. That waits for the pack and the vault to answer, however long they take. A page that
+was scrolled in the meantime stays where it was scrolled to, and only the focus goes back to that line;
+a focus that has gone to something else by then stays there. A pack page opened from anywhere else
+starts at its top.
 
 **An upgrade** ends in "Compare copies" instead. "This spare" would be the better one there,
 which is what the line is about, so the window has every copy of the card you hold, the plainest

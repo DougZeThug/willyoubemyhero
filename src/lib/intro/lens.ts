@@ -1,5 +1,5 @@
 import type { IntroMeta, Rect, V3 } from "./intro-file";
-import { mix, type Frame } from "./timeline";
+import { mix, smooth, type Frame } from "./timeline";
 
 /** So far may that hand slide, in the card's own pixels. */
 const SLIDE = 9;
@@ -11,7 +11,10 @@ export type Place = { x: number; y: number; w: number; h: number };
 export type Lens = {
   w: number;
   h: number;
+  /** Where a film shot for the card's own place was shot for, and has it until the card closes. */
   card: Place;
+  /** Where the finished card stands. The same place, unless there is more under it than a row. */
+  rest: Place;
   /** From here the layers line up into the printed card; from anywhere else they open up. */
   home: V3;
   /** What is in the middle, CSS pixels per card pixel, and how far the picture is tilted. */
@@ -28,6 +31,7 @@ export function createLens(): Lens {
     w: 1,
     h: 1,
     card: { x: 0, y: 0, w: 559, h: 800 },
+    rest: { x: 0, y: 0, w: 559, h: 800 },
     home: [350, 430, 1500],
     view: [0, 0, 1, 0],
     screen: [0, 0, 1, 1],
@@ -38,11 +42,13 @@ export function createLens(): Lens {
 
 /** Points it where this frame looks from, on its way to the finished card in its place. */
 export function aim(lens: Lens, f: Frame, meta: IntroMeta) {
-  const { w, h, card, home } = lens;
+  const { w, h, card, rest, home } = lens;
   lens.warp = f.warp;
   // Wide screens keep the whole height of the picture and let the dark have the sides.
   const full = Math.min(Math.max(w / 300, h / 560), h / 548);
-  const cardZoom = card.w / meta.W;
+  // It fills the screen from there, so it is only drawn in once there is a card to see.
+  const down = meta.whole ? smooth(f.closing) : 1;
+  const cardZoom = mix(card.w, rest.w, down) / meta.W;
   const k = meta.whole ? 1 : f.closing;
   const zoom = Math.exp(mix(Math.log(full * f.camera.zoom), Math.log(cardZoom), k));
   lens.view = [
@@ -52,8 +58,8 @@ export function aim(lens: Lens, f: Frame, meta: IntroMeta) {
     f.camera.roll,
   ];
   lens.screen = [
-    mix(w / 2, card.x + card.w / 2, k) + f.camera.jx,
-    mix(h / 2, card.y + card.h / 2, k) + f.camera.jy,
+    mix(w / 2, mix(card.x + card.w / 2, rest.x + rest.w / 2, down), k) + f.camera.jx,
+    mix(h / 2, mix(card.y + card.h / 2, rest.y + rest.h / 2, down), k) + f.camera.jy,
     w,
     h,
   ];

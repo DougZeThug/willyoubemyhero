@@ -77,7 +77,8 @@ and you have opened a pack, then the QR code.
 **Introduction**, a chip beside "View full screen", plays the athlete's own
 [introduction](../combine/the-tv-board.md#an-introduction) full screen, with sound if the
 app's sound is on. It is there when the card is packed on this device, the athlete has an
-introduction, and the phone can draw it with motion on. It ends on this person's own copy
+introduction, and the phone can draw it with motion on, until a film turns out to be one
+[this browser cannot play](what-you-pulled.md#what-is-on-it). It ends on this person's own copy
 of the card, in their tier and finish, with "Play again" and "Done". It also plays by
 itself [the first time they pull the card](opening-a-pack.md#an-introduction).
 

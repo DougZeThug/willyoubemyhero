@@ -42,8 +42,8 @@ describe("how deep someone is drawn", () => {
 describe("where the camera points", () => {
   const card = { x: 24, y: 160, w: 364, h: 510 };
   const camera = { fx: 200, fy: 300, zoom: 0.4, roll: 0.2, jx: 0, jy: 0, eye: [350, 430, 1500] };
-  const seen = (whole: boolean | undefined, closing: number) => {
-    const lens: Lens = { ...createLens(), w: 412, h: 892, card };
+  const seen = (whole: boolean | undefined, closing: number, rest = card) => {
+    const lens: Lens = { ...createLens(), w: 412, h: 892, card, rest };
     aim(lens, { camera, closing } as unknown as Frame, { W: 700, H: 980, whole } as IntroMeta);
     return { middle: lens.view.slice(0, 2), zoom: lens.view[2], screen: lens.screen.slice(0, 2) };
   };
@@ -61,6 +61,22 @@ describe("where the camera points", () => {
       expect(zoom).toBeCloseTo(atTheCard.zoom);
       expect(screen).toEqual(atTheCard.screen);
     }
+  });
+
+  it("comes down where there is room for it, over what stands under the card", () => {
+    const rest = { x: 66, y: 20, w: 280, h: 392 };
+    const atRest = { zoom: 0.4, screen: [206, 216] };
+    for (const whole of [true, undefined]) {
+      expect(seen(whole, 1, rest).zoom).toBeCloseTo(atRest.zoom);
+      expect(seen(whole, 1, rest).screen).toEqual(atRest.screen);
+      // Until then it has the whole screen, and nobody can tell.
+      expect(seen(whole, 0, rest)).toEqual(seen(whole, 0));
+    }
+    // And on the way it is between the two.
+    const { zoom = 0, screen } = seen(true, 0.5, rest);
+    expect(zoom).toBeGreaterThan(atRest.zoom);
+    expect(zoom).toBeLessThan(atTheCard.zoom);
+    expect(screen[1]).toBeCloseTo((216 + 415) / 2);
   });
 });
 

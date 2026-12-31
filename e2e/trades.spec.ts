@@ -457,6 +457,58 @@ test.describe("trading post", () => {
     await expect(dog).not.toContainText(/last copy/i);
   });
 
+  test("says once that all are only copies, with every card in reach at twice the text size", async ({
+    page,
+    server,
+  }) => {
+    await signIn(page);
+    // Enough of them for the search field, which stands over the cards as well.
+    const secrets = Array.from({ length: 12 }, (_, i) => ({
+      pullId: `lone-${i}`,
+      name: `Lone Card ${i}`,
+      artUrl: null,
+      tier: "rare",
+      lastCopy: true,
+    }));
+    server.set("getTradeSpares", { blocked: [], participantId: THEM.pid, roster: [], secrets });
+    server.set("getClaimRoster", [
+      {
+        id: THEM.pid,
+        name: THEM.name,
+        nickname: null,
+        hasCode: true,
+        claimed: true,
+        reachable: true,
+      },
+    ]);
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/players/trade");
+    await openBuilder(page);
+    await pickPartner(page);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    const picker = await openPicker(page, "want");
+
+    await expect(picker.getByText("Each of these is their only copy.")).toHaveCount(1);
+    const last = picker.getByRole("listitem").last().getByRole("button");
+    await expect(last).toContainText(/last copy/i);
+    await last.click();
+    await expect(last).toHaveAttribute("aria-pressed", "true");
+    // Back up to the search with the pointer still on that card: the cards move first, and then
+    // the sheet. A second for each turn of the wheel, as one that follows at once still goes to
+    // the cards.
+    const search = picker.getByRole("searchbox");
+    await expect(search).not.toBeInViewport();
+    await expect(async () => {
+      await page.mouse.wheel(0, -4000);
+      await expect(search).toBeInViewport({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    await picker.getByRole("button", { name: /^done$/i }).click();
+    await expect(page.getByRole("region", { name: "You get" })).toContainText(/last copy/i);
+  });
+
   test("falls back to counting a secret the summary could not name", async ({ page, server }) => {
     // The fallback branch, not the rule. The summary DOES name secrets — the
     // league asked to read which one moved — but trades settled before that

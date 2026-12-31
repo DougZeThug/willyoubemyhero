@@ -635,7 +635,9 @@ describe("finding a card among a hundred", () => {
     await sheetGone();
   };
   /** jsdom lays nothing out, so it is told where somebody scrolled to. */
-  const scroller = () => openPicker().querySelector<HTMLElement>(".overflow-y-auto")!;
+  // The one around the cards. The sheet has one of its own around everything, for large letters.
+  const scroller = () =>
+    openPicker().querySelector<HTMLElement>(".overflow-y-auto .overflow-y-auto")!;
   const cards = (sheet: Awaited<ReturnType<typeof open>>) => sheet.queryAllByRole("listitem");
 
   it("opens your side on what is spare, and lets the only copies in when asked", async () => {
@@ -773,6 +775,106 @@ describe("finding a card among a hundred", () => {
       { kind: "secret", secretPullId: "two-epic" },
       { kind: "secret", secretPullId: "one-rare" },
     ]);
+  });
+
+  describe("a list of nothing but only copies", () => {
+    const SAID = "Each of these is their only copy.";
+    const lone = (n: number, over: Partial<SecretSpare> = {}) =>
+      secret({ pullId: `lone-${n}`, cardId: `c-${n}`, name: `Lone Card ${n}`, lastCopy: true, viewerOwns: n % 2 === 0, ...over }); // prettier-ignore
+    const theirs = (...list: SecretSpare[]) => {
+      SPARES.current[THEM] = { ...SPARES.current[THEM]!, roster: [], secrets: list };
+    };
+    const twelve = Array.from({ length: 12 }, (_, n) => lone(n));
+    /** The marks somebody sees, and the cards that are called one to somebody who hears them. */
+    const marks = (sheet: Awaited<ReturnType<typeof open>>) =>
+      sheet.queryAllByText("Last copy").filter((mark) => mark.style.opacity !== "0").length;
+    const called = (sheet: Awaited<ReturnType<typeof open>>) =>
+      sheet.queryAllByRole("button", { name: /Last copy/ }).length;
+    const look = async () => {
+      const view = renderBuilder();
+      await pickPartner();
+      return { ...view, sheet: await open("want") };
+    };
+
+    it("says it once beside the search, and on a card again when that is chosen", async () => {
+      theirs(...twelve);
+      const { sheet } = await look();
+      expect(sheet.getAllByText(SAID)).toHaveLength(1);
+      // Not among the cards, where it would be gone after the first of them.
+      expect(scroller()).not.toContainElement(sheet.getByText(SAID));
+      expect(marks(sheet)).toBe(0);
+      expect(called(sheet)).toBe(12);
+      await userEvent.click(within(cards(sheet)[3]!).getByRole("button"));
+      expect(marks(sheet)).toBe(1);
+      expect(within(cards(sheet)[3]!).getByText("Last copy")).toBeVisible();
+      await userEvent.click(within(cards(sheet)[3]!).getByRole("button"));
+      expect(marks(sheet)).toBe(0);
+      await userEvent.click(within(cards(sheet)[3]!).getByRole("button"));
+      await done();
+      // On the table it stands by itself, and the question before it goes asks as it did.
+      expect(tray("You get")).toHaveTextContent("Last copy");
+      expect(screen.queryByText(SAID)).toBeNull();
+    });
+
+    it("goes on saying it while the list is narrowed, and not over an empty one", async () => {
+      theirs(...twelve);
+      const { sheet } = await look();
+      await userEvent.click(sheet.getByRole("button", { name: /missing from my vault/i }));
+      expect(cards(sheet)).toHaveLength(6);
+      expect(sheet.getByText(SAID)).toBeInTheDocument();
+      await userEvent.type(sheet.getByRole("searchbox"), "Card 11");
+      expect(cards(sheet)).toHaveLength(1);
+      expect(sheet.getByText(SAID)).toBeInTheDocument();
+      expect([marks(sheet), called(sheet)]).toEqual([0, 1]);
+      await userEvent.type(sheet.getByRole("searchbox"), "x");
+      expect(sheet.getByText("None of these cards goes by that.")).toBeInTheDocument();
+      expect(sheet.queryByText(SAID)).toBeNull();
+    });
+
+    it("leaves it to each card where some are held twice, whatever the list is narrowed to", async () => {
+      theirs(...twelve, lone(12, { lastCopy: false }), lone(12, { pullId: "lone-12b", lastCopy: false })); // prettier-ignore
+      const { sheet } = await look();
+      expect(sheet.queryByText(SAID)).toBeNull();
+      expect(marks(sheet)).toBe(12);
+      await userEvent.type(sheet.getByRole("searchbox"), "Card 11");
+      expect(cards(sheet)).toHaveLength(1);
+      expect(sheet.queryByText(SAID)).toBeNull();
+      expect(marks(sheet)).toBe(1);
+    });
+
+    it("has nothing to say over one card alone", async () => {
+      theirs(lone(1));
+      const { sheet } = await look();
+      expect(sheet.queryByText(SAID)).toBeNull();
+      expect(marks(sheet)).toBe(1);
+    });
+
+    it("goes by the list as it is now", async () => {
+      theirs(...twelve);
+      const { sheet, rerender, props } = await look();
+      theirs(...twelve, secret({ pullId: "lone-3b", cardId: "c-3", name: "Lone Card 3" }));
+      rerender(<TradeBuilder {...props} />);
+      expect(sheet.queryByText(SAID)).toBeNull();
+      expect(marks(sheet)).toBe(12);
+      theirs(...twelve.slice(0, 4));
+      rerender(<TradeBuilder {...props} />);
+      expect(sheet.getByText(SAID)).toBeInTheDocument();
+      expect(marks(sheet)).toBe(0);
+      // All of them went elsewhere in the meantime.
+      theirs();
+      rerender(<TradeBuilder {...props} />);
+      expect(sheet.getByText("No spares to trade.")).toBeInTheDocument();
+      expect(sheet.queryByText(SAID)).toBeNull();
+    });
+
+    it("says nothing of the kind over your own", async () => {
+      SPARES.current[ME] = { ...SPARES.current[ME]!, roster: [], secrets: twelve };
+      renderBuilder();
+      await pickPartner();
+      const mine = await open("give");
+      expect(mine.queryByText(SAID)).toBeNull();
+      expect(marks(mine)).toBe(12);
+    });
   });
 });
 

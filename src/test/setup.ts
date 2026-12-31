@@ -36,6 +36,13 @@ export function setMatchMedia(matcher: (query: string) => boolean) {
   });
 }
 
+// Nor a layout to watch. A test that is about one puts its own in the place of this.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 beforeEach(() => {
   // Default: nothing matches, so animations run and the viewport reads desktop.
   setMatchMedia(() => false);

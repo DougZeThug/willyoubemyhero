@@ -421,7 +421,9 @@ card", "You now hold 3 of this card").
 - **The automatic run** — "Reveal all" — steps through the remaining cards
   itself, holding each face-down for a beat so the flip is seen and waiting for
   each face to arrive before the next. Pressed while a card is still on its way
-  over, it waits for that one too, and no card is passed by.
+  over, it waits for that one too, and no card is passed by. Pressed on a card
+  you turned yourself, it goes straight to the next one once you have had that
+  card's face as long as any other's.
   Three spares take 6.4 seconds to the recap, three new Commons 7.9, and more
   with each step a card's light climbs. Each face is on its own for about two
   thirds of a second before the next card comes.

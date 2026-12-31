@@ -64,6 +64,8 @@ type TradeItemTileProps = {
   copies?: number;
   /** The same, once some of them are chosen: what there is now, and what would be left. */
   held?: { now: number; after: number } | null;
+  /** The list this stands in has said over all of it that every card there is an only copy. */
+  lastSaid?: boolean;
   /** The event's universal back, for `concealed`. Falls back to the sealed pack face. */
   backUrl?: ImageUrlSet | string | null;
 };
@@ -95,6 +97,7 @@ export function TradeItemTile({
   concealed = false,
   copies = 1,
   held = null,
+  lastSaid = false,
   backUrl = null,
 }: TradeItemTileProps) {
   const width = TILE_WIDTH[size];
@@ -181,12 +184,7 @@ export function TradeItemTile({
         {/* Any secret copy is tradeable now, single or not, so this is the only
             thing standing between somebody and giving away their only mythic.
             A marker rather than a dialog: visible, not in the way. */}
-        {item.kind === "secret" && item.lastCopy && (
-          <div className="flex items-center gap-1 text-meta font-bold text-warn">
-            <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
-            Last copy
-          </div>
-        )}
+        {item.kind === "secret" && item.lastCopy && <LastCopyMark quiet={lastSaid && !selected} />}
         {/* Null for a standard finish — 70% of copies — so the metal only shows
             up where it means something. Same rule editionLabel applies everywhere. */}
         {finish && (
@@ -244,6 +242,22 @@ export function TradeItemTile({
         </span>
       )}
     </button>
+  );
+}
+
+/**
+ * `quiet` where it has been said once for the whole list. The card is still called one for somebody
+ * who hears it, and has the line kept for it: choosing it brings the mark back and moves nothing.
+ */
+function LastCopyMark({ quiet }: { quiet: boolean }) {
+  return (
+    <div
+      style={quiet ? { opacity: 0 } : undefined}
+      className="flex items-center gap-1 text-meta font-bold text-warn"
+    >
+      <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
+      Last copy
+    </div>
   );
 }
 

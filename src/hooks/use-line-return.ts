@@ -55,7 +55,8 @@ const FRAMES = 8;
  * not the height of one just finished, and the focus starts over at the top of the page. So the
  * line goes back to its place on the glass, and has the focus as soon as what it ends in is known.
  *
- * Whoever does something else first is left alone.
+ * Whoever does something else first is left alone: a page scrolled by hand stays where it is, and
+ * a focus that has gone to something else stays there. `focus` must not move the page.
  *
  * @returns whether this receipt is one that was come back to.
  */
@@ -95,10 +96,12 @@ export function useLineReturn({
     let frame = 0;
     const hold = (frames: number) => {
       const line = list.current?.children[back.index];
-      if (!line || back.place.busy) return;
+      if (!line) return;
       const off = line.getBoundingClientRect().top - back.place.top;
-      if (Math.abs(off) > 1) window.scrollBy({ top: off, behavior: "instant" });
-      // The page itself takes the focus on every change of screen, before or after this.
+      if (Math.abs(off) > 1 && !back.place.busy) window.scrollBy({ top: off, behavior: "instant" });
+      // The page itself takes the focus on every change of screen, before or after this. While
+      // nothing else has it, it is owed to this line, and it can go there without the page moving:
+      // also for somebody who has scrolled on by now.
       if (!waiting && document.activeElement?.matches("body, main")) toFocus.current(line);
       if (frames > 0) frame = requestAnimationFrame(() => hold(frames - 1));
     };

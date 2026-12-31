@@ -6,7 +6,7 @@ import { IntroductionChip, IntroductionReplay } from "./introduction-replay";
 import type { HoloCard } from "./holo-card";
 import { useIntroductionReplay } from "@/hooks/use-introduction-replay";
 import { rarityStyle } from "@/lib/card-rarity";
-import { engine, loadIntroEngine, loadIntroFilm, resetIntroductions, UNDECODABLE } from "@/test/introductions"; // prettier-ignore
+import { cannotDecode, engine, loadIntroEngine, loadIntroFilm, resetIntroductions } from "@/test/introductions"; // prettier-ignore
 import { setMatchMedia } from "@/test/setup";
 
 vi.mock("@/lib/intro-films", () => import("@/test/introductions"));
@@ -40,7 +40,10 @@ function Page({ locked = false, intro = FILM as string | undefined, id = "ep-ali
   return (
     <>
       <main data-testid="page" inert={replay.covered}>
-        <IntroductionChip replay={replay} locked={locked} card={urls(intro)} />
+        <div>
+          <button type="button">Flip</button>
+          <IntroductionChip replay={replay} locked={locked} card={urls(intro)} />
+        </div>
       </main>
       <IntroductionReplay
         replay={replay}
@@ -170,6 +173,18 @@ describe("the replay", () => {
     expect(chip()).toHaveFocus();
   });
 
+  it("keeps the focus in the film, whose buttons have their place but not their turn yet", async () => {
+    await open();
+    button("Skip").focus();
+    expect(fireEvent.keyDown(button("Skip"), { key: "Tab" })).toBe(false);
+    expect(button("Skip")).toHaveFocus();
+    act(() => engine.last().onEnd());
+    await pass(300);
+    button("Play again").focus();
+    // The browser's own Tab goes on to "Done" from here.
+    expect(fireEvent.keyDown(button("Play again"), { key: "Tab" })).toBe(true);
+  });
+
   it("skips to the card on a tap", async () => {
     await open();
     fireEvent.click(button("Skip"));
@@ -197,6 +212,64 @@ describe("the replay", () => {
   });
 });
 
+describe("the buttons under the card", () => {
+  /** What the row of them measures, and that it has changed. */
+  let row = 0;
+  let changed: () => void = () => undefined;
+  const isNow = (height: number) => act(() => ((row = height), changed()));
+  const placed = () => screen.getByTestId("live-card").parentElement;
+
+  beforeEach(() => {
+    row = 64;
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => row);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(hear: () => void) {
+          changed = hear;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("have their room before the film lands, and are not to be seen or pressed until then", async () => {
+    row = 204;
+    await open();
+    expect(engine.film.keepClear).toHaveBeenLastCalledWith(204);
+    expect(within(dialog()!).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Skip"]); // prettier-ignore
+    fireEvent.click(button("Skip"));
+    // While the film still fades off it, the live card has the very same place under it.
+    expect(placed()).toHaveStyle({ top: `${30 - 20.4 + 10}px` });
+    await pass(300);
+    expect(placed()).toHaveStyle({ top: `${30 - 20.4 + 10}px` });
+    expect(button("Play again")).toBeInTheDocument();
+  });
+
+  it("take film and card with them when a late font or a turned phone makes another row", async () => {
+    await open();
+    expect(engine.film.keepClear).toHaveBeenLastCalledWith(64);
+    isNow(143);
+    expect(engine.film.keepClear).toHaveBeenLastCalledWith(143);
+    act(() => engine.last().onEnd());
+    await pass(300);
+    isNow(204);
+    expect(placed()).toHaveStyle({ top: `${30 - 20.4 + 10}px` });
+  });
+
+  it("have theirs under a card with no film before it too", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(568);
+    row = 214;
+    cannotDecode(FILM);
+    await open();
+    const { top, width } = placed()!.style;
+    expect(568 - 214 - parseFloat(top) - parseFloat(width) * 1.4).toBeGreaterThanOrEqual(12);
+  });
+});
+
 describe("a replay that goes wrong", () => {
   it.each<[string, () => unknown]>([
     ["the engine cannot be fetched", () => loadIntroEngine.mockRejectedValueOnce(new Error("404"))],
@@ -213,7 +286,7 @@ describe("a replay that goes wrong", () => {
   });
 
   it("puts the card there where it can never play, with nothing to try again", async () => {
-    loadIntroFilm.mockResolvedValue(UNDECODABLE);
+    cannotDecode(FILM);
     await open();
     expect(shown.card).toMatchObject({ frontUrl: urls().front, edition: "platinum", interactive: true }); // prettier-ignore
     expect(screen.getByRole("status")).toHaveTextContent("This browser can’t play it."); // prettier-ignore
@@ -226,6 +299,23 @@ describe("a replay that goes wrong", () => {
     expect(engine.createIntroFilm).not.toHaveBeenCalled();
     fireEvent.click(button("Done"));
     expect(dialog()).toBeNull();
+    // Not promised again, so what has the focus is what turns the card that is still there.
+    expect(chip()).toBeNull();
+    expect(button("Flip")).toHaveFocus();
+  });
+
+  it("goes on offering every other film, on a card that is not that one", async () => {
+    cannotDecode(FILM);
+    const { rerender } = await open();
+    fireEvent.click(button("Done"));
+    expect(chip()).toBeNull();
+    rerender(<Page id="ep-bob" intro="/bob.webp.intro.webp" />);
+    fireEvent.click(button("Introduction"));
+    await pass(50);
+    expect(engine.film.play).toHaveBeenCalledTimes(1);
+    act(() => engine.last().onEnd());
+    await pass(300);
+    fireEvent.click(button("Done"));
     expect(chip()).toHaveFocus();
   });
 
@@ -233,7 +323,7 @@ describe("a replay that goes wrong", () => {
     ["cannot be fetched", () => loadIntroEngine.mockRejectedValue(new Error("404"))],
     ["never comes", () => loadIntroEngine.mockReturnValue(new Promise(() => undefined))],
   ])("does not need the engine to say that, so one that %s changes nothing", async (_, breakIt) => {
-    loadIntroFilm.mockResolvedValue(UNDECODABLE);
+    cannotDecode(FILM);
     breakIt();
     await open();
     await pass(16_000);

@@ -546,6 +546,24 @@ describe("coming back from the Trading Post", () => {
     expect(card()).toHaveFocus();
   });
 
+  it("gives the focus back without moving a page that was scrolled in the meantime", async () => {
+    await leave();
+    const view = back(asking);
+    await frames();
+    fireEvent.wheel(document.body);
+    top = 900;
+    const focused = vi.spyOn(HTMLButtonElement.prototype, "focus");
+    view.rerender(
+      <main tabIndex={-1}>
+        <Receipt vault={vault()} onTrade={vi.fn()} onSell={vi.fn()} />
+      </main>,
+    );
+    await frames();
+    expect(act()).toHaveFocus();
+    expect(focused).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
   it("leaves whoever has gone on to something else alone", async () => {
     await leave();
     const view = back(asking);
@@ -563,7 +581,7 @@ describe("coming back from the Trading Post", () => {
   });
 
   it.each<[string, string, number]>([
-    ["leaves them alone too when they had moved on before the receipt was there", "recap", 0],
+    ["leaves the page where it was scrolled to before the receipt was there", "recap", 0],
     ["does not take what they did on the way back for that", "trade", 1],
   ])("%s", async (_, where, times) => {
     await leave();
@@ -574,7 +592,8 @@ describe("coming back from the Trading Post", () => {
     back(vault());
     await frames();
     expect(scrolled).toHaveBeenCalledTimes(times);
-    expect(document.activeElement === act()).toBe(times === 1);
+    // Nobody else had the focus, and to give it to the line moves nothing.
+    expect(act()).toHaveFocus();
   });
 
   it("does it once, and not for a receipt that was opened another way", async () => {

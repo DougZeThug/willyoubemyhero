@@ -28,9 +28,16 @@ export function useIntroductionReplay(id: string, viewing: boolean) {
   // By hand. The page goes inert as this opens, which takes the focus off the chip before
   // useModalSurface can note where it was.
   const chipRef = useRef<HTMLButtonElement>(null);
+  /** What that button stands in. The first one there is the card's own: look at it, or turn it. */
+  const besideRef = useRef<Element | null>(null);
   const wasOpen = useRef(false);
   useEffect(() => {
-    if (wasOpen.current && !open) chipRef.current?.focus({ preventScroll: true });
+    if (wasOpen.current && !open) {
+      // Gone, once the browser has said that it can never play this film. The card is still there.
+      const chip = chipRef.current?.isConnected ? chipRef.current : null;
+      const back = chip ?? besideRef.current?.querySelector("button");
+      back?.focus({ preventScroll: true });
+    }
     wasOpen.current = open;
   }, [open]);
 
@@ -40,6 +47,7 @@ export function useIntroductionReplay(id: string, viewing: boolean) {
    */
   const play = (url: string, from?: HTMLButtonElement) => {
     if (from) chipRef.current = from;
+    besideRef.current = chipRef.current?.parentElement ?? besideRef.current;
     const audio = cardAudio();
     setStarted((was) => ({ id, url, audio, count: (was?.count ?? 0) + 1 }));
   };

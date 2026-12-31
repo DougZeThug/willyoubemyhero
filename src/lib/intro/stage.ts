@@ -20,7 +20,9 @@ export type Stage = {
   /** Takes on a film; the last one's pictures are let go. False if a shader or a picture did not take. */
   load: (scene: Scene, pictures: Pictures, clip?: { player: ClipPlayer; prop: number }) => boolean;
   /** In CSS pixels, but for `dpr`. `card` is where the finished card stands. */
-  resize: (w: number, h: number, dpr: number, card: Place) => void;
+  resize: (w: number, h: number, dpr: number) => void;
+  /** Where the card is while the film is on, and where it comes to stand. Wipes nothing. */
+  place: (card: Place, rest: Place) => void;
   /** Brings the clip on to this moment. It only goes forwards. */
   advance: (t: number) => void;
   /** Puts back the picture the clip starts from, for a film that is seen again. */
@@ -165,13 +167,13 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
       // A picture with its end missing passes for a whole one everywhere but here.
       return gl.getError() === gl.NO_ERROR;
     },
-    resize(w, h, dpr, card) {
+    resize(w, h, dpr) {
       lens.w = w;
       lens.h = h;
-      lens.card = card;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     },
+    place: (card, rest) => void Object.assign(lens, { card, rest }),
     advance,
     rewind() {
       if (moving && textures) textures.props[moving.prop] = moving.still;

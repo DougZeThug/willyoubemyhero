@@ -40,13 +40,24 @@ type FilmOptions = {
   onEnd: () => void;
   onLost: () => void;
 };
-const film = { play: vi.fn(), skip: vi.fn(), leave: vi.fn(), dispose: vi.fn() };
+const film = {
+  play: vi.fn(),
+  skip: vi.fn(),
+  leave: vi.fn(),
+  keepClear: vi.fn(),
+  dispose: vi.fn(),
+};
 
 /** The engine as the last film was made with it. */
 export const engine = {
   createIntroFilm: vi.fn<(options: FilmOptions) => Promise<typeof film | null>>(),
   // Taller than 5:7, as most of the art is, while the live card never is.
-  introPlace: () => ({ x: 20, y: 30, w: 300, h: 440 }),
+  introPlace: (_w: number, _h: number, _card: unknown, foot = 0) => ({
+    x: 20,
+    y: 30 - foot / 10,
+    w: 300,
+    h: 440,
+  }),
   film,
   last: () => {
     const options = engine.createIntroFilm.mock.lastCall?.[0];
@@ -61,6 +72,27 @@ export const loadIntroFilm = vi.fn();
 export const loadIntroAhead = vi.fn();
 export const savesData = vi.fn<() => boolean>();
 
+let refused: ReadonlySet<string> = new Set();
+const hearing = new Set<() => void>();
+export const unplayableFilms = {
+  subscribe(hear: () => void) {
+    hearing.add(hear);
+    return () => hearing.delete(hear);
+  },
+  now: () => refused,
+  has: (films: ReadonlySet<string>, url: string) => films.has(url),
+};
+/** This browser has no decoder for the film at `url`, which it says when that is asked for. */
+export function cannotDecode(url: string) {
+  loadIntroFilm.mockImplementation(async (asked: string) => {
+    if (asked !== url) return FILM_FILE;
+    refused = new Set([...refused, url]);
+    for (const hear of hearing) hear();
+    return UNDECODABLE;
+  });
+}
+const FILM_FILE = { meta: { W: 560, H: 784 } };
+
 let days = 0;
 
 /** Call in beforeEach: a device that can play films, and an engine that works. */
@@ -72,7 +104,8 @@ export function resetIntroductions() {
   vi.stubGlobal("WebGL2RenderingContext", class {});
   engine.createIntroFilm.mockReset().mockResolvedValue(film);
   loadIntroEngine.mockReset().mockResolvedValue(engine);
-  loadIntroFilm.mockReset().mockResolvedValue({ meta: { W: 560, H: 784 } });
+  loadIntroFilm.mockReset().mockResolvedValue(FILM_FILE);
+  refused = new Set();
   loadIntroAhead.mockReset();
   savesData.mockReset().mockReturnValue(false);
   openIntroduction.mockReset().mockResolvedValue({ ok: false });

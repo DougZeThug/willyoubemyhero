@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Box } from "@/lib/film-landing";
 import type { IntroFilm } from "@/lib/intro/film";
 import type { IntroFile } from "@/lib/intro/intro-file";
@@ -23,8 +23,8 @@ type Engine = Awaited<ReturnType<typeof loadIntroEngine>>;
 export type RunningFilm = {
   /** Straight to its last frame, and `onEnd`. */
   skip: () => void;
-  /** Where the finished card stands in a frame this size. */
-  placeCard: (width: number, height: number) => ReturnType<Engine["introPlace"]>;
+  /** Where the finished card stands in a frame this size, over what stands under it. */
+  placeCard: (width: number, height: number, foot?: number) => ReturnType<Engine["introPlace"]>;
   /** Everything but `keep`, the card in it, gives way to the page over this long. */
   leave: (ms: number, keep: Box, round: number) => void;
   /** Paper of its own is falling round the finished card, so nobody else has to throw any. */
@@ -41,6 +41,7 @@ export type RunningFilm = {
 export function IntroFilmLayer({
   url,
   audio,
+  foot = 0,
   onReady,
   onStart,
   onStands,
@@ -49,6 +50,8 @@ export function IntroFilmLayer({
 }: {
   url: string;
   audio: AudioContext | null;
+  /** How much of the frame the page needs under the finished card, up from the lower edge. */
+  foot?: number;
   /**
    * Get it ready and no further: it waits, unseen, until what this is handed is called. Handed
    * null when that film is gone again. Without it, a film starts as soon as it can.
@@ -75,6 +78,14 @@ export function IntroFilmLayer({
   useEffect(() => {
     tell.current = { onReady, onStart, onStands, onEnd, onFail };
   });
+
+  // Not fixed: letters that arrive late, or a phone that is turned, make another row under the card.
+  const loaded = useRef<IntroFilm | null>(null);
+  const under = useRef(foot);
+  useLayoutEffect(() => {
+    under.current = foot;
+    loaded.current?.keepClear(foot);
+  }, [foot]);
 
   useEffect(() => {
     const leaving = new AbortController();
@@ -125,13 +136,14 @@ export function IntroFilmLayer({
         onLost();
         return;
       }
-      film = made;
+      film = loaded.current = made;
+      made.keepClear(under.current);
       const start = () => {
         made.play();
         setPlaying(true);
         tell.current.onStart({
           skip: () => made.skip(),
-          placeCard: (width, height) => engine.introPlace(width, height, file.meta),
+          placeCard: (width, height, foot) => engine.introPlace(width, height, file.meta, foot),
           leave: (ms, keep, round) => made.leave(ms, keep, round),
           festive: file.meta.whole === true,
         });
