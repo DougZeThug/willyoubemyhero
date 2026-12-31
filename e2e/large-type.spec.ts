@@ -172,6 +172,45 @@ test("the vault's tools stay on the line of its title, with the layout's sign wh
   }
 });
 
+test("a station's time and its gap to the field are both on the page", async ({ page, server }) => {
+  const [first, second] = BUNDLE.splits;
+  server.set("getEventBundle", {
+    ...BUNDLE,
+    stations: BUNDLE.stations.map((s) => ({ ...s, name: "Basketball", short_name: "Basketball" })),
+    // A time with minutes in it is the widest there is, and one without stands above it.
+    splits: [
+      { ...first!, segment_time_ms: 59_990 },
+      { ...second!, segment_time_ms: 101_320 },
+    ],
+  });
+  await small(page);
+  await page.goto("/players/ep-bob");
+  const row = page.locator("li").filter({ hasText: "Basketball" });
+  const caption = page.getByText(/A shorter bar is a faster station/);
+  for (const [width, size] of [
+    [320, "100%"],
+    [320, "200%"],
+    [360, "200%"],
+    [390, "150%"],
+    [390, "100%"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.evaluate((to) => (document.documentElement.style.fontSize = to), size);
+    const at = await row.first().evaluate((e) => {
+      const of = [...e.children].map((it) => it.getBoundingClientRect()).filter((r) => r.width);
+      return {
+        left: Math.min(...of.map((r) => r.left)),
+        right: Math.max(...of.map((r) => r.right)),
+      };
+    });
+    expect(at.left, `${width} ${size}`).toBeGreaterThanOrEqual(0);
+    expect(at.right, `${width} ${size}`).toBeLessThanOrEqual(width);
+    // The words about the bars are there when the bars are.
+    if (width === 390 && size === "100%") await expect(caption).toBeVisible();
+    else await expect(caption).toBeHidden();
+  }
+});
+
 test("a name for sale stays in its own column, and is whole on the terms", async ({
   page,
   server,

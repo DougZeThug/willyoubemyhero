@@ -334,7 +334,7 @@ function PickerList({
                       ? heldOf?.(item)
                       : null
                   }
-                  gain={gainOf?.(copy.item)}
+                  gain={gainOf?.(item)}
                   lastSaid={allLast}
                   concealed={!mine && lacking(copy.item)}
                   backUrl={backUrl}

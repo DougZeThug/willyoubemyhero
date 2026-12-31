@@ -811,6 +811,17 @@ describe("finding a card among a hundred", () => {
     ]);
   });
 
+  it("asks by the card and not by its name what one of theirs would be to you", async () => {
+    const twin = (cardId: string) => secret({ pullId: `t-${cardId}`, cardId, name: "Doppel Ganger" }); // prettier-ignore
+    SPARES.current[THEM] = { ...SPARES.current[THEM]!, roster: [], secrets: [twin("one"), twin("two")] }; // prettier-ignore
+    renderBuilder({
+      gainOf: (item) =>
+        item.kind === "secret" && item.cardId === "two" ? { best: true, owned: "Rare" } : null,
+    });
+    await pickPartner();
+    expect((await open("want")).getAllByText("New best")).toHaveLength(1);
+  });
+
   describe("a list of nothing but only copies", () => {
     const SAID = "Each of these is their only copy.";
     const lone = (n: number, over: Partial<SecretSpare> = {}) =>

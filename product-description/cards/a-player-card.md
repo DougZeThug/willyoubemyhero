@@ -65,7 +65,8 @@ official run.
 **Vs. the field.** One row per station in course order: the station's name, a bar
 scaled to that player's slowest station, their split, their place among everyone
 who ran it, and the gap to the field's median in words. The line under the heading says how
-to read it: "A shorter bar is a faster station." A long station name goes onto a second
+to read it: "A shorter bar is a faster station." On a narrow phone or with large letters the
+bars and that sentence go, and every number stays. A long station name goes onto a second
 line and is never cut. A station they won is
 drawn in the tier's own colour at full strength. Absent entirely when they have
 no timed split anywhere. See
