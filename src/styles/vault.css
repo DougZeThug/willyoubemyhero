@@ -762,6 +762,23 @@ a.nf-ticket-main:active {
   gap: 18px 12px;
   grid-template-columns: repeat(auto-fill, minmax(min(44%, 172px), 1fr));
 }
+/* Large type on a phone: a third or a half of it is less than the words of a name need, so the
+   tiles are as wide as the type asks for and the name is as long as it is. By the room there is
+   in the text's own size, because the same phone has plenty of it at the ordinary one. */
+.nf-shelf-body {
+  container-type: inline-size;
+}
+@container (max-width: 17.5rem) {
+  .nf-grid.nf-grid:not([data-lone], [data-view="gallery"]) {
+    grid-template-columns: repeat(auto-fill, minmax(min(7.5rem, 100%), 1fr));
+  }
+  .nf-grid.nf-grid[data-view="compact"]:not([data-lone]) {
+    grid-template-columns: repeat(auto-fill, minmax(min(5.5rem, 100%), 1fr));
+  }
+  .nf-grid.nf-grid[data-view] .nf-tile-name {
+    display: block;
+  }
+}
 /* A binder page: clear sleeves over a printed sheet, bound on the left. */
 .nf-grid[data-view="binder"] {
   padding: 10px;

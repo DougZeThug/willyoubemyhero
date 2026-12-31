@@ -31,12 +31,17 @@ export function VaultHero({
 }) {
   return (
     <header className="mb-1 wide:mb-3">
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3">
-          <h1 className="nf-title [--title-size:clamp(2.25rem,10vw,2.875rem)]">My Vault</h1>
-          <p className="nf-mark text-muted-foreground max-wide:sr-only">{summary}</p>
+      <div className="@container">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3">
+            <h1 className="nf-title [--title-size:clamp(2.25rem,10vw,2.875rem)]">My Vault</h1>
+            <p className="nf-mark text-muted-foreground max-wide:sr-only">{summary}</p>
+          </div>
+          {/* The last word ends where the page does. Large type needs that room for the words. */}
+          <div className="-mr-2 flex @max-[17.5rem]:-ml-2 @max-[17.5rem]:mr-0 @max-[17.5rem]:flex-wrap">
+            {actions}
+          </div>
         </div>
-        <div className="-mr-2 flex">{actions}</div>
       </div>
       {children}
     </header>

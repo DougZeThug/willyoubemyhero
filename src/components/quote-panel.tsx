@@ -134,9 +134,11 @@ export function QuotePanel({
   return (
     <div>
       {card && (
-        <div className="mb-2 flex items-center gap-4">
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
           <CardThumb url={card.url} name={card.name} className="w-16 rounded-[5px]" />
-          <div className="min-w-0">
+          {/* Under the picture once the type is so large that its words are wider than the room
+              beside it. */}
+          <div className="min-w-0 flex-[1_1_8rem] [overflow-wrap:anywhere]">
             <p className="text-lg font-bold leading-tight">{card.name}</p>
             {card.detail && (
               <div className="mt-1 text-meta text-muted-foreground">{card.detail}</div>
