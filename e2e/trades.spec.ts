@@ -6,7 +6,7 @@
 // and nothing else, and that composing an offer posts the two sides the way the
 // person built them.
 import type { Page } from "@playwright/test";
-import { test, expect, PLAYERS } from "./fixtures";
+import { test, expect, PLAYERS, SECRET_CARD } from "./fixtures";
 
 const MEMBER_KEY = "wwbh:member-token";
 const ME = PLAYERS[0]; // Alice Ace
@@ -344,6 +344,72 @@ test.describe("trading post", () => {
     expect(posted[0]).toContain(PULL_ID);
   });
 
+  test("says what their copy would add to yours, before it is chosen and before it is sent", async ({
+    page,
+    server,
+  }) => {
+    await signIn(page);
+    server.set("getClaimRoster", [
+      { id: ME.pid, name: ME.name, nickname: null, hasCode: true, claimed: true, reachable: true },
+      {
+        id: THEM.pid,
+        name: THEM.name,
+        nickname: null,
+        hasCode: true,
+        claimed: true,
+        reachable: true,
+      },
+    ]);
+    const held = {
+      ...SECRET_CARD,
+      tier: "rare",
+      firstPulledOn: "2026-08-01",
+      count: 1,
+      ownerCount: null,
+    };
+    server.set("getMySecrets", { cards: [held], pulled: 1 });
+    const print = (n: number, tier: string, over = {}) => ({
+      pullId: `22222222-2222-4222-8222-22222222222${n}`,
+      name: SECRET_CARD.name,
+      artUrl: null,
+      tier,
+      collection: null,
+      lastCopy: false,
+      viewerOwns: true,
+      ...over,
+    });
+    server.set("getTradeSpares", {
+      blocked: [],
+      participantId: THEM.pid,
+      roster: [
+        { copyId: MY_COPY, eventParticipantId: ME.ep, edition: "platinum" },
+        { copyId: THEIR_COPY, eventParticipantId: ME.ep, edition: "standard" },
+      ],
+      secrets: [
+        print(1, "epic"),
+        print(2, "common"),
+        print(3, "legendary", { name: "Loose Change", viewerOwns: false }),
+      ],
+    });
+    await page.goto("/players/trade");
+    await openBuilder(page);
+    await pickPartner(page);
+    const sheet = await openPicker(page, "want");
+    const better = sheet.getByRole("button", { name: /Gary The Grill.*Epic/ });
+    await expect(better).toHaveText(/New best\s*You own Rare/);
+    const worse = sheet.getByRole("button", { name: /Gary The Grill.*Common/ });
+    await expect(worse).toHaveText(/You own Rare/);
+    await expect(worse).not.toHaveText(/New best/);
+    // One nobody has shown them says no more than that.
+    const unseen = sheet.getByRole("button", { name: /Loose Change/ }).first();
+    await expect(unseen).toHaveText(/Not yours yet/);
+    await expect(unseen).not.toHaveText(/New best|You own/);
+    await better.click();
+    await sheet.getByRole("button", { name: /^done$/i }).click();
+    const tray = page.getByRole("region", { name: "You get" });
+    await expect(tray.getByText("New best")).toBeVisible();
+  });
+
   test("says trading is out of season rather than reading as a bug", async ({ page, server }) => {
     // With no active event the server hands back nothing, and "No spares to
     // trade." on a full collection reads as a broken screen. B-33 keeps the
@@ -557,6 +623,41 @@ test.describe("trading post", () => {
     await expect(page.getByText(/gary the grill/i).first()).toBeVisible();
     // And the nameless wording stays out of the way when there is a name.
     await expect(page.getByText("a secret", { exact: true })).toBeHidden();
+  });
+
+  test("puts swaps under their day, and draws only a card the reader has", async ({
+    page,
+    server,
+  }) => {
+    await signIn(page);
+    const face = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='7'/%3E"; // prettier-ignore
+    const held = {
+      ...SECRET_CARD,
+      artUrl: face,
+      firstPulledOn: "2026-08-01",
+      count: 1,
+      ownerCount: null,
+    };
+    server.set("getMySecrets", { cards: [held], pulled: 1 });
+    const swap = (id: string, executedAt: string, secretCardId: string, name: string) => ({
+      id,
+      proposerId: ME.pid,
+      recipientId: THEM.pid,
+      proposerGave: [{ kind: "secret", secretCardId, name }],
+      recipientGave: [{ kind: "roster", eventParticipantId: THEM.ep }],
+      executedAt,
+    });
+    server.set("getTradeFeed", [
+      swap("t1", "2026-08-17T20:00:00Z", SECRET_CARD.id, SECRET_CARD.name),
+      swap("t2", "2026-08-16T20:00:00Z", "sc-unseen", "Loose Change"),
+    ]);
+    await page.goto("/players/trade");
+    await page.getByRole("button", { name: /^feed$/i }).click();
+    await expect(page.getByRole("heading", { name: "17 Aug 2026" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "16 Aug 2026" })).toBeVisible();
+    const line = (name: string) => page.locator(".nf-swap-card").filter({ hasText: name });
+    await expect(line(SECRET_CARD.name).locator("img")).toHaveAttribute("src", face);
+    await expect(line("Loose Change").locator(`img[src="${face}"]`)).toHaveCount(0);
   });
 
   test("will not move a card until the accept is confirmed", async ({ page, server }) => {

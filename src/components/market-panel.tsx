@@ -562,6 +562,12 @@ export function MarketPanel({
                   List a spare
                 </button>
               )}
+              {/* Somebody who came to get a card and not to sell one. Dust buys there too. */}
+              {onEarn && (
+                <button type="button" onClick={onEarn} className="nf-btn nf-btn-ghost mt-1">
+                  Visit the Dust desk
+                </button>
+              )}
             </div>
           ) : (
             <ul className="nf-counter">
@@ -650,11 +656,11 @@ export function MarketPanel({
           ) : (
             <ul className="mt-2">
               {active.map((listing) => (
-                <li key={listing.id} className="nf-line">
+                <li key={listing.id} className="nf-line nf-stall">
                   <StallLine listing={listing} face={faceOf(listing.item)} nameOf={nameOf} />
                   <button
                     type="button"
-                    className="nf-btn nf-btn-ghost nf-btn-sm shrink-0 text-mint"
+                    className="nf-stall-end nf-btn nf-btn-ghost nf-btn-sm shrink-0 text-mint"
                     disabled={(pulling === listing.id && pull.isPending) || offline}
                     {...offlineReason(offline)}
                     onClick={() => {
@@ -677,13 +683,13 @@ export function MarketPanel({
               <h2 className="nf-mark nf-rule mt-8 text-paper">Lately</h2>
               <ul>
                 {recent.map((listing) => (
-                  <li key={listing.id} className="nf-line">
+                  <li key={listing.id} className="nf-line nf-stall">
                     <StallLine listing={listing} face={faceOf(listing.item)} nameOf={nameOf} />
                     <span
                       className={
                         listing.status === "sold"
-                          ? "nf-mark shrink-0 text-mint"
-                          : "nf-mark shrink-0"
+                          ? "nf-stall-end nf-mark shrink-0 text-mint"
+                          : "nf-stall-end nf-mark shrink-0"
                       }
                     >
                       {marketStatusLabel(listing.status)}
@@ -1020,8 +1026,8 @@ function StallLine({
   return (
     <>
       <CardThumb {...face} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-bold">{face.name}</span>
+      <span className="nf-stall-says">
+        <span className="block font-bold">{face.name}</span>
         <ItemMeta item={listing.item} />
         <span className="block text-meta text-muted-foreground">
           {listing.price} dust

@@ -287,9 +287,13 @@ is a word beside a colour, a face-down tile is labelled as one, and refusals are
 sentences. Closing "List a spare", from either of its steps and at any moment, puts the focus on the
 "List a spare" button of the stall, wherever the sheet was opened from: the button beside the shelf and
 the one under an empty shelf leave the page as the stall comes. See [accessibility](../cross-cutting/accessibility.md).
+With large letters a card on your stall keeps its whole name, and Withdraw or how it ended goes under it. The
+title of a sheet scrolls away with the rest, so its button can always be brought up whole.
 
 ## Edge cases
 
+- **Nothing for sale.** Under "Nothing for sale right now" are "List a spare" and "Visit the Dust
+  desk", which opens that part of the same page.
 - **A roster card always leaves you one.** Both copies of a pair cannot be
   listed; the second is refused as "You would have none left". Pending trade
   offers count as commitments too, so staking your second copy and then shelving

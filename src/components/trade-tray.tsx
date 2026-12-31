@@ -128,7 +128,7 @@ export function TradeTray({
             >
               <CardThumb url={line.url} name={line.name} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-bold">{line.name}</span>
+                <span className="block font-bold [overflow-wrap:anywhere]">{line.name}</span>
                 <span className="block text-meta text-muted-foreground">
                   {/* Its set where another one here goes by that name. And copies, not spares: of a
                       player's card one always stays behind. */}

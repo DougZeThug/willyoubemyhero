@@ -3,6 +3,7 @@ import { ArrowLeftRight, Eye, TriangleAlert } from "lucide-react";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
 import type { HeldOf } from "@/hooks/use-held";
 import type { ImageUrlSet } from "@/lib/media";
+import type { GainOf } from "@/lib/trade-gain";
 import { heldAfter, printsLost, tradeItemsLabel, type TradeItemView } from "@/lib/trades";
 
 const keyOf = (item: TradeItemView) => (item.kind === "secret" ? item.pullId : item.copyId);
@@ -41,6 +42,7 @@ export function TradeTable({
   lookup,
   backUrl,
   heldOf,
+  gainOf,
   keepsOf,
   compact = false,
 }: {
@@ -50,6 +52,7 @@ export function TradeTable({
   /** The event's universal back, shown instead of art the viewer has not pulled. */
   backUrl: ImageUrlSet | string | null;
   heldOf?: HeldOf;
+  gainOf?: GainOf;
   keepsOf?: KeepsOf;
   /** Inside a sheet, over buttons that have to stay on the screen. */
   compact?: boolean;
@@ -73,6 +76,7 @@ export function TradeTable({
                   // Their side only: what you are being offered can include art you have
                   // never pulled, and an offer should not be a way to see it.
                   concealed={conceal && item.viewerOwns === false}
+                  gain={conceal ? gainOf?.(item, give) : null}
                   backUrl={backUrl}
                 />
                 <HeldDelta

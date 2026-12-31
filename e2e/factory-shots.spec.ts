@@ -420,7 +420,7 @@ const deskTo = async (page: Page, counter?: RegExp) => {
   const row = page.getByRole("button", { name: counter ?? /^sell a secret/i });
   // Hydration can lose an early click, so retry until the desk is really up.
   await expect(async () => {
-    await page.getByRole("button", { name: "Dust desk" }).click();
+    await page.getByRole("button", { name: "Dust desk", exact: true }).click();
     await expect(row).toBeVisible({ timeout: 1_500 });
   }).toPass({ timeout: 40_000 });
   if (!counter) return;

@@ -101,6 +101,23 @@
   margin-bottom: 10px;
 }
 
+/* ---- A row of your stall: the card, what it is, and what can be done about it --- */
+
+/* The words keep a column they can be read in, whatever the size of the type. What stands after
+   them takes a line of its own as soon as it would come out of that. */
+.nf-stall {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.nf-stall-says {
+  flex: 1 1 0%;
+  min-width: min(7rem, calc(100% - 2.75rem - 14px));
+  overflow-wrap: anywhere;
+}
+.nf-stall-end {
+  margin-left: auto;
+}
+
 /* ---- The feed: two people, and under each what they let go of ----------------- */
 
 .nf-swap {
@@ -124,6 +141,18 @@
 }
 .nf-swap-side + .nf-swap-side {
   grid-column: 3;
+}
+/* The name goes under its picture once a word of it would no longer fit beside. */
+.nf-swap-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+}
+.nf-swap-card > b {
+  flex: 1 1 4.5rem;
+  min-width: 0;
 }
 
 /* ---- An offer --------------------------------------------------------------- */

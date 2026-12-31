@@ -34,7 +34,8 @@ export function FieldComparison({
   const bestCount = timed.filter((r) => r.best).length;
 
   return (
-    <section className="mt-8">
+    // By its own room, in the size of the letters: bars go before a number has to.
+    <section className="@container mt-8">
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="nf-heading text-section">Vs. the field</h2>
         <div className="text-label font-semibold text-muted-foreground">
@@ -57,16 +58,17 @@ export function FieldComparison({
       {/* Said once here rather than on every row: the gap column was the part
           people could not read, and repeating the caption seven times is worse. */}
       <p className="mb-3 text-meta text-muted-foreground">
-        Place at each station · gap vs. field median
+        Time and place at each station, and the gap to the field’s median.
+        <span className="hidden @min-[21.5rem]:inline"> A shorter bar is a faster station.</span>
       </p>
 
       <ul className="space-y-2.5">
         {ladder.map((row) => (
-          <li key={row.id} className="flex items-center gap-2.5">
-            <span className="w-16 shrink-0 truncate text-label font-semibold text-muted-foreground">
+          <li key={row.id} className="flex flex-wrap items-center justify-end gap-x-2.5">
+            <span className="mr-auto w-[5.5rem] shrink-0 [overflow-wrap:anywhere] text-label font-semibold text-muted-foreground">
               {row.label}
             </span>
-            <span className="hidden h-2 flex-1 overflow-hidden rounded-full bg-white/5 min-[380px]:block">
+            <span className="hidden h-2 flex-1 overflow-hidden rounded-full bg-white/5 @min-[21.5rem]:block">
               {row.ms != null && (
                 <span
                   className="block h-full rounded-full transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
@@ -83,8 +85,9 @@ export function FieldComparison({
               )}
             </span>
             {/* On a narrow phone the place tucks under the time instead of
-                becoming a fourth column nobody can read. */}
-            <span className="ml-auto flex shrink-0 flex-col items-end leading-tight min-[380px]:ml-0">
+                becoming a fourth column nobody can read. As wide on every row, or a bar beside
+                a longer time would be drawn to another scale than the rest. */}
+            <span className="flex min-w-16 shrink-0 flex-col items-end leading-tight">
               {/* The split is the number this row is about, so it stays a step
                   above the place under it — which the §16 floor had just made
                   the larger of the two. */}
