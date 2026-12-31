@@ -26,8 +26,10 @@ pull, not when you look.
 
 **A trade offer is waiting.** Shown when your inbox holds at least one pending
 offer this device has not seen. Members only — a guest has no inbox and no dot.
-Cleared by the Trading Post rendering its list, which is as soon as the offers
-arrive rather than on a tap nobody would think to make.
+Cleared by the Trading Post having its Inbox on the screen, which is as soon as the offers
+arrive rather than on a tap nobody would think to make. One that comes in while you are in Sent, in
+the Feed or putting an offer of your own together keeps its dot until you are back at the Inbox, and
+so does one that comes in while the phone is locked.
 
 **Today's pack is unopened.** Shown while today's pack has not been torn by you
 and you have not taken it. It leaks nothing: a guest who has not been given an
@@ -69,14 +71,14 @@ hydration dance every device preference in this app does.
 
 ### Leave without acting
 
-Nothing is recorded, with one exception that matters: **opening the Trading Post
-marks every offer in it as read**, whether or not you answer any of them. Leaving
+Nothing is recorded, with one exception that matters: **opening the Trading Post, which
+starts at the Inbox, marks every offer in it as read**, whether or not you answer any of them. Leaving
 that screen untouched still clears the dot.
 
 ### The tap that starts something
 
 Tapping a tab with a dot on it is a plain navigation. What clears the dot is the
-list arriving, not the tap.
+list arriving in the Inbox, not the tap.
 
 ### While it runs
 

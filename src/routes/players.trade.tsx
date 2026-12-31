@@ -33,6 +33,7 @@ import {
 } from "@/lib/trades.functions";
 import { useTradeFeed, useTradeOffers, useTradeSpares } from "@/hooks/use-trades";
 import { markTradeOffersSeen } from "@/hooks/use-trade-badge";
+import { useDocumentVisible } from "@/hooks/use-document-visible";
 import { takeTradeIntent, type TradeIntent } from "@/lib/trade-intent";
 import { useTradeAsk } from "@/hooks/use-trade-ask";
 import { gainOf as gainOver, type GainOf } from "@/lib/trade-gain";
@@ -132,16 +133,6 @@ function TradePage() {
   const offers = useTradeOffers(myId);
   const feed = useTradeFeed(event?.id ?? null, myId);
 
-  // Reading the inbox is what clears the dot, so this fires as soon as the list
-  // renders rather than on a tap nobody would think to make. Above the signed-out
-  // gate below, because hooks cannot live behind an early return — and in the
-  // ROUTE rather than in the Offers panel, or the dot would stop clearing the day
-  // somebody deep-links to the Feed tab.
-  useEffect(() => {
-    if (!offers.data) return;
-    markTradeOffersSeen(offers.data.inbox.map((o) => o.id));
-  }, [offers.data]);
-
   const [tab, setTab] = useState<Tab>("inbox");
   const [pending, setPending] = useState<string | null>(null);
   /** The offer just sent, so the outbox can say which one it is. */
@@ -175,6 +166,18 @@ function TradePage() {
   }, []);
   const builderOpen = make === 1;
   const asking = useTradeAsk(event?.id ?? null, bundle, arrive, builderOpen);
+
+  // Reading the inbox is what clears the dot, so it goes as soon as the list is on the screen
+  // rather than on a tap nobody would think to make. Only then: an offer that comes in while
+  // somebody reads the Feed, or puts one of their own together over all of this, or has the phone
+  // in their pocket, is one they have not seen. Above the signed-out gate below, because hooks
+  // cannot live behind an early return.
+  const visible = useDocumentVisible();
+  const reading = visible && tab === "inbox" && !builderOpen && !intent;
+  useEffect(() => {
+    if (!offers.data || !reading) return;
+    markTradeOffersSeen(offers.data.inbox.map((o) => o.id));
+  }, [offers.data, reading]);
 
   const acceptFn = useServerFn(acceptTradeOffer);
   const declineFn = useServerFn(declineTradeOffer);
