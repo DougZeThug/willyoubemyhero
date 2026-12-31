@@ -625,6 +625,41 @@ test.describe("trading post", () => {
     await expect(page.getByText("a secret", { exact: true })).toBeHidden();
   });
 
+  test("puts swaps under their day, and draws only a card the reader has", async ({
+    page,
+    server,
+  }) => {
+    await signIn(page);
+    const face = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='7'/%3E"; // prettier-ignore
+    const held = {
+      ...SECRET_CARD,
+      artUrl: face,
+      firstPulledOn: "2026-08-01",
+      count: 1,
+      ownerCount: null,
+    };
+    server.set("getMySecrets", { cards: [held], pulled: 1 });
+    const swap = (id: string, executedAt: string, secretCardId: string, name: string) => ({
+      id,
+      proposerId: ME.pid,
+      recipientId: THEM.pid,
+      proposerGave: [{ kind: "secret", secretCardId, name }],
+      recipientGave: [{ kind: "roster", eventParticipantId: THEM.ep }],
+      executedAt,
+    });
+    server.set("getTradeFeed", [
+      swap("t1", "2026-08-17T20:00:00Z", SECRET_CARD.id, SECRET_CARD.name),
+      swap("t2", "2026-08-16T20:00:00Z", "sc-unseen", "Loose Change"),
+    ]);
+    await page.goto("/players/trade");
+    await page.getByRole("button", { name: /^feed$/i }).click();
+    await expect(page.getByRole("heading", { name: "17 Aug 2026" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "16 Aug 2026" })).toBeVisible();
+    const line = (name: string) => page.locator(".nf-swap-card").filter({ hasText: name });
+    await expect(line(SECRET_CARD.name).locator("img")).toHaveAttribute("src", face);
+    await expect(line("Loose Change").locator(`img[src="${face}"]`)).toHaveCount(0);
+  });
+
   test("will not move a card until the accept is confirmed", async ({ page, server }) => {
     // The negative half, and the one that actually proves the sheet: the test
     // above would pass just as well with no confirmation at all.

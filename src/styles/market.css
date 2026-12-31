@@ -142,6 +142,18 @@
 .nf-swap-side + .nf-swap-side {
   grid-column: 3;
 }
+/* The name goes under its picture once a word of it would no longer fit beside. */
+.nf-swap-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+}
+.nf-swap-card > b {
+  flex: 1 1 4.5rem;
+  min-width: 0;
+}
 
 /* ---- An offer --------------------------------------------------------------- */
 

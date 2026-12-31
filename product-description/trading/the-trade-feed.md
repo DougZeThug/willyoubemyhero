@@ -24,7 +24,14 @@ league", is a list. Each trade reads like this:
 The two names are the collectors, side by side on a line of their own. Under each
 of them is what that person gave, lit up in the accent colour, one card to a line.
 It used to be one sentence, and somebody trading the card that carries their own
-name stood in it twice. Newest at the top.
+name stood in it twice. Newest at the top, and over the trades of one day stands that
+day, "31 Dec 2026", as it was in the league.
+
+Beside each line of what was given is a small card. It is the front only where you have
+that secret in your own Vault; any other card shows its back. A roster card always shows
+its back, whoever is looking, because the last look before an offer promises both sides
+that the feed will say "1 card" and a face would say which. The one line under an empty
+Inbox has no picture at all.
 
 That is the entire feature. Nothing on the line is tappable, nothing expands, and
 there is no way to ask it for more.
@@ -33,8 +40,8 @@ there is no way to ask it for more.
 | ------------------------------------------ | ------------------------------------------------------- |
 | Who proposed and who accepted              | Which copy, of the several either of them might hold    |
 | How many roster cards each side gave       | The finish on any of them — platinum, gold, or standard |
-| The name of each secret that changed hands | A secret's art, flavour, look or the level of that copy |
-| The order it happened in — newest first    | Any trace of a card nobody has traded                   |
+| The name of each secret that changed hands | The level of that copy, or the art of one you don't have |
+| The day, and the order — newest first      | Any trace of a card nobody has traded                   |
 
 The inversion in that table is worth saying out loud, because it reads backwards:
 the _public_ card is counted and the _secret_ one is named. A roster card is
@@ -162,12 +169,13 @@ is about offers waiting for you, not about the league's activity.
 **Sharing.** No line has a link, an image or a share affordance. The trash talk
 this feed exists to start happens out loud, in a garden.
 
-**The second device.** Identical everywhere. Nothing about the feed is per-device.
+**The second device.** Identical everywhere. The words are the same for everybody; which
+of the small cards show their front goes by the Vault of whoever is reading.
 
 **Accessibility.** Each trade is one list item: the two names, with "traded with"
 between them, and then a list for each, called "Alice Ace gave" and "Bob Blitz
-gave". The colour on the cards carries no meaning that the words do not. The panel is
-an ordinary scrolling region.
+gave". Each day is a heading. Neither the colour nor the small card carries a meaning that
+the words do not, so the picture is not read out. The panel is an ordinary scrolling region.
 
 ## Edge cases
 
@@ -185,9 +193,10 @@ an ordinary scrolling region.
   different questions.
 - **A secret name containing a plus sign.** Nothing is joined and taken apart again
   on the way to the screen, so a card called "Salt + Pepper" is one line like any other.
-- **No date on a line.** The feed says what happened and in what order, never
-  when. A trade from three weeks ago sits under one from a minute ago with
-  nothing on the page to tell them apart.
+- **A day and no hour.** The feed says on which day something happened and in what
+  order, never at what time.
+- **Two cards of one name.** An older line has the name of a secret and nothing else. If two
+  of yours share it, the line shows a back rather than a guess.
 - **More than twenty-five trades.** The oldest fall off the bottom. There is no
   paging and no archive; the feed is a ticker, not a ledger.
 - **A trade with no combine attached.** Trades made out of season carry no event
@@ -214,4 +223,4 @@ an ordinary scrolling region.
   was found at this commit.
 
 Verified against willyoubemyhero commit `b46f330`; what each person gave, as the feed lists it now, was
-read again at `7092f67`.
+read again at `7092f67`. The days and the small cards were added after `6202169`.

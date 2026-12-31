@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useMyCollection } from "@/hooks/use-my-collection";
 import { useMySecrets, useSecretActor } from "@/hooks/use-daily-secret";
-import type { TradeItemView } from "@/lib/trades";
+import type { TradeItemView, TradeSummaryItem } from "@/lib/trades";
 
 /** What the person looking has of a card: how many, and the finish or level of the best of them. */
 export type Mine = { count: number; best: string | null };
@@ -61,4 +61,25 @@ export function useMine(eventId: string | null, rosterIds: string[]): MineOf {
 export function useHeld(eventId: string | null, rosterIds: string[]): HeldOf {
   const mineOf = useMine(eventId, rosterIds);
   return useCallback((item) => mineOf(item)?.count ?? null, [mineOf]);
+}
+
+/** The front of a card that changed hands, or null where the person looking may not see it. */
+export type FaceOf = (item: TradeSummaryItem) => string | null;
+
+/**
+ * The picture of a card in the league's record, out of the viewer's own Vault and nowhere else:
+ * the record goes to everybody, and most of them have never seen the card it names. An older line
+ * has the name alone, and two cards of one name are no answer.
+ */
+export function useFaceOf(): FaceOf {
+  const owned = useMySecrets(useSecretActor()).data?.cards;
+  return useCallback(
+    (item) => {
+      if (item.kind !== "secret") return null;
+      const { secretCardId: id, name } = item;
+      const mine = (owned ?? []).filter((card) => (id ? card.id === id : card.name === name));
+      return mine.length === 1 ? (mine[0]?.artUrl ?? null) : null;
+    },
+    [owned],
+  );
 }

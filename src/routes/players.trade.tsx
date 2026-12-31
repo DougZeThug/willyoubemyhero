@@ -48,7 +48,7 @@ import { TradeOffersPanel } from "@/components/trade-offers";
 import { GuestTab, OfferExample } from "@/components/guest-tab";
 import { PageTabs } from "@/components/page-tabs";
 import { TradeTray } from "@/components/trade-tray";
-import { useMine, type HeldOf } from "@/hooks/use-held";
+import { useFaceOf, useMine, type HeldOf } from "@/hooks/use-held";
 import { playerKnownAs, useKnownAs } from "@/hooks/use-known-as";
 import { FeedDegradedBanner } from "@/components/feed-state";
 import { isOnlineNow, OFFLINE_MESSAGE, useIsOnline } from "@/hooks/use-online";
@@ -233,6 +233,7 @@ function TradePage() {
 
   const rosterIds = useMemo(() => (bundle?.participants ?? []).map((p) => p.id), [bundle]);
   const mineOf = useMine(event?.id ?? null, rosterIds);
+  const faceOf = useFaceOf();
   const heldOf: HeldOf = (item) => mineOf(item)?.count ?? null;
   const gainOf: GainOf = (item, leaving) => gainOver(item, mineOf(item)?.best, leaving);
 
@@ -620,6 +621,8 @@ function TradePage() {
                 nameOf={nameOf}
                 loading={feed.isPending}
                 failed={feed.isError}
+                faceOf={faceOf}
+                backUrl={backUrl}
               />
             )}
           </div>

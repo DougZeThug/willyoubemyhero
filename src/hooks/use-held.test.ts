@@ -3,8 +3,8 @@
 // The league's record draws a card out of the same Vault, and nobody else's.
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useHeld, useMine } from "./use-held";
-import type { TradeItemView } from "@/lib/trades";
+import { useFaceOf, useHeld, useMine } from "./use-held";
+import type { TradeItemView, TradeSummaryItem } from "@/lib/trades";
 
 const mine = vi.hoisted(() => ({ known: true, cards: [] as unknown[] }));
 vi.mock("@/hooks/use-my-collection", () => ({
@@ -69,5 +69,22 @@ describe("useMine", () => {
 
   it("has nothing to say of a name that is two cards", () => {
     expect(best(secret("Twin", null))).toBeUndefined();
+  });
+});
+
+describe("useFaceOf", () => {
+  const face = (item: TradeSummaryItem) => renderHook(() => useFaceOf()).result.current(item);
+
+  it("shows a card the viewer has, by its id and by its name where the line has no id", () => {
+    expect(face({ kind: "secret", secretCardId: "s-3", name: "Twin" })).toBe("twin-bbq");
+    expect(face({ kind: "secret", name: "Pickles" })).toBe("pickles");
+  });
+
+  it("shows nothing of any other", () => {
+    // The very name of one they have, on a card they have never seen.
+    expect(face({ kind: "secret", secretCardId: "s-9", name: "Pickles" })).toBeNull();
+    expect(face({ kind: "secret", name: "Twin" })).toBeNull();
+    expect(face({ kind: "secret" })).toBeNull();
+    expect(face({ kind: "roster", eventParticipantId: "ep-alice" })).toBeNull();
   });
 });

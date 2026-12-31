@@ -54,6 +54,7 @@ vi.mock("@/hooks/use-trades", () => ({
 }));
 vi.mock("@/hooks/use-held", () => ({
   useMine: () => () => ({ count: 0, best: null }),
+  useFaceOf: () => () => null,
 }));
 vi.mock("@/hooks/use-trade-ask", () => ({ useTradeAsk: () => null }));
 vi.mock("@/lib/member-token", async (importOriginal) => ({

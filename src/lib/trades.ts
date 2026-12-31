@@ -402,18 +402,27 @@ export const TRADE_UNDO_WINDOW_SECONDS = 60;
  * resolving an event_participant_id, which this pure function cannot do.
  */
 export function tradeSummaryParts(items: readonly TradeSummaryItem[]): string[] {
+  return tradeSummaryLines(items).map((line) => line.says);
+}
+
+/** The same, each with the one card it is about, where it is about one that has a name. */
+export function tradeSummaryLines(
+  items: readonly TradeSummaryItem[],
+): { says: string; card: TradeSummaryItem | null }[] {
   const roster = items.filter((i) => i.kind === "roster").length;
   // By name, because the two places that print this get their items in different orders: the
   // review as they were picked, the feed as the database filed them.
   const named = items
-    .flatMap((i) => (i.kind === "secret" && i.name ? [i.name] : []))
-    .sort((a, b) => a.localeCompare(b));
+    .flatMap((i) => (i.kind === "secret" && i.name ? [{ says: i.name, card: i }] : []))
+    .sort((a, b) => a.says.localeCompare(b.says));
   const nameless = items.length - roster - named.length;
-  const parts: string[] = [];
-  if (roster > 0) parts.push(`${roster} card${roster === 1 ? "" : "s"}`);
-  parts.push(...named);
-  if (nameless > 0) parts.push(nameless === 1 ? "a secret" : `${nameless} secrets`);
-  return parts;
+  const lines: { says: string; card: TradeSummaryItem | null }[] = [];
+  if (roster > 0) lines.push({ says: `${roster} card${roster === 1 ? "" : "s"}`, card: null });
+  lines.push(...named);
+  if (nameless > 0) {
+    lines.push({ says: nameless === 1 ? "a secret" : `${nameless} secrets`, card: null });
+  }
+  return lines;
 }
 
 /**
