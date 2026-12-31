@@ -94,6 +94,7 @@ function renderBuilder(over: Partial<React.ComponentProps<typeof TradeBuilder>> 
     lookup: (id) => ({ name: NAMES[id] ?? "—", frontUrl: null, rarity: rarityStyle("base") }),
     backUrl: null,
     heldOf: () => 2,
+    gainOf: () => null,
     knownAs: () => [],
     outOfSeason: false,
     offline: false,
@@ -202,6 +203,39 @@ describe("who", () => {
 });
 
 describe("give and get", () => {
+  it("says what their copy would add, from the picker to the last look, and nothing of yours", async () => {
+    const gainOf = vi.fn(() => ({ best: true, owned: "Silver" }));
+    renderBuilder({ gainOf });
+    const look = async (side: "give" | "want") => {
+      const from = within(tray(side === "give" ? "You give" : "You get"));
+      await userEvent.click(from.getByRole("button", { name: opener(side) }));
+      return within(openPicker());
+    };
+    const done = async () => {
+      await userEvent.click(within(openPicker()).getByRole("button", { name: /^done$/i }));
+      await sheetGone();
+    };
+    await pickPartner();
+    expect((await look("give")).queryByText(/You own/)).not.toBeInTheDocument();
+    await done();
+    await stage("give", /Alice Ace/);
+
+    const bob = (await look("want")).getAllByRole("button", { name: /Bob Blitz.*New best.*You own Silver/ })[0]!; // prettier-ignore
+    await userEvent.click(bob);
+    await done();
+    const said = () => within(tray("You get")).getByText("New best").parentElement;
+    expect(said()).toHaveTextContent("New bestYou own Silver");
+    expect(within(tray("You give")).queryByText(/You own/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(said()).toBeInTheDocument();
+    expect(within(tray("You give")).queryByText(/You own/)).not.toBeInTheDocument();
+    // Next to what is going out, because a copy that leaves is nothing to compare with.
+    expect(gainOf).toHaveBeenLastCalledWith(
+      expect.objectContaining({ eventParticipantId: "ep-bob" }),
+      [expect.objectContaining({ eventParticipantId: "ep-alice" })],
+    );
+  });
+
   it("walks who → trays → review, and back again", async () => {
     renderBuilder();
     expect(screen.getByRole("heading", { name: /who are you trading with/i })).toBeInTheDocument();

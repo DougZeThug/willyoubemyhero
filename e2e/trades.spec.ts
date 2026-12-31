@@ -6,7 +6,7 @@
 // and nothing else, and that composing an offer posts the two sides the way the
 // person built them.
 import type { Page } from "@playwright/test";
-import { test, expect, PLAYERS } from "./fixtures";
+import { test, expect, PLAYERS, SECRET_CARD } from "./fixtures";
 
 const MEMBER_KEY = "wwbh:member-token";
 const ME = PLAYERS[0]; // Alice Ace
@@ -342,6 +342,72 @@ test.describe("trading post", () => {
     expect(posted[0]).toContain("cardCopyId");
     expect(posted[0]).toContain("secretPullId");
     expect(posted[0]).toContain(PULL_ID);
+  });
+
+  test("says what their copy would add to yours, before it is chosen and before it is sent", async ({
+    page,
+    server,
+  }) => {
+    await signIn(page);
+    server.set("getClaimRoster", [
+      { id: ME.pid, name: ME.name, nickname: null, hasCode: true, claimed: true, reachable: true },
+      {
+        id: THEM.pid,
+        name: THEM.name,
+        nickname: null,
+        hasCode: true,
+        claimed: true,
+        reachable: true,
+      },
+    ]);
+    const held = {
+      ...SECRET_CARD,
+      tier: "rare",
+      firstPulledOn: "2026-08-01",
+      count: 1,
+      ownerCount: null,
+    };
+    server.set("getMySecrets", { cards: [held], pulled: 1 });
+    const print = (n: number, tier: string, over = {}) => ({
+      pullId: `22222222-2222-4222-8222-22222222222${n}`,
+      name: SECRET_CARD.name,
+      artUrl: null,
+      tier,
+      collection: null,
+      lastCopy: false,
+      viewerOwns: true,
+      ...over,
+    });
+    server.set("getTradeSpares", {
+      blocked: [],
+      participantId: THEM.pid,
+      roster: [
+        { copyId: MY_COPY, eventParticipantId: ME.ep, edition: "platinum" },
+        { copyId: THEIR_COPY, eventParticipantId: ME.ep, edition: "standard" },
+      ],
+      secrets: [
+        print(1, "epic"),
+        print(2, "common"),
+        print(3, "legendary", { name: "Loose Change", viewerOwns: false }),
+      ],
+    });
+    await page.goto("/players/trade");
+    await openBuilder(page);
+    await pickPartner(page);
+    const sheet = await openPicker(page, "want");
+    const better = sheet.getByRole("button", { name: /Gary The Grill.*Epic/ });
+    await expect(better).toHaveText(/New best\s*You own Rare/);
+    const worse = sheet.getByRole("button", { name: /Gary The Grill.*Common/ });
+    await expect(worse).toHaveText(/You own Rare/);
+    await expect(worse).not.toHaveText(/New best/);
+    // One nobody has shown them says no more than that.
+    const unseen = sheet.getByRole("button", { name: /Loose Change/ }).first();
+    await expect(unseen).toHaveText(/Not yours yet/);
+    await expect(unseen).not.toHaveText(/New best|You own/);
+    await better.click();
+    await sheet.getByRole("button", { name: /^done$/i }).click();
+    const tray = page.getByRole("region", { name: "You get" });
+    await expect(tray.getByText("New best")).toBeVisible();
   });
 
   test("says trading is out of season rather than reading as a bug", async ({ page, server }) => {

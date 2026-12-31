@@ -39,6 +39,13 @@ Alice Ace."
 have. When the name you look for is there and only that filter hides it, the list says "You already
 own every match." and **Show matches** lifts the filter and nothing else.
 
+A copy of theirs that you have the card of says what it would be to you: "You own Rare", and over
+it "New best" where theirs is the better level or finish. It says so in the list, in the tray and in
+the last look, and also on an offer that waits for you and on the sheet that asks for your yes. It
+is a fact and no advice: nothing is chosen or sorted by it. A card you have none of says nothing,
+one you never held says "Not yours yet" and no more, and neither does a card you are giving a copy
+of in the same deal, because the one it would be compared with may be the one that leaves.
+
 Over either list is a field that finds a card by its name and, for a card you have, by the people on
 it, its team or its set. A secret of theirs that you never held answers to its name alone, which is
 all you are told about it; a player's card answers to what the roster says of them, held or not. Tap a card and it lifts into a ring, and the count at the top goes up; tap it

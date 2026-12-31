@@ -76,6 +76,7 @@ function renderPanel(over: Partial<React.ComponentProps<typeof TradeOffersPanel>
     lookup: (id) => ({ name: NAMES[id] ?? "—", frontUrl: null, rarity: rarityStyle("base") }),
     backUrl: null,
     heldOf: () => 2,
+    gainOf: () => null,
     pending: null,
     offline: false,
     onAccept: vi.fn(),

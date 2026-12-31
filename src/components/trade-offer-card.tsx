@@ -9,6 +9,7 @@ import { SealedBack } from "@/components/pack-card-back";
 import { rarityStyle, type Rarity } from "@/lib/card-rarity";
 import { editionLabel, editionStyle, toEdition } from "@/lib/card-edition";
 import type { ImageUrlSet } from "@/lib/media";
+import type { Gain, GainOf } from "@/lib/trade-gain";
 import { secretFoil } from "@/lib/secret-cards";
 import { secretTierStyle } from "@/lib/secret-rarity";
 import { LevelPips } from "@/components/level-pips";
@@ -64,6 +65,8 @@ type TradeItemTileProps = {
   copies?: number;
   /** The same, once some of them are chosen: what there is now, and what would be left. */
   held?: { now: number; after: number } | null;
+  /** On a card that would come to the person looking: how it does against the one they have. */
+  gain?: Gain | null;
   /** The list this stands in has said over all of it that every card there is an only copy. */
   lastSaid?: boolean;
   /** The event's universal back, for `concealed`. Falls back to the sealed pack face. */
@@ -97,6 +100,7 @@ export function TradeItemTile({
   concealed = false,
   copies = 1,
   held = null,
+  gain = null,
   lastSaid = false,
   backUrl = null,
 }: TradeItemTileProps) {
@@ -193,6 +197,12 @@ export function TradeItemTile({
             style={{ color: editionStyle(toEdition(item.kind === "roster" ? item.edition : null)).accent }} // prettier-ignore
           >
             {finish}
+          </div>
+        )}
+        {gain && (
+          <div className="mt-0.5 text-meta text-muted-foreground">
+            {gain.best && <b className="block text-mint">New best</b>}
+            You own {gain.owned}
           </div>
         )}
         {/* The one line for both, so choosing a copy moves nothing. */}
@@ -465,6 +475,8 @@ type TradeOfferCardProps = {
   backUrl?: ImageUrlSet | string | null;
   /** For the before and after under each card of a live offer. */
   heldOf?: HeldOf;
+  /** And for what the cards that would arrive are worth next to those. */
+  gainOf?: GainOf;
   /** Reads the offers again, for one whose cards could not all be loaded. */
   retry: Retry;
   /**
@@ -497,6 +509,7 @@ export function TradeOfferCard({
   actions,
   backUrl = null,
   heldOf,
+  gainOf,
   retry,
   highlighted = false,
   collapsible: foldable = false,
@@ -584,7 +597,14 @@ export function TradeOfferCard({
       {!offer.complete ? (
         <OfferUnread retry={retry} className="px-4 pb-4" />
       ) : pending ? (
-        <TradeTable give={iGive} get={iGet} lookup={lookup} backUrl={backUrl} heldOf={heldOf} />
+        <TradeTable
+          give={iGive}
+          get={iGet}
+          lookup={lookup}
+          backUrl={backUrl}
+          heldOf={heldOf}
+          gainOf={gainOf}
+        />
       ) : (
         !folded && <Receipt {...sides} tone={tone} lookup={lookup} backUrl={backUrl} />
       )}

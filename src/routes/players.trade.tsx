@@ -35,6 +35,7 @@ import { useTradeFeed, useTradeOffers, useTradeSpares } from "@/hooks/use-trades
 import { markTradeOffersSeen } from "@/hooks/use-trade-badge";
 import { takeTradeIntent, type TradeIntent } from "@/lib/trade-intent";
 import { useTradeAsk } from "@/hooks/use-trade-ask";
+import { gainOf as gainOver, type GainOf } from "@/lib/trade-gain";
 import { stagedTitles, type Staged } from "@/lib/trade-staging";
 import { sparesIn } from "@/lib/spare-titles";
 import { rarityMap, rarityStyle } from "@/lib/card-rarity";
@@ -47,7 +48,7 @@ import { TradeOffersPanel } from "@/components/trade-offers";
 import { GuestTab, OfferExample } from "@/components/guest-tab";
 import { PageTabs } from "@/components/page-tabs";
 import { TradeTray } from "@/components/trade-tray";
-import { useHeld } from "@/hooks/use-held";
+import { useMine, type HeldOf } from "@/hooks/use-held";
 import { playerKnownAs, useKnownAs } from "@/hooks/use-known-as";
 import { FeedDegradedBanner } from "@/components/feed-state";
 import { isOnlineNow, OFFLINE_MESSAGE, useIsOnline } from "@/hooks/use-online";
@@ -231,7 +232,9 @@ function TradePage() {
   );
 
   const rosterIds = useMemo(() => (bundle?.participants ?? []).map((p) => p.id), [bundle]);
-  const heldOf = useHeld(event?.id ?? null, rosterIds);
+  const mineOf = useMine(event?.id ?? null, rosterIds);
+  const heldOf: HeldOf = (item) => mineOf(item)?.count ?? null;
+  const gainOf: GainOf = (item, leaving) => gainOver(item, mineOf(item)?.best, leaving);
 
   function openBuilder() {
     void navigate({ to: ".", search: (old) => ({ ...old, make: 1 as const }) });
@@ -555,6 +558,7 @@ function TradePage() {
           lookup={lookup}
           backUrl={backUrl}
           heldOf={heldOf}
+          gainOf={gainOf}
           knownAs={knownAs}
           outOfSeason={!event}
           offline={offline}
@@ -589,6 +593,7 @@ function TradePage() {
               <TradeOffersPanel
                 show={tab}
                 heldOf={heldOf}
+                gainOf={gainOf}
                 me={me.participantId}
                 inbox={inbox}
                 outbox={outbox}

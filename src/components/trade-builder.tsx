@@ -29,6 +29,7 @@ import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-c
 import {
   FRESH_PICK,
   TradePicker,
+  type PickerGain,
   type PickerHeld,
   type PickerLook,
 } from "@/components/trade-picker";
@@ -37,6 +38,7 @@ import { useTradeSpares } from "@/hooks/use-trades";
 import { rarityRank } from "@/lib/card-rarity";
 import { listed } from "@/lib/format";
 import type { ImageUrlSet } from "@/lib/media";
+import type { GainOf } from "@/lib/trade-gain";
 import type { TradeIntent } from "@/lib/trade-intent";
 import {
   BUILDER_STEPS,
@@ -80,6 +82,7 @@ type TradeBuilderProps = {
   backUrl: ImageUrlSet | null;
   /** How many of a card the viewer holds, for the last look before it is sent. */
   heldOf: HeldOf;
+  gainOf: GainOf;
   /** What a card can be found by besides its name. Only what the viewer may already read. */
   knownAs: KnownAs;
   /** No active event: an empty tray is the season, not a bug. */
@@ -137,6 +140,7 @@ export function TradeBuilder({
   lookup,
   backUrl,
   heldOf,
+  gainOf,
   knownAs,
   outOfSeason,
   offline,
@@ -460,6 +464,7 @@ export function TradeBuilder({
                 backUrl={backUrl}
                 outOfSeason={outOfSeason}
                 conceal
+                gainOf={(item) => gainOf(item, giving)}
                 addLabel={`Ask for ${theirName}'s cards`}
                 onAdd={() => setPicking("want")}
                 onRemove={(s) => toggle("want", s)}
@@ -474,6 +479,7 @@ export function TradeBuilder({
               lookup={lookup}
               backUrl={backUrl}
               heldOf={heldOf}
+              gainOf={gainOf}
               keepsOf={(item) => staysOf(item, giving, mySpares.data)}
               theirName={theirName}
             />
@@ -541,6 +547,7 @@ export function TradeBuilder({
               ? (item) => heldAfter(item, heldOf(item), giving, getting)
               : undefined
           }
+          gainOf={sheetFor === "want" ? (item) => gainOf(item, giving) : undefined}
           says={
             keeps[sheetFor] ?? (
               <LeavesNone
@@ -713,7 +720,7 @@ function WhoRow({
     >
       <ParticipantAvatar name={person.name} size={40} className="rounded-full" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-bold">{person.name}</span>
+        <span className="block font-bold [overflow-wrap:anywhere]">{person.name}</span>
         {/* A long name is cut and never the count, and never onto a line more: the rows must not
             move as the answers come in, and the name is in full over the list. */}
         <span className="flex text-meta whitespace-pre text-muted-foreground">
@@ -750,6 +757,7 @@ function Tray({
   settled,
   leaves,
   heldOf,
+  gainOf,
   keepsOf,
   spares,
   loading,
@@ -771,6 +779,8 @@ function Tray({
   leaves: ReactNode;
   /** Your own side: how many of a card there are now, and would be. */
   heldOf?: PickerHeld;
+  /** Their side: what a card would be to you. */
+  gainOf?: PickerGain;
   /** The finishes of a card that stay behind, on your own side only. */
   keepsOf?: KeepsOf;
   spares: TradeSpares | undefined;
@@ -822,6 +832,7 @@ function Tray({
                   lookup={lookup}
                   size="lg"
                   concealed={conceal && s.item.viewerOwns === false}
+                  gain={gainOf?.(settled[i] ?? s.item)}
                   backUrl={backUrl}
                 />
                 {heldOf && (
@@ -892,6 +903,7 @@ function Review({
   lookup,
   backUrl,
   heldOf,
+  gainOf,
   keepsOf,
   theirName,
 }: {
@@ -900,6 +912,7 @@ function Review({
   lookup: RosterCardLookup;
   backUrl: ImageUrlSet | null;
   heldOf: HeldOf;
+  gainOf: GainOf;
   keepsOf: KeepsOf;
   theirName: string;
 }) {
@@ -919,6 +932,7 @@ function Review({
           lookup={lookup}
           backUrl={backUrl}
           heldOf={heldOf}
+          gainOf={gainOf}
           keepsOf={keepsOf}
         />
       </div>

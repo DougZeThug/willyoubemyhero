@@ -11,6 +11,7 @@ import { CardSearch, worthSearching } from "@/components/card-search";
 import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
 import type { KnownAs } from "@/hooks/use-known-as";
 import type { ImageUrlSet } from "@/lib/media";
+import type { Gain } from "@/lib/trade-gain";
 import {
   MAX_PER_SIDE,
   blockedItems,
@@ -39,6 +40,8 @@ export type PickerLook = {
 };
 /** How many of a card there are now, and would be after this deal. */
 export type PickerHeld = (item: TradeItemView) => { now: number; after: number } | null;
+/** What a copy of theirs would be to the person choosing. */
+export type PickerGain = (item: TradeItemView) => Gain | null;
 export const FRESH_PICK: PickerLook = { query: "", last: false, missing: false };
 
 const GRID =
@@ -131,6 +134,8 @@ type TradePickerProps = {
   staged: Staged[];
   /** Your side: said under each copy of a card once one of them is chosen. */
   heldOf?: PickerHeld;
+  /** Their side: said under a card you have, before it is chosen and after. */
+  gainOf?: PickerGain;
   /** What the choice so far comes to: a card that would be gone, or one that can't all go. */
   says: ReactNode;
   lookup: RosterCardLookup;
@@ -285,6 +290,7 @@ function PickerList({
   allLast,
   staged,
   heldOf,
+  gainOf,
   lookup,
   backUrl,
   outOfSeason,
@@ -328,6 +334,7 @@ function PickerList({
                       ? heldOf?.(item)
                       : null
                   }
+                  gain={gainOf?.(copy.item)}
                   lastSaid={allLast}
                   concealed={!mine && lacking(copy.item)}
                   backUrl={backUrl}

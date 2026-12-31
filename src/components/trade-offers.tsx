@@ -6,6 +6,7 @@ import { ListError } from "@/components/list-error";
 import { LastCopyWarning, TradeTable, WhoSees } from "@/components/trade-table";
 import { SheetBody } from "@/components/sheet-body";
 import type { HeldOf } from "@/hooks/use-held";
+import type { GainOf } from "@/lib/trade-gain";
 import {
   Drawer,
   DrawerContent,
@@ -55,6 +56,7 @@ type TradeOffersPanelProps = {
   backUrl: ImageUrlSet | null;
   /** How many of a card the viewer holds, for the before and after. */
   heldOf: HeldOf;
+  gainOf: GainOf;
   /** The offer mid-request, so only its own buttons go quiet. */
   pending: string | null;
   offline: boolean;
@@ -135,6 +137,7 @@ export function TradeOffersPanel({
   lookup,
   backUrl,
   heldOf,
+  gainOf,
   pending,
   offline,
   onAccept,
@@ -172,6 +175,7 @@ export function TradeOffersPanel({
                   lookup={lookup}
                   backUrl={backUrl}
                   heldOf={heldOf}
+                  gainOf={gainOf}
                   retry={retry}
                   actions={
                     <>
@@ -228,6 +232,7 @@ export function TradeOffersPanel({
                 lookup={lookup}
                 backUrl={backUrl}
                 heldOf={heldOf}
+                gainOf={gainOf}
                 retry={retry}
                 highlighted={offer.id === highlightId}
                 actions={
@@ -278,6 +283,7 @@ export function TradeOffersPanel({
         lookup={lookup}
         backUrl={backUrl}
         heldOf={heldOf}
+        gainOf={gainOf}
         retry={retry}
         busy={!!asked && pending === asked.id}
         offline={offline}
@@ -337,6 +343,7 @@ function ConfirmAcceptSheet({
   lookup,
   backUrl,
   heldOf,
+  gainOf,
   retry,
   busy,
   offline,
@@ -349,6 +356,7 @@ function ConfirmAcceptSheet({
   lookup: RosterCardLookup;
   backUrl: ImageUrlSet | null;
   heldOf: HeldOf;
+  gainOf: GainOf;
   retry: Retry;
   busy: boolean;
   /**
@@ -392,6 +400,7 @@ function ConfirmAcceptSheet({
                   lookup={lookup}
                   backUrl={backUrl}
                   heldOf={heldOf}
+                  gainOf={gainOf}
                   compact
                 />
                 {/* Any secret can be handed over, the only one you hold included, and there is
