@@ -23,6 +23,7 @@ import { LineButton } from "@/components/line-row";
 import { LevelPips } from "@/components/level-pips";
 import { PresentationMode } from "@/components/presentation-mode";
 import {
+  CardQuote,
   CardWords,
   PrintDetails,
   rosterPrintFacts,
@@ -260,8 +261,8 @@ export function CardViewer({
   introduction,
   display,
   backLabel = "Vault",
-  fromStage = false,
   counts,
+  fromStage = false,
   copies,
   looking = false,
   over,
@@ -288,11 +289,11 @@ export function CardViewer({
   /** Where closing goes. */
   backLabel?: string;
   /**
-  /**
    * What the number at the top is a number of, where the list somebody picked this card out of
    * holds more than is turned here: a search finds prints of the sets and of the roster.
    */
   counts?: string;
+  /**
    * Opened over the quiet stage, with the cards that stand on it. Closing is that stage again at
    * the card that is up by then, so the way back says which one of them that is.
    */
@@ -627,8 +628,8 @@ export function CardViewer({
               missing
             ) : (
               <>
-                {card.kind === "secret" && card.flavour && (
-                  <p className="nf-story">&ldquo;{card.flavour}&rdquo;</p>
+                {card.kind === "secret" && (
+                  <CardQuote flavour={card.flavour} text={card.cardText} />
                 )}
                 {theirs && (
                   <div className="mt-4 flex flex-wrap gap-2">

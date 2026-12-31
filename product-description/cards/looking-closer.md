@@ -108,7 +108,8 @@ When the two don't fit side by side the level takes a line of its own, and no li
 slash. A card in the Showcase says "In your Showcase" with a Remove beside it. Any other has the
 button that puts it there.
 
-A secret says who is on it in a line of its own under the name, when an admin has written that down,
+A secret says who is on it in a line of its own under the name, when an admin has written that down.
+One line of the card's own stands there too: the line it was given, or else a short quote it carries,
 and then **What the card says** stands over Print details. It is the card's small print, set to be
 read: what the card calls itself, its line in large letters, the stats in a column with their figures
 under one another, and the scouting report and whatever else is on it as prose. The words are the
