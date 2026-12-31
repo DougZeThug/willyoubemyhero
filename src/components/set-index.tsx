@@ -2,15 +2,16 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { completedWith, hasDate, type CollectionTrophy } from "@/lib/collection-trophies";
+import { completedWith, type CollectionTrophy } from "@/lib/collection-trophies";
 
 type Emblem = (set: CollectionTrophy) => ReactNode;
 
 /**
- * Every set somebody has finished, on one ticket.
+ * Every set somebody has finished, behind one line.
  *
- * It was a panel for each, and six of them stood between a collector and the first card. Shut each
- * time the page opens, because by then it is an index and not news.
+ * It was a panel for each, then one ticket as loud as the pack's, and both stood between a collector
+ * and the first card. Shut each time the page opens, because by then it is an index and not news:
+ * the news was the celebration, and the newest one is first in the list.
  */
 export function SetIndex({
   sets,
@@ -25,26 +26,14 @@ export function SetIndex({
   onOpen: (shelf: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const latest = sets.find(hasDate) ?? (sets.length === 1 ? sets[0] : undefined);
   const Sign = open ? Minus : Plus;
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
       <section>
         <h2>
           <CollapsibleTrigger className="nf-sets">
-            {emblem(latest ?? sets[0]!)}
-            <span className="min-w-0 flex-1">
-              <span className="nf-sets-count">
-                {sets.length} complete set{sets.length === 1 ? "" : "s"}
-              </span>{" "}
-              {latest && (
-                <span className="nf-sets-latest">
-                  {sets.length > 1 && "Latest: "}
-                  {latest.label}
-                </span>
-              )}
-            </span>
-            <Sign aria-hidden className="h-6 w-6 shrink-0" />
+            {sets.length} complete set{sets.length === 1 ? "" : "s"}
+            <Sign aria-hidden className="h-5 w-5 shrink-0" />
           </CollapsibleTrigger>
         </h2>
         <CollapsibleContent>

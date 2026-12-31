@@ -37,7 +37,7 @@ something on it:
 
 - **Favourites** — cards you have starred. Absent until you star one. See
   [favourites](favourites.md).
-- **Complete sets** — one shut ticket, "6 complete sets" and the latest of them, that opens to a
+- **Complete sets** — one shut line, "6 complete sets", that opens to a
   line for each secret set you have finished, newest first. Absent until you finish one. While
   you move shelves about it is a shelf like the others. This is the only place here entitled to print a set
   size, because it only ever describes something already done. See

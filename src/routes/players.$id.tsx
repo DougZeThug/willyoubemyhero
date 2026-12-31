@@ -812,6 +812,7 @@ function PlayerCardPage() {
                         flipped={flipped}
                         onFlippedChange={setFlipped}
                         tilt="hero"
+                        whole
                         gestures={gyro ? PAGE_CARD_GYRO : PAGE_CARD}
                         // While magnified the frame owns the pointer; a card leaning
                         // under a pan would make the thing you are reading move.

@@ -296,6 +296,9 @@ void main(){
     float shade=1.-(1.-sh)*(1.-lipShade);
     // Ours, not the <img>'s, so it needs the same saturate(1.06) contrast(1.04).
     art=mix(texture(uSharp,uv).rgb,art,back);
+    // Beside a print that is not card shaped (art-fit.ts): the colour of its edge, too soft for a line to run on.
+    vec2 past=abs(flatUv-.5)-.5;
+    if(max(past.x,past.y)>0.)art=textureLod(uArt,flatUv,4.5).rgb;
     art=clamp((mix(vec3(dot(art,vec3(.213,.715,.072))),art,1.06)-.5)*1.04+.5,0.,1.);
     wall*=mix(.7,1.,uActive);
     if(uLevel>3&&wall>0.){ // the liquid pools into a bright rim around whoever is standing in it

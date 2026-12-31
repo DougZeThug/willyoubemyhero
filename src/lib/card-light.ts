@@ -9,6 +9,7 @@
 // HoloCard and must not download a shader it never runs.
 
 import type { FoilPattern, Rarity } from "./card-rarity";
+import { artCrop } from "./art-fit";
 import { editionStyle, type Edition } from "./card-edition";
 import { oklchToHex } from "./color";
 import { secretTierLevel } from "./secret-rarity";
@@ -54,18 +55,6 @@ export function cardLook(rarity: Rarity, edition: Edition) {
     level: secretTierLevel(rarity.level) - 1,
     idle: rarity.idle,
   };
-}
-
-/** The part of the art `object-fit: cover` shows: scale x, scale y, offset x, offset y. */
-export function coverCrop(
-  art: { w: number; h: number },
-  box: { w: number; h: number },
-): readonly [number, number, number, number] {
-  const artAspect = art.w / art.h;
-  const boxAspect = box.w / box.h;
-  const sx = artAspect > boxAspect ? boxAspect / artAspect : 1;
-  const sy = artAspect > boxAspect ? 1 : artAspect / boxAspect;
-  return [sx, sy, (1 - sx) / 2, (1 - sy) / 2];
 }
 
 const MAX_DPR = 2;
@@ -268,7 +257,8 @@ export type CardLightEngine = {
  * for good: an element React kept across an effect re-run would hand the next
  * engine a dead one.
  */
-export function createCardLight(onLost: () => void): CardLightEngine | null {
+/** `whole` is for a card that is held up to be looked at: see art-fit.ts. */
+export function createCardLight(onLost: () => void, whole = false): CardLightEngine | null {
   const canvas = document.createElement("canvas");
   canvas.className = "block h-full w-full";
   const context = canvas.getContext("webgl2", { antialias: false, depth: false });
@@ -347,7 +337,7 @@ export function createCardLight(onLost: () => void): CardLightEngine | null {
       canvas.height = h;
       gl.viewport(0, 0, w, h);
     }
-    gl.uniform4fv(uniforms.cover, coverCrop(size, box));
+    gl.uniform4fv(uniforms.cover, artCrop(size, box, whole));
     gl.uniform2f(uniforms.texel, 1 / size.w, 1 / size.h);
     gl.uniform2f(uniforms.tilt, follow.at.x, follow.at.y);
     gl.uniform1f(uniforms.active, follow.at.active);

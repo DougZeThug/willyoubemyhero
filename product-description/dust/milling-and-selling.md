@@ -169,8 +169,8 @@ On refusal, nothing at all is touched and the reason is a sentence:
 A roster copy carries not only a finish but a note of who decided it. Copies
 pulled since finishes moved server-side say "server"; older ones, and anything a
 commissioner handed over, do not. Those pay a flat 5 whatever the badge on them
-says, and the Shop prints the rule under the ladder: "Cards from before finishes
-were settled server-side pay a flat 5, whatever they say on them."
+says, and the Shop prints the rule under the ladder: "Some older player
+cards, marked “unsettled”, burn for 5 dust whatever their finish."
 
 The floor is deliberate, and refusing would be worse. Those copies are real cards
 somebody really pulled, and there are a lot of them — an entire fleet from before

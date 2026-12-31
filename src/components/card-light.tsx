@@ -32,6 +32,8 @@ type CardLightProps = {
   interactive: boolean;
   /** Whether the front is the face being looked at. */
   facing: boolean;
+  /** Whether the card shows all of its art, also where that is not card shaped. */
+  whole?: boolean;
   /** How long a turn takes. The depth is not loaded until one is over. */
   flipMs: number;
   /** Where this component leaves its listener for useCardTilt to call every frame. */
@@ -147,6 +149,7 @@ export function CardLight({
   edition,
   interactive,
   facing,
+  whole = false,
   flipMs,
   tiltListenerRef,
   children,
@@ -193,7 +196,7 @@ export function CardLight({
       made = createCardLight(() => {
         setEngine(null);
         setLost(true);
-      });
+      }, whole);
       setEngine(made);
     };
     // A chunk that will not load is a card without the light, not a broken card.
@@ -203,7 +206,7 @@ export function CardLight({
       made?.dispose();
       setEngine(null);
     };
-  }, [wanted]);
+  }, [wanted, whole]);
 
   // Kept from the first render, not from when the engine arrives: the card can
   // already be leaning by the time the art is ready.

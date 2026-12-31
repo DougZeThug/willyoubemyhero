@@ -14,11 +14,17 @@ import { stashAuthNext } from "@/lib/auth-next";
 import { tradeAsk } from "@/lib/trade-ask";
 import { setAccountSyncState } from "@/lib/account-sync-state";
 
-/** The Supabase user this browser is signed in as, or null. */
-export function useAuthUser(): { user: User | null; loading: boolean } {
+/**
+ * The Supabase user this browser is signed in as, or null.
+ *
+ * A read that broke is `unread` and stays `loading`, because it is no proof that nobody is signed
+ * in: `useEventAdmin` keeps the console of another account shut for as long as that is open.
+ */
+export function useAuthUser(): { user: User | null; loading: boolean; unread: boolean } {
   // Starts null so the server render and the first client render agree.
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [unread, setUnread] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -33,18 +39,23 @@ export function useAuthUser(): { user: User | null; loading: boolean } {
       setUser(session?.user ?? null);
       setLoading(false);
     });
-    void sb.auth.getSession().then(({ data }) => {
-      if (!alive) return;
-      setUser(data.session?.user ?? null);
-      setLoading(false);
-    });
+    void sb.auth.getSession().then(
+      ({ data }) => {
+        if (!alive) return;
+        setUser(data.session?.user ?? null);
+        setLoading(false);
+      },
+      () => {
+        if (alive) setUnread(true);
+      },
+    );
     return () => {
       alive = false;
       sub.subscription.unsubscribe();
     };
   }, []);
 
-  return { user, loading };
+  return { user, loading, unread: unread && loading };
 }
 
 // A sync that gave up tries again on its own: a minute, then two, four, eight,

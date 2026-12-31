@@ -2,6 +2,7 @@
 // cut: the unit tests have no layout, so this is only ever seen here.
 import type { Locator, Page } from "@playwright/test";
 import {
+  BUNDLE,
   expect,
   packResponse,
   secretSlot,
@@ -97,6 +98,95 @@ test("a long name over a turned card leaves the way back alone, and the card whe
     expect((await box(name)).y).toBeGreaterThanOrEqual(top.y + top.height - 1);
     expect(Math.abs((await box(print)).y - before.y)).toBeLessThanOrEqual(2);
   }).toPass({ timeout: 5_000 });
+});
+
+/** How far past its own box, or past the glass, the words of each of these go. */
+const past = (what: Locator) =>
+  what.evaluateAll((all) =>
+    all.map((e) => {
+      const words = document.createRange();
+      words.selectNodeContents(e);
+      const at = words.getBoundingClientRect();
+      const own = e.getBoundingClientRect();
+      return Math.round(
+        Math.max(at.right - Math.min(own.right, innerWidth), e.scrollHeight - e.clientHeight, 0),
+      );
+    }),
+  );
+
+for (const view of ["binder", "compact"])
+  test(`every name on a shelf can be read whole, ${view}`, async ({ page, server }) => {
+    server.set("getSecretCollections", {
+      collections: [{ id: "sunday-club", label: SET, description: null, sort_order: 0 }],
+    });
+    const names = [NAME, "Ben", "Daniel Merchantson", "Sunday Porch Committee", "Loose Change"];
+    server.set("getMySecrets", {
+      pulled: names.length,
+      cards: names.map((name, i) => ({
+        ...SECRET_CARD,
+        id: `${SECRET_CARD.id.slice(0, -1)}${i}`,
+        name,
+        collection: "sunday-club",
+        firstPulledOn: "2026-08-01",
+        count: 2,
+        ownerCount: 1,
+      })),
+    });
+    await asMember(page);
+    await page.addInitScript(
+      (to) => localStorage.setItem("wwbh:vault-layout", JSON.stringify({ view: to })),
+      view,
+    );
+    await large(page);
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto("/players");
+    const written = page.locator(".nf-grid .nf-tile-name");
+    await expect(page.locator(`.nf-grid[data-view="${view}"]`).first()).toBeVisible();
+    await expect(written.first()).toBeVisible();
+    expect(Math.max(...(await past(written)))).toBeLessThanOrEqual(1);
+    // And the words that open the binder's tools are on the glass, each of them.
+    expect(Math.max(...(await past(page.locator(".nf-tool"))))).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      375,
+    );
+  });
+
+test("a name for sale stays in its own column, and is whole on the terms", async ({
+  page,
+  server,
+}) => {
+  const names = ["Bartholomew Winterbottom", "Sunday Porchwardens"];
+  server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: true });
+  server.set("getEventBundle", {
+    ...BUNDLE,
+    participants: BUNDLE.participants.map((p, i) => ({
+      ...p,
+      participant: { ...p.participant, name: names[i] ?? p.participant.name },
+    })),
+  });
+  server.set("getDustBalance", { balance: 500 });
+  server.set("getMarketListings", {
+    listings: BUNDLE.participants.slice(0, 2).map((p, i) => ({
+      id: `44444444-4444-4444-8444-44444444444${i}`,
+      sellerId: "p-bob",
+      price: 420,
+      createdAt: "2026-08-30T00:00:00Z",
+      item: { kind: "roster", eventParticipantId: p.id, edition: "gold" },
+    })),
+    nudgeTopic: null,
+  });
+  await asMember(page);
+  await large(page);
+  await small(page);
+  await page.goto("/players/shop");
+  const slot = page.locator(".nf-counter > li");
+  await expect(slot).toHaveCount(2);
+  expect(Math.max(...(await past(slot.locator("span"))))).toBeLessThanOrEqual(1);
+  await slot.nth(1).getByRole("button").click();
+  const terms = page.getByRole("dialog", { name: "Review purchase" });
+  const name = terms.locator("p", { hasText: /^Sunday Porchwardens$/ });
+  await expect(name).toBeVisible();
+  expect(Math.max(...(await past(name)))).toBeLessThanOrEqual(1);
 });
 
 test("one card held up stands clear of the buttons, and the pass is whole", async ({

@@ -36,8 +36,11 @@ dead and a line under it says how far off you are — "10 more to go".
 including your only one — and it can go down." A list of every roster copy you
 hold, unsettled ones first, each with a "Re-roll 50" button.
 
-**Where dust comes from.** Two columns of five rungs each, the mill ladder beside
-the secret ladder, so the two are read together.
+**Where dust comes from.** Two columns of five rungs each, "Roster finish" beside
+"Secret rarity": Platinum down to Standard for a player card, Mythic down to Common
+for a secret. Under them: "Some older player cards, marked “unsettled”, burn for 5
+dust whatever their finish. A re-roll costs 50 dust and sets a new finish, better or
+worse, which decides what it burns for."
 
 ## The interaction, event by event
 

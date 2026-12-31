@@ -27,10 +27,9 @@ Then the screen goes gold. A medal springs in, and under it "Set complete" and
 One button, reading "Every one". You tap it and you are back on the pack summary,
 where you were.
 
-Open the Vault and there is a cream ticket you have not seen before, sitting above
-your set shelves: "1 complete set", "Pets", and a round badge with the face off one of
-your Pets cards. Tap it and it opens to a line reading "Pets", "9 cards" and today's
-date, with "View set" beside it. Turn over any Pets card from now on and the back says
+Open the Vault and there is a line you have not seen before, sitting above your set
+shelves: "1 complete set". Tap it and it opens to a round badge with the face off one of
+your Pets cards, "Pets", "Completed with 9" and today's date, with "View set" beside it. Turn over any Pets card from now on and the back says
 "Set complete" where it used to say when you pulled it. Your player page carries
 a gold pill reading "Pets · 9", and so does everyone else's for the sets they
 have finished.
@@ -148,9 +147,8 @@ celebrations on top of each other is one celebration nobody can read.
 The ceremony is dismissed and you are back exactly where you were — the pack
 summary, the trade screen, or whatever page you happened to be on.
 
-The set is on one ticket in [the vault](the-vault.md) with every other set you have
-finished: "6 complete sets", and under it "Latest:" with the name of the last one. It is
-shut whenever the page opens. A tap opens it to a line for each set with its badge, its
+The set is behind one plain line in [the vault](the-vault.md) with every other set you have
+finished: "6 complete sets". It is shut whenever the page opens. A tap opens it to a line for each set with its badge, its
 name, and how many cards it had on the day it was finished, "Completed with 11 · 4 Sep",
 newest first, and "View set" goes to the shelf its cards are on. A card added to the set
 later does not change that number. A set whose cards are all on display or traded away has

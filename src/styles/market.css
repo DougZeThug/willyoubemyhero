@@ -431,14 +431,17 @@
   white-space: nowrap;
   rotate: 3deg;
 }
+/* Two across on every phone, and one where the type is so large that half of it cannot hold a
+   name: a name that is wider than its column runs on into the next one's price. */
 .nf-counter {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8.25rem, 50% - 7px)), 1fr));
   gap: 20px 14px;
 }
 .nf-slot-item {
   display: block;
   width: 100%;
+  overflow-wrap: anywhere;
   text-align: left;
   cursor: pointer;
 }
@@ -556,6 +559,6 @@
 
 @media (min-width: 590px) {
   .nf-counter {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8.25rem, 33% - 9px)), 1fr));
   }
 }

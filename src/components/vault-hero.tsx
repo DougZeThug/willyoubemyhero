@@ -31,12 +31,17 @@ export function VaultHero({
 }) {
   return (
     <header className="mb-1 wide:mb-3">
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3">
-          <h1 className="nf-title [--title-size:clamp(2.25rem,10vw,2.875rem)]">My Vault</h1>
-          <p className="nf-mark text-muted-foreground max-wide:sr-only">{summary}</p>
+      <div className="@container">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3">
+            <h1 className="nf-title [--title-size:clamp(2.25rem,10vw,2.875rem)]">My Vault</h1>
+            <p className="nf-mark text-muted-foreground max-wide:sr-only">{summary}</p>
+          </div>
+          {/* The last word ends where the page does. Large type needs that room for the words. */}
+          <div className="-mr-2 flex @max-[17.5rem]:-ml-2 @max-[17.5rem]:mr-0 @max-[17.5rem]:flex-wrap">
+            {actions}
+          </div>
         </div>
-        <div className="-mr-2 flex">{actions}</div>
       </div>
       {children}
     </header>
@@ -59,12 +64,15 @@ function useKeepsCards(): boolean | null {
 export function VaultNotices({
   isMember,
   signedIn = false,
+  known = true,
   wasMember,
   syncError = null,
 }: {
   isMember: boolean;
   /** Signed in with no name yet. The name box above this already asks for one. */
   signedIn?: boolean;
+  /** See `identityKnown`. Until then nobody is told that they are a guest. */
+  known?: boolean;
   wasMember: boolean;
   /**
    * Set when this device signed in but could not finish linking the account.
@@ -74,7 +82,8 @@ export function VaultNotices({
   syncError?: string | null;
 }) {
   const keeps = useKeepsCards();
-  const unnamed = !isMember && !signedIn;
+  // A browser that keeps nothing keeps no sign-in either, so there is no other answer to wait for.
+  const unnamed = !isMember && !signedIn && (known || keeps === false);
   if (!unnamed && !syncError) return null;
   return (
     <div className="mb-1.5">

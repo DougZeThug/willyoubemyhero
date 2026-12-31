@@ -404,4 +404,108 @@ test.describe("the full-screen card viewer", () => {
     await expect(front.locator(".holo-foil")).toHaveCount(0);
     await expect(front.locator(".card-edition")).toHaveCount(1);
   });
+
+  // Twice, because it is drawn twice: by the page, and by the light, which draws a print with depth
+  // over that one and has to put it in the same place.
+  for (const lit of [false, true]) {
+    test(`holds a print of another shape up whole, ${lit ? "in the light" : "to the last mark at its edge"}`, async ({
+      page,
+      server,
+    }) => {
+      // The light without a graphics card, on a phone's fine screen.
+      if (lit) test.slow();
+      // Two by three, with something right along the top and the bottom: trimmed to the card, a
+      // thirtieth of it goes at either end, and all four of these with it.
+      const marks = ["#f00", "#0f0", "#00f", "#ff0"];
+      const art = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200"><rect width="800" height="1200" fill="#444"/>${marks
+        .map(
+          (fill, i) =>
+            `<rect x="${i % 2 ? 620 : 80}" y="${i < 2 ? 0 : 1164}" width="100" height="36" fill="${fill}"/>`,
+        )
+        .join("")}</svg>`;
+      await page.route(ART_URL, (route) =>
+        route.fulfill({
+          contentType: "image/svg+xml",
+          headers: { "access-control-allow-origin": "*" },
+          body: art,
+        }),
+      );
+      // Depth that is flat, with the picture behind the card's surface all over: the light draws all of
+      // it, and where it is on the print.
+      await page.route("https://card-art.test/flat.svg", (route) =>
+        route.fulfill({
+          contentType: "image/svg+xml",
+          headers: { "access-control-allow-origin": "*" },
+          body: `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200"><rect width="800" height="1200" fill="#808000"/></svg>`,
+        }),
+      );
+      await page.emulateMedia({ reducedMotion: lit ? "no-preference" : "reduce" });
+      await asMember(page);
+      server.set("getMySecrets", {
+        pulled: 1,
+        cards: [
+          {
+            ...SECRET_CARD,
+            artUrl: ART_URL,
+            ...(lit && {
+              layers: {
+                maps: "https://card-art.test/flat.svg",
+                backdrop: "https://card-art.test/flat.svg",
+              },
+            }),
+            borderFx: "none",
+            collection: null,
+            firstPulledOn: "2026-07-28",
+            count: 1,
+            ownerCount: 1,
+          },
+        ],
+      });
+      await page.goto("/players");
+      await page
+        .getByRole("button", { name: /^Gary The Grill/ })
+        .first()
+        .click();
+      const face = viewer(page).locator(".holo-face").first();
+      const at = await box(face);
+      // The card has not changed its shape for it.
+      expect(at.width / at.height).toBeCloseTo(5 / 7, 1);
+      await expect(face.getByTestId("card-surround")).toHaveCount(2);
+
+      if (lit) {
+        const webgl2 = await page.evaluate(
+          () => document.createElement("canvas").getContext("webgl2") !== null,
+        );
+        test.skip(!webgl2, "This browser has no WebGL2.");
+        await expect(face.locator("[data-layered] canvas")).toBeVisible({ timeout: 20_000 });
+        // The page's own print away, so what is there is the light's.
+        await page.addStyleTag({ content: ".holo-face img { visibility: hidden }" });
+      }
+
+      const seen = async () => {
+        const shot = (await page.screenshot({ clip: at, scale: "css" })).toString("base64");
+        return page.evaluate(async (png) => {
+          const blob = await (await fetch(`data:image/png;base64,${png}`)).blob();
+          const bitmap = await createImageBitmap(blob);
+          const { width: w, height: h } = bitmap;
+          const on = new OffscreenCanvas(w, h).getContext("2d")!;
+          on.drawImage(bitmap, 0, 0);
+          // The print is 14/15 of the card's width; its marks are an eighth in from either side.
+          const x = (part: number) => Math.round(w * (1 / 30 + (part * 14) / 15));
+          return [0.1625, 0.8375].flatMap((across) =>
+            [0.018, 0.982].map((down) => [
+              ...on.getImageData(x(across), Math.round(h * down), 1, 1).data.slice(0, 3),
+            ]),
+          );
+        }, shot);
+      };
+      await expect(async () => {
+        const [red, blue, green, yellow] = await seen();
+        expect(red![0]! - Math.max(red![1]!, red![2]!)).toBeGreaterThan(40);
+        expect(blue![2]! - Math.max(blue![0]!, blue![1]!)).toBeGreaterThan(40);
+        expect(green![1]! - Math.max(green![0]!, green![2]!)).toBeGreaterThan(40);
+        expect(Math.min(yellow![0]!, yellow![1]!) - yellow![2]!).toBeGreaterThan(40);
+      }).toPass({ timeout: 20_000 });
+    });
+  }
 });

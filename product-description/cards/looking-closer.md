@@ -14,6 +14,12 @@ They only exist where there is one card to handle: the hero card on
 filmstrip thumbnail, a card on the pack's reveal stand — is deliberately quieter,
 because thirty cards each running a tilt is what makes a phone crawl.
 
+Held up like this, on a player's page and on the Showcase, a card shows the whole of its print.
+Nearly all prints are drawn in the card's own shape. A few of the older ones are taller or wider, with
+lettering right along the edge: they stand whole in the card, and the card goes on beside them in the
+soft colour of their own edge. On a shelf, in a pack and under a film they are trimmed to the card
+like every other.
+
 ## The simple case
 
 You are on a player's page. You put a thumb on the card and it immediately leans

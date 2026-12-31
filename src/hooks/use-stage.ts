@@ -146,5 +146,12 @@ export function useStage({
     [owner, held, waiting, loading, chosen, standing, unread, late, line],
   );
 
-  return { held, staged, ids, pins, save, editor, missing };
+  /**
+   * What stands there is not settled yet: which three nobody chose, or one that somebody did. The
+   * roster is read before the secrets are, and a fan made of the first half alone is one that
+   * nobody put there, changing under the eyes of whoever knows theirs.
+   */
+  const coming = editor.start === null || missing === "loading";
+
+  return { held, staged, ids, pins, save, editor, missing, coming };
 }

@@ -5,7 +5,9 @@ import { playFlip } from "@/lib/card-sfx";
 import { usePrefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { CARD_GRID_SIZES, CARD_SIZES, urlFromSet } from "@/lib/media";
 import { FLIP_MS } from "@/lib/stand-view";
+import { CARD_ASPECT } from "@/lib/art-fit";
 import { CardLight } from "@/components/card-light";
+import { CardPicture } from "@/components/card-picture";
 import { useCardTilt, type TiltListener, type TiltVariant } from "@/hooks/use-card-tilt";
 import { useSteppedImage } from "@/hooks/use-stepped-image";
 import type { ImageUrlSet } from "@/lib/media";
@@ -13,14 +15,6 @@ import type { Rarity } from "@/lib/card-rarity";
 import { BORDER_FX_CLASS } from "@/lib/card-rarity";
 import { EDITION_ANIM_CLASS, EDITION_CLASS, editionLabel, editionStyle } from "@/lib/card-edition";
 import type { Edition } from "@/lib/card-edition";
-
-/**
- * Standard trading card is 2.5in x 3.5in, and every card in the app is that
- * shape — full stop. The frame used to take its ratio from whatever the art
- * happened to be exported at, which left the vault grid with tiles of subtly
- * different heights. Off-ratio art is cropped to the frame by `object-cover`.
- */
-const CARD_ASPECT = 5 / 7;
 
 /**
  * How the card turns over.
@@ -162,6 +156,12 @@ export type HoloCardProps = {
   shineDelayMs?: number;
   /** Rendered on the back face when there is no uploaded back artwork. */
   backContent?: React.ReactNode;
+  /**
+   * Show all of the art, also of a print that is not card shaped. For the surfaces a card is
+   * looked at on. Left out where it stands among others, and where a film ends on it: the film
+   * is trimmed as a card is, and the print must not change size under its last frame.
+   */
+  whole?: boolean;
   className?: string;
   onClick?: () => void;
   /**
@@ -188,6 +188,7 @@ function HoloCardImpl({
   flipMs = FLIP_MS,
   shineDelayMs,
   backContent,
+  whole = false,
   className,
   onClick,
   clickLabel,
@@ -521,8 +522,9 @@ function HoloCardImpl({
               note on .holo-face; WebKit shows the away side through the card. */}
           <div className={cn("holo-face", canFlip && showBack && "invisible")}>
             {frontSrc && !frontFailed ? (
-              <img
-                ref={frontImgRef}
+              <CardPicture
+                whole={whole}
+                imgRef={frontImgRef}
                 src={frontSrc}
                 srcSet={frontSrcSet}
                 sizes={imgSizes}
@@ -534,7 +536,6 @@ function HoloCardImpl({
                 loading={eager ? "eager" : "lazy"}
                 decoding="async"
                 fetchPriority={eager ? "high" : "auto"}
-                className="h-full w-full object-cover"
                 // Buys back the small amount of punch the blend layers still
                 // cost, so the art lands closer to the source file.
                 style={{
@@ -560,6 +561,7 @@ function HoloCardImpl({
                 edition={edition}
                 interactive={interactive}
                 facing={!showBack}
+                whole={whole}
                 // A card its film has turned over takes no time at all, and is still landing.
                 flipMs={flipMs || FLIP_MS}
                 tiltListenerRef={tiltListenerRef}
@@ -577,7 +579,9 @@ function HoloCardImpl({
           {(canFlip || faceDown) && (
             <div className={cn("holo-face [transform:rotateY(180deg)]", !showBack && "invisible")}>
               {backSrc && !backFailed ? (
-                <img
+                <CardPicture
+                  // By its own shape: one back for a whole event need not have the front's.
+                  whole={whole}
                   src={backSrc}
                   srcSet={backSrcSet}
                   sizes={imgSizes}
@@ -585,11 +589,6 @@ function HoloCardImpl({
                   onError={back.onError}
                   loading="lazy"
                   decoding="async"
-                  // object-cover, not contain: the card's aspect is measured from
-                  // the front art, and one universal back shared across an event
-                  // won't always match it exactly. Contain would letterbox the
-                  // back against the card body; cover keeps it full-bleed.
-                  className="h-full w-full object-cover"
                   style={{ filter: "saturate(1.06) contrast(1.04)" }}
                   draggable={false}
                 />
