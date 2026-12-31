@@ -1,5 +1,5 @@
 import { collectionTrophiesKey, invalidateSpares, mySecretsKey } from "@/lib/query-keys";
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -757,7 +757,8 @@ export function DustShopPanel({
           {/* Two columns while both have room for their words, and one under the other after
             that: measured in the text's own size, so it holds for large type as well. */}
           <div className="nf-field mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-x-4 gap-y-3 p-4">
-            <ul className="space-y-1">
+            {/* Two words stand in both, at two prices. */}
+            <LadderColumn title="Roster finish">
               {MILL_LADDER.map(({ edition, value }) => (
                 <li key={edition} className="flex items-center justify-between gap-2 text-meta">
                   <span style={{ color: editionStyle(edition).accent }}>
@@ -766,8 +767,8 @@ export function DustShopPanel({
                   <span className="font-mono">{value}</span>
                 </li>
               ))}
-            </ul>
-            <ul className="space-y-1">
+            </LadderColumn>
+            <LadderColumn title="Secret rarity">
               {SECRET_SELL_LADDER.map(({ tier, value }) => (
                 <li
                   key={tier}
@@ -782,11 +783,12 @@ export function DustShopPanel({
                   <span className="ml-auto font-mono">{value}</span>
                 </li>
               ))}
-            </ul>
+            </LadderColumn>
           </div>
           <p className="mt-3 text-meta text-muted-foreground">
-            Cards from before finishes were settled server-side pay a flat {MILL_CLIENT_FLAT},
-            whatever they say on them. A re-roll settles one.
+            Some older player cards, marked “unsettled”, pay {MILL_CLIENT_FLAT} dust whatever their
+            finish. A re-roll costs {DUST_PRICES.reroll} dust and sets a new finish, better or
+            worse, that counts when you sell.
           </p>
         </details>
       </section>
@@ -808,6 +810,21 @@ export function DustShopPanel({
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** One column of what a card pays: what is being told apart, then each rung with its price. */
+function LadderColumn({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div>
+      <h3 id={id} className="mb-1 text-label font-semibold text-paper">
+        {title}
+      </h3>
+      <ul aria-labelledby={id} className="space-y-1">
+        {children}
+      </ul>
     </div>
   );
 }
