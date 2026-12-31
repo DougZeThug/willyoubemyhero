@@ -147,7 +147,7 @@ test.describe("selling a secret", () => {
       balance: 120,
     });
     await page.goto("/players/shop");
-    await page.getByRole("button", { name: "Dust desk" }).click();
+    await page.getByRole("button", { name: "Dust desk", exact: true }).click();
   }
 
   /** The counter, the copy, and the terms it would go on. */
@@ -223,7 +223,7 @@ test.describe("selling a secret", () => {
     await shopWithSecret(page, server);
     holding(copy(PULL, "legendary"), copy("other", "common"));
     await page.reload();
-    await page.getByRole("button", { name: "Dust desk" }).click();
+    await page.getByRole("button", { name: "Dust desk", exact: true }).click();
     await page.getByRole("button", { name: /^sell a secret/i }).click();
     const counter = page.getByRole("dialog", { name: "Sell a secret" });
     await counter.getByRole("button", { name: /gary the grill/i }).click();
@@ -258,7 +258,7 @@ test.describe("selling a secret", () => {
     await shopWithSecret(page, server);
     holding(copy(PULL, "legendary"), copy("other", "rare"));
     await page.reload();
-    await page.getByRole("button", { name: "Dust desk" }).click();
+    await page.getByRole("button", { name: "Dust desk", exact: true }).click();
     await page.getByRole("button", { name: /^sell a secret/i }).click();
     const counter = page.getByRole("dialog", { name: "Sell a secret" });
     await counter.getByRole("button", { name: /gary the grill/i }).click();
@@ -459,7 +459,7 @@ test.describe("the marketplace", () => {
       await expect(page.getByRole("dialog")).toHaveCount(0);
     };
 
-    await page.getByRole("button", { name: "Dust desk" }).click();
+    await page.getByRole("button", { name: "Dust desk", exact: true }).click();
     await expect(page.getByRole("button", { name: /^sell a secret/i })).toContainText("+30");
     await page.getByRole("button", { name: /^sell a secret/i }).click();
     const desk = await copiesIn("Sell a secret");
@@ -505,6 +505,11 @@ test.describe("the marketplace", () => {
     await expect(page.getByRole("button", { name: "List a spare" })).toHaveCount(1);
     await list.click();
     await expect(page.getByRole("dialog", { name: "List a spare" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Cards", exact: true }).click();
+    // And somebody who came with dust and no spare is one tap from where dust buys something.
+    await shelf.getByRole("button", { name: "Visit the Dust desk" }).click();
+    await expect(page.getByRole("button", { name: /Bonus secret pull/ })).toBeVisible();
   });
 
   test("keeps the shelf off the screen while the commissioner has dust off", async ({

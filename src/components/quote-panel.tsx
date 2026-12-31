@@ -66,14 +66,16 @@ export function MarketSheet({
         }}
       >
         <SheetBody open={open}>
-          <DrawerHeader>
-            <DrawerTitle>{title}</DrawerTitle>
-            <DrawerDescription>{description}</DrawerDescription>
-          </DrawerHeader>
           {/* Each step starts at its top. A card picked from far down the list left its terms
-              scrolled just as far, and at large text that hid which card they were for. */}
-          <div key={step} className="overflow-y-auto overscroll-contain px-5 pb-6">
-            {children}
+              scrolled just as far, and at large text that hid which card they were for.
+              The title goes along: at twice the text size it is half of a small phone, and
+              standing still it left the button under it a strip too low to be read in. */}
+          <div key={step} className="min-h-0 overflow-y-auto overscroll-contain pb-6">
+            <DrawerHeader>
+              <DrawerTitle>{title}</DrawerTitle>
+              <DrawerDescription>{description}</DrawerDescription>
+            </DrawerHeader>
+            <div className="px-5">{children}</div>
           </div>
         </SheetBody>
       </DrawerContent>

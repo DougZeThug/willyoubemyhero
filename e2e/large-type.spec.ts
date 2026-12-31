@@ -189,6 +189,81 @@ test("a name for sale stays in its own column, and is whole on the terms", async
   expect(Math.max(...(await past(name)))).toBeLessThanOrEqual(1);
 });
 
+test("a card on your stall keeps its name, beside whatever can be done about it", async ({
+  page,
+  server,
+}) => {
+  const name = "Bartholomew Winterbottom";
+  server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: true });
+  server.set("getEventBundle", {
+    ...BUNDLE,
+    participants: BUNDLE.participants.map((p) => ({
+      ...p,
+      participant: { ...p.participant, name },
+    })),
+  });
+  const line = (n: number, status: string) => ({
+    id: `44444444-4444-4444-8444-44444444444${n}`,
+    sellerId: "p-alice",
+    price: 420,
+    createdAt: "2026-08-30T00:00:00Z",
+    item: { kind: "roster", eventParticipantId: BUNDLE.participants[0]!.id, edition: "gold" },
+    status,
+    buyerId: null,
+    resolvedAt: status === "active" ? null : "2026-08-31T00:00:00Z",
+  });
+  server.set("getDustBalance", { balance: 245 });
+  server.set("getMyStall", { active: [line(0, "active")], recent: [line(1, "cancelled")] });
+  await asMember(page);
+  await small(page);
+  await page.goto("/players/shop");
+  await page.getByRole("button", { name: "My stall" }).click();
+  const rows = page.locator("li").filter({ hasText: name });
+  await expect(rows).toHaveCount(2);
+  const withdraw = rows.first().getByRole("button", { name: "Withdraw" });
+  const said = rows.getByText(name, { exact: true });
+  // At its own size the button stands beside the card, where it always was.
+  expect((await box(withdraw)).y).toBeLessThan((await box(rows.first().getByText("420 dust"))).y);
+
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  // It was down to nothing: the button took the line, and the name had what was left of it.
+  expect((await box(said.first())).width).toBeGreaterThanOrEqual(130);
+  expect(Math.max(...(await past(said)))).toBeLessThanOrEqual(1);
+  const [button, row] = [await box(withdraw), await box(rows.first())];
+  expect(button.x + button.width).toBeLessThanOrEqual(row.x + row.width + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("the price of a bonus pull and its button can both be brought whole onto the sheet", async ({
+  page,
+  server,
+}) => {
+  server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: true });
+  server.set("getDustBalance", { balance: 245 });
+  await asMember(page);
+  await large(page);
+  await small(page);
+  await page.goto("/players/shop");
+  await page.getByRole("button", { name: "Dust desk", exact: true }).click();
+  const opener = page.getByRole("button", { name: /Bonus secret pull/ });
+  await opener.click();
+  const sheet = page.getByRole("dialog", { name: "Bonus secret pull" });
+  const buy = sheet.getByRole("button", { name: /^Buy for/ });
+  await expect(sheet.getByRole("heading")).toBeInViewport({ ratio: 1 });
+  await buy.scrollIntoViewIfNeeded();
+  await buy.evaluate((e) => e.scrollIntoView({ block: "end" }));
+  // Not a strip of it under a title that stands still.
+  await expect(buy).toBeInViewport({ ratio: 0.99 });
+  const whole = await buy.evaluate((e) => {
+    const [at, glass] = [e, e.closest(".overflow-y-auto")!].map((it) => it.getBoundingClientRect());
+    return at!.top >= glass!.top - 1 && at!.bottom <= glass!.bottom + 1;
+  });
+  expect(whole).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
 test("one card held up stands clear of the buttons, and the pass is whole", async ({
   page,
   server,
