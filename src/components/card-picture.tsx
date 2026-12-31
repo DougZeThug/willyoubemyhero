@@ -61,7 +61,9 @@ export function CardPicture({
           fitted ? "object-contain" : "object-cover",
           className,
         )}
-        style={style}
+        // Fitted only once it is there, and what stood in for it until then is trimmed to the
+        // card: left behind it, that would show in the room beside it.
+        style={fitted ? { ...style, background: undefined } : style}
       />
     </>
   );

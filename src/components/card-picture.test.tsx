@@ -37,6 +37,17 @@ describe("CardPicture", () => {
     expect(strips()).toHaveLength(0);
   });
 
+  it("takes away what stood in for a whole print once it is there", () => {
+    // A smaller size of it, trimmed to the card: it would show beside the print, over the strips.
+    const style = { filter: "saturate(1.06)", background: "url(/small.webp) center / cover" };
+    render(<CardPicture whole src="/tall.webp" alt="Kit Cobble" style={style} />);
+    const img = screen.getByAltText("Kit Cobble");
+    expect(img.style.background).toContain("small.webp");
+    loaded(1000, 1500, "/tall.webp");
+    expect(img.style.background).toBe("");
+    expect(img.style.filter).toBe("saturate(1.06)");
+  });
+
   it("measures the next print anew: front and back need not be one shape", () => {
     const { rerender } = render(<CardPicture whole src="/tall.webp" alt="Kit Cobble" />);
     loaded(1000, 1500, "/tall.webp");
