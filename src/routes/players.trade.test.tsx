@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppToaster } from "@/components/app-toaster";
 
 const answerWith = vi.hoisted(() => vi.fn());
+const search = vi.hoisted(() => ({ current: {} as { make?: 1 } }));
 const REVIEWED = vi.hoisted(() => ["proposer:roster:c-1:gold", "recipient:roster:c-2:standard"]);
 const enter = vi.hoisted(() => vi.fn(() => ({ play: vi.fn(), leave: vi.fn() })));
 vi.mock("@/lib/mascot/actor", () => ({ canDraw: () => true, atHand: () => true, enter }));
@@ -17,7 +18,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   createFileRoute: () => (options: Record<string, unknown>) => ({
     ...options,
     options,
-    useSearch: () => ({}),
+    useSearch: () => search.current,
   }),
 }));
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
@@ -39,6 +40,11 @@ vi.mock("@/hooks/use-event-bundle", () => ({
 vi.mock("@/hooks/use-photo-urls", () => ({
   useEventCardUrls: () => ({ data: undefined }),
   useEventCardBack: () => ({ data: undefined }),
+}));
+const markSeen = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/use-trade-badge", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  markTradeOffersSeen: markSeen,
 }));
 const offers = vi.hoisted(() => ({ current: {} as object }));
 vi.mock("@/hooks/use-trades", () => ({
@@ -64,6 +70,7 @@ vi.mock("@/lib/member-token", async (importOriginal) => ({
 vi.mock("@/lib/card-confetti", () => ({ burst: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/lib/card-sfx", () => ({ cue: vi.fn() }));
 vi.mock("@/components/trade-tray", () => ({ TradeTray: () => null }));
+vi.mock("@/components/trade-builder", () => ({ TradeBuilder: () => null }));
 vi.mock("@/components/collection-complete", () => ({
   CollectionComplete: ({ label }: { label: string }) => <p>{label} complete</p>,
 }));
@@ -188,5 +195,62 @@ describe("what it knows of the offers", () => {
     offers.current = { ...state, ...over };
     render(page());
     expect(screen.getByText(`read: ${read}`)).toBeInTheDocument();
+  });
+});
+
+describe("what counts as having seen an offer", () => {
+  const waiting = (...ids: string[]) => {
+    offers.current = { data: { inbox: ids.map((id) => ({ id })), outbox: [] }, isPending: false, isError: false, isFetching: false, isPaused: false }; // prettier-ignore
+  };
+  const hide = (hidden: boolean) => {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+  const turnTo = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
+  beforeEach(() => markSeen.mockClear());
+  afterEach(() => {
+    offers.current = {};
+    search.current = {};
+    vi.restoreAllMocks();
+  });
+
+  it("is the Inbox on the screen, and nothing needs a tap", () => {
+    waiting("one", "two");
+    render(page());
+    expect(markSeen).toHaveBeenLastCalledWith(["one", "two"]);
+  });
+
+  it("is not an offer that comes in under the Feed, until the Inbox is turned to", () => {
+    waiting("one");
+    const { rerender } = render(page());
+    turnTo("Feed");
+    markSeen.mockClear();
+    waiting("one", "two");
+    rerender(page());
+    expect(markSeen).not.toHaveBeenCalled();
+    turnTo("Sent");
+    expect(markSeen).not.toHaveBeenCalled();
+    turnTo("Inbox");
+    expect(markSeen).toHaveBeenLastCalledWith(["one", "two"]);
+  });
+
+  it("is not one that comes in while somebody puts an offer of their own together", () => {
+    search.current = { make: 1 };
+    waiting("one");
+    const { rerender } = render(page());
+    expect(markSeen).not.toHaveBeenCalled();
+    search.current = {};
+    rerender(page());
+    expect(markSeen).toHaveBeenLastCalledWith(["one"]);
+  });
+
+  it("is not one that comes in with the phone in a pocket", () => {
+    hide(true);
+    waiting("one");
+    render(page());
+    expect(markSeen).not.toHaveBeenCalled();
+    hide(false);
+    expect(markSeen).toHaveBeenLastCalledWith(["one"]);
   });
 });

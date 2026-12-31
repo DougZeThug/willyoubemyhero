@@ -26,8 +26,10 @@ pull, not when you look.
 
 **A trade offer is waiting.** Shown when your inbox holds at least one pending
 offer this device has not seen. Members only — a guest has no inbox and no dot.
-Cleared by the Trading Post rendering its list, which is as soon as the offers
-arrive rather than on a tap nobody would think to make.
+Cleared by the Trading Post having its Inbox on the screen, which is as soon as the offers
+arrive rather than on a tap nobody would think to make. One that comes in while you are in Sent, in
+the Feed or putting an offer of your own together keeps its dot until you are back at the Inbox, and
+so does one that comes in while the phone is locked.
 
 **Today's pack is unopened.** Shown while today's pack has not been torn by you
 and you have not taken it. It leaks nothing: a guest who has not been given an
@@ -48,7 +50,7 @@ it is not the nav drawn twice.
 stateDiagram-v2
     [*] --> quiet
     quiet --> waiting : an offer arrives, or the day's drop becomes available
-    waiting --> seen : the Trading Post renders its list (trade)
+    waiting --> seen : the Inbox is on the screen, with no offer being put together over it (trade)
     waiting --> spent : the secret is pulled (pack)
     seen --> waiting : a different offer arrives
     spent --> waiting : tomorrow
@@ -69,14 +71,14 @@ hydration dance every device preference in this app does.
 
 ### Leave without acting
 
-Nothing is recorded, with one exception that matters: **opening the Trading Post
-marks every offer in it as read**, whether or not you answer any of them. Leaving
+Nothing is recorded, with one exception that matters: **opening the Trading Post, which
+starts at the Inbox, marks every offer in it as read**, whether or not you answer any of them. Leaving
 that screen untouched still clears the dot.
 
 ### The tap that starts something
 
 Tapping a tab with a dot on it is a plain navigation. What clears the dot is the
-list arriving, not the tap.
+list arriving in the Inbox, not the tap.
 
 ### While it runs
 
@@ -129,7 +131,7 @@ is deliberate: a screen somebody is enjoying is not a screen to interrupt.
 
 | Event                                       | Before the dot is cleared                                                                                                                                                              | After it is cleared                                                                                                               |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Back, or closing a sheet                    | No effect; the dot is not a screen.                                                                                                                                                    | No effect — clearing already happened when the list rendered.                                                                     |
+| Back, or closing a sheet                    | Closing an offer being put together clears the dot of one that came in meanwhile, if the Inbox is what it was over. Nothing else does.                                                 | No effect — clearing already happened when the Inbox was on the screen.                                                           |
 | Navigating away inside the app              | The dot travels with you; it is on the bar, not on the screen.                                                                                                                         | Same.                                                                                                                             |
 | Reload                                      | The dot is recomputed from the server's list and the phone's seen-list. It comes back exactly as it was.                                                                               | Stays clear, because the seen-list is on the phone.                                                                               |
 | Backgrounded                                | The topic subscription may drop. Coming back refetches on focus, so a dot that should have appeared appears then.                                                                      | Same.                                                                                                                             |

@@ -22,7 +22,8 @@ cards" — and then the cards themselves, your side on the left under "You give"
 and theirs on the right under "You get", with arrows between.
 
 You press **Review trade**. A sheet opens with both sides of the table once more, says that the
-exchange is final and, where it is so, who will have no copy of a card left. You press **Accept
+exchange is final and, where it is so, who will have no copy of a card left. All of it scrolls in one
+piece, so in large letters Accept trade and Not yet can both be reached. You press **Accept
 trade**. The buttons dim for a moment. Then a toast says "Trade done", a small
 burst of confetti goes off, and the offer drops out of the inbox
 and reappears in the receipts strip marked Done. Your vault has their cards in
@@ -92,7 +93,7 @@ Nothing is recorded. An offer you looked at and walked away from is exactly as
 pending as it was, and neither side is told you read it.
 
 The only trace is the dot on the Trade tab going out on this device, which
-happened when the list drew rather than when you decided anything.
+happened when the Inbox was on the screen rather than when you decided anything.
 
 ### The tap that starts something
 

@@ -90,6 +90,19 @@ describe("vaultSearch", () => {
     expect(finds("dana moss", "Loose Change", ["Dana", "KJ"])).toBe(false);
   });
 
+  it("finds a team by a whole name an editor confirmed, and not by another of that first name", () => {
+    const people = ["Bean", "Kit"];
+    // The print has first names alone, and those are nobody in particular.
+    expect(finds("kit cobble", "Sunday Club", people)).toBe(false);
+    const known = [...people, "Bean Ashby", "Kit Cobble"];
+    for (const query of ["Kit Cobble", "bean ashby", "sunday club", "kit"])
+      expect(finds(query, "Sunday Club", known)).toBe(true);
+    expect(finds("Kit Moss", "Sunday Club", known)).toBe(false);
+    expect(
+      namesFoundBy("kit cobble", { name: "Sunday Club", people, aliases: ["Bean Ashby", "Kit Cobble"] }), // prettier-ignore
+    ).toEqual(["Kit Cobble"]);
+  });
+
   it("reads the & on a print and the word somebody types for it as one", () => {
     for (const query of ["salt & pepper", "salt and pepper", "salt and", "Salt pepper"]) {
       expect(finds(query, "Kit Moss", ["Salt & Pepper"])).toBe(true);

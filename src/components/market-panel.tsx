@@ -91,7 +91,7 @@ export type MarketPanelProps = {
   /** Off to listing something. Handed over while the shelf is empty: it is all there is to do. */
   onList?: () => void;
   /** Off to the counter where dust is made, from a price that cannot be met. */
-  onEarn?: () => void;
+  onEarn?: (from: number) => void;
   /** Off to the Vault, to see whether a purchase nobody answered for is in it. */
   onVault?: () => void;
   /**
@@ -292,6 +292,8 @@ export function MarketPanel({
   const mySecretsFn = useServerFn(getMySecrets);
   /** The listing whose terms are being read. */
   const [reading, setReading] = useState<MarketListing | null>(null);
+  /** Where the page was when it was opened: under a sheet, an iPhone says 0. */
+  const readFrom = useRef(0);
   /** The last purchase no answer came back for, and what the shelf says became of it. */
   const [unheard, setUnheard] = useState<{ id: string; what: Unheard } | null>(null);
   /** A secret bought unseen, held until it has been turned over. */
@@ -564,7 +566,11 @@ export function MarketPanel({
               )}
               {/* Somebody who came to get a card and not to sell one. Dust buys there too. */}
               {onEarn && (
-                <button type="button" onClick={onEarn} className="nf-btn nf-btn-ghost mt-1">
+                <button
+                  type="button"
+                  onClick={() => onEarn(window.scrollY)}
+                  className="nf-btn nf-btn-ghost mt-1"
+                >
                   Visit the Dust desk
                 </button>
               )}
@@ -579,7 +585,10 @@ export function MarketPanel({
                     <button
                       type="button"
                       className="nf-slot-item"
-                      onClick={() => setReading(listing)}
+                      onClick={() => {
+                        readFrom.current = window.scrollY;
+                        setReading(listing);
+                      }}
                     >
                       <span className="nf-slot">
                         <span className="nf-slot-card">
@@ -742,7 +751,7 @@ export function MarketPanel({
                 onEarn &&
                 (() => {
                   setReading(null);
-                  onEarn();
+                  onEarn(readFrom.current);
                 })
               }
               onClose={() => setReading(null)}

@@ -108,8 +108,10 @@ what prices it, and nothing else — no name, no art. A wider rule than
 [the Trading Post](../trading/the-trading-post.md)'s, deliberately, because every unowned secret in the league could be on the
 shelf at once and a browse that named them would be exactly the catalogue the app
 withholds. See [the card](../foundations/the-card.md). A tile you cannot afford
-says the price instead of offering a button — "120 dust", disabled — because
-being told the number you cannot meet is more use than a toast that says no.
+says how much is missing, "110 more to go", and its terms have **Earn dust** where the
+button to buy would be, because being told the number you cannot meet is more use than a
+toast that says no. Earn dust goes to the Dust desk, to the first row there that pays, and
+**Back to cards** from there to the same place on the shelf.
 
 ### Leave without acting
 

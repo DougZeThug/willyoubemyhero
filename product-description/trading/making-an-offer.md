@@ -39,10 +39,17 @@ Alice Ace."
 have. When the name you look for is there and only that filter hides it, the list says "You already
 own every match." and **Show matches** lifts the filter and nothing else.
 
-A copy of theirs that you have the card of says what it would be to you: "You own Rare", and over
-it "New best" where theirs is the better level or finish. It says so in the list, in the tray and in
-the last look, and also on an offer that waits for you and on the sheet that asks for your yes. It
-is a fact and no advice: nothing is chosen or sorted by it. A card you have none of says nothing,
+In the list a card has three short lines under its picture: its name, its level, and what is at
+stake, which is "Their last copy" over there and "Last copy" or "2 copies" over here. A copy of
+theirs that is better than your best of the same card says so in the level, "Rare → Mythic". Its set
+only stands there where two cards in the list have the same name. A screen reader hears all of it,
+the set, "Level 5 of 5" and "You own Rare" included, and the rest is shown once the card is on the
+table.
+
+There a copy of theirs that you have the card of says what it would be to you: "You own Rare", and
+over it "New best" where theirs is the better level or finish. It says so in the tray and in the last
+look, and also on an offer that waits for you and on the sheet that asks for your yes. It is a fact
+and no advice: nothing is chosen or sorted by it. A card you have none of says nothing,
 one you never held says "Not yours yet" and no more, and neither does a card you are giving a copy
 of in the same deal, because the one it would be compared with may be the one that leaves.
 
@@ -112,13 +119,15 @@ failed, the line over the list says "Couldn't check whether Bob Blitz has a spar
 has Try again. "Bob Blitz has no spare Hank Hustle." is only ever said out of an answer.
 
 Somebody who came with a card to give has a sentence there too, "Offering your Common Pickles — pick
-who to send it to.", with the print itself small beside it: one face can be in several sets. It is only
+who to send it to.", with the print itself small beside it: one face can be in several sets. Where the
+app chose the copy, from a duplicate, it is called what it is as well, "Offering your spare Common
+Pickles", so the one that would go is known before anybody is picked. It is only
 there for a card of their own. One they are asking for is named and never pictured, since it can be one
 they have not earned.
 
 Their strip is redacted in one direction: any card you have never pulled yourself
-is drawn face-down against the event's universal card back, captioned "not yours
-yet". The name and, for a secret, the level of that copy stay readable — you
+is drawn face-down against the event's universal card back, with "Not yours yet"
+on the foot of it. The name and, for a secret, the level of that copy stay readable — you
 cannot judge an offer otherwise — but browsing somebody's spares is not a way to
 see art you have not earned. Your own strip is never concealed.
 
@@ -252,12 +261,12 @@ limit is announced before it is hit. Each screen of the three gives its question
 ## Edge cases
 
 - **Your last mythic.** Any secret copy is tradeable, so a single-copy secret is
-  offered like any other. The tile carries a marker reading "last copy". Where every card the other
+  offered like any other. The tile carries a line reading "Last copy", and "Their last copy" on the other side. Where every card the other
   person can trade is the only one of its kind they have, that is said once at the head of the list
-  instead, "Each of these is their only copy.", and the marker only stands on what you choose. A screen
+  instead, "Each of these is their only copy.", and the line only stands on what you choose. A screen
   reader still hears it at every card. It goes by all their cards and not by what a search left of
-  them, so as soon as one of them has a spare the markers are back. Somebody who came here from
-  such a card reads "Offer Gary the Grill · Your last copy" over the list of people, and never that it
+  them, so as soon as one of them has a spare the lines are back. Somebody who came here from
+  such a card reads "Offer Epic Gary the Grill · Your last copy" over the list of people, and never that it
   is a spare. From the moment it is chosen, on the tray and once more over Send offer, one warning says
   it in words: "You will have no copy of Gary the Grill left." It goes by
   the whole deal, so both of two copies count and one of two does not, and it says the same about the

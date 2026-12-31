@@ -83,8 +83,11 @@ Three doors, depending on what the device holds:
 
 Arriving is also what clears the dot on the Trade tab. Not a tap, not an
 acknowledgement — the ids of everything currently in your inbox are marked seen
-on this device the moment the list renders, because a dot that survived you
-looking straight at the thing it points to would be worse than no dot at all.
+on this device the moment the Inbox is on the screen, because a dot that survived you
+looking straight at the thing it points to would be worse than no dot at all. An offer
+that comes in while you read Sent or the Feed, while you put an offer of your own
+together, or while the phone is in your pocket, keeps its dot until you are back at the
+Inbox.
 
 > Technical note: seen offers are stored on the phone, not on your name. Read an
 > offer on your handset and the iPad indoors still shows the dot. For thirteen
@@ -194,7 +197,7 @@ hit, but it is still a card arriving. If the trade closed one of your secret
 sets, the burst is replaced by the full set-complete ceremony.
 
 **Notifications and badges.** The dot on the Trade tab counts offers in your
-inbox that this device has not displayed yet. Rendering the list clears it. The
+inbox that this device has not displayed yet. The Inbox on the screen clears it. The
 vault also grows a small "Offer waiting" pill while the count is above zero,
 because a dot under a thumb is easy to miss.
 
@@ -279,8 +282,8 @@ whether the cards are open or shut.
 - The claim that the screen costs six parallel requests on arrival was read from
   the hooks, not measured, and several of them are usually cache hits from the
   vault.
-- That the dot clears on render rather than on a tap was read from the effect and
-  its position above the gate; it has not been watched on a phone.
+- That the dot clears by the Inbox being on the screen rather than on a tap was read from
+  the effect and its tests; it has not been watched on a phone.
 - Assumption: no screen other than this one and the vault's pill links to the
   Trading Post. Nothing else in the source does.
 

@@ -312,8 +312,8 @@ export const counted = (read: { data?: TradeSpares; isFetching: boolean }): bool
  * What the Trading Post says back to somebody who arrived from a card to give it away.
  *
  * "Spare" is a claim about their collection, and so is "last": neither is made before the answer
- * is in, and a card that is held once is never called a spare. With one copy in mind it is called
- * by its finish: they may hold a better one, or a plainer.
+ * is in, and a card that is held once is never called a spare. The copy is called by its finish as
+ * soon as it is known, chosen by them or for them: they may hold a better one, or a plainer.
  */
 export function offeringLine(
   what: string,
@@ -329,7 +329,7 @@ export function offeringLine(
       : `You have no spare ${what} to offer.`;
   }
   const last = copy?.item.kind === "secret" && copy.item.lastCopy;
-  const it = named && copy ? `${finishName(copy.item)} ${what}` : what;
+  const it = copy ? `${finishName(copy.item)} ${what}` : what;
   if (them) return `Offering ${it} to ${them}${last ? " · Your last copy" : "."}`;
   if (last) return `Offer ${it} · Your last copy`;
   const whose = copy ? (named ? "your " : "your spare ") : "";

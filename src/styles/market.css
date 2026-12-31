@@ -158,6 +158,9 @@
 /* ---- An offer --------------------------------------------------------------- */
 
 .nf-offer {
+  /* Holds its own hidden summary. Placed against the page, the third offer of a strip stretched
+     the whole document, and what is fixed to the foot of the screen went off it with that. */
+  position: relative;
   overflow: hidden;
   border: 1px solid oklch(0.415 0.0588 278);
   border-radius: 16px;
@@ -358,6 +361,19 @@
   .nf-pickable:hover {
     background: oklch(0.98 0.01 290 / 5%);
   }
+}
+/* On the back of a card that is face down, over its foot. */
+.nf-unseen {
+  position: absolute;
+  inset: auto 6% 5%;
+  border-radius: 6px;
+  background: oklch(0.146 0.0396 276 / 88%);
+  color: var(--paper);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 0.25em 0.4em;
+  text-align: center;
 }
 .nf-picked {
   position: absolute;

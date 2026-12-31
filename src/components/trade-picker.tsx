@@ -8,7 +8,8 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { CardSearch, worthSearching } from "@/components/card-search";
-import { TradeItemTile, type RosterCardLookup } from "@/components/trade-offer-card";
+import { PickerTile } from "@/components/picker-tile";
+import type { RosterCardLookup } from "@/components/trade-offer-card";
 import type { KnownAs } from "@/hooks/use-known-as";
 import type { ImageUrlSet } from "@/lib/media";
 import type { Gain } from "@/lib/trade-gain";
@@ -45,10 +46,11 @@ export type PickerGain = (item: TradeItemView) => Gain | null;
 export const FRESH_PICK: PickerLook = { query: "", last: false, missing: false };
 
 const GRID =
-  // Tracks sized off the tile rather than a column count: a `lg` tile is a fixed 110px, and three
-  // of them plus the drawer's padding need 386px, so at 320 and 375 three columns sat on each
-  // other. auto-fill drops to two across on a narrow phone. The gap is what lets three fit at 390.
-  "grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] justify-items-center gap-x-2 gap-y-4";
+  // Tracks sized off the card rather than a column count: 110px is the least one can be read at,
+  // and three of them plus the drawer's padding need 386px, so at 320 and 375 three columns sat on
+  // each other. auto-fill drops to two across on a narrow phone. The gap is what lets three fit at
+  // 390. What is over goes to the pictures.
+  "grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-x-2 gap-y-4";
 
 const lacking = (item: TradeItemView) => item.viewerOwns === false;
 
@@ -201,6 +203,12 @@ export function TradePicker(props: TradePickerProps) {
   // By the whole list and never by what it is narrowed to: found among cards held twice, an only
   // copy has to say so itself. One card alone has nothing to be said over.
   const allLast = !mine && titles.length > 1 && titles.every((title) => !title.spare);
+  // Two cards of one name, by the whole list as well: which of them a search has found is no
+  // plainer for the other one being gone.
+  const nameOf = (item: TradeItemView) => tradeItemBareName(item, (id) => lookup(id).name);
+  const names = titles.map((title) => nameOf(title.copies[0].item));
+  const twice = new Set(names.filter((name, i) => names.indexOf(name) !== i));
+  const twin = (item: TradeItemView) => twice.has(nameOf(item));
 
   return (
     <Drawer open={props.open} onOpenChange={props.onOpenChange}>
@@ -256,7 +264,13 @@ export function TradePicker(props: TradePickerProps) {
                 </button>
               </div>
             ) : (
-              <PickerList {...props} view={view} empty={titles.length === 0} allLast={allLast} />
+              <PickerList
+                {...props}
+                view={view}
+                empty={titles.length === 0}
+                allLast={allLast}
+                twin={twin}
+              />
             )}
           </div>
 
@@ -288,6 +302,7 @@ function PickerList({
   view: { shown, stuck, chip, hides, nothing },
   empty,
   allLast,
+  twin,
   staged,
   heldOf,
   gainOf,
@@ -301,6 +316,7 @@ function PickerList({
   empty: boolean;
   /** Said once over the list already. */
   allLast: boolean;
+  twin: (item: TradeItemView) => boolean;
 }) {
   const mine = side === "give";
   const narrower = useRef<HTMLButtonElement>(null);
@@ -323,10 +339,11 @@ function PickerList({
           {shown.flatMap(({ copies }) =>
             copies.map(({ staged: copy, item }) => (
               <li key={copy.key}>
-                <TradeItemTile
+                <PickerTile
                   item={copy.item}
                   lookup={lookup}
-                  size="lg"
+                  theirs={!mine}
+                  twin={twin(copy.item)}
                   selected={staged.some((s) => s.key === copy.key)}
                   copies={mine ? copies.length : undefined}
                   held={
@@ -336,7 +353,6 @@ function PickerList({
                   }
                   gain={gainOf?.(item)}
                   lastSaid={allLast}
-                  concealed={!mine && lacking(copy.item)}
                   backUrl={backUrl}
                   onClick={() => onToggle(copy)}
                 />
@@ -374,10 +390,10 @@ function PickerList({
           <ul className={cn(GRID, "mt-2")}>
             {stuck.map((b) => (
               <li key={blockedKey(b)}>
-                <TradeItemTile
+                <PickerTile
                   item={b.item}
                   lookup={lookup}
-                  size="lg"
+                  twin={twin(b.item)}
                   blockedLabel={BLOCKED_LABEL[b.reason]}
                 />
               </li>

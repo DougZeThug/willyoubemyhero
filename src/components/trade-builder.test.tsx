@@ -819,7 +819,56 @@ describe("finding a card among a hundred", () => {
         item.kind === "secret" && item.cardId === "two" ? { best: true, owned: "Rare" } : null,
     });
     await pickPartner();
-    expect((await open("want")).getAllByText("New best")).toHaveLength(1);
+    const theirs = await open("want");
+    const better = theirs.getAllByRole("button", { name: /New best, You own Rare/ });
+    expect(better).toHaveLength(1);
+    // Two of them over their pictures: what you have, and what this one is.
+    expect(better[0]).toHaveTextContent("Rare → ");
+    expect(theirs.getAllByText(/→/)).toHaveLength(1);
+  });
+
+  it("keeps a card in the list to its name, its level and what is at stake", async () => {
+    const set = { collection: "wags" };
+    SPARES.current[THEM] = {
+      ...SPARES.current[THEM]!,
+      roster: [],
+      secrets: [
+        secret({ pullId: "t-1", cardId: "one", name: "Kit Cobble", tier: "epic", lastCopy: true, viewerOwns: true, ...set }), // prettier-ignore
+        secret({ pullId: "t-2", cardId: "two", name: "Wren Cobble", tier: "rare", viewerOwns: true, ...set }), // prettier-ignore
+        secret({ pullId: "t-3", cardId: "two", name: "Wren Cobble", tier: "rare", viewerOwns: true, ...set }), // prettier-ignore
+      ],
+    };
+    renderBuilder({ gainOf: () => ({ best: false, owned: "Epic" }) });
+    await pickPartner();
+    const theirs = await open("want");
+    const [first] = theirs.getAllByRole("button", { name: /Kit Cobble/ });
+    const said = first!.textContent!;
+    expect(said).toMatch(/Kit CobbleEpicTheir last copy$/);
+    // Everything that is left out there is still told to somebody who hears the list.
+    expect(first).toHaveAccessibleName("Kit Cobble, WAGs, Epic, Level 3 of 5, You own Epic, Their last copy"); // prettier-ignore
+  });
+
+  it("tells two cards of one name apart by their set, and only those", async () => {
+    SPARES.current[THEM] = {
+      ...SPARES.current[THEM]!,
+      roster: [],
+      secrets: [
+        secret({ pullId: "t-1", cardId: "one", name: "Kit Cobble", collection: "wags", viewerOwns: true }), // prettier-ignore
+        secret({ pullId: "t-2", cardId: "two", name: "Kit Cobble", collection: "pets", viewerOwns: true }), // prettier-ignore
+        secret({ pullId: "t-3", cardId: "three", name: "Bean Ashby", collection: "pets", viewerOwns: true }), // prettier-ignore
+        // Which of their sets it is in is not for somebody who never held it.
+        secret({ pullId: "t-4", cardId: "four", name: "Kit Cobble", collection: "pets", viewerOwns: false }), // prettier-ignore
+      ],
+    };
+    renderBuilder();
+    await pickPartner();
+    const shown = cards(await open("want")).map((card) => card.textContent!);
+    expect(shown.filter((text) => /WAGs/.test(text))).toHaveLength(1);
+    expect(shown.filter((text) => /Pets/.test(text))).toHaveLength(1);
+    expect(shown.find((text) => /Bean Ashby/.test(text))).not.toMatch(/Pets/);
+    expect(shown.find((text) => /Not yours yet/.test(text))).not.toMatch(/Pets/);
+    const unseen = within(openPicker()).getByRole("button", { name: /Not yours yet/ });
+    expect(unseen).not.toHaveAccessibleName(/Pets/);
   });
 
   describe("a list of nothing but only copies", () => {
@@ -832,9 +881,10 @@ describe("finding a card among a hundred", () => {
     const twelve = Array.from({ length: 12 }, (_, n) => lone(n));
     /** The marks somebody sees, and the cards that are called one to somebody who hears them. */
     const marks = (sheet: Awaited<ReturnType<typeof open>>) =>
-      sheet.queryAllByText("Last copy").filter((mark) => mark.style.opacity !== "0").length;
+      sheet.queryAllByText(/^(Their l|L)ast copy$/).filter((mark) => mark.style.opacity !== "0")
+        .length;
     const called = (sheet: Awaited<ReturnType<typeof open>>) =>
-      sheet.queryAllByRole("button", { name: /Last copy/ }).length;
+      sheet.queryAllByRole("button", { name: /last copy/i }).length;
     const look = async () => {
       const view = renderBuilder();
       await pickPartner();
@@ -851,7 +901,7 @@ describe("finding a card among a hundred", () => {
       expect(called(sheet)).toBe(12);
       await userEvent.click(within(cards(sheet)[3]!).getByRole("button"));
       expect(marks(sheet)).toBe(1);
-      expect(within(cards(sheet)[3]!).getByText("Last copy")).toBeVisible();
+      expect(within(cards(sheet)[3]!).getByText("Their last copy")).toBeVisible();
       await userEvent.click(within(cards(sheet)[3]!).getByRole("button"));
       expect(marks(sheet)).toBe(0);
       await userEvent.click(within(cards(sheet)[3]!).getByRole("button"));
@@ -990,7 +1040,7 @@ const only = (...held: TradeSpares["roster"]): TradeSpares => ({
 describe("arriving from a card", () => {
   it("stages the plainest copy of the card somebody tapped, once a partner is picked", async () => {
     renderBuilder({ intent: { side: "give", kind: "roster", eventParticipantId: "ep-alice" } });
-    expect(screen.getByText(/offering your spare Alice Ace/i)).toBeInTheDocument();
+    expect(screen.getByText(/offering your spare Standard Alice Ace/i)).toBeInTheDocument();
 
     await pickPartner();
     // The standard copy, not the platinum: you asked for the card, not the metal.
@@ -1054,10 +1104,10 @@ describe("arriving from a card", () => {
     renderBuilder({
       intent: { side: "give", kind: "secret", secretCardId: "", name: "Gary The Grill" },
     });
-    expect(screen.getByText("Offer Gary The Grill · Your last copy")).toBeInTheDocument();
+    expect(screen.getByText("Offer Epic Gary The Grill · Your last copy")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^Bob Blitz/ }));
     expect(
-      screen.getByText("Offering Gary The Grill to Bob Blitz · Your last copy"),
+      screen.getByText("Offering Epic Gary The Grill to Bob Blitz · Your last copy"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/spare Gary/)).toBeNull();
   });

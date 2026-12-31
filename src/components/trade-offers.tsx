@@ -4,16 +4,9 @@ import { toast } from "sonner";
 import { MascotPose } from "@/components/brand/brand-art";
 import { ListError } from "@/components/list-error";
 import { LastCopyWarning, TradeTable, WhoSees } from "@/components/trade-table";
-import { SheetBody } from "@/components/sheet-body";
+import { MarketSheet } from "@/components/quote-panel";
 import type { HeldOf } from "@/hooks/use-held";
 import type { GainOf } from "@/lib/trade-gain";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
 import {
   OfferUnread,
   TradeOfferCard,
@@ -380,58 +373,47 @@ function ConfirmAcceptSheet({
     : "";
 
   return (
-    <Drawer open={!!offer} onOpenChange={(open) => !open && onCancel()}>
-      <DrawerContent className="max-h-[85dvh]">
-        <SheetBody open={!!offer}>
-          <DrawerHeader>
-            <DrawerTitle>Confirm trade</DrawerTitle>
-            <DrawerDescription>
-              {offer?.complete === false
-                ? "Nothing has moved."
-                : `${question} This exchange is final.`}
-            </DrawerDescription>
-          </DrawerHeader>
-          <div className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-            {view && offer?.complete ? (
-              <>
-                <TradeTable
-                  give={view.iGive}
-                  get={view.iGet}
-                  lookup={lookup}
-                  backUrl={backUrl}
-                  heldOf={heldOf}
-                  gainOf={gainOf}
-                  compact
-                />
-                {/* Any secret can be handed over, the only one you hold included, and there is
-                    no undo. */}
-                <LastCopyWarning
-                  give={view.iGive}
-                  get={view.iGet}
-                  theirName={nameOf(view.theirId)}
-                />
-                {/* The proposer's half first, as the feed will have it. */}
-                <WhoSees give={view.iGet} get={view.iGive} until="Once you accept," />
-                <OfferButton
-                  tone="primary"
-                  className="mt-4"
-                  disabled={busy}
-                  offline={offline}
-                  onClick={onConfirm}
-                >
-                  Accept trade
-                </OfferButton>
-              </>
-            ) : (
-              <OfferUnread retry={retry} />
-            )}
-            <OfferButton tone="dismiss" className="mt-1" onClick={onCancel}>
-              Not yet
-            </OfferButton>
-          </div>
-        </SheetBody>
-      </DrawerContent>
-    </Drawer>
+    <MarketSheet
+      open={!!offer}
+      onClose={onCancel}
+      title="Confirm trade"
+      description={
+        offer?.complete === false ? "Nothing has moved." : `${question} This exchange is final.`
+      }
+    >
+      {view && offer?.complete ? (
+        <>
+          <TradeTable
+            give={view.iGive}
+            get={view.iGet}
+            lookup={lookup}
+            backUrl={backUrl}
+            heldOf={heldOf}
+            gainOf={gainOf}
+            compact
+          />
+          {/* Any secret can be handed over, the only one you hold included, and there is
+              no undo. */}
+          <LastCopyWarning give={view.iGive} get={view.iGet} theirName={nameOf(view.theirId)} />
+          {/* The proposer's half first, as the feed will have it. */}
+          <WhoSees give={view.iGet} get={view.iGive} until="Once you accept," />
+          <OfferButton
+            tone="primary"
+            className="mt-4"
+            disabled={busy}
+            offline={offline}
+            onClick={onConfirm}
+          >
+            Accept trade
+          </OfferButton>
+        </>
+      ) : (
+        <OfferUnread retry={retry} />
+      )}
+      <OfferButton tone="dismiss" className="mt-1" onClick={onCancel}>
+        Not yet
+      </OfferButton>
+    </MarketSheet>
   );
 }
 

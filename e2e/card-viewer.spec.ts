@@ -204,7 +204,7 @@ test.describe("the full-screen card viewer", () => {
     // tab with the card it was carrying nowhere in sight.
     await expect(page).toHaveURL(/\/players\/trade\?make=1$/);
     // The intent, said out loud — somebody arrives here mid-thought.
-    await expect(page.getByText(/Offering your spare Alice Ace/i)).toBeVisible();
+    await expect(page.getByText(/Offering your spare Standard Alice Ace/i)).toBeVisible();
 
     // And staged the moment there is somebody to send it to. The PLAINEST spare:
     // you offered the card, not your gold copy of it.

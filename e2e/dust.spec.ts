@@ -384,6 +384,60 @@ test.describe("the marketplace", () => {
     await expect(page.getByRole("button", { name: /^sell a secret/i })).toBeVisible();
   });
 
+  for (const [text, size] of [
+    ["the usual letters", "100%"],
+    ["letters twice the size", "200%"],
+  ])
+    test(`goes from a price to what pays, and back to that card, in ${text}`, async ({
+      page,
+      server,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.addInitScript((to) => {
+        document.addEventListener("DOMContentLoaded", () => {
+          document.documentElement.style.fontSize = to;
+        });
+      }, size);
+      await shelf(page, server);
+      server.set("getDustBalance", { balance: 10 });
+      const on = (i: number) => ({
+        id: `listing-${i}`,
+        sellerId: "p-bob",
+        price: 120 + i,
+        createdAt: "2026-08-30T00:00:00Z",
+        item: {
+          kind: "roster",
+          eventParticipantId: BUNDLE.participants[i % BUNDLE.participants.length].id,
+          edition: "gold",
+        },
+      });
+      const listings = Array.from({ length: 14 }, (_, i) => on(i));
+      server.set("getMarketListings", { listings, nudgeTopic: null });
+      await page.reload();
+      const card = page
+        .getByRole("region", { name: "Cards for sale" })
+        .getByRole("button", { name: /131 dust/ });
+      // As the click below would do it, or the place it was opened at would be another one.
+      await card.scrollIntoViewIfNeeded();
+      const at = await page.evaluate(() => scrollY);
+      expect(at).toBeGreaterThan(300);
+      await card.click();
+      const terms = page.getByRole("dialog", { name: "Review purchase" });
+      await terms.getByRole("button", { name: "Earn dust" }).click();
+
+      // The desk opened at the depth the shelf was at, which was past the first two of its rows.
+      const burn = page.getByRole("button", { name: /^burn a spare/i });
+      await expect(burn).toBeFocused();
+      const bar = (await page.getByRole("banner").first().boundingBox())!;
+      const row = (await burn.boundingBox())!;
+      expect(row.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+      expect(row.y).toBeLessThan(300);
+
+      await page.getByRole("button", { name: "Back to cards" }).click();
+      await expect(card).toBeInViewport();
+      expect(Math.abs((await page.evaluate(() => scrollY)) - at)).toBeLessThan(2);
+    });
+
   test("never names a secret the viewer has not pulled", async ({ page, server }) => {
     // The rule the browse adds on top of the trade screen's. A listing is not a
     // completed trade, and every unowned secret in the league could be on the

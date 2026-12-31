@@ -396,14 +396,16 @@ test.describe("trading post", () => {
     await pickPartner(page);
     const sheet = await openPicker(page, "want");
     const better = sheet.getByRole("button", { name: /Gary The Grill.*Epic/ });
-    await expect(better).toHaveText(/New best\s*You own Rare/);
+    await expect(better).toHaveText(/Rare → Epic/);
+    await expect(better).toHaveAccessibleName(/New best, You own Rare/);
     const worse = sheet.getByRole("button", { name: /Gary The Grill.*Common/ });
-    await expect(worse).toHaveText(/You own Rare/);
-    await expect(worse).not.toHaveText(/New best/);
+    await expect(worse).toHaveAccessibleName(/You own Rare/);
+    await expect(worse).not.toHaveAccessibleName(/New best/);
+    await expect(worse).not.toHaveText(/→/);
     // One nobody has shown them says no more than that.
     const unseen = sheet.getByRole("button", { name: /Loose Change/ }).first();
     await expect(unseen).toHaveText(/Not yours yet/);
-    await expect(unseen).not.toHaveText(/New best|You own/);
+    await expect(unseen).not.toHaveAccessibleName(/New best|You own/);
     await better.click();
     await sheet.getByRole("button", { name: /^done$/i }).click();
     const tray = page.getByRole("region", { name: "You get" });
@@ -573,6 +575,47 @@ test.describe("trading post", () => {
     }).toPass({ timeout: 15_000 });
     await picker.getByRole("button", { name: /^done$/i }).click();
     await expect(page.getByRole("region", { name: "You get" })).toContainText(/last copy/i);
+  });
+
+  test("a strip of offers stays in the page, and the way to make one stays where a thumb is", async ({
+    page,
+    server,
+  }) => {
+    await signIn(page);
+    const other = [1, 2, 3].map((i) => ({
+      ...INBOX_OFFER,
+      id: `00000000-0000-4000-8000-00000000002${i}`,
+      proposerId: PLAYERS[i].pid,
+    }));
+    server.set("getMyTradeOffers", { inbox: other, outbox: [], recent: [], nudgeTopic: null });
+    server.set("getClaimRoster", [
+      {
+        id: THEM.pid,
+        name: THEM.name,
+        nickname: null,
+        hasCode: true,
+        claimed: true,
+        reachable: true,
+      },
+    ]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/players/trade");
+    const reviews = page.getByRole("button", { name: "Review trade" });
+    await expect(reviews).toHaveCount(3);
+    // What each of them says aloud used to stand outside the strip, and made the page as wide as
+    // all of them together. Whatever was fixed to the foot of the screen went down with it.
+    const size = () => page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    expect(await size()).toEqual([390, 390]);
+    // It still goes sideways, to the last of them.
+    await reviews.last().scrollIntoViewIfNeeded();
+    await expect(reviews.last()).toBeInViewport({ ratio: 1 });
+
+    await openBuilder(page);
+    await page.getByRole("button", { name: new RegExp(THEM.name) }).click();
+    const next = page.getByRole("button", { name: "Next", exact: true });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    await next.click();
+    await expect(page.getByRole("heading", { name: "What is on the table?" })).toBeVisible();
   });
 
   test("falls back to counting a secret the summary could not name", async ({ page, server }) => {
