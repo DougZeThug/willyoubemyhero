@@ -184,6 +184,7 @@ export function ViewerFace({
           rarity={card.rarity}
           edition={card.kind === "roster" ? card.edition : undefined}
           tilt="hero"
+          whole
           flipped={flipped}
           onFlippedChange={onFlippedChange}
           interactive={!still}

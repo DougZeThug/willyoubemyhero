@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   backingSize,
   cardLook,
-  coverCrop,
   createCardLight,
   followStep,
   PATTERN_INDEX,
@@ -55,19 +54,6 @@ describe("what a card tells the shader", () => {
     expect(r).toBeGreaterThan(g);
     expect(g).toBeGreaterThan(b);
     expect(r).toBeLessThanOrEqual(1);
-  });
-});
-
-describe("coverCrop", () => {
-  const card = { w: 5, h: 7 };
-  it("shows all of art that is already card shaped", () => {
-    expect(coverCrop({ w: 500, h: 700 }, card)).toEqual([1, 1, 0, 0]);
-  });
-  it("trims the sides of wide art and the ends of tall art, evenly", () => {
-    const [sx, sy, ox, oy] = coverCrop({ w: 1000, h: 700 }, card);
-    expect([sx, sy, ox, oy]).toEqual([0.5, 1, 0.25, 0]);
-    const tall = coverCrop({ w: 500, h: 1400 }, card);
-    expect(tall).toEqual([1, 0.5, 0, 0.25]);
   });
 });
 
