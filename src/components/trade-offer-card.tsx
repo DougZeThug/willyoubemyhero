@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Check, ChevronDown, TriangleAlert } from "lucide-react";
+import { ChevronDown, TriangleAlert } from "lucide-react";
 import { ParticipantAvatar } from "@/components/participant-avatar";
 import { TradeTable } from "@/components/trade-table";
 import type { HeldOf } from "@/hooks/use-held";
@@ -43,13 +43,8 @@ export type RosterCardLookup = (eventParticipantId: string) => {
 type TradeItemTileProps = {
   item: TradeItemView;
   lookup: RosterCardLookup;
-  /** Rendered as a control rather than a picture. */
-  onClick?: () => void;
-  selected?: boolean;
-  /** Rendered dimmed with this caption instead of as a control. */
-  blockedLabel?: string;
   /**
-   * `sm` is a receipt, `lg` a picker or a tray, and `felt` is a live offer: the
+   * `sm` is a receipt, `lg` a tray, and `felt` is a live offer: the
    * loudest thing on the screen, as wide as its half of the table lets it be.
    */
   size?: TileSize;
@@ -61,14 +56,8 @@ type TradeItemTileProps = {
    * by scrolling somebody else's spares.
    */
   concealed?: boolean;
-  /** How many copies of it the person choosing has, where that is worth saying: from two. */
-  copies?: number;
-  /** The same, once some of them are chosen: what there is now, and what would be left. */
-  held?: { now: number; after: number } | null;
   /** On a card that would come to the person looking: how it does against the one they have. */
   gain?: Gain | null;
-  /** The list this stands in has said over all of it that every card there is an only copy. */
-  lastSaid?: boolean;
   /** The event's universal back, for `concealed`. Falls back to the sealed pack face. */
   backUrl?: ImageUrlSet | string | null;
 };
@@ -80,6 +69,52 @@ const TILE_WIDTH: Record<TileSize, string> = {
   lg: "w-[110px]",
   felt: "w-full",
 };
+
+/** The picture of one card on the table, or the back of one that is not theirs to see yet. */
+export function TileFace({
+  item,
+  lookup,
+  concealed,
+  backUrl = null,
+  loud = true,
+}: {
+  item: TradeItemView;
+  lookup: RosterCardLookup;
+  concealed: boolean;
+  backUrl?: ImageUrlSet | string | null;
+  /** Subtle in a strip, where eight foils at once are noise. */
+  loud?: boolean;
+}) {
+  const roster = item.kind === "roster" ? lookup(item.eventParticipantId) : null;
+  return (
+    <HoloCard
+      // Not handed over at all while it is concealed: a face that is only turned away has
+      // still been fetched, and is one "inspect" from being seen.
+      frontUrl={
+        concealed ? null : item.kind === "roster" ? (roster?.frontUrl ?? null) : item.artUrl
+      }
+      backUrl={concealed ? backUrl : null}
+      // Controlled at false with `faceDown`, so a concealed card shows the deck
+      // back and stays there — tapping the tile stages the card, it does not
+      // turn it over.
+      faceDown={concealed}
+      flipped={concealed ? false : undefined}
+      backContent={concealed ? <SealedBack /> : undefined}
+      name={tradeItemBareName(item, () => roster?.name ?? "—")}
+      // secretFoil with no foil id IS SECRET_RARITY — a trade item carries no
+      // stored look — but routed through it so a legendary or mythic copy
+      // picks up the glow the rest of the app gives it.
+      rarity={
+        item.kind === "roster"
+          ? (roster?.rarity ?? rarityStyle("base"))
+          : secretFoil(null, null, item.tier)
+      }
+      edition={item.kind === "roster" ? item.edition : undefined}
+      intensity={loud ? "full" : "subtle"}
+      interactive={false}
+    />
+  );
+}
 
 /**
  * One card on the table.
@@ -93,18 +128,11 @@ const TILE_WIDTH: Record<TileSize, string> = {
 export function TradeItemTile({
   item,
   lookup,
-  onClick,
-  selected,
-  blockedLabel,
   size = "sm",
   concealed = false,
-  copies = 1,
-  held = null,
   gain = null,
-  lastSaid = false,
   backUrl = null,
 }: TradeItemTileProps) {
-  const width = TILE_WIDTH[size];
   const big = size !== "sm";
   const roster = item.kind === "roster" ? lookup(item.eventParticipantId) : null;
   // Two reads of the same field: the style for the word, the raw level for the
@@ -117,36 +145,9 @@ export function TradeItemTile({
   // the tile has to show it or there is no way to tell two of your Alices apart.
   const finish = item.kind === "roster" ? editionLabel(item.edition) : null;
 
-  const body = (
-    <>
-      <HoloCard
-        // Not handed over at all while it is concealed: a face that is only turned away has
-        // still been fetched, and is one "inspect" from being seen.
-        frontUrl={
-          concealed ? null : item.kind === "roster" ? (roster?.frontUrl ?? null) : item.artUrl
-        }
-        backUrl={concealed ? backUrl : null}
-        // Controlled at false with `faceDown`, so a concealed card shows the deck
-        // back and stays there — tapping the tile stages the card, it does not
-        // turn it over.
-        faceDown={concealed}
-        flipped={concealed ? false : undefined}
-        backContent={concealed ? <SealedBack /> : undefined}
-        name={name}
-        // secretFoil with no foil id IS SECRET_RARITY — a trade item carries no
-        // stored look — but routed through it so a legendary or mythic copy
-        // picks up the glow the rest of the app gives it.
-        rarity={
-          item.kind === "roster"
-            ? (roster?.rarity ?? rarityStyle("base"))
-            : secretFoil(null, null, level)
-        }
-        edition={item.kind === "roster" ? item.edition : undefined}
-        // Subtle in a picker strip, where eight foils at once are noise. A live
-        // offer is one card a side, so it gets the real shine.
-        intensity={big ? "full" : "subtle"}
-        interactive={false}
-      />
+  return (
+    <div className={cn(TILE_WIDTH[size], "shrink-0")}>
+      <TileFace item={item} lookup={lookup} concealed={concealed} backUrl={backUrl} loud={big} />
       <div className={cn("nf-tile-text text-center", big ? "mt-2" : "mt-1.5")}>
         <div
           className={cn(
@@ -188,7 +189,12 @@ export function TradeItemTile({
         {/* Any secret copy is tradeable now, single or not, so this is the only
             thing standing between somebody and giving away their only mythic.
             A marker rather than a dialog: visible, not in the way. */}
-        {item.kind === "secret" && item.lastCopy && <LastCopyMark quiet={lastSaid && !selected} />}
+        {item.kind === "secret" && item.lastCopy && (
+          <div className="flex items-center gap-1 text-meta font-bold text-warn">
+            <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
+            Last copy
+          </div>
+        )}
         {/* Null for a standard finish — 70% of copies — so the metal only shows
             up where it means something. Same rule editionLabel applies everywhere. */}
         {finish && (
@@ -205,68 +211,7 @@ export function TradeItemTile({
             You own {gain.owned}
           </div>
         )}
-        {/* The one line for both, so choosing a copy moves nothing. */}
-        {copies > 1 && (
-          <div
-            className={cn(
-              "text-meta",
-              held?.after === 0 ? "font-bold text-warn" : "text-muted-foreground",
-            )}
-          >
-            {held ? `${held.now} → ${held.after} held` : `${copies} copies`}
-          </div>
-        )}
       </div>
-    </>
-  );
-
-  // Untradeable, and saying so where the card is: a card that simply vanishes
-  // from the picker reads as data loss, which is what people actually report.
-  if (blockedLabel) {
-    return (
-      <div className={cn(width, "shrink-0 opacity-40 grayscale")} aria-disabled="true">
-        {body}
-        <div className="mt-0.5 text-center text-meta font-semibold text-muted-foreground">
-          {blockedLabel}
-        </div>
-      </div>
-    );
-  }
-
-  if (!onClick) return <div className={cn(width, "shrink-0")}>{body}</div>;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      className={cn(
-        width,
-        "nf-pickable relative shrink-0 rounded-[10px] p-1 text-left transition-[background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
-        selected && "bg-mint/10 ring-2 ring-mint",
-      )}
-    >
-      {body}
-      {selected && (
-        <span aria-hidden className="nf-picked">
-          <Check className="h-4 w-4" strokeWidth={3} />
-        </span>
-      )}
-    </button>
-  );
-}
-
-/**
- * `quiet` where it has been said once for the whole list. The card is still called one for somebody
- * who hears it, and has the line kept for it: choosing it brings the mark back and moves nothing.
- */
-function LastCopyMark({ quiet }: { quiet: boolean }) {
-  return (
-    <div
-      style={quiet ? { opacity: 0 } : undefined}
-      className="flex items-center gap-1 text-meta font-bold text-warn"
-    >
-      <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
-      Last copy
     </div>
   );
 }

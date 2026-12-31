@@ -433,10 +433,11 @@ describe("what stays of a card that is going", () => {
 describe("the line over the list of people", () => {
   const rare = stagedSecret(secret({ tier: "rare" }));
 
-  it("calls a copy somebody chose by its finish, and any other a spare", () => {
+  it("calls the copy by its finish, and one nobody chose a spare besides", () => {
     expect(offeringLine("Gary", null, rare, true)).toBe("Offering your Rare Gary — pick who to send it to."); // prettier-ignore
-    expect(offeringLine("Gary", null, rare)).toBe("Offering your spare Gary — pick who to send it to."); // prettier-ignore
+    expect(offeringLine("Gary", null, rare)).toBe("Offering your spare Rare Gary — pick who to send it to."); // prettier-ignore
     expect(offeringLine("Gary", "Bob", rare, true)).toBe("Offering Rare Gary to Bob.");
+    expect(offeringLine("Gary", "Bob", rare)).toBe("Offering Rare Gary to Bob.");
     // Before the answer is in, neither is known.
     expect(offeringLine("Gary", null, undefined, true)).toBe("Offering Gary — pick who to send it to."); // prettier-ignore
   });

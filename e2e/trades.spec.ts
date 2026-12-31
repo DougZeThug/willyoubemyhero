@@ -396,14 +396,16 @@ test.describe("trading post", () => {
     await pickPartner(page);
     const sheet = await openPicker(page, "want");
     const better = sheet.getByRole("button", { name: /Gary The Grill.*Epic/ });
-    await expect(better).toHaveText(/New best\s*You own Rare/);
+    await expect(better).toHaveText(/Rare → Epic/);
+    await expect(better).toHaveAccessibleName(/New best, You own Rare/);
     const worse = sheet.getByRole("button", { name: /Gary The Grill.*Common/ });
-    await expect(worse).toHaveText(/You own Rare/);
-    await expect(worse).not.toHaveText(/New best/);
+    await expect(worse).toHaveAccessibleName(/You own Rare/);
+    await expect(worse).not.toHaveAccessibleName(/New best/);
+    await expect(worse).not.toHaveText(/→/);
     // One nobody has shown them says no more than that.
     const unseen = sheet.getByRole("button", { name: /Loose Change/ }).first();
     await expect(unseen).toHaveText(/Not yours yet/);
-    await expect(unseen).not.toHaveText(/New best|You own/);
+    await expect(unseen).not.toHaveAccessibleName(/New best|You own/);
     await better.click();
     await sheet.getByRole("button", { name: /^done$/i }).click();
     const tray = page.getByRole("region", { name: "You get" });
