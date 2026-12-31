@@ -368,3 +368,41 @@ test("one card held up stands clear of the buttons, and the pass is whole", asyn
     .poll(async () => (await box(stage.locator(".nf-quiet-card"))).y, { timeout: 5_000 })
     .toBeGreaterThanOrEqual(bar.y + bar.height - 1);
 });
+
+test("an offer can be answered to its last button", async ({ page, server }) => {
+  const [me, them] = BUNDLE.participants;
+  const print = (id: string, who: typeof me) => ({ kind: "roster", copyId: `00000000-0000-4000-8000-0000000000${id}`, eventParticipantId: who.id, edition: "standard" }); // prettier-ignore
+  server.set("getMyTradeOffers", {
+    inbox: [
+      {
+        id: "00000000-0000-4000-8000-000000000021",
+        status: "pending",
+        complete: true,
+        proposerId: "p-bob",
+        recipientId: "p-alice",
+        createdAt: "2026-08-17T10:00:00Z",
+        resolvedAt: null,
+        proposerGives: [print("52", them)],
+        recipientGives: [print("51", me)],
+      },
+    ],
+    outbox: [],
+    recent: [],
+    nudgeTopic: null,
+  });
+  await asMember(page);
+  await large(page);
+  await small(page);
+  await page.goto("/players/trade");
+  await page.getByRole("button", { name: "Review trade" }).click();
+  const sheet = page.getByRole("dialog", { name: "Confirm trade" });
+  await expect(sheet.getByRole("heading").first()).toBeInViewport({ ratio: 1 });
+  // The title kept its place, and took so much of it that both of these were under the screen.
+  for (const name of ["Accept trade", "Not yet"]) {
+    const button = sheet.getByRole("button", { name });
+    await button.evaluate((e) => e.scrollIntoView({ block: "end" }));
+    await expect(button).toBeInViewport({ ratio: 0.99 });
+  }
+  await sheet.getByRole("button", { name: "Not yet" }).click();
+  await expect(sheet).toBeHidden();
+});
