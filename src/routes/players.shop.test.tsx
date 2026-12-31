@@ -1,5 +1,5 @@
 // The shop's chrome: the header line and the unclaimed state. The panels have their own tests.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -66,18 +66,22 @@ vi.mock("@/hooks/use-photo-urls", () => ({
 vi.mock("@/hooks/use-market", () => ({ useMarketListings: () => shelf.current }));
 vi.mock("@/hooks/use-trade-nudge", () => ({ useTradeNudge: vi.fn() }));
 vi.mock("@/lib/member.functions", () => ({ getClaimRoster: "fn:roster" }));
-vi.mock("@/components/dust-shop", () => ({ DustShopPanel: () => <p>the desk</p> }));
+vi.mock("@/components/dust-shop", () => ({
+  DustShopPanel: ({ earning }: { earning?: boolean }) => (
+    <p>the desk{earning && ", for what pays"}</p>
+  ),
+}));
 vi.mock("@/components/market-panel", () => ({
   MarketPanel: (props: {
     show: string;
     listing?: boolean;
     onList?: () => void;
-    onEarn?: () => void;
+    onEarn?: (from: number) => void;
   }) => (
     <p>
       the {props.show}
       {props.listing && ", listing"}
-      <button onClick={props.onEarn}>Earn dust</button>
+      <button onClick={() => props.onEarn?.(1492)}>Earn dust</button>
       {props.onList && <button onClick={props.onList}>List a spare</button>}
     </p>
   ),
@@ -186,7 +190,34 @@ describe("the three rooms", () => {
   it("sends somebody who is short to the desk, where dust is made", async () => {
     render(<Page />);
     await userEvent.click(screen.getByRole("button", { name: "Earn dust" }));
-    expect(screen.getByText("the desk")).toBeInTheDocument();
+    expect(screen.getByText("the desk, for what pays")).toBeInTheDocument();
+  });
+
+  describe("coming back from there", () => {
+    const scrollTo = vi.fn();
+    beforeEach(() => void vi.stubGlobal("scrollTo", scrollTo.mockClear()));
+    afterEach(() => void vi.unstubAllGlobals());
+    const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+
+    it("finds the shelf where it was left", async () => {
+      render(<Page />);
+      await press("Earn dust");
+      expect(scrollTo).not.toHaveBeenCalled();
+      await press("Back to cards");
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 1492);
+    });
+
+    it("does not put anybody back who went on from the desk by themselves", async () => {
+      render(<Page />);
+      await press("Earn dust");
+      await go("My stall");
+      await go("Cards");
+      // The desk is only the desk when it is turned to without a price in mind.
+      await go("Dust desk");
+      expect(screen.getByText("the desk")).toBeInTheDocument();
+      await press("Back to cards");
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
   });
 
   // The one part that outlives the switch, or a card on the shelf would be stranded there.

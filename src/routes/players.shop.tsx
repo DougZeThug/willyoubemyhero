@@ -1,6 +1,6 @@
 import { claimRosterKey } from "@/lib/query-keys";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Gem } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -129,9 +129,27 @@ function ShopPage() {
   );
 
   const [area, setArea] = useState<Area>("cards");
+  /** Where the shelf was when somebody left it to earn what a card costs. */
+  const shelfAt = useRef<number | null>(null);
+  /** They came to the desk for dust, and not to spend it. */
+  const [earning, setEarning] = useState(false);
+  const turnTo = (to: Area) => {
+    setEarning(false);
+    setArea(to);
+  };
+  const earn = (from: number) => {
+    shelfAt.current = from;
+    setEarning(true);
+    setArea("desk");
+  };
+  useLayoutEffect(() => {
+    if (area === "desk") return;
+    if (area === "cards" && shelfAt.current !== null) window.scrollTo(0, shelfAt.current);
+    shelfAt.current = null;
+  }, [area]);
   const [listing, setListing] = useState(false);
   const list = () => {
-    setArea("stall");
+    turnTo("stall");
     setListing(true);
   };
   // With nothing on the shelf the way to put something there stands under the invitation to, and
@@ -253,7 +271,7 @@ function ShopPage() {
               <PageTabs
                 label="Market sections"
                 tab={area}
-                onTab={setArea}
+                onTab={turnTo}
                 tabs={[
                   { key: "cards", label: "Cards" },
                   { key: "stall", label: "My stall" },
@@ -262,6 +280,7 @@ function ShopPage() {
               />
               {area === "desk" ? (
                 <DustShopPanel
+                  earning={earning}
                   balance={dust.data?.balance}
                   participantId={participantId}
                   eventId={event?.id ?? null}
@@ -291,7 +310,7 @@ function ShopPage() {
                   listing={listing}
                   onListing={setListing}
                   onList={bare ? list : undefined}
-                  onEarn={() => setArea("desk")}
+                  onEarn={earn}
                   onVault={() => void navigate({ to: "/players" })}
                   dustOn
                 />
@@ -312,7 +331,7 @@ function ShopPage() {
                 <button
                   type="button"
                   className="nf-btn nf-btn-alt w-full"
-                  onClick={() => setArea("cards")}
+                  onClick={() => turnTo("cards")}
                 >
                   Back to cards
                 </button>

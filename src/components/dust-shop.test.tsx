@@ -965,3 +965,20 @@ describe("the desk itself", () => {
     expect(details.open).toBe(true);
   });
 });
+
+describe("sent here by a price that was too high", () => {
+  it("lands on the first counter that pays", async () => {
+    const spy = vi.mocked(HTMLElement.prototype.scrollIntoView);
+    renderShop(10, { earning: true });
+    const row = screen.getByRole("button", { name: /^burn a spare/i });
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(spy.mock.contexts).toContain(row);
+  });
+
+  it("leaves the focus alone for anybody else", async () => {
+    renderShop(10);
+    await act(() => new Promise((done) => setTimeout(done, 60)));
+    expect(document.body).toHaveFocus();
+    expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
+  });
+});

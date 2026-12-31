@@ -385,11 +385,15 @@ describe("buying", () => {
     const onEarn = vi.fn();
     renderPanel({ balance: 10, onEarn });
     expect(await tile()).toHaveTextContent("110 more to go");
+    vi.stubGlobal("scrollY", 640);
     const sheet = await review();
     expect(sheet.getByText("You need 110 more dust for this one.")).toBeInTheDocument();
     expect(sheet.queryByRole("button", { name: /^buy/i })).toBeNull();
+    // An open sheet holds the page still, and an iPhone says that it is at its top meanwhile.
+    vi.stubGlobal("scrollY", 0);
     await userEvent.click(sheet.getByRole("button", { name: "Earn dust" }));
-    expect(onEarn).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+    expect(onEarn).toHaveBeenCalledExactlyOnceWith(640);
   });
 });
 

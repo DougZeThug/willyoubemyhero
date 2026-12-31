@@ -1,5 +1,5 @@
 import { collectionTrophiesKey, invalidateSpares, mySecretsKey } from "@/lib/query-keys";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -172,6 +172,7 @@ export function DustShopPanel({
   heldOf,
   knownAs = byNameOnly,
   backUrl = null,
+  earning = false,
 }: {
   balance: number | undefined;
   participantId: string | null | undefined;
@@ -190,9 +191,30 @@ export function DustShopPanel({
    * back of their own — without it the turn lands on a text placeholder.
    */
   backUrl?: ImageUrlSet | string | null;
+  /** Sent here by a price that was too high: what pays is what they came for. */
+  earning?: boolean;
 }) {
   const qc = useQueryClient();
   const ids = { participantId, eventId };
+  const pays = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!earning) return;
+    // In the second frame: in the first one an iPhone puts the page back where it was before the
+    // sheet with that price was opened.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const row = pays.current;
+        if (!row) return;
+        row.focus({ preventScroll: true });
+        row.scrollIntoView({ block: "nearest" });
+        // In large letters it can be higher than the room between the two bars, and it is read
+        // from the top.
+        if (row.getBoundingClientRect().top < parseFloat(getComputedStyle(row).scrollMarginTop))
+          row.scrollIntoView({ block: "start" });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [earning]);
   const actor = memberIdentityOrNull(participantId);
   /** The counter that is open, and the card on it. */
   const [counter, setCounter] = useState<Counter | null>(null);
@@ -694,6 +716,7 @@ export function DustShopPanel({
     },
   ];
   const open = counters.find((c) => c.key === counter);
+  const firstThatPays = counters.find((c) => c.pays);
 
   return (
     <div>
@@ -702,8 +725,10 @@ export function DustShopPanel({
           {counters.map((c) => (
             <li key={c.key}>
               <button
+                ref={c === firstThatPays ? pays : undefined}
                 type="button"
-                className="nf-line py-4"
+                // Clear of the bar over the page, for when it is scrolled to.
+                className="nf-line scroll-mt-[calc(env(safe-area-inset-top)+max(44px,2rem)+1.75rem)] py-4"
                 onClick={() => {
                   setCounter(c.key);
                   setLook(FRESH_LOOK);
