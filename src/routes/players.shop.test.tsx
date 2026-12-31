@@ -195,7 +195,10 @@ describe("the three rooms", () => {
 
   describe("coming back from there", () => {
     const scrollTo = vi.fn();
-    beforeEach(() => void vi.stubGlobal("scrollTo", scrollTo.mockClear()));
+    beforeEach(() => {
+      vi.stubGlobal("scrollTo", scrollTo.mockClear());
+      shelf.current = { data: { listings: [{}] }, isError: false };
+    });
     afterEach(() => void vi.unstubAllGlobals());
     const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 
@@ -204,6 +207,17 @@ describe("the three rooms", () => {
       await press("Earn dust");
       expect(scrollTo).not.toHaveBeenCalled();
       await press("Back to cards");
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 1492);
+    });
+
+    it("waits for a shelf that could not be read again meanwhile", async () => {
+      const { rerender } = render(<Page />);
+      await press("Earn dust");
+      shelf.current = { ...shelf.current, isError: true };
+      await press("Back to cards");
+      expect(scrollTo).not.toHaveBeenCalled();
+      shelf.current = { ...shelf.current, isError: false };
+      rerender(<Page />);
       expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 1492);
     });
 

@@ -50,7 +50,7 @@ it is not the nav drawn twice.
 stateDiagram-v2
     [*] --> quiet
     quiet --> waiting : an offer arrives, or the day's drop becomes available
-    waiting --> seen : the Trading Post renders its list (trade)
+    waiting --> seen : the Inbox is on the screen, with no offer being put together over it (trade)
     waiting --> spent : the secret is pulled (pack)
     seen --> waiting : a different offer arrives
     spent --> waiting : tomorrow
@@ -131,7 +131,7 @@ is deliberate: a screen somebody is enjoying is not a screen to interrupt.
 
 | Event                                       | Before the dot is cleared                                                                                                                                                              | After it is cleared                                                                                                               |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Back, or closing a sheet                    | No effect; the dot is not a screen.                                                                                                                                                    | No effect — clearing already happened when the list rendered.                                                                     |
+| Back, or closing a sheet                    | Closing an offer being put together clears the dot of one that came in meanwhile, if the Inbox is what it was over. Nothing else does.                                                 | No effect — clearing already happened when the Inbox was on the screen.                                                           |
 | Navigating away inside the app              | The dot travels with you; it is on the bar, not on the screen.                                                                                                                         | Same.                                                                                                                             |
 | Reload                                      | The dot is recomputed from the server's list and the phone's seen-list. It comes back exactly as it was.                                                                               | Stays clear, because the seen-list is on the phone.                                                                               |
 | Backgrounded                                | The topic subscription may drop. Coming back refetches on focus, so a dot that should have appeared appears then.                                                                      | Same.                                                                                                                             |

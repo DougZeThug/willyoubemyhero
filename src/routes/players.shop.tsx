@@ -142,11 +142,13 @@ function ShopPage() {
     setEarning(true);
     setArea("desk");
   };
+  // A shelf that could not be read is one line and a button. The place on it waits until it stands.
+  const stands = !!market.data && !market.isError;
   useLayoutEffect(() => {
-    if (area === "desk") return;
+    if (area === "desk" || (area === "cards" && !stands)) return;
     if (area === "cards" && shelfAt.current !== null) window.scrollTo(0, shelfAt.current);
     shelfAt.current = null;
-  }, [area]);
+  }, [area, stands]);
   const [listing, setListing] = useState(false);
   const list = () => {
     turnTo("stall");
