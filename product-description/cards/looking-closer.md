@@ -165,7 +165,7 @@ says so before anything is written, and says what loses it: clearing the browser
 with another name. A guest's notes stay behind with the guest, and
 [somebody who claims a name as that guest](../accounts/keeping-your-cards.md#what-stays-on-the-phone)
 is offered a copy. If the card is traded away its note is out of sight, and there again if the card
-comes back. Under "This phone" on You and in the menu Erase takes every note of whoever is using the
+comes back. Under "This device" on You and in the menu Erase takes every note of whoever is using the
 phone, with an Undo. Notes kept under other names there are counted on a line of their own, and
 **Erase everyone's** asks before it takes them.
 

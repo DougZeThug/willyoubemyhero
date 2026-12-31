@@ -40,7 +40,7 @@ function renderSheet(over: Partial<React.ComponentProps<typeof VaultSortSheet>> 
 describe("the sheet's description", () => {
   it("talks about the binder, because card size changes every shelf", () => {
     renderSheet();
-    expect(screen.getByText("How your binder reads. Kept on this phone.")).toBeInTheDocument();
+    expect(screen.getByText("How your binder reads. Kept on this device.")).toBeInTheDocument();
   });
 });
 

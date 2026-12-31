@@ -55,7 +55,7 @@ export function VaultSortSheet({
       <DrawerContent className="max-h-[85dvh]">
         <DrawerHeader>
           <DrawerTitle>Binder settings</DrawerTitle>
-          <DrawerDescription>How your binder reads. Kept on this phone.</DrawerDescription>
+          <DrawerDescription>How your binder reads. Kept on this device.</DrawerDescription>
         </DrawerHeader>
 
         <div className="overflow-y-auto px-5 pb-8">
