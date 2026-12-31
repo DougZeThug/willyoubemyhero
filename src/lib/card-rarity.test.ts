@@ -54,6 +54,10 @@ describe("rarityStyle", () => {
     ]);
   });
 
+  it("names no tier like a count of copies, which stands right beside it", () => {
+    for (const tier of ALL_TIERS) expect(rarityStyle(tier).label).not.toMatch(/\d/);
+  });
+
   it("keeps the base tier off the house cyan", () => {
     // Base matched --primary, so cards looked like buttons; do not re-sync them.
     const base = rarityStyle("base");

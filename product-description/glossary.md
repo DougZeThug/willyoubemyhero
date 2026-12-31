@@ -78,7 +78,7 @@ no server response carries a set size.
 
 **Tier.** What a player did on the course, and therefore how their card looks to
 everybody. The six tiers are fixed and persisted, so they may never be renamed:
-`champion` (fastest official time, labelled "1 of 1"), `podium` (top three,
+`champion` (fastest official time, labelled "Combine champion"), `podium` (top three,
 "Gold"), `stationKing` (fastest split at any one station), `penaltyBox` (most
 penalty time taken), `dnf` (did not finish), and `base` (everyone else). Nothing
 about a tier is random, and a card upgrades itself mid-event the moment someone
