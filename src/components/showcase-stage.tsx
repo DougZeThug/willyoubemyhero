@@ -124,17 +124,13 @@ export function ShowcaseStage({
       onPointerLeave={() => stage.current?.style.setProperty("--look", "0")}
     >
       <div aria-hidden className="nf-beams" />
-      <div
-        className={cn(
-          "flex min-h-11 items-center justify-between gap-x-2",
-          // A line of their own wraps where it stands. It may not push the buttons down.
-          !own && "flex-wrap",
-        )}
-      >
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2">
         <h2
           className={cn(
             "flex min-w-0 items-center gap-2 text-paper",
-            own ? "text-label leading-tight font-bold" : "nf-mark",
+            // A line of their own wraps where it stands, beside the buttons, for as long as there
+            // is room for its words there. After that the buttons go under it.
+            own ? "flex-[1_1_7rem] text-label leading-tight font-bold" : "nf-mark",
           )}
         >
           <span aria-hidden className="text-base text-gold">
@@ -142,7 +138,7 @@ export function ShowcaseStage({
           </span>
           {own ? <span className="min-w-0 [overflow-wrap:anywhere]">{own}</span> : title}
         </h2>
-        <div className="-mr-2 flex shrink-0">
+        <div className="-mr-2 ml-auto flex shrink-0">
           {onShow && (
             <button
               type="button"
