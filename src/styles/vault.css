@@ -556,6 +556,11 @@ a.nf-ticket-main:active {
   background: var(--surface);
 }
 
+/* Right under the ticket, where no display stands between them. */
+.nf-rail > section:first-of-type + .nf-slip {
+  margin-top: 12px;
+}
+
 /* What arrived since the last visit: one after the other, the edge of the next one in sight. */
 .nf-news {
   display: flex;
