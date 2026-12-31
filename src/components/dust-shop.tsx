@@ -754,7 +754,9 @@ export function DustShopPanel({
           {/* The one panel on this screen that is a table rather than a list of
             actions, and the only place the rarity ladder is written down
             anywhere in the app. */}
-          <div className="nf-field mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 p-4 min-[380px]:grid-cols-2 min-[380px]:gap-x-6">
+          {/* Two columns while both have room for their words, and one under the other after
+            that: measured in the text's own size, so it holds for large type as well. */}
+          <div className="nf-field mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.25rem),1fr))] gap-x-4 gap-y-3 p-4">
             <ul className="space-y-1">
               {MILL_LADDER.map(({ edition, value }) => (
                 <li key={edition} className="flex items-center justify-between gap-2 text-meta">

@@ -284,13 +284,38 @@ describe("buying", () => {
     expect(keys(invalidate)).not.toContain(JSON.stringify(collectionTrophiesKey()));
   });
 
+  it.each([
+    ["the shelf still has it", [rosterListing], /did not go through/i],
+    ["it has left the shelf", [], /left the shelf/i],
+  ])("never calls an unanswered purchase a failure before looking: %s", async (_, left, says) => {
+    buyFn.mockRejectedValue(new Error("no signal"));
+    const onVault = vi.fn();
+    renderPanel({ onVault });
+    const sheet = await review();
+    let look = (_shelf: object) => {};
+    browseFn.mockReturnValueOnce(new Promise((resolve) => (look = resolve)));
+    await userEvent.click(sheet.getByRole("button", { name: "Buy for 120 dust" }));
+    // While the shelf is being asked there is nothing to press again.
+    expect(await sheet.findByText(/may have gone through/i)).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: /^buy for/i })).toBeNull();
+
+    look({ listings: left, nudgeTopic: null });
+    expect(await sheet.findByText(says)).toBeInTheDocument();
+    expect(!!sheet.queryByRole("button", { name: /^buy for/i })).toBe(left.length > 0);
+    if (left.length > 0) return;
+    await userEvent.click(sheet.getByRole("button", { name: "Look in your Vault" }));
+    expect(onVault).toHaveBeenCalled();
+  });
+
   it("sends one request id per purchase, so a lost response cannot charge twice", async () => {
     // The answer never arrives, and the buyer goes to look at another section to find out
     // whether it went through. That takes the panel away and brings a new one back.
     buyFn.mockRejectedValue(new Error("no signal"));
     const { unmount } = renderPanel();
     await buyIt();
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Could not buy that just now"));
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith("No answer came back for that purchase"),
+    );
     unmount();
 
     buyFn.mockResolvedValue(boughtRoster);
