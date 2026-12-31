@@ -158,6 +158,9 @@
 /* ---- An offer --------------------------------------------------------------- */
 
 .nf-offer {
+  /* Holds its own hidden summary. Placed against the page, the third offer of a strip stretched
+     the whole document, and what is fixed to the foot of the screen went off it with that. */
+  position: relative;
   overflow: hidden;
   border: 1px solid oklch(0.415 0.0588 278);
   border-radius: 16px;
