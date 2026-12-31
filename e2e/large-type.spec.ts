@@ -58,8 +58,13 @@ test("the code and every name can be read whole on the way in", async ({ page, s
   const second = page.getByRole("button", { name: "Daniel Merrick" });
   // One under the other, because half of this phone has no room for either of them.
   expect((await box(second)).y).toBeGreaterThan((await box(first)).y);
+  // All of it to be read, and not only there for a screen reader.
+  const cut = (name: Locator) =>
+    name.locator("span").first().evaluate((e) => Math.max(e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight)); // prettier-ignore
+  for (const name of [first, second]) expect(await cut(name)).toBeLessThanOrEqual(0);
   const before = await box(second);
   await second.click();
+  for (const name of [first, second]) expect(await cut(name)).toBeLessThanOrEqual(0);
   // The tick has a place of its own, so the name does not break anew under the thumb.
   expect((await box(second)).height).toBeCloseTo(before.height, 0);
 

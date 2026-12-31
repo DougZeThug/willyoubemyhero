@@ -12,7 +12,8 @@ export type Purse = {
 
 /**
  * What became of a purchase that no answer came back for, by looking at the shelf again:
- * still being looked up, could not be, still for sale, or gone from the shelf.
+ * still being looked up, could not be, still for sale, or gone from the shelf. Still for sale is
+ * no proof that it failed: one that waits its turn on the server can land after this look.
  */
 export type Unheard = "looking" | "unknown" | "unsold" | "gone";
 
@@ -174,7 +175,8 @@ const buyFor = (price: number) => `Buy for ${price.toLocaleString()} dust`;
 const UNHEARD: Record<Unheard, string> = {
   looking: "No answer came back, so it may have gone through. Looking at the shelf again…",
   unknown: "No answer came back, so it may have gone through. The shelf could not be read either.",
-  unsold: "That did not go through. The card is still for sale and your dust is still yours.",
+  unsold:
+    "The card is still for sale, so it looks like that did not go through. If you try again you still pay only once.",
   gone: "It has left the shelf. If it went to you, it is in your Vault.",
 };
 

@@ -28,7 +28,8 @@ headed "Cards saved" and says your cards are saved — to your player's name if 
 and the app moves you to the vault.
 
 There is no password reset by email. Under the button it says what there is
-instead: a player code from the commissioner opens your cards without a password.
+instead: somebody on the combine roster can ask the commissioner for a player code, which
+opens their cards without a password. A collector has no code, and no other way back in yet.
 
 Nothing else about the app looks different. Same tabs, same cards, same buttons.
 The difference only shows up on the second phone.

@@ -106,7 +106,9 @@ describe("the account screen", () => {
 
   it("names the way back in for a forgotten password, where one is asked for", async () => {
     render(<AuthPage />);
-    expect(screen.getByText(/ask the commissioner for a player code/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/on the combine roster, ask the commissioner for a player code/i),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /create an account/i }));
     expect(screen.queryByText("Forgot your password?")).toBeNull();
   });

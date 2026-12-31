@@ -285,7 +285,7 @@ describe("buying", () => {
   });
 
   it.each([
-    ["the shelf still has it", [rosterListing], /did not go through/i],
+    ["the shelf still has it", [rosterListing], /looks like that did not go through.*only once/i],
     ["it has left the shelf", [], /left the shelf/i],
   ])("never calls an unanswered purchase a failure before looking: %s", async (_, left, says) => {
     buyFn.mockRejectedValue(new Error("no signal"));

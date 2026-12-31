@@ -756,7 +756,7 @@ export function DustShopPanel({
             anywhere in the app. */}
           {/* Two columns while both have room for their words, and one under the other after
             that: measured in the text's own size, so it holds for large type as well. */}
-          <div className="nf-field mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.25rem),1fr))] gap-x-4 gap-y-3 p-4">
+          <div className="nf-field mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-x-4 gap-y-3 p-4">
             <ul className="space-y-1">
               {MILL_LADDER.map(({ edition, value }) => (
                 <li key={edition} className="flex items-center justify-between gap-2 text-meta">
@@ -769,14 +769,17 @@ export function DustShopPanel({
             </ul>
             <ul className="space-y-1">
               {SECRET_SELL_LADDER.map(({ tier, value }) => (
-                <li key={tier} className="flex items-center justify-between gap-2 text-meta">
+                <li
+                  key={tier}
+                  className="flex flex-wrap items-center justify-between gap-x-2 text-meta"
+                >
                   <span className="inline-flex min-w-0 items-center gap-1.5">
                     <LevelPips tier={tier} />
                     <span style={{ color: secretTierStyle(tier).accent }}>
                       {secretTierStyle(tier).label}
                     </span>
                   </span>
-                  <span className="font-mono">{value}</span>
+                  <span className="ml-auto font-mono">{value}</span>
                 </li>
               ))}
             </ul>

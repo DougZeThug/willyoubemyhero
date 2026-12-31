@@ -372,11 +372,13 @@ function AuthPage() {
               </>
             )}
           </button>
-          {/* There is no reset by email, so this names the way back that there is. */}
+          {/* There is no reset by email, so this names the way back that there is, and whose it is:
+              a collector has no code. */}
           {mode === "signin" && (
             <p className="text-meta text-muted-foreground">
-              <span className="font-bold text-foreground">Forgot your password?</span> Ask the
-              commissioner for a player code. It opens your cards without one.
+              <span className="font-bold text-foreground">Forgot your password?</span> If you are on
+              the combine roster, ask the commissioner for a player code. It opens your cards
+              without one.
             </p>
           )}
         </form>
