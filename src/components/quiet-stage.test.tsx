@@ -71,8 +71,10 @@ describe("the quiet stage", () => {
     stand();
     expect(dialog()).toHaveAccessibleName("Alice Ace");
     expect(screen.getByText("Roster · Pulled 26 Dec")).toBeInTheDocument();
-    for (const word of [/sell/i, /trade/i, /favorite/i, /copies/i, /champion/i, /sign in/i])
+    for (const word of [/sell/i, /trade/i, /favorite/i, /copies/i, /sign in/i])
       expect(screen.queryByText(word)).toBeNull();
+    // What is printed on the card is said with the card, and nowhere beside it.
+    expect(screen.getByText(/champion/i)).toHaveTextContent(/^Alice Ace — Combine champion card/);
   });
 
   it("names the set a secret is from, and never its level", () => {
