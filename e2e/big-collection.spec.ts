@@ -282,11 +282,11 @@ test("a player leads to the team they both belong to, as big, and Back is the pl
 }) => {
   await collector(page, server);
   // The team's card says who else can be found by it: somebody of the sets, and one of the roster.
-  const cards = secrets.slice(0, 3).map((card, i) => ({
-    ...card,
-    name: ["Kit Moss", "Porch Lights", "Wren Cobble"][i]!,
-    aliases: [["Porch Lights"], ["Kit Moss", "Alice Ace"], []][i]!,
-  }));
+  const cards = [
+    { name: "Kit Moss", aliases: ["Porch Lights"] },
+    { name: "Porch Lights", aliases: ["Kit Moss", "Alice Ace"] },
+    { name: "Wren Cobble", aliases: [] },
+  ].map((card, i) => ({ ...secrets[i], ...card }));
   server.set("getMySecrets", { pulled: 3, cards });
   server.set("getTradeSpares", { ...spares, secrets: [] });
   await page.goto("/players");
@@ -307,7 +307,8 @@ test("a player leads to the team they both belong to, as big, and Back is the pl
   await expect.poll(size).toEqual(before);
   await expect(team.getByRole("button", { name: /trade|sell|showcase|also/i })).toHaveCount(0);
   // Nothing in the address says what is up: a secret must not have one.
-  expect(page.url()).not.toContain(cards[1]!.id);
+  const ids = cards.map((card) => card.id);
+  expect(ids.some((id) => page.url().includes(String(id)))).toBe(false);
   await page.goBack();
   await expect(team).toBeHidden();
   await expect(also("Kit Moss")).toBeFocused();
@@ -418,7 +419,7 @@ test("four cards for one are read to the end of every name on the last look, at 
     "Captain Constance Featherstone",
     "Her Grace the Duchess of Halftime",
   ];
-  const named = spares.secrets.slice(0, 5).map((card, i) => ({ ...card, name: long[i]! }));
+  const named = long.map((name, i) => ({ ...spares.secrets[i], name }));
   server.set("getTradeSpares", { ...spares, secrets: named });
   twoToTrade(server);
   await page.goto("/players/trade?make=1");
@@ -447,10 +448,11 @@ test("four cards for one are read to the end of every name on the last look, at 
       await expect(card).toBeInViewport();
       // All of it: nothing cut off after the third line, and no word broken in two.
       const cut = await card.evaluate((el) => {
+        const line = el.firstChild as Text;
         const one = document.createRange();
-        const words = [...el.textContent!.matchAll(/\S+/g)].map((word) => {
-          one.setStart(el.firstChild!, word.index);
-          one.setEnd(el.firstChild!, word.index + word[0].length);
+        const words = [...line.data.matchAll(/\S+/g)].map((word) => {
+          one.setStart(line, word.index);
+          one.setEnd(line, word.index + word[0].length);
           return one.getClientRects().length;
         });
         return [el.scrollHeight > el.clientHeight + 1, Math.max(...words)];

@@ -202,7 +202,7 @@ export function SharePackSheet({
         {/* A thing of its own and not a part of the picture: most of who gets a picture of a
             pack is in the group already, and a link on it would be an advert. */}
         <div className="mt-3 border-t border-line pt-2 text-center">
-          <button type="button" onClick={() => void invite()} className="nf-textlink">
+          <button type="button" onClick={invite} className="nf-textlink">
             <UserPlus aria-hidden className="h-4 w-4" />
             Invite a friend
           </button>

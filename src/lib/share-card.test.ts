@@ -141,11 +141,15 @@ describe("inviting a friend", () => {
   const write = vi.fn<(text: string) => Promise<void>>();
   const phone = (share?: Navigator["share"]) =>
     vi.stubGlobal("navigator", { share, clipboard: { writeText: write } });
-  beforeEach(() => void write.mockReset().mockResolvedValue());
-  afterEach(() => void vi.unstubAllGlobals());
+  beforeEach(() => {
+    write.mockReset().mockResolvedValue();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
   it("sends the app's front door, and nothing of whoever sends it", async () => {
-    const share = vi.fn<Navigator["share"]>().mockResolvedValue(undefined);
+    const share = vi.fn<Navigator["share"]>().mockResolvedValue();
     phone(share);
     expect(await sendInvite(link)).toBe("invited");
     expect(share).toHaveBeenCalledExactlyOnceWith({

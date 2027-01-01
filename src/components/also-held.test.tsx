@@ -66,15 +66,19 @@ function open(card: ViewerCard, mine: OwnedSecret[]) {
   const { rerender } = render(view(mine), { wrapper: createQueryWrapper().wrapper });
   return (now: OwnedSecret[]) => rerender(view(now));
 }
-const line = () => screen.queryByRole("button", { name: /^Also in your Vault/ });
-beforeEach(() => void reads.back.mockClear());
+const ALSO = { name: /^Also in your Vault/ };
+const line = () => screen.queryByRole("button", ALSO);
+const pressLine = () => userEvent.click(screen.getByRole("button", ALSO));
+beforeEach(() => {
+  reads.back.mockClear();
+});
 
 describe("Also in your Vault", () => {
   it("opens the team over the player, to look at, and is where the way back ends", async () => {
     open(roster("Bean Ashby", { count: 2 }), [TEAM, KIT]);
     expect(line()).toHaveTextContent("Also in your VaultLoose Change");
     expect(reads.back).not.toHaveBeenCalled();
-    await userEvent.click(line()!);
+    await pressLine();
     const team = screen.getByRole("dialog", { name: "Loose Change, Rare" });
     for (const name of [/trade/i, /showcase/i, /favorites/i, /note/i, /^Also/])
       expect(within(team).queryByRole("button", { name })).toBeNull();
@@ -113,7 +117,7 @@ describe("Also in your Vault", () => {
 
   it("closes what it opened when that is traded away from under it", async () => {
     const redraw = open(drawn(TEAM), [TEAM, BEAN]);
-    await userEvent.click(line()!);
+    await pressLine();
     expect(screen.getAllByRole("dialog")).toHaveLength(2);
     redraw([TEAM]);
     expect(screen.getByRole("dialog")).toHaveAccessibleName("Loose Change");

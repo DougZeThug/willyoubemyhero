@@ -68,7 +68,7 @@ export function HeldCardViewer({
       over={looks.over || also.over || introduction.over}
       onDetails={
         card?.kind === "roster"
-          ? () => void navigate({ to: "/players/$id", params: { id: card.id }, state: { binder } })
+          ? () => navigate({ to: "/players/$id", params: { id: card.id }, state: { binder } })
           : undefined
       }
       // Off to the Trading Post with a spare of this one already in mind.

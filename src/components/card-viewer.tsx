@@ -136,7 +136,8 @@ export const lookLabel = (card: ViewerCard) =>
 
 /** What changed on turning to this one: the look of a card, or which card it is as well. */
 function turnedTo(cards: readonly ViewerCard[], index: number): string {
-  const card = cards[index]!;
+  const card = cards[index];
+  if (!card) return "";
   const which = cards.every((one) => one.id === card.id) ? "" : `${card.name}, `;
   return `${which}${lookLabel(card)}, ${index + 1} of ${cards.length}`;
 }

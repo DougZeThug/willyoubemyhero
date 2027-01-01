@@ -93,8 +93,9 @@ export async function sendInvite(url: string): Promise<InviteOutcome> {
       if (e instanceof DOMException && e.name === "AbortError") return "cancelled";
     }
   }
+  if (!nav.clipboard) return "byHand";
   try {
-    await nav.clipboard!.writeText(url);
+    await nav.clipboard.writeText(url);
     return "copied";
   } catch {
     return "byHand";

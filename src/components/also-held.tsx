@@ -38,7 +38,7 @@ function AlsoViewer({
       cards={cards.map((card) =>
         secretViewerCard(card, {
           eventBack: universalBack(back.data?.urls),
-          completed: !!card.collection && finished.has(card.collection),
+          completed: card.collection != null && finished.has(card.collection),
         }),
       )}
       // One that was traded away while it was up is followed by the first that is left.

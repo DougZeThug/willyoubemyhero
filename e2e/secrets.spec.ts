@@ -1229,12 +1229,12 @@ test.describe("the vault's Today card", () => {
       await page.goto("/players");
       const all = page.getByRole("button", { name: /^see all/i });
       await expect(all).toBeVisible();
-      const box = (await all.boundingBox())!;
       for (const down of [0.15, 0.5, 0.85]) {
-        const hit = await page.evaluate(
-          ([x, y]) => document.elementFromPoint(x!, y!)?.closest("a, button")?.textContent,
-          [box.x + box.width / 2, box.y + box.height * down],
-        );
+        const hit = await all.evaluate((el, part) => {
+          const box = el.getBoundingClientRect();
+          const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height * part);
+          return at?.closest("a, button")?.textContent;
+        }, down);
         expect(hit, `${size.width}x${size.height} at ${down}`).toMatch(/^See all/);
       }
     }
@@ -1249,11 +1249,11 @@ test.describe("the vault's Today card", () => {
     await expect(open).toBeFocused();
     const ring = await open.evaluate((el) => {
       const at = getComputedStyle(el);
-      return [at.outlineStyle, at.outlineColor];
+      return { style: at.outlineStyle, color: at.outlineColor };
     });
-    expect(ring[0]).toBe("solid");
+    expect(ring.style).toBe("solid");
     // Lightness first: the ticket is at 0.76 and up, the mint of every other ring at 0.87.
-    expect(Number(/^oklch\(([\d.]+)/.exec(ring[1]!)?.[1])).toBeLessThan(0.3);
+    expect(Number(/^oklch\(([\d.]+)/.exec(ring.color)?.[1])).toBeLessThan(0.3);
   });
 
   test("asks somebody to finish a pack they walked away from", async ({ page }) => {
