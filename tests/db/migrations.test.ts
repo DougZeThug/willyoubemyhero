@@ -29,6 +29,21 @@ async function hasUniqueIndex(
   );
 }
 
+/** The statements of a function, each bracket taken out as one of its own, so that the WHERE of a
+ * subquery does not pass for the one of the UPDATE around it. */
+function statementsOf(body: string): string[] {
+  const brackets: string[] = [];
+  let rest = body.replace(/--[^\n]*/g, "").replace(/'[^']*'/g, "''");
+  for (let before = ""; before !== rest;) {
+    before = rest;
+    rest = rest.replace(/\([^()]*\)/g, (bracket) => {
+      brackets.push(bracket.slice(1, -1));
+      return " ";
+    });
+  }
+  return [...brackets, ...rest.split(";")];
+}
+
 const EXPECTED_TABLES = [
   "account_identities",
   "admin_accounts",
@@ -435,14 +450,10 @@ describe("migrations", () => {
         WHERE n.nspname = 'public'`,
     );
     const refused = functions.flatMap(({ name, body }) =>
-      body
-        .replace(/--[^\n]*/g, "")
-        .split(";")
-        .filter((statement) =>
-          /\bUPDATE\s+[\w."]+(\s+(AS\s+)?\w+)?\s+SET\b|\bDELETE\s+FROM\b/i.test(statement),
-        )
-        .filter((statement) => !/\bWHERE\b/i.test(statement))
-        .map((statement) => `${name}: ${statement.trim()}`),
+      statementsOf(body)
+        .map((s) => /\b(UPDATE\s+[\w."]+(\s+(AS\s+)?\w+)?\s+SET|DELETE\s+FROM)\b.*/is.exec(s)?.[0])
+        .filter((write) => write && !/\bWHERE\b/i.test(write))
+        .map((write) => `${name}: ${write}`),
     );
     expect(functions.length).toBeGreaterThan(20);
     expect(refused).toEqual([]);
