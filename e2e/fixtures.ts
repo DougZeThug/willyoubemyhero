@@ -290,6 +290,12 @@ export const DEFAULT_RESPONSES: Responses = {
   // the ladder and no history. "getStreakHistory" and "getStreakStatus" are
   // neither one a substring of the other, which is what the rule above wants.
   getStreakHistory: [],
+  // Disabled unless the scene opts in. Pull writes and the mixed read/write
+  // pullDevice endpoint stay unmatched until the specific test expects them.
+  getPullSummary: null,
+  getPullHistory: null,
+  getPullMoment: null,
+  getPullSubjects: { people: [], links: [] },
   listSecretCards: { cards: [], claimedMembers: 0, exhausted: false },
   // The launch switch at the top of the admin's event tools, which asks as soon as it is there.
   getCardLaunch: {
@@ -408,7 +414,7 @@ export const sealedPack = (page: Page) => page.getByRole("button", { name: /tear
  * the reconcile would deadlock on each other.
  */
 export async function tearPack(page: Page) {
-  await expect(page.getByTestId("collected-count")).not.toHaveText(/—/);
+  await expect(page.getByTestId("collected-count")).not.toHaveText(/—/u);
   await sealedPack(page).press("Enter");
 }
 
@@ -437,9 +443,10 @@ export const standCard = (page: Page) =>
 
 /** One leftward throw across the card, in as few round trips as it can be done. */
 async function throwCardLeft(page: Page) {
-  const box = (await standCard(page).boundingBox())!;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(box.x + box.width * 0.85, y);
+  const box = await standCard(page).boundingBox();
+  if (!box) throw new Error("The card on the reveal stand must be visible before swiping");
+  const centerY = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.85, centerY);
   await page.mouse.down();
   // One move, not four. Only the pointerdown and pointerup coordinates decide
   // the swipe — the stand's pointermove handler only slides the card to follow
@@ -448,7 +455,7 @@ async function throwCardLeft(page: Page) {
   // is a round trip, and each one also runs holo-card's pointermove
   // (holo-card.tsx), forcing a layout read and a rAF tilt write, all of it
   // inside the 700ms being measured.
-  await page.mouse.move(box.x + box.width * 0.15, y);
+  await page.mouse.move(box.x + box.width * 0.15, centerY);
   await page.mouse.up();
 }
 
@@ -476,10 +483,16 @@ export async function turnCard(page: Page) {
   await expect
     .poll(
       async () => {
-        const a = await card.boundingBox();
+        const before = await card.boundingBox();
         await page.waitForTimeout(120);
-        const b = await card.boundingBox();
-        return a && b && a.x === b.x && a.y === b.y && a.width === b.width;
+        const after = await card.boundingBox();
+        return (
+          before &&
+          after &&
+          before.x === after.x &&
+          before.y === after.y &&
+          before.width === after.width
+        );
       },
       { timeout: 10_000, intervals: [100] },
     )
@@ -618,7 +631,7 @@ export async function stubServerFns(
   onUnmatched?: (message: string) => void,
 ): Promise<ServerFnMock> {
   const responses: Responses = { ...DEFAULT_RESPONSES };
-  const failures: Record<string, string> = {};
+  const failures = new Map<string, string>();
   const delays: Record<string, number> = {};
   const calls: string[] = [];
   const unmatched: string[] = [];
@@ -632,12 +645,12 @@ export async function stubServerFns(
     const delayKey = Object.keys(delays).find((k) => matches(name, k));
     if (delayKey) await new Promise((r) => setTimeout(r, delays[delayKey]));
 
-    const failureKey = Object.keys(failures).find((k) => matches(name, k));
-    if (failureKey) {
+    const failure = [...failures].find(([key]) => matches(name, key));
+    if (failure) {
       await route.fulfill({
         status: 500,
         headers: { "content-type": "application/json", [SERIALIZED_HEADER]: "true" },
-        body: await serialize({ error: new Error(failures[failureKey]) }),
+        body: await serialize({ error: new Error(failure[1]) }),
       });
       return;
     }
@@ -654,10 +667,11 @@ export async function stubServerFns(
       // Plain text rather than the serialized error `fail` sends: that one is
       // shaped for a UI error path to swallow gracefully, and this is the case
       // where swallowing it is the bug.
-      const message =
-        `e2e stub: nothing answers "${name}". Add a key to DEFAULT_RESPONSES in ` +
-        `e2e/fixtures.ts, call server.set() in the test, or server.allowUnmatched() if the ` +
-        `call is meant to go unstubbed. Known keys: ${Object.keys(responses).join(", ")}`;
+      const message = [
+        `e2e stub: nothing answers "${name}". Add a key to DEFAULT_RESPONSES in`,
+        "e2e/fixtures.ts, call server.set() in the test, or server.allowUnmatched() if the",
+        `call is meant to go unstubbed. Known keys: ${Object.keys(responses).join(", ")}`,
+      ].join(" ");
       unmatched.push(message);
       onUnmatched?.(message);
       await route.fulfill({
@@ -684,10 +698,10 @@ export async function stubServerFns(
       responses[key] = value;
     },
     fail: (key, message) => {
-      failures[key] = message;
+      failures.set(key, message);
     },
     recover: (key) => {
-      delete failures[key];
+      failures.delete(key);
     },
     delay: (key, ms) => {
       delays[key] = ms;

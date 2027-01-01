@@ -21,14 +21,14 @@ type Strictness = { strict?: boolean };
 /** Secret card ids the caller already holds a copy of. Their own rows only. */
 export async function viewerSecretCardIds(
   me: string,
-  { strict = false }: Strictness = {},
+  { strict = false, cardIds }: Strictness & { cardIds?: string[] } = {},
 ): Promise<ReadonlySet<string>> {
   const sb = await adminDb();
-  const { data, error } = await sb
-    .from("secret_card_pulls")
-    .select("secret_card_id")
-    .eq("participant_id", me)
-    .returns<Pick<SecretPullRow, "secret_card_id">[]>();
+  const query = sb.from("secret_card_pulls").select("secret_card_id").eq("participant_id", me);
+  // A bounded receipt queries only its candidates. Duplicate copies must not
+  // crowd a different owned card out of the first PostgREST page.
+  if (cardIds) query.in("secret_card_id", cardIds).eq("is_duplicate", false);
+  const { data, error } = await query.returns<Pick<SecretPullRow, "secret_card_id">[]>();
   if (strict && error) throw error;
   return new Set((data ?? []).map((r) => r.secret_card_id));
 }

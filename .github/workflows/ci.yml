@@ -118,13 +118,13 @@ jobs:
   # gate now, like the two above, because leaving it advisory is how a suite
   # goes stale — nobody reads a red that blocks nothing.
   #
-  # Thirty minutes: the suite takes fourteen on a quick runner and half as long
-  # again on a slow one, and at twenty it was cut off nine tests from the end
-  # with nothing wrong.
+  # The 30-minute job limit cut off both main and the pull-activity suite
+  # partway through the desktop project. Allow both projects to finish on a
+  # slower runner. Individual test timeouts and retries stay the same.
   e2e:
     name: e2e
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout

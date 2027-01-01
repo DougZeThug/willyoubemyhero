@@ -499,3 +499,100 @@
 .nf-page[data-narrow] {
   max-width: calc(720px + 2 * var(--spacing-page-x));
 }
+
+/* ---- Who pulled you ----------------------------------------------------------- */
+.nf-pull-sheet {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.nf-pull-sheet :focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: -3px;
+}
+.nf-pull-sheet .nf-btn:not(.nf-btn-alt, .nf-btn-ghost):focus-visible {
+  outline-color: var(--primary-foreground);
+}
+.nf-pull-pad {
+  padding: 16px 18px;
+}
+.nf-pull-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32%;
+  align-items: center;
+  gap: 8px;
+  padding: 19px 18px 12px;
+  background:
+    radial-gradient(circle at 84% 47%, oklch(0.41 0.19 296 / 62%), transparent 45%), var(--ink);
+  border-bottom: 1px solid var(--line);
+  --title-size: clamp(2.25rem, 10.7cqi, 3.25rem);
+}
+.nf-pull-prior {
+  border-bottom: 1px solid var(--line);
+}
+.nf-pull-prior .nf-line {
+  border: 0;
+}
+.nf-pull-receipt {
+  padding: 10px 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+}
+.nf-pull-receipt dt {
+  font-size: 0.6875rem;
+  letter-spacing: -0.02em;
+}
+.nf-pull-switch {
+  flex: none;
+  width: 42px;
+  padding: 3px;
+  background: var(--muted-foreground);
+  border-radius: 20px;
+}
+.nf-pull-switch::after {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+[aria-pressed="true"] .nf-pull-switch {
+  background: var(--mint);
+}
+[aria-pressed="true"] .nf-pull-switch::after {
+  margin-left: auto;
+}
+@container (max-width: 20rem) {
+  .nf-pull-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nf-pull-hero > img {
+    display: none;
+  }
+  .nf-pull-receipt {
+    grid-template-columns: 1fr;
+    padding: 6px 14px;
+  }
+  .nf-pull-receipt > div {
+    flex-flow: row wrap;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .nf-pull-receipt > div + div {
+    border-top: 1px solid oklch(0.226 0.064 298 / 38%);
+    border-left: 0;
+  }
+}
+@container (max-width: 15rem) {
+  .nf-pull-sheet .nf-line {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .nf-pull-sheet .nf-line .nf-line-icon {
+    display: none;
+  }
+}

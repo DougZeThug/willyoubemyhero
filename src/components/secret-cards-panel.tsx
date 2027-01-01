@@ -1,3 +1,4 @@
+import { UnlinkedCards } from "./pull-subjects";
 import { useRef, useState } from "react";
 import { secretCardsKey } from "@/lib/query-keys";
 import { plural } from "@/components/plural";
@@ -181,10 +182,11 @@ export function SecretCardsPanel() {
     // a retry replays it rather than dealing a second copy. Keyed by card and
     // recipient, so changing either starts a new grant.
     const intent = `${card.id}:${participantId}`;
-    if (grantKeys.current.get(intent) === undefined) {
-      grantKeys.current.set(intent, newClientKey());
+    let grantKey = grantKeys.current.get(intent);
+    if (grantKey === undefined) {
+      grantKey = newClientKey();
+      grantKeys.current.set(intent, grantKey);
     }
-    const grantKey = grantKeys.current.get(intent)!;
     const ok = await save(
       grantFn({ data: { participantId, cardId: card.id, grantKey } }).then((r) => {
         grantKeys.current.delete(intent);
@@ -243,6 +245,8 @@ export function SecretCardsPanel() {
         busy={busy}
         run={run}
       />
+
+      <UnlinkedCards cards={cards} onEdit={setEditing} />
 
       <SecretDepthFiles cards={cards} />
 
@@ -328,10 +332,10 @@ export function SecretCardsPanel() {
                       onLookRowChange={(active) =>
                         setLookRow((prev) => (active ? card.id : prev === card.id ? null : prev))
                       }
-                      onSaveWeight={(raw) => void saveWeight(card.id, raw)}
+                      onSaveWeight={(raw) => saveWeight(card.id, raw)}
                       onSaveLook={(look) => saveLook(card.id, look)}
                       onSaveCollection={(collection) => saveLook(card.id, { collection })}
-                      onGrant={() => void grant(card)}
+                      onGrant={() => grant(card)}
                       onEdit={() => setEditing(card.id)}
                     />
                   ))}
@@ -344,6 +348,7 @@ export function SecretCardsPanel() {
 
       <SecretCardEditSheet
         card={editingCard}
+        roster={roster}
         claimedMembers={list.data?.claimedMembers ?? 0}
         sets={sets}
         pickerSets={pickerSets}

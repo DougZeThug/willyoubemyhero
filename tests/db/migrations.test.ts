@@ -145,6 +145,18 @@ describe("migrations", () => {
   });
 
   it.each([
+    [
+      "the private pull activity RPCs",
+      [
+        "pull_change",
+        "pull_device",
+        "pull_dispatch",
+        "pull_history",
+        "pull_link",
+        "pull_subjects",
+        "pull_summary",
+      ],
+    ],
     ["the three award RPCs", ["cast_award_vote", "close_award_voting", "reopen_award_voting"]],
     // A replace deletes before inserting; one RPC is what makes a failed insert leave the run
     // intact.

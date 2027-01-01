@@ -304,6 +304,18 @@ claimed code are for somebody on the roster. A friend who only saved a name is t
 cards are under that name, and that a code opens the collection of the player it was given to. While the
 roster has not been read, the line says neither.
 
+When tracking is on, **Who pulled you** appears between the pack count and the
+streak for verified members with an eligible public print. That includes a
+standalone collector with an approved link to a print. Guests never see this
+row. A little camera opens your private history.
+Each entry is a pack. Two prints of you in one pack count as two pulls and one
+collector. **Holders now** counts each other verified person with one or more
+of your cards once. Standalone collectors count too, even if they got their
+copy before tracking began. The person who opened the pack
+decides whether you can see their name. You can inspect a print if you have your
+own copy. Personal includes **Pull alerts & privacy**, even if your only choice
+is whether to share your name when you pull somebody else.
+
 ## Sound, touch and motion
 
 Sound is **off until somebody turns it on**. The switch is in the menu, on You and on the
@@ -324,6 +336,12 @@ pack screen. A phone that had already chosen keeps its choice. The rest is in
 
 ## Open questions and verification
 
+- **Who pulled you** was reviewed in Chromium with simulated deals at phone and
+  desktop sizes, including the empty state, an anonymous draw, a named draw,
+  blocked permission and 200% text. These checks used the Phase 1 branch based
+  on `2c32cf9`. A real two-device test of sharing, revocation and switched
+  accounts is still needed. See the [pilot checklist](../../docs/pull-activity.md).
+  Personal push stays off pending exact device verification and an isolated test.
 - Seen in a desktop browser with made-up cards, at phone and desktop sizes. Not yet tried on
   a real phone: the smoothness of the foil and of the mascot, haptics, tilt, the sound itself, Safari on iOS
   and an update over an installed app.

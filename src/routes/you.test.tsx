@@ -33,6 +33,18 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   };
 });
 
+const pulls = vi.hoisted(() => ({
+  summary: null as import("@/lib/pull-activity").PullSummary | null,
+  show: vi.fn(),
+  settingsFromHere: vi.fn(),
+}));
+vi.mock("@/hooks/use-pull-activity", () => ({
+  usePullActivity: () => ({
+    summary: pulls.summary,
+    newPull: Boolean(pulls.summary?.eligible && pulls.summary.indicator && pulls.summary.unread),
+  }),
+}));
+vi.mock("@/hooks/use-pull-layers", () => ({ usePullLayers: () => pulls }));
 vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
 vi.mock("@tanstack/react-start", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -42,7 +54,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (...args: unknown[]) => useQuery(...args),
   useQueryClient: () => ({
-    cancelQueries: vi.fn(async () => {}),
+    cancelQueries: vi.fn(() => Promise.resolve()),
     clear: vi.fn(),
     getQueryData: vi.fn(),
   }),
@@ -143,7 +155,7 @@ const streak = {
 const COLLECTION = {
   // One spare among three, whatever the copies come to.
   collection: Object.fromEntries(
-    [1, 3, 1].map((count, i) => [ROSTER[i]!.id, { count, pulledAt: 1, tier: "base" }]),
+    [1, 3, 1].map((count, i) => [ROSTER[i].id, { count, pulledAt: 1, tier: "base" }]),
   ),
   collectedCount: 3,
   packsOpened: 7,
@@ -175,6 +187,7 @@ const secret = (id: string, name: string, count: number) => ({
 const SECRETS = [secret("sec-gary", "Gary The Grill", 2), secret("sec-gazebo", "The Gazebo", 1)];
 
 beforeEach(() => {
+  pulls.summary = null;
   resetFixtureIds();
   useMySecrets.mockReturnValue({ data: { cards: SECRETS, pulled: 2 } });
   // The breadcrumb outlives its token by design, so it also outlives a test.
@@ -609,7 +622,7 @@ describe("/you", () => {
   });
 
   describe("the Clubhouse", () => {
-    const clubhouse = () => screen.queryByRole("region", { name: "Clubhouse" });
+    const clubhouse = () => screen.getByRole("region", { name: "Clubhouse" });
     const season = (over: Record<string, unknown>) =>
       useEventBundle.mockReturnValue(
         settledBundle({ event: { id: EVENT_ID, name: "Draft Combine", active: true, ...over } }),
@@ -622,7 +635,7 @@ describe("/you", () => {
       signedOut(false);
       season({ dust_enabled: false, nav_hidden: ["board", "league"] });
       render(<YouPage />);
-      expect(clubhouse()).toBeNull();
+      expect(screen.queryByRole("region", { name: "Clubhouse" })).toBeNull();
       expect(screen.queryByRole("heading", { name: "Clubhouse" })).toBeNull();
       expect(screen.getByRole("region", { name: "Personal" })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /^Party code/ })).toHaveAttribute("href", "/party");
@@ -632,7 +645,7 @@ describe("/you", () => {
       dust.balance = 0;
       season({ dust_enabled: true, nav_hidden: ["board", "league"] });
       render(<YouPage />);
-      const rows = within(clubhouse()!).getAllByRole("link");
+      const rows = within(clubhouse()).getAllByRole("link");
       expect(rows).toHaveLength(1);
       expect(rows[0]).toHaveTextContent(/^0 dust/);
     });
@@ -641,7 +654,7 @@ describe("/you", () => {
       season({ dust_enabled: true, nav_hidden: [] });
       render(<YouPage />);
       expect(
-        within(clubhouse()!)
+        within(clubhouse())
           .getAllByRole("link")
           .map((row) => row.getAttribute("href")),
       ).toEqual(["/players/shop", "/leaderboard", "/league", "/awards"]);
@@ -686,7 +699,7 @@ describe("/you", () => {
     const shelf = within(screen.getByRole("region", { name: "Milestones" }));
     expect(shelf.getByText("1 earned")).toBeInTheDocument();
     expect(shelf.queryByRole("heading", { name: "Complete sets" })).toBeNull();
-    expect(shelf.getAllByRole("listitem").map((li) => li.lastChild!.textContent)).toEqual([
+    expect(shelf.getAllByRole("listitem").map((li) => li.lastChild?.textContent)).toEqual([
       "Three Days Waiting",
       "One Week 3 more days",
       "Two Weeks 10 more days",
@@ -707,9 +720,9 @@ describe("/you", () => {
     const shelf = within(screen.getByRole("region", { name: "Milestones" }));
     expect(shelf.getByText("3 earned")).toBeInTheDocument();
     const [sets] = shelf.getAllByRole("list");
-    expect(sets!.querySelectorAll(".nf-medal > .nf-emblem")).toHaveLength(2);
+    expect(sets.querySelectorAll(".nf-medal > .nf-emblem")).toHaveLength(2);
     // The size it had that day, whatever has joined the set since. One without a day says no day.
-    const [pets, porch] = within(sets!).getAllByRole("listitem");
+    const [pets, porch] = within(sets).getAllByRole("listitem");
     expect(pets).toHaveTextContent(/Pets Completed with 9 · 4 Dec$/);
     expect(porch).toHaveTextContent(/Porch Lights Completed with 9$/);
     trophies.current = [];
@@ -732,8 +745,8 @@ describe("/you", () => {
     // Gold, but the gold ribbon does not reach it: this run has yet to start.
     const [three, week] = within(shelf).getAllByRole("listitem");
     expect(three).toHaveTextContent("Three Days Earned");
-    expect(week!.lastChild).toHaveTextContent(/^One Week$/);
-    expect(three!.parentElement!.style.getPropertyValue("--at")).toBe("0");
+    expect(week.lastChild).toHaveTextContent(/^One Week$/);
+    expect(three.parentElement?.style.getPropertyValue("--at")).toBe("0");
   });
 
   it("mutes the sound, and gives haptics the switch they have never had anywhere", async () => {
@@ -757,5 +770,66 @@ describe("/you", () => {
     await userEvent.click(screen.getByRole("button", { name: /tilt/i }));
     expect(requestGyroAccess).toHaveBeenCalled();
     expect(isTiltWanted()).toBe(wanted);
+  });
+});
+
+describe("Who pulled you on the pass page", () => {
+  it("puts the camera after the packs and before Daily streak without changing the three pass facts", async () => {
+    pulls.summary = {
+      eligible: true,
+      indicator: true,
+      unread: true,
+      showName: false,
+      today: "2027-01-02",
+      week: 1,
+      latest: { name: "Alex", day: "2027-01-02", count: 1 },
+    };
+    render(<YouPage />);
+    const camera = screen.getByRole("button", {
+      name: /Who pulled you.*Alex pulled you today.*New/,
+    });
+    expect(
+      screen.getByText(/7 packs opened/).compareDocumentPosition(camera) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      camera.compareDocumentPosition(screen.getByRole("button", { name: /Daily streak/ })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("region", { name: "Collector pass" }).querySelectorAll("dt"),
+    ).toHaveLength(3);
+    await userEvent.click(camera);
+    expect(pulls.show).toHaveBeenCalled();
+  });
+  it("keeps an unread name and stamp off the pass when the indicator is off", () => {
+    pulls.summary = {
+      eligible: true,
+      indicator: false,
+      unread: true,
+      showName: false,
+      today: "2027-01-02",
+      week: 1,
+      latest: { name: "Alex", day: "2027-01-02", count: 1 },
+    };
+    render(<YouPage />);
+    const row = screen.getByRole("button", { name: /Who pulled you/ });
+    expect(row).toHaveTextContent("1 pull in the last 7 days");
+    expect(row).not.toHaveTextContent(/Alex|New/);
+  });
+  it("leaves only name settings to a verified member without an approved card", async () => {
+    pulls.summary = {
+      eligible: false,
+      indicator: false,
+      unread: false,
+      showName: false,
+      today: "2027-01-02",
+      week: 0,
+      latest: null,
+    };
+    render(<YouPage />);
+    expect(screen.queryByText("Who pulled you")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Pull alerts & privacy/ }));
+    expect(pulls.settingsFromHere).toHaveBeenCalled();
   });
 });

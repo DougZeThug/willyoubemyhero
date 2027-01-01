@@ -7,6 +7,7 @@
 export const STORAGE_KEYS = {
   // localStorage
   deviceId: "wwbh:device-id",
+  pullDevice: "wwbh:pull-device",
   adminToken: "wwbh:admin-token",
   adminTokenOwner: "wwbh:admin-token-owner",
   memberToken: "wwbh:member-token",
