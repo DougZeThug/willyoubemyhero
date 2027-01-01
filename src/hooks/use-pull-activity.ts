@@ -99,8 +99,10 @@ export function usePullHistory(member: string, enabled: boolean) {
   const read = useServerFn(getPullHistory);
   // Refresh the pages already on screen, without jumping to a pack that just landed.
   const head = useRef<string | null>(null);
-  return useInfiniteQuery({
-    queryKey: pullHistoryKey(member, visit),
+  const qc = useQueryClient();
+  const queryKey = pullHistoryKey(member, visit);
+  const query = useInfiniteQuery({
+    queryKey,
     enabled,
     ...privateRead,
     retry: false,
@@ -116,6 +118,12 @@ export function usePullHistory(member: string, enabled: boolean) {
     },
     getNextPageParam: (page) => page.next,
   });
+  // A removed receipt can invalidate the anchor. Only an explicit retry starts over.
+  function restart() {
+    head.current = null;
+    return qc.resetQueries({ queryKey, exact: true });
+  }
+  return { query, restart };
 }
 
 /** Only a row actually entering the viewport earns a receipt. Never mark a whole page on fetch. */

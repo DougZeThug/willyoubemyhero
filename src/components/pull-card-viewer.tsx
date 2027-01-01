@@ -77,7 +77,8 @@ function RosterCopy({ card, close }: Back & { card: Extract<PullCard, { kind: "r
   });
   const urls = useEventCardUrls(card.eventId);
   const back = useEventCardBack(card.eventId);
-  if (bundle.isError) return <Waiting close={close} retry={() => bundle.refetch()} />;
+  if (bundle.isError || bundle.data?.failed.includes("event_participants"))
+    return <Waiting close={close} retry={() => bundle.refetch()} />;
   if (bundle.isPending) return <Waiting close={close} />;
   const ep = bundle.data.participants.find((row) => row.id === card.id);
   if (!ep) return <Waiting close={close} missing />;

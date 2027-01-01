@@ -295,6 +295,27 @@ describe("pull receipts", () => {
     expect(await summary(outsider)).toBeNull();
     expect((await summary(alice)).showName).toBe(false);
   });
+  it("preserves an approved slot when the destination was linked after the deal", async () => {
+    await friend();
+    const card = await setUpSpecial();
+    await link(card, [outsider]);
+    await open(bob);
+    const roster = (await history()).moments[0];
+    expect(roster.count).toBe(1);
+    expect((await history(outsider)).total).toBe(1);
+
+    // The original roster credit and the retiring collector's secret slot share a deal.
+    await link(card, [outsider, alice], await levels(card));
+    expect((await history()).total).toBe(1);
+    await sql("UPDATE public.participants SET active=false WHERE id=$1", [outsider]);
+    await sql("SELECT pull_activity.consolidate($1,$2)", [outsider, alice]);
+    expect(await history()).toMatchObject({
+      total: 2,
+      moments: [{ key: roster.key, count: 2 }],
+    });
+    await link(card, [], await levels(card));
+    expect((await history()).moments).toMatchObject([{ key: roster.key, count: 1 }]);
+  });
   it("quiets imported subject history but preserves other recipients’ original read state", async () => {
     await friend();
     await change(outsider, "showName", true);

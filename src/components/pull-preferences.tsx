@@ -19,6 +19,7 @@ const PUSH_STATUS = {
   pending: "Checking this device…",
   unbound: "Permission alone isn’t enough. This device still needs to be linked.",
   error: "Couldn’t confirm alerts on this device.",
+  revokeFailed: "Couldn’t turn off alerts on this device.",
   on: "On for this device.",
   off: "",
 };
@@ -59,9 +60,9 @@ function PullDevice({ member, close }: { member: string; close: () => void }) {
           </button>
         </>
       )}
-      {(status === "on" || retry) && (
+      {(status === "on" || retry || status === "revokeFailed") && (
         <button type="button" className="nf-btn nf-btn-alt mt-2 w-full" onClick={disable}>
-          Turn off on this device
+          {status === "revokeFailed" ? "Try again" : "Turn off on this device"}
         </button>
       )}
     </section>

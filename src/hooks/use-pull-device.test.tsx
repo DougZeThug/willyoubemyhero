@@ -1,10 +1,16 @@
 import { webcrypto } from "node:crypto";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor, render, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMemberToken, setMemberToken } from "@/lib/member-token";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { needsHomeScreen, usePullDevice, usePullDeviceCleanup } from "./use-pull-device";
+import { PullPreferences } from "@/components/pull-preferences";
+vi.mock("@/lib/pull-activity.functions", () => ({ savePullPreference: vi.fn() }));
+vi.mock("@tanstack/react-start", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-start")>()),
+  useServerFn: (fn: unknown) => fn,
+}));
 const api = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/push.functions", () => ({ pullDevice: api }));
 
@@ -16,6 +22,7 @@ const key = STORAGE_KEYS.pullDevice;
 const alias = `pull_${"a".repeat(64)}`;
 let grant: NotificationPermission = "default";
 let online = true;
+let endpoint: string;
 function member(name: string) {
   setMemberToken(`m.${name}.${Date.now() + 60000}.test`, name);
 }
@@ -31,6 +38,7 @@ beforeEach(() => {
   member(phone);
   grant = "default";
   online = true;
+  endpoint = "https://push.invalid/test";
   permission.mockResolvedValue("default");
   api.mockImplementation(({ data }) =>
     Promise.resolve(
@@ -58,10 +66,7 @@ beforeEach(() => {
       getRegistration: vi.fn().mockResolvedValue({
         active: { scriptURL: "https://app.invalid/progressier.js" },
         pushManager: {
-          getSubscription: vi.fn().mockResolvedValue({
-            endpoint: "https://push.invalid/test",
-            expirationTime: null,
-          }),
+          getSubscription: vi.fn(() => Promise.resolve({ endpoint, expirationTime: null })),
         },
       }),
     },
@@ -132,6 +137,66 @@ describe("device enrollment", () => {
     await waitFor(() => expect(result.current.status).toBe("off"));
     expect(localStorage.getItem(key)).toBeNull();
   });
+  it.each(["status", "confirm"])(
+    "rejects a stale on reply after the subscription changes during %s",
+    async (phase) => {
+      grant = "granted";
+      if (phase === "status") localStorage.setItem(key, `${phone}:${"b".repeat(64)}`);
+      api.mockImplementation(({ data }) => {
+        if (data.action === phase) {
+          endpoint = "https://push.invalid/replacement";
+          return Promise.resolve({ status: "on" });
+        }
+        return Promise.resolve(
+          data.action === "start" ? { status: "pending", alias } : { status: "off" },
+        );
+      });
+      const { result } = settings();
+      if (phase === "confirm") {
+        await waitFor(() => expect(result.current.status).toBe("off"));
+        act(() => result.current.enable());
+      }
+      await waitFor(() => expect(result.current.status).toBe("unbound"));
+      expect(api.mock.calls.map(([request]) => request.data.action)).toContain(phase);
+      expect(revoke).toHaveBeenCalledOnce();
+      expect(localStorage.getItem(key)).toBeNull();
+    },
+  );
+
+  it("retries a failed turn-off without starting another enrollment", async () => {
+    grant = "granted";
+    revoke.mockResolvedValueOnce({ ok: false, status: 503 });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PullPreferences
+          member={phone}
+          close={vi.fn()}
+          summary={{
+            eligible: true,
+            showName: false,
+            indicator: true,
+            unread: false,
+            today: "2027-01-01",
+            latest: null,
+            week: 0,
+          }}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByText("Turn on push alerts"));
+    fireEvent.click(await screen.findByText("Turn off on this device"));
+    fireEvent.click(await screen.findByText("Try again"));
+    await screen.findByText("Turn on push alerts");
+    expect(revoke).toHaveBeenCalledTimes(2);
+    expect(add).toHaveBeenCalledOnce();
+    expect(api.mock.calls.map(([request]) => request.data.action)).toEqual([
+      "status",
+      "start",
+      "confirm",
+    ]);
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
   it.each(["permission", "account"])(
     "ignores slow SDK completion after %s changes",
     async (change) => {
@@ -187,7 +252,7 @@ describe("device enrollment", () => {
       expect.objectContaining({ signal: controller.signal }),
     );
     act(() => controller.abort(new DOMException("Request timed out", "TimeoutError")));
-    await waitFor(() => expect(result.current.status).toBe("error"));
+    await waitFor(() => expect(result.current.status).toBe("revokeFailed"));
     expect(localStorage.getItem(key)).toBe(`:${capability}`);
 
     act(() => result.current.disable());

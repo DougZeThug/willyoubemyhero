@@ -77,6 +77,48 @@ describe("People featured", () => {
     });
   });
 
+  it("reloads changed links after a conflict and requires fresh approval", async () => {
+    const { wrapper } = createQueryWrapper();
+    const user = userEvent.setup();
+    const people = [
+      { id: "one", name: "Robin", collector: false },
+      { id: "two", name: "Terry", collector: false },
+    ];
+    vi.mocked(getPullSubjects)
+      .mockResolvedValueOnce({ people, links: [] })
+      .mockResolvedValueOnce({
+        people,
+        links: [{ cardId: "example", subjectId: "two", generation: "current" }],
+      })
+      .mockResolvedValueOnce({
+        people,
+        links: people.map(({ id }) => ({ cardId: "example", subjectId: id, generation: id })),
+      });
+    vi.mocked(savePullSubjects).mockRejectedValueOnce(new Error("conflict"));
+    render(<FeaturedPeople cardId="example" roster={[]} />, { wrapper });
+    await user.click(await screen.findByRole("checkbox", { name: /Robin/ }));
+    await user.click(screen.getByRole("checkbox", { name: /I verified/ }));
+    await user.click(screen.getByRole("button", { name: "Save featured people" }));
+    await user.click(await screen.findByRole("button", { name: "Refresh featured people" }));
+    await screen.findByRole("checkbox", { name: /Terry/, checked: true });
+    expect(screen.getByRole("checkbox", { name: /Robin/ })).not.toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: /Robin/ }));
+    expect(screen.getByRole("checkbox", { name: /I verified/ })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Save featured people" })).toBeDisabled();
+    expect(savePullSubjects).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("checkbox", { name: /I verified/ }));
+    await user.click(screen.getByRole("button", { name: "Save featured people" }));
+    await screen.findByText("2 links saved");
+    expect(savePullSubjects).toHaveBeenLastCalledWith({
+      data: {
+        cardId: "example",
+        ids: ["two", "one"],
+        expected: ["current"],
+        approved: true,
+      },
+    });
+  });
+
   it("allows the 50th person and lets the commissioner replace someone at the limit", async () => {
     const { wrapper } = createQueryWrapper();
     const user = userEvent.setup();

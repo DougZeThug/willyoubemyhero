@@ -206,7 +206,15 @@ BEGIN
   DELETE FROM pull_activity.moments WHERE (collector_id=_from AND subject_id=_into)
                                       OR (collector_id=_into AND subject_id=_from);
   UPDATE pull_activity.moments SET collector_id=_into, consent=NULL WHERE collector_id=_from;
-  -- If both names were linked to the same print it already has a credit.
+  -- The destination may have been linked only after the deal. Repoint
+  -- historical slots to its surviving approval before the old link cascades.
+  -- Only an existing credit for the very same deal and slot is a duplicate.
+  UPDATE pull_activity.slots s SET generation=b.generation
+    FROM pull_activity.links a JOIN pull_activity.links b ON a.card_id=b.card_id
+    WHERE a.subject_id=_from AND b.subject_id=_into AND s.generation=a.generation
+      AND NOT EXISTS (
+        SELECT FROM pull_activity.slots d
+        WHERE d.deal_id=s.deal_id AND d.subject_id=_into AND d.ordinal=s.ordinal);
   DELETE FROM pull_activity.links a USING pull_activity.links b
     WHERE a.subject_id=_from AND b.subject_id=_into AND a.card_id=b.card_id;
   UPDATE pull_activity.links SET subject_id=_into WHERE subject_id=_from;

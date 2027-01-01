@@ -509,6 +509,9 @@
   outline: 3px solid var(--mint);
   outline-offset: -3px;
 }
+.nf-pull-sheet .nf-btn:not(.nf-btn-alt, .nf-btn-ghost):focus-visible {
+  outline-color: var(--primary-foreground);
+}
 .nf-pull-pad {
   padding: 16px 18px;
 }

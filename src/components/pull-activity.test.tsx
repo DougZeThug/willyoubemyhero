@@ -11,6 +11,7 @@ import { setMemberToken, clearMemberToken } from "@/lib/member-token";
 import type { PullHistory, PullMoment, PullSummary } from "@/lib/pull-activity";
 
 const server = vi.hoisted(() => ({
+  getEventBundle: vi.fn(),
   getPullSummary: vi.fn(),
   getPullHistory: vi.fn(),
   getPullMoment: vi.fn(),
@@ -20,6 +21,11 @@ const server = vi.hoisted(() => ({
 }));
 const device = vi.hoisted(() => ({ status: "off", enable: vi.fn(), disable: vi.fn() }));
 vi.mock("@/lib/pull-activity.functions", () => server);
+vi.mock("@/lib/event.functions", () => ({ getEventBundle: server.getEventBundle }));
+vi.mock("@/hooks/use-photo-urls", () => ({
+  useEventCardUrls: () => ({ data: undefined }),
+  useEventCardBack: () => ({ data: undefined }),
+}));
 vi.mock("@tanstack/react-start", async (orig) => ({
   ...(await orig<typeof import("@tanstack/react-start")>()),
   useServerFn: (fn: unknown) => fn,
@@ -147,6 +153,36 @@ describe("private pull activity", () => {
     expect(server.acknowledgePulls).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps background reads anchored but restarts pagination on explicit retry", async () => {
+    const client = new QueryClient();
+    server.getPullHistory
+      .mockResolvedValueOnce({ ...page, next: "older" })
+      .mockResolvedValueOnce({ ...page, moments: [{ ...latest, key: "old", name: "Sam" }] })
+      .mockRejectedValueOnce(new Error("anchor removed"))
+      .mockResolvedValueOnce({
+        ...page,
+        moments: [{ ...latest, key: "new", name: "June" }],
+        next: "next",
+      });
+    render(
+      <QueryClientProvider client={client}>
+        <PullSheet member="me" summary={summary} layers={layers} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByText("Show more"));
+    await screen.findByText("Sam pulled you");
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    const retry = await screen.findByText("Try again");
+    expect(server.getPullHistory).toHaveBeenLastCalledWith({ data: { head: "first" } });
+    fireEvent.click(retry);
+    await screen.findByText("June pulled you");
+    expect(server.getPullHistory).toHaveBeenLastCalledWith({ data: { head: undefined } });
+    expect(screen.getByText("Show more")).toBeInTheDocument();
+    expect(screen.queryByText("Sam pulled you")).toBeNull();
+  });
+
   it("does not count an error as zero or mark a failed read, and recovers to a kind empty state", async () => {
     server.getPullHistory
       .mockRejectedValueOnce(new Error("failed"))
@@ -194,6 +230,27 @@ describe("private pull activity", () => {
     } finally {
       online.mockRestore();
     }
+  });
+  it("offers retry when the bundle omitted participants after a read failure", async () => {
+    const card = {
+      kind: "roster" as const,
+      id: "ep",
+      eventId: "event",
+      edition: "gold" as const,
+      count: 1,
+    };
+    const selected = { owner: "me", key: latest.key, card };
+    server.getPullMoment.mockResolvedValueOnce({ ...latest, cards: [card] });
+    server.getEventBundle
+      .mockResolvedValueOnce({ failed: ["event_participants"], participants: [] })
+      .mockResolvedValueOnce({ failed: [], participants: [] });
+    mount(<PullSheet member="me" summary={summary} layers={{ ...layers, selected }} />);
+    const retry = await screen.findByText("Try again");
+    expect(screen.queryByText(/isn’t available in your Vault/u)).toBeNull();
+    fireEvent.click(retry);
+    await screen.findByText(/isn’t available in your Vault/u);
+    expect(server.getEventBundle).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("card-viewer")).toBeNull();
   });
   it("never mounts a stale card if entitlement disappears before the tap", async () => {
     const selected = {

@@ -215,13 +215,19 @@ type HistoryProps = {
   expanded: string | null;
   toggle: (key: string | null) => void;
 };
-function History({ member, history, see, expanded, toggle }: HistoryProps) {
+function History({
+  member,
+  history: { query: history, restart },
+  see,
+  expanded,
+  toggle,
+}: HistoryProps) {
   const pages = history.data?.pages ?? [];
   const page = pages[0];
   if (history.isError && !history.isFetchNextPageError)
     return (
       <div className="nf-pull-pad">
-        <ReadFailed says="Couldn’t read your pull history." onRetry={() => history.refetch()} />
+        <ReadFailed says="Couldn’t read your pull history." onRetry={restart} />
       </div>
     );
   if (!page)

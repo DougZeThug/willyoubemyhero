@@ -18,7 +18,16 @@ import { pullDeviceKey } from "@/lib/query-keys";
 const key = STORAGE_KEYS.pullDevice;
 const noDigest = "0".repeat(64);
 type Status =
-  "unavailable" | "ios" | "off" | "pending" | "denied" | "unbound" | "on" | "error" | "offline";
+  | "unavailable"
+  | "ios"
+  | "off"
+  | "pending"
+  | "denied"
+  | "unbound"
+  | "on"
+  | "error"
+  | "offline"
+  | "revokeFailed";
 type SDK = { add: (value: { id: string }) => unknown };
 const sdk = () => (window as Window & { progressier?: SDK }).progressier;
 const owner = () => memberTokenParticipant(getMemberToken());
@@ -120,8 +129,18 @@ async function subscriptionHash() {
   }
 }
 
-function stillBound(capability: string | undefined, sub: string | null) {
-  return capability && sub && granted() && saved()?.capability === capability;
+// The browser can replace an endpoint while the server is checking it.
+// Never revoke a newer enrollment that won the race on this handset.
+async function checkedBinding(
+  record: string,
+  subscription: string,
+  active: () => boolean,
+): Promise<Status> {
+  const live = await subscriptionHash();
+  if (readStored(key) !== record) return "unbound";
+  if (active() && granted() && live === subscription) return "on";
+  await revoke();
+  return "unbound";
 }
 
 async function currentSubscription(device: ReturnType<typeof saved>) {
@@ -134,7 +153,7 @@ async function currentSubscription(device: ReturnType<typeof saved>) {
 async function statusFor(member: string | null): Promise<Status> {
   if (!member || owner() !== member) return "unavailable";
   const old = saved();
-  if (shouldRevoke(old, member) && !(await revoke())) return "error";
+  if (shouldRevoke(old, member) && !(await revoke())) return "revokeFailed";
   const current = saved();
   const sub = await currentSubscription(current);
   const result = await pullDevice({
@@ -147,7 +166,9 @@ async function statusFor(member: string | null): Promise<Status> {
   if (owner() !== member || result.status === "unavailable") return "unavailable";
   const help = deviceHelp();
   if (help) return help;
-  if (result.status === "on" && stillBound(current?.capability, sub)) return "on";
+  if (result.status === "on" && current && sub) {
+    return checkedBinding(`${member}:${current.capability}`, sub, () => owner() === member);
+  }
   if (result.status === "error") return "error";
   return current ? "unbound" : "off";
 }
@@ -222,7 +243,7 @@ async function enroll(member: string, active: () => boolean): Promise<Status> {
     if (readStored(key) === record) await revoke();
     return "unbound";
   }
-  return confirmed.status === "on" ? "on" : "unbound";
+  return confirmed.status === "on" ? checkedBinding(record, subscription, active) : "unbound";
 }
 
 export function usePullDevice(member: string | null) {
@@ -259,7 +280,7 @@ export function usePullDevice(member: string | null) {
         : (query.data ?? "pending");
   async function change(enable: boolean) {
     if (!member || !online || !navigator.onLine || busy.current || owner() !== member) return;
-    if (enable && (status === "unavailable" || status === "pending" || status === "ios")) return;
+    if (enable && ["unavailable", "pending", "ios", "revokeFailed"].includes(status)) return;
     const version = generation.current;
     const active = () => generation.current === version && owner() === member && navigator.onLine;
     const queryKey = pullDeviceKey(member);
@@ -279,10 +300,10 @@ export function usePullDevice(member: string | null) {
     try {
       const operation = enable
         ? enroll(member, active)
-        : revoke().then<Status>((ok) => (ok ? "off" : "error"));
+        : revoke().then<Status>((ok) => (ok ? "off" : "revokeFailed"));
       [answer] = await Promise.all([operation, cancellation]);
     } catch {
-      answer = "error";
+      answer = enable ? "error" : "revokeFailed";
     } finally {
       if (generation.current === version) {
         busy.current = false;

@@ -35,6 +35,15 @@ Compare the mint dot on You with an outstanding trade and an unopened pack.
 Opening a pull should leave both of those cues untouched. Check that a new
 arrival during a read still shows up later.
 
+### If a pull action is interrupted
+
+| Action                               | If the write never reaches the server                                                                                 | If the write succeeds but the response is lost                                                                                  |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Read the history                     | The entry stays unread. Open it again.                                                                                | The next read shows the saved state. Repeating the acknowledgment is safe. Other pages and later arrivals keep their own state. |
+| Change name sharing or the indicator | The previous choice remains. Reopen settings to check before trying again.                                            | A fresh read shows the new choice. Turning sharing back on can only name future pulls.                                          |
+| Start phone alerts                   | Permission by itself leaves the phone unenrolled.                                                                     | Reopen settings to confirm the binding. An incomplete request expires after five minutes.                                       |
+| Turn off on this phone               | A pending revocation retries on reconnect or when the app returns to the foreground. A queued alert can still arrive. | Repeating the same revocation is safe. History and the other devices are unchanged.                                             |
+
 The sections below cover the separate Trade and Packs cues.
 
 ## The simple case
@@ -48,7 +57,7 @@ Separately, on a day you have not pulled yet, the Pack tab wears a dot in the
 secret set's own rainbow rather than the app's cyan. That one goes out when you
 pull, not when you look.
 
-## The Trade and Pack dots
+## The two dots
 
 **A trade offer is waiting.** Shown when your inbox holds at least one pending
 offer this device has not seen. Members only — a guest has no inbox and no dot.

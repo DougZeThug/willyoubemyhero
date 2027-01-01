@@ -123,7 +123,7 @@ function EditBody({
       const staged = await snapshotFile(file);
       await uploadFn({ data: { id: card.id, dataUrl: await encodeUploadImage(staged) } });
       await refetch();
-      return "Art replaced";
+      return "Art replaced. Check People featured against the new art.";
     });
   }
 

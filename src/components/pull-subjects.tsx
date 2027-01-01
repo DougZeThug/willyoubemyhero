@@ -122,6 +122,7 @@ function Picker({ cardId, people, selected, generations }: PickerProps) {
       await save({ data: { cardId, ids, expected: generations, approved } });
       await qc.invalidateQueries({ queryKey: pullSubjectsKey() });
     } catch {
+      setApproved(false);
       setFailed(true);
     } finally {
       setBusy(false);
@@ -193,9 +194,24 @@ function Picker({ cardId, people, selected, generations }: PickerProps) {
         {busy ? "Saving…" : "Save featured people"}
       </Button>
       {failed && (
-        <p role="alert">
-          Couldn’t save. Check that this card is public and refresh the list before trying again.
-        </p>
+        <>
+          <p role="alert">
+            Couldn’t save. Check that this card is public and refresh the list before trying again.
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            className="min-h-11"
+            onClick={() => {
+              setIds(selected);
+              setApproved(false);
+              setFailed(false);
+              return qc.resetQueries({ queryKey: pullSubjectsKey(), exact: true });
+            }}
+          >
+            Refresh featured people
+          </Button>
+        </>
       )}
     </fieldset>
   );
