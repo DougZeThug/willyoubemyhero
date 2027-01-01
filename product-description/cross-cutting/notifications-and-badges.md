@@ -7,8 +7,10 @@ rules for clearing the dot. A toast gives feedback for an action you just took.
 
 ## Who pulled you
 
-With pull activity enabled, a mint dot on **You** means a member opened a pack
-with a card of you in it. Open **Who pulled you** to see the story. Visiting You
+When tracking and your indicator are on, a mint dot on **You** marks an unread
+pull. Another verified member or standalone collector drew an eligible public
+print of you in a fresh pack. Your own pulls, guests, replays and private cards
+never trigger it. Open **Who pulled you** to see the story. Visiting You
 or receiving a notification leaves it unread. Only the entries actually shown
 in the activity sheet are acknowledged. That receipt follows the member across
 devices, so an older unread page or a more recent arrival can keep the dot lit.

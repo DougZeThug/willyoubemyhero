@@ -86,6 +86,11 @@ describe("device enrollment", () => {
     await waitFor(() => expect(permission).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(result.current.status).toBe("off"));
     unmount();
+    // A dismissal leaves permission at "default" across visits.
+    const dismissed = settings();
+    await waitFor(() => expect(dismissed.result.current.status).toBe("off"));
+    expect(permission).toHaveBeenCalledTimes(1);
+    dismissed.unmount();
     grant = "denied";
     const denied = settings();
     await waitFor(() => expect(denied.result.current.status).toBe("denied"));
@@ -144,6 +149,45 @@ describe("device enrollment", () => {
       expect(result.current.status).not.toBe("on");
     },
   );
+  it("keeps a timed-out revocation retryable and clears it only on success", async () => {
+    grant = "granted";
+    const { result } = settings();
+    await waitFor(() => expect(result.current.status).toBe("off"));
+    act(() => result.current.enable());
+    await waitFor(() => expect(result.current.status).toBe("on"));
+    const capability = localStorage.getItem(key)?.split(":")[1];
+    expect(capability).toMatch(/^[0-9a-f]{64}$/);
+
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(controller.signal);
+    revoke.mockImplementationOnce(
+      (_url: string, { signal }: { signal: AbortSignal }) =>
+        new Promise((_, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    );
+    act(() => result.current.disable());
+    await waitFor(() => expect(result.current.status).toBe("pending"));
+    expect(timeout).toHaveBeenCalledWith(4000);
+    expect(revoke).toHaveBeenCalledWith(
+      "/api/pulls/revoke",
+      expect.objectContaining({ signal: controller.signal }),
+    );
+    act(() => controller.abort(new DOMException("Request timed out", "TimeoutError")));
+    await waitFor(() => expect(result.current.status).toBe("error"));
+    expect(localStorage.getItem(key)).toBe(`:${capability}`);
+
+    act(() => result.current.disable());
+    await waitFor(() => expect(result.current.status).toBe("off"));
+    expect(revoke).toHaveBeenLastCalledWith(
+      "/api/pulls/revoke",
+      expect.objectContaining({ headers: { "x-pull-revoke": capability } }),
+    );
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
   it("removes ownership synchronously on offline logout and retries revocation after a switch", async () => {
     grant = "granted";
     const token = "b".repeat(64);

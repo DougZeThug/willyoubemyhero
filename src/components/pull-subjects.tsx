@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { MAX_PULL_SUBJECTS } from "@/lib/pull-activity";
 import { getPullSubjects, savePullSubjects } from "@/lib/pull-activity.functions";
 import { pullSubjectsKey } from "@/lib/query-keys";
 import { Button } from "./ui/button";
@@ -39,6 +40,7 @@ export function UnlinkedCards({
         Check the art, confirm who is pictured and leave private cards or uncertain identities
         unlinked.
       </p>
+      {open && !data && !isError && <p role="status">Loading cards…</p>}
       {isError ? (
         <Button onClick={() => refetch()}>Retry review</Button>
       ) : (
@@ -102,6 +104,7 @@ function Picker({ cardId, people, selected, generations }: PickerProps) {
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const atLimit = ids.length >= MAX_PULL_SUBJECTS;
   const changed = ids.length !== selected.length || ids.some((id) => !selected.includes(id));
   const rows = people.map((p) => ({
     id: p.id,
@@ -151,6 +154,7 @@ function Picker({ cardId, people, selected, generations }: PickerProps) {
             <input
               type="checkbox"
               checked={ids.includes(p.id)}
+              disabled={atLimit && !ids.includes(p.id)}
               onChange={(e) => {
                 setIds(e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id));
                 setApproved(false);
@@ -167,6 +171,7 @@ function Picker({ cardId, people, selected, generations }: PickerProps) {
           : ids.length
             ? `${ids.length} links saved`
             : "No links saved"}
+        {atLimit && ` · Limit of ${MAX_PULL_SUBJECTS} people reached`}
       </p>
       {changed && ids.length > 0 && (
         <label className="flex min-h-11 items-center gap-2">

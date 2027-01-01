@@ -65,12 +65,24 @@ describe("private daily push", () => {
     expect(await count("FROM pg_publication_tables WHERE schemaname='pull_activity'")).toBe(0);
   });
 
-  it("rejects stale aliases, unconfirmed, other member and expired sessions", async () => {
+  it("rejects stale aliases, unconfirmed devices and other members", async () => {
     await device("start");
     expect((await device("confirm", IDS.alice, `pull_${"d".repeat(64)}`)).status).toBe("off");
     expect((await device("confirm", IDS.bob)).status).toBe("off");
     expect(await step("claim")).toEqual({});
-    await sql("UPDATE pull_activity.devices SET expires_at=now()-interval '1 second'");
+  });
+
+  it("refuses lookup and reconfirmation of an expired enrolled binding", async () => {
+    expect((await device("start")).status).toBe("pending");
+    expect((await device("confirm")).status).toBe("on");
+    expect((await device("lookup")).status).toBe("on");
+    const expired = await sql(
+      `UPDATE pull_activity.devices SET expires_at=clock_timestamp()-interval '1 second'
+        WHERE alias=$1 AND enrolled_at IS NOT NULL RETURNING alias`,
+      [alias],
+    );
+    expect(expired).toEqual([{ alias }]);
+    expect((await device("lookup")).status).toBe("off");
     expect((await device("confirm")).status).toBe("off");
   });
 

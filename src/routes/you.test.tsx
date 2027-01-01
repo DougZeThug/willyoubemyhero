@@ -39,7 +39,10 @@ const pulls = vi.hoisted(() => ({
   settingsFromHere: vi.fn(),
 }));
 vi.mock("@/hooks/use-pull-activity", () => ({
-  usePullActivity: () => ({ summary: pulls.summary, newPull: !!pulls.summary?.unread }),
+  usePullActivity: () => ({
+    summary: pulls.summary,
+    newPull: Boolean(pulls.summary?.eligible && pulls.summary.indicator && pulls.summary.unread),
+  }),
 }));
 vi.mock("@/hooks/use-pull-layers", () => ({ usePullLayers: () => pulls }));
 vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
@@ -798,6 +801,21 @@ describe("Who pulled you on the pass page", () => {
     ).toHaveLength(3);
     await userEvent.click(camera);
     expect(pulls.show).toHaveBeenCalled();
+  });
+  it("keeps an unread name and stamp off the pass when the indicator is off", () => {
+    pulls.summary = {
+      eligible: true,
+      indicator: false,
+      unread: true,
+      showName: false,
+      today: "2027-01-02",
+      week: 1,
+      latest: { name: "Alex", day: "2027-01-02", count: 1 },
+    };
+    render(<YouPage />);
+    const row = screen.getByRole("button", { name: /Who pulled you/ });
+    expect(row).toHaveTextContent("1 pull in the last 7 days");
+    expect(row).not.toHaveTextContent(/Alex|New/);
   });
   it("leaves only name settings to a verified member without an approved card", async () => {
     pulls.summary = {

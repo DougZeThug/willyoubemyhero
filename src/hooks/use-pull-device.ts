@@ -45,6 +45,8 @@ async function revoke() {
       cache: "no-store",
       redirect: "error",
       keepalive: true,
+      // A stalled connection must leave revocation retryable, even while online.
+      signal: AbortSignal.timeout(4000),
       headers: { "x-pull-revoke": device.capability },
     });
     if (!response.ok) return false;

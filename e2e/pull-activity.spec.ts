@@ -75,6 +75,8 @@ for (const dust of [true, false]) {
     await expect(glyph.locator(".nf-tab-dot")).toBeVisible();
     await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(dust ? 5 : 4);
     expect(acknowledged(server)).toBe(false);
+    server.set("acknowledgePulls", { ok: true });
+    server.set("pullDevice", { status: "unavailable" });
     await camera(page).focus();
     await page.keyboard.press("Enter");
     await expect(drawer(page)).toBeVisible();
@@ -96,6 +98,7 @@ test("a push destination opens the same protected copy and Back returns through 
   server,
 }) => {
   await prepare(page, server);
+  server.set("acknowledgePulls", { ok: true });
   await page.goto("/you?view=pulls");
   await drawer(page).getByRole("button", { name: "See my card" }).click();
   await expect(page.getByTestId("card-viewer")).toBeVisible();
@@ -117,6 +120,7 @@ test("a failed pull read offers retry and a lost entitlement never reaches the v
   const retry = drawer(page).getByRole("button", { name: "Try again" });
   await expect(retry).toBeVisible();
   expect(acknowledged(server)).toBe(false);
+  server.set("acknowledgePulls", { ok: true });
   server.recover("getPullHistory");
   server.set("getPullMoment", null);
   await retry.click();
@@ -141,6 +145,8 @@ test("200% type, grouped pulls, separate anonymous pages and a reachable last ac
   server,
 }) => {
   await prepare(page, server);
+  server.set("acknowledgePulls", { ok: true });
+  server.set("pullDevice", { status: "unavailable" });
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const grouped = { ...latest, name: "AlexandriaWinterbourneWellington", count: 2 };

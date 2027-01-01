@@ -202,6 +202,31 @@ describe("pull consent", () => {
     expect(device.enable).not.toHaveBeenCalled();
     expect(server.takePullInvitation).toHaveBeenCalledTimes(1);
   });
+  it("retries a failed invitation on reconnect and keeps a dismissed suggestion closed", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    function reconnect() {
+      online.mockReturnValue(false);
+      act(() => window.dispatchEvent(new Event("offline")));
+      online.mockReturnValue(true);
+      act(() => window.dispatchEvent(new Event("online")));
+    }
+    try {
+      server.takePullInvitation.mockRejectedValueOnce(new Error("lost connection"));
+      mount(<PullInvitation />);
+      await waitFor(() => expect(server.takePullInvitation).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText("Let people know it was you")).toBeNull();
+      reconnect();
+      fireEvent.click(await screen.findByRole("button", { name: "Dismiss suggestion" }));
+      expect(server.takePullInvitation).toHaveBeenCalledTimes(2);
+      reconnect();
+      await waitFor(() => expect(server.getPullSummary).toHaveBeenCalledTimes(3));
+      expect(screen.queryByText("Let people know it was you")).toBeNull();
+      expect(server.takePullInvitation).toHaveBeenCalledTimes(2);
+      expect(server.savePullPreference).not.toHaveBeenCalled();
+    } finally {
+      online.mockRestore();
+    }
+  });
   it("lets a collector without a card share a name only", async () => {
     mount(
       <PullPreferences member="me" summary={{ ...summary, eligible: false }} close={vi.fn()} />,

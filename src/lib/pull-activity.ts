@@ -1,6 +1,8 @@
 import type { Edition } from "./card-edition";
 import type { SecretTier } from "./secret-rarity";
 
+export const MAX_PULL_SUBJECTS = 50;
+
 /** Dates on this boundary are league dates. A null name is an anonymous pull. */
 export type PullPreview = { day: string; name: string | null; count: number };
 export type PullSummary = {

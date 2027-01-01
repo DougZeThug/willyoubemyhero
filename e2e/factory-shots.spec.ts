@@ -520,7 +520,8 @@ function pullScene(kind: string): Scene {
       server.set("getEventCardUrls", {
         "ep-alice": { front: { thumb: ART_URL, medium: ART_URL, large: ART_URL } },
       });
-      server.set("pullDevice", { status: "off" });
+      if (kind !== "row" && total) server.set("acknowledgePulls", { ok: true });
+      if (kind === "privacy" || kind === "denied") server.set("pullDevice", { status: "off" });
     },
     async ready(page) {
       await expect(page.getByRole("heading", { name: /Alice Ace/i })).toBeVisible({

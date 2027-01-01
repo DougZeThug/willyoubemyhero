@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireLeagueAdmin } from "./league-admin.server";
 import { noStore } from "./no-store.server";
+import { MAX_PULL_SUBJECTS } from "./pull-activity";
 import {
   changePulls,
   linkSubjects,
@@ -76,8 +77,8 @@ export const savePullSubjects = createServerFn({ method: "POST" })
     z
       .strictObject({
         cardId: uuid(),
-        ids: z.array(uuid()).max(50),
-        expected: z.array(uuid()).max(50),
+        ids: z.array(uuid()).max(MAX_PULL_SUBJECTS),
+        expected: z.array(uuid()).max(MAX_PULL_SUBJECTS),
         approved: z.boolean(),
       })
       .refine((v) => !v.ids.length || v.approved)

@@ -10,18 +10,23 @@ import { PullPreferences } from "./pull-preferences";
 export function PullInvitation() {
   const { member, summary } = usePullActivity();
   const claim = useServerFn(takePullInvitation);
+  const recipient = useRef<string | null>(null);
   const requested = useRef(false);
   const [invited, invite] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (requested.current || !summary || summary.showName || !stillReading(member)) return;
+    // A reconnect can resume this recap. An account switch cannot.
+    if (recipient.current && recipient.current !== member) return;
+    recipient.current = member;
     requested.current = true;
     claim()
       .then(({ show }) => {
         if (show && stillReading(member)) invite(member);
       })
       .catch(() => {
-        /* A missed suggestion must never interrupt a recap. */
+        // Wait for the next eligible read. The server still decides whether to show it.
+        requested.current = false;
       });
   }, [member, summary, claim]);
   if (!member || invited !== member || !summary) return null;
