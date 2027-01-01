@@ -323,7 +323,7 @@ export function PullSheet({
   }, [settings, sheet, selected]);
   function priorAction() {
     const el = body.current;
-    if (!el || !focus.current) return;
+    if (!el || !focus.current) return undefined;
     if (focus.current === "settings")
       return el.querySelector<HTMLButtonElement>("[data-pull-settings] button");
     return Array.from(el.querySelectorAll<HTMLButtonElement>("[data-pull-action]")).find(

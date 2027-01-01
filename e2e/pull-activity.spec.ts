@@ -103,7 +103,7 @@ test("a push destination opens the same protected copy and Back returns through 
   await drawer(page).getByRole("button", { name: "See my card" }).click();
   await expect(page.getByTestId("card-viewer")).toBeVisible();
   await expect(
-    page.getByTestId("card-viewer").getByRole("heading", { name: /Alice Ace/i }),
+    page.getByTestId("card-viewer").getByRole("heading", { name: /Alice Ace/iu }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/you\?view=pulls$/);
   await page.goBack();

@@ -48,7 +48,7 @@ beforeEach(() => {
     requestPermission: permission,
   });
   vi.stubGlobal("isSecureContext", true);
-  vi.stubGlobal("PushManager", class {});
+  vi.stubGlobal("PushManager", vi.fn());
   vi.stubGlobal("progressier", { add });
   vi.stubGlobal("crypto", webcrypto);
   vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
