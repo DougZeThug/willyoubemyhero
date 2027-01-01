@@ -1487,10 +1487,12 @@ describe("before there is a card", () => {
     expect(within(ticket).getByRole("heading", { level: 1 })).toHaveTextContent(
       "Who do you know in here?",
     );
-    expect(within(ticket).getByRole("link", { name: "Open your first pack" })).toHaveAttribute(
-      "href",
-      "/players/pack",
-    );
+    // What it costs is on the button: neither the price nor the account is for now.
+    expect(
+      within(ticket).getByRole("link", {
+        name: "Open your first pack Free every day. No account needed.",
+      }),
+    ).toHaveAttribute("href", "/players/pack");
     // Names to look at. The full list, for a screen reader too, is the roster underneath.
     expect(within(ticket).queryAllByRole("listitem")).toEqual([]);
     expect([...ticket.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Abe", "Bea"]);

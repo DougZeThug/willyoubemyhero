@@ -1218,6 +1218,44 @@ test.describe("the vault's Today card", () => {
     await expect(page).toHaveURL(/\/players\/pack$/);
   });
 
+  // The pack on the dock stands up over the page, and it had the middle of this button.
+  test("keeps the way to the roster clear of the dock on a short phone", async ({ page }) => {
+    for (const size of [
+      { width: 320, height: 568 },
+      { width: 360, height: 600 },
+    ]) {
+      // prettier-ignore
+      await page.setViewportSize(size);
+      await page.goto("/players");
+      const all = page.getByRole("button", { name: /^see all/i });
+      await expect(all).toBeVisible();
+      const box = (await all.boundingBox())!;
+      for (const down of [0.15, 0.5, 0.85]) {
+        const hit = await page.evaluate(
+          ([x, y]) => document.elementFromPoint(x!, y!)?.closest("a, button")?.textContent,
+          [box.x + box.width / 2, box.y + box.height * down],
+        );
+        expect(hit, `${size.width}x${size.height} at ${down}`).toMatch(/^See all/);
+      }
+    }
+  });
+
+  test("draws a dark ring on the gold ticket for a keyboard", async ({ page }) => {
+    await page.goto("/players");
+    const open = page.getByRole("link", { name: /open your first pack/i });
+    await open.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(open).toBeFocused();
+    const ring = await open.evaluate((el) => {
+      const at = getComputedStyle(el);
+      return [at.outlineStyle, at.outlineColor];
+    });
+    expect(ring[0]).toBe("solid");
+    // Lightness first: the ticket is at 0.76 and up, the mint of every other ring at 0.87.
+    expect(Number(/^oklch\(([\d.]+)/.exec(ring[1]!)?.[1])).toBeLessThan(0.3);
+  });
+
   test("asks somebody to finish a pack they walked away from", async ({ page }) => {
     await seedPack(page, [0]);
     await page.goto("/players");

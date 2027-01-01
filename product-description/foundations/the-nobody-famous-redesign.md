@@ -114,9 +114,12 @@ home bar the page is as long as it has to be. The page fades out just over the b
 stands, so no line is ever half read behind it. On a wide screen the display is as large as before.
 
 Somebody who has **never opened a pack** and has one waiting gets one ticket in place of all of
-that: "Who do you know in here?", two lines of names from the roster, and Open your first pack.
+that: "Who do you know in here?", two lines of names from the roster, and Open your first pack, with
+"Free every day. No account needed." on the button under it. A phone up to 640 px high gets one line of
+names and a tighter ticket, so that "See all 18 players" stands clear of the pack on the bar.
 "See all 18 players" under the names goes down to the roster itself, which has a field over it to find
-somebody by name. Signing in and the player code
+somebody by name. The ring around what a keyboard is on is dark on the gold ticket, and mint everywhere
+else. Signing in and the player code
 are on it too, above the names. There is no showcase, title, search or sort until there is a card.
 The names on the ticket are to look at: a screen reader gets the full list once, on the roster.
 

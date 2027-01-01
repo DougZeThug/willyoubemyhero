@@ -8,8 +8,9 @@ import { throughDoor } from "@/lib/way-out";
  *
  * Somebody who has never opened a pack has one question, whether this is for them, and the
  * answer is a name they know. So there are names on the ticket, in the binder's own order:
- * nobody in here is a bigger pull than anybody else. Two lines of them, because the roster
- * is right underneath with a card back for each, and a way down to it for the rest.
+ * nobody in here is a bigger pull than anybody else. Two lines of them, or one where the phone
+ * is a short one, because the roster is right underneath with a card back for each, and a way
+ * down to it for the rest.
  */
 export function FirstPack({
   names,
@@ -27,17 +28,21 @@ export function FirstPack({
     <section aria-labelledby="first-pack" data-testid="first-pack">
       <div className="nf-ticket nf-invite">
         <div className="nf-invite-top">
-          <div className="min-w-0 flex-1">
-            <h1 id="first-pack" className="nf-title">
-              Who do you know in here?
-            </h1>
-            <p>Collect cards of friends, family and league mates.</p>
-          </div>
+          {/* First, so that the words run round it. */}
           <img src={PACK_FOIL_MINI} width={180} height={270} alt="" draggable={false} />
+          <h1 id="first-pack" className="nf-title">
+            Who do you know in here?
+          </h1>
+          <p>Collect cards of friends, family and league mates.</p>
         </div>
+        {/* What it costs stands on the button itself. Nobody new could tell that it is nothing,
+            or that an account can wait until there is something to keep. */}
         <Link to="/players/pack" className="nf-invite-go">
-          Open your first pack
-          <ArrowRight aria-hidden className="h-5 w-5" strokeWidth={2.4} />
+          <span className="flex items-center gap-2.5">
+            Open your first pack
+            <ArrowRight aria-hidden className="h-5 w-5" strokeWidth={2.4} />
+          </span>{" "}
+          <small>{guest ? "Free every day. No account needed." : "Free every day."}</small>
         </Link>
         {/* Above the names, so nobody who has been here before reads through them to get in. */}
         {guest && (
@@ -63,7 +68,7 @@ export function FirstPack({
         )}
         {names.length > 0 && (
           <div className="nf-invite-foot">
-            {/* Two lines are drawn and all of them would be read out. The roster is one press
+            {/* A line or two is drawn and all of them would be read out. The roster is one press
                 away, by the button under this, and says each name once. */}
             <ul aria-hidden className="nf-invite-names">
               {names.map((name) => (
