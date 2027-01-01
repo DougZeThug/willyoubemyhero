@@ -1,11 +1,12 @@
 // The `?vs=` share link must land on the head-to-head. The `comparing` flag is seeded once at
 // mount, while the card is still locked loading the collection, so this pins the sheet across that.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Route } from "./players.$id";
 import { setTiltWanted } from "@/lib/gyro";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
+import type { CollectionTrophy } from "@/lib/collection-trophies";
 import { createQueryWrapper } from "@/test/query";
 import { resetIntroductions } from "@/test/introductions";
 import { EVENT_ID, makeBundle, makeParticipant, resetFixtureIds, uuid } from "@/test/fixtures";
@@ -116,8 +117,9 @@ vi.mock("@/hooks/use-pack-today", () => ({
   }),
 }));
 vi.mock("@/hooks/use-card-pulls", () => ({ useCardPullCounts: () => ({ data: undefined }) }));
+const trophies = vi.hoisted(() => ({ current: [] as CollectionTrophy[] }));
 vi.mock("@/hooks/use-collection-trophies", () => ({
-  useCollectionTrophies: () => ({ data: undefined }),
+  useCollectionTrophies: () => ({ data: { trophies: trophies.current } }),
 }));
 vi.mock("@/hooks/use-event-social", () => ({
   useEventSocial: () => ({ data: undefined, reactions: [], comments: [], degraded: false }),
@@ -289,6 +291,35 @@ describe("the page card while the viewer is over it", () => {
     search.mockReturnValue({});
     rerender(<PlayerCardPage />);
     await waitFor(() => expect(pageCard.current).toMatchObject(on));
+  });
+});
+
+describe("what a player has finished", () => {
+  beforeEach(() => {
+    resetFixtureIds();
+    Element.prototype.scrollTo = vi.fn();
+  });
+  afterEach(() => {
+    trophies.current = [];
+    delete (Element.prototype as Partial<Element>).scrollTo;
+  });
+  const show = () => {
+    const { alice, bob } = setupRoster();
+    params.mockReturnValue({ id: alice.id });
+    const set = { completedOn: "2026-09-04", via: "packs" as const };
+    trophies.current = [
+      { ...set, participantId: alice.participant_id, collection: "pets", label: "Pets", size: 9 },
+      { ...set, participantId: bob.participant_id, collection: "wags", label: "Partners", size: 5 },
+    ];
+    useMyCollection.mockReturnValue(collectionOnce([alice.id]).settled);
+    render(<PlayerCardPage />);
+  };
+
+  it("is under a word for what it is, with what the number counts", () => {
+    show();
+    const sets = screen.getByRole("region", { name: "Sets finished" });
+    expect(within(sets).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Pets · 9 cards"]); // prettier-ignore
+    expect(screen.queryByRole("region", { name: "Awards" })).not.toBeInTheDocument();
   });
 });
 

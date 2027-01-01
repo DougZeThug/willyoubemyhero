@@ -856,37 +856,53 @@ function PlayerCardPage() {
                 <blockquote className="nf-story">“{ep.participant.trash_talk_quote}”</blockquote>
               )}
 
-              {(myTrophies.length > 0 || myAwards.length > 0) && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {myTrophies.map((t) => (
-                    <span
-                      key={t.collection}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-label font-semibold"
-                      style={{ borderColor: TROPHY_RARITY.border, color: TROPHY_RARITY.accent }}
-                      // The pills after these link to /awards; these link nowhere, because a
-                      // set's contents are still nobody's business. The trophy says it
-                      // was finished and how big it was, and that is the whole story.
-                      title={`${t.label} — ${trophySizeLabel(t.size)}`}
-                    >
-                      <Medal aria-hidden className="h-3.5 w-3.5" />
-                      {t.label} · {t.size}
-                    </span>
-                  ))}
-                  {myAwards.map((a) => {
-                    const Icon =
-                      (a.award_type ? awardCategory(a.award_type)?.icon : undefined) ?? Medal;
-                    return (
-                      <Link
-                        key={`${a.award_type}-${a.award_name}`}
-                        to="/awards"
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-warn/50 px-3.5 text-label font-semibold text-warn hover:bg-warn/10"
+              {/* Under a word for what they are: seven names with a number each said nothing to
+                  anybody who did not already know. */}
+              {myTrophies.length > 0 && (
+                <section aria-labelledby="sets-finished" className="mt-4">
+                  <h2 id="sets-finished" className="nf-mark text-muted-foreground">
+                    Sets finished
+                  </h2>
+                  <ul className="mt-1.5 flex flex-wrap gap-2">
+                    {/* The pills after these link to /awards; these link nowhere, because a set's
+                        contents are still nobody's business. The trophy says it was finished and
+                        how big it was, and that is the whole story. */}
+                    {myTrophies.map((t) => (
+                      <li
+                        key={t.collection}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-label font-semibold"
+                        style={{ borderColor: TROPHY_RARITY.border, color: TROPHY_RARITY.accent }}
                       >
-                        <Icon className="h-3.5 w-3.5" aria-hidden />
-                        {a.award_name}
-                      </Link>
-                    );
-                  })}
-                </div>
+                        <Medal aria-hidden className="h-3.5 w-3.5 shrink-0" />
+                        {t.label} · {trophySizeLabel(t.size)}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {myAwards.length > 0 && (
+                <section aria-labelledby="awards-won" className="mt-4">
+                  <h2 id="awards-won" className="nf-mark text-muted-foreground">
+                    Awards
+                  </h2>
+                  <ul className="mt-1.5 flex flex-wrap gap-2">
+                    {myAwards.map((a) => {
+                      const Icon =
+                        (a.award_type ? awardCategory(a.award_type)?.icon : undefined) ?? Medal;
+                      return (
+                        <li key={`${a.award_type}-${a.award_name}`}>
+                          <Link
+                            to="/awards"
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-warn/50 px-3.5 text-label font-semibold text-warn hover:bg-warn/10"
+                          >
+                            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                            {a.award_name}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
               )}
 
               {locked ? (
