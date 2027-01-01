@@ -56,6 +56,7 @@ import { backToBinder } from "@/lib/binder-place";
 import { MissingCard } from "@/components/missing-card";
 import { usePackToday } from "@/hooks/use-pack-today";
 import { CardCompare } from "@/components/card-compare";
+import { useAlsoHeld } from "@/components/also-held";
 import { useCardLooks } from "@/components/card-looks";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import { rosterViewerCard } from "@/components/viewer-cards";
@@ -231,6 +232,7 @@ function PlayerCardPage() {
   // What is on display, worked out just as the vault does it: "put on display" adds to the
   // three cards somebody would see there, not to whatever ids happen to be stored.
   const actor = useSecretActor();
+  const secrets = useMySecrets(actor);
   const stage = useStage({
     actor,
     eventId: event?.id ?? null,
@@ -239,7 +241,7 @@ function PlayerCardPage() {
     roster: useMemo(() => roster.filter((p) => collection[p.id]), [roster, collection]),
     faces: cards.data,
     collected: collection,
-    secrets: useMySecrets(actor),
+    secrets,
     suggested: favourites.ids,
   });
   const display = useDisplayPin(stage);
@@ -291,9 +293,13 @@ function PlayerCardPage() {
       rarity: rarities.get(p.id) ?? rarityStyle("base"),
       held: mine.ready ? (collection[p.id] ?? null) : null,
     });
-  const looks = useCardLooks(ep && !locked ? drawn(ep) : undefined, {});
-  // The viewer, the introduction, or the looks of the card's copies.
-  const covered = replay.covered || !!looks.over;
+  const inHand = ep && !locked ? drawn(ep) : undefined;
+  const looks = useCardLooks(inHand, {});
+  const also = useAlsoHeld(inHand, secrets.data?.cards ?? []);
+  // What is up over the card's details, whichever of the two it was opened from.
+  const overIt = looks.over || also.over;
+  // The viewer, the introduction, or one of those.
+  const covered = replay.covered || !!overIt;
   // Off while something is over this page: the card up there is the one in the
   // hand, and this one would be leaning behind it for nobody.
   const { gyro, toggle: toggleGyro } = useCardGyro(!covered);
@@ -956,7 +962,8 @@ function PlayerCardPage() {
                 )
               ) : (
                 <div className="mt-2">
-                  {/* The viewer over this page has the same line, and there is one way back to it. */}
+                  {/* The viewer over this page has the same lines, and there is one way back to each. */}
+                  {!viewing && also.line}
                   {!viewing && looks.line}
                   <PrintDetails
                     facts={rosterPrintFacts({ edition, copies, ownerCount }, !!looks.line)}
@@ -1096,11 +1103,12 @@ function PlayerCardPage() {
           }
           onOffer={() => goTrade("give")}
           missing={missing}
+          also={also.line}
           copies={looks.line}
-          over={looks.over}
+          over={overIt}
         />
       )}
-      {!viewing && looks.over}
+      {!viewing && overIt}
       <IntroductionReplay
         replay={replay}
         name={name}

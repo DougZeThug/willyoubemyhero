@@ -276,6 +276,56 @@ test("both finishes of a card can be looked at long after it was new, and Back i
   expect(writes(server)).toEqual([]);
 });
 
+test("a player leads to the team they both belong to, as big, and Back is the player again", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  // The team's card says who else can be found by it: somebody of the sets, and one of the roster.
+  const cards = secrets.slice(0, 3).map((card, i) => ({
+    ...card,
+    name: ["Kit Moss", "Porch Lights", "Wren Cobble"][i]!,
+    aliases: [["Porch Lights"], ["Kit Moss", "Alice Ace"], []][i]!,
+  }));
+  server.set("getMySecrets", { pulled: 3, cards });
+  server.set("getTradeSpares", { ...spares, secrets: [] });
+  await page.goto("/players");
+  await expect(page.getByRole("button", { name: "Edit showcase" })).toBeVisible();
+  const tile = page.locator(".nf-tile").getByRole("button", { name: /^Kit Moss/ }).first(); // prettier-ignore
+  await tile.click();
+
+  const also = (who: string) => page.getByRole("dialog", { name: who, exact: true }).getByRole("button", { name: /^Also in your Vault/ }); // prettier-ignore
+  const team = page.getByRole("dialog", { name: /^Porch Lights, / });
+  const size = async () => {
+    const at = await page.getByTestId("card-viewer-card").last().boundingBox();
+    return at && [Math.round(at.width), Math.round(at.height)];
+  };
+  await expect(also("Kit Moss")).toContainText("Porch Lights");
+  const before = await size();
+  await also("Kit Moss").click();
+  await expect(team).toBeVisible();
+  await expect.poll(size).toEqual(before);
+  await expect(team.getByRole("button", { name: /trade|sell|showcase|also/i })).toHaveCount(0);
+  // Nothing in the address says what is up: a secret must not have one.
+  expect(page.url()).not.toContain(cards[1]!.id);
+  await page.goBack();
+  await expect(team).toBeHidden();
+  await expect(also("Kit Moss")).toBeFocused();
+  await page.goBack();
+  await expect(tile).toBeFocused();
+
+  // And from the roster's own page for a player, by the button on the screen.
+  const held = { eventParticipantId: "ep-alice", pullCount: 1, firstPulledAt: "2026-07-28T12:00:00Z", edition: "standard" }; // prettier-ignore
+  server.set("getMyCardStats", { cards: [held], packsOpened: 41, firstPackOn: "2025-10-28" });
+  await page.goto("/players/ep-alice?view=1");
+  await also("Alice Ace").click();
+  await expect(team).toBeVisible();
+  await team.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(team).toBeHidden();
+  await expect(also("Alice Ace")).toBeFocused();
+  expect(writes(server)).toEqual([]);
+});
+
 test("the binder is searched by the name of a set, like the Showcase", async ({ page, server }) => {
   await collector(page, server);
   await page.goto("/players");
@@ -285,7 +335,8 @@ test("the binder is searched by the name of a set, like the Showcase", async ({ 
   const inSet = secrets.filter((card) => card.collection === "sunday-club");
   const copies = inSet.reduce((sum, card) => sum + card.count, 0);
   await expect(page.locator(".nf-tile")).toHaveCount(inSet.length);
-  await expect(page.getByText(`${inSet.length} prints · ${copies} copies`)).toBeVisible();
+  const found = `${inSet.length} prints in Sunday Club · ${copies} copies`;
+  await expect(page.getByText(found)).toBeVisible();
   await expect(page.getByRole("heading", { name: /Sunday Club/ })).toBeVisible();
 });
 

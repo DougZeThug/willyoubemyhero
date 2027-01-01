@@ -133,6 +133,16 @@ have the button like anybody's. The binder still has one tile for the card. For 
 pack held that has left since, the line is "View your Rare": the print from the pack stays what it was,
 and the other one is a press away.
 
+**Also in your Vault** stands there too, where you hold a card that belongs with this one, with the names
+of what it is: the team under a player, the players under a team, whoever a pet lives with under the pet
+and the other way round. It opens them over the card in the same size, every print of each, to look at,
+turn and zoom and nothing else, and every way back is the card again with the line in focus. Two cards
+belong together when each of them says the other's name among the names an editor wrote down for it, or
+when one of them says the other's whole name. A first name that only one of them says is not enough: two
+Danas are two people. Another print of the same person is not in there, because the search finds those.
+The line is only ever made of cards you hold. Where you have none it is not there, and nothing says that
+one exists. It is not on a card you have not found, or on a copy that has left since its pack.
+
 **Print details** is shut until it is pressed. It has the level or finish with its base chance, and
 how many copies you hold, where the line above has not said so. Looking at one of several it says how
 many are like it: "1 of your 2 copies". A secret also has the day the (oldest) one was pulled, with "Not always the one shown here" where the copies
