@@ -13,6 +13,10 @@ export function useMemberQuery<T>(options: {
   queryFn: (() => Promise<T>) | SkipToken;
   enabled: boolean;
   staleTime: number;
+  /** Private short-lived reads can drop their answer when the last observer leaves. */
+  gcTime?: number;
+  refetchOnWindowFocus?: "always";
+  refetchOnReconnect?: "always";
   /** What to make of the answer when it is drawn, which may be a while after it came. */
   select?: (answer: T) => T;
 }) {

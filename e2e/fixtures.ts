@@ -290,6 +290,16 @@ export const DEFAULT_RESPONSES: Responses = {
   // the ladder and no history. "getStreakHistory" and "getStreakStatus" are
   // neither one a substring of the other, which is what the rule above wants.
   getStreakHistory: [],
+  // Disabled unless a scene explicitly opts in. Never contact an actual push provider.
+  getPullSummary: null,
+  getPullHistory: null,
+  getPullMoment: null,
+  savePullPreference: { ok: true },
+  acknowledgePulls: { ok: true },
+  takePullInvitation: { show: false },
+  getPullSubjects: { people: [], links: [] },
+  savePullSubjects: { ok: true },
+  pullDevice: { status: "unavailable" },
   listSecretCards: { cards: [], claimedMembers: 0, exhausted: false },
   // The launch switch at the top of the admin's event tools, which asks as soon as it is there.
   getCardLaunch: {

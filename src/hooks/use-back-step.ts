@@ -12,10 +12,12 @@ declare module "@tanstack/react-router" {
     cardAlso?: true;
     /** An introduction plays over a pack's recap. */
     recapIntro?: true;
+    pullSettings?: true;
+    pullViewer?: true;
   }
 }
 
-type Step = "vaultCard" | "cardLooks" | "cardAlso" | "recapIntro";
+type Step = "vaultCard" | "cardLooks" | "cardAlso" | "recapIntro" | "pullSettings" | "pullViewer";
 
 /** How far back what lies under it is. */
 export const stepsBack = (step: Step | null, state: HistoryState) =>

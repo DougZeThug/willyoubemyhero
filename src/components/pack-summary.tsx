@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { ArrowRight, Flame, Share2 } from "lucide-react";
 import { LivePose } from "@/components/brand/live-mascot";
+import { PullInvitation } from "@/components/pull-invitation";
 import { PackReceipt } from "@/components/pack-receipt";
 import { PackRoll } from "@/components/pack-roll";
 import type { SharePackCard } from "@/components/share-pack-graphic";
@@ -249,6 +250,8 @@ export function PackSummary({
         </button>
         <p className="text-center text-meta text-muted-foreground">{nextPackSentence(resetsAt)}</p>
       </div>
+
+      {!guest && justFinished && <PullInvitation />}
 
       <SharePackSheet
         open={sharing}

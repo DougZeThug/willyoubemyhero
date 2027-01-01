@@ -22,6 +22,7 @@ import { SiteNav } from "@/components/site-nav";
 import { PresentationProvider } from "@/components/presentation-mode";
 import { OfflineBanner } from "@/components/offline-banner";
 import { AccountBridge } from "@/components/account-bridge";
+import { usePullDeviceCleanup } from "@/hooks/use-pull-device";
 import { TrophyCeremonyHost } from "@/components/trophy-ceremony-host";
 import { useIsPresenting } from "@/hooks/use-presentation";
 import { useIsOnline } from "@/hooks/use-online";
@@ -197,6 +198,7 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
+  usePullDeviceCleanup();
   const { queryClient } = Route.useRouteContext();
 
   // Focus follows the route. Without this a screen reader stayed wherever

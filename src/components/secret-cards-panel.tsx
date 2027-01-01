@@ -1,3 +1,4 @@
+import { UnlinkedCards } from "./pull-subjects";
 import { useRef, useState } from "react";
 import { secretCardsKey } from "@/lib/query-keys";
 import { plural } from "@/components/plural";
@@ -244,6 +245,8 @@ export function SecretCardsPanel() {
         run={run}
       />
 
+      <UnlinkedCards cards={cards} onEdit={setEditing} />
+
       <SecretDepthFiles cards={cards} />
 
       <SecretSetManager sets={allSets} cardsPerSet={cardsPerSet} />
@@ -344,6 +347,7 @@ export function SecretCardsPanel() {
 
       <SecretCardEditSheet
         card={editingCard}
+        roster={roster}
         claimedMembers={list.data?.claimedMembers ?? 0}
         sets={sets}
         pickerSets={pickerSets}

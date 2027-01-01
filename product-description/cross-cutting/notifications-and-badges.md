@@ -2,14 +2,26 @@
 
 ## Summary
 
-The app tells you that something is waiting in exactly two places, and both are
-dots on the bottom bar: **a trade offer on Trade** and **a secret on Pack**. They
-are independent, they mean different things, and they are drawn differently on
-purpose. Everything else the app has to say arrives as a toast at the top of the
-screen, in the moment, about something you just did.
+Trade marks a waiting offer and Packs marks an unopened pack. Both have their own
+rules for clearing the dot. A toast gives feedback for an action you just took.
 
-There are no push notifications, no emails, and no badge on the home-screen icon.
-Nothing in this app reaches a phone that is not open.
+## Who pulled you
+
+With pull activity enabled, a mint dot on **You** means a member opened a pack
+with a card of you in it. Open **Who pulled you** to see the story. Visiting You
+or receiving a notification leaves it unread. Only the entries actually shown
+in the activity sheet are acknowledged. That receipt follows the member across
+devices, so an older unread page or a more recent arrival can keep the dot lit.
+
+**Pull alerts & privacy** has independent choices. Members can hide the dot and
+still read the history. Showing your name on future pulls starts off. Turning
+it off hides old names on the next read, even if you turn it on again later.
+
+Push starts off on each device and requires verified delivery support. The
+lock screen can say “Someone pulled you.” Only the signed-in member can see
+the rest. See [rollout and checks](../../docs/pull-activity.md).
+
+The sections below describe the Trade and Packs cues.
 
 ## The simple case
 
@@ -22,7 +34,7 @@ Separately, on a day you have not pulled yet, the Pack tab wears a dot in the
 secret set's own rainbow rather than the app's cyan. That one goes out when you
 pull, not when you look.
 
-## The two dots
+## The Trade and Pack dots
 
 **A trade offer is waiting.** Shown when your inbox holds at least one pending
 offer this device has not seen. Members only — a guest has no inbox and no dot.
@@ -71,7 +83,7 @@ hydration dance every device preference in this app does.
 
 ### Leave without acting
 
-Nothing is recorded, with one exception that matters: **opening the Trading Post, which
+For these two tabs the distinction matters. **opening the Trading Post, which
 starts at the Inbox, marks every offer in it as read**, whether or not you answer any of them. Leaving
 that screen untouched still clears the dot.
 
@@ -147,7 +159,7 @@ is deliberate: a screen somebody is enjoying is not a screen to interrupt.
 **Who you have to be.** A member, for the trade dot. An actor — member or guest —
 for the secret dot. Nobody, for a toast.
 
-**Realtime.** The trade dot is the app's one piece of push. It runs on a
+**Realtime.** The trade dot updates while the app is open. It runs on a
 broadcast topic rather than a published table, precisely because publishing the
 trade tables would make them readable by the whole league. See
 [realtime and staleness](realtime-and-staleness.md).

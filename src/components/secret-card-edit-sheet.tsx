@@ -1,3 +1,4 @@
+import { FeaturedPeople } from "./pull-subjects";
 import { useState } from "react";
 import { secretCardsKey } from "@/lib/query-keys";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,7 +17,11 @@ import {
   type SecretCollection,
 } from "@/lib/secret-cards";
 import { BorderFxPicker, FoilPicker } from "@/components/secret-look-picker";
-import { SecretArtThumb, type SecretCardAdminRow } from "@/components/secret-card-tile";
+import {
+  SecretArtThumb,
+  type Roster,
+  type SecretCardAdminRow,
+} from "@/components/secret-card-tile";
 import { MAX_FLAVOUR } from "@/components/secret-upload-drafts";
 import { useSecretSave } from "@/hooks/use-secret-save";
 import type { useAdminAction } from "@/hooks/use-admin-action";
@@ -36,6 +41,7 @@ type Look = { foil?: string; borderFx?: string; collection?: string | null };
 type EditProps = {
   card: SecretCardAdminRow;
   claimedMembers: number;
+  roster: Roster;
   /** Every set, hidden ones included: they still name the cards filed under them. */
   sets: SecretCollection[];
   /** The sets that are an option right now. */
@@ -67,6 +73,7 @@ export function SecretCardEditSheet({
 function EditBody({
   card,
   claimedMembers,
+  roster,
   sets,
   pickerSets,
   busy,
@@ -197,6 +204,8 @@ function EditBody({
             onChange={(e) => setFlavour(e.target.value)}
           />
         </label>
+
+        <FeaturedPeople cardId={card.id} roster={roster} />
 
         {card.people === null ? (
           <p className="text-sm text-muted-foreground">

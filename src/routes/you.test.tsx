@@ -33,6 +33,15 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   };
 });
 
+const pulls = vi.hoisted(() => ({
+  summary: null as import("@/lib/pull-activity").PullSummary | null,
+  show: vi.fn(),
+  settingsFromHere: vi.fn(),
+}));
+vi.mock("@/hooks/use-pull-activity", () => ({
+  usePullActivity: () => ({ summary: pulls.summary, newPull: !!pulls.summary?.unread }),
+}));
+vi.mock("@/hooks/use-pull-layers", () => ({ usePullLayers: () => pulls }));
 vi.mock("@/hooks/use-quiet-stage", () => import("@/test/quiet-stage"));
 vi.mock("@tanstack/react-start", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -175,6 +184,7 @@ const secret = (id: string, name: string, count: number) => ({
 const SECRETS = [secret("sec-gary", "Gary The Grill", 2), secret("sec-gazebo", "The Gazebo", 1)];
 
 beforeEach(() => {
+  pulls.summary = null;
   resetFixtureIds();
   useMySecrets.mockReturnValue({ data: { cards: SECRETS, pulled: 2 } });
   // The breadcrumb outlives its token by design, so it also outlives a test.
@@ -757,5 +767,51 @@ describe("/you", () => {
     await userEvent.click(screen.getByRole("button", { name: /tilt/i }));
     expect(requestGyroAccess).toHaveBeenCalled();
     expect(isTiltWanted()).toBe(wanted);
+  });
+});
+
+describe("Who pulled you on the pass page", () => {
+  it("puts the camera after the packs and before Daily streak without changing the three pass facts", async () => {
+    pulls.summary = {
+      eligible: true,
+      indicator: true,
+      unread: true,
+      showName: false,
+      today: "2027-01-02",
+      week: 1,
+      latest: { name: "Alex", day: "2027-01-02", count: 1 },
+    };
+    render(<YouPage />);
+    const camera = screen.getByRole("button", {
+      name: /Who pulled you.*Alex pulled you today.*New/,
+    });
+    expect(
+      screen.getByText(/7 packs opened/).compareDocumentPosition(camera) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      camera.compareDocumentPosition(screen.getByRole("button", { name: /Daily streak/ })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("region", { name: "Collector pass" }).querySelectorAll("dt"),
+    ).toHaveLength(3);
+    await userEvent.click(camera);
+    expect(pulls.show).toHaveBeenCalled();
+  });
+  it("leaves only name settings to a verified member without an approved card", async () => {
+    pulls.summary = {
+      eligible: false,
+      indicator: false,
+      unread: false,
+      showName: false,
+      today: "2027-01-02",
+      week: 0,
+      latest: null,
+    };
+    render(<YouPage />);
+    expect(screen.queryByText("Who pulled you")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Pull alerts & privacy/ }));
+    expect(pulls.settingsFromHere).toHaveBeenCalled();
   });
 });

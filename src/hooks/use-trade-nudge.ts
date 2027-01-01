@@ -5,6 +5,7 @@ import {
   invalidateSpares,
   marketListingsKey,
   myStallKey,
+  pullActivityKey,
   tradeOffersKey,
 } from "@/lib/query-keys";
 import { useEffect } from "react";
@@ -42,7 +43,7 @@ export function useTradeNudge(topic: string | null, participantId: string | null
     // for a guest or after a sign-out. Focus refetch covers those.
     if (!topic || !participantId) return;
     return subscribeToNudges(topic, () => {
-      // ONE TOPIC, SIX KEYS. The marketplace pokes this same per-participant
+      // ONE TOPIC, SEVERAL KEYS. The marketplace pokes this same per-participant
       // topic when somebody buys your card, rather than minting a second one:
       // the topic is an HMAC per member and the event carries nothing, so a
       // second reason to send it widens the surface by exactly nothing. The
@@ -63,6 +64,8 @@ export function useTradeNudge(topic: string | null, participantId: string | null
       // card traded or sold away from under an open shop stayed on its burn and
       // sell counters.
       void invalidateSpares(qc, participantId);
+      // A held copy can no longer be shown. No pull information rides this topic.
+      void qc.invalidateQueries({ queryKey: pullActivityKey(participantId) });
     });
   }, [topic, participantId, qc]);
 }

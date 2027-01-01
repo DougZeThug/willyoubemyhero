@@ -35,6 +35,7 @@ vi.mock("motion/react", () => ({
 }));
 
 // The sheet has a file of its own. What is held to here is what it is handed.
+vi.mock("@/components/pull-invitation", () => ({ PullInvitation: () => <p>Pull invitation</p> }));
 const sheet = vi.hoisted(() => vi.fn(() => null));
 vi.mock("@/components/share-pack-sheet", () => ({ SharePackSheet: sheet }));
 vi.mock("@/hooks/use-secret-collections", async () => {
@@ -713,4 +714,13 @@ describe("what may go on the shared picture", () => {
     const calls = sheet.mock.calls as unknown as [{ cards: { name: string }[] }][];
     expect(calls.at(-1)?.[0].cards.map((card) => card.name)).toEqual(["Bob Blitz"]);
   });
+});
+
+it.each([
+  [true, false, true],
+  [false, false, false],
+  [true, true, false],
+])("only invites at a completed member recap (%s, guest %s)", (justFinished, guest, shown) => {
+  renderSummary({ justFinished, guest });
+  expect(!!screen.queryByText("Pull invitation")).toBe(shown);
 });

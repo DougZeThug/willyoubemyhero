@@ -1,0 +1,280 @@
+import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemberQuery } from "./use-member-query";
+import { useIsOnline } from "./use-online";
+import { pullDevice } from "@/lib/push.functions";
+import {
+  onLocal,
+  onOtherTab,
+  readStored,
+  writeStrict,
+  removeStored,
+  storageWorks,
+} from "@/lib/device-store";
+import { getMemberToken, memberTokenParticipant } from "@/lib/member-token";
+import { STORAGE_EVENTS, STORAGE_KEYS } from "@/lib/storage-keys";
+import { pullDeviceKey } from "@/lib/query-keys";
+
+const key = STORAGE_KEYS.pullDevice;
+const noDigest = "0".repeat(64);
+type Status =
+  "unavailable" | "ios" | "off" | "pending" | "denied" | "unbound" | "on" | "error" | "offline";
+type SDK = { add: (value: { id: string }) => unknown };
+const sdk = () => (window as Window & { progressier?: SDK }).progressier;
+const owner = () => memberTokenParticipant(getMemberToken());
+const granted = () => "Notification" in window && Notification.permission === "granted";
+const hex = (bytes: Uint8Array) =>
+  Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
+
+function saved() {
+  const [member, capability] = (readStored(key) ?? "").split(":");
+  return capability && /^[0-9a-f]{64}$/.test(capability) ? { member, capability } : null;
+}
+
+// Turn the local record into a revocation-only tombstone synchronously, even
+// offline. A later account can flush it, but cannot query or adopt the alias.
+async function revoke() {
+  const device = saved();
+  if (!device) return true;
+  const tombstone = `:${device.capability}`;
+  try {
+    writeStrict(key, tombstone);
+    if (!navigator.onLine) return false;
+    const response = await fetch("/api/pulls/revoke", {
+      method: "POST",
+      cache: "no-store",
+      redirect: "error",
+      keepalive: true,
+      headers: { "x-pull-revoke": device.capability },
+    });
+    if (!response.ok) return false;
+    if (readStored(key) === tombstone) removeStored(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function watchDevice(check: () => void) {
+  const detach = [
+    onLocal("online", check),
+    onLocal("focus", check),
+    onLocal("pageshow", check),
+    onLocal(STORAGE_EVENTS.memberToken, check),
+    onOtherTab([key, STORAGE_KEYS.memberToken], check),
+  ];
+  let active = true;
+  if ("permissions" in navigator) {
+    void navigator.permissions
+      .query({ name: "notifications" })
+      .then((permission) => {
+        if (!active) return;
+        permission.addEventListener("change", check);
+        detach.push(() => permission.removeEventListener("change", check));
+      })
+      .catch(() => undefined);
+  }
+  return () => {
+    active = false;
+    detach.forEach((fn) => fn());
+  };
+}
+
+function shouldRevoke(device: ReturnType<typeof saved>, member: string | null) {
+  return device && (!device.member || device.member !== member || !granted());
+}
+
+export function usePullDeviceCleanup() {
+  useEffect(() => {
+    const check = () => {
+      const old = saved();
+      if (old && shouldRevoke(old, owner())) void revoke();
+    };
+    check();
+    return watchDevice(check);
+  }, []);
+}
+
+export function needsHomeScreen(userAgent: string, touchPoints: number, installed: boolean) {
+  return (
+    !installed &&
+    (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1))
+  );
+}
+
+async function subscriptionHash() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!reg?.active || new URL(reg.active.scriptURL).pathname !== "/progressier.js") return null;
+  const sub = await reg.pushManager.getSubscription();
+  if (!sub || (sub.expirationTime !== null && sub.expirationTime <= Date.now())) return null;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint));
+  return hex(new Uint8Array(digest));
+}
+
+function stillBound(capability: string | undefined, sub: string | null) {
+  return capability && sub && granted() && saved()?.capability === capability;
+}
+
+async function currentSubscription(device: ReturnType<typeof saved>) {
+  if (!device) return null;
+  const sub = await subscriptionHash();
+  if (!sub && saved()?.capability === device.capability) await revoke();
+  return sub;
+}
+
+async function statusFor(member: string | null): Promise<Status> {
+  if (!member || owner() !== member) return "unavailable";
+  const old = saved();
+  if (shouldRevoke(old, member) && !(await revoke())) return "error";
+  const current = saved();
+  const sub = await currentSubscription(current);
+  const result = await pullDevice({
+    data: {
+      action: "status",
+      installation: current?.capability ?? noDigest,
+      subscription: sub ?? noDigest,
+    },
+  });
+  if (owner() !== member || result.status === "unavailable") return "unavailable";
+  const help = deviceHelp();
+  if (help) return help;
+  if (result.status === "on" && stillBound(current?.capability, sub)) return "on";
+  if (result.status === "error") return "error";
+  return current ? "unbound" : "off";
+}
+
+function deviceHelp(): Status | null {
+  const installed =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+  if (needsHomeScreen(navigator.userAgent, navigator.maxTouchPoints, installed)) return "ios";
+  if (
+    !("Notification" in window) ||
+    !("serviceWorker" in navigator) ||
+    !window.isSecureContext ||
+    !storageWorks()
+  )
+    return "unavailable";
+  if (Notification.permission === "denied") return "denied";
+  return null;
+}
+
+async function waitForSubscription() {
+  // Permission can resolve before Progressier has finished registering.
+  for (let attempt = 0; attempt < 12; attempt++) {
+    if (!granted() || !navigator.onLine) return null;
+    if (sdk()?.add) {
+      const subscription = await subscriptionHash();
+      if (subscription) return subscription;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 400));
+  }
+  return null;
+}
+
+async function attach(provider: SDK, id: string) {
+  let timer: number | undefined;
+  try {
+    await Promise.race([
+      provider.add({ id }),
+      new Promise((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error("SDK unavailable")), 5000);
+      }),
+    ]);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function enroll(member: string, active: () => boolean): Promise<Status> {
+  // Keep the permission call in the original tap's user activation.
+  const consent =
+    Notification.permission === "default"
+      ? await Notification.requestPermission()
+      : Notification.permission;
+  if (consent !== "granted") return consent === "denied" ? "denied" : "off";
+  const subscription = await waitForSubscription();
+  if (!subscription || !active()) return "unbound";
+  if (saved() && !(await revoke())) return "error";
+  if (!active()) return "unbound";
+  const installation = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const record = `${member}:${installation}`;
+  writeStrict(key, record);
+  const valid = () => active() && granted() && readStored(key) === record;
+  if (!valid()) return "error";
+  const started = await pullDevice({ data: { action: "start", installation, subscription } });
+  const provider = sdk();
+  if (started.status !== "pending" || !valid() || !provider) return "unbound";
+  await attach(provider, started.alias);
+  if (!valid() || (await subscriptionHash()) !== subscription || !valid()) return "unbound";
+  const confirmed = await pullDevice({ data: { action: "confirm", installation, subscription } });
+  if (!valid()) {
+    if (readStored(key) === record) await revoke();
+    return "unbound";
+  }
+  return confirmed.status === "on" ? "on" : "unbound";
+}
+
+export function usePullDevice(member: string | null) {
+  const online = useIsOnline();
+  const qc = useQueryClient();
+  const query = useMemberQuery<Status>({
+    queryKey: pullDeviceKey(member),
+    queryFn: () => statusFor(member),
+    enabled: Boolean(member && online),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
+  });
+  const busy = useRef(false);
+  const generation = useRef(0);
+  useEffect(() => {
+    const live = generation.current;
+    const stop = watchDevice(() => {
+      if (!busy.current) void qc.invalidateQueries({ queryKey: pullDeviceKey(member) });
+    });
+    return () => {
+      generation.current = live + 1;
+      busy.current = false;
+      stop();
+    };
+  }, [member, qc]);
+  const status: Status = !online
+    ? "offline"
+    : query.isError
+      ? "error"
+      : query.isFetching
+        ? "pending"
+        : (query.data ?? "pending");
+  async function change(enable: boolean) {
+    if (!member || busy.current || owner() !== member) return;
+    if (enable && (!online || status === "unavailable" || status === "pending" || status === "ios"))
+      return;
+    const version = generation.current;
+    const active = () => generation.current === version && owner() === member && navigator.onLine;
+    const queryKey = pullDeviceKey(member);
+    if (
+      enable &&
+      (query.isError || !("Notification" in window) || Notification.permission === "denied")
+    ) {
+      void query.refetch();
+      return;
+    }
+    busy.current = true;
+    void qc.cancelQueries({ queryKey });
+    qc.setQueryData(queryKey, "pending");
+    let answer: Status = "error";
+    try {
+      answer = enable ? await enroll(member, active) : (await revoke()) ? "off" : "error";
+    } catch {
+      answer = "error";
+    } finally {
+      if (generation.current === version) {
+        busy.current = false;
+        if (owner() === member) qc.setQueryData(queryKey, answer);
+      }
+    }
+  }
+  return { status, enable: () => void change(true), disable: () => void change(false) };
+}

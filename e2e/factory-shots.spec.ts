@@ -53,6 +53,9 @@ const VIEWPORTS = [
 // expected to survive, and the width most Android phones have. Kept out of VIEWPORTS so
 // existing scenes' file sets do not change.
 const EXTRA_VIEWPORTS = [
+  { name: "360x640", width: 360, height: 640, phone: true },
+  { name: "412", width: 412, height: 915, phone: true },
+  { name: "landscape", width: 740, height: 360, phone: true },
   { name: "320x568", width: 320, height: 568, phone: true },
   { name: "360", width: 360, height: 780, phone: true },
 ];
@@ -447,7 +450,127 @@ const LISTINGS = (server: ServerFnMock) => {
   });
 };
 
+// Self contained: the factory copies just this spec to the comparison checkout.
+function pullScene(kind: string): Scene {
+  const name =
+    kind === "anonymous" ? null : kind === "large" ? "AlexandriaWinterbourne" : "Ryan Pham";
+  const today = "2027-01-03";
+  const latest = {
+    key: "fixture-head",
+    day: today,
+    name,
+    seen: false,
+    count: 1,
+    cards:
+      kind === "anonymous"
+        ? []
+        : [{ kind: "roster", id: "ep-alice", eventId: EVENT_ID, edition: "gold", count: 2 }],
+  };
+  const moments =
+    kind === "empty"
+      ? []
+      : kind === "anonymous"
+        ? [latest]
+        : [
+            latest,
+            {
+              key: "fixture-before",
+              day: "2027-01-02",
+              name: null,
+              seen: true,
+              count: 1,
+              cards: [],
+            },
+            {
+              key: "fixture-first",
+              day: "2027-01-01",
+              name: "Annie Pham",
+              seen: true,
+              count: 2,
+              cards: [],
+            },
+          ];
+  const total = moments.reduce((sum, row) => sum + row.count, 0);
+  return {
+    name: `pull-${kind}`,
+    path: "/you",
+    viewports: ["320x568", "360x640", "412", "landscape"],
+    arrange(server) {
+      server.set("getPullSummary", {
+        eligible: true,
+        showName: false,
+        indicator: true,
+        unread: !!total,
+        today,
+        latest: moments[0] ?? null,
+        week: total,
+      });
+      server.set("getPullHistory", {
+        since: "2027-01-01",
+        today,
+        total,
+        collectors: moments.length,
+        holders: 3,
+        week: total,
+        highest: null,
+        moments,
+        next: null,
+      });
+      server.set("getPullMoment", latest);
+      server.set("getEventCardUrls", {
+        "ep-alice": { front: { thumb: ART_URL, medium: ART_URL, large: ART_URL } },
+      });
+      server.set("pullDevice", { status: "off" });
+    },
+    async ready(page) {
+      await expect(page.getByRole("heading", { name: /Alice Ace/i })).toBeVisible({
+        timeout: 30_000,
+      });
+    },
+    async act(page) {
+      if (kind === "large") await page.addStyleTag({ content: "html{font-size:200% !important}" });
+      if (kind === "privacy" || kind === "denied")
+        await page.evaluate(() => {
+          Object.defineProperty(navigator, "standalone", { configurable: true, value: true });
+        });
+      if (kind === "denied" || kind === "privacy")
+        await page.evaluate(
+          (permission) => {
+            Object.defineProperty(window, "Notification", {
+              configurable: true,
+              value: { permission },
+            });
+          },
+          kind === "denied" ? "denied" : "default",
+        );
+      const row = page.getByRole("button", { name: /Who pulled you/i });
+      // The before build has only the pass.
+      if (LABEL === "before" && !(await row.count())) return;
+      await expect(row).toBeVisible();
+      if (kind === "row") return;
+      await row.click();
+      const sheet = page.getByRole("dialog", { name: "Who pulled you" });
+      await expect(sheet).toBeVisible();
+      await expect(
+        sheet.getByText(kind === "empty" ? /Your first appearance/ : /Latest pull/),
+      ).toBeVisible();
+      if (kind === "card") {
+        await sheet.getByRole("button", { name: "See my card" }).click();
+        await expect(page.getByTestId("card-viewer")).toBeVisible();
+      }
+      if (kind === "privacy" || kind === "denied") {
+        await sheet.getByRole("button", { name: /Pull alerts/ }).click();
+        await expect(page.getByRole("button", { name: /Show my name/ })).toBeVisible();
+        if (kind === "denied")
+          await page.getByText(/Notifications are blocked/).scrollIntoViewIfNeeded();
+        else await page.getByText("Not now", { exact: true }).scrollIntoViewIfNeeded();
+      }
+    },
+  };
+}
+
 const SCENES: Scene[] = [
+  ...["row", "named", "anonymous", "empty", "large", "denied", "card", "privacy"].map(pullScene),
   { name: "vault" },
   {
     // Something they can afford beside something they cannot, and their own stall behind it.

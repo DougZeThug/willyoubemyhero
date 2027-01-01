@@ -304,6 +304,15 @@ claimed code are for somebody on the roster. A friend who only saved a name is t
 cards are under that name, and that a code opens the collection of the player it was given to. While the
 roster has not been read, the line says neither.
 
+**Who pulled you** sits between the pack count and the streak when tracking is on
+and you have a verified public print. A little camera opens your private history.
+Each entry is a pack. Two prints of you in one pack count as two pulls and one
+collector. Holders now counts other members who have one or more of your cards,
+including copies they got before tracking began. The person who opened the pack
+decides whether you can see their name. You can inspect a print if you have your
+own copy. Personal includes **Pull alerts & privacy**, even if your only choice
+is whether to share your name when you pull somebody else.
+
 ## Sound, touch and motion
 
 Sound is **off until somebody turns it on**. The switch is in the menu, on You and on the

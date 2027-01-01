@@ -18,6 +18,15 @@ export const streakStatusKey = (actorId: string | null | undefined) =>
 export const streakHistoryKey = (actorId: string | null | undefined) =>
   ["streak-history", actorId] as const;
 
+/** Private to this member. The detail and viewer scopes never outlive their observers. */
+export const pullActivityKey = (member: string | null) => ["pull-activity", member] as const;
+export const pullSummaryKey = (member: string | null) =>
+  [...pullActivityKey(member), "summary"] as const;
+export const pullHistoryKey = (member: string, visit: string) =>
+  [...pullActivityKey(member), "history", visit] as const;
+export const pullCardKey = (member: string, key: string) =>
+  [...pullActivityKey(member), "card", key] as const;
+
 export const dustBalanceKey = (participantId: string | null | undefined) =>
   ["dust-balance", participantId ?? null] as const;
 
@@ -153,6 +162,7 @@ export function invalidateCardsMoved(
   const { eventId, participantId, actor } = who;
   return Promise.all([
     invalidateSpares(qc, participantId),
+    qc.invalidateQueries({ queryKey: pullActivityKey(participantId ?? null) }),
     qc.invalidateQueries({ queryKey: cardPullCountsKey(eventId) }),
     qc.invalidateQueries({ queryKey: myCardStatsKey(eventId, participantId) }),
     qc.invalidateQueries({ queryKey: mySecretsKey(actor) }),
@@ -174,3 +184,5 @@ export const myAwardVotesKey = (
   eventId: string | null | undefined,
   participantId: string | null | undefined,
 ) => ["my-award-votes", eventId, participantId] as const;
+export const pullDeviceKey = (member: string | null) => ["pull-device", member] as const;
+export const pullSubjectsKey = () => [...secretCardsKey(), "featured"] as const;

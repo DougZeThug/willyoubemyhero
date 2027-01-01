@@ -4,6 +4,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, Award, Gem, Settings, Ticket, UserRound } from "lucide-react";
+import { PullEntry, PullSettingsEntry, PullSheet } from "@/components/pull-activity";
+import { usePullActivity } from "@/hooks/use-pull-activity";
+import { usePullLayers } from "@/hooks/use-pull-layers";
 import { AccountPanel } from "@/components/account-panel";
 import { MascotPose } from "@/components/brand/brand-art";
 import { CollectorPass } from "@/components/collector-pass";
@@ -68,6 +71,8 @@ import { rosterKnown } from "@/lib/vault-summary";
 import { throughDoor } from "@/lib/way-out";
 
 export const Route = createFileRoute("/you")({
+  validateSearch: (search: Record<string, unknown>): { view?: "pulls" } =>
+    search.view === "pulls" ? { view: "pulls" } : {},
   head: () => ({
     meta: [
       { title: "You — Nobody Famous" },
@@ -140,6 +145,8 @@ function playerLine(member: { onRoster: boolean | null } | null, wasMember: bool
 // eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
 function YouPage() {
   const member = useMemberSession();
+  const activity = usePullActivity();
+  const pulls = usePullLayers(activity.summary ? activity.member : null);
   const actor = useSecretActor();
   const { event, bundle, error, loading: eventLoading, failedTables, refetch } = useEventBundle();
   const dustOn = dustLive(event);
@@ -359,6 +366,8 @@ function YouPage() {
               />
             )}
 
+            <PullEntry activity={activity} open={pulls.show} />
+
             <button type="button" className="nf-feature" onClick={() => setReading(true)}>
               <span className="min-w-0 flex-1">
                 <span className="nf-mark block">Daily streak</span>
@@ -466,6 +475,7 @@ function YouPage() {
                   title="Party code"
                   detail="Were you there? Get on the list"
                 />
+                {activity.summary && <PullSettingsEntry open={pulls.settingsFromHere} />}
                 <AccountPanel />
               </div>
             </section>
@@ -492,6 +502,14 @@ function YouPage() {
         </div>
       </div>
 
+      {activity.member && activity.summary && (pulls.sheet || pulls.settings) && (
+        <PullSheet
+          key={activity.member}
+          member={activity.member}
+          summary={activity.summary}
+          layers={pulls}
+        />
+      )}
       <ShowcaseSheet
         open={editing}
         onOpenChange={setEditing}

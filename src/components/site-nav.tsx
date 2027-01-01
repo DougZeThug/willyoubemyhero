@@ -9,6 +9,7 @@ import { DustChip } from "@/components/dust-chip";
 import { SiteMenu } from "@/components/site-menu";
 import { useDustBalance } from "@/hooks/use-dust";
 import { useIsPresenting } from "@/hooks/use-presentation";
+import { usePullBadge } from "@/hooks/use-pull-activity";
 import { useTradeBadge } from "@/hooks/use-trade-badge";
 import { useSecretActor } from "@/hooks/use-daily-secret";
 import { usePackProgress } from "@/hooks/use-pack-progress";
@@ -40,6 +41,7 @@ export function SiteNav() {
   // Rendered by __root.tsx on every screen, so this is also where the app joins
   // its own nudge topic — useTradeBadge carries the subscription.
   const tradeUnread = useTradeBadge();
+  const newPull = usePullBadge();
   // The other thing that arrives while you are looking at something else. Cheap
   // to ask from up here: the query is disabled until a token resolves, it opens
   // no realtime channel, and /players holds the same key — so the vault and the
@@ -105,6 +107,7 @@ export function SiteNav() {
    * is waiting".
    */
   const badge = (id: DockTab["id"]): string | null => {
+    if (id === "you" && newPull) return "new activity in Who pulled you";
     if (id === "trade" && tradeUnread > 0) return "a trade offer is waiting";
     // "Unopened", not "a secret is waiting": whether a secret is in the pack is the
     // pack's news to break.
