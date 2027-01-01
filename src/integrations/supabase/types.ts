@@ -722,6 +722,40 @@ export type Database = {
           },
         ]
       }
+      card_restore_requests: {
+        Row: {
+          event_participant_id: string
+          participant_id: string
+          requested_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          event_participant_id: string
+          participant_id: string
+          requested_at?: string
+        }
+        Update: {
+          event_participant_id?: string
+          participant_id?: string
+          requested_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_restore_requests_event_participant_id_fkey"
+            columns: ["event_participant_id"]
+            isOneToOne: false
+            referencedRelation: "event_participants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_restore_requests_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "participants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       claimed_guests: {
         Row: {
           claimed_at: string
@@ -2627,6 +2661,15 @@ export type Database = {
           _request_id: string
         }
         Returns: Json
+      }
+      resolve_card_restore: {
+        Args: {
+          _event_id: string
+          _event_participant_id: string
+          _participant_id: string
+          _restore: boolean
+        }
+        Returns: boolean
       }
       resync_card_pull: {
         Args: { _event_participant_id: string; _participant_id: string }

@@ -1,5 +1,6 @@
 // Guards and leaks on the acquisitions read, which signs secret URLs: it may say what you found,
 // never how much there is, so assertions are key-exact and fail on any new field.
+import { artTargets } from "@/test/art-link";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
@@ -263,19 +264,17 @@ describe("getRecentAcquisitions — what it may say", () => {
   });
 
   it("signs the front of a pulled card and never its back", async () => {
-    // A unique path per test, because signPath caches at module scope and a shared
-    // one would be answered from a previous test's mint.
     const art = "secrets/acquisitions-front-only/art-1.webp";
     withDb({
       "secret_card_pulls.select": { data: [pull()] },
       "secret_cards.select": {
         data: [card(CARD_ID, { art_path: art, back_path: "secrets/never/back-1.webp" })],
       },
-      "storage.createSignedUrl": { data: { signedUrl: "https://signed/art" } },
     });
     const res = await call();
-    expect(mock.storageBucket.createSignedUrl.mock.calls.map(([path]) => path)).toEqual([art]);
-    expect(res.secrets[0].artUrl).toBe("https://signed/art");
+    // A link into the app, checked on download: no storage url is minted for it here.
+    expect(mock.storageBucket.createSignedUrl).not.toHaveBeenCalled();
+    expect(artTargets(res)).toEqual([art]);
   });
 
   it("never sends a secret's depth files or its film", async () => {
@@ -286,7 +285,7 @@ describe("getRecentAcquisitions — what it may say", () => {
       ...bucketWith(...extraFiles(path)),
     });
     const res = await call();
-    expect(res.secrets[0].artUrl).toBe(`https://signed/${path}`);
+    expect(artTargets(res)).toEqual([path]);
     expect(JSON.stringify(res)).not.toMatch(/\.(maps|backdrop|intro)\.webp/);
   });
 

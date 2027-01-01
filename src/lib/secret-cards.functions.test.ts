@@ -1,5 +1,6 @@
 // Leaks around the secret handlers (the pull is in pack.functions.ts): the member comes from the
 // token, no unpulled card returns, and no "3 of 12" ever gives the set size away.
+import { artTarget, artTargets } from "@/test/art-link";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
@@ -9,7 +10,6 @@ import {
   introFile,
   launchIntroFile,
   layerFiles,
-  layersOf,
 } from "@/test/layer-bucket";
 import { buildIntroFile, TINY_WEBP } from "./intro/build-intro-file";
 import { MAX_INTRO_BYTES } from "./media";
@@ -299,10 +299,9 @@ describe("getMySecrets", () => {
     expect(res.pulled).toBe(1);
     const [catalogue] = mock.callsFor("secret_cards", "select");
     expect(catalogue.filters.find((f) => f.method === "in")?.args).toEqual(["id", [CARD_ID]]);
-    // The pulled card's art is signed, and nothing else is. back_path is null
-    // here, so this is the only object with a URL minted for it.
-    const signed = mock.storageBucket.createSignedUrl.mock.calls.map(([path]) => path);
-    expect(signed).toEqual([ownedArt]);
+    // Only the pulled card's art is linked, and nothing else is. back_path is null
+    // here, so this is the only object with an address handed out for it.
+    expect(artTargets(res)).toEqual([ownedArt]);
   });
 
   it("does not touch the catalogue at all for a member who has pulled nothing", async () => {
@@ -378,7 +377,7 @@ describe("getMySecrets", () => {
       const files = [...layerFiles(deep), layerFiles(half)[0]];
       const cards = await owning({ a: deep, b: half, c: flat }, bucketWith(...files));
       const byId = new Map(cards.map((c) => [c.id, c]));
-      expect(byId.get("a")?.layers).toEqual(layersOf(deep));
+      expect(artTargets(byId.get("a")?.layers)).toEqual(layerFiles(deep));
       expect(byId.get("b")).not.toHaveProperty("layers");
       expect(byId.get("c")).not.toHaveProperty("layers");
       expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
@@ -391,11 +390,9 @@ describe("getMySecrets", () => {
       const files = [...extraFiles(both), introFile(film), ...layerFiles(deep)];
       const cards = await owning({ a: both, b: film, c: deep }, bucketWith(...files));
       const byId = new Map(cards.map((c) => [c.id, c]));
-      expect(byId.get("a")).toMatchObject({
-        layers: layersOf(both),
-        intro: `https://signed/${introFile(both)}`,
-      });
-      expect(byId.get("b")?.intro).toBe(`https://signed/${introFile(film)}`);
+      expect(artTargets(byId.get("a")?.layers)).toEqual(layerFiles(both));
+      expect(artTarget(byId.get("a")?.intro)).toBe(introFile(both));
+      expect(artTarget(byId.get("b")?.intro)).toBe(introFile(film));
       expect(byId.get("b")).not.toHaveProperty("layers");
       // No such key, which toEqual and a truthiness check would both let pass as undefined.
       expect(Object.keys(byId.get("c") ?? {})).not.toContain("intro");
@@ -417,7 +414,7 @@ describe("getMySecrets", () => {
         { a: path },
         { ...bucketWith(), "storage.createSignedUrls": bulk },
       );
-      expect(owned.artUrl).toBe(`https://signed/${path}`);
+      expect(artTarget(owned.artUrl)).toBe(path);
       expect(owned).not.toHaveProperty("layers");
       expect(owned).not.toHaveProperty("intro");
     });

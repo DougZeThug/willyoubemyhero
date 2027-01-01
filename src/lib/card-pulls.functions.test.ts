@@ -201,12 +201,21 @@ describe("adoptCollection", () => {
       eventParticipantIds: [CARD_A, CARD_B],
       editions: ["platinum", "gold"],
     });
-    expect(res).toEqual({ ok: true, adopted: 2 });
+    expect(res).toEqual({ ok: true, adopted: 2, waiting: 0 });
     expect(mock.client.rpc).toHaveBeenCalledWith("adopt_card_copies", {
       _participant_id: ME,
       _event_participant_ids: [CARD_A, CARD_B],
       _editions: null,
     });
+  });
+
+  it("says how many cards are waiting for the commissioner", async () => {
+    withDb({
+      "rpc.adopt_card_copies": { data: 1 },
+      "card_restore_requests.select": { data: [{ event_participant_id: CARD_B }] },
+    });
+    const res = await adopt({ eventParticipantIds: [CARD_A, CARD_B] });
+    expect(res).toEqual({ ok: true, adopted: 1, waiting: 1 });
   });
 
   const tooMany = Array.from(

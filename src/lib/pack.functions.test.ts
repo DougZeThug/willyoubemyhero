@@ -1,9 +1,10 @@
 // The pack handlers above the database: identity from the token, only dealt secret rows looked up,
 // finishes passed through the vocabulary, and no denominator in the response.
+import { artTarget, artTargets } from "@/test/art-link";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
-import { bucketWith, extraFiles, layerFiles, layersOf } from "@/test/layer-bucket";
+import { bucketWith, extraFiles, layerFiles } from "@/test/layer-bucket";
 import { signAdminToken, signGuestToken, signMemberToken } from "./session.server";
 import type { OpenPackResponse, PackStatus } from "./pack";
 
@@ -27,7 +28,9 @@ const OTHER_CARD = "00000000-0000-4000-8000-00000000ce02";
 const activeEvent = { "events.select": { data: { id: EVENT_ID } } };
 
 function withDb(responses: SupabaseResponses = {}) {
-  mock = createSupabaseMock({ ...activeEvent, ...responses });
+  // The caller holds the cards a pack names, unless a test says otherwise.
+  const held = { data: [CARD_ID, OTHER_CARD].map((id) => ({ secret_card_id: id })) };
+  mock = createSupabaseMock({ ...activeEvent, "secret_card_pulls.select": held, ...responses });
 }
 
 const asMe = () => memberHeaders(signMemberToken(ME).token);
@@ -109,6 +112,17 @@ describe("openPack", () => {
     expect(Object.keys(res).sort()).toEqual(["cards", "day", "fresh", "ok", "packsOpened"]);
   });
 
+  it("sends no picture of a replayed card that has since left their hands", async () => {
+    withDb({
+      "rpc.open_pack": dealt([secret(CARD_ID)], { fresh: false }),
+      "secret_cards.select": { data: [card(CARD_ID)] },
+      "secret_card_pulls.select": { data: [] },
+    });
+    const res = await open();
+    if (!res.ok || res.cards[0].kind !== "secret") throw new Error("expected a secret slot");
+    expect(res.cards[0].card.artUrl).toBeNull();
+  });
+
   it("deals for a guest against their guest id", async () => {
     withDb({ "rpc.open_pack": dealt([{ kind: "roster", id: EP_A }]) });
     const res = await open(asGuest());
@@ -174,7 +188,7 @@ describe("openPack", () => {
       ok: true,
       cards: [
         { kind: "roster", id: EP_A },
-        { kind: "secret", id: CARD_ID, pullId: "p1", card: { id: CARD_ID, artUrl: "https://signed/art", tier: "rare" } }, // prettier-ignore
+        { kind: "secret", id: CARD_ID, pullId: "p1", card: { id: CARD_ID, artUrl: expect.stringMatching(/^\/api\/card-art\//), tier: "rare" } }, // prettier-ignore
         { kind: "secret", id: OTHER_CARD, pullId: "p2" },
       ],
     });
@@ -229,7 +243,7 @@ describe("openPack", () => {
     const res = await open();
     if (!res.ok) throw new Error("no pack");
     const [first, second] = res.cards.map((slot) => slot.kind === "secret" && slot.card);
-    expect(first).toHaveProperty("layers", layersOf(deep));
+    expect(artTargets(first && first.layers)).toEqual(layerFiles(deep));
     expect(second).not.toHaveProperty("layers");
     expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
   });
@@ -243,7 +257,7 @@ describe("openPack", () => {
       ...bucketWith(...extraFiles(path)),
     });
     const json = JSON.stringify(await open());
-    expect(json).toContain(`https://signed/${path}.maps.webp`);
+    expect(artTargets(json)).toContain(`${path}.maps.webp`);
     expect(json).not.toContain(".intro.webp");
     expect(mock.storageBucket.createSignedUrls.mock.calls[0][0]).toEqual(layerFiles(path));
   });
@@ -266,7 +280,7 @@ describe("openPack", () => {
     });
     const res = await open();
     if (!res.ok || res.cards[0].kind !== "secret") throw new Error("expected a secret slot");
-    expect(res.cards[0].card.artUrl).toBe(`https://signed/${path}`);
+    expect(artTarget(res.cards[0].card.artUrl)).toBe(path);
     expect(res.cards[0].card).not.toHaveProperty("layers");
   });
 

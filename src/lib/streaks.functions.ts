@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { actorColumn, actorRpcArgs, optionalActor, requireActor } from "./require-auth.server";
 import { startCardLayers } from "./media-sign.server";
+import { keepArtPass, viewableSecretIds } from "./secret-art.server";
 import { signSecretCard } from "./secret-cards.functions";
 import type { SecretCardRow, SecretPullRow, PackOpenRow } from "./secret-cards-rows";
 import type { ClaimStreakMilestoneResult, StreakClaimRow } from "./streaks-rows";
@@ -214,13 +215,14 @@ export const claimStreakMilestone = createServerFn({ method: "POST" })
     if (!card) return { ok: false as const, reason: "claimed" as const };
 
     const layersOf = startCardLayers([card.art_path]);
+    keepArtPass(actor);
     return {
       ok: true as const,
       milestone: result.milestone,
       streak: result.streak,
       startedOn: result.startedOn,
       duplicate: result.reward.duplicate,
-      card: await signSecretCard(card, result.reward.tier, layersOf(card.art_path)),
+      card: await signSecretCard(card, result.reward.tier, actor, layersOf(card.art_path)),
     };
   });
 
@@ -300,6 +302,10 @@ export const getStreakHistory = createServerFn({ method: "GET" }).handler(
           .data ?? [])
       : [];
 
+    // A rung's card may have been traded away since; its receipt stays, without the picture.
+    const viewable = await viewableSecretIds(actor, cardIds).catch(() => new Set(cardIds));
+    if (viewable.size > 0) keepArtPass(actor);
+
     const pullById = new Map(pulls.map((p) => [p.id, p]));
     const cardById = new Map(cards.map((c) => [c.id, c]));
     // Keyed on the card AND the level, never the card alone. The level belongs to
@@ -329,7 +335,10 @@ export const getStreakHistory = createServerFn({ method: "GET" }).handler(
         const tier = row.reward_tier ?? pull.tier;
         const key = viewKey(card.id, tier);
         // No depth: this list never draws the art.
-        if (!signed.has(key)) signed.set(key, await signSecretCard(card, tier));
+        if (!signed.has(key)) {
+          const viewer = viewable.has(card.id) ? actor : null;
+          signed.set(key, await signSecretCard(card, tier, viewer));
+        }
         view = signed.get(key) ?? null;
       }
       out.push({

@@ -1,5 +1,6 @@
 // The Trading Post's handlers. Only one thing belongs here rather than in tests/db/trades.test.ts:
 // the actor is always the token holder, never the payload.
+import { artTargets } from "@/test/art-link";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSupabaseMock,
@@ -381,7 +382,7 @@ describe("getTradeSpares", () => {
         pullId: PULL_ID,
         cardId: SECRET_ID,
         name: "Gary the Grill",
-        artUrl: "https://signed/gary",
+        artUrl: expect.stringMatching(/^\/api\/card-art\//),
         tier: "rare",
         collection: "pets",
         lastCopy: true,
@@ -399,7 +400,7 @@ describe("getTradeSpares", () => {
       ...bucketWith(...extraFiles(path)),
     });
     const json = JSON.stringify(await spares(ME));
-    expect(json).toContain(`https://signed/${path}`);
+    expect(artTargets(json)).toContain(path);
     expect(json).not.toMatch(/\.(maps|backdrop|intro)\.webp/);
   });
 
@@ -444,7 +445,7 @@ describe("getTradeSpares", () => {
       },
       // Shown, so it is named, identified — and filed. A card you already hold
       // tells you nothing new by naming the shelf you took it off.
-      { pullId: "p2", cardId: "s2", name: "Tucker", artUrl: "https://signed/tucker", tier: "rare", collection: "wags", lastCopy: true, viewerOwns: true }, // prettier-ignore
+      { pullId: "p2", cardId: "s2", name: "Tucker", artUrl: expect.stringMatching(/^\/api\/card-art\//), tier: "rare", collection: "wags", lastCopy: true, viewerOwns: true }, // prettier-ignore
     ]);
   });
 
@@ -753,7 +754,7 @@ describe("what a deal leaves somebody with none of", () => {
     await offers();
     const [count] = mock
       .callsFor("secret_card_pulls", "select")
-      .filter((c) => isIn(c, "secret_card_id"));
+      .filter((c) => isIn(c, "secret_card_id") && isIn(c, "participant_id"));
     expect(isIn(count, "secret_card_id")).toEqual([SECRET_ID]);
     expect([...isIn(count, "participant_id")].sort()).toEqual([ME, THEM].sort());
   });
@@ -1158,7 +1159,7 @@ describe("getMyTradeOffers", () => {
         pullId: PULL_ID,
         cardId: SECRET_ID,
         name: "Gary the Grill",
-        artUrl: "https://signed/offer-face",
+        artUrl: expect.stringMatching(/^\/api\/card-art\//),
         tier: "mythic",
         // Inside an offer nothing is concealed, so the set travels with the card.
         collection: "pets",
@@ -1186,7 +1187,7 @@ describe("getMyTradeOffers", () => {
       ...bucketWith(...extraFiles(path)),
     });
     const json = JSON.stringify(await offers());
-    expect(json).toContain(`https://signed/${path}`);
+    expect(artTargets(json)).toContain(path);
     expect(json).not.toMatch(/\.(maps|backdrop|intro)\.webp/);
   });
 

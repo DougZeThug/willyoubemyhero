@@ -31,6 +31,7 @@ import { Route as PlayersPackRouteImport } from './routes/players.pack'
 import { Route as PlayersShopRouteImport } from './routes/players.shop'
 import { Route as PlayersTradeRouteImport } from './routes/players.trade'
 import { Route as RecapSlugRouteImport } from './routes/recap.$slug'
+import { Route as ApiCardArtSplatRouteImport } from './routes/api/card-art.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -143,6 +144,11 @@ const RecapSlugRoute = RecapSlugRouteImport.update({
   path: '/recap/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCardArtSplatRoute = ApiCardArtSplatRouteImport.update({
+  id: '/api/card-art/$',
+  path: '/api/card-art/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -167,6 +173,7 @@ export interface FileRoutesByFullPath {
   '/players/trade': typeof PlayersTradeRoute
   '/recap/$slug': typeof RecapSlugRoute
   '/players/': typeof PlayersIndexRoute
+  '/api/card-art/$': typeof ApiCardArtSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -191,6 +198,7 @@ export interface FileRoutesByTo {
   '/players/trade': typeof PlayersTradeRoute
   '/recap/$slug': typeof RecapSlugRoute
   '/players': typeof PlayersIndexRoute
+  '/api/card-art/$': typeof ApiCardArtSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -216,6 +224,7 @@ export interface FileRoutesById {
   '/players/trade': typeof PlayersTradeRoute
   '/recap/$slug': typeof RecapSlugRoute
   '/players/': typeof PlayersIndexRoute
+  '/api/card-art/$': typeof ApiCardArtSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -242,6 +251,7 @@ export interface FileRouteTypes {
     | '/players/trade'
     | '/recap/$slug'
     | '/players/'
+    | '/api/card-art/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -266,6 +276,7 @@ export interface FileRouteTypes {
     | '/players/trade'
     | '/recap/$slug'
     | '/players'
+    | '/api/card-art/$'
   id:
     | '__root__'
     | '/'
@@ -290,6 +301,7 @@ export interface FileRouteTypes {
     | '/players/trade'
     | '/recap/$slug'
     | '/players/'
+    | '/api/card-art/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -315,6 +327,7 @@ export interface RootRouteChildren {
   PlayersTradeRoute: typeof PlayersTradeRoute
   RecapSlugRoute: typeof RecapSlugRoute
   PlayersIndexRoute: typeof PlayersIndexRoute
+  ApiCardArtSplatRoute: typeof ApiCardArtSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -473,6 +486,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RecapSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/card-art/$': {
+      id: '/api/card-art/$'
+      path: '/api/card-art/$'
+      fullPath: '/api/card-art/$'
+      preLoaderRoute: typeof ApiCardArtSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -500,6 +520,7 @@ const rootRouteChildren: RootRouteChildren = {
   PlayersTradeRoute: PlayersTradeRoute,
   RecapSlugRoute: RecapSlugRoute,
   PlayersIndexRoute: PlayersIndexRoute,
+  ApiCardArtSplatRoute: ApiCardArtSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

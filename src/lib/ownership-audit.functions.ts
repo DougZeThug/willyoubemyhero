@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireAdmin } from "./require-auth.server";
+import { isNamedAdminFor, requireAdmin, requireNamedAdmin } from "./require-auth.server";
 import { uuid as zuuid } from "./zod-uuid";
 import { SECRET_PLACEHOLDER_NAME } from "./secret-visibility.server";
 import { adminDb } from "./admin-db.server";
@@ -45,9 +45,20 @@ export type StrandedDevice = {
   sample: string[];
 };
 
+/** A card a phone said it held that no recorded pack backs, waiting for a yes or no. */
+export type CardRestore = {
+  participantId: string;
+  eventParticipantId: string;
+  playerName: string;
+  cardName: string;
+};
+
 export type OwnershipAudit = {
   players: OwnershipRow[];
   stranded: StrandedDevice[];
+  restores: CardRestore[];
+  /** Whether this admin may move or restore cards, or only look. */
+  canRepair: boolean;
 };
 
 type PullRow = {
@@ -171,6 +182,46 @@ function buildStranded(
           (a.secrets + a.packOpens + a.milestoneClaims),
       )
   );
+}
+
+/** This event's restore list, with names the commissioner can read. */
+async function cardRestores(eventId: string): Promise<CardRestore[]> {
+  const sb = await adminDb();
+  const { data: roster, error } = await sb
+    .from("event_participants")
+    .select("id, participant_id")
+    .eq("event_id", eventId);
+  if (error) throw error;
+  const ids = (roster ?? []).map((r) => r.id);
+  if (ids.length === 0) return [];
+  const waiting = await readAllRows((from, to) =>
+    sb
+      .from("card_restore_requests")
+      .select("participant_id, event_participant_id")
+      .in("event_participant_id", ids)
+      .order("participant_id")
+      .order("event_participant_id")
+      .range(from, to),
+  );
+  if (waiting.length === 0) return [];
+  const playerOfCard = new Map((roster ?? []).map((r) => [r.id, r.participant_id]));
+  const people = await sb
+    .from("participants")
+    .select("id, name")
+    .in("id", [
+      ...new Set([
+        ...waiting.map((w) => w.participant_id),
+        ...waiting.map((w) => playerOfCard.get(w.event_participant_id) ?? w.participant_id),
+      ]),
+    ]);
+  if (people.error) throw people.error;
+  const nameOf = new Map((people.data ?? []).map((p) => [p.id, p.name]));
+  return waiting.map((w) => ({
+    participantId: w.participant_id,
+    eventParticipantId: w.event_participant_id,
+    playerName: nameOf.get(w.participant_id) ?? "Player",
+    cardName: nameOf.get(playerOfCard.get(w.event_participant_id) ?? "") ?? "Card",
+  }));
 }
 
 /** Per-player ownership plus every device holding cards nobody can trade. */
@@ -297,7 +348,12 @@ export const getOwnershipAudit = createServerFn({ method: "GET" })
       nameOfCard,
     );
 
-    return { players, stranded };
+    return {
+      players,
+      stranded,
+      restores: await cardRestores(data.eventId),
+      canRepair: await isNamedAdminFor(data.eventId),
+    };
   });
 
 /**
@@ -314,7 +370,7 @@ export const attachDeviceToPlayer = createServerFn({ method: "POST" })
     z.object({ eventId: zuuid(), guestId: zuuid(), participantId: zuuid() }).parse(d),
   )
   .handler(async ({ data }) => {
-    await requireAdmin(data.eventId);
+    await requireNamedAdmin(data.eventId);
 
     // One statement, because the confirm on the button says "This can't be
     // undone" and meant it: three sequential RPCs plus the account repair could
@@ -328,4 +384,29 @@ export const attachDeviceToPlayer = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     const row = (res ?? {}) as { name?: string; secrets?: number };
     return { name: row.name ?? "", secrets: row.secrets ?? 0 };
+  });
+
+/** Give back a listed card, or take it off the list for good. */
+export const resolveCardRestore = createServerFn({ method: "POST" })
+  .validator((d: unknown) =>
+    z
+      .object({
+        eventId: zuuid(),
+        participantId: zuuid(),
+        eventParticipantId: zuuid(),
+        restore: z.boolean(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    await requireNamedAdmin(data.eventId);
+    const sb = await adminDb();
+    const { data: done, error } = await sb.rpc("resolve_card_restore", {
+      _event_id: data.eventId,
+      _participant_id: data.participantId,
+      _event_participant_id: data.eventParticipantId,
+      _restore: data.restore,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true as const, found: done === true };
   });

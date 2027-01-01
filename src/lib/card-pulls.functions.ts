@@ -80,11 +80,9 @@ export const getCardPullCounts = createServerFn({ method: "GET" })
  * second claim on the same handset adopts nothing, which is why the client can
  * call it on every claim without bookkeeping.
  *
- * The one client-asserted write left on this table — a member can name roster
- * ids by hand — and the rule that keeps it tolerable: an adopted copy's
- * finish must never reach a number a second person can see without being
- * re-derived. Copies land with `source = 'adopt'` and no `acquired_on`, so they
- * are distinguishable from pulls forever and never touch the once-a-day index.
+ * The ids are the phone's word, so the RPC files only the ones a recorded pack
+ * backs: dealt to this person while they were a guest. The rest go on the
+ * commissioner's restore list (card_restore_requests).
  */
 export const adoptCollection = createServerFn({ method: "POST" })
   .validator((d: unknown) =>
@@ -112,8 +110,15 @@ export const adoptCollection = createServerFn({ method: "POST" })
       _editions: sqlNull(null),
     });
     if (error) throw new Error(error.message);
+    // Cards the server has no record of dealing them wait for the commissioner. Counted so the
+    // phone can say so. A failed count is not a failed adoption: the cards are filed by now.
+    const { data: waiting } = await sb
+      .from("card_restore_requests")
+      .select("event_participant_id")
+      .eq("participant_id", me)
+      .in("event_participant_id", data.eventParticipantIds);
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a SQL int can be NULL whatever the generated type says
-    return { ok: true as const, adopted: n ?? 0 };
+    return { ok: true as const, adopted: n ?? 0, waiting: waiting?.length ?? 0 };
   });
 
 /**

@@ -610,8 +610,8 @@ describe("the pack travels with the rest of a guest's history", () => {
   it("does not re-file a card the member already held when a guest's pack replays", async () => {
     const pack = await openAsGuest(GUEST_A);
     const first = roster(pack)[0].id;
-    await sql("SELECT public.adopt_card_copies($1, $2, NULL)", [IDS.alice, [first]]);
     await sql("SELECT public.claim_guest_packs($1, $2)", [IDS.alice, GUEST_A]);
+    await sql("SELECT public.adopt_card_copies($1, $2, NULL)", [IDS.alice, [first]]);
     await open(IDS.alice);
     const copies = await copyRows();
     expect(copies).toHaveLength(3);

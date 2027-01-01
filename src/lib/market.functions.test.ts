@@ -1,5 +1,6 @@
 // Market handlers (rules are in tests/db/market.test.ts): token as participant, reasons not throws,
 // pokes only on real sales, and unheld secrets with no name, art or card id.
+import { artTargets } from "@/test/art-link";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { callServerFn, memberHeaders } from "@/test/server-fn";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
@@ -139,7 +140,7 @@ describe("getMarketListings", () => {
     expect((await shelf()).listings[0].item).toMatchObject({
       kind: "secret",
       name: "Tucker",
-      artUrl: "signed:a/b.webp",
+      artUrl: expect.stringMatching(/^\/api\/card-art\//),
       tier: "legendary",
       concealed: false,
     });
@@ -150,7 +151,7 @@ describe("getMarketListings", () => {
     async (name) => {
       withDb(secretOnShelf([{ secret_card_id: SECRET_CARD }], "legendary"));
       const json = JSON.stringify(await call(name));
-      expect(json).toContain("signed:a/b.webp");
+      expect(artTargets(json)).toContain("a/b.webp");
       expect(json).not.toMatch(/\.(maps|backdrop|intro)\.webp/);
     },
   );

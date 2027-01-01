@@ -1,9 +1,10 @@
 // Streaks above the database (the db suite proves the payout is atomic): claims file against the
 // verified token, guests are read but not silently paid, and no token reads as an empty streak.
+import { artTarget, artTargets } from "@/test/art-link";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, guestHeaders, memberHeaders } from "@/test/server-fn";
-import { bucketWith, extraFiles, layerFiles, layersOf } from "@/test/layer-bucket";
+import { bucketWith, extraFiles, layerFiles } from "@/test/layer-bucket";
 import { signAdminToken, signGuestToken, signMemberToken } from "./session.server";
 import type { StreakStatus } from "./streaks.functions";
 import { previousDay, STREAK_MILESTONES } from "./streaks";
@@ -299,14 +300,14 @@ describe("claimStreakMilestone", () => {
     it("has its depth when both files are there", async () => {
       const path = "secrets/claim-deep/art-1.webp";
       const card = await paidCard(path, bucketWith(...layerFiles(path)));
-      expect(card.layers).toEqual(layersOf(path));
+      expect(artTargets(card.layers)).toEqual(layerFiles(path));
       expect(mock.storageBucket.createSignedUrls).toHaveBeenCalledTimes(1);
     });
 
     it("never comes with its introduction, nor asks for one", async () => {
       const path = "secrets/claim-film/art-1.webp";
       const json = JSON.stringify(await paidCard(path, bucketWith(...extraFiles(path))));
-      expect(json).toContain(`https://signed/${path}.maps.webp`);
+      expect(artTargets(json)).toContain(`${path}.maps.webp`);
       expect(json).not.toContain(".intro.webp");
       expect(mock.storageBucket.createSignedUrls.mock.calls[0][0]).toEqual(layerFiles(path));
     });
@@ -329,7 +330,7 @@ describe("claimStreakMilestone", () => {
       const path = `secrets/claim-${label}/art-1.webp`;
       const storage = { ...bucketWith(), "storage.createSignedUrls": bulk };
       const card = await paidCard(path, storage);
-      expect(card.artUrl).toBe(`https://signed/${path}`);
+      expect(artTarget(card.artUrl)).toBe(path);
       expect(card).not.toHaveProperty("layers");
     });
   });

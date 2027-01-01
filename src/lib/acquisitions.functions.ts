@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireMember } from "./require-auth.server";
-import { signPath } from "./media-sign.server";
+import { keepArtPass, secretArtUrl } from "./secret-art.server";
 import { VARIANT_WIDTHS } from "./media";
 import type { CardCopyRow } from "./trades-rows";
 import type { SecretCardRow, SecretPullRow } from "./secret-cards-rows";
@@ -156,6 +156,7 @@ export const getRecentAcquisitions = createServerFn({ method: "GET" })
     if (epError) throw epError;
     const epIds = eps.map((r) => r.id);
 
+    keepArtPass({ kind: "member", id: participantId });
     const since = windowFrom(data.since);
     const [roster, secrets] = await Promise.all([
       recentCopies(sb, participantId, epIds, since),
@@ -237,25 +238,27 @@ async function recentSecrets(
   if (cardError) throw cardError;
   const byId = new Map(rows.map((r) => [r.id, r]));
 
-  const out = await Promise.all(
-    pulls.map(async (p) => {
-      const row = byId.get(p.secret_card_id);
-      if (!row) return null;
-      return {
-        id: row.id,
-        name: row.name,
-        // The same width signSecretCard mints at, so this shares the six-hour
-        // cache in media.functions.ts rather than minting a second URL for the
-        // same bytes. The back is deliberately not signed: the strip never turns
-        // a card over.
-        artUrl: await signPath(row.art_path, VARIANT_WIDTHS.large),
-        // The level belongs to the copy, never to the card row — the rule
-        // secret-cards.functions.ts states and the reason `tier` is on the pull.
-        tier: toSecretTier(p.tier),
-        duplicate: p.is_duplicate,
-        acquiredAt: p.acquired_at,
-      };
-    }),
-  );
+  const out = pulls.map((p) => {
+    const row = byId.get(p.secret_card_id);
+    if (!row) return null;
+    return {
+      id: row.id,
+      name: row.name,
+      // The same width signSecretCard links at, so the phone downloads these
+      // bytes once. The back is deliberately not signed: the strip never turns
+      // a card over.
+      artUrl: secretArtUrl(
+        { kind: "member", id: participantId },
+        row.id,
+        row.art_path,
+        VARIANT_WIDTHS.large,
+      ),
+      // The level belongs to the copy, never to the card row — the rule
+      // secret-cards.functions.ts states and the reason `tier` is on the pull.
+      tier: toSecretTier(p.tier),
+      duplicate: p.is_duplicate,
+      acquiredAt: p.acquired_at,
+    };
+  });
   return out.filter((s): s is SecretAcquisition => s !== null);
 }

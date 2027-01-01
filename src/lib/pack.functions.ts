@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { actorRpcArgs, optionalActor, requireActor } from "./require-auth.server";
 import { toEdition } from "./card-edition";
 import { startCardLayers } from "./media-sign.server";
+import { keepArtPass, viewableSecretIds } from "./secret-art.server";
 import { signSecretCard } from "./secret-cards.functions";
 import type { OpenPackResult, PackStatusResult, SecretCardRow } from "./secret-cards-rows";
 import type { OpenPackResponse, PackSlot, PackStatus } from "./pack";
@@ -63,6 +64,10 @@ export const openPack = createServerFn({ method: "POST" }).handler(
       for (const row of found) rows.set(row.id, row);
     }
 
+    // A replay can name a card that has been traded away since the pack was opened.
+    // Not being able to ask does not cost anybody their pack: the art route asks again.
+    const viewable = await viewableSecretIds(actor, secretIds).catch(() => new Set(secretIds));
+    if (viewable.size > 0) keepArtPass(actor);
     const layersOf = startCardLayers([...rows.values()].map((row) => row.art_path));
     const owed = await filmsOwed(actor, pack, rows);
     const cards: PackSlot[] = [];
@@ -93,7 +98,12 @@ export const openPack = createServerFn({ method: "POST" }).handler(
         // The row the sale on the pack screen deletes. It is the caller's own —
         // sell_secret_card re-checks that under lock — so nothing is revealed.
         pullId: slot.pullId,
-        card: await signSecretCard(row, slot.tier, layersOf(row.art_path)),
+        card: await signSecretCard(
+          row,
+          slot.tier,
+          viewable.has(row.id) ? actor : null,
+          layersOf(row.art_path),
+        ),
         duplicate: slot.duplicate,
         tierBefore: slot.tierBefore ?? null,
         // Null on every slot that did not just finish a set, which is all but

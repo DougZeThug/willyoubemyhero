@@ -2,7 +2,8 @@ import { errorMessage } from "@/lib/errors";
 import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { knownActor } from "./require-auth.server";
+import { knownActor, type Actor } from "./require-auth.server";
+import { keepArtPass, secretArtUrl, secretIntro, secretLayers } from "./secret-art.server";
 import { requireLeagueAdmin } from "./league-admin.server";
 import { artFile } from "./art-export";
 import { isOut } from "./card-launch";
@@ -104,16 +105,17 @@ function toView(
 export async function signSecretCard(
   row: SecretCardRow,
   tier: string,
+  /** Who the pictures are for. Null for somebody who may no longer see them: the card comes back with none. */
+  viewer: Actor | null,
   layers?: Promise<CardLayers | undefined>,
 ): Promise<SecretCardView> {
   // Originals are multi-megabyte PNGs; the renderer hands back a WebP a fraction
   // of the size at the biggest width the card is ever shown at.
-  const [artUrl, backUrl] = await Promise.all([
-    signPath(row.art_path, VARIANT_WIDTHS.large),
-    signPath(row.back_path, VARIANT_WIDTHS.large),
-  ]);
-  const view = toView(row, artUrl, backUrl, tier);
-  const depth = await layers;
+  const art = (path: string | null) =>
+    viewer ? secretArtUrl(viewer, row.id, path, VARIANT_WIDTHS.large) : null;
+  const view = toView(row, art(row.art_path), art(row.back_path), tier);
+  const found = await layers;
+  const depth = viewer ? secretLayers(viewer, row.id, row.art_path, found) : undefined;
   return depth ? { ...view, layers: depth } : view;
 }
 
@@ -229,6 +231,7 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
   if (held.length < owned.size) throw new Error("Could not read every card");
   // The one member answer that may carry a film, the names on a card or its words: everything in
   // it is a card they own.
+  keepArtPass(actor);
   const extrasOf = startFrontExtras(held.map(({ row }) => row.art_path));
   const cards = await Promise.all(
     held.map(async ({ row, mine }) => {
@@ -236,9 +239,10 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
       const card = await signSecretCard(
         row,
         mine.tier,
+        actor,
         extras.then((found) => found?.layers),
       );
-      const intro = (await extras)?.intro;
+      const intro = secretIntro(actor, row.id, row.art_path, (await extras)?.intro);
       return {
         ...card,
         ...(intro && { intro }),

@@ -4,7 +4,8 @@
 // member walk the catalogue. Every ids-in, faces-out path goes through here.
 import { adminDb } from "./admin-db.server";
 import { VARIANT_WIDTHS } from "./media";
-import { signPath } from "./media-sign.server";
+import { optionalMember, type Actor } from "./require-auth.server";
+import { keepArtPass, secretArtUrl, viewableSecretIds } from "./secret-art.server";
 import type { SecretCardRow, SecretPullRow } from "./secret-cards-rows";
 
 /** What a card the viewer may not see is called, and what a retired one falls back to. */
@@ -34,7 +35,7 @@ export async function viewerSecretCardIds(
 
 export type SecretFace = {
   name: string;
-  /** Signed thumbnail, null unless the card is shown. */
+  /** Thumbnail link, null unless the card is shown and the viewer may download it. */
   artUrl: string | null;
   /** The set, null unless the card is shown: a pile of unknowns is a step towards counting them. */
   collection: string | null;
@@ -75,6 +76,20 @@ export async function secretFaces(
   if (options.strict && error) throw error;
   const byId = new Map((cards ?? []).map((c) => [c.id, c]));
 
+  // Shown is not the same as still downloadable: a settled offer can name a card that has since
+  // left the viewer's hands.
+  const me = await optionalMember();
+  const viewer: Actor | null = me ? { kind: "member", id: me } : null;
+  let may: ReadonlySet<string> = new Set();
+  if (viewer) {
+    try {
+      may = await viewableSecretIds(viewer, ids.filter(options.shown));
+    } catch (cause) {
+      if (options.strict) throw cause;
+    }
+    if (may.size > 0) keepArtPass(viewer);
+  }
+
   await Promise.all(
     ids.map(async (id) => {
       const card = byId.get(id);
@@ -83,7 +98,10 @@ export async function secretFaces(
         // A retired card still trades and sells; it just has no row left to name it.
         name: shown || options.nameUnshown ? (card?.name ?? SECRET_PLACEHOLDER_NAME) : SECRET_PLACEHOLDER_NAME, // prettier-ignore
         // thumb rather than large: these are tiles in a picker or on a shelf, not the reveal.
-        artUrl: shown ? await signPath(card?.art_path ?? null, VARIANT_WIDTHS.thumb) : null,
+        artUrl:
+          shown && viewer && may.has(id)
+            ? secretArtUrl(viewer, id, card?.art_path ?? null, VARIANT_WIDTHS.thumb)
+            : null,
         collection: shown ? (card?.collection ?? null) : null,
         known: card !== undefined,
       });

@@ -72,6 +72,8 @@ describe("grants", () => {
     ["record_card_pulls", "SELECT public.record_card_pulls($1, $2, $3)", [IDS.alice, [], null]],
     ["roll_card_edition", "SELECT public.roll_card_edition($1, $2, current_date)", [IDS.alice, IDS.bob]], // prettier-ignore
     ["adopt_card_copies", "SELECT public.adopt_card_copies($1, $2, NULL)", [IDS.alice, []]],
+    ["resolve_card_restore", "SELECT public.resolve_card_restore($1, $2, $3, true)", [IDS.event, IDS.alice, IDS.bob]], // prettier-ignore
+    ["the restore list", "SELECT * FROM public.card_restore_requests", []],
   ] satisfies [string, string, unknown[]][])(
     "keep %s from the publishable key",
     async (_, text, params) => {
@@ -318,10 +320,69 @@ describe("adopt_card_copies", () => {
       [IDS.alice],
     );
 
+  /** A recorded pack. A guest's slots carry no `edition`: nothing was minted for them. */
+  const dealt = (ids: string[], slot: Record<string, unknown> = {}) =>
+    sql(
+      `INSERT INTO public.pack_opens (participant_id, opened_on, card_count, cards)
+       VALUES ($1, DATE '2026-09-10', $2, $3::jsonb)`,
+      [IDS.alice, ids.length, JSON.stringify(ids.map((id) => ({ kind: "roster", id, ...slot })))],
+    );
+
+  const waiting = async () =>
+    (
+      await sql<{ event_participant_id: string }>(
+        "SELECT event_participant_id FROM public.card_restore_requests WHERE participant_id = $1",
+        [IDS.alice],
+      )
+    ).map((r) => r.event_participant_id);
+
+  const resolve = (ep: string, restore: boolean) =>
+    one<boolean>("SELECT public.resolve_card_restore($1, $2, $3, $4) AS r", [
+      IDS.event,
+      IDS.alice,
+      ep,
+      restore,
+    ]);
+
+  it("files only cards a recorded pack dealt, and lists the rest for the commissioner", async () => {
+    const [backed, claimed] = await cardIds();
+    await dealt([backed]);
+    expect(await adopt([backed, claimed])).toBe(1);
+    expect((await copies()).map((r) => r.event_participant_id)).toEqual([backed]);
+    expect(await waiting()).toEqual([claimed]);
+  });
+
+  it("does not file a member's own pack slot a second time", async () => {
+    // Its copy was minted when the pack opened, so an id from it must not mint again after a trade.
+    const [ep] = await cardIds();
+    await dealt([ep], { edition: "standard" });
+    expect(await adopt([ep])).toBe(0);
+    expect(await copies()).toEqual([]);
+  });
+
+  it("restores a listed card once when the commissioner says yes", async () => {
+    const [ep] = await cardIds();
+    await adopt([ep]);
+    expect(await resolve(ep, true)).toBe(true);
+    expect(await resolve(ep, true)).toBe(false);
+    expect((await copies()).map((r) => [r.edition, r.source])).toEqual([["standard", "grant"]]);
+    expect(await waiting()).toEqual([]);
+  });
+
+  it("never lists a dismissed card again", async () => {
+    const [ep] = await cardIds();
+    await adopt([ep]);
+    expect(await resolve(ep, false)).toBe(true);
+    expect(await adopt([ep])).toBe(0);
+    expect(await copies()).toEqual([]);
+    expect(await waiting()).toEqual([]);
+  });
+
   it("files one standard copy of each card not already held, ignoring the finish the phone claims", async () => {
     // The guest's finish is the phone's word, and card_pulls derives from copies, so 'platinum'
     // stuck everywhere.
     const ids = await cardIds();
+    await dealt([ids[0], ids[1]]);
     expect(await adopt([ids[0], ids[1]], ["platinum", "gold"])).toBe(2);
     expect((await copies()).map((r) => [r.edition, r.source, r.edition_asserted_by])).toEqual([
       ["standard", "adopt", "client"],
@@ -349,6 +410,7 @@ describe("adopt_card_copies", () => {
       [OLD_EVENT, IDS.bob],
     );
     const [ep] = await cardIds();
+    await dealt([old, ep]);
     expect(await adopt([old, ep])).toBe(1);
     expect((await copies()).map((r) => r.event_participant_id)).toEqual([ep]);
   });
@@ -362,6 +424,7 @@ describe("adopt_card_copies", () => {
     ["pulled", (ep: string) => record(IDS.alice, [ep]).then(({ recorded }) => expect(recorded).toBe(1))], // prettier-ignore
   ])("considers each card once, ever, once it was %s", async (_, first) => {
     const [ep] = await cardIds();
+    await dealt([ep]);
     await first(ep);
     expect(await adopt([ep])).toBe(0);
     expect(await copies()).toHaveLength(1);
@@ -375,6 +438,7 @@ describe("adopt_card_copies", () => {
     // B-07: adoption writes no mint, so re-recording an adopted pack duplicates its cards and
     // re-decides their finish. The RPC is right; the pack screen must not ask.
     const ids = await cardIds();
+    await dealt([ids[0], ids[1]]);
     expect(await adopt([ids[0], ids[1]])).toBe(2);
     expect((await record(IDS.alice, [ids[0], ids[1]])).recorded).toBe(2);
     expect((await copies()).map((c) => [c.source, c.edition_asserted_by])).toEqual([
@@ -389,6 +453,7 @@ describe("adopt_card_copies", () => {
     // Proves the primary key: the second insert waits and hits ON CONFLICT DO NOTHING. The row lock
     // is for another race, queuing adoption behind record_card_pulls and mill_card_copy.
     const ids = await cardIds();
+    await dealt(ids);
     const filed = await together<number>([ADOPT, [IDS.alice, ids, null]], [ADOPT, [IDS.alice, ids, null]]); // prettier-ignore
     expect(filed.reduce((a, b) => a + b, 0)).toBe(ids.length);
     expect(await copies()).toHaveLength(ids.length);

@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { memberIdentity } from "./identity";
 import { myCardStatsPrefix } from "./query-keys";
 import type { QueryClient } from "@tanstack/react-query";
@@ -41,6 +42,7 @@ export type LocalCollection = Awaited<ReturnType<typeof loadCollection>>;
 export async function adoptLocalCollection(snapshot: LocalCollection): Promise<number> {
   const ids = adoptableIds(snapshot);
   let adopted = 0;
+  let waiting = 0;
   // Sent in batches, sequentially. The handler takes a roster's worth at a
   // time, and one call used to be the whole of it — but this store spans every
   // event the handset has ever played and is never emptied, so a long-tenured
@@ -54,6 +56,14 @@ export async function adoptLocalCollection(snapshot: LocalCollection): Promise<n
       data: { eventParticipantIds: ids.slice(i, i + ADOPT_CHUNK) },
     });
     adopted += res.adopted;
+    waiting += res.waiting;
+  }
+  if (waiting > 0) {
+    // One id, so the retry a flaky claim makes does not say it twice.
+    toast.info("Some cards saved on this phone need the commissioner to restore them.", {
+      id: "cards-waiting",
+      duration: 10_000,
+    });
   }
   return adopted;
 }

@@ -4,8 +4,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ChevronDown, RefreshCw, SearchCheck, TriangleAlert } from "lucide-react";
-import { attachDeviceToPlayer, getOwnershipAudit } from "@/lib/ownership-audit.functions";
-import type { OwnershipRow } from "@/lib/ownership-audit.functions";
+import {
+  attachDeviceToPlayer,
+  getOwnershipAudit,
+  resolveCardRestore,
+} from "@/lib/ownership-audit.functions";
+import type { CardRestore, OwnershipRow } from "@/lib/ownership-audit.functions";
+import { startAdminSessionFromAccount } from "@/lib/admin.functions";
+import { setAdminToken } from "@/lib/admin-token";
+import { useAuthUser } from "@/hooks/use-account";
 import { useAdminAction } from "@/hooks/use-admin-action";
 import { AdminSection } from "@/components/admin-section";
 import { Button } from "@/components/ui/button";
@@ -23,12 +30,15 @@ import { cn } from "@/lib/utils";
  * segmented control and the attach controls stay folded until a device is tapped.
  */
 
-type Tab = "devices" | "unreachable" | "holdings";
+type Tab = "devices" | "restores" | "unreachable" | "holdings";
 
 export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
   const qc = useQueryClient();
   const auditFn = useServerFn(getOwnershipAudit);
   const attachFn = useServerFn(attachDeviceToPlayer);
+  const restoreFn = useServerFn(resolveCardRestore);
+  const accountFn = useServerFn(startAdminSessionFromAccount);
+  const { user } = useAuthUser();
   const { busyKey: busy, run } = useAdminAction();
   const [targets, setTargets] = useState<Record<string, string>>({});
   const [openDevice, setOpenDevice] = useState<string | null>(null);
@@ -43,6 +53,8 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
 
   const players = useMemo(() => audit.data?.players ?? [], [audit.data?.players]);
   const stranded = audit.data?.stranded ?? [];
+  const restores = audit.data?.restores ?? [];
+  const canRepair = audit.data?.canRepair ?? false;
   const unreachable = players.filter((p) => !p.reachable);
   const holders = players.filter((p) => p.rosterCopies > 0 || p.secrets > 0);
   const empties = players.filter((p) => p.rosterCopies === 0 && p.secrets === 0);
@@ -67,8 +79,47 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
     );
   }
 
+  /** Trade a PIN unlock for one that names the signed-in account. */
+  async function useMyAccount() {
+    if (!user) return;
+    await run(
+      "Could not switch to your account",
+      async () => {
+        const res = await accountFn({ data: undefined });
+        if (!res.ok) throw new Error("This account isn't on the admin list");
+        setAdminToken(res.token, user.id);
+        await qc.invalidateQueries({ queryKey: ["ownership-audit", eventId] });
+        return "Admin account confirmed";
+      },
+      "account",
+    );
+  }
+
+  async function settle(row: CardRestore, restore: boolean) {
+    if (!restore && !confirm(`Remove ${row.cardName} from ${row.playerName}'s restore list?`)) {
+      return;
+    }
+    await run(
+      "Could not update that card",
+      async () => {
+        await restoreFn({
+          data: {
+            eventId,
+            participantId: row.participantId,
+            eventParticipantId: row.eventParticipantId,
+            restore,
+          },
+        });
+        await qc.invalidateQueries();
+        return restore ? `${row.cardName} restored to ${row.playerName}` : "Removed from the list";
+      },
+      `${row.participantId}:${row.eventParticipantId}`,
+    );
+  }
+
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: "devices", label: "Loose", count: stranded.length },
+    { id: "restores", label: "Restore", count: restores.length },
     { id: "unreachable", label: "Can't trade", count: unreachable.length },
     { id: "holdings", label: "Holdings", count: holders.length },
   ];
@@ -77,10 +128,16 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
     <AdminSection
       icon={<SearchCheck className="h-4 w-4 shrink-0" />}
       title="Card Ownership Audit"
-      meta={stranded.length > 0 ? `${stranded.length} loose` : "all filed"}
+      meta={
+        restores.length > 0
+          ? `${restores.length} to restore`
+          : stranded.length > 0
+            ? `${stranded.length} loose`
+            : "all filed"
+      }
     >
       <div className="mb-3 flex items-center gap-2">
-        <div className="grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-lg border border-line bg-black/40 p-1">
+        <div className="grid min-w-0 flex-1 grid-cols-4 gap-1 rounded-lg border border-line bg-black/40 p-1">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -109,6 +166,26 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
           <RefreshCw className={cn("h-4 w-4", audit.isFetching && "animate-spin")} />
         </Button>
       </div>
+
+      {audit.data && !canRepair && (tab === "devices" || tab === "restores") && (
+        <div className="mb-3 rounded-lg border border-warn/40 bg-warn/10 p-3">
+          <p className="text-xs text-foreground">
+            Moving or restoring cards needs an admin account. A PIN isn&apos;t enough.
+            {!user && " Sign in with that account first."}
+          </p>
+          {user && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-2 min-h-11 w-full sm:min-h-9"
+              onClick={() => void useMyAccount()}
+              disabled={busy === "account"}
+            >
+              Use my admin account
+            </Button>
+          )}
+        </div>
+      )}
 
       {audit.isPending ? (
         <p className="text-xs text-muted-foreground">Counting collections…</p>
@@ -200,13 +277,58 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
                             size="sm"
                             className="h-10 shrink-0"
                             onClick={() => attach(d.guestId)}
-                            disabled={busy === d.guestId}
+                            disabled={!canRepair || busy === d.guestId}
                           >
                             {busy === d.guestId ? "Moving…" : "Attach"}
                           </Button>
                         </div>
                       </div>
                     )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      ) : tab === "restores" ? (
+        <>
+          <p className="mb-2 text-xs text-muted-foreground">
+            A phone said it held these cards, but no recorded pack backs them. Restore the ones you
+            believe.
+          </p>
+          {restores.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Nothing waiting.</p>
+          ) : (
+            <ul className="divide-y divide-white/5">
+              {restores.map((row) => {
+                const key = `${row.participantId}:${row.eventParticipantId}`;
+                return (
+                  <li key={key} className="flex flex-wrap items-center gap-2 py-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-semibold text-foreground">
+                        {row.playerName}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {row.cardName} card
+                      </span>
+                    </span>
+                    <Button
+                      size="sm"
+                      className="h-10 shrink-0"
+                      onClick={() => void settle(row, true)}
+                      disabled={!canRepair || busy === key}
+                    >
+                      Restore
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-10 shrink-0"
+                      onClick={() => void settle(row, false)}
+                      disabled={!canRepair || busy === key}
+                    >
+                      Dismiss
+                    </Button>
                   </li>
                 );
               })}

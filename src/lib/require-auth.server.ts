@@ -56,6 +56,9 @@ async function currentMember(token: string | null) {
   return claims;
 }
 
+/** The same check for a pass that did not arrive as a header: the art route reads a cookie. */
+export const memberFromToken = currentMember;
+
 /** Resolves to the claimed participant id, or throws. */
 export async function requireMember(): Promise<string> {
   return (await requireMemberSession()).participantId;
@@ -160,6 +163,24 @@ export async function isAdminFor(eventId: string): Promise<boolean> {
   if (!claims || claims.eventId !== eventId) return false;
   if (claims.userId) return await accountStillAdmin(claims.userId);
   return true;
+}
+
+/** Whether the request's admin token names an account that is on the list now. */
+export async function isNamedAdminFor(eventId: string): Promise<boolean> {
+  const claims = verifyAdminToken(getRequestHeader(TOKEN_HEADERS.admin) ?? null);
+  if (!claims || claims.eventId !== eventId || !claims.userId) return false;
+  return await accountStillAdmin(claims.userId);
+}
+
+/**
+ * For moving or restoring somebody's collection. A shared PIN names nobody, so it
+ * is not enough: only a signed-in account on the admin list may do it.
+ */
+export async function requireNamedAdmin(eventId: string): Promise<void> {
+  await requireAdmin(eventId);
+  if (!(await isNamedAdminFor(eventId))) {
+    throw new Error("Sign in with your admin account to do this");
+  }
 }
 
 /** The column that holds this actor's id on the per-device tables. */
