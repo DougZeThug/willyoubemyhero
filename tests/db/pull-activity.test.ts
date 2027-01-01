@@ -280,15 +280,51 @@ describe("pull receipts", () => {
     const card = await setUpSpecial();
     await link(card, [outsider, alice]);
     await change(outsider, "showName", true);
-    await open(outsider);
     await open(bob);
+    const existing = (await history()).moments[0];
+    await open(outsider);
     expect((await history()).total).toBe(4);
     await sql("UPDATE public.participants SET active=false WHERE id=$1", [outsider]);
     await sql("SELECT pull_activity.consolidate($1,$2)", [outsider, alice]);
-    expect(await history()).toMatchObject({ total: 2, collectors: 1 });
+    expect(await history()).toMatchObject({
+      total: 2,
+      collectors: 1,
+      moments: [{ key: existing.key, seen: false }],
+    });
     expect((await history(carol)).moments.map((m) => m.name)).toEqual([null, null]);
     expect(await summary(outsider)).toBeNull();
     expect((await summary(alice)).showName).toBe(false);
+  });
+  it("quiets imported subject history but preserves other recipients’ original read state", async () => {
+    await friend();
+    await change(outsider, "showName", true);
+    await open(outsider);
+    const unread = (await history(bob)).moments[0];
+    const read = (await history(carol)).moments[0];
+    expect(unread.name).toBeTruthy();
+    await change(carol, "seen", null, [read.key]);
+
+    // A secret-only pack gives the retiring collector a credit the player never had.
+    const card = await addCard();
+    await addCard();
+    await link(card, [outsider]);
+    await sql("UPDATE public.events SET active=false WHERE id=$1", [event]);
+    await rpc("open_pack", [bob, null, null]);
+    const imported = (await history(outsider)).moments[0];
+    expect(imported.seen).toBe(false);
+    await sql("UPDATE public.participants SET active=false WHERE id=$1", [outsider]);
+    await sql("SELECT pull_activity.consolidate($1,$2)", [outsider, alice]);
+
+    const merged = await history();
+    expect(merged.moments).toMatchObject([{ seen: true }]);
+    expect(merged.moments[0].key).not.toBe(imported.key);
+    expect((await summary()).unread).toBe(false);
+    expect((await history(bob)).moments).toMatchObject([
+      { key: unread.key, name: null, seen: false },
+    ]);
+    expect((await history(carol)).moments).toMatchObject([
+      { key: read.key, name: null, seen: true },
+    ]);
   });
   it("aggregates beyond 1,000 slots, keeps separate anonymous pages and uses league dates across DST", async () => {
     const [ep] = await cardIds();

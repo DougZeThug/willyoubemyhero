@@ -129,7 +129,7 @@ function Receipt({ page }: { page?: PullHistory }) {
 }
 
 type See = PullLayers["see"];
-function CopyLink({ card, open }: { card: PullCard; open: () => void }) {
+function CopyLink({ card, open, action }: { card: PullCard; open: () => void; action: string }) {
   const label =
     card.kind === "roster"
       ? `Your roster card · ${editionLabel(card.edition) ?? "Standard"}`
@@ -141,6 +141,7 @@ function CopyLink({ card, open }: { card: PullCard; open: () => void }) {
         type="button"
         className="inline-flex min-h-[44px] items-center gap-2 text-label font-bold text-gold"
         onClick={open}
+        data-pull-action={action}
       >
         See my card <ArrowRight aria-hidden size={16} />
       </button>
@@ -165,7 +166,12 @@ function Moment({ member, moment, today, see, enabled, expanded, toggle, first }
   // Repeated slots count separately, but link to the same owned print.
   const prints = new Map(moment.cards.map((card) => [`${card.kind}-${card.id}`, card]));
   const copies = Array.from(prints, ([print, card]) => (
-    <CopyLink key={print} card={card} open={() => see(moment.key, card)} />
+    <CopyLink
+      key={print}
+      action={`${moment.key}:${print}`}
+      card={card}
+      open={() => see(moment.key, card)}
+    />
   ));
   return (
     <article className={first ? "nf-pull-hero" : "nf-pull-prior"} ref={row}>
@@ -196,7 +202,7 @@ function Moment({ member, moment, today, see, enabled, expanded, toggle, first }
         {((first && !grouped) || expanded) && copies}
         {failed && <ReadFailed says="Couldn’t mark this pull as seen." onRetry={retry} />}
       </div>
-      {first && <MascotPose pose="camera" />}
+      {first && <MascotPose pose="camera" className="w-full" />}
     </article>
   );
 }
@@ -307,23 +313,26 @@ export function PullSheet({
   const history = usePullHistory(member, sheet && summary.eligible);
   const [expanded, toggle] = useState<string | null>(null);
   const scroll = useRef(0);
-  const focus = useRef<number>(-1);
+  const focus = useRef<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     // Privacy replaces the body inside one drawer. There is no second focus scope to do this.
     if (settings && sheet) title.current?.focus({ preventScroll: true });
-    else if (!settings && focus.current >= 0) {
-      body.current?.querySelectorAll("button")[focus.current]?.focus({ preventScroll: true });
-    }
+    else if (!settings) priorAction()?.focus({ preventScroll: true });
   }, [settings, sheet, selected]);
-  function remember() {
+  function priorAction() {
     const el = body.current;
-    if (!el) return;
-    scroll.current = el.scrollTop;
-    focus.current = Array.from(el.querySelectorAll("button")).findIndex(
-      (b) => b === document.activeElement,
+    if (!el || !focus.current) return;
+    if (focus.current === "settings")
+      return el.querySelector<HTMLButtonElement>("[data-pull-settings] button");
+    return Array.from(el.querySelectorAll<HTMLButtonElement>("[data-pull-action]")).find(
+      (button) => button.dataset.pullAction === focus.current,
     );
+  }
+  function remember(action: string) {
+    scroll.current = body.current?.scrollTop ?? 0;
+    focus.current = action;
   }
   if (selected && summary.eligible)
     return <PullCardViewer member={member} selected={selected} close={close} />;
@@ -337,8 +346,8 @@ export function PullSheet({
       <DrawerContent
         className="nf-pull-sheet max-h-[85dvh]"
         onOpenAutoFocus={(event) => {
-          if (!settings && focus.current >= 0 && body.current) {
-            const opener = body.current.querySelectorAll("button")[focus.current];
+          if (!settings) {
+            const opener = priorAction();
             if (opener) {
               event.preventDefault();
               opener.focus({ preventScroll: true });
@@ -397,17 +406,17 @@ export function PullSheet({
                 toggle={toggle}
                 history={history}
                 see={(key, card) => {
-                  remember();
+                  remember(`${key}:${card.kind}-${card.id}`);
                   layers.see(key, card);
                 }}
               />
             ) : (
               <p className="nf-pull-pad">Pull history isn’t available for this profile.</p>
             )}
-            <div className="nf-pull-pad pt-0">
+            <div className="nf-pull-pad pt-0" data-pull-settings>
               <PullSettingsEntry
                 open={() => {
-                  remember();
+                  remember("settings");
                   settingsFromHere();
                 }}
               />

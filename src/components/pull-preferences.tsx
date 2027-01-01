@@ -59,7 +59,7 @@ function PullDevice({ member, close }: { member: string; close: () => void }) {
           </button>
         </>
       )}
-      {(status === "on" || retry || status === "offline") && (
+      {(status === "on" || retry) && (
         <button type="button" className="nf-btn nf-btn-alt mt-2 w-full" onClick={disable}>
           Turn off on this device
         </button>

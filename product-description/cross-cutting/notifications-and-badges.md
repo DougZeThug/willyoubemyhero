@@ -23,7 +23,19 @@ Push starts off on each device and requires verified delivery support. The
 lock screen can say “Someone pulled you.” Only the signed-in member can see
 the rest. See [rollout and checks](../../docs/pull-activity.md).
 
-The sections below describe the Trade and Packs cues.
+The dock and wide header read the same member summary. A failed or offline
+read hides private activity. A failed history read offers a retry and leaves
+entries unread. Reopening the sheet, reconnecting or bringing the app back
+into view refreshes activity. A member can switch the indicator off without
+changing their history or phone settings. Turning it on again starts with
+future pulls. Changing accounts removes the previous member’s preview.
+
+To check the cue, use [the two-device test](../../docs/pull-activity.md#acceptance-on-two-devices).
+Compare the mint dot on You with an outstanding trade and an unopened pack.
+Opening a pull should leave both of those cues untouched. Check that a new
+arrival during a read still shows up later.
+
+The sections below cover the separate Trade and Packs cues.
 
 ## The simple case
 
@@ -73,10 +85,9 @@ stateDiagram-v2
 
 ### Arrive
 
-The bottom bar is mounted on every screen, so it is where the app asks its three
-standing questions: is an offer waiting, is a secret waiting, is dust on. All
-three are answered from caches the screen you are on has usually already filled,
-so the bar costs no extra round trip on most pages.
+The bottom bar checks for a pending offer, an unopened pack and whether Dust
+is on. Those answers usually come from data already loaded for the screen.
+The You cue uses its own private summary for signed-in members.
 
 The trade dot needs a list of what this device has already seen, which lives on
 the phone. That list is read _after_ the first paint, so on the very first frame
@@ -85,7 +96,7 @@ hydration dance every device preference in this app does.
 
 ### Leave without acting
 
-For these two tabs the distinction matters. **opening the Trading Post, which
+**Opening the Trading Post, which
 starts at the Inbox, marks every offer in it as read**, whether or not you answer any of them. Leaving
 that screen untouched still clears the dot.
 
@@ -138,7 +149,7 @@ is deliberate: a screen somebody is enjoying is not a screen to interrupt.
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | Who you are (guest · member · account · commissioner)             | Only a member can have a trade dot; a guest has no inbox and no private topic. Both a guest and a member can have a secret dot, because both can hold secrets. The commissioner sees the same two dots as anybody, plus almost every toast in the app. | Claiming a player starts the topic subscription and the dot becomes possible. Signing out drops it and the dot goes quiet. |
 | The event's state (before the combine · running · finished)       | No effect on either dot.                                                                                                                                                                                                                               | No effect.                                                                                                                 |
-| Dust switched on or off                                           | No effect on the dots. It changes the bar from five columns to six, so both dots move sideways.                                                                                                                                                        | The bar reflows live under the thumb.                                                                                      |
+| Dust switched on or off                                           | No effect on the dots. It changes the bar from four columns to five, so both dots move sideways.                                                                                                                                                       | The bar reflows live under the thumb.                                                                                      |
 | The device (phone · desktop · reduced motion · presentation mode) | Both dots are drawn on the phone's bottom bar and on the desktop top bar, identically. Under presentation mode the whole bar is faded and inert, dots included.                                                                                        | Neither dot animates, chimes or buzzes under any setting.                                                                  |
 
 ## Cancel and interrupt

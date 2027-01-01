@@ -111,6 +111,18 @@ describe("Progressier adapter with injected transport only", () => {
     }
     expect(transport).not.toHaveBeenCalled();
   });
+  it("keeps scheduler, verifier, provider and app credentials separate after trimming", () => {
+    const transport = vi.fn();
+    for (const reused of [
+      { PULL_CRON_SECRET: config.PULL_BINDING_SECRET },
+      { PULL_CRON_SECRET: ` ${config.PULL_PROGRESSIER_TOKEN} ` },
+      { PULL_BINDING_SECRET: config.PULL_PROGRESSIER_TOKEN },
+      { SESSION_SECRET: config.PULL_CRON_SECRET },
+      { SUPABASE_SERVICE_ROLE_KEY: config.PULL_PROGRESSIER_TOKEN },
+    ])
+      expect(progressier({ ...config, ...reused }, transport)).toBeNull();
+    expect(transport).not.toHaveBeenCalled();
+  });
   it("requires the current nonce and exactly one matching active device", async () => {
     const transport = vi.fn().mockResolvedValueOnce(Response.json({ active: true, matches: 1 }));
     const p = progressier(config, transport);
@@ -178,10 +190,17 @@ describe("worker boundaries", () => {
       await drain(provider, queue, () => 100);
       expect(provider.send).toHaveBeenCalledTimes(state === "active" ? 1 : 0);
       if (state === "active") {
+        expect(queue).toHaveBeenNthCalledWith(2, "prepare", job.lease);
+        expect(queue.mock.invocationCallOrder[1]).toBeLessThan(
+          provider.send.mock.invocationCallOrder[0],
+        );
         expect(provider.send).toHaveBeenCalledWith(job.alias);
         expect(queue).toHaveBeenCalledWith("finish", job.lease, "accepted");
       }
-      if (state === "revoked") expect(queue).toHaveBeenCalledWith("finish", job.lease, state);
+      if (state === "revoked" || state === "unverified") {
+        expect(queue).toHaveBeenNthCalledWith(2, "finish", job.lease, state);
+        expect(queue).not.toHaveBeenCalledWith("prepare", job.lease);
+      }
     },
   );
 });

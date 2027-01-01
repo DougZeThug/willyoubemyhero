@@ -48,6 +48,7 @@ beforeEach(() => {
     requestPermission: permission,
   });
   vi.stubGlobal("isSecureContext", true);
+  vi.stubGlobal("PushManager", class {});
   vi.stubGlobal("progressier", { add });
   vi.stubGlobal("crypto", webcrypto);
   vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
@@ -102,6 +103,16 @@ describe("device enrollment", () => {
     act(() => unavailable.result.current.enable());
     expect(permission).toHaveBeenCalledTimes(1);
     expect(add).not.toHaveBeenCalled();
+  });
+  it("revokes a saved installation when this browser no longer supports push", async () => {
+    grant = "granted";
+    localStorage.setItem(key, `${phone}:${"a".repeat(64)}`);
+    Reflect.deleteProperty(window, "PushManager");
+    const { result } = settings();
+    await waitFor(() => expect(result.current.status).toBe("unavailable"));
+    expect(revoke).toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(permission).not.toHaveBeenCalled();
   });
   it("does not enroll a granted browser until tapped and shows unbound on failed proof", async () => {
     grant = "granted";

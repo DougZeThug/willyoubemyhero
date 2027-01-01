@@ -455,12 +455,13 @@ function pullScene(kind: string): Scene {
   const name =
     kind === "anonymous" ? null : kind === "large" ? "AlexandriaWinterbourne" : "Ryan Pham";
   const today = "2027-01-03";
+  const grouped = kind === "grouped" || kind === "card";
   const latest = {
     key: "fixture-head",
     day: today,
     name,
     seen: false,
-    count: 1,
+    count: grouped ? 2 : 1,
     cards:
       kind === "anonymous"
         ? []
@@ -555,6 +556,10 @@ function pullScene(kind: string): Scene {
       await expect(
         sheet.getByText(kind === "empty" ? /Your first appearance/ : /Latest pull/),
       ).toBeVisible();
+      if (grouped) {
+        await sheet.getByRole("button", { name: "Show your card" }).click();
+        await expect(sheet.getByRole("button", { name: "See my card" })).toBeVisible();
+      }
       if (kind === "card") {
         await sheet.getByRole("button", { name: "See my card" }).click();
         await expect(page.getByTestId("card-viewer")).toBeVisible();
@@ -571,7 +576,9 @@ function pullScene(kind: string): Scene {
 }
 
 const SCENES: Scene[] = [
-  ...["row", "named", "anonymous", "empty", "large", "denied", "card", "privacy"].map(pullScene),
+  ...["row", "named", "anonymous", "empty", "large", "denied", "grouped", "card", "privacy"].map(
+    pullScene,
+  ),
   { name: "vault" },
   {
     // Something they can afford beside something they cannot, and their own stall behind it.

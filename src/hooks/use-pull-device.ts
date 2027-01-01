@@ -105,12 +105,19 @@ export function needsHomeScreen(userAgent: string, touchPoints: number, installe
 }
 
 async function subscriptionHash() {
-  const reg = await navigator.serviceWorker.getRegistration();
-  if (!reg?.active || new URL(reg.active.scriptURL).pathname !== "/progressier.js") return null;
-  const sub = await reg.pushManager.getSubscription();
-  if (!sub || (sub.expirationTime !== null && sub.expirationTime <= Date.now())) return null;
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint));
-  return hex(new Uint8Array(digest));
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null;
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg?.active || new URL(reg.active.scriptURL).pathname !== "/progressier.js") return null;
+    if (!("pushManager" in reg)) return null;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub || (sub.expirationTime !== null && sub.expirationTime <= Date.now())) return null;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint));
+    return hex(new Uint8Array(digest));
+  } catch {
+    // A previously supported browser can lose service worker or push access.
+    return null;
+  }
 }
 
 function stillBound(capability: string | undefined, sub: string | null) {
@@ -153,6 +160,7 @@ function deviceHelp(): Status | null {
   if (
     !("Notification" in window) ||
     !("serviceWorker" in navigator) ||
+    !("PushManager" in window) ||
     !window.isSecureContext ||
     !storageWorks()
   )
@@ -250,9 +258,8 @@ export function usePullDevice(member: string | null) {
         ? "pending"
         : (query.data ?? "pending");
   async function change(enable: boolean) {
-    if (!member || busy.current || owner() !== member) return;
-    if (enable && (!online || status === "unavailable" || status === "pending" || status === "ios"))
-      return;
+    if (!member || !online || !navigator.onLine || busy.current || owner() !== member) return;
+    if (enable && (status === "unavailable" || status === "pending" || status === "ios")) return;
     const version = generation.current;
     const active = () => generation.current === version && owner() === member && navigator.onLine;
     const queryKey = pullDeviceKey(member);

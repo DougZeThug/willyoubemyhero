@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { isOnlineNow, useIsOnline } from "@/hooks/use-online";
+import { useMemberSession } from "@/lib/member-token";
 import { useMemberQuery } from "@/hooks/use-member-query";
 import { useCollectionTrophies } from "@/hooks/use-collection-trophies";
 import { useActiveEvent } from "@/hooks/use-active-event";
@@ -113,24 +115,38 @@ export function PullCardViewer({
   member,
   selected,
   close,
-}: Back & { member: string; selected: PullSelection }) {
+}: Back & { member: string; selected: PullSelection & { owner: string | null } }) {
   const check = useServerFn(getPullMoment);
+  const online = useIsOnline();
+  const session = useMemberSession();
+  const active =
+    online && isOnlineNow() && session?.participantId === member && selected.owner === member;
   const result = useMemberQuery({
     queryKey: pullCardKey(member, selected.key),
     ...privateRead,
-    enabled: true,
-    queryFn: () =>
-      stillReading(member) ? check({ data: { key: selected.key } }) : Promise.resolve(null),
+    enabled: active,
+    queryFn: async () => {
+      if (selected.owner !== member || !stillReading(member)) throw new Error("Cannot verify copy");
+      const moment = await check({ data: { key: selected.key } });
+      if (!stillReading(member)) throw new Error("Cannot verify copy");
+      return moment;
+    },
   });
-  if (result.isError) return <Waiting close={close} retry={() => result.refetch()} />;
-  if (result.isPending || result.isFetching) return <Waiting close={close} />;
+  if (!active || result.isError || result.isPaused)
+    return <Waiting close={close} retry={() => result.refetch()} />;
+  if (result.isPending) return <Waiting close={close} />;
   const match = result.data?.cards.find(
     (row) => row.kind === selected.card.kind && row.id === selected.card.id,
   );
   if (!match) return <Waiting close={close} missing />;
-  return match.kind === "roster" ? (
-    <RosterCopy card={match} close={close} />
-  ) : (
-    <SecretCopy member={member} id={match.id} close={close} />
+  // Keep flip state on focus, while withholding the art until the check completes.
+  return (
+    <div hidden={result.isFetching}>
+      {match.kind === "roster" ? (
+        <RosterCopy card={match} close={close} />
+      ) : (
+        <SecretCopy member={member} id={match.id} close={close} />
+      )}
+    </div>
   );
 }

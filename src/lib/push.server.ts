@@ -52,16 +52,21 @@ export function progressier(env = process.env, transport = fetch): Provider | nu
   const verifier = https(env.PULL_BINDING_VERIFIER);
   const key = env.PULL_PROGRESSIER_TOKEN?.trim();
   const secret = env.PULL_BINDING_SECRET?.trim();
+  const scheduler = env.PULL_CRON_SECRET?.trim();
+  const credentials = new Set([key, secret, scheduler]);
   if (
     env.PULL_PUSH_ENABLED !== "true" ||
     env.PULL_EXCLUSIVE_ID_PROJECT !== project ||
-    (env.PULL_CRON_SECRET?.trim().length ?? 0) < 32 ||
+    (scheduler?.length ?? 0) < 32 ||
     !endpoint ||
     !/(^|\.)progressier\.(app|com)$/.test(endpoint.hostname) ||
     !key ||
     !verifier ||
     !secret ||
-    secret === key
+    credentials.size !== 3 ||
+    [env.SESSION_SECRET, env.SUPABASE_SERVICE_ROLE_KEY].some((value) =>
+      credentials.has(value?.trim()),
+    )
   )
     return null;
   return {

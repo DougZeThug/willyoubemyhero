@@ -152,7 +152,10 @@ describe("private pull activity", () => {
       .mockRejectedValueOnce(new Error("failed"))
       .mockResolvedValueOnce({ ...page, total: 0, collectors: 0, week: 0, moments: [] });
     history();
-    fireEvent.click(await screen.findByText("Try again"));
+    const retry = await screen.findByText("Try again");
+    expect(screen.queryByText("Times pulled")).toBeNull();
+    expect(server.acknowledgePulls).not.toHaveBeenCalled();
+    fireEvent.click(retry);
     await screen.findByText("Your first appearance will show up here.");
     expect(screen.getByText(/1 other member has/)).toBeInTheDocument();
     expect(screen.queryByText("Times pulled")).toBeNull();
@@ -175,6 +178,23 @@ describe("private pull activity", () => {
     expect(screen.getByText(/Highest secret tier pulled · Epic/)).toBeInTheDocument();
   });
 
+  it("offers retry instead of declaring a copy missing when offline", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const selected = {
+      owner: "me",
+      key: "first",
+      card: { kind: "secret" as const, id: "gone", name: "Hidden face" },
+    };
+    try {
+      mount(<PullSheet member="me" summary={summary} layers={{ ...layers, selected }} />);
+      await screen.findByText("Try again");
+      expect(screen.queryByText(/isn’t available in your Vault/u)).toBeNull();
+      expect(screen.queryByTestId("card-viewer")).toBeNull();
+      expect(server.getPullMoment).not.toHaveBeenCalled();
+    } finally {
+      online.mockRestore();
+    }
+  });
   it("never mounts a stale card if entitlement disappears before the tap", async () => {
     const selected = {
       owner: "me",
@@ -253,6 +273,13 @@ describe("pull consent", () => {
     expect(screen.getByText(copy)).toBeInTheDocument();
     expect(screen.queryByText("On for this device.")).toBeNull();
     expect(device.enable).not.toHaveBeenCalled();
+  });
+  it("does not offer changes to a device while offline", () => {
+    device.status = "offline";
+    mount(<PullPreferences member="me" summary={summary} close={vi.fn()} />);
+    expect(screen.getByText(/Reconnect to change alerts/)).toBeInTheDocument();
+    expect(screen.queryByText("Turn off on this device")).toBeNull();
+    expect(screen.queryByText("Turn on push alerts")).toBeNull();
   });
   it("keeps the alert prompt behind an explicit tap and the indicator independent", async () => {
     const close = vi.fn();

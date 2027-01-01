@@ -1,4 +1,13 @@
 -- No pack trigger here. The scheduler consumes committed, still-visible moments.
+-- A per-member lock and cutoff survive the deletion of every device. Neither
+-- a vacated account link nor a just-rotated code can authorize a late request.
+CREATE TABLE IF NOT EXISTS pull_activity.device_authority (
+  subject_id uuid PRIMARY KEY REFERENCES public.participants(id) ON DELETE CASCADE,
+  changed_at timestamptz NOT NULL DEFAULT '-infinity'
+);
+ALTER TABLE pull_activity.device_authority ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON pull_activity.device_authority FROM public, anon, authenticated, service_role;
+
 CREATE TABLE IF NOT EXISTS pull_activity.devices (
   installation text PRIMARY KEY CHECK (installation ~ '^[0-9a-f]{64}$'),
   subject_id uuid NOT NULL REFERENCES public.participants(id) ON DELETE CASCADE,
@@ -52,6 +61,12 @@ BEGIN
     IF TG_OP <> 'INSERT' THEN previous_id := OLD.participant_id; END IF;
     IF TG_OP <> 'DELETE' THEN next_id := NEW.participant_id; END IF;
   END IF;
+  -- Lock both ends of a move in stable order. During a cascading delete
+  -- the parent may already be gone and must not be re-created.
+  INSERT INTO pull_activity.device_authority(subject_id, changed_at)
+    SELECT id, clock_timestamp() FROM public.participants
+      WHERE id IN (previous_id, next_id) ORDER BY id
+    ON CONFLICT(subject_id) DO UPDATE SET changed_at = clock_timestamp();
   DELETE FROM pull_activity.devices WHERE subject_id IN (previous_id, next_id);
   RETURN NULL;
 END $$;
@@ -76,14 +91,29 @@ CREATE OR REPLACE FUNCTION public.pull_device(
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   d pull_activity.devices;
-  t timestamptz := clock_timestamp();
+  t timestamptz;
+  changed timestamptz;
 BEGIN
   IF p_action = 'revoke' THEN
     DELETE FROM pull_activity.devices
       WHERE installation = p_installation AND (p_alias IS NULL OR alias = p_alias);
     RETURN '{"status":"off"}';
   END IF;
-  IF p_expiry IS NULL OR p_expiry <= t OR NOT EXISTS (
+  -- Bootstrap members present before rollout. Serialize start and confirm
+  -- with the rotation trigger even when no installation exists yet.
+  IF p_action = 'start' THEN
+    -- The account attach path locks participants first. Take the same
+    -- parent lock order before inserting either foreign key.
+    INSERT INTO pull_activity.device_authority(subject_id)
+      SELECT id FROM public.participants WHERE id = p_participant FOR KEY SHARE
+      ON CONFLICT DO NOTHING;
+  END IF;
+  SELECT changed_at INTO changed FROM pull_activity.device_authority
+    WHERE subject_id = p_participant FOR UPDATE;
+  t := clock_timestamp();
+  IF p_expiry IS NULL OR p_expiry <= t
+    OR (p_action = 'start' AND changed IS NULL)
+    OR changed > p_expiry - interval '2160 hours' OR NOT EXISTS (
     SELECT 1 FROM pull_activity.eligible WHERE subject_id = p_participant
   ) OR EXISTS (
     SELECT 1 FROM public.member_codes WHERE participant_id = p_participant

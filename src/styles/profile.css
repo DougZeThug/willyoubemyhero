@@ -523,9 +523,6 @@
   border-bottom: 1px solid var(--line);
   --title-size: clamp(2.25rem, 10.7cqi, 3.25rem);
 }
-.nf-pull-hero > img {
-  width: 100%;
-}
 .nf-pull-prior {
   border-bottom: 1px solid var(--line);
 }
