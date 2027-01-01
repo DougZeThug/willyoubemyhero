@@ -9,8 +9,8 @@ hands the finished file to the phone's own share sheet. Where a browser has none
 saving the picture is offered as a button of its own and never happens by itself.
 
 Separately, every screen has its own text for a link preview, and the root path
-carries the vault's, because "/" is the URL people actually paste. No preview
-anywhere carries an image.
+carries the vault's, because "/" is the URL people actually paste. One picture,
+the brand's own, goes with all of them.
 
 ## The simple case
 
@@ -238,9 +238,8 @@ through the page linearly.
 - Whether the leaderboard's share ever works on the first tap was not confirmed:
   the off-screen composite is mounted by the same tap that renders it, with a
   fixed hundred-millisecond wait in between, which reads as a race.
-- The absence of any preview image was read from every page's head block. Whether
-  that is a deliberate decision for a private league app or an oversight is a
-  question for the league.
+- The preview picture was read from the head block every page shares. How a given
+  chat app crops it was not tested.
 - Whether html-to-image reproduces the fonts faithfully on iOS Safari, where the
   page's web font is loaded from a third party, was not tested.
 - Assumption: nothing about a share reaches the server. No handler at this commit

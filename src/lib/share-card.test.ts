@@ -179,5 +179,8 @@ describe("inviting a friend", () => {
     write.mockRejectedValue(new Error("no"));
     phone();
     expect(await sendInvite(link)).toBe("byHand");
+    // And where there is none at all, as on a page that is not served over https.
+    vi.stubGlobal("navigator", {});
+    expect(await sendInvite(link)).toBe("byHand");
   });
 });

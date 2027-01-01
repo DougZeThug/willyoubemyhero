@@ -856,11 +856,14 @@ function PlayersPage() {
       copies: collected[p.id]?.count ?? 1,
       set: null,
     });
-    const special = (s: OwnedSecret) => ({
-      id: secretFavouriteId(s.id),
-      copies: s.count,
-      set: setName(s.collection),
-    });
+    const special = (s: OwnedSecret) => {
+      const name = setName(s.collection);
+      return {
+        id: secretFavouriteId(s.id),
+        copies: s.count,
+        set: s.collection && name ? { id: s.collection, name } : null,
+      };
+    };
     const mine = order.flatMap((id) => {
       const section = sectionsById.get(id);
       if (section?.kind === "favourites")

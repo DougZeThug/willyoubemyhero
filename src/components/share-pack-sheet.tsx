@@ -28,7 +28,7 @@ const SAID = {
   saved: "Saved on this device.",
   unsupported: "This browser can't hand a picture to another app. Save it instead.",
   failed: "The share sheet didn't take it. Save it instead.",
-  invited: "Invitation sent on. No picture went with it.",
+  invited: "Invitation sent. No picture went with it.",
   copied: "Link copied. Paste it to a friend.",
   byHand: "Copy this link:",
 } satisfies Record<Exclude<ShareOutcome | InviteOutcome, "cancelled"> | "saved", string>;
@@ -58,6 +58,13 @@ export function SharePackSheet({
 }) {
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
   const [said, setSaid] = useState<keyof typeof SAID | null>(null);
+  // The phone's own sheet answers when it likes. By then this one can have been shut, or
+  // something else pressed on it, and the word under the buttons belongs to that.
+  const lastWord = useRef(0);
+  const say = (what: keyof typeof SAID | null) => {
+    lastWord.current += 1;
+    setSaid(what);
+  };
   const kept = cards.filter((card) => !leftOut.has(card.id));
   const { graphic, picture, drawing, failed, retry } = usePicture(
     open && kept.length > 0,
@@ -85,6 +92,13 @@ export function SharePackSheet({
       onOffer.current = null;
     };
   }, [open, picture]);
+  async function sayWhenDone(outcome: Promise<ShareOutcome | InviteOutcome>) {
+    const mine = lastWord.current;
+    const came = await outcome;
+    offering.current = false;
+    if (mine === lastWord.current) say(came === "cancelled" ? null : came);
+  }
+
   async function share() {
     if (!picture || offering.current) return;
     offering.current = true;
@@ -96,17 +110,13 @@ export function SharePackSheet({
       offering.current = false;
       return;
     }
-    const outcome = await shareFile(picture.file);
-    offering.current = false;
-    setSaid(outcome === "cancelled" ? null : outcome);
+    await sayWhenDone(shareFile(picture.file));
   }
 
   async function invite() {
     if (offering.current) return;
     offering.current = true;
-    const outcome = await sendInvite(inviteLink(window.location.origin));
-    offering.current = false;
-    setSaid(outcome === "cancelled" ? null : outcome);
+    await sayWhenDone(sendInvite(inviteLink(window.location.origin)));
   }
 
   const save = (
@@ -116,7 +126,7 @@ export function SharePackSheet({
       onClick={() => {
         if (!picture) return;
         saveFile(picture.file);
-        setSaid("saved");
+        say("saved");
       }}
       className={cn("nf-btn w-full disabled:opacity-55", canShare && "nf-btn-ghost")}
     >
@@ -130,7 +140,7 @@ export function SharePackSheet({
       <MarketSheet
         open={open}
         onClose={() => {
-          setSaid(null);
+          say(null);
           onClose();
         }}
         title="Share this pack"
@@ -171,7 +181,7 @@ export function SharePackSheet({
                   aria-label={`Show ${labels.get(card.id)}`}
                   checked={!leftOut.has(card.id)}
                   onCheckedChange={(on) => {
-                    setSaid(null);
+                    say(null);
                     setLeftOut((prev) => {
                       const next = new Set(prev);
                       if (on) next.delete(card.id);

@@ -125,7 +125,7 @@ screen reader reads the same card. Both are only there on a card you hold.
 Of a card you have more than once, the line over Print details says how many: "2 copies", with "Both
 Rare" under it. Where they are not all alike it is a button that names them from the plainest up, "View
 both · Rare and Mythic", or "View all three". It opens them over the card, one after the other in
-the same size, starting at the one that was up. Nothing can be done in there but look, turn and zoom.
+the same size, starting at the one that was up. Nothing can be done in there but look, turn, tilt and zoom.
 Back, a swipe down, Escape and the phone's own Back are the card's details again as they were, with the
 line in focus. It says nothing about which copy came first. A page that could not read all of the
 copies says the plain number, and so does a guest's phone about a player's card. A guest's secrets
@@ -135,15 +135,16 @@ and the other one is a press away.
 
 **Also in your Vault** stands there too, where you hold a card that belongs with this one, with the names
 of what it is: the team under a player, the players under a team, whoever a pet lives with under the pet
-and the other way round. It opens them over the card in the same size, to look at, turn and zoom and
-nothing else, and every way back is the card again with the line in focus. Somebody who is on two
+and the other way round. It opens them over the card in the same size, to look at, turn, tilt and zoom
+and nothing else, and every way back is the card again with the line in focus. Somebody who is on two
 different cards is there with both, and each card is there once, at the best level held of it: its other
 levels are behind the card's own "View both" in the Vault. Two cards
 belong together when each of them says the other's name among the names an editor wrote down for it, or
 when one of them says the other's whole name. A first name that only one of them says is not enough:
 two Danas are two people. Nor is a whole name where the two share their first or last word, since that is
 mostly one person spelled two ways: "Kit and Wren" that says "Kit Cobble" is not under Kit Cobble until
-Kit Cobble's card says "Kit and Wren" too. Another print of the same person is not in there, because the search finds those.
+Kit Cobble's card says "Kit and Wren" too. Another card with the very same name as the
+open one is not in there, because the search finds those.
 The line is only ever made of cards you hold. Where you have none it is not there, and nothing says that
 one exists. It is not on a card you have not found, or on a copy that has left since its pack.
 

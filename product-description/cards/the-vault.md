@@ -128,7 +128,7 @@ under "Also found by" on the card in Admin. The print keeps its own lettering.
 - Under the field is where theirs are and what the roster still has: "2 yours in Pets · 1 roster card
   to find", and "Show these 2 cards". Theirs from several sets are "in 2 sets", and with a roster
   card among them it is "2 yours" alone. With more copies than cards it says both: "2 prints in Pets ·
-  3 copies". "Show these 2 cards" stands up what they hold, one after the other and in the order on the screen, and nothing else. Back is the same search at the
+  3 copies · 1 roster card to find". "Show these 2 cards" stands up what they hold, one after the other and in the order on the screen, and nothing else. Back is the same search at the
   same place.
 - Two cards with a Dana on them are two results. Nobody has said that it is the same Dana, so the app
   does not either: each card says who is on it.

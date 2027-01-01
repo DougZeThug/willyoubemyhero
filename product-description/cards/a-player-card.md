@@ -54,7 +54,7 @@ about you, the other about everybody else.
 [looking closer](looking-closer.md).
 
 **Trophy and award pills** under the name, each under its own small heading: "Sets
-finished", a set and its size to a pill ("Pets · 9 cards"), and "Awards",
+finished", with each set and its size in a pill ("Pets · 9 cards"), and "Awards", with the
 superlatives they have won. The award pills link to the awards screen; the trophy
 pills link nowhere, because a set's contents are still nobody's business — the
 trophy says it was finished and how big it was, and that is the whole story.

@@ -1,10 +1,13 @@
 import type { Ref } from "react";
 
+/** The set a print is from. Counted by its id: two shelves may carry one name. */
+export type FromSet = { id: string; name: string };
+
 /** Where theirs are: one set by its name, several by how many, and nothing said of the roster. */
-function whereFrom(sets: readonly (string | null)[]): string {
-  const named = new Set(sets);
-  if (sets.length === 0 || named.has(null)) return "";
-  return named.size === 1 ? ` in ${sets[0]}` : ` in ${named.size} sets`;
+function whereFrom(sets: readonly (FromSet | null)[]): string {
+  const named = new Map(sets.map((set) => [set?.id, set?.name]));
+  if (named.size === 0 || named.has(undefined)) return "";
+  return named.size === 1 ? ` in ${[...named.values()][0]}` : ` in ${named.size} sets`;
 }
 
 /**
@@ -28,7 +31,7 @@ export function VaultResults({
   /** And the copies of those, said only where that is another number. */
   copies: number;
   /** The set each of theirs is from, and null for a roster card or a set with no name yet. */
-  sets: readonly (string | null)[];
+  sets: readonly (FromSet | null)[];
   /** Roster cards, which are the only ones anybody can be told they have not got. */
   missing: number;
   /** Stands the ones they hold up, one after the other. */

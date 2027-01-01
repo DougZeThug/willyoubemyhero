@@ -299,7 +299,7 @@ function PlayerCardPage() {
   // What is up over the card's details, whichever of the two it was opened from.
   const overIt = looks.over || also.over;
   // The viewer, the introduction, or one of those.
-  const covered = replay.covered || !!overIt;
+  const covered = replay.covered || Boolean(overIt);
   // Off while something is over this page: the card up there is the one in the
   // hand, and this one would be leaning behind it for nobody.
   const { gyro, toggle: toggleGyro } = useCardGyro(!covered);

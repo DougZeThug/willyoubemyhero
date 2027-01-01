@@ -294,7 +294,7 @@ describe("inviting a friend", () => {
   const link = `${window.location.origin}/players`;
 
   it.each<[InviteOutcome, string]>([
-    ["invited", "Invitation sent on. No picture went with it."],
+    ["invited", "Invitation sent. No picture went with it."],
     ["copied", "Link copied. Paste it to a friend."],
     ["byHand", `Copy this link:${link}`],
     ["cancelled", ""],
@@ -307,5 +307,23 @@ describe("inviting a friend", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe(said));
     expect(card.shareFile).not.toHaveBeenCalled();
     expect(card.saveFile).not.toHaveBeenCalled();
+  });
+
+  // A phone's own sheet can stay up for as long as somebody looks for a friend in it.
+  it.each([
+    ["the sheet was shut", () => userEvent.keyboard("{Escape}"), ""],
+    ["the picture was saved", () => userEvent.click(press("Save image")), "Saved on this device."],
+  ])("keeps a late answer to itself once %s", async (_, next, said) => {
+    let answer!: (outcome: InviteOutcome) => void;
+    card.sendInvite.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    open();
+    await ready();
+    await userEvent.click(press("Invite a friend"));
+    await next();
+    await act(async () => answer("copied"));
+    expect(screen.getByRole("status").textContent).toBe(said);
+    // And it holds nothing up: the next press is asked for again.
+    await userEvent.click(press("Invite a friend"));
+    expect(card.sendInvite).toHaveBeenCalledTimes(2);
   });
 });

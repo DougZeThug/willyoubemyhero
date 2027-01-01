@@ -1623,6 +1623,14 @@ img.nf-emblem-face {
   font-weight: 650;
   line-height: 1.45;
 }
+/* Cut by the line and never through one: a name too wide for it at large text went on to the
+   next, which may be the one that is not there. */
+.nf-invite-names li {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .nf-invite-foot::before,
 .nf-invite-foot::after {
   content: "";
