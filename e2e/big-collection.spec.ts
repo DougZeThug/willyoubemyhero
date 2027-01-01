@@ -405,6 +405,64 @@ test("the last copies of a card are said to be that while they are chosen, and a
   expect(writes(server)).toEqual([]);
 });
 
+test("four cards for one are read to the end of every name on the last look, at any size of text", async ({
+  page,
+  server,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await collector(page, server);
+  const long = [
+    "Professor Bartholomew Longbottom",
+    "The Unbeatable Sunday Afternoon Club",
+    "Wizard Whistleblower of the Porch",
+    "Captain Constance Featherstone",
+    "Her Grace the Duchess of Halftime",
+  ];
+  const named = spares.secrets.slice(0, 5).map((card, i) => ({ ...card, name: long[i]! }));
+  server.set("getTradeSpares", { ...spares, secrets: named });
+  twoToTrade(server);
+  await page.goto("/players/trade?make=1");
+  await page.getByRole("button", { name: /^Bob Blitz/ }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  const put = async (open: RegExp, names: string[]) => {
+    await page.getByRole("button", { name: open }).click();
+    const sheet = page.getByRole("dialog", { name: /cards$/ });
+    for (const name of names) {
+      await sheet.getByRole("searchbox").fill(name);
+      await sheet.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    }
+    await sheet.getByRole("button", { name: "Done" }).click();
+  };
+  await put(/^Add your cards/, long.slice(0, 4));
+  await put(/^Ask for/, long.slice(4));
+  await page.getByRole("button", { name: "Review" }).click();
+  await expect(page.getByRole("heading", { name: "Does this look right?" })).toBeFocused();
+
+  const side = (name: string) => page.getByRole("region", { name });
+  for (const text of ["100%", "200%"]) {
+    await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+    for (const [i, name] of long.entries()) {
+      const card = side(i < 4 ? "You give" : "You get").locator(".nf-tile-text > :first-child").filter({ hasText: name }); // prettier-ignore
+      await card.scrollIntoViewIfNeeded();
+      await expect(card).toBeInViewport();
+      // All of it: nothing cut off after the third line, and no word broken in two.
+      const cut = await card.evaluate((el) => {
+        const one = document.createRange();
+        const words = [...el.textContent!.matchAll(/\S+/g)].map((word) => {
+          one.setStart(el.firstChild!, word.index);
+          one.setEnd(el.firstChild!, word.index + word[0].length);
+          return one.getClientRects().length;
+        });
+        return [el.scrollHeight > el.clientHeight + 1, Math.max(...words)];
+      });
+      expect(cut, `${name} at ${text}`).toEqual([false, 1]);
+    }
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(wide).toBeLessThanOrEqual(0);
+  }
+  expect(writes(server)).toEqual([]);
+});
+
 test("the first cards to choose from are named without scrolling, until a title is wanted", async ({
   page,
   server,

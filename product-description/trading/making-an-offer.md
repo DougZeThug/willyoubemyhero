@@ -63,7 +63,10 @@ stay as they were on yours.
 
 Once there is at least one card on each side **Review** wakes up and shows the deal: both cards, the
 finish of each copy, how many of each you hold before and after, whose last copy it is and who gets
-to know. The question "Does this look right?" takes the focus there, and Send offer, which stands
+to know. One card for one lie side by side. As soon as a side has more than one, a phone gives each
+side the whole width, yours above theirs, and a card is a row with its name beside it, so that every
+name is there to its end, with large text too. An offer in the inbox and the question before it is
+accepted are laid out the same way. The question "Does this look right?" takes the focus there, and Send offer, which stands
 where Review stood, only answers after a moment, so that a double tap on Review never sends.
 
 Press Send offer, and
