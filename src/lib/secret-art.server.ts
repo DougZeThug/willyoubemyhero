@@ -126,7 +126,7 @@ export async function viewableSecretIds(
     .eq(actorColumn(viewer), viewer.id)
     .in("secret_card_id", ids);
   if (held.error) throw held.error;
-  const may = new Set((held.data ?? []).map((row) => row.secret_card_id));
+  const may = new Set(held.data.map((row) => row.secret_card_id));
   if (viewer.kind !== "member" || ids.every((id) => may.has(id))) return may;
 
   // Both seats, asked one at a time: the test double does not model `.or()`.
@@ -144,11 +144,11 @@ export async function viewableSecretIds(
     .select("secret_pull_id")
     .in("offer_id", offerIds);
   if (items.error) throw items.error;
-  const pullIds = (items.data ?? []).flatMap((row) => row.secret_pull_id ?? []);
+  const pullIds = items.data.flatMap((row) => row.secret_pull_id ?? []);
   if (pullIds.length === 0) return may;
   const staked = await sb.from("secret_card_pulls").select("secret_card_id").in("id", pullIds);
   if (staked.error) throw staked.error;
-  for (const row of staked.data ?? []) may.add(row.secret_card_id);
+  for (const row of staked.data) may.add(row.secret_card_id);
   return may;
 }
 

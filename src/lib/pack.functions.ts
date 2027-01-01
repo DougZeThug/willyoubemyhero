@@ -3,7 +3,7 @@ import { actorRpcArgs, optionalActor, requireActor } from "./require-auth.server
 import { toEdition } from "./card-edition";
 import { startCardLayers } from "./media-sign.server";
 import { keepArtPass, viewableSecretIds } from "./secret-art.server";
-import { signSecretCard } from "./secret-cards.functions";
+import { signSecretCard } from "./secret-card-view.server";
 import type { OpenPackResult, PackStatusResult, SecretCardRow } from "./secret-cards-rows";
 import type { OpenPackResponse, PackSlot, PackStatus } from "./pack";
 import { filmsOwed } from "./film-owed.server";

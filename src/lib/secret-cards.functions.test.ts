@@ -185,7 +185,7 @@ describe("getMySecrets", () => {
 
   it("has no way for any of it into any other answer", async () => {
     // What a pack, a reward and a trade are built from.
-    const { signSecretCard } = await import("./secret-cards.functions");
+    const { signSecretCard } = await import("./secret-card-view.server");
     const row = {
       ...card(CARD_ID),
       collection: null,
@@ -193,7 +193,9 @@ describe("getMySecrets", () => {
       aliases: ["Loose Change"],
       card_text: "We throw shade.",
     };
-    expect(JSON.stringify(await signSecretCard(row, "common"))).not.toMatch(/Dana|Loose|shade/);
+    const viewer = { kind: "member", id: ME } as const;
+    const view = await signSecretCard(row, "common", viewer);
+    expect(JSON.stringify(view)).not.toMatch(/Dana|Loose|shade/);
   });
 
   it.each([

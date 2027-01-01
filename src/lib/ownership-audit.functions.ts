@@ -192,7 +192,7 @@ async function cardRestores(eventId: string): Promise<CardRestore[]> {
     .select("id, participant_id")
     .eq("event_id", eventId);
   if (error) throw error;
-  const ids = (roster ?? []).map((r) => r.id);
+  const ids = roster.map((r) => r.id);
   if (ids.length === 0) return [];
   const waiting = await readAllRows((from, to) =>
     sb
@@ -204,7 +204,7 @@ async function cardRestores(eventId: string): Promise<CardRestore[]> {
       .range(from, to),
   );
   if (waiting.length === 0) return [];
-  const playerOfCard = new Map((roster ?? []).map((r) => [r.id, r.participant_id]));
+  const playerOfCard = new Map(roster.map((r) => [r.id, r.participant_id]));
   const people = await sb
     .from("participants")
     .select("id, name")
@@ -215,7 +215,7 @@ async function cardRestores(eventId: string): Promise<CardRestore[]> {
       ]),
     ]);
   if (people.error) throw people.error;
-  const nameOf = new Map((people.data ?? []).map((p) => [p.id, p.name]));
+  const nameOf = new Map(people.data.map((p) => [p.id, p.name]));
   return waiting.map((w) => ({
     participantId: w.participant_id,
     eventParticipantId: w.event_participant_id,

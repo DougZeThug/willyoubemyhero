@@ -3,7 +3,7 @@ import { z } from "zod";
 import { actorColumn, actorRpcArgs, optionalActor, requireActor } from "./require-auth.server";
 import { startCardLayers } from "./media-sign.server";
 import { keepArtPass, viewableSecretIds } from "./secret-art.server";
-import { signSecretCard } from "./secret-cards.functions";
+import { signSecretCard } from "./secret-card-view.server";
 import type { SecretCardRow, SecretPullRow, PackOpenRow } from "./secret-cards-rows";
 import type { ClaimStreakMilestoneResult, StreakClaimRow } from "./streaks-rows";
 import type { SecretCardView } from "./secret-cards";

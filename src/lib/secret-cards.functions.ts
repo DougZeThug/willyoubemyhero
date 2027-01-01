@@ -2,8 +2,9 @@ import { errorMessage } from "@/lib/errors";
 import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { knownActor, type Actor } from "./require-auth.server";
-import { keepArtPass, secretArtUrl, secretIntro, secretLayers } from "./secret-art.server";
+import { knownActor } from "./require-auth.server";
+import { keepArtPass, secretIntro } from "./secret-art.server";
+import { signSecretCard } from "./secret-card-view.server";
 import { requireLeagueAdmin } from "./league-admin.server";
 import { artFile } from "./art-export";
 import { isOut } from "./card-launch";
@@ -16,10 +17,9 @@ import {
   storeIntro,
 } from "./media-store.server";
 import { cardsWithExtras, extraPaths, signPath, startFrontExtras } from "./media-sign.server";
-import { MAX_IMAGE_DATA_URL_LENGTH, VARIANT_WIDTHS, type CardLayers } from "./media";
+import { MAX_IMAGE_DATA_URL_LENGTH, VARIANT_WIDTHS } from "./media";
 import type { SecretCardRow, SecretCollectionRow, SecretPullRow } from "./secret-cards-rows";
 import type { CollectionTrophy, CompletedCollection } from "./collection-trophies";
-import type { SecretCardView } from "./secret-cards";
 import {
   MAX_CARD_PEOPLE,
   MAX_CARD_PERSON,
@@ -61,62 +61,6 @@ function artPath(cardId: string, ext: string, version: number) {
   // would hand anyone who pulled one card both the joke and the size of the set.
   // The bucket grants SELECT to service_role only, so it cannot be listed either.
   return `secrets/${cardId}/art-${version}.${ext}`;
-}
-
-function toView(
-  row: SecretCardRow,
-  artUrl: string | null,
-  backUrl: string | null,
-  tier: string,
-): SecretCardView {
-  return {
-    id: row.id,
-    name: row.name,
-    flavour: row.flavour,
-    foil: row.foil,
-    borderFx: row.border_fx,
-    collection: row.collection ?? null,
-    artUrl,
-    backUrl,
-    // The level belongs to the copy, never to the card row — two people can hold
-    // the same secret at two different levels, which is the whole point.
-    tier: toSecretTier(tier),
-  };
-}
-
-/**
- * A card row plus signed, resized urls for its two faces.
- *
- * Exported for pack.functions.ts, which signs every secret slot in a pack, and
- * for streaks.functions.ts, which pays a milestone out as a bonus secret — both
- * have to hand the reveal the same view this file builds, and duplicating the
- * signing would drift on VARIANT_WIDTHS the first time one of them changed.
- *
- * The INVARIANT at the top of this file still holds: both callers pass a row they
- * looked up from an id an RPC returned, never one that arrived in a request.
- *
- * `layers` is the card's depth, if the caller asked for it (see startCardLayers). Only
- * the full-size surfaces do: a promise, so it is signed alongside the art, and one the
- * caller makes, so a vault of cards is still a single request.
- *
- * The introduction has no way through here. It names and shows its card, so getMySecrets
- * puts it on afterwards and no other answer can.
- */
-export async function signSecretCard(
-  row: SecretCardRow,
-  tier: string,
-  /** Who the pictures are for. Null for somebody who may no longer see them: the card comes back with none. */
-  viewer: Actor | null,
-  layers?: Promise<CardLayers | undefined>,
-): Promise<SecretCardView> {
-  // Originals are multi-megabyte PNGs; the renderer hands back a WebP a fraction
-  // of the size at the biggest width the card is ever shown at.
-  const art = (path: string | null) =>
-    viewer ? secretArtUrl(viewer, row.id, path, VARIANT_WIDTHS.large) : null;
-  const view = toView(row, art(row.art_path), art(row.back_path), tier);
-  const found = await layers;
-  const depth = viewer ? secretLayers(viewer, row.id, row.art_path, found) : undefined;
-  return depth ? { ...view, layers: depth } : view;
 }
 
 /**

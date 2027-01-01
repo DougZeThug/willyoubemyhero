@@ -32,13 +32,137 @@ import { cn } from "@/lib/utils";
 
 type Tab = "devices" | "restores" | "unreachable" | "holdings";
 
+const restoreKey = (row: CardRestore) => `${row.participantId}:${row.eventParticipantId}`;
+
+function auditMeta(toRestore: number, loose: number): string {
+  if (toRestore > 0) return `${toRestore} to restore`;
+  return loose > 0 ? `${loose} loose` : "all filed";
+}
+
+/** Shown to a PIN unlock: how to get one that names the signed-in account. */
+function AccountNeeded({ eventId }: { eventId: string }) {
+  const qc = useQueryClient();
+  const accountFn = useServerFn(startAdminSessionFromAccount);
+  const { user } = useAuthUser();
+  const { busy, run } = useAdminAction();
+
+  async function switchToAccount(userId: string) {
+    await run("Could not switch to your account", async () => {
+      const res = await accountFn({ data: undefined });
+      if (!res.ok) throw new Error("This account isn't on the admin list");
+      setAdminToken(res.token, userId);
+      await qc.invalidateQueries({ queryKey: ["ownership-audit", eventId] });
+      return "Admin account confirmed";
+    });
+  }
+
+  return (
+    <div className="mb-3 rounded-lg border border-warn/40 bg-warn/10 p-3">
+      <p className="text-xs text-foreground">
+        Moving or restoring cards needs an admin account. A PIN isn&apos;t enough.
+        {!user && " Sign in with that account first."}
+      </p>
+      {user && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="mt-2 min-h-11 w-full sm:min-h-9"
+          onClick={() => void switchToAccount(user.id)}
+          disabled={busy}
+        >
+          Use my admin account
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function UnreachableList({ players }: { players: OwnershipRow[] }) {
+  return (
+    <>
+      <p className="mb-2 text-xs text-muted-foreground">
+        No claimed code and no account — they never appear as a trade partner.
+      </p>
+      {players.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Everyone can receive an offer.</p>
+      ) : (
+        <ul className="flex flex-wrap gap-1.5">
+          {players.map((p) => (
+            <li
+              key={p.participantId}
+              className="rounded-full border border-warn/40 bg-warn/10 px-2.5 py-1 text-xs font-semibold text-foreground"
+            >
+              {p.name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function RestoreList({
+  rows,
+  canRepair,
+  busyKey,
+  onSettle,
+}: {
+  rows: CardRestore[];
+  canRepair: boolean;
+  busyKey: string | null;
+  onSettle: (row: CardRestore, restore: boolean) => void;
+}) {
+  return (
+    <>
+      <p className="mb-2 text-xs text-muted-foreground">
+        A phone said it held these cards, but no recorded pack backs them. Restore the ones you
+        believe.
+      </p>
+      {rows.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Nothing waiting.</p>
+      ) : (
+        <ul className="divide-y divide-white/5">
+          {rows.map((row) => {
+            const key = restoreKey(row);
+            return (
+              <li key={key} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-foreground">
+                    {row.playerName}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">{row.cardName} card</span>
+                </span>
+                <Button
+                  size="sm"
+                  className="h-10 shrink-0"
+                  onClick={() => onSettle(row, true)}
+                  disabled={!canRepair || busyKey === key}
+                >
+                  Restore
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-10 shrink-0"
+                  onClick={() => onSettle(row, false)}
+                  disabled={!canRepair || busyKey === key}
+                >
+                  Dismiss
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
 export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
   const qc = useQueryClient();
   const auditFn = useServerFn(getOwnershipAudit);
   const attachFn = useServerFn(attachDeviceToPlayer);
   const restoreFn = useServerFn(resolveCardRestore);
-  const accountFn = useServerFn(startAdminSessionFromAccount);
-  const { user } = useAuthUser();
   const { busyKey: busy, run } = useAdminAction();
   const [targets, setTargets] = useState<Record<string, string>>({});
   const [openDevice, setOpenDevice] = useState<string | null>(null);
@@ -79,22 +203,6 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
     );
   }
 
-  /** Trade a PIN unlock for one that names the signed-in account. */
-  async function useMyAccount() {
-    if (!user) return;
-    await run(
-      "Could not switch to your account",
-      async () => {
-        const res = await accountFn({ data: undefined });
-        if (!res.ok) throw new Error("This account isn't on the admin list");
-        setAdminToken(res.token, user.id);
-        await qc.invalidateQueries({ queryKey: ["ownership-audit", eventId] });
-        return "Admin account confirmed";
-      },
-      "account",
-    );
-  }
-
   async function settle(row: CardRestore, restore: boolean) {
     if (!restore && !confirm(`Remove ${row.cardName} from ${row.playerName}'s restore list?`)) {
       return;
@@ -113,7 +221,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
         await qc.invalidateQueries();
         return restore ? `${row.cardName} restored to ${row.playerName}` : "Removed from the list";
       },
-      `${row.participantId}:${row.eventParticipantId}`,
+      restoreKey(row),
     );
   }
 
@@ -128,13 +236,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
     <AdminSection
       icon={<SearchCheck className="h-4 w-4 shrink-0" />}
       title="Card Ownership Audit"
-      meta={
-        restores.length > 0
-          ? `${restores.length} to restore`
-          : stranded.length > 0
-            ? `${stranded.length} loose`
-            : "all filed"
-      }
+      meta={auditMeta(restores.length, stranded.length)}
     >
       <div className="mb-3 flex items-center gap-2">
         <div className="grid min-w-0 flex-1 grid-cols-4 gap-1 rounded-lg border border-line bg-black/40 p-1">
@@ -167,25 +269,7 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
         </Button>
       </div>
 
-      {audit.data && !canRepair && (tab === "devices" || tab === "restores") && (
-        <div className="mb-3 rounded-lg border border-warn/40 bg-warn/10 p-3">
-          <p className="text-xs text-foreground">
-            Moving or restoring cards needs an admin account. A PIN isn&apos;t enough.
-            {!user && " Sign in with that account first."}
-          </p>
-          {user && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="mt-2 min-h-11 w-full sm:min-h-9"
-              onClick={() => void useMyAccount()}
-              disabled={busy === "account"}
-            >
-              Use my admin account
-            </Button>
-          )}
-        </div>
-      )}
+      {audit.data?.canRepair === false && <AccountNeeded eventId={eventId} />}
 
       {audit.isPending ? (
         <p className="text-xs text-muted-foreground">Counting collections…</p>
@@ -291,70 +375,14 @@ export function OwnershipAuditPanel({ eventId }: { eventId: string }) {
           )}
         </>
       ) : tab === "restores" ? (
-        <>
-          <p className="mb-2 text-xs text-muted-foreground">
-            A phone said it held these cards, but no recorded pack backs them. Restore the ones you
-            believe.
-          </p>
-          {restores.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Nothing waiting.</p>
-          ) : (
-            <ul className="divide-y divide-white/5">
-              {restores.map((row) => {
-                const key = `${row.participantId}:${row.eventParticipantId}`;
-                return (
-                  <li key={key} className="flex flex-wrap items-center gap-2 py-2">
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-semibold text-foreground">
-                        {row.playerName}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {row.cardName} card
-                      </span>
-                    </span>
-                    <Button
-                      size="sm"
-                      className="h-10 shrink-0"
-                      onClick={() => void settle(row, true)}
-                      disabled={!canRepair || busy === key}
-                    >
-                      Restore
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-10 shrink-0"
-                      onClick={() => void settle(row, false)}
-                      disabled={!canRepair || busy === key}
-                    >
-                      Dismiss
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </>
+        <RestoreList
+          rows={restores}
+          canRepair={canRepair}
+          busyKey={busy}
+          onSettle={(row, restore) => void settle(row, restore)}
+        />
       ) : tab === "unreachable" ? (
-        <>
-          <p className="mb-2 text-xs text-muted-foreground">
-            No claimed code and no account — they never appear as a trade partner.
-          </p>
-          {unreachable.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Everyone can receive an offer.</p>
-          ) : (
-            <ul className="flex flex-wrap gap-1.5">
-              {unreachable.map((p) => (
-                <li
-                  key={p.participantId}
-                  className="rounded-full border border-warn/40 bg-warn/10 px-2.5 py-1 text-xs font-semibold text-foreground"
-                >
-                  {p.name}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+        <UnreachableList players={unreachable} />
       ) : (
         <>
           <ul className="divide-y divide-white/5">

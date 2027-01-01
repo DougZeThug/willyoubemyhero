@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, type SupabaseResponses } from "@/test/supabase-mock";
 import { adminHeaders, callServerFn, memberHeaders } from "@/test/server-fn";
-import { signAdminToken, signMemberToken } from "./session.server";
+import { signAccountAdminToken, signAdminToken, signMemberToken } from "./session.server";
 import type { OwnershipAudit } from "./ownership-audit.functions";
 
 let mock = createSupabaseMock();
@@ -198,5 +198,53 @@ describe("the audit's reads are complete and honest about failure", () => {
     withDb({ "secret_card_pulls.select": { data: all } });
     const res = await audit();
     expect(res.stranded).toHaveLength(1_500);
+  });
+});
+
+describe("who may move or restore a collection", () => {
+  const USER = "00000000-0000-4000-8000-0000000000cc";
+  const asAccount = () => adminHeaders(signAccountAdminToken(USER, EVENT_ID).token);
+  const onTheList = { "admin_accounts.select": { data: { user_id: USER } } };
+
+  async function run(name: "attachDeviceToPlayer" | "resolveCardRestore", headers: object) {
+    const fns = await import("./ownership-audit.functions");
+    const data =
+      name === "attachDeviceToPlayer"
+        ? { eventId: EVENT_ID, guestId: GUEST_A, participantId: ALICE }
+        : {
+            eventId: EVENT_ID,
+            participantId: ALICE,
+            eventParticipantId: CARD,
+            restore: true,
+          };
+    return callServerFn(fns[name], { data, headers: headers as Record<string, string> });
+  }
+
+  it.each(["attachDeviceToPlayer", "resolveCardRestore"] as const)(
+    "%s refuses an event PIN",
+    async (name) => {
+      await expect(run(name, asAdmin())).rejects.toThrow("Sign in with your admin account");
+      expect(mock.client.rpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["attachDeviceToPlayer", "attach_device_to_player"],
+    ["resolveCardRestore", "resolve_card_restore"],
+  ] as const)("%s accepts an account on the admin list", async (name, rpc) => {
+    withDb({ ...onTheList, [`rpc.${rpc}`]: { data: true } });
+    await run(name, asAccount());
+    expect(mock.client.rpc).toHaveBeenCalledWith(rpc, expect.anything());
+  });
+
+  it("tells the screen which kind of admin is looking", async () => {
+    expect((await audit()).canRepair).toBe(false);
+    withDb(onTheList);
+    const { getOwnershipAudit } = await import("./ownership-audit.functions");
+    const res = await callServerFn<OwnershipAudit>(getOwnershipAudit, {
+      data: { eventId: EVENT_ID },
+      headers: asAccount(),
+    });
+    expect(res.canRepair).toBe(true);
   });
 });

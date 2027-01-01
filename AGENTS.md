@@ -12,3 +12,7 @@
 ## Database verification
 
 - Database integration tests replay the original SQL history, then newer nonduplicate Drizzle migrations, so Cloud-tool changes are tested too.
+
+## Secret card art
+
+- Members get secret art only as `/api/card-art` links, never storage URLs, so ownership is checked on each download. Builders that read the request live in `*.server.ts`; `.functions.ts` exports ship to the browser.
