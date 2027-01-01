@@ -120,7 +120,7 @@ export const saveCardPromptRun = createServerFn({ method: "POST" })
         event_participant_id: data.eventParticipantId ?? null,
         subject_name: data.subjectName,
         // jsonb column; the validator has already shaped it.
-        input_snapshot: data.inputSnapshot as Json,
+        input_snapshot: data.inputSnapshot as NonNullable<Json>,
         generated_prompt: data.generatedPrompt,
         kind: data.kind,
         parent_prompt_id: data.parentPromptId ?? null,

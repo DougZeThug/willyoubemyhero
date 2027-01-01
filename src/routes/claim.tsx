@@ -100,7 +100,7 @@ function ClaimPage() {
   // nobody ever issued one for cannot be claimed by anybody: the event's own title was
   // sitting at the top of this list as a person. Filtered once rather than inside the grid,
   // because the empty branch below has to ask about the list this screen actually offers.
-  const pickable = (roster.data ?? []).filter((p) => p.hasCode && !p.isCollector);
+  const pickable = (roster.data ?? []).filter((p) => !p.isCollector);
 
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -301,7 +301,7 @@ function ClaimPage() {
               // way to ask again, because the codes are a read of their own and one that
               // failed looks exactly like a league that has not handed any out.
               <div className="text-meta text-muted-foreground">
-                <p>Nobody has a player code yet. Ask the commissioner for yours.</p>
+                <p>No player names are available. Ask the commissioner for your code.</p>
                 <button type="button" className="nf-textlink" onClick={() => void roster.refetch()}>
                   Check again
                 </button>

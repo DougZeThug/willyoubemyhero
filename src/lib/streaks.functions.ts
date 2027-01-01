@@ -74,7 +74,7 @@ const NO_STREAK: StreakStatus = {
  */
 async function readRun(
   sb: Awaited<ReturnType<typeof adminDb>>,
-  actor: NonNullable<ReturnType<typeof optionalActor>>,
+  actor: NonNullable<Awaited<ReturnType<typeof optionalActor>>>,
   today: string,
 ) {
   // One column per actor kind rather than an `.or()` filter: PostgREST would
@@ -113,7 +113,7 @@ async function readRun(
 export const getStreakStatus = createServerFn({ method: "GET" }).handler(
   async (): Promise<StreakStatus> => {
     noStore();
-    const actor = optionalActor();
+    const actor = await optionalActor();
     const today = leagueDay();
     if (!actor) return { ...NO_STREAK, today };
 
@@ -162,7 +162,7 @@ export const claimStreakMilestone = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }) => {
-    const actor = requireActor();
+    const actor = await requireActor();
     noStore();
     const sb = await adminDb();
 
@@ -261,7 +261,7 @@ const HISTORY_LIMIT = 20;
 export const getStreakHistory = createServerFn({ method: "GET" }).handler(
   async (): Promise<StreakHistoryEntry[]> => {
     noStore();
-    const actor = optionalActor();
+    const actor = await optionalActor();
     if (!actor) return [];
 
     const sb = await adminDb();

@@ -9,6 +9,7 @@ export default tseslint.config(
   {
     ignores: [
       "dist",
+      ".oj-cache",
       ".output",
       ".vinxi",
       "coverage",

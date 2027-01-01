@@ -199,14 +199,9 @@ export const addPlayerToRoster = createServerFn({ method: "POST" })
         .single();
       if (error) throw error;
       participantId = created.id;
-    } else if (nickname && !existing?.nickname) {
-      // Fill a blank nickname, never overwrite one they already have.
-      const { error } = await supabaseAdmin
-        .from("participants")
-        .update({ nickname })
-        .eq("id", participantId);
-      if (error) throw error;
     }
+    // Reusing a league-wide name does not authorize changing that person's profile.
+    // Only an existing place on this event's roster permits filling their nickname.
 
     // Already on this roster: a no-op rather than a second row. A double tap on
     // a phone is the ordinary way to get here.
@@ -218,6 +213,14 @@ export const addPlayerToRoster = createServerFn({ method: "POST" })
       .maybeSingle();
     if (rosterError) throw rosterError;
     if (already) {
+      if (nickname && !existing?.nickname) {
+        const { error } = await supabaseAdmin
+          .from("participants")
+          .update({ nickname })
+          .eq("id", participantId)
+          .is("nickname", null);
+        if (error) throw error;
+      }
       return { ok: true as const, participantId, created: false, alreadyOnRoster: true };
     }
 

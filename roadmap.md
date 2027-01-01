@@ -1,5 +1,10 @@
-## 2026-09-03 — Typecheck fixes for analytics test files
+# Selected security fixes
 
-- [x] analytics.tsx: added default export of AnalyticsPage (fixes TS1192 in analytics.test.tsx:5 and probe-analytics.test.tsx:28)
-- [x] analytics-debug.test.tsx: widened component map to Record<string, unknown> with a function guard and JSX cast (fixes TS2322/TS2786 at line 17/25)
-- [x] bun run typecheck passes clean
+- [x] Restrict event-admin code reads and reissues to their roster.
+- [x] Prevent an event admin changing an existing off-event player's nickname.
+- [x] Remove private claim information from the public claim picker.
+- [x] Check replaced player codes on every member/actor access.
+- [x] Hide retired, off-roster profiles from direct public reads.
+- [x] Verify focused tests, browser checks and typecheck; close only selected fixed findings.
+- [ ] Full unit and database regression suites: waiting for the running check to finish.
+- [ ] Await approval: legacy card adoption, account repair authority, and image-link access changes.

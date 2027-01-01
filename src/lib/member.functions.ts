@@ -1,9 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { hashCode, memberTokenIssuedAt, signMemberToken } from "./session.server";
-import { optionalGuest, requireAdmin, requireMemberSession } from "./require-auth.server";
+import {
+  MemberPassReplacedError,
+  optionalGuest,
+  requireAdmin,
+  requireMemberSession,
+} from "./require-auth.server";
 import { timingSafeEq } from "./session.server";
 import { uuid as zuuid } from "./zod-uuid";
+import { noStore } from "./no-store.server";
 import { clearAuthAttempts, noteAuthAttempt } from "./auth-attempts.server";
 
 // Codes get read off paper and typed on a phone, so the alphabet drops every
@@ -25,33 +31,40 @@ function randomSalt(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Roster for the claim picker: names plus whether each has been claimed yet. */
+/** Public names for the claim picker; private reachability is only returned to members. */
 export const getClaimRoster = createServerFn({ method: "GET" }).handler(async () => {
+  noStore();
+  const { optionalMember } = await import("./require-auth.server");
+  const member = await optionalMember();
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const [{ data: participants }, { data: codes }, { data: accounts }] = await Promise.all([
-    supabaseAdmin
-      .from("participants")
-      .select("id, name, nickname, is_collector")
-      .eq("active", true)
-      .order("name"),
-    supabaseAdmin.from("member_codes").select("participant_id, claimed_at"),
-    // Signing into an account is the other way a player gets a device that can
-    // answer — and a better one, since it follows them between phones. /claim
-    // still cares only about the paper code; trading cares about reachability.
-    supabaseAdmin.from("account_identities").select("participant_id"),
-  ]);
-  const claimed = new Map((codes ?? []).map((c) => [c.participant_id, c.claimed_at]));
-  const linked = new Set((accounts ?? []).map((a) => a.participant_id).filter(Boolean));
-  return (participants ?? []).map((p) => ({
+  const { data: participants, error } = await supabaseAdmin
+    .from("participants")
+    .select("id, name, nickname, is_collector")
+    .eq("active", true)
+    .order("name");
+  if (error) throw error;
+  const claimed = new Map<string, string | null>();
+  const linked = new Set<string>();
+  if (member) {
+    const [{ data: codes, error: codeError }, { data: accounts, error: accountError }] =
+      await Promise.all([
+        supabaseAdmin.from("member_codes").select("participant_id, claimed_at"),
+        supabaseAdmin.from("account_identities").select("participant_id"),
+      ]);
+    if (codeError) throw codeError;
+    if (accountError) throw accountError;
+    for (const c of codes) claimed.set(c.participant_id, c.claimed_at);
+    for (const a of accounts) if (a.participant_id) linked.add(a.participant_id);
+  }
+  return participants.map((p) => ({
     id: p.id,
     name: p.name,
     nickname: p.nickname,
-    hasCode: claimed.has(p.id),
-    claimed: !!claimed.get(p.id),
-    /** A signed-in account that is not a combine athlete: tradeable, not claimable. */
+    // These fields remain for older clients, but reveal nothing to the public picker.
+    hasCode: member ? claimed.has(p.id) : !p.is_collector,
+    claimed: member ? !!claimed.get(p.id) : false,
     isCollector: !!p.is_collector,
-    /** Somebody an offer can actually reach: claimed a code, or signed in. */
-    reachable: !!claimed.get(p.id) || linked.has(p.id),
+    reachable: member ? !!claimed.get(p.id) || linked.has(p.id) : false,
   }));
 });
 
@@ -72,6 +85,8 @@ export const claimPlayer = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }) => {
+    // Anchor the pass before validation: a concurrent reissue must not bless an old code.
+    const issuedAt = Date.now();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     if (!(await noteAuthAttempt("claim", data.participantId))) {
       return { ok: false as const, reason: "too_many_attempts" as const };
@@ -95,7 +110,9 @@ export const claimPlayer = createServerFn({ method: "POST" })
     // a family of re-claims across the day must not stack into a lockout.
     await clearAuthAttempts("claim", data.participantId);
 
-    const now = new Date().toISOString();
+    // The first-claim stamp and pass share an issue time, so renewal does not
+    // mistake a claim still in flight for an older pass.
+    const now = new Date(issuedAt).toISOString();
     const { error: stampError } = await supabaseAdmin
       .from("member_codes")
       .update({
@@ -151,7 +168,7 @@ export const claimPlayer = createServerFn({ method: "POST" })
       if (attachError) throw new Error(attachError.message);
     }
 
-    const { token, expiresAt } = signMemberToken(data.participantId);
+    const { token, expiresAt } = signMemberToken(data.participantId, issuedAt);
     return {
       ok: true as const,
       token,
@@ -177,8 +194,8 @@ export const claimPlayer = createServerFn({ method: "POST" })
  *
  * NOT ACROSS A CODE ROTATION. Rotating a player's code is how the commissioner
  * takes a player back from a handset that should not have it, and the tokens
- * already out there were left to die at their expiry. Renewal would take that
- * expiry away, so a token that predates the current code is refused and has to
+ * already out there stop on their next access. A renewal cannot extend an older
+ * pass either, so a token that predates the current code is refused and has to
  * claim again with the new one. Two stamps say when that code began, and
  * either is enough to refuse:
  *
@@ -197,7 +214,16 @@ export const claimPlayer = createServerFn({ method: "POST" })
  * checks no active or retired flag, so there is nothing else to mirror here.
  */
 export const renewMemberSession = createServerFn({ method: "POST" }).handler(async () => {
-  const { participantId, expiresAt: currentExpiry } = await requireMemberSession();
+  const issuedAt = Date.now();
+  let session: Awaited<ReturnType<typeof requireMemberSession>>;
+  try {
+    session = await requireMemberSession();
+  } catch (error) {
+    if (error instanceof MemberPassReplacedError)
+      return { ok: false as const, reason: "rotated" as const };
+    throw error;
+  }
+  const { participantId, expiresAt: currentExpiry } = session;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   // A signature outlives the row it names. A player the commissioner has
   // deleted keeps a token that verifies until it expires; it must not be
@@ -228,7 +254,7 @@ export const renewMemberSession = createServerFn({ method: "POST" }).handler(asy
     }
   }
 
-  const { token, expiresAt } = signMemberToken(participantId);
+  const { token, expiresAt } = signMemberToken(participantId, issuedAt);
   return { ok: true as const, token, expiresAt };
 });
 
@@ -251,7 +277,19 @@ export const generateMemberCodes = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     await requireAdmin(data.eventId);
+    noStore();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: eventRoster, error: eventRosterError } = await supabaseAdmin
+      .from("event_participants")
+      .select("participant_id")
+      .eq("event_id", data.eventId);
+    if (eventRosterError) throw eventRosterError;
+    const allowedIds = new Set(eventRoster.map((r) => r.participant_id));
+    if (data.participantIds?.some((id) => !allowedIds.has(id))) {
+      throw new Error("Player is not on this event's roster");
+    }
+    if (allowedIds.size === 0) return { ok: true, issued: [] };
 
     let targets: { id: string; name: string }[];
     if (data.participantIds?.length) {
@@ -270,6 +308,7 @@ export const generateMemberCodes = createServerFn({ method: "POST" })
         .from("participants")
         .select("id, name")
         .eq("active", true)
+        .in("id", [...allowedIds])
         // Collectors sign in; they never get a paper code.
         .eq("is_collector", false)
         .order("name");
@@ -289,10 +328,8 @@ export const generateMemberCodes = createServerFn({ method: "POST" })
         // both league-wide, but the panel that calls this is one event, and the
         // number in its confirm dialog is that event's roster — so minting
         // league-wide rotated codes for players the commissioner was never shown
-        // and never agreed to, killing paper slips already in their pockets. The
-        // whole-league re-issue is still available; its confirm promises no
-        // number. Per-player re-issues come through `participantIds` above and
-        // are unaffected.
+        // and never agreed to, killing paper slips already in their pockets.
+        // All-code and per-player reissues are constrained to this roster too.
         const { data: roster, error: rosterError } = await supabaseAdmin
           .from("event_participants")
           .select("participant_id")
@@ -308,6 +345,8 @@ export const generateMemberCodes = createServerFn({ method: "POST" })
         targets = targets.filter((t) => onRoster.has(t.id) && !claimed.has(t.id));
       }
     }
+
+    targets = targets.filter((t) => allowedIds.has(t.id));
 
     // Every code is minted first and written in ONE upsert, all or nothing.
     //
@@ -328,11 +367,7 @@ export const generateMemberCodes = createServerFn({ method: "POST" })
           participant_id: m.participantId,
           code_salt: m.salt,
           code_hash: hashCode(m.salt, m.code),
-          // Rotating a code resets the claim record; existing tokens keep working
-          // until they expire, which is the intended behaviour for a re-issue —
-          // and they are never renewed past it. created_at is when the CURRENT
-          // code was issued, which renewMemberSession compares a token's issue
-          // time against: anything signed before this rotation runs out.
+          // Every access checks this rotation stamp, so old passes stop immediately.
           created_at: new Date().toISOString(),
           claimed_at: null,
           last_claimed_at: null,
@@ -352,9 +387,20 @@ export const listMemberClaims = createServerFn({ method: "GET" })
   .validator((d: unknown) => z.object({ eventId: zuuid() }).parse(d))
   .handler(async ({ data }) => {
     await requireAdmin(data.eventId);
+    noStore();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: rows } = await supabaseAdmin
+    const { data: roster, error: rosterError } = await supabaseAdmin
+      .from("event_participants")
+      .select("participant_id")
+      .eq("event_id", data.eventId);
+    if (rosterError) throw rosterError;
+    const ids = roster.map((r) => r.participant_id);
+    if (ids.length === 0) return [];
+    const { data: rows, error } = await supabaseAdmin
       .from("member_codes")
-      .select("participant_id, claimed_at, last_claimed_at, claim_count");
-    return rows ?? [];
+      .select("participant_id, claimed_at, last_claimed_at, claim_count")
+      .in("participant_id", ids);
+    if (error) throw error;
+    const allowed = new Set(ids);
+    return rows.filter((r) => allowed.has(r.participant_id));
   });

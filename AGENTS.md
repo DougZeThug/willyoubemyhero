@@ -8,3 +8,7 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+## Database verification
+
+- Database integration tests replay the original SQL history, then newer nonduplicate Drizzle migrations, so Cloud-tool changes are tested too.

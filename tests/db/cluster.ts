@@ -146,7 +146,12 @@ type PgRunner = (name: string, args: string[]) => Promise<{ stdout: string; stde
 export async function migrationFiles(): Promise<string[]> {
   const dir = path.resolve(import.meta.dirname, "../../supabase/migrations");
   const names = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
-  return names.map((n) => path.join(dir, n));
+  const laterDir = path.resolve(import.meta.dirname, "../../drizzle/migrations");
+  // Earlier Drizzle files duplicate the original history; newer changes exist only here.
+  const later = (await readdir(laterDir))
+    .filter((n) => n.endsWith(".sql") && Number(n.slice(0, 4)) >= 12)
+    .sort();
+  return [...names.map((n) => path.join(dir, n)), ...later.map((n) => path.join(laterDir, n))];
 }
 
 async function applySchema(pg: PgRunner) {

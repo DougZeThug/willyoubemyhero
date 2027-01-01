@@ -167,14 +167,14 @@ describe("arriving without having chosen", () => {
 });
 
 describe("the name picker", () => {
-  it("offers everyone with a paper code, and nobody without one", () => {
+  it("offers player names without disclosing who has a paper code", () => {
     // The event's own title is a row like anybody's, and stood at the top of this list.
     const TITLE = { ...ATHLETE, id: "p-title", name: "2026 Draft Combine", hasCode: false };
     useQuery.mockReturnValue(rosterState({ data: [TITLE, ATHLETE, COLLECTOR] }));
     render(<ClaimPage />);
     expect(screen.getByRole("button", { name: "Doug" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Jane" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /draft combine/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /draft combine/i })).toBeInTheDocument();
   });
 
   it("says the list is still coming", () => {
@@ -210,13 +210,13 @@ describe("the name picker", () => {
 
   it("keeps a roster with no codes distinguishable from the failed one, and asks again", async () => {
     render(<ClaimPage />);
-    expect(screen.queryByText(/nobody has a player code/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no player names are available/i)).not.toBeInTheDocument();
 
     const refetch = vi.fn();
     useQuery.mockReturnValue(rosterState({ data: [COLLECTOR], refetch }));
     render(<ClaimPage />);
     // Collectors only: a roster that arrived, with nothing on it to claim.
-    expect(screen.getByText(/nobody has a player code/i)).toBeInTheDocument();
+    expect(screen.getByText(/no player names are available/i)).toBeInTheDocument();
     expect(screen.queryByText(/can't reach the combine/i)).not.toBeInTheDocument();
     // The codes are a read of their own, and one that failed looks just like this.
     await userEvent.click(screen.getByRole("button", { name: "Check again" }));
@@ -296,7 +296,7 @@ describe("handing the phone on", () => {
     const { rerender } = render(<ClaimPage />);
     await userEvent.click(screen.getByRole("button", { name: "Doug" }));
     await userEvent.type(screen.getByLabelText(/your code/i), "ABC123");
-    useQuery.mockReturnValue(rosterState({ data: [{ ...ATHLETE, hasCode: false }] }));
+    useQuery.mockReturnValue(rosterState({ data: [] }));
     rerender(<ClaimPage />);
     expect(claimButton()).toBeDisabled();
     useQuery.mockReturnValue(rosterState({ data: [ATHLETE] }));

@@ -761,6 +761,24 @@ describe("addPlayerToRoster", () => {
     });
   });
 
+  it("does not change a league-wide player's blank nickname while adding them", async () => {
+    withDb({
+      "participants.select": { data: { id: PARTICIPANT_ID, nickname: null } },
+      "event_participants.select": { data: null },
+    });
+    await add({ name: "Doug", nickname: "Not their name" });
+    expect(mock.callsFor("participants", "update")).toHaveLength(0);
+  });
+
+  it("can fill a blank nickname for a player already on the authorized roster", async () => {
+    withDb({
+      "participants.select": { data: { id: PARTICIPANT_ID, nickname: null } },
+      "event_participants.select": { data: { id: EVENT_PARTICIPANT_ID } },
+    });
+    await add({ name: "Doug", nickname: "Dougie" });
+    expect(mock.callsFor("participants", "update")[0].payload).toEqual({ nickname: "Dougie" });
+  });
+
   it("creates the person when the league has never heard of them", async () => {
     withDb(NEW_PERSON);
     expect(await add({ name: "Alice", nickname: "Al" })).toMatchObject({

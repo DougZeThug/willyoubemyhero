@@ -29,7 +29,7 @@ import { noStore } from "./no-store.server";
 
 export const openPack = createServerFn({ method: "POST" }).handler(
   async (): Promise<OpenPackResponse> => {
-    const actor = requireActor();
+    const actor = await requireActor();
     noStore();
     const sb = await adminDb();
 
@@ -121,7 +121,7 @@ export const openPack = createServerFn({ method: "POST" }).handler(
 export const getPackStatus = createServerFn({ method: "GET" }).handler(
   async (): Promise<PackStatus> => {
     noStore();
-    const actor = optionalActor();
+    const actor = await optionalActor();
     if (!actor) {
       return {
         claimed: false,

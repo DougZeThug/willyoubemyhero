@@ -15,7 +15,7 @@ export const createCollectorIdentity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ data, context }): Promise<CollectorIdentity & { guestIds: string[] }> => {
     const { createCollector } = await import("./collector.server");
-    const { guestIds } = deviceIdentity();
+    const { guestIds } = await deviceIdentity();
     const made = await createCollector(context.userId, data.displayName, guestIds);
     // Which guests this name was made as, off the passes that were just checked: see claimPlayer.
     return { ...made, guestIds };

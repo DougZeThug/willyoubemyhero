@@ -128,7 +128,7 @@ export const getMySecrets = createServerFn({ method: "GET" }).handler(async () =
   // A device with no identity yet owns nothing — that is an empty vault, not an
   // error. This used to throw and blank the screen on the very first paint of the
   // vault. One whose identity was refused is another matter: see `knownActor`.
-  const actor = knownActor();
+  const actor = await knownActor();
   if (!actor) return { cards: [], pulled: 0 };
   const db = await adminDb();
 

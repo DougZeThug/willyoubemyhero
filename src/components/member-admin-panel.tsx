@@ -149,8 +149,8 @@ export function MemberCodesPanel({ eventId }: { eventId: string }) {
   async function onReissueAll() {
     if (
       !confirm(
-        "Issue a NEW code for every player? Any code you already handed out stops working. " +
-          "Already-claimed devices stay signed in until their token expires.",
+        "Issue a NEW code for every player on this event's roster? Their old codes stop working. " +
+          "Their already-claimed devices must claim again with the new code.",
       )
     ) {
       return;
@@ -188,7 +188,7 @@ export function MemberCodesPanel({ eventId }: { eventId: string }) {
   async function issueOne(participantId: string, name: string) {
     if (
       !confirm(
-        `Issue a NEW code for ${name}? Only their code changes — everyone else keeps theirs.`,
+        `Issue a NEW code for ${name}? Their signed-in devices must claim again. Everyone else keeps their code.`,
       )
     ) {
       return;

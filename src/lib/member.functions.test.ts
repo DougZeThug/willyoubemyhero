@@ -25,6 +25,28 @@ const SALT = "code-salt";
 const CODE = "ACDEF4";
 
 function withDb(responses: SupabaseResponses) {
+  const codes = responses["member_codes.select"];
+  if (codes && typeof codes === "object" && !Array.isArray(codes)) {
+    const result = codes;
+    if (Array.isArray(result.data)) {
+      responses = {
+        ...responses,
+        "member_codes.select": (call) =>
+          call.terminal === "maybeSingle" ? { data: null } : result,
+      };
+    }
+  }
+  if (!responses["event_participants.select"] && responses["participants.select"]) {
+    const rows = responses["participants.select"];
+    if (typeof rows === "object" && !Array.isArray(rows) && Array.isArray(rows.data)) {
+      responses = {
+        ...responses,
+        "event_participants.select": {
+          data: (rows.data as { id: string }[]).map((r) => ({ participant_id: r.id })),
+        },
+      };
+    }
+  }
   mock = createSupabaseMock(responses);
 }
 
@@ -56,6 +78,32 @@ const asAdmin = () => adminHeaders(signAdminToken(EVENT_ID).token);
 const rpcNames = () => mock.client.rpc.mock.calls.map((c) => c[0] as string);
 
 describe("claimPlayer", () => {
+  it("anchors the pass before validating a code so a concurrent replacement still revokes it", async () => {
+    const began = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(began);
+    try {
+      withDb({
+        ...NAMED,
+        "member_codes.select": codeRow(),
+        "member_codes.update": () => {
+          clock.mockReturnValue(began + 2000);
+          return { data: null };
+        },
+      });
+      const { claimPlayer } = await import("./member.functions");
+      const res = await callServerFn<{ ok: true; token: string; expiresAt: number }>(claimPlayer, {
+        data: RIGHT,
+      });
+      const { memberTokenIssuedAt } = await import("./session.server");
+      expect(memberTokenIssuedAt(res.expiresAt)).toBe(began);
+      expect(mock.callsFor("member_codes", "update")[0].payload).toMatchObject({
+        claimed_at: new Date(began).toISOString(),
+      });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   async function claim(data: unknown, headers?: Record<string, string>) {
     const { claimPlayer } = await import("./member.functions");
     return callServerFn(claimPlayer, { data, headers });
@@ -245,9 +293,11 @@ describe("claimPlayer", () => {
 });
 
 describe("getClaimRoster", () => {
-  async function roster() {
+  async function roster(
+    headers: Record<string, string> = memberHeaders(signMemberToken(PARTICIPANT_ID).token),
+  ) {
     const { getClaimRoster } = await import("./member.functions");
-    return callServerFn<Record<string, unknown>[]>(getClaimRoster);
+    return callServerFn<Record<string, unknown>[]>(getClaimRoster, { headers });
   }
 
   const doug = { id: PARTICIPANT_ID, name: "Doug", nickname: null };
@@ -298,6 +348,19 @@ describe("getClaimRoster", () => {
   it("marks a player with no code row at all", async () => {
     withDb({ "participants.select": { data: [doug] }, "member_codes.select": { data: [] } });
     expect(await roster()).toEqual([entry({ hasCode: false })]);
+  });
+
+  it("does not read or expose private claims or account links to a public caller", async () => {
+    withDb({
+      "participants.select": { data: [doug] },
+      "member_codes.select": {
+        data: [{ participant_id: PARTICIPANT_ID, claimed_at: "2026-07-01" }],
+      },
+      "account_identities.select": { data: [{ participant_id: PARTICIPANT_ID }] },
+    });
+    expect(await roster({})).toEqual([entry({ claimed: false, reachable: false })]);
+    expect(mock.callsFor("member_codes", "select")).toHaveLength(0);
+    expect(mock.callsFor("account_identities", "select")).toHaveLength(0);
   });
 
   it("never returns code material", async () => {
@@ -407,14 +470,14 @@ describe("generateMemberCodes", () => {
     },
   );
 
-  it("still re-issues for every player when the whole league is asked for", async () => {
+  it("re-issues ALL only for this event's roster", async () => {
     // "Re-issue ALL" promises no number, so it stays league-wide — and must not
     // pick up the roster filter the unclaimed branch just grew.
     withDb({
       "participants.select": BOTH,
       "event_participants.select": { data: [{ participant_id: OTHER_ID }] },
     });
-    expect(names(await generate({ eventId: EVENT_ID, scope: "all" }))).toEqual(["Doug", "Alice"]);
+    expect(names(await generate({ eventId: EVENT_ID, scope: "all" }))).toEqual(["Alice"]);
   });
 
   it("issues a code per active participant, in one statement so a failure rotates nobody", async () => {
@@ -487,6 +550,17 @@ describe("generateMemberCodes", () => {
     expect(collectorFilter()).toEqual(["is_collector", false]);
   });
 
+  it("refuses a named player outside the event without changing any codes", async () => {
+    withDb({
+      "participants.select": BOTH,
+      "event_participants.select": { data: [{ participant_id: PARTICIPANT_ID }] },
+    });
+    await expect(generate({ eventId: EVENT_ID, participantIds: [OTHER_ID] })).rejects.toThrow(
+      "not on this event",
+    );
+    expect(upserts()).toHaveLength(0);
+  });
+
   it("caps the participant list at 64", async () => {
     const ids = Array.from({ length: 65 }, () => PARTICIPANT_ID);
     await expect(generate({ eventId: EVENT_ID, participantIds: ids })).rejects.toThrow();
@@ -503,12 +577,34 @@ describe("listMemberClaims", () => {
     await expect(list()).rejects.toThrow("Admin PIN required");
   });
 
+  it("does not return claim records outside the authorized roster", async () => {
+    withDb({
+      "event_participants.select": { data: [{ participant_id: PARTICIPANT_ID }] },
+      "member_codes.select": {
+        data: [
+          { participant_id: PARTICIPANT_ID, claim_count: 1 },
+          { participant_id: OTHER_ID, claim_count: 3 },
+        ],
+      },
+    });
+    expect(await list(asAdmin())).toEqual([{ participant_id: PARTICIPANT_ID, claim_count: 1 }]);
+    expect(mock.callsFor("event_participants", "select")[0].filters).toContainEqual({
+      method: "eq",
+      args: ["event_id", EVENT_ID],
+    });
+  });
+
   it("selects claim status only, never code material", async () => {
+    withDb({ "event_participants.select": { data: [{ participant_id: PARTICIPANT_ID }] } });
     await list(asAdmin());
     const [call] = mock.callsFor("member_codes", "select");
     // The select list is the entire defence here — the handler runs as
     // service_role, so RLS will not save us if it asks for the hash.
-    expect(call.filters).toHaveLength(0);
+    expect(call.columns).toBe("participant_id, claimed_at, last_claimed_at, claim_count");
+    expect(call.filters).toContainEqual({
+      method: "in",
+      args: ["participant_id", [PARTICIPANT_ID]],
+    });
     expect(mock.client.from).toHaveBeenCalledWith("member_codes");
   });
 });
@@ -580,9 +676,11 @@ describe("renewMemberSession", () => {
     ["code", { ...FOUND, "member_codes.select": { data: null, error: { message: "boom" } } }],
   ] satisfies [string, SupabaseResponses][])(
     "surfaces a failed %s lookup rather than renewing on it",
-    async (_, responses) => {
+    async (which, responses) => {
       withDb(responses);
-      await expect(renew(asMember())).rejects.toThrow("boom");
+      await expect(renew(asMember())).rejects.toThrow(
+        which === "code" ? "Could not confirm player access" : "boom",
+      );
     },
   );
 

@@ -103,10 +103,13 @@ export function hashCode(salt: string, code: string): string {
   return createHash("sha256").update(`${salt}::${code.trim().toUpperCase()}`).digest("hex");
 }
 
-export function signMemberToken(participantId: string): { token: string; expiresAt: number } {
+export function signMemberToken(
+  participantId: string,
+  issuedAt = Date.now(),
+): { token: string; expiresAt: number } {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("SESSION_SECRET is not set");
-  const expiresAt = Date.now() + MEMBER_TOKEN_TTL_MS;
+  const expiresAt = issuedAt + MEMBER_TOKEN_TTL_MS;
   const payload = `${MEMBER_PREFIX}.${participantId}.${expiresAt}`;
   return { token: `${payload}.${hmac(payload, secret)}`, expiresAt };
 }

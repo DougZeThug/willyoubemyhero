@@ -3,7 +3,12 @@
 // database — call one as the first line of any mutating handler.
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { sqlNull } from "./rpc-null";
-import { verifyAdminToken, verifyGuestToken, verifyMemberToken } from "./session.server";
+import {
+  memberTokenIssuedAt,
+  verifyAdminToken,
+  verifyGuestToken,
+  verifyMemberToken,
+} from "./session.server";
 import { TOKEN_HEADERS } from "./token-format";
 
 export async function requireAdmin(eventId: string): Promise<void> {
@@ -25,6 +30,32 @@ async function accountStillAdmin(userId: string): Promise<boolean> {
   return data !== null;
 }
 
+export class MemberPassReplacedError extends Error {
+  constructor() {
+    super("Your player code was replaced. Claim again with the new code.");
+  }
+}
+
+/** A valid signature alone must not outlive the code that authorized this device. */
+async function currentMember(token: string | null) {
+  const claims = verifyMemberToken(token);
+  if (!claims) return null;
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: code, error } = await supabaseAdmin
+    .from("member_codes")
+    .select("created_at")
+    .eq("participant_id", claims.participantId)
+    .maybeSingle();
+  if (error) throw new Error("Could not confirm player access");
+  // Account-only collectors have no paper code to rotate.
+  if (code) {
+    const began = Date.parse(code.created_at);
+    if (!Number.isFinite(began)) throw new Error("Could not confirm player access");
+    if (memberTokenIssuedAt(claims.expiresAt) < began) throw new MemberPassReplacedError();
+  }
+  return claims;
+}
+
 /** Resolves to the claimed participant id, or throws. */
 export async function requireMember(): Promise<string> {
   return (await requireMemberSession()).participantId;
@@ -38,7 +69,7 @@ export async function requireMemberSession(): Promise<{
   participantId: string;
   expiresAt: number;
 }> {
-  const claims = verifyMemberToken(getRequestHeader(TOKEN_HEADERS.member) ?? null);
+  const claims = await currentMember(getRequestHeader(TOKEN_HEADERS.member) ?? null);
   if (!claims) {
     throw new Error("Claim your player first");
   }
@@ -46,8 +77,10 @@ export async function requireMemberSession(): Promise<{
 }
 
 /** Member id when one is present, otherwise null. For read paths that personalise. */
-export function optionalMember(): string | null {
-  return verifyMemberToken(getRequestHeader(TOKEN_HEADERS.member) ?? null)?.participantId ?? null;
+export async function optionalMember(): Promise<string | null> {
+  return (
+    (await currentMember(getRequestHeader(TOKEN_HEADERS.member) ?? null))?.participantId ?? null
+  );
 }
 
 /** Server-minted guest id when this device holds one, otherwise null. */
@@ -56,9 +89,9 @@ export function optionalGuest(): string | null {
 }
 
 /** A signed identity saved immediately before authentication started. */
-function optionalAccountHandoff(): Actor | null {
+async function optionalAccountHandoff(): Promise<Actor | null> {
   const token = getRequestHeader(TOKEN_HEADERS.accountHandoff) ?? null;
-  const member = verifyMemberToken(token);
+  const member = await currentMember(token);
   if (member) return { kind: "member", id: member.participantId };
   const guest = verifyGuestToken(token);
   return guest ? { kind: "guest", id: guest.guestId } : null;
@@ -75,8 +108,8 @@ function optionalAccountHandoff(): Actor | null {
  */
 export type Actor = { kind: "member"; id: string } | { kind: "guest"; id: string };
 
-export function optionalActor(): Actor | null {
-  const member = optionalMember();
+export async function optionalActor(): Promise<Actor | null> {
+  const member = await optionalMember();
   if (member) return { kind: "member", id: member };
   const guest = optionalGuest();
   return guest ? { kind: "guest", id: guest } : null;
@@ -91,8 +124,8 @@ export function optionalActor(): Actor | null {
  * pinned. The member's pass counts first, as it does on the phone: a guest token behind one
  * that was refused would answer with another collection.
  */
-export function knownActor(): Actor | null {
-  const actor = optionalActor();
+export async function knownActor(): Promise<Actor | null> {
+  const actor = await optionalActor();
   const sent = getRequestHeader(TOKEN_HEADERS.member)
     ? "member"
     : getRequestHeader(TOKEN_HEADERS.guest)
@@ -110,8 +143,8 @@ export function knownActor(): Actor | null {
  * player" is still the useful thing to tell them. Social overrides it because a
  * guest there can join in just by typing a name.
  */
-export function requireActor(message = "Claim your player first"): Actor {
-  const actor = optionalActor();
+export async function requireActor(message = "Claim your player first"): Promise<Actor> {
+  const actor = await optionalActor();
   if (!actor) throw new Error(message);
   return actor;
 }
@@ -147,10 +180,10 @@ export function actorRpcArgs(actor: Actor) {
  * and guest tokens plus whatever was handed off from before authentication
  * started. What `syncAccount` and `createCollector` adopt into the account.
  */
-export function deviceIdentity(): { memberId: string | null; guestIds: string[] } {
-  const handoff = optionalAccountHandoff();
+export async function deviceIdentity(): Promise<{ memberId: string | null; guestIds: string[] }> {
+  const handoff = await optionalAccountHandoff();
   return {
-    memberId: optionalMember() ?? (handoff?.kind === "member" ? handoff.id : null),
+    memberId: (await optionalMember()) ?? (handoff?.kind === "member" ? handoff.id : null),
     guestIds: [optionalGuest(), handoff?.kind === "guest" ? handoff.id : null].filter(
       (id): id is string => Boolean(id),
     ),

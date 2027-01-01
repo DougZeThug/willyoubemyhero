@@ -53,7 +53,9 @@ describe("who may touch the list", () => {
     ),
   )("%s refuses %s", async (name, _, headers) => {
     await expect(call(name, headers, inputs[name])).rejects.toThrow("Admin PIN required");
-    expect(mock.calls.filter((c) => c.table !== "events")).toEqual([]);
+    expect(mock.calls.filter((c) => c.table !== "events" && c.table !== "member_codes")).toEqual(
+      [],
+    );
     expect(mock.client.rpc).not.toHaveBeenCalled();
   });
 });
@@ -162,7 +164,9 @@ describe("checkInToParty", () => {
     it.each(["unknown", "over"])("does not look for somebody it is not for: %s", async (reason) => {
       planned({ "rpc.check_in_to_party": { data: { ok: false, reason } } });
       expect(await call("checkInToParty", member(), { pass: "X" })).toEqual({ ok: false, reason });
-      expect(mock.calls.filter((c) => c.table !== "events")).toEqual([]);
+      expect(mock.calls.filter((c) => c.table !== "events" && c.table !== "member_codes")).toEqual(
+        [],
+      );
     });
 
     it.each(["party_sets.select", "special_packs.select", "secret_cards.select"])(

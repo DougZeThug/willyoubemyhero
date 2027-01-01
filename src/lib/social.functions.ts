@@ -93,7 +93,7 @@ export const getEventSocial = createServerFn({ method: "GET" })
     // that anyone can read is a guest anyone can act as. The client only needs to
     // know which rows are its own, so resolve that here against the verified
     // identity on the request and strip the key itself.
-    const meMember = optionalMember();
+    const meMember = await optionalMember();
     const meGuest = meMember ? null : optionalGuest();
     const isMine = (row: { participant_id: string | null; guest_key: string | null }) =>
       meMember ? row.participant_id === meMember : Boolean(meGuest) && row.guest_key === meGuest;
@@ -122,7 +122,7 @@ export const toggleReaction = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }) => {
-    const actor = requireActor(JOIN_IN_MESSAGE);
+    const actor = await requireActor(JOIN_IN_MESSAGE);
     const sb = await adminDb();
     const reactionQuery = sb
       .from("card_reactions")
@@ -158,7 +158,7 @@ export const postComment = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }) => {
-    const actor = requireActor(JOIN_IN_MESSAGE);
+    const actor = await requireActor(JOIN_IN_MESSAGE);
     const sb = await adminDb();
     const { data: row, error } = await sb
       .from("card_comments")
@@ -194,7 +194,7 @@ export const deleteComment = createServerFn({ method: "POST" })
     // otherwise an admin for event A could delete comments belonging to event B.
     const eventId = row.event_participant?.event_id ?? null;
     if (!eventId || !(await isAdminFor(eventId))) {
-      const me = optionalMember();
+      const me = await optionalMember();
       const isOwnMember = Boolean(me) && row.participant_id === me;
       // Guest ownership is decided by the signed token, never by a key in the
       // request body — that key is copyable and used to be readable publicly.

@@ -71,7 +71,7 @@ async function promiseTo(db: SupabaseClient, code: string): Promise<PartyPromise
 export const checkInToParty = createServerFn({ method: "POST" })
   .validator((d: unknown) => z.object({ pass: z.string().max(64) }).parse(d))
   .handler(async ({ data }): Promise<PartyCheckIn> => {
-    const actor = requireActor("This phone is nobody yet. Reload the page.");
+    const actor = await requireActor("This phone is nobody yet. Reload the page.");
     noStore();
     const db = await launchDb();
     const { data: answer, error } = await db.rpc("check_in_to_party", {

@@ -14,7 +14,7 @@ export const syncAccountSession = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<AccountSession> => {
     const { syncAccount } = await import("./account.server");
-    return syncAccount(context.userId, deviceIdentity());
+    return syncAccount(context.userId, await deviceIdentity());
   });
 
 /**
