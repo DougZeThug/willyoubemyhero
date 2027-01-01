@@ -126,7 +126,7 @@ under "Also found by" on the card in Admin. The print keeps its own lettering.
   says "Missing from your Vault". One that is here because of its team says the team, for as long as
   that is what was asked. One that is here for its set stands under the name of the set already.
 - Under the field is where theirs are and what the roster still has: "2 yours in Pets · 1 roster card
-  still to find", and "Show these 2 cards". Theirs from several sets are "in 2 sets", and with a roster
+  to find", and "Show these 2 cards". Theirs from several sets are "in 2 sets", and with a roster
   card among them it is "2 yours" alone. With more copies than cards it says both: "2 prints in Pets ·
   3 copies". "Show these 2 cards" stands up what they hold, one after the other and in the order on the screen, and nothing else. Back is the same search at the
   same place.

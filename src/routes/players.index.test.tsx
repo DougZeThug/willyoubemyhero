@@ -1181,7 +1181,7 @@ describe("finding a card by who is on it", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^AKJ Adams, missing from your Vault/ })).toBeVisible();
     // Three things to look at and four to have: one of them is there twice.
-    expect(status()).toHaveTextContent("3 prints · 4 copies · 1 roster card still to find");
+    expect(status()).toHaveTextContent("3 prints · 4 copies · 1 roster card to find");
     // Its own order again once nothing is asked. What a search shows is not an arrangement.
     await userEvent.clear(screen.getByRole("searchbox"));
     expect(names()[0]).toBe("AKJ Adams");
@@ -1412,7 +1412,7 @@ describe("finding a card by who is on it", () => {
     useMySecrets.mockReturnValue({ data: { cards: MINE.slice(1, 2), pulled: 1 } });
     view.rerender(<PlayersPage />);
     expect(names()).toEqual(["KJ Rowe", "AKJ Adams"]);
-    expect(status()).toHaveTextContent("1 yours · 1 roster card still to find");
+    expect(status()).toHaveTextContent("1 yours · 1 roster card to find");
     expect(document.body.innerHTML).not.toMatch(/bean|dana & kj/i);
     // And the next person on this phone, who has no secrets at all.
     actor.current = "g:whoever-is-next";
@@ -1427,9 +1427,7 @@ describe("finding a card by who is on it", () => {
     render(<PlayersPage />);
     // The one Dana on the roster is a third card, and nobody has said whose.
     await search("dana");
-    expect(status()).toHaveTextContent(
-      "3 prints in Teams · 4 copies · 1 roster card still to find",
-    );
+    expect(status()).toHaveTextContent("3 prints in Teams · 4 copies · 1 roster card to find");
     await userEvent.clear(screen.getByRole("searchbox"));
     await userEvent.type(screen.getByRole("searchbox"), "nan");
     expect(status()).toHaveTextContent(/^1 yours in Pets$/);
