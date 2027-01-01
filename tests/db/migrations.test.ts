@@ -29,6 +29,21 @@ async function hasUniqueIndex(
   );
 }
 
+/** The statements of a function, each bracket taken out as one of its own, so that the WHERE of a
+ * subquery does not pass for the one of the UPDATE around it. */
+function statementsOf(body: string): string[] {
+  const brackets: string[] = [];
+  let rest = body.replace(/--[^\n]*/g, "").replace(/'[^']*'/g, "''");
+  for (let before = ""; before !== rest;) {
+    before = rest;
+    rest = rest.replace(/\([^()]*\)/g, (bracket) => {
+      brackets.push(bracket.slice(1, -1));
+      return " ";
+    });
+  }
+  return [...brackets, ...rest.split(";")];
+}
+
 const EXPECTED_TABLES = [
   "account_identities",
   "admin_accounts",
@@ -423,6 +438,25 @@ describe("migrations", () => {
     } finally {
       await sql("DELETE FROM public.events WHERE id = $1", [row.id]);
     }
+  });
+
+  it("never updates or deletes without a WHERE inside a function", async () => {
+    // Supabase loads `safeupdate` for everything that comes through the API, and it refuses those.
+    // This cluster does not have it, so only reading the functions shows one. It is how the card
+    // back of January 1, 2027, came to stay the old one.
+    const functions = await sql<{ name: string; body: string }>(
+      `SELECT p.proname AS name, p.prosrc AS body
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public'`,
+    );
+    const refused = functions.flatMap(({ name, body }) =>
+      statementsOf(body)
+        .map((s) => /\b(UPDATE\s+[\w."]+(\s+(AS\s+)?\w+)?\s+SET|DELETE\s+FROM)\b.*/is.exec(s)?.[0])
+        .filter((write) => write && !/\bWHERE\b/i.test(write))
+        .map((write) => `${name}: ${write}`),
+    );
+    expect(functions.length).toBeGreaterThan(20);
+    expect(refused).toEqual([]);
   });
 
   it("reads the public event view as the caller, not as its owner", async () => {
