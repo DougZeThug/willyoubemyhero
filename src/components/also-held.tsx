@@ -35,6 +35,8 @@ function AlsoViewer({
   return (
     <CardViewer
       looking
+      // Each once, at its best level, like its tile: this is who belongs together, and the levels
+      // of one of them are behind its own "View both".
       cards={cards.map((card) =>
         secretViewerCard(card, {
           eventBack: universalBack(back.data?.urls),
