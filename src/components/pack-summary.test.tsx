@@ -722,5 +722,5 @@ it.each([
   [true, true, false],
 ])("only invites at a completed member recap (%s, guest %s)", (justFinished, guest, shown) => {
   renderSummary({ justFinished, guest });
-  expect(!!screen.queryByText("Pull invitation")).toBe(shown);
+  expect(Boolean(screen.queryByText("Pull invitation"))).toBe(shown);
 });

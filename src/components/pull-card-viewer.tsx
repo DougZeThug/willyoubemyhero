@@ -56,7 +56,7 @@ function OneCard({ card, close }: Back & { card: ViewerCard }) {
     <CardViewer
       cards={[card]}
       index={0}
-      onStep={() => {}}
+      onStep={() => undefined}
       looking
       onClose={close}
       backLabel="Back to pulls"
@@ -75,7 +75,7 @@ function RosterCopy({ card, close }: Back & { card: Extract<PullCard, { kind: "r
   });
   const urls = useEventCardUrls(card.eventId);
   const back = useEventCardBack(card.eventId);
-  if (bundle.isError) return <Waiting close={close} retry={() => void bundle.refetch()} />;
+  if (bundle.isError) return <Waiting close={close} retry={() => bundle.refetch()} />;
   if (bundle.isPending) return <Waiting close={close} />;
   const ep = bundle.data.participants.find((row) => row.id === card.id);
   if (!ep) return <Waiting close={close} missing />;
@@ -95,15 +95,15 @@ function SecretCopy({ member, id, close }: Back & { member: string; id: string }
   const event = useActiveEvent();
   const back = useEventCardBack(event.data?.id);
   const trophies = useCollectionTrophies();
-  if (mine.isError) return <Waiting close={close} retry={() => void mine.refetch()} />;
+  if (mine.isError) return <Waiting close={close} retry={() => mine.refetch()} />;
   if (mine.isPending) return <Waiting close={close} />;
   const owned = mine.data.cards.find((copy) => copy.id === id && copy.count > 0);
   if (!owned) return <Waiting close={close} missing />;
   const copy = secretViewerCard(owned, {
     eventBack: universalBack(back.data?.urls),
-    completed:
-      !!owned.collection &&
-      completedIds(trophies.data?.trophies ?? [], member).has(owned.collection),
+    completed: owned.collection
+      ? completedIds(trophies.data?.trophies ?? [], member).has(owned.collection)
+      : false,
   });
   return <OneCard close={close} card={copy} />;
 }
@@ -122,7 +122,7 @@ export function PullCardViewer({
     queryFn: () =>
       stillReading(member) ? check({ data: { key: selected.key } }) : Promise.resolve(null),
   });
-  if (result.isError) return <Waiting close={close} retry={() => void result.refetch()} />;
+  if (result.isError) return <Waiting close={close} retry={() => result.refetch()} />;
   if (result.isPending || result.isFetching) return <Waiting close={close} />;
   const match = result.data?.cards.find(
     (row) => row.kind === selected.card.kind && row.id === selected.card.id,

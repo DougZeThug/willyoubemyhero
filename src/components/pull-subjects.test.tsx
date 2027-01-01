@@ -6,7 +6,7 @@ import { FeaturedPeople } from "./pull-subjects";
 
 const save = vi.fn();
 vi.mock("@/lib/pull-activity.functions", () => ({
-  getPullSubjects: async () => ({
+  getPullSubjects: vi.fn().mockResolvedValue({
     people: [
       { id: "first", name: "Dan", collector: false },
       { id: "second", name: "Dan", collector: true },

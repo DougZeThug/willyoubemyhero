@@ -65,7 +65,7 @@ function watchDevice(check: () => void) {
   ];
   let active = true;
   if ("permissions" in navigator) {
-    void navigator.permissions
+    navigator.permissions
       .query({ name: "notifications" })
       .then((permission) => {
         if (!active) return;
@@ -86,9 +86,9 @@ function shouldRevoke(device: ReturnType<typeof saved>, member: string | null) {
 
 export function usePullDeviceCleanup() {
   useEffect(() => {
-    const check = () => {
+    const check = async () => {
       const old = saved();
-      if (old && shouldRevoke(old, owner())) void revoke();
+      if (old && shouldRevoke(old, owner())) await revoke();
     };
     check();
     return watchDevice(check);
@@ -231,8 +231,8 @@ export function usePullDevice(member: string | null) {
   const generation = useRef(0);
   useEffect(() => {
     const live = generation.current;
-    const stop = watchDevice(() => {
-      if (!busy.current) void qc.invalidateQueries({ queryKey: pullDeviceKey(member) });
+    const stop = watchDevice(async () => {
+      if (!busy.current) await qc.invalidateQueries({ queryKey: pullDeviceKey(member) });
     });
     return () => {
       generation.current = live + 1;
@@ -258,15 +258,20 @@ export function usePullDevice(member: string | null) {
       enable &&
       (query.isError || !("Notification" in window) || Notification.permission === "denied")
     ) {
-      void query.refetch();
+      await query.refetch();
       return;
     }
     busy.current = true;
-    void qc.cancelQueries({ queryKey });
+    // Begin cancelling the status read now, but preserve the user activation
+    // until enroll has requested permission in this same tap.
+    const cancellation = qc.cancelQueries({ queryKey });
     qc.setQueryData(queryKey, "pending");
     let answer: Status = "error";
     try {
-      answer = enable ? await enroll(member, active) : (await revoke()) ? "off" : "error";
+      const operation = enable
+        ? enroll(member, active)
+        : revoke().then<Status>((ok) => (ok ? "off" : "error"));
+      [answer] = await Promise.all([operation, cancellation]);
     } catch {
       answer = "error";
     } finally {
@@ -276,5 +281,13 @@ export function usePullDevice(member: string | null) {
       }
     }
   }
-  return { status, enable: () => void change(true), disable: () => void change(false) };
+  return {
+    status,
+    enable: () => {
+      change(true);
+    },
+    disable: () => {
+      change(false);
+    },
+  };
 }

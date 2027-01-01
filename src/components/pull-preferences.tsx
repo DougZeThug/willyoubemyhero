@@ -108,7 +108,7 @@ export function PullPreferences({
           },
       );
       setNote("Saved.");
-      void readAfresh(qc, queryKey);
+      await readAfresh(qc, queryKey);
     } catch {
       setNote("Couldn’t save. Try again.");
     } finally {
@@ -131,7 +131,7 @@ export function PullPreferences({
           end={<span aria-hidden className="nf-pull-switch" />}
           disabled={saving}
           pressed={summary.showName}
-          onClick={() => void change("showName")}
+          onClick={() => change("showName")}
         />
         <p className="my-3 text-meta text-muted-foreground">
           Only people on the card can see your name. Turning this off hides it on past pulls too,
@@ -145,7 +145,7 @@ export function PullPreferences({
             end={<span aria-hidden className="nf-pull-switch" />}
             disabled={saving}
             pressed={summary.indicator}
-            onClick={() => void change("indicator")}
+            onClick={() => change("indicator")}
           />
         )}
         <p role="status" className="text-meta text-mint">

@@ -71,7 +71,7 @@ for (const dust of [true, false]) {
     server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: dust });
     await page.goto("/you");
     await expect(camera(page)).toContainText("Alex pulled you today");
-    const glyph = page.getByRole("link", { name: /You — new activity in Who pulled you/i });
+    const glyph = page.getByRole("link", { name: /You — new activity in Who pulled you/iu });
     await expect(glyph.locator(".nf-tab-dot")).toBeVisible();
     await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(dust ? 5 : 4);
     expect(acknowledged(server)).toBe(false);
@@ -82,7 +82,7 @@ for (const dust of [true, false]) {
     await drawer(page)
       .getByRole("button", { name: /Pull alerts/ })
       .click();
-    await expect(page.getByText(/Push alerts aren’t available/)).toBeVisible();
+    await expect(page.getByText(/Push alerts aren’t available/u)).toBeVisible();
     await page.goBack();
     await expect(drawer(page)).toBeVisible();
     await page.keyboard.press("Escape");
@@ -121,7 +121,7 @@ test("a failed pull read offers retry and a lost entitlement never reaches the v
   server.set("getPullMoment", null);
   await retry.click();
   await drawer(page).getByRole("button", { name: "See my card" }).click();
-  await expect(page.getByText(/isn’t available in your Vault/)).toBeVisible();
+  await expect(page.getByText(/isn’t available in your Vault/u)).toBeVisible();
   await expect(page.getByTestId("card-viewer")).toHaveCount(0);
   await page.getByRole("button", { name: "Back to pulls" }).click();
   await expect(drawer(page)).toBeVisible();

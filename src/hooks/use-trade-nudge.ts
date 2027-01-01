@@ -65,7 +65,7 @@ export function useTradeNudge(topic: string | null, participantId: string | null
       // sell counters.
       void invalidateSpares(qc, participantId);
       // A held copy can no longer be shown. No pull information rides this topic.
-      void qc.invalidateQueries({ queryKey: pullActivityKey(participantId) });
+      return qc.invalidateQueries({ queryKey: pullActivityKey(participantId) });
     });
   }, [topic, participantId, qc]);
 }

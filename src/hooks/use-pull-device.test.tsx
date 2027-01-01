@@ -32,10 +32,12 @@ beforeEach(() => {
   grant = "default";
   online = true;
   permission.mockResolvedValue("default");
-  api.mockImplementation(async ({ data }) =>
-    data.action === "start"
-      ? { status: "pending", alias }
-      : { status: data.action === "confirm" ? "on" : "off" },
+  api.mockImplementation(({ data }) =>
+    Promise.resolve(
+      data.action === "start"
+        ? { status: "pending", alias }
+        : { status: data.action === "confirm" ? "on" : "off" },
+    ),
   );
   revoke.mockResolvedValue({ ok: true });
   vi.stubGlobal("fetch", revoke);
@@ -52,10 +54,10 @@ beforeEach(() => {
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
     value: {
-      getRegistration: async () => ({
+      getRegistration: vi.fn().mockResolvedValue({
         active: { scriptURL: "https://app.invalid/progressier.js" },
         pushManager: {
-          getSubscription: async () => ({
+          getSubscription: vi.fn().mockResolvedValue({
             endpoint: "https://push.invalid/test",
             expirationTime: null,
           }),
@@ -121,7 +123,7 @@ describe("device enrollment", () => {
       renderHook(usePullDeviceCleanup);
       const { result } = settings();
       await waitFor(() => expect(result.current.status).toBe("off"));
-      let release = () => {};
+      let release: () => void;
       add.mockReturnValueOnce(
         new Promise<void>((resolve) => {
           release = resolve;

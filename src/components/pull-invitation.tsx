@@ -16,7 +16,7 @@ export function PullInvitation() {
   useEffect(() => {
     if (requested.current || !summary || summary.showName || !stillReading(member)) return;
     requested.current = true;
-    void claim()
+    claim()
       .then(({ show }) => {
         if (show && stillReading(member)) invite(member);
       })
@@ -50,20 +50,7 @@ export function PullInvitation() {
         }}
       >
         <DrawerContent className="nf-pull-sheet max-h-[85dvh]">
-          <DrawerHeader className="flex items-center justify-between">
-            <DrawerTitle>Show my name</DrawerTitle>
-            <DrawerDescription className="sr-only">
-              Choose who sees your name on future pulls.
-            </DrawerDescription>
-            <button
-              type="button"
-              aria-label="Close"
-              className="grid size-[44px] shrink-0 place-items-center"
-              onClick={() => invite(null)}
-            >
-              <X aria-hidden />
-            </button>
-          </DrawerHeader>
+          <InvitationHeader close={() => invite(null)} />
           <div className="overflow-y-auto overscroll-contain">
             <PullPreferences
               member={member}
@@ -75,5 +62,24 @@ export function PullInvitation() {
         </DrawerContent>
       </Drawer>
     </div>
+  );
+}
+
+function InvitationHeader({ close }: { close: () => void }) {
+  return (
+    <DrawerHeader className="flex items-center justify-between">
+      <DrawerTitle>Show my name</DrawerTitle>
+      <DrawerDescription className="sr-only">
+        Choose who sees your name on future pulls.
+      </DrawerDescription>
+      <button
+        type="button"
+        aria-label="Close"
+        className="grid size-[44px] shrink-0 place-items-center"
+        onClick={close}
+      >
+        <X aria-hidden />
+      </button>
+    </DrawerHeader>
   );
 }

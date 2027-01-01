@@ -500,7 +500,7 @@ function pullScene(kind: string): Scene {
         eligible: true,
         showName: false,
         indicator: true,
-        unread: !!total,
+        unread: Boolean(total),
         today,
         latest: moments[0] ?? null,
         week: total,

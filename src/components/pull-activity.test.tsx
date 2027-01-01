@@ -89,10 +89,14 @@ beforeEach(() => {
     "IntersectionObserver",
     class {
       constructor(private on: (entries: unknown[]) => void) {}
+      private target?: Element;
       observe(el: Element) {
+        this.target = el;
         shown.set(el, () => this.on([{ isIntersecting: true, intersectionRect: { height: 50 } }]));
       }
-      disconnect() {}
+      disconnect() {
+        if (this.target) shown.delete(this.target);
+      }
     },
   );
 });
@@ -131,8 +135,8 @@ describe("private pull activity", () => {
     expect(screen.queryByText("See my card")).toBeNull();
     expect(screen.getByText("Yesterday")).toBeInTheDocument();
     const seen = shown.get(screen.getAllByRole("article")[0]);
-    expect(seen).toBeDefined();
-    act(() => seen!());
+    if (!seen) throw new Error("No observer for the latest moment");
+    act(seen);
     expect(server.acknowledgePulls).toHaveBeenCalledExactlyOnceWith({ data: { keys: ["first"] } });
     fireEvent.click(screen.getByText("Show more"));
     await waitFor(() => expect(screen.getAllByText("Someone pulled you")).toHaveLength(2));
@@ -178,7 +182,7 @@ describe("private pull activity", () => {
       card: { kind: "secret" as const, id: "gone", name: "Hidden face" },
     };
     mount(<PullSheet member="me" summary={summary} layers={{ ...layers, selected }} />);
-    await screen.findByText(/isn’t available in your Vault/);
+    await screen.findByText(/isn’t available in your Vault/u);
     expect(server.getPullMoment).toHaveBeenCalledWith({ data: { key: "first" } });
     expect(screen.queryByText("Hidden face")).toBeNull();
     expect(screen.queryByTestId("card-viewer")).toBeNull();
@@ -212,12 +216,12 @@ describe("pull consent", () => {
     expect(device.enable).not.toHaveBeenCalled();
   });
   it.each([
-    ["unavailable", /aren’t available/],
+    ["unavailable", /aren’t available/u],
     ["denied", /Notifications are blocked/],
     ["ios", /Add to Home Screen/],
     ["unbound", /still needs to be linked/],
     ["pending", /Checking this device/],
-    ["error", /Couldn’t confirm/],
+    ["error", /Couldn’t confirm/u],
   ] as const)("shows %s without a false enrollment", (status, copy) => {
     device.status = status;
     mount(<PullPreferences member="me" summary={summary} close={vi.fn()} />);

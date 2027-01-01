@@ -15,7 +15,7 @@ export function usePullLayers(member: string | null) {
   const router = useRouter();
   const navigate = useNavigate();
   const [selection, select] = useState<(PullSelection & { owner: string | null }) | null>(null);
-  const privacy = useBackStep("pullSettings", () => {});
+  const privacy = useBackStep("pullSettings", () => undefined);
   const viewer = useBackStep("pullViewer", () => select(null));
   const sheet = useRouterState({ select: (s) => s.location.state.pullSheet === true });
   const direct = useRouterState({
@@ -25,7 +25,7 @@ export function usePullLayers(member: string | null) {
   const owner = useRef<string | null>(null);
   const trigger = useRef<Element | null>(null);
   useEffect(() => {
-    if (sheet || privacy.up || !trigger.current) return;
+    if (sheet || privacy.up || !trigger.current) return undefined;
     const button = trigger.current;
     trigger.current = null;
     // The sheet may have been replaced by the viewer and remounted, losing Vaul's opener.
@@ -53,8 +53,12 @@ export function usePullLayers(member: string | null) {
     if (!member || !direct || sheet || entering.current) return;
     // A cold push tap needs a real You entry underneath, even in a fresh standalone window.
     entering.current = true;
-    void home()
+    home()
       .then(() => show())
+      .catch(() => {
+        // A cancelled navigation must not leave the old member tied to the sheet.
+        owner.current = null;
+      })
       .finally(() => {
         entering.current = false;
       });
@@ -63,7 +67,9 @@ export function usePullLayers(member: string | null) {
     if (!sheet && !privacy.up && !entering.current) owner.current = null;
     else if (owner.current && member !== owner.current) {
       select(null);
-      void home();
+      home().catch(() => {
+        owner.current = null;
+      });
     } else if (member) owner.current = member;
   }, [member, sheet, privacy.up, home]);
   function close() {
@@ -71,7 +77,10 @@ export function usePullLayers(member: string | null) {
     else if (privacy.up) privacy.back();
     else if (router.history.location.state.pullSheet && router.history.canGoBack())
       router.history.back();
-    else void home();
+    else
+      home().catch(() => {
+        owner.current = null;
+      });
   }
   return {
     sheet: sheet && direct,

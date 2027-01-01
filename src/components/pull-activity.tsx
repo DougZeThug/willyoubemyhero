@@ -162,12 +162,10 @@ function Moment({ member, moment, today, see, enabled, expanded, toggle, first }
   const { row, failed, retry } = useSeenPull(member, moment.key, enabled && !moment.seen);
   const grouped = moment.count > 1;
   const detail = when(moment.day, today);
-  const copies = moment.cards.map((card, index) => (
-    <CopyLink
-      key={`${card.kind}-${card.id}-${index}`}
-      card={card}
-      open={() => see(moment.key, card)}
-    />
+  // Repeated slots count separately, but link to the same owned print.
+  const prints = new Map(moment.cards.map((card) => [`${card.kind}-${card.id}`, card]));
+  const copies = Array.from(prints, ([print, card]) => (
+    <CopyLink key={print} card={card} open={() => see(moment.key, card)} />
   ));
   return (
     <article className={first ? "nf-pull-hero" : "nf-pull-prior"} ref={row}>
@@ -217,10 +215,7 @@ function History({ member, history, see, expanded, toggle }: HistoryProps) {
   if (history.isError && !history.isFetchNextPageError)
     return (
       <div className="nf-pull-pad">
-        <ReadFailed
-          says="Couldn’t read your pull history."
-          onRetry={() => void history.refetch()}
-        />
+        <ReadFailed says="Couldn’t read your pull history." onRetry={() => history.refetch()} />
       </div>
     );
   if (!page)
@@ -276,16 +271,13 @@ function History({ member, history, see, expanded, toggle }: HistoryProps) {
         </div>
         {earlier.map(render)}
         {history.isFetchNextPageError ? (
-          <ReadFailed
-            says="Couldn’t load more pulls."
-            onRetry={() => void history.fetchNextPage()}
-          />
+          <ReadFailed says="Couldn’t load more pulls." onRetry={() => history.fetchNextPage()} />
         ) : history.hasNextPage ? (
           <button
             className="nf-btn nf-btn-alt mt-3 w-full"
             type="button"
             disabled={history.isFetching}
-            onClick={() => void history.fetchNextPage()}
+            onClick={() => history.fetchNextPage()}
           >
             {history.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>

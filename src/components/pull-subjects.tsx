@@ -40,7 +40,7 @@ export function UnlinkedCards({
         unlinked.
       </p>
       {isError ? (
-        <Button onClick={() => void refetch()}>Retry review</Button>
+        <Button onClick={() => refetch()}>Retry review</Button>
       ) : (
         data && (
           <ul className="max-h-52 overflow-y-auto divide-y divide-white/10">
@@ -67,7 +67,7 @@ export function FeaturedPeople({ cardId, roster }: { cardId: string; roster: Ros
   const { data, isError, refetch } = useSubjects();
   if (isError)
     return (
-      <Button type="button" onClick={() => void refetch()}>
+      <Button type="button" onClick={() => refetch()}>
         Retry loading featured people
       </Button>
     );
@@ -182,7 +182,7 @@ function Picker({ cardId, people, selected, generations }: PickerProps) {
         type="button"
         variant="secondary"
         disabled={!changed || (ids.length > 0 && !approved)}
-        onClick={() => void submit()}
+        onClick={submit}
         className="min-h-11"
       >
         {busy ? "Saving…" : "Save featured people"}

@@ -12,7 +12,7 @@ import { pullActivityKey, pullHistoryKey, pullSummaryKey, readAfresh } from "@/l
 
 /** Check the same storage as the middleware, even between a storage event and a render. */
 export function stillReading(member: string | null): member is string {
-  return !!member && isOnlineNow() && memberTokenParticipant(getMemberToken()) === member;
+  return Boolean(member) && isOnlineNow() && memberTokenParticipant(getMemberToken()) === member;
 }
 
 function usePullMember() {
@@ -23,7 +23,7 @@ function usePullMember() {
   // The regular device snapshot checks once an hour. Cover the exact expiry too.
   const until = session?.expiresAt;
   useEffect(() => {
-    if (!until) return;
+    if (!until) return undefined;
     let timer: ReturnType<typeof setTimeout>;
     function schedule(expiry: number) {
       const left = expiry - Date.now();
@@ -55,10 +55,10 @@ export function usePullBadge() {
   const { newPull, member } = usePullActivity();
   const qc = useQueryClient();
   useEffect(() => {
-    if (!member) return;
-    const refresh = () => {
+    if (!member) return undefined;
+    const refresh = async () => {
       if (stillReading(member))
-        void qc.invalidateQueries({ queryKey: pullActivityKey(member) }, { cancelRefetch: false });
+        await qc.invalidateQueries({ queryKey: pullActivityKey(member) }, { cancelRefetch: false });
     };
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
@@ -71,7 +71,7 @@ export function usePullActivity() {
   const read = useServerFn(getPullSummary);
   const query = useMemberQuery({
     queryKey: pullSummaryKey(member),
-    enabled: !!member,
+    enabled: Boolean(member),
     ...privateRead,
     queryFn: async () => {
       if (!stillReading(member)) return null;
@@ -80,15 +80,15 @@ export function usePullActivity() {
     },
   });
   const summary = member && !query.isError ? query.data : null;
-  const newPull = !!(summary?.eligible && summary.indicator && summary.unread);
+  const newPull = Boolean(summary?.eligible && summary.indicator && summary.unread);
   return {
     member,
     summary,
     newPull,
-    pending: !!member && query.isPending,
+    pending: Boolean(member) && query.isPending,
     refreshing: query.isFetching,
-    failed: !!member && query.isError,
-    retry: () => void query.refetch(),
+    failed: Boolean(member) && query.isError,
+    retry: () => query.refetch(),
   };
 }
 
@@ -98,7 +98,7 @@ export function usePullHistory(member: string, enabled: boolean) {
   const visit = useId();
   const read = useServerFn(getPullHistory);
   // Refresh the pages already on screen, without jumping to a pack that just landed.
-  const head = useRef<string | undefined>(undefined);
+  const head = useRef<string | null>(null);
   return useInfiniteQuery({
     queryKey: pullHistoryKey(member, visit),
     enabled,
@@ -107,9 +107,11 @@ export function usePullHistory(member: string, enabled: boolean) {
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam, signal }) => {
       if (!stillReading(member)) throw new Error("Session changed");
-      const page = await read({ data: pageParam ? { cursor: pageParam } : { head: head.current } });
+      const page = await read({
+        data: pageParam ? { cursor: pageParam } : { head: head.current ?? undefined },
+      });
       if (signal.aborted || !stillReading(member)) throw new Error("Session changed");
-      if (!pageParam) head.current = page.moments[0]?.key;
+      if (!pageParam) head.current = page.moments[0]?.key ?? null;
       return page;
     },
     getNextPageParam: (page) => page.next,
@@ -134,22 +136,21 @@ export function useSeenPull(member: string, key: string, enabled: boolean) {
       !el ||
       typeof IntersectionObserver === "undefined"
     )
-      return;
+      return undefined;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting && entry.intersectionRect.height > 0))
         return;
       if (!el.isConnected || document.hidden || sent.current || !stillReading(member)) return;
       observer.disconnect();
       sent.current = true;
-      void mark({ data: { keys: [key] } }).then(
-        () => {
-          if (stillReading(member)) void readAfresh(qc, pullSummaryKey(member));
-        },
-        () => {
+      mark({ data: { keys: [key] } })
+        .then(async () => {
+          if (stillReading(member)) await readAfresh(qc, pullSummaryKey(member));
+        })
+        .catch(() => {
           sent.current = false;
-          setFailed(true);
-        },
-      );
+          if (stillReading(member)) setFailed(true);
+        });
     });
     observer.observe(el);
     return () => observer.disconnect();
