@@ -351,6 +351,20 @@ describe("readUniversalBack", () => {
     expect(mock.calls.map((c) => c.table)).toEqual(["card_launch", "events"]);
   });
 
+  // January 1, 2027: the database refused the swap, nobody was told, and the old back stayed.
+  it("shows the waiting one, and says so in the log, when the swap is refused", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    withDb({
+      "events.select": inUse("old"),
+      "card_launch.select": { data: { goes_live_at: BEEN, ...back("new") } },
+      "rpc.take_launch_card_back": { error: { message: "UPDATE requires a WHERE clause" } },
+    });
+    expect((await read()).data?.card_back_path).toBe(back("new").back_path);
+    expect(log).toHaveBeenCalled();
+    expect(mock.storageBucket.remove).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
   it("deletes nothing when somebody else got there first", async () => {
     withDb({
       "events.select": inUse("new"),

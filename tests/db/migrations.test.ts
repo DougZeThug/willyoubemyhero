@@ -425,6 +425,29 @@ describe("migrations", () => {
     }
   });
 
+  it("never updates or deletes without a WHERE inside a function", async () => {
+    // Supabase loads `safeupdate` for everything that comes through the API, and it refuses those.
+    // This cluster does not have it, so only reading the functions shows one. It is how the card
+    // back of January 1, 2027, came to stay the old one.
+    const functions = await sql<{ name: string; body: string }>(
+      `SELECT p.proname AS name, p.prosrc AS body
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public'`,
+    );
+    const refused = functions.flatMap(({ name, body }) =>
+      body
+        .replace(/--[^\n]*/g, "")
+        .split(";")
+        .filter((statement) =>
+          /\bUPDATE\s+[\w."]+(\s+(AS\s+)?\w+)?\s+SET\b|\bDELETE\s+FROM\b/i.test(statement),
+        )
+        .filter((statement) => !/\bWHERE\b/i.test(statement))
+        .map((statement) => `${name}: ${statement.trim()}`),
+    );
+    expect(functions.length).toBeGreaterThan(20);
+    expect(refused).toEqual([]);
+  });
+
   it("reads the public event view as the caller, not as its owner", async () => {
     // security_invoker silently went missing in one rebuild, so it is asserted now.
     const [row] = await sql<{ reloptions: string[] | null }>(

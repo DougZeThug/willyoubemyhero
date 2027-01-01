@@ -23,6 +23,12 @@ export async function readLaunch(): Promise<CardLaunchRow | null> {
   return data;
 }
 
+const waitingBack = (launch: CardLaunchRow) => ({
+  card_back_path: launch.back_path,
+  card_back_path_thumb: launch.back_path_thumb,
+  card_back_path_medium: launch.back_path_medium,
+});
+
 /**
  * The universal card back of an event, with the one that waited for the launch put in place
  * first, if its time has come.
@@ -43,7 +49,12 @@ export async function readUniversalBack(eventId: string) {
   const launch = await readLaunch();
   if (!launch?.back_path || !launch.goes_live_at || !isOut(launch.goes_live_at)) return read();
 
-  const { data } = await (await launchDb()).rpc("take_launch_card_back");
+  const { data, error } = await (await launchDb()).rpc("take_launch_card_back");
+  if (error) {
+    console.error("[readUniversalBack] the waiting card back was not put in place", error);
+    // Its time has come all the same, and its files are there: show it from where it waits.
+    if (launch.back_event_id === eventId) return { data: waitingBack(launch), error: null };
+  }
   const replaced = data as string[] | null;
   if (replaced) await removePaths(db, replaced);
   return read();
