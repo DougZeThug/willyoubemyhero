@@ -854,8 +854,13 @@ function PlayersPage() {
     const player = (p: (typeof rows)[number]) => ({
       id: rosterFavouriteId(p.id),
       copies: collected[p.id]?.count ?? 1,
+      set: null,
     });
-    const special = (s: OwnedSecret) => ({ id: secretFavouriteId(s.id), copies: s.count });
+    const special = (s: OwnedSecret) => ({
+      id: secretFavouriteId(s.id),
+      copies: s.count,
+      set: setName(s.collection),
+    });
     const mine = order.flatMap((id) => {
       const section = sectionsById.get(id);
       if (section?.kind === "favourites")
@@ -868,10 +873,11 @@ function PlayersPage() {
     return {
       mine: mine.map(({ id }) => id),
       copies: mine.reduce((sum, { copies }) => sum + copies, 0),
+      sets: mine.map(({ set }) => set),
       missing: rosterRows.filter((p) => isLocked(p.id)).length,
     };
-  }, [order, sectionsById, rosterRows, isLocked, collected]);
-  // Only once both halves are in. "1 missing" over a read that is still out, or never came, is
+  }, [order, sectionsById, rosterRows, isLocked, collected, setName]);
+  // Only once both halves are in. "1 still to find" over a read that is still out, or never came, is
   // a claim about a card that may well be theirs.
   const answered = wanted !== "" && held !== null && !rosterFailed && (!actor || !!secrets.data);
 
@@ -1692,6 +1698,7 @@ function PlayersPage() {
                       showRef={showButton}
                       mine={answered ? answers.mine.length : 0}
                       copies={answers.copies}
+                      sets={answered ? answers.sets : []}
                       missing={answered ? answers.missing : 0}
                       onShow={() => quiet.lineUp(answers.mine)}
                     />
