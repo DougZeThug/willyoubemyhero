@@ -26,6 +26,13 @@ const withoutAnd = (list: string[]) => list.filter((word, i) => i === 0 || word 
 /** "D.J." as "dj": how somebody types a name who leaves the points out. */
 const closed = (text: string) => plain(text).replace(PUNCTUATION, "").trim().replace(/\s+/g, " ");
 
+/**
+ * A whole name, for holding against another whole one: "Tom & Tom (by the grill)" as "tom", "tom".
+ * What stands in brackets tells two prints of one name apart and is no part of it.
+ */
+export const nameWords = (text: string): string[] =>
+  withoutAnd(closed(text.replace(/\([^)]*\)/g, " ")).split(" ")).filter(Boolean);
+
 /** "D.J." as "d", "j": every place a word can be said to begin. */
 const words = (text: string) =>
   withoutAnd(plain(text).replace(PUNCTUATION, " ").trim().split(/\s+/)).filter(Boolean);

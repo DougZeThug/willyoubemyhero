@@ -373,7 +373,9 @@ export const listSecretCards = createServerFn({ method: "GET" }).handler(async (
     .order("name", { ascending: true });
   const participants = (rosterRows ?? []).map((p) => ({
     id: p.id,
-    name: p.nickname || p.name,
+    // Both, where there are both: a first name alone can be two people, and a card is handed
+    // over by it.
+    name: p.nickname && p.nickname !== p.name ? `${p.name} (${p.nickname})` : p.name,
   }));
 
   // Every set, hidden ones included: this is the screen where they are managed.

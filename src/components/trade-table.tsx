@@ -91,7 +91,12 @@ export function TradeTable({
     </section>
   );
   return (
-    <div className="nf-felt" data-compact={compact ? "" : undefined}>
+    <div
+      className="nf-felt"
+      data-compact={compact ? "" : undefined}
+      // Half of a phone is no room for two cards and the names of both.
+      data-rows={give.length > 1 || get.length > 1 ? "" : undefined}
+    >
       {side("You give", give, false)}
       <span aria-hidden className="nf-cross">
         <ArrowLeftRight className="h-[22px] w-[22px]" strokeWidth={2.5} />

@@ -56,6 +56,7 @@ import { backToBinder } from "@/lib/binder-place";
 import { MissingCard } from "@/components/missing-card";
 import { usePackToday } from "@/hooks/use-pack-today";
 import { CardCompare } from "@/components/card-compare";
+import { useAlsoHeld } from "@/components/also-held";
 import { useCardLooks } from "@/components/card-looks";
 import { CardViewer, type ViewerCard } from "@/components/card-viewer";
 import { rosterViewerCard } from "@/components/viewer-cards";
@@ -94,6 +95,9 @@ import { setTradeIntent } from "@/lib/trade-intent";
 const PAGE_CARD: HoloGestures = { ...NO_FLICK, pageScroll: true };
 const PAGE_CARD_GYRO: HoloGestures = { ...PAGE_CARD, gyro: true };
 
+const WHAT_A_LINK_SHOWS =
+  "The card stays face down until you find it. Open a free pack and see who you get.";
+
 declare module "@tanstack/react-router" {
   interface HistoryState {
     /** The roster cards on the binder somebody tapped this one in, in the order they stood. */
@@ -107,9 +111,11 @@ export const Route = createFileRoute("/players/$id")({
   head: () => ({
     meta: [
       { title: "Player Card — Nobody Famous" },
-      { name: "description", content: "A player's full trading card." },
+      // Said to whoever the link is sent to. It used to promise them a card to flip, and
+      // without that card in their own collection what opens is its back.
+      { name: "description", content: WHAT_A_LINK_SHOWS },
       { property: "og:title", content: "Nobody Famous — Player Card" },
-      { property: "og:description", content: "Tilt it, flip it, send it to the group chat." },
+      { property: "og:description", content: WHAT_A_LINK_SHOWS },
     ],
   }),
   // `?vs=` makes a head-to-head a link you can drop in the group chat, rather
@@ -226,6 +232,7 @@ function PlayerCardPage() {
   // What is on display, worked out just as the vault does it: "put on display" adds to the
   // three cards somebody would see there, not to whatever ids happen to be stored.
   const actor = useSecretActor();
+  const secrets = useMySecrets(actor);
   const stage = useStage({
     actor,
     eventId: event?.id ?? null,
@@ -234,7 +241,7 @@ function PlayerCardPage() {
     roster: useMemo(() => roster.filter((p) => collection[p.id]), [roster, collection]),
     faces: cards.data,
     collected: collection,
-    secrets: useMySecrets(actor),
+    secrets,
     suggested: favourites.ids,
   });
   const display = useDisplayPin(stage);
@@ -286,9 +293,13 @@ function PlayerCardPage() {
       rarity: rarities.get(p.id) ?? rarityStyle("base"),
       held: mine.ready ? (collection[p.id] ?? null) : null,
     });
-  const looks = useCardLooks(ep && !locked ? drawn(ep) : undefined, {});
-  // The viewer, the introduction, or the looks of the card's copies.
-  const covered = replay.covered || !!looks.over;
+  const inHand = ep && !locked ? drawn(ep) : undefined;
+  const looks = useCardLooks(inHand, {});
+  const also = useAlsoHeld(inHand, secrets.data?.cards ?? []);
+  // What is up over the card's details, whichever of the two it was opened from.
+  const overIt = looks.over || also.over;
+  // The viewer, the introduction, or one of those.
+  const covered = replay.covered || Boolean(overIt);
   // Off while something is over this page: the card up there is the one in the
   // hand, and this one would be leaning behind it for nobody.
   const { gyro, toggle: toggleGyro } = useCardGyro(!covered);
@@ -856,37 +867,53 @@ function PlayerCardPage() {
                 <blockquote className="nf-story">“{ep.participant.trash_talk_quote}”</blockquote>
               )}
 
-              {(myTrophies.length > 0 || myAwards.length > 0) && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {myTrophies.map((t) => (
-                    <span
-                      key={t.collection}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-label font-semibold"
-                      style={{ borderColor: TROPHY_RARITY.border, color: TROPHY_RARITY.accent }}
-                      // The pills after these link to /awards; these link nowhere, because a
-                      // set's contents are still nobody's business. The trophy says it
-                      // was finished and how big it was, and that is the whole story.
-                      title={`${t.label} — ${trophySizeLabel(t.size)}`}
-                    >
-                      <Medal aria-hidden className="h-3.5 w-3.5" />
-                      {t.label} · {t.size}
-                    </span>
-                  ))}
-                  {myAwards.map((a) => {
-                    const Icon =
-                      (a.award_type ? awardCategory(a.award_type)?.icon : undefined) ?? Medal;
-                    return (
-                      <Link
-                        key={`${a.award_type}-${a.award_name}`}
-                        to="/awards"
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-warn/50 px-3.5 text-label font-semibold text-warn hover:bg-warn/10"
+              {/* Under a word for what they are: seven names with a number each said nothing to
+                  anybody who did not already know. */}
+              {myTrophies.length > 0 && (
+                <section aria-labelledby="sets-finished" className="mt-4">
+                  <h2 id="sets-finished" className="nf-mark text-muted-foreground">
+                    Sets finished
+                  </h2>
+                  <ul className="mt-1.5 flex flex-wrap gap-2">
+                    {/* The pills after these link to /awards; these link nowhere, because a set's
+                        contents are still nobody's business. The trophy says it was finished and
+                        how big it was, and that is the whole story. */}
+                    {myTrophies.map((t) => (
+                      <li
+                        key={t.collection}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-label font-semibold"
+                        style={{ borderColor: TROPHY_RARITY.border, color: TROPHY_RARITY.accent }}
                       >
-                        <Icon className="h-3.5 w-3.5" aria-hidden />
-                        {a.award_name}
-                      </Link>
-                    );
-                  })}
-                </div>
+                        <Medal aria-hidden className="h-3.5 w-3.5 shrink-0" />
+                        {t.label} · {trophySizeLabel(t.size)}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {myAwards.length > 0 && (
+                <section aria-labelledby="awards-won" className="mt-4">
+                  <h2 id="awards-won" className="nf-mark text-muted-foreground">
+                    Awards
+                  </h2>
+                  <ul className="mt-1.5 flex flex-wrap gap-2">
+                    {myAwards.map((a) => {
+                      const Icon =
+                        (a.award_type ? awardCategory(a.award_type)?.icon : undefined) ?? Medal;
+                      return (
+                        <li key={`${a.award_type}-${a.award_name}`}>
+                          <Link
+                            to="/awards"
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-warn/50 px-3.5 text-label font-semibold text-warn hover:bg-warn/10"
+                          >
+                            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                            {a.award_name}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
               )}
 
               {locked ? (
@@ -935,7 +962,8 @@ function PlayerCardPage() {
                 )
               ) : (
                 <div className="mt-2">
-                  {/* The viewer over this page has the same line, and there is one way back to it. */}
+                  {/* The viewer over this page has the same lines, and there is one way back to each. */}
+                  {!viewing && also.line}
                   {!viewing && looks.line}
                   <PrintDetails
                     facts={rosterPrintFacts({ edition, copies, ownerCount }, !!looks.line)}
@@ -1075,11 +1103,12 @@ function PlayerCardPage() {
           }
           onOffer={() => goTrade("give")}
           missing={missing}
+          also={also.line}
           copies={looks.line}
-          over={looks.over}
+          over={overIt}
         />
       )}
-      {!viewing && looks.over}
+      {!viewing && overIt}
       <IntroductionReplay
         replay={replay}
         name={name}

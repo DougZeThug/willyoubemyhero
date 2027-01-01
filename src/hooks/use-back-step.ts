@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useNavigate, useRouter, useRouterState, type HistoryState } from "@tanstack/react-router";
+import { overDetails } from "@/lib/over-details";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -7,16 +8,18 @@ declare module "@tanstack/react-router" {
     vaultCard?: true;
     /** The looks of a card they have several copies of are up, over its details. */
     cardLooks?: true;
+    /** A card that belongs with the one under it is up, over its details. */
+    cardAlso?: true;
     /** An introduction plays over a pack's recap. */
     recapIntro?: true;
   }
 }
 
-type Step = "vaultCard" | "cardLooks" | "recapIntro";
+type Step = "vaultCard" | "cardLooks" | "cardAlso" | "recapIntro";
 
-/** How far back what lies under it is: the looks of a card can be up over any of the others. */
+/** How far back what lies under it is. */
 export const stepsBack = (step: Step | null, state: HistoryState) =>
-  state.cardLooks && step !== "cardLooks" ? 2 : 1;
+  overDetails(state) && step !== "cardLooks" && step !== "cardAlso" ? 2 : 1;
 
 /**
  * An entry of its own in the history for something that opens over a page, so that the phone's

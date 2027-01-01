@@ -148,11 +148,15 @@ export function TradeItemTile({
   return (
     <div className={cn(TILE_WIDTH[size], "shrink-0")}>
       <TileFace item={item} lookup={lookup} concealed={concealed} backUrl={backUrl} loud={big} />
-      <div className={cn("nf-tile-text text-center", big ? "mt-2" : "mt-1.5")}>
+      <div
+        className={cn("nf-tile-text", size !== "felt" && "text-center", big ? "mt-2" : "mt-1.5")}
+      >
         <div
           className={cn(
             "font-bold leading-tight [overflow-wrap:anywhere]",
-            big ? "line-clamp-3 text-[0.875rem]" : "truncate text-meta",
+            big ? "text-[0.875rem]" : "truncate text-meta",
+            // The felt is what somebody says yes to, so a name is there to its end, however long.
+            size === "lg" && "line-clamp-3",
           )}
         >
           {name}
@@ -183,15 +187,15 @@ export function TradeItemTile({
           <SetChip
             line
             collection={item.collection}
-            className="-mx-1 mt-0.5 [overflow-wrap:anywhere]"
+            className={cn("mt-0.5 [overflow-wrap:anywhere]", size !== "felt" && "-mx-1")}
           />
         )}
         {/* Any secret copy is tradeable now, single or not, so this is the only
             thing standing between somebody and giving away their only mythic.
             A marker rather than a dialog: visible, not in the way. */}
         {item.kind === "secret" && item.lastCopy && (
-          <div className="flex items-center gap-1 text-meta font-bold text-warn">
-            <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
+          <div className="inline-flex items-center gap-1 text-meta font-bold text-warn">
+            <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
             Last copy
           </div>
         )}

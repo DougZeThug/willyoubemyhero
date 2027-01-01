@@ -17,8 +17,10 @@ const content = (meta: Meta[], key: string) =>
   meta.find((m) => m.name === key || m.property === key)?.content;
 
 describe('the head of "/"', () => {
-  it("asks for the small card, as the root does, because no og:image exists", () => {
-    expect(content(metaOf(IndexRoute), "twitter:card")).toBe("summary");
+  it("leaves the picture of the link to the root, which has one", () => {
+    // It asked for a small card from before there was a picture, and a leaf's word wins.
+    expect(content(metaOf(IndexRoute), "twitter:card")).toBeUndefined();
+    expect(content(metaOf(RootRoute), "twitter:card")).toBe("summary_large_image");
   });
 
   it("only ever asks for a large card where an og:image goes with it", () => {

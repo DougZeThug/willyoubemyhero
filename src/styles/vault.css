@@ -445,6 +445,16 @@ a.nf-ticket-main:active {
     rotate: -4deg;
   }
 }
+/* The ring a keyboard leaves is mint, which is as light as the ticket. And inside what fills it
+   from edge to edge, where there is no ticket left round it to be dark against. */
+.nf-ticket:not(.nf-ticket-spent) {
+  --focus: oklch(0.232 0.0488 303);
+}
+.nf-ticket-main:focus-visible,
+.nf-ticket-stub button:focus-visible {
+  outline-offset: -4px;
+}
+
 /* Spent: the ticket has been torn, and what is left is a stub in the pocket. One quiet line, so
    the cards under it are the first thing seen. */
 .nf-ticket-spent {
@@ -1450,6 +1460,22 @@ img.nf-emblem-face {
 .nf-front {
   max-width: 34rem;
 }
+@media (min-width: 60rem) {
+  .nf-pitch {
+    display: grid;
+    max-width: none;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 58px;
+  }
+  .nf-pitch-example {
+    grid-area: 1 / 2 / span 2;
+  }
+  /* What is over the example keeps it off the line above. Beside the title there is none. */
+  .nf-pitch-example > :first-child {
+    margin-top: 0;
+  }
+}
 .nf-doors {
   display: grid;
   gap: 10px;
@@ -1497,9 +1523,10 @@ img.nf-emblem-face {
   margin-top: 26px;
   padding: 16px 16px 14px;
 }
+/* The words go round the pack, and under it once they are past it. Beside it all the way down they
+   were a narrow column, and on a small phone a line more than there was room for. */
 .nf-invite-top {
-  display: flex;
-  gap: 8px;
+  display: flow-root;
 }
 .nf-invite h1 {
   --title-size: clamp(1.9375rem, 9.6vw, 2.75rem);
@@ -1513,29 +1540,36 @@ img.nf-emblem-face {
 }
 /* Out over the edge, the way it leans out of every ticket after this one. */
 .nf-invite-top img {
+  float: right;
   width: 27%;
   max-width: 116px;
   height: auto;
-  flex: none;
-  align-self: flex-start;
-  margin: -32px -4px 0 0;
+  margin: -32px -4px 0 8px;
   rotate: 8deg;
   filter: drop-shadow(1px 4px 3px oklch(0.28 0.0594 10 / 40%));
 }
 .nf-invite-go {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
   min-height: 54px;
   margin-top: 14px;
+  padding: 7px 10px 8px;
   border-radius: 10px;
   background: oklch(0.233 0.0481 315);
   box-shadow: 0 3px 0 oklch(0.12 0.03 315);
   color: var(--paper);
   font-size: 1.125rem;
   font-weight: 750;
+  line-height: 1.3;
+  text-align: center;
   transition: translate 90ms var(--ease-out);
+}
+.nf-invite-go small {
+  font-size: 0.8125rem;
+  font-weight: 550;
+  opacity: 0.86;
 }
 .nf-invite-go:active {
   translate: 0 2px;
@@ -1589,6 +1623,14 @@ img.nf-emblem-face {
   font-weight: 650;
   line-height: 1.45;
 }
+/* Cut by the line and never through one: a name too wide for it at large text went on to the
+   next, which may be the one that is not there. */
+.nf-invite-names li {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .nf-invite-foot::before,
 .nf-invite-foot::after {
   content: "";
@@ -1624,6 +1666,30 @@ img.nf-emblem-face {
   font-size: 0.9375rem;
   line-height: 1.2;
   text-align: center;
+}
+/* A short phone. The way to the roster ended up half behind the dock, and a thumb on the middle of
+   it opened a pack: the one on the dock stands up over whatever is under it. */
+@media (max-width: 37.49rem) and (max-height: 640px) {
+  .nf-ticket.nf-invite {
+    margin-top: 16px;
+    padding-top: 13px;
+  }
+  .nf-invite-top p {
+    margin-top: 5px;
+  }
+  .nf-invite-go {
+    margin-top: 9px;
+  }
+  .nf-invite-back {
+    margin-top: 8px;
+  }
+  .nf-invite-foot {
+    margin-top: 13px;
+    padding-top: 7px;
+  }
+  .nf-invite-names {
+    max-height: 1lh;
+  }
 }
 
 /* ---- The quiet stage ------------------------------------------------------- */

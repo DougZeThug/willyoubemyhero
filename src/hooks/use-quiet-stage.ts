@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useRouter, useRouterState, type HistoryState } from "@tanstack/react-router";
 import { flyCard } from "@/lib/card-flight";
+import { overDetails } from "@/lib/over-details";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -34,9 +35,9 @@ type QuietOpen = {
  */
 let kept: { keys: readonly string[]; open: QuietOpen } | null = null;
 
-/** How many entries lie over the stage's own: the details, and a card's looks over those. */
-const overStage = ({ quietDetails, cardLooks }: HistoryState) =>
-  Number(quietDetails ?? false) + Number(cardLooks ?? false);
+/** How many entries lie over the stage's own: the details, and what is up over those. */
+const overStage = (state: HistoryState) =>
+  Number(state.quietDetails ?? false) + Number(overDetails(state));
 
 /** An event that has not been read yet is not another one. */
 const isOf = (open: QuietOpen, owner: string | null, eventId: string | null) =>

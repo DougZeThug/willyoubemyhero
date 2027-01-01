@@ -720,6 +720,8 @@ in the screen rather than in the handler that cascades.
   writes, instead of a big blank one. There is no artwork to point at and none
   worth inventing; each declaration carries a comment saying to switch it back
   the day a route sets an `og:image` worth the space.
+  Since then the root has one, the brand's own picture, and asks for the large card
+  with it ([link previews](cross-cutting/sharing.md#link-previews)).
 - **Raised by:** [sharing](cross-cutting/sharing.md#open-questions-and-verification).
 
 ### B-43: The board and the tier rules disagree about who is ranked

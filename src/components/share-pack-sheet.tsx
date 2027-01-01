@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, RotateCw, Share2 } from "lucide-react";
+import { Download, RotateCw, Share2, UserPlus } from "lucide-react";
 import { MarketSheet } from "@/components/quote-panel";
 import { SharePack, type SharePackCard } from "@/components/share-pack-graphic";
 import { Switch } from "@/components/ui/switch";
 import { callPaparazzi } from "@/lib/mascot/paparazzi";
 import {
   canShareFile,
+  inviteLink,
   renderCardPng,
   saveFile,
+  sendInvite,
   shareFile,
   waitForPaint,
+  type InviteOutcome,
   type ShareOutcome,
 } from "@/lib/share-card";
 import { labelsOf } from "@/lib/card-labels";
@@ -25,7 +28,10 @@ const SAID = {
   saved: "Saved on this device.",
   unsupported: "This browser can't hand a picture to another app. Save it instead.",
   failed: "The share sheet didn't take it. Save it instead.",
-} satisfies Record<Exclude<ShareOutcome, "cancelled"> | "saved", string>;
+  invited: "Invitation sent. No picture went with it.",
+  copied: "Link copied. Paste it to a friend.",
+  byHand: "Copy this link:",
+} satisfies Record<Exclude<ShareOutcome | InviteOutcome, "cancelled"> | "saved", string>;
 
 /**
  * The picture of a pack, looked at before it goes anywhere.
@@ -52,6 +58,13 @@ export function SharePackSheet({
 }) {
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
   const [said, setSaid] = useState<keyof typeof SAID | null>(null);
+  // The phone's own sheet answers when it likes. By then this one can have been shut, or
+  // something else pressed on it, and the word under the buttons belongs to that.
+  const lastWord = useRef(0);
+  const say = (what: keyof typeof SAID | null) => {
+    lastWord.current += 1;
+    setSaid(what);
+  };
   const kept = cards.filter((card) => !leftOut.has(card.id));
   const { graphic, picture, drawing, failed, retry } = usePicture(
     open && kept.length > 0,
@@ -79,6 +92,13 @@ export function SharePackSheet({
       onOffer.current = null;
     };
   }, [open, picture]);
+  async function sayWhenDone(outcome: Promise<ShareOutcome | InviteOutcome>) {
+    const mine = lastWord.current;
+    const came = await outcome;
+    offering.current = false;
+    if (mine === lastWord.current) say(came === "cancelled" ? null : came);
+  }
+
   async function share() {
     if (!picture || offering.current) return;
     offering.current = true;
@@ -90,9 +110,13 @@ export function SharePackSheet({
       offering.current = false;
       return;
     }
-    const outcome = await shareFile(picture.file);
-    offering.current = false;
-    setSaid(outcome === "cancelled" ? null : outcome);
+    await sayWhenDone(shareFile(picture.file));
+  }
+
+  async function invite() {
+    if (offering.current) return;
+    offering.current = true;
+    await sayWhenDone(sendInvite(inviteLink(window.location.origin)));
   }
 
   const save = (
@@ -102,7 +126,7 @@ export function SharePackSheet({
       onClick={() => {
         if (!picture) return;
         saveFile(picture.file);
-        setSaid("saved");
+        say("saved");
       }}
       className={cn("nf-btn w-full disabled:opacity-55", canShare && "nf-btn-ghost")}
     >
@@ -116,7 +140,7 @@ export function SharePackSheet({
       <MarketSheet
         open={open}
         onClose={() => {
-          setSaid(null);
+          say(null);
           onClose();
         }}
         title="Share this pack"
@@ -157,7 +181,7 @@ export function SharePackSheet({
                   aria-label={`Show ${labels.get(card.id)}`}
                   checked={!leftOut.has(card.id)}
                   onCheckedChange={(on) => {
-                    setSaid(null);
+                    say(null);
                     setLeftOut((prev) => {
                       const next = new Set(prev);
                       if (on) next.delete(card.id);
@@ -185,11 +209,27 @@ export function SharePackSheet({
           )}
           {save}
         </div>
+        {/* A thing of its own and not a part of the picture: most of who gets a picture of a
+            pack is in the group already, and a link on it would be an advert. */}
+        <div className="mt-3 border-t border-line pt-2 text-center">
+          <button type="button" onClick={invite} className="nf-textlink">
+            <UserPlus aria-hidden className="h-4 w-4" />
+            Invite a friend
+          </button>
+          <p className="text-meta text-muted-foreground">
+            A link to a free first pack. None of your cards are in it.
+          </p>
+        </div>
         <p
           role="status"
           className="mt-2 min-h-5 text-center text-meta font-medium text-muted-foreground"
         >
           {said ? SAID[said] : ""}
+          {said === "byHand" && (
+            <span className="block select-all [overflow-wrap:anywhere]">
+              {inviteLink(window.location.origin)}
+            </span>
+          )}
         </p>
       </MarketSheet>
 

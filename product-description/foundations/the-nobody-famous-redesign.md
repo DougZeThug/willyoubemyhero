@@ -114,9 +114,13 @@ home bar the page is as long as it has to be. The page fades out just over the b
 stands, so no line is ever half read behind it. On a wide screen the display is as large as before.
 
 Somebody who has **never opened a pack** and has one waiting gets one ticket in place of all of
-that: "Who do you know in here?", two lines of names from the roster, and Open your first pack.
+that: "Who do you know in here?", two lines of names from the roster, and Open your first pack, with
+"Free every day. No account needed." on the button under it, or only "Free every day." for somebody
+who is signed in. A name too long for its line ends in dots. A phone up to 640 px high gets one line of
+names and a tighter ticket, so that "See all 18 players" stands clear of the pack on the bar.
 "See all 18 players" under the names goes down to the roster itself, which has a field over it to find
-somebody by name. Signing in and the player code
+somebody by name. The keyboard focus ring is dark on the gold ticket, and mint everywhere
+else. Signing in and the player code
 are on it too, above the names. There is no showcase, title, search or sort until there is a card.
 The names on the ticket are to look at: a screen reader gets the full list once, on the roster.
 
@@ -246,6 +250,8 @@ secrets it takes to buy a bonus pull, what they pay, what the pull costs and wha
 from the prices the Dust desk charges. Under either is one button, to the two ways above, and "I have
 a player code". Somebody who has an account and no name, whose phone has had a name before, or who
 came to ask for a card is past the example and gets the doors, or the name box, at once.
+From 60rem on the example stands beside the title, the reason and the button; on a phone it is between
+them.
 
 Somebody who came by **Ask for this card** is told "You're asking for AJ Dewalt" on Trade, on the
 code form and on the sign-in page, and Trade then opens with that card asked for. Nothing is sent.

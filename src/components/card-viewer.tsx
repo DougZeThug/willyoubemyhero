@@ -134,6 +134,14 @@ export const lookOf = (card: ViewerCard): string =>
 export const lookLabel = (card: ViewerCard) =>
   card.kind === "secret" ? secretTierLabel(card.tier) : editionStyle(card.edition).label;
 
+/** What changed on turning to this one: the look of a card, or which card it is as well. */
+function turnedTo(cards: readonly ViewerCard[], index: number): string {
+  const card = cards[index];
+  if (!card) return "";
+  const which = cards.every((one) => one.id === card.id) ? "" : `${card.name}, `;
+  return `${which}${lookLabel(card)}, ${index + 1} of ${cards.length}`;
+}
+
 /** Whether that copy is still theirs, as far as anybody has said. */
 export const stillHere = ({ now }: Pick<ViewerCard, "now">) =>
   now !== "gone" && now !== "checking" && now !== "unread";
@@ -265,6 +273,7 @@ export function CardViewer({
   counts,
   fromStage = false,
   copies,
+  also,
   looking = false,
   over,
 }: {
@@ -301,9 +310,11 @@ export function CardViewer({
   fromStage?: boolean;
   /** What there is to say about how many of it they have: see `useCardLooks`. */
   copies?: ReactNode;
+  /** The way to the cards of theirs that belong with it: see `useAlsoHeld`. */
+  also?: ReactNode;
   /**
-   * The looks of one card and nothing to do with it: the favorite, the Showcase, a trade and the
-   * note are all about the card, which is right behind this.
+   * Here to be looked at and nothing to do with it: the looks of the card right behind this, or
+   * the ones that belong with that. The favorite, the Showcase, a trade and the note stay there.
    */
   looking?: boolean;
   /**
@@ -500,7 +511,7 @@ export function CardViewer({
 
       {/* The one thing that changes from one of them to the next, for whoever turned by ear. */}
       <p aria-live="polite" className="sr-only">
-        {looking && cards.length > 1 && `${lookLabel(card)}, ${index + 1} of ${cards.length}`}
+        {looking && cards.length > 1 && turnedTo(cards, index)}
       </p>
 
       <div ref={room} inert={covered} className="nf-viewer">
@@ -680,6 +691,7 @@ export function CardViewer({
                   onClick={onDetails}
                 />
               )}
+              {also}
               {copies}
               {card.kind === "secret" && card.cardText?.trim() && (
                 <CardWords text={card.cardText} />

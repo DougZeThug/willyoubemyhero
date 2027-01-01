@@ -276,6 +276,57 @@ test("both finishes of a card can be looked at long after it was new, and Back i
   expect(writes(server)).toEqual([]);
 });
 
+test("a player leads to the team they both belong to, as big, and Back is the player again", async ({
+  page,
+  server,
+}) => {
+  await collector(page, server);
+  // The team's card says who else can be found by it: somebody of the sets, and one of the roster.
+  const cards = [
+    { name: "Kit Moss", aliases: ["Porch Lights"] },
+    { name: "Porch Lights", aliases: ["Kit Moss", "Alice Ace"] },
+    { name: "Wren Cobble", aliases: [] },
+  ].map((card, i) => ({ ...secrets[i], ...card }));
+  server.set("getMySecrets", { pulled: 3, cards });
+  server.set("getTradeSpares", { ...spares, secrets: [] });
+  await page.goto("/players");
+  await expect(page.getByRole("button", { name: "Edit showcase" })).toBeVisible();
+  const tile = page.locator(".nf-tile").getByRole("button", { name: /^Kit Moss/ }).first(); // prettier-ignore
+  await tile.click();
+
+  const also = (who: string) => page.getByRole("dialog", { name: who, exact: true }).getByRole("button", { name: /^Also in your Vault/ }); // prettier-ignore
+  const team = page.getByRole("dialog", { name: /^Porch Lights, / });
+  const size = async () => {
+    const at = await page.getByTestId("card-viewer-card").last().boundingBox();
+    return at && [Math.round(at.width), Math.round(at.height)];
+  };
+  await expect(also("Kit Moss")).toContainText("Porch Lights");
+  const before = await size();
+  await also("Kit Moss").click();
+  await expect(team).toBeVisible();
+  await expect.poll(size).toEqual(before);
+  await expect(team.getByRole("button", { name: /trade|sell|showcase|also/i })).toHaveCount(0);
+  // Nothing in the address says what is up: a secret must not have one.
+  const ids = cards.map((card) => card.id);
+  expect(ids.some((id) => page.url().includes(String(id)))).toBe(false);
+  await page.goBack();
+  await expect(team).toBeHidden();
+  await expect(also("Kit Moss")).toBeFocused();
+  await page.goBack();
+  await expect(tile).toBeFocused();
+
+  // And from the roster's own page for a player, by the button on the screen.
+  const held = { eventParticipantId: "ep-alice", pullCount: 1, firstPulledAt: "2026-07-28T12:00:00Z", edition: "standard" }; // prettier-ignore
+  server.set("getMyCardStats", { cards: [held], packsOpened: 41, firstPackOn: "2025-10-28" });
+  await page.goto("/players/ep-alice?view=1");
+  await also("Alice Ace").click();
+  await expect(team).toBeVisible();
+  await team.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(team).toBeHidden();
+  await expect(also("Alice Ace")).toBeFocused();
+  expect(writes(server)).toEqual([]);
+});
+
 test("the binder is searched by the name of a set, like the Showcase", async ({ page, server }) => {
   await collector(page, server);
   await page.goto("/players");
@@ -285,7 +336,8 @@ test("the binder is searched by the name of a set, like the Showcase", async ({ 
   const inSet = secrets.filter((card) => card.collection === "sunday-club");
   const copies = inSet.reduce((sum, card) => sum + card.count, 0);
   await expect(page.locator(".nf-tile")).toHaveCount(inSet.length);
-  await expect(page.getByText(`${inSet.length} prints · ${copies} copies`)).toBeVisible();
+  const found = `${inSet.length} prints in Sunday Club · ${copies} copies`;
+  await expect(page.getByText(found)).toBeVisible();
   await expect(page.getByRole("heading", { name: /Sunday Club/ })).toBeVisible();
 });
 
@@ -351,6 +403,65 @@ test("the last copies of a card are said to be that while they are chosen, and a
   await expect(page.getByText(`You will have no copy of ${pair.name} left.`)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Does this look right?" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Send offer" })).toBeEnabled();
+  expect(writes(server)).toEqual([]);
+});
+
+test("four cards for one are read to the end of every name on the last look, at any size of text", async ({
+  page,
+  server,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await collector(page, server);
+  const long = [
+    "Professor Bartholomew Longbottom",
+    "The Unbeatable Sunday Afternoon Club",
+    "Wizard Whistleblower of the Porch",
+    "Captain Constance Featherstone",
+    "Her Grace the Duchess of Halftime",
+  ];
+  const named = long.map((name, i) => ({ ...spares.secrets[i], name }));
+  server.set("getTradeSpares", { ...spares, secrets: named });
+  twoToTrade(server);
+  await page.goto("/players/trade?make=1");
+  await page.getByRole("button", { name: /^Bob Blitz/ }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  const put = async (open: RegExp, names: string[]) => {
+    await page.getByRole("button", { name: open }).click();
+    const sheet = page.getByRole("dialog", { name: /cards$/ });
+    for (const name of names) {
+      await sheet.getByRole("searchbox").fill(name);
+      await sheet.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    }
+    await sheet.getByRole("button", { name: "Done" }).click();
+  };
+  await put(/^Add your cards/, long.slice(0, 4));
+  await put(/^Ask for/, long.slice(4));
+  await page.getByRole("button", { name: "Review" }).click();
+  await expect(page.getByRole("heading", { name: "Does this look right?" })).toBeFocused();
+
+  const side = (name: string) => page.getByRole("region", { name });
+  for (const text of ["100%", "200%"]) {
+    await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+    for (const [i, name] of long.entries()) {
+      const card = side(i < 4 ? "You give" : "You get").locator(".nf-tile-text > :first-child").filter({ hasText: name }); // prettier-ignore
+      await card.scrollIntoViewIfNeeded();
+      await expect(card).toBeInViewport();
+      // All of it: nothing cut off after the third line, and no word broken in two.
+      const cut = await card.evaluate((el) => {
+        const line = el.firstChild as Text;
+        const one = document.createRange();
+        const words = [...line.data.matchAll(/\S+/g)].map((word) => {
+          one.setStart(line, word.index);
+          one.setEnd(line, word.index + word[0].length);
+          return one.getClientRects().length;
+        });
+        return [el.scrollHeight > el.clientHeight + 1, Math.max(...words)];
+      });
+      expect(cut, `${name} at ${text}`).toEqual([false, 1]);
+    }
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(wide).toBeLessThanOrEqual(0);
+  }
   expect(writes(server)).toEqual([]);
 });
 

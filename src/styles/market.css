@@ -255,10 +255,10 @@
   position: relative;
   min-width: 0;
 }
-/* Two to four a side: small enough to stand beside each other, still each a card. */
+/* Two to four a side: small enough to stand beside each other, each with room for a name. */
 .nf-pile:not([data-count="1"]) {
   max-width: 260px;
-  grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
 }
 /* Laid down by hand, not by a grid. */
 .nf-pile > li > div > :first-child {
@@ -282,6 +282,7 @@
 }
 .nf-pile .nf-tile-text {
   margin-top: 14px;
+  text-align: center;
 }
 .nf-delta {
   display: block;
@@ -313,6 +314,65 @@
 }
 .nf-felt[data-compact] .nf-pile[data-count="1"] {
   max-width: min(27vw, 106px);
+}
+/* More than one card on a side, and no room for that beside the other: each side has the whole
+   width, one under the other, and a card is a row with its name next to it. Side by side, the four
+   of one side stood in a column of their own and the one on the other a screen further down. */
+@media (max-width: 37.49rem) {
+  .nf-felt[data-rows] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  /* The seam goes the way the cards do, and the cross is on it. */
+  .nf-felt[data-rows]::after {
+    background: none;
+  }
+  .nf-felt[data-rows] .nf-cross {
+    justify-self: center;
+    margin-block: 4px -12px;
+    rotate: 90deg;
+  }
+  .nf-felt[data-rows] .nf-tray > h4 {
+    text-align: left;
+  }
+  .nf-felt[data-rows] .nf-pile[data-count] {
+    max-width: none;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nf-felt[data-rows] .nf-pile > li {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 14px;
+  }
+  .nf-felt[data-rows] .nf-pile > li > div {
+    display: contents;
+  }
+  .nf-felt[data-rows] .nf-pile > li > div > :first-child {
+    grid-row: 1 / span 2;
+  }
+  .nf-felt[data-rows] .nf-tile-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-self: end;
+    gap: 1px 8px;
+    margin: 0;
+    text-align: left;
+  }
+  .nf-felt[data-rows] .nf-tile-text > * {
+    margin: 0;
+  }
+  .nf-felt[data-rows] .nf-tile-text > :first-child {
+    flex: 1 0 100%;
+  }
+  .nf-felt[data-rows] .nf-delta {
+    grid-column: 2;
+    align-self: start;
+    margin-top: 3px;
+    text-align: left;
+  }
 }
 /* The two cards of the example a guest is shown, face down. */
 .nf-example-card {

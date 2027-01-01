@@ -9,8 +9,8 @@ hands the finished file to the phone's own share sheet. Where a browser has none
 saving the picture is offered as a button of its own and never happens by itself.
 
 Separately, every screen has its own text for a link preview, and the root path
-carries the vault's, because "/" is the URL people actually paste. No preview
-anywhere carries an image.
+carries the vault's, because "/" is the URL people actually paste. One picture,
+the brand's own, goes with all of them.
 
 ## The simple case
 
@@ -25,7 +25,16 @@ and send it.
 would go out, with a switch for every print that was turned over: leave one out
 and the picture is drawn again without it. Under it are **Share**, where the
 phone has a share sheet, and **Save image**. Nothing leaves the phone until one
-of the two is pressed. The board's rows each carry a small share icon that gives you one
+of the two is pressed.
+
+Under those, apart from them, is **Invite a friend**: "A link to a free first pack.
+None of your cards are in it." It hands the phone's share sheet a line of text and the
+address of the vault, which for somebody without a card is the free first pack. A browser
+without a share sheet copies the link and says so, and one that will not copy either has it
+written out. The picture never carries a link, and the link never carries a picture or
+anything about whoever sent it.
+
+The board's rows each carry a small share icon that gives you one
 result, splits and all.
 
 ## What is in each image
@@ -129,15 +138,19 @@ says which screen it is: the vault, a pack, the trading post, dust, the board,
 the league hub, live timing, the running order, the draft, the awards, analytics,
 a recap, the TV board, sign-in, claim and admin each have their own.
 
-The root path is a redirect to the vault and is not a screen, but it carries the
-vault's preview text anyway, because it is the link people share.
+The root path is a redirect to the vault and is not a screen, but it carries a
+preview of its own, because it is the link people share.
+
+A player's link says what whoever gets it will see: "The card stays face down until you
+find it. Open a free pack and see who you get." It used to promise a card to tilt and flip,
+and without that card in their own collection what opens is its back. The vault's says that a
+pack is free every day and needs no account.
 
 Claim, admin and the TV board ask search engines not to index them.
 
-**No preview carries an image.** The root, live timing and sign-in ask for the
-small `summary` card style rather than the large-image one, because a large
-card with no `og:image` renders as a big empty rectangle. A link to this app
-arrives in a chat as text.
+**One picture goes with every preview**: the brand's own, a sealed pack on a violet stage,
+and never anybody's card. Live timing and sign-in ask for the small style of it, every other
+screen for the large one.
 
 ## Modifiers
 
@@ -225,9 +238,8 @@ through the page linearly.
 - Whether the leaderboard's share ever works on the first tap was not confirmed:
   the off-screen composite is mounted by the same tap that renders it, with a
   fixed hundred-millisecond wait in between, which reads as a race.
-- The absence of any preview image was read from every page's head block. Whether
-  that is a deliberate decision for a private league app or an oversight is a
-  question for the league.
+- The preview picture was read from the head block every page shares. How a given
+  chat app crops it was not tested.
 - Whether html-to-image reproduces the fonts faithfully on iOS Safari, where the
   page's web font is loaded from a third party, was not tested.
 - Assumption: nothing about a share reaches the server. No handler at this commit
