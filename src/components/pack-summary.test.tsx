@@ -120,14 +120,14 @@ function summary(over: Partial<React.ComponentProps<typeof PackSummary>> = {}) {
       progress={{ collected: 3, total: 13 }}
       firstPack={false}
       guest={false}
-      onLook={() => {}}
+      onLook={vi.fn()}
       issue={{ day: "2026-12-28", title: null }}
       streak={null}
       waiting={[]}
       canClaim={false}
       claiming={false}
       claimError={null}
-      onClaim={() => {}}
+      onClaim={vi.fn()}
       {...over}
     />
   );
@@ -274,7 +274,7 @@ describe("an introduction in the fan", () => {
       "Play intro, Alice Ace",
       "Play intro, Pickles",
     ]);
-    fireEvent.click(plays[1]!);
+    fireEvent.click(plays[1]);
     expect(onPlay).toHaveBeenCalledExactlyOnceWith(2, plays[1]);
     expect(onLook).not.toHaveBeenCalled();
   });
@@ -380,7 +380,7 @@ describe("the streak on the receipt", () => {
 
   it("says the day once and names the pack that pays, with what a guest needs to claim it", () => {
     renderSummary({ streak, guest: true });
-    const slip = screen.getByText("Day 2").closest(".nf-slip")!;
+    const slip = screen.getByText("Day 2").closest(".nf-slip");
     expect(slip).toHaveTextContent(
       /^Day 2Streak alive\.Open tomorrow's pack to earn a bonus secret\. Sign in to claim it\.$/,
     );
@@ -461,7 +461,7 @@ describe("selling from the summary", () => {
   });
 
   it("asks before it sells, and sells on yes", async () => {
-    const onSell = vi.fn(async () => null);
+    const onSell = vi.fn().mockResolvedValue(null);
     renderSummary({ slots: leading(spare()), onSell });
 
     await userEvent.click(screen.getByRole("button", { name: SELL_ALICE }));
@@ -471,16 +471,14 @@ describe("selling from the summary", () => {
     expect(onSell).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "Sell for 40 dust" }));
-    expect(onSell).toHaveBeenCalledWith(
-      0,
-      { finish: "standard", pays: 40, keeps: ["gold"] },
-      undefined,
-    );
+    expect(onSell.mock.calls).toStrictEqual([
+      [0, { finish: "standard", pays: 40, keeps: ["gold"] }, undefined],
+    ]);
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
   it("sells nothing on no", async () => {
-    const onSell = vi.fn(async () => null);
+    const onSell = vi.fn().mockResolvedValue(null);
     renderSummary({ slots: leading(spare()), onSell });
 
     await userEvent.click(screen.getByRole("button", { name: SELL_ALICE }));
@@ -490,7 +488,7 @@ describe("selling from the summary", () => {
   });
 
   it("keeps the question open with the refusal beside it", async () => {
-    const onSell = vi.fn(async () => "Already gone — it left your vault");
+    const onSell = vi.fn().mockResolvedValue("Already gone — it left your vault");
     renderSummary({ slots: leading(spare()), onSell });
 
     await userEvent.click(screen.getByRole("button", { name: SELL_ALICE }));
@@ -501,7 +499,7 @@ describe("selling from the summary", () => {
 
   it("offers a secret only when the pack carried the row to sell", () => {
     // A slot stored by an older build has no pullId, and nothing to sell by.
-    const onSell = vi.fn(async () => null);
+    const onSell = vi.fn().mockResolvedValue(null);
     const dupe = { outcome: "duplicate" as const, copies: 2, sellValue: 30 };
     const { unmount } = renderSummary({
       slots: [secret({ ...dupe, slot: { duplicate: true } })],
@@ -518,7 +516,7 @@ describe("selling from the summary", () => {
   const opened = (now: StandSlot["now"], held: number | null = 1) =>
     secret({ outcome: "duplicate", copies: 2, held, now, sellValue: 30, slot: { duplicate: true, pullId: "p" } }); // prettier-ignore
 
-  it("says which card each price is for, starting with the words that are on the button", async () => {
+  it("says which card each price is for, starting with the words that are on the button", () => {
     // Out of context all three were "Sell for 30", and a list of buttons is all some people have.
     const { slot } = secret();
     const print = (id: string, name: string, collection: string | null, tier: string) =>
@@ -616,7 +614,7 @@ describe("selling from the summary", () => {
   });
 
   it("takes the question back when the other phone has traded the card away under it", async () => {
-    const onSell = vi.fn(async () => null);
+    const onSell = vi.fn().mockResolvedValue(null);
     const { rerender } = renderSummary({ slots: leading(opened("held", 2)), onSell });
     await userEvent.click(screen.getByRole("button", { name: SELL_PICKLES }));
     const dialog = await screen.findByRole("alertdialog");

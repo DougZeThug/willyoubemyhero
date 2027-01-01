@@ -11,7 +11,7 @@ import {
   // `unknown` rather than `Error`, so the boundary must accept the type itself.
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { MotionConfig } from "motion/react";
 
 import appCss from "../styles.css?url";
@@ -183,7 +183,7 @@ function RootShell({ children }: { children: ReactNode }) {
       <head>
         <HeadContent />
         {/* Before the first button is drawn, and for the reason below not in the route's `scripts`. */}
-        <script dangerouslySetInnerHTML={{ __html: EARLY_TAP_SCRIPT }} />
+        <script>{EARLY_TAP_SCRIPT}</script>
       </head>
       <body suppressHydrationWarning>
         {children}
@@ -262,47 +262,53 @@ function RootComponent() {
               response — so the ceremony for those has to live above the routes
               rather than in one of them. */}
           <TrophyCeremonyHost />
-          <div className="flex min-h-dvh flex-col">
-            {/* The first thing in the tab order, and invisible until it has
-                focus. Without it every screen began with the whole nav. */}
-            <a
-              href="#main"
-              className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-primary-foreground"
-            >
-              Skip to content
-            </a>
-            <SiteNav />
-            {/* The bottom nav's reserved space stays reserved while presenting.
-                Releasing it is a reflow of the whole page on the exact frame the
-                ceremony wants to be the only thing moving — the same trade the
-                pack route already makes for its own header row. The nav above it
-                is gone from sight and from the tab order either way, which is the
-                part that matters. */}
-            {/* Focused on every route change, so a screen reader lands on the
-                new page rather than staying wherever the old one left it.
-                tabIndex -1 makes it focusable without adding a tab stop. */}
-            <main
-              id="main"
-              ref={mainRef}
-              tabIndex={-1}
-              // The one number for "how much room the bottom bar wants", shared
-              // with the toaster and the offline banner so a change to the bar
-              // cannot move one of them and forget the others. From `wide` up the bar
-              // is gone and the clearance goes with it, and a screen without the
-              // shell owes it nothing at all.
-              className={cn(
-                "flex-1 focus:outline-none",
-                !isChromeless(pathname) && "pb-[var(--above-tab-bar)] wide:pb-0",
-              )}
-            >
-              <Outlet />
-            </main>
-          </div>
+          <PageFrame mainRef={mainRef} pathname={pathname} />
           <ShellFeedback />
           <Paparazzi />
         </PresentationProvider>
       </MotionConfig>
     </QueryClientProvider>
+  );
+}
+
+function PageFrame({ mainRef, pathname }: { mainRef: Ref<HTMLElement>; pathname: string }) {
+  return (
+    <div className="flex min-h-dvh flex-col">
+      {/* The first thing in the tab order, and invisible until it has
+          focus. Without it every screen began with the whole nav. */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-primary-foreground"
+      >
+        Skip to content
+      </a>
+      <SiteNav />
+      {/* The bottom nav's reserved space stays reserved while presenting.
+          Releasing it is a reflow of the whole page on the exact frame the
+          ceremony wants to be the only thing moving — the same trade the
+          pack route already makes for its own header row. The nav above it
+          is gone from sight and from the tab order either way, which is the
+          part that matters. */}
+      {/* Focused on every route change, so a screen reader lands on the
+          new page rather than staying wherever the old one left it.
+          tabIndex -1 makes it focusable without adding a tab stop. */}
+      <main
+        id="main"
+        ref={mainRef}
+        tabIndex={-1}
+        // The one number for "how much room the bottom bar wants", shared
+        // with the toaster and the offline banner so a change to the bar
+        // cannot move one of them and forget the others. From `wide` up the bar
+        // is gone and the clearance goes with it, and a screen without the
+        // shell owes it nothing at all.
+        className={cn(
+          "flex-1 focus:outline-none",
+          !isChromeless(pathname) && "pb-[var(--above-tab-bar)] wide:pb-0",
+        )}
+      >
+        <Outlet />
+      </main>
+    </div>
   );
 }
 

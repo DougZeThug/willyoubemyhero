@@ -54,7 +54,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (...args: unknown[]) => useQuery(...args),
   useQueryClient: () => ({
-    cancelQueries: vi.fn(async () => {}),
+    cancelQueries: vi.fn(() => Promise.resolve()),
     clear: vi.fn(),
     getQueryData: vi.fn(),
   }),
@@ -155,7 +155,7 @@ const streak = {
 const COLLECTION = {
   // One spare among three, whatever the copies come to.
   collection: Object.fromEntries(
-    [1, 3, 1].map((count, i) => [ROSTER[i]!.id, { count, pulledAt: 1, tier: "base" }]),
+    [1, 3, 1].map((count, i) => [ROSTER[i].id, { count, pulledAt: 1, tier: "base" }]),
   ),
   collectedCount: 3,
   packsOpened: 7,
@@ -622,7 +622,7 @@ describe("/you", () => {
   });
 
   describe("the Clubhouse", () => {
-    const clubhouse = () => screen.queryByRole("region", { name: "Clubhouse" });
+    const clubhouse = () => screen.getByRole("region", { name: "Clubhouse" });
     const season = (over: Record<string, unknown>) =>
       useEventBundle.mockReturnValue(
         settledBundle({ event: { id: EVENT_ID, name: "Draft Combine", active: true, ...over } }),
@@ -635,7 +635,7 @@ describe("/you", () => {
       signedOut(false);
       season({ dust_enabled: false, nav_hidden: ["board", "league"] });
       render(<YouPage />);
-      expect(clubhouse()).toBeNull();
+      expect(screen.queryByRole("region", { name: "Clubhouse" })).toBeNull();
       expect(screen.queryByRole("heading", { name: "Clubhouse" })).toBeNull();
       expect(screen.getByRole("region", { name: "Personal" })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /^Party code/ })).toHaveAttribute("href", "/party");
@@ -645,7 +645,7 @@ describe("/you", () => {
       dust.balance = 0;
       season({ dust_enabled: true, nav_hidden: ["board", "league"] });
       render(<YouPage />);
-      const rows = within(clubhouse()!).getAllByRole("link");
+      const rows = within(clubhouse()).getAllByRole("link");
       expect(rows).toHaveLength(1);
       expect(rows[0]).toHaveTextContent(/^0 dust/);
     });
@@ -654,7 +654,7 @@ describe("/you", () => {
       season({ dust_enabled: true, nav_hidden: [] });
       render(<YouPage />);
       expect(
-        within(clubhouse()!)
+        within(clubhouse())
           .getAllByRole("link")
           .map((row) => row.getAttribute("href")),
       ).toEqual(["/players/shop", "/leaderboard", "/league", "/awards"]);
@@ -699,7 +699,7 @@ describe("/you", () => {
     const shelf = within(screen.getByRole("region", { name: "Milestones" }));
     expect(shelf.getByText("1 earned")).toBeInTheDocument();
     expect(shelf.queryByRole("heading", { name: "Complete sets" })).toBeNull();
-    expect(shelf.getAllByRole("listitem").map((li) => li.lastChild!.textContent)).toEqual([
+    expect(shelf.getAllByRole("listitem").map((li) => li.lastChild?.textContent)).toEqual([
       "Three Days Waiting",
       "One Week 3 more days",
       "Two Weeks 10 more days",
@@ -720,9 +720,9 @@ describe("/you", () => {
     const shelf = within(screen.getByRole("region", { name: "Milestones" }));
     expect(shelf.getByText("3 earned")).toBeInTheDocument();
     const [sets] = shelf.getAllByRole("list");
-    expect(sets!.querySelectorAll(".nf-medal > .nf-emblem")).toHaveLength(2);
+    expect(sets.querySelectorAll(".nf-medal > .nf-emblem")).toHaveLength(2);
     // The size it had that day, whatever has joined the set since. One without a day says no day.
-    const [pets, porch] = within(sets!).getAllByRole("listitem");
+    const [pets, porch] = within(sets).getAllByRole("listitem");
     expect(pets).toHaveTextContent(/Pets Completed with 9 · 4 Dec$/);
     expect(porch).toHaveTextContent(/Porch Lights Completed with 9$/);
     trophies.current = [];
@@ -745,8 +745,8 @@ describe("/you", () => {
     // Gold, but the gold ribbon does not reach it: this run has yet to start.
     const [three, week] = within(shelf).getAllByRole("listitem");
     expect(three).toHaveTextContent("Three Days Earned");
-    expect(week!.lastChild).toHaveTextContent(/^One Week$/);
-    expect(three!.parentElement!.style.getPropertyValue("--at")).toBe("0");
+    expect(week.lastChild).toHaveTextContent(/^One Week$/);
+    expect(three.parentElement?.style.getPropertyValue("--at")).toBe("0");
   });
 
   it("mutes the sound, and gives haptics the switch they have never had anywhere", async () => {
