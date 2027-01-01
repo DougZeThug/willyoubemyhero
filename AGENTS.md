@@ -16,3 +16,7 @@
 ## Secret card art
 
 - Members get secret art only as `/api/card-art` links, never storage URLs, so ownership is checked on each download. Builders that read the request live in `*.server.ts`; `.functions.ts` exports ship to the browser.
+
+## Vault loading
+
+- The Vault loader seeds the per-request QueryClient with public event and roster queries; SSR hydration allowlists only these keys to avoid repeating initial reads without serializing account or collection data.

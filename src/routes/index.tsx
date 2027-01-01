@@ -1,4 +1,4 @@
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -21,8 +21,10 @@ export const Route = createFileRoute("/")({
       },
     ],
   }),
-  // `replace`, so the vault overwrites this entry rather than sitting in front
-  // of it: a pushed redirect puts "/" one Back press away, where it redirects
-  // forward again and the Back button on the shared URL does nothing.
-  component: () => <Navigate to="/players" replace />,
+  // Resolve before rendering, including on the server: Navigate waited for
+  // hydration before even discovering the Vault's content and image requests.
+  // Keep replace so Back never lands on a redirect loop.
+  beforeLoad: () => {
+    throw redirect({ to: "/players", replace: true });
+  },
 });

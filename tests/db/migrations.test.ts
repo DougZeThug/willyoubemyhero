@@ -61,6 +61,7 @@ const EXPECTED_TABLES = [
   "card_prompt_templates",
   "card_pulls",
   "card_reactions",
+  "card_restore_requests",
   "claimed_guests",
   "collection_trophies",
   "draft_selections",

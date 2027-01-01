@@ -29,7 +29,14 @@ export function FirstPack({
       <div className="nf-ticket nf-invite">
         <div className="nf-invite-top">
           {/* First, so that the words run round it. */}
-          <img src={PACK_FOIL_MINI} width={180} height={270} alt="" draggable={false} />
+          <img
+            src={PACK_FOIL_MINI}
+            width={180}
+            height={270}
+            alt=""
+            fetchPriority="high"
+            draggable={false}
+          />
           <h1 id="first-pack" className="nf-title">
             Who do you know in here?
           </h1>

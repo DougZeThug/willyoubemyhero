@@ -9,3 +9,10 @@
 - [x] Require an admin account to move or restore a collection.
 - [x] Check current ownership on every secret art download.
 - [ ] Publish so the admin and art-link changes reach the live site.
+
+# Homepage LCP
+
+- [x] Measure visitor LCP and identify the delayed homepage redirect and pack image.
+- [x] Redirect before rendering, seed public roster reads and discover the first pack image in the initial document.
+- [x] Verify navigation, image loading, type checks and focused regression tests.
+- [x] Run the final app checks and review the saved changes (6,241 app tests; 37 migration checks).

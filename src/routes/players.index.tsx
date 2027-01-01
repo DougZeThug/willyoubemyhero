@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import {
   Fragment,
   useCallback,
@@ -133,9 +133,29 @@ import { useRecentAcquisitions } from "@/hooks/use-recent-acquisitions";
 import { playerKnownAs, secretKnownAs } from "@/hooks/use-known-as";
 import { useSecretCollections, useSetName } from "@/hooks/use-secret-collections";
 import { cue } from "@/lib/card-sfx";
+import { PACK_FOIL_MINI } from "@/lib/brand";
+import { loadVaultQueries } from "@/lib/vault-query";
 
 export const Route = createFileRoute("/players/")({
+  loader: async ({ context }) => {
+    // These reads are public and already shared by useEventBundle and SiteNav.
+    // Account, collection and secret art still wait for the device's identity.
+    await loadVaultQueries(context.queryClient);
+  },
+  errorComponent: VaultLoadError,
+  notFoundComponent: () => (
+    <div className="px-page-x py-8">
+      <p>This Vault could not be found.</p>
+      <Link to="/" className="nf-textlink">
+        Go home
+      </Link>
+    </div>
+  ),
   head: () => ({
+    // The first-visit image otherwise waits for hydration, roster and identity
+    // reads before the browser can discover it. This is public wrapper art,
+    // never a player's card or a secret image.
+    links: [{ rel: "preload", as: "image", href: PACK_FOIL_MINI, fetchPriority: "high" }],
     meta: [
       { title: "The Vault — Nobody Famous" },
       {
@@ -152,6 +172,15 @@ export const Route = createFileRoute("/players/")({
   }),
   component: PlayersPage,
 });
+
+function VaultLoadError() {
+  const router = useRouter();
+  return (
+    <div className="px-page-x py-8">
+      <ReadFailed says="The Vault could not be loaded." onRetry={() => void router.invalidate()} />
+    </div>
+  );
+}
 
 /**
  * How many placeholders to draw while even the roster is still unknown.
