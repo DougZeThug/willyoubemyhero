@@ -69,6 +69,7 @@ for (const dust of [true, false]) {
   }) => {
     await prepare(page, server);
     server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: dust });
+    if (dust) server.set("getDustBalance", { balance: 245 });
     await page.goto("/you");
     await expect(camera(page)).toContainText("Alex pulled you today");
     const glyph = page.getByRole("link", { name: /You — new activity in Who pulled you/iu });
