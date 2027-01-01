@@ -353,7 +353,7 @@ describe("readUniversalBack", () => {
 
   // January 1, 2027: the database refused the swap, nobody was told, and the old back stayed.
   it("shows the waiting one, and says so in the log, when the swap is refused", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockReturnValue(undefined);
     withDb({
       "events.select": inUse("old"),
       "card_launch.select": { data: { goes_live_at: BEEN, ...back("new") } },
