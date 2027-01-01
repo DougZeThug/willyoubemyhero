@@ -249,6 +249,8 @@ secrets it takes to buy a bonus pull, what they pay, what the pull costs and wha
 from the prices the Dust desk charges. Under either is one button, to the two ways above, and "I have
 a player code". Somebody who has an account and no name, whose phone has had a name before, or who
 came to ask for a card is past the example and gets the doors, or the name box, at once.
+From 60rem on the example stands beside the title, the reason and the button; on a phone it is between
+them.
 
 Somebody who came by **Ask for this card** is told "You're asking for AJ Dewalt" on Trade, on the
 code form and on the sign-in page, and Trade then opens with that card asked for. Nothing is sent.

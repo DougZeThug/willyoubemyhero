@@ -1460,6 +1460,22 @@ img.nf-emblem-face {
 .nf-front {
   max-width: 34rem;
 }
+@media (min-width: 60rem) {
+  .nf-pitch {
+    display: grid;
+    max-width: none;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 58px;
+  }
+  .nf-pitch-example {
+    grid-area: 1 / 2 / span 2;
+  }
+  /* What is over the example keeps it off the line above. Beside the title there is none. */
+  .nf-pitch-example > :first-child {
+    margin-top: 0;
+  }
+}
 .nf-doors {
   display: grid;
   gap: 10px;

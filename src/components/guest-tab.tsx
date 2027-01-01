@@ -50,23 +50,27 @@ export function GuestTab({
     );
   }
   return (
-    <section aria-label={title} className="nf-front mt-4">
+    // On a wide screen the example stands beside what it is an example of. Under it, the three
+    // of them were one narrow column with more than half of the page empty next to it.
+    <section aria-label={title} className="nf-front nf-pitch mt-4">
       <h2 className="nf-heading text-section">{title}</h2>
-      {children}
-      <p className="mt-4 text-muted-foreground">{why}</p>
-      <Link to="/claim" search={{ next }} state={throughDoor} className="nf-btn mt-3 w-full">
-        {action}
-      </Link>
-      <p className="text-center">
-        <Link
-          to="/claim"
-          search={{ with: "code", next }}
-          state={throughDoor}
-          className="nf-textlink"
-        >
-          I have a player code
+      <div className="nf-pitch-example">{children}</div>
+      <div>
+        <p className="mt-4 text-muted-foreground">{why}</p>
+        <Link to="/claim" search={{ next }} state={throughDoor} className="nf-btn mt-3 w-full">
+          {action}
         </Link>
-      </p>
+        <p className="text-center">
+          <Link
+            to="/claim"
+            search={{ with: "code", next }}
+            state={throughDoor}
+            className="nf-textlink"
+          >
+            I have a player code
+          </Link>
+        </p>
+      </div>
     </section>
   );
 }
