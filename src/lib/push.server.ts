@@ -74,7 +74,7 @@ export function progressier(env = process.env, transport = fetch): Provider | nu
       if (!binding.safeParse(b).success) return "unverified";
       try {
         const nonce = randomBytes(16).toString("hex");
-        const r = await transport(
+        const response = await transport(
           verifier,
           post(secret, {
             project,
@@ -83,7 +83,7 @@ export function progressier(env = process.env, transport = fetch): Provider | nu
             subscription: b.subscription,
           }),
         );
-        if (!r.ok) return "unverified";
+        if (!response.ok) return "unverified";
         const proof = z
           .object({
             nonce: z.literal(nonce),
@@ -93,7 +93,7 @@ export function progressier(env = process.env, transport = fetch): Provider | nu
             matches: z.number().int().nonnegative(),
             active: z.boolean(),
           })
-          .safeParse(await r.json());
+          .safeParse(await response.json());
         if (!proof.success) return "unverified";
         return proof.data.matches === 1 && proof.data.active ? "active" : "revoked";
       } catch {
@@ -103,7 +103,7 @@ export function progressier(env = process.env, transport = fetch): Provider | nu
     async send(recipient) {
       if (!alias.safeParse(recipient).success) return "failed";
       try {
-        const r = await transport(
+        const response = await transport(
           endpoint,
           post(key, {
             recipients: { id: recipient },
@@ -112,9 +112,9 @@ export function progressier(env = process.env, transport = fetch): Provider | nu
             url: `${pullOrigin}/you?view=pulls`,
           }),
         );
-        if (r.ok) return "accepted";
-        if (r.status === 429) return "limited";
-        return r.status >= 500 || r.status === 408 ? "unknown" : "failed";
+        if (response.ok) return "accepted";
+        if (response.status === 429) return "limited";
+        return response.status >= 500 || response.status === 408 ? "unknown" : "failed";
       } catch {
         return "unknown";
       }

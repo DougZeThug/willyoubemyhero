@@ -79,9 +79,9 @@ describe("personal push authorization", () => {
     const auth = { authorization: `Bearer ${config.PULL_CRON_SECRET}` };
     expect((await handlePush(new Request(url, { headers: auth }))).status).toBe(404);
     expect((await handlePush(new Request(url, { method: "POST" }))).status).toBe(404);
-    const r = await handlePush(new Request(url, { method: "POST", headers: auth }));
-    expect(r.status).toBe(503);
-    expect(r.headers.get("cache-control")).toContain("no-store");
+    const response = await handlePush(new Request(url, { method: "POST", headers: auth }));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toContain("no-store");
     expect(db.client.rpc).not.toHaveBeenCalled();
   });
 });
@@ -125,17 +125,19 @@ describe("Progressier adapter with injected transport only", () => {
   });
   it("requires the current nonce and exactly one matching active device", async () => {
     const transport = vi.fn().mockResolvedValueOnce(Response.json({ active: true, matches: 1 }));
-    const p = progressier(config, transport);
-    expect(await p?.verify(job)).toBe("unverified");
+    const adapter = progressier(config, transport);
+    expect(await adapter?.verify(job)).toBe("unverified");
     for (const matches of [0, 2, 1]) {
-      transport.mockImplementationOnce(async (_, init: RequestInit) =>
-        Response.json({
-          ...JSON.parse(String(init.body)),
-          matches,
-          active: true,
-        }),
+      transport.mockImplementationOnce((_, init: RequestInit) =>
+        Promise.resolve(
+          Response.json({
+            ...JSON.parse(String(init.body)),
+            matches,
+            active: true,
+          }),
+        ),
       );
-      expect(await p?.verify(job)).toBe(matches === 1 ? "active" : "revoked");
+      expect(await adapter?.verify(job)).toBe(matches === 1 ? "active" : "revoked");
     }
   });
   it("uses one alias, generic copy and the fixed same-origin destination", async () => {
@@ -162,10 +164,9 @@ describe("Progressier adapter with injected transport only", () => {
     [408, "unknown"],
     [0, "unknown"],
   ] as const)("handles response %i without blind retry", async (code, outcome) => {
-    const transport = vi.fn(async () => {
-      if (!code) throw new Error("timeout");
-      return new Response(null, { status: code });
-    });
+    const transport = vi.fn();
+    if (code) transport.mockResolvedValue(new Response(null, { status: code }));
+    else transport.mockRejectedValue(new Error("timeout"));
     expect(await progressier(config, transport)?.send(job.alias)).toEqual(outcome);
     expect(transport).toHaveBeenCalledTimes(1);
   });

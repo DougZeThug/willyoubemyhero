@@ -390,7 +390,7 @@ describe("pull receipts", () => {
       if (role !== "service_role")
         expect(
           await count(
-            `FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('pull_summary','pull_history','pull_change','pull_subjects','pull_link','pull_dispatch','pull_device') AND has_function_privilege($1,p.oid,'execute')`,
+            "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('pull_summary','pull_history','pull_change','pull_subjects','pull_link','pull_dispatch','pull_device') AND has_function_privilege($1,p.oid,'execute')",
             [role],
           ),
         ).toBe(0);

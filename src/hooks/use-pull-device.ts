@@ -93,15 +93,16 @@ function watchDevice(check: () => void) {
   };
 }
 
-async function cleanupDevice(member: string | null) {
+function cleanupDevice(member: string | null): Promise<boolean> {
   const device = saved();
-  if (!device || (device.member && device.member === member && granted())) return true;
+  if (!device || (device.member && device.member === member && granted()))
+    return Promise.resolve(true);
   return revoke(device.record);
 }
 
 export function usePullDeviceCleanup() {
   useEffect(() => {
-    const check = () => void cleanupDevice(owner());
+    const check = () => cleanupDevice(owner());
     check();
     return watchDevice(check);
   }, []);

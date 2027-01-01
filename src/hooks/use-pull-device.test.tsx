@@ -171,9 +171,9 @@ describe("device enrollment", () => {
       localStorage.setItem(key, `${phone}:${capability}`);
       if (change === "missing") Reflect.deleteProperty(window, "PushManager");
       else
-        api.mockImplementationOnce(async () => {
+        api.mockImplementationOnce(() => {
           endpoint = "https://push.invalid/replacement";
-          return { status: "on" };
+          return Promise.resolve({ status: "on" });
         });
       revoke.mockResolvedValueOnce({ ok: false, status: 503 });
       const { result } = settings();
@@ -191,7 +191,7 @@ describe("device enrollment", () => {
     grant = "granted";
     localStorage.setItem(key, `${phone}:${"b".repeat(64)}`);
     const replacement = `${phone}:${"c".repeat(64)}`;
-    api.mockImplementationOnce(async () => {
+    api.mockImplementationOnce(() => {
       endpoint = "https://push.invalid/replacement";
       // Simulate a second tab writing between the last binding check and cleanup.
       vi.spyOn(window.Notification, "permission", "get")
@@ -200,7 +200,7 @@ describe("device enrollment", () => {
           localStorage.setItem(key, replacement);
           return "granted";
         });
-      return { status: "on" };
+      return Promise.resolve({ status: "on" });
     });
     const { result } = settings();
     await waitFor(() => expect(result.current.status).toBe("unbound"));

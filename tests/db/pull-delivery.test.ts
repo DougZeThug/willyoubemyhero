@@ -212,18 +212,18 @@ describe("private daily push", () => {
     await due();
     await sql(`INSERT INTO pull_activity.devices
      SELECT repeat('e',64),subject_id,'pull_'||repeat('f',64),repeat('1',64),requested_at,enrolled_at,expires_at FROM pull_activity.devices`);
-    const a = await step("claim");
-    const b = await step("claim");
-    expect(a.alias).not.toBe(b.alias);
+    const firstPhone = await step("claim");
+    const secondPhone = await step("claim");
+    expect(firstPhone.alias).not.toBe(secondPhone.alias);
     expect(await count("FROM pull_activity.digests")).toBe(1);
-    await step("prepare", noon, b.lease);
-    await step("finish", noon, b.lease, "accepted");
-    await step("prepare", noon, a.lease);
-    await step("finish", noon, a.lease, "limited");
+    await step("prepare", noon, secondPhone.lease);
+    await step("finish", noon, secondPhone.lease, "accepted");
+    await step("prepare", noon, firstPhone.lease);
+    await step("finish", noon, firstPhone.lease, "limited");
     expect(await step("claim", "2027-03-14 12:04-04")).toEqual({});
     for (const at of ["2027-03-14 12:05-04", "2027-03-14 12:25-04"]) {
       const retry = await step("claim", at);
-      expect(retry.alias).toBe(a.alias);
+      expect(retry.alias).toBe(firstPhone.alias);
       await step("prepare", at, retry.lease);
       await step("finish", at, retry.lease, "limited");
     }
