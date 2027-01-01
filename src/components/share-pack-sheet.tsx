@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, RotateCw, Share2 } from "lucide-react";
+import { Download, RotateCw, Share2, UserPlus } from "lucide-react";
 import { MarketSheet } from "@/components/quote-panel";
 import { SharePack, type SharePackCard } from "@/components/share-pack-graphic";
 import { Switch } from "@/components/ui/switch";
 import { callPaparazzi } from "@/lib/mascot/paparazzi";
 import {
   canShareFile,
+  inviteLink,
   renderCardPng,
   saveFile,
+  sendInvite,
   shareFile,
   waitForPaint,
+  type InviteOutcome,
   type ShareOutcome,
 } from "@/lib/share-card";
 import { labelsOf } from "@/lib/card-labels";
@@ -25,7 +28,10 @@ const SAID = {
   saved: "Saved on this device.",
   unsupported: "This browser can't hand a picture to another app. Save it instead.",
   failed: "The share sheet didn't take it. Save it instead.",
-} satisfies Record<Exclude<ShareOutcome, "cancelled"> | "saved", string>;
+  invited: "Invitation sent on. No picture went with it.",
+  copied: "Link copied. Paste it to a friend.",
+  byHand: "Copy this link:",
+} satisfies Record<Exclude<ShareOutcome | InviteOutcome, "cancelled"> | "saved", string>;
 
 /**
  * The picture of a pack, looked at before it goes anywhere.
@@ -91,6 +97,14 @@ export function SharePackSheet({
       return;
     }
     const outcome = await shareFile(picture.file);
+    offering.current = false;
+    setSaid(outcome === "cancelled" ? null : outcome);
+  }
+
+  async function invite() {
+    if (offering.current) return;
+    offering.current = true;
+    const outcome = await sendInvite(inviteLink(window.location.origin));
     offering.current = false;
     setSaid(outcome === "cancelled" ? null : outcome);
   }
@@ -185,11 +199,27 @@ export function SharePackSheet({
           )}
           {save}
         </div>
+        {/* A thing of its own and not a part of the picture: most of who gets a picture of a
+            pack is in the group already, and a link on it would be an advert. */}
+        <div className="mt-3 border-t border-line pt-2 text-center">
+          <button type="button" onClick={() => void invite()} className="nf-textlink">
+            <UserPlus aria-hidden className="h-4 w-4" />
+            Invite a friend
+          </button>
+          <p className="text-meta text-muted-foreground">
+            A link to a free first pack. None of your cards are in it.
+          </p>
+        </div>
         <p
           role="status"
           className="mt-2 min-h-5 text-center text-meta font-medium text-muted-foreground"
         >
           {said ? SAID[said] : ""}
+          {said === "byHand" && (
+            <span className="block select-all [overflow-wrap:anywhere]">
+              {inviteLink(window.location.origin)}
+            </span>
+          )}
         </p>
       </MarketSheet>
 

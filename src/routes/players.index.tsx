@@ -140,10 +140,14 @@ export const Route = createFileRoute("/players/")({
       { title: "The Vault — Nobody Famous" },
       {
         name: "description",
-        content: "Every card you hold. Tilt them, flip them, collect the set.",
+        content: "A free pack of people you know, every day. No account needed to start.",
       },
       { property: "og:title", content: "Nobody Famous — The Vault" },
-      { property: "og:description", content: "Every athlete, every card." },
+      // What is true for whoever the link is sent to, who holds nothing yet.
+      {
+        property: "og:description",
+        content: "A free pack of people you know, every day. No account needed to start.",
+      },
     ],
   }),
   component: PlayersPage,

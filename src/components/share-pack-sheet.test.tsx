@@ -5,7 +5,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { standBy } from "@/lib/mascot/paparazzi";
 import { FLASH_AT } from "@/lib/mascot/stages";
-import type { ShareOutcome } from "@/lib/share-card";
+import type { InviteOutcome, ShareOutcome } from "@/lib/share-card";
 import { SharePackSheet } from "./share-pack-sheet";
 
 const card = vi.hoisted(() => ({
@@ -14,8 +14,13 @@ const card = vi.hoisted(() => ({
   renderCardPng: vi.fn<(node: HTMLElement, name: string) => Promise<File>>(),
   shareFile: vi.fn<(file: File) => Promise<ShareOutcome>>(),
   saveFile: vi.fn<(file: File) => void>(),
+  sendInvite: vi.fn<(url: string) => Promise<InviteOutcome>>(),
 }));
-vi.mock("@/lib/share-card", () => ({ ...card, canShareFile: () => card.supported }));
+vi.mock("@/lib/share-card", async (real) => ({
+  ...(await real<typeof import("@/lib/share-card")>()),
+  ...card,
+  canShareFile: () => card.supported,
+}));
 
 const ISSUE = { day: "2027-01-01", title: "Happy New Year" };
 const NAMES = ["Alice Ace", "Bob Blitz", "Pickles"];
@@ -282,5 +287,25 @@ describe("the button that sends it", () => {
     expect(card.saveFile).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("Saved on this device.")).toBeInTheDocument();
     expect(screen.queryByText(/shared/i)).toBeNull();
+  });
+});
+
+describe("inviting a friend", () => {
+  const link = `${window.location.origin}/players`;
+
+  it.each<[InviteOutcome, string]>([
+    ["invited", "Invitation sent on. No picture went with it."],
+    ["copied", "Link copied. Paste it to a friend."],
+    ["byHand", `Copy this link:${link}`],
+    ["cancelled", ""],
+  ])("sends the link alone, and says what came of it: %s", async (outcome, said) => {
+    card.sendInvite.mockResolvedValue(outcome);
+    open();
+    await ready();
+    await userEvent.click(press("Invite a friend"));
+    expect(card.sendInvite).toHaveBeenCalledExactlyOnceWith(link);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe(said));
+    expect(card.shareFile).not.toHaveBeenCalled();
+    expect(card.saveFile).not.toHaveBeenCalled();
   });
 });

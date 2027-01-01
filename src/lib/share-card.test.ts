@@ -1,7 +1,14 @@
 // The shared card before rasterising. Cache-busting a signed URL broke its signature and fixed
 // sleeps hoped for the best; both put initials where a face should be.
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { canShareFile, saveFile, shareFile, waitForPaint } from "./share-card";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  canShareFile,
+  inviteLink,
+  saveFile,
+  sendInvite,
+  shareFile,
+  waitForPaint,
+} from "./share-card";
 
 function nodeWith(images: { complete: boolean }[]): HTMLElement {
   const node = document.createElement("div");
@@ -126,5 +133,47 @@ describe("offering a picture to the share sheet", () => {
     expect(click.mock.contexts).toEqual([
       expect.objectContaining({ download: "nobody-famous-pack.png", href: "blob:here" }),
     ]);
+  });
+});
+
+describe("inviting a friend", () => {
+  const link = inviteLink("https://cards.test");
+  const write = vi.fn<(text: string) => Promise<void>>();
+  const phone = (share?: Navigator["share"]) =>
+    vi.stubGlobal("navigator", { share, clipboard: { writeText: write } });
+  beforeEach(() => void write.mockReset().mockResolvedValue());
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it("sends the app's front door, and nothing of whoever sends it", async () => {
+    const share = vi.fn<Navigator["share"]>().mockResolvedValue(undefined);
+    phone(share);
+    expect(await sendInvite(link)).toBe("invited");
+    expect(share).toHaveBeenCalledExactlyOnceWith({
+      title: "Nobody Famous",
+      text: expect.stringContaining("free, no account needed"),
+      url: "https://cards.test/players",
+    });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("copies nothing behind somebody who changed their mind", async () => {
+    phone(vi.fn().mockRejectedValue(new DOMException("no", "AbortError")));
+    expect(await sendInvite(link)).toBe("cancelled");
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Navigator["share"] | undefined]>([
+    ["has no share sheet", undefined],
+    ["has one that refused", vi.fn().mockRejectedValue(new Error("no"))],
+  ])("copies the link where a browser %s", async (_, share) => {
+    phone(share);
+    expect(await sendInvite(link)).toBe("copied");
+    expect(write).toHaveBeenCalledExactlyOnceWith(link);
+  });
+
+  it("has it copied by hand where the clipboard is shut too", async () => {
+    write.mockRejectedValue(new Error("no"));
+    phone();
+    expect(await sendInvite(link)).toBe("byHand");
   });
 });

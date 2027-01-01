@@ -20,4 +20,15 @@ describe("a link to the app", () => {
     for (const line of said) expect(line).toMatch(/Nobody Famous/);
     expect(JSON.stringify(head().meta)).not.toMatch(/draft combine|be my hero/i);
   });
+
+  it.each(["Vault", "Player"])("promises nobody a card they don't hold, for %s", (name) => {
+    // Whoever is sent a player's link meets the back of the card until it is theirs.
+    const head = routes[name]!.options.head as () => { meta: Record<string, string>[] };
+    const described = head().meta.filter((m) => /description$/.test(m.name ?? m.property ?? ""));
+    expect(described).toHaveLength(2);
+    for (const { content } of described) {
+      expect(content).toMatch(/free pack/);
+      expect(content).not.toMatch(/flip|tilt|every card/i);
+    }
+  });
 });

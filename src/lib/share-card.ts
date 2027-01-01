@@ -69,6 +69,38 @@ export async function shareFile(file: File): Promise<ShareOutcome> {
   }
 }
 
+/**
+ * The app's own front door: the roster and a pack that opens for anybody, with no account.
+ * Never the address of the page it is sent from, which can be one collector's or one card's.
+ */
+export const inviteLink = (origin: string) => `${origin}/players`;
+
+/** `byHand` is a browser with neither half: the link has to be on the screen to be copied. */
+export type InviteOutcome = "invited" | "copied" | "cancelled" | "byHand";
+
+/** Hands a friend the link: through the phone's share sheet, or onto the clipboard. */
+export async function sendInvite(url: string): Promise<InviteOutcome> {
+  const nav = navigator as Partial<Pick<Navigator, "share" | "clipboard">>;
+  if (nav.share) {
+    try {
+      await nav.share({
+        title: "Nobody Famous",
+        text: "I'm collecting cards of people we know. Your first pack is free, no account needed.",
+        url,
+      });
+      return "invited";
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return "cancelled";
+    }
+  }
+  try {
+    await nav.clipboard!.writeText(url);
+    return "copied";
+  } catch {
+    return "byHand";
+  }
+}
+
 /** Saves the picture on this device. Only ever behind a button that says so. */
 export function saveFile(file: File) {
   const url = URL.createObjectURL(file);

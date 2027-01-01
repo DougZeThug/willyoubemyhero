@@ -94,6 +94,9 @@ import { setTradeIntent } from "@/lib/trade-intent";
 const PAGE_CARD: HoloGestures = { ...NO_FLICK, pageScroll: true };
 const PAGE_CARD_GYRO: HoloGestures = { ...PAGE_CARD, gyro: true };
 
+const WHAT_A_LINK_SHOWS =
+  "The card stays face down until you find it. Open a free pack and see who you get.";
+
 declare module "@tanstack/react-router" {
   interface HistoryState {
     /** The roster cards on the binder somebody tapped this one in, in the order they stood. */
@@ -107,9 +110,11 @@ export const Route = createFileRoute("/players/$id")({
   head: () => ({
     meta: [
       { title: "Player Card — Nobody Famous" },
-      { name: "description", content: "A player's full trading card." },
+      // Said to whoever the link is sent to. It used to promise them a card to flip, and
+      // without that card in their own collection what opens is its back.
+      { name: "description", content: WHAT_A_LINK_SHOWS },
       { property: "og:title", content: "Nobody Famous — Player Card" },
-      { property: "og:description", content: "Tilt it, flip it, send it to the group chat." },
+      { property: "og:description", content: WHAT_A_LINK_SHOWS },
     ],
   }),
   // `?vs=` makes a head-to-head a link you can drop in the group chat, rather
