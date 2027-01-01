@@ -3,7 +3,7 @@ import { createStart, createMiddleware } from "@tanstack/react-start";
 import { renderErrorPage } from "./lib/error-page";
 import { browserSupabase } from "@/lib/browser-supabase";
 import { identityHeaders } from "@/lib/attach-identity-headers";
-import { getMemberToken } from "@/lib/member-token";
+import { getMemberToken, memberTokenParticipant } from "@/lib/member-token";
 
 const errorMiddleware = createMiddleware().server(async ({ next, request }) => {
   try {
@@ -29,14 +29,16 @@ const errorMiddleware = createMiddleware().server(async ({ next, request }) => {
 });
 
 const attachSupabaseAuth = createMiddleware({ type: "function" }).client(async ({ next }) => {
-  // Bind the request to the signed pass present when the caller started it.
-  // A handoff during account lookup must not redirect a read or a write.
-  const member = getMemberToken();
+  // Allow a routine renewal, but never redirect a read or write to a new
+  // member during account lookup. The server still verifies the signed pass.
+  const participant = memberTokenParticipant(getMemberToken());
   const supabase = browserSupabase();
   const token = supabase
     ? (await supabase.auth.getSession()).data.session?.access_token
     : undefined;
-  if (getMemberToken() !== member) throw new Error("Member session changed. Try again.");
+  const member = getMemberToken();
+  if (memberTokenParticipant(member) !== participant)
+    throw new Error("Member session changed. Try again.");
   const headers = identityHeaders(member);
   if (token) headers.Authorization = `Bearer ${token}`;
   return next({ headers });

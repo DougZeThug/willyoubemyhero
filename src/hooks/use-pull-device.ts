@@ -36,15 +36,17 @@ const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
 
 function saved() {
-  const [member, capability] = (readStored(key) ?? "").split(":");
-  return capability && /^[0-9a-f]{64}$/.test(capability) ? { member, capability } : null;
+  const record = readStored(key) ?? "";
+  const [member, capability] = record.split(":");
+  return capability && /^[0-9a-f]{64}$/.test(capability) ? { member, capability, record } : null;
 }
 
 // Turn the local record into a revocation-only tombstone synchronously, even
 // offline. A later account can flush it, but cannot query or adopt the alias.
-async function revoke() {
+async function revoke(expected?: string) {
   const device = saved();
-  if (!device) return true;
+  // A delayed check only has authority over the installation it inspected.
+  if (!device || (expected !== undefined && device.record !== expected)) return true;
   const tombstone = `:${device.capability}`;
   try {
     writeStrict(key, tombstone);
@@ -91,16 +93,15 @@ function watchDevice(check: () => void) {
   };
 }
 
-function shouldRevoke(device: ReturnType<typeof saved>, member: string | null) {
-  return device && (!device.member || device.member !== member || !granted());
+async function cleanupDevice(member: string | null) {
+  const device = saved();
+  if (!device || (device.member && device.member === member && granted())) return true;
+  return revoke(device.record);
 }
 
 export function usePullDeviceCleanup() {
   useEffect(() => {
-    const check = async () => {
-      const old = saved();
-      if (old && shouldRevoke(old, owner())) await revoke();
-    };
+    const check = () => void cleanupDevice(owner());
     check();
     return watchDevice(check);
   }, []);
@@ -139,23 +140,16 @@ async function checkedBinding(
   const live = await subscriptionHash();
   if (readStored(key) !== record) return "unbound";
   if (active() && granted() && live === subscription) return "on";
-  await revoke();
-  return "unbound";
-}
-
-async function currentSubscription(device: ReturnType<typeof saved>) {
-  if (!device) return null;
-  const sub = await subscriptionHash();
-  if (!sub && saved()?.capability === device.capability) await revoke();
-  return sub;
+  return (await revoke(record)) ? "unbound" : "revokeFailed";
 }
 
 async function statusFor(member: string | null): Promise<Status> {
   if (!member || owner() !== member) return "unavailable";
-  const old = saved();
-  if (shouldRevoke(old, member) && !(await revoke())) return "revokeFailed";
+  if (!(await cleanupDevice(member))) return "revokeFailed";
+  if (owner() !== member) return "unavailable";
   const current = saved();
-  const sub = await currentSubscription(current);
+  const sub = current ? await subscriptionHash() : null;
+  if (current && !sub && !(await revoke(current.record))) return "revokeFailed";
   const result = await pullDevice({
     data: {
       action: "status",
@@ -226,7 +220,9 @@ async function enroll(member: string, active: () => boolean): Promise<Status> {
   if (consent !== "granted") return consent === "denied" ? "denied" : "off";
   const subscription = await waitForSubscription();
   if (!subscription || !active()) return "unbound";
-  if (saved() && !(await revoke())) return "error";
+  const previous = saved();
+  if (previous && !(await revoke(previous.record))) return "revokeFailed";
+  if (saved()) return "unbound";
   if (!active()) return "unbound";
   const installation = hex(crypto.getRandomValues(new Uint8Array(32)));
   const record = `${member}:${installation}`;
@@ -239,10 +235,7 @@ async function enroll(member: string, active: () => boolean): Promise<Status> {
   await attach(provider, started.alias);
   if (!valid() || (await subscriptionHash()) !== subscription || !valid()) return "unbound";
   const confirmed = await pullDevice({ data: { action: "confirm", installation, subscription } });
-  if (!valid()) {
-    if (readStored(key) === record) await revoke();
-    return "unbound";
-  }
+  if (!valid()) return (await revoke(record)) ? "unbound" : "revokeFailed";
   return confirmed.status === "on" ? checkedBinding(record, subscription, active) : "unbound";
 }
 

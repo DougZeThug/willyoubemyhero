@@ -163,6 +163,51 @@ describe("device enrollment", () => {
     },
   );
 
+  it.each(["changed", "missing"])(
+    "keeps a failed cleanup retryable after a %s subscription",
+    async (change) => {
+      grant = "granted";
+      const capability = "b".repeat(64);
+      localStorage.setItem(key, `${phone}:${capability}`);
+      if (change === "missing") Reflect.deleteProperty(window, "PushManager");
+      else
+        api.mockImplementationOnce(async () => {
+          endpoint = "https://push.invalid/replacement";
+          return { status: "on" };
+        });
+      revoke.mockResolvedValueOnce({ ok: false, status: 503 });
+      const { result } = settings();
+      await waitFor(() => expect(result.current.status).toBe("revokeFailed"));
+      expect(localStorage.getItem(key)).toBe(`:${capability}`);
+      act(() => result.current.disable());
+      await waitFor(() => expect(result.current.status).toBe("off"));
+      expect(revoke).toHaveBeenCalledTimes(2);
+      expect(add).not.toHaveBeenCalled();
+      expect(localStorage.getItem(key)).toBeNull();
+    },
+  );
+
+  it("leaves another tab's replacement intact during a stale binding cleanup", async () => {
+    grant = "granted";
+    localStorage.setItem(key, `${phone}:${"b".repeat(64)}`);
+    const replacement = `${phone}:${"c".repeat(64)}`;
+    api.mockImplementationOnce(async () => {
+      endpoint = "https://push.invalid/replacement";
+      // Simulate a second tab writing between the last binding check and cleanup.
+      vi.spyOn(window.Notification, "permission", "get")
+        .mockReturnValueOnce("granted")
+        .mockImplementation(() => {
+          localStorage.setItem(key, replacement);
+          return "granted";
+        });
+      return { status: "on" };
+    });
+    const { result } = settings();
+    await waitFor(() => expect(result.current.status).toBe("unbound"));
+    expect(revoke).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe(replacement);
+  });
+
   it("retries a failed turn-off without starting another enrollment", async () => {
     grant = "granted";
     revoke.mockResolvedValueOnce({ ok: false, status: 503 });
