@@ -228,8 +228,10 @@ DECLARE
   _secrets uuid[];
   _roster uuid[];
 BEGIN
-  IF NOT EXISTS(SELECT FROM community.rollout WHERE enabled AND trades AND since<=now())
-    OR NEW.event_id IS NULL OR NEW.executed_at<>now() OR NEW.proposer_id=NEW.recipient_id
+  -- A concurrent pause must either see this insert and retire it, or win
+  -- outright. Never let an operator lock hold up a settlement.
+  PERFORM 1 FROM community.rollout WHERE singleton AND enabled AND trades AND since<=now() FOR SHARE NOWAIT;
+  IF NOT FOUND OR NEW.event_id IS NULL OR NEW.executed_at<>now() OR NEW.proposer_id=NEW.recipient_id
     OR jsonb_array_length(NEW.proposer_gave) NOT BETWEEN 1 AND 4
     OR jsonb_array_length(NEW.recipient_gave) NOT BETWEEN 1 AND 4
     THEN RETURN NEW; END IF;
