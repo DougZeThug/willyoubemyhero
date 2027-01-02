@@ -53,6 +53,21 @@ export function inWindow(job: Lease, now: number) {
     now < Math.min(job.expires, job.started + 86400000)
   );
 }
+function matchesProof(proof: Proof, job: Lease, now: number) {
+  return !(
+    !proof.active ||
+    proof.category !== "wishlist" ||
+    proof.count !== 1 ||
+    proof.destination !== destination ||
+    !Number.isFinite(proof.until) ||
+    proof.until <= now ||
+    proof.actor !== job.actor ||
+    proof.session !== job.session ||
+    proof.installation !== job.installation ||
+    proof.consent !== job.consent ||
+    proof.project !== job.project
+  );
+}
 export async function dispatchWishlist(
   job: Lease,
   adapter: Adapter,
@@ -61,21 +76,7 @@ export async function dispatchWishlist(
 ) {
   if (!enabled() || !inWindow(job, clock())) return "paused";
   const proof = await adapter.verify(job.installation);
-  if (
-    !proof ||
-    !proof.active ||
-    proof.category !== "wishlist" ||
-    proof.count !== 1 ||
-    proof.destination !== destination ||
-    !Number.isFinite(proof.until) ||
-    proof.until <= clock() ||
-    proof.actor !== job.actor ||
-    proof.session !== job.session ||
-    proof.installation !== job.installation ||
-    proof.consent !== job.consent ||
-    proof.project !== job.project
-  )
-    return "unverified";
+  if (!proof || !matchesProof(proof, job, clock())) return "unverified";
   if (!enabled() || !inWindow(job, clock()) || !(await adapter.consume(job))) return "cancelled";
   if (!enabled() || !inWindow(job, clock()) || proof.until <= clock()) return "cancelled";
   try {

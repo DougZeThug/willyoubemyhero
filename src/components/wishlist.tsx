@@ -134,6 +134,11 @@ export function WishShortcut(props: Shortcut) {
     <MemberShortcut key={me.participantId + me.expiresAt + JSON.stringify(props)} {...props} />
   ) : null;
 }
+function shortcutLabel(props: Shortcut, label: string) {
+  if ("pull" in props) return `Save this print · ${label}`;
+  if ("collection" in props) return `Follow ${label}`;
+  return "Add to wishlist";
+}
 function MemberShortcut(props: Shortcut) {
   const wishes = useWishlist(true);
   const scope = wishes.state?.live && !wishes.state.pending ? wishes.state.scope : null;
@@ -184,11 +189,7 @@ function MemberShortcut(props: Shortcut) {
             }
           >
             <Bookmark aria-hidden className="text-violet" />
-            {"pull" in props
-              ? `Save this print · ${choice.label}`
-              : "collection" in props
-                ? `Follow ${choice.label}`
-                : "Add to wishlist"}
+            {shortcutLabel(props, choice.label)}
           </button>
         ))
       )}
