@@ -1,5 +1,6 @@
+import { useCommunity } from "@/hooks/use-community";
 import { Link } from "@tanstack/react-router";
-import { Award, ChevronRight, IdCard, type LucideIcon } from "lucide-react";
+import { Award, ChevronRight, IdCard, Newspaper, type LucideIcon } from "lucide-react";
 import { DeviceSettings } from "@/components/device-settings";
 import {
   Drawer,
@@ -51,6 +52,7 @@ export function SiteMenu({
               hint="Player, account, streak and sets"
               onGo={close}
             />
+            {open && <CommunityMenuLine close={close} />}
             {events.map((row) => (
               <MenuLine
                 key={row.to}
@@ -106,4 +108,17 @@ function MenuLine({
       <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
     </Link>
   );
+}
+
+function CommunityMenuLine({ close }: { close: () => void }) {
+  const { summary } = useCommunity();
+  return summary?.enabled ? (
+    <MenuLine
+      to="/community"
+      icon={Newspaper}
+      label="What’s Happening"
+      hint={summary.trades ? "Pulls, sets and trades" : "Pulls and sets"}
+      onGo={close}
+    />
+  ) : null;
 }

@@ -15,6 +15,7 @@ import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AwardsRouteImport } from './routes/awards'
 import { Route as ClaimRouteImport } from './routes/claim'
+import { Route as CommunityRouteImport } from './routes/community'
 import { Route as DraftRouteImport } from './routes/draft'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
 import { Route as LeagueRouteImport } from './routes/league'
@@ -61,6 +62,11 @@ const AwardsRoute = AwardsRouteImport.update({
 const ClaimRoute = ClaimRouteImport.update({
   id: '/claim',
   path: '/claim',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CommunityRoute = CommunityRouteImport.update({
+  id: '/community',
+  path: '/community',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DraftRoute = DraftRouteImport.update({
@@ -157,6 +163,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/awards': typeof AwardsRoute
   '/claim': typeof ClaimRoute
+  '/community': typeof CommunityRoute
   '/draft': typeof DraftRoute
   '/leaderboard': typeof LeaderboardRoute
   '/league': typeof LeagueRoute
@@ -182,6 +189,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/awards': typeof AwardsRoute
   '/claim': typeof ClaimRoute
+  '/community': typeof CommunityRoute
   '/draft': typeof DraftRoute
   '/leaderboard': typeof LeaderboardRoute
   '/league': typeof LeagueRoute
@@ -208,6 +216,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/awards': typeof AwardsRoute
   '/claim': typeof ClaimRoute
+  '/community': typeof CommunityRoute
   '/draft': typeof DraftRoute
   '/leaderboard': typeof LeaderboardRoute
   '/league': typeof LeagueRoute
@@ -235,6 +244,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/awards'
     | '/claim'
+    | '/community'
     | '/draft'
     | '/leaderboard'
     | '/league'
@@ -260,6 +270,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/awards'
     | '/claim'
+    | '/community'
     | '/draft'
     | '/leaderboard'
     | '/league'
@@ -285,6 +296,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/awards'
     | '/claim'
+    | '/community'
     | '/draft'
     | '/leaderboard'
     | '/league'
@@ -311,6 +323,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   AwardsRoute: typeof AwardsRoute
   ClaimRoute: typeof ClaimRoute
+  CommunityRoute: typeof CommunityRoute
   DraftRoute: typeof DraftRoute
   LeaderboardRoute: typeof LeaderboardRoute
   LeagueRoute: typeof LeagueRoute
@@ -372,6 +385,13 @@ declare module '@tanstack/react-router' {
       path: '/claim'
       fullPath: '/claim'
       preLoaderRoute: typeof ClaimRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/community': {
+      id: '/community'
+      path: '/community'
+      fullPath: '/community'
+      preLoaderRoute: typeof CommunityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/draft': {
@@ -503,6 +523,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   AwardsRoute: AwardsRoute,
   ClaimRoute: ClaimRoute,
+  CommunityRoute: CommunityRoute,
   DraftRoute: DraftRoute,
   LeaderboardRoute: LeaderboardRoute,
   LeagueRoute: LeagueRoute,

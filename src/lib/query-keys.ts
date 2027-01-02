@@ -186,3 +186,8 @@ export const myAwardVotesKey = (
 ) => ["my-award-votes", eventId, participantId] as const;
 export const pullDeviceKey = (member: string | null) => ["pull-device", member] as const;
 export const pullSubjectsKey = () => [...secretCardsKey(), "featured"] as const;
+
+// Session generations are local and opaque. The verified scope returned by
+// summary additionally changes with the audience and the active event.
+export const communitySummaryKey = (generation: number | null) =>
+  ["community-summary", generation] as const;

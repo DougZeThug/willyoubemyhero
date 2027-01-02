@@ -1,3 +1,6 @@
+import { CommunityEntry, PausedSharing } from "@/components/community-entry";
+import { useCommunity } from "@/hooks/use-community";
+import type { Summary } from "@/lib/community";
 import { streakHistoryKey } from "@/lib/query-keys";
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -469,19 +472,22 @@ function Milestones({
 }
 
 function Clubhouse({
+  community,
   balance,
   gameDay,
 }: {
   balance: number | null | undefined;
   gameDay: ReturnType<typeof eventTabs>;
+  community: Summary | null;
 }) {
   // Between seasons a guest is allowed none of the rows, and a heading over none of them reads
   // as a list that did not load.
-  if (balance == null && gameDay.length === 0) return null;
+  if (!community?.enabled && balance == null && gameDay.length === 0) return null;
   return (
     <section className="mt-9" aria-label="Clubhouse">
       <h2 className="nf-heading text-section">Clubhouse</h2>
       <div className="mt-1">
+        {community?.enabled && <CommunityEntry summary={community} />}
         {balance != null && (
           <LineLink
             to="/players/shop"
@@ -515,11 +521,13 @@ function Clubhouse({
 }
 
 function Personal({
+  privacy,
   collection,
   openSettings,
 }: {
   collection: Collection;
   openSettings?: () => void;
+  privacy: boolean;
 }) {
   const {
     member,
@@ -548,6 +556,7 @@ function Personal({
           detail="Were you there? Get on the list"
         />
         {openSettings && <PullSettingsEntry open={openSettings} />}
+        {privacy && <PausedSharing />}
         <AccountPanel />
       </div>
     </section>
@@ -708,12 +717,14 @@ function ProfileOverview({ profile }: { profile: Profile }) {
 }
 
 function ProfileSettings({ profile }: { profile: Profile }) {
+  const { summary } = useCommunity();
   const { collection, progress, activity, pulls, setReading, balance, gameDay } = profile;
   return (
     <div className="min-w-0">
       <Milestones medals={collection.medals} progress={progress} onOpen={() => setReading(true)} />
-      <Clubhouse balance={balance} gameDay={gameDay} />
+      <Clubhouse community={summary} balance={balance} gameDay={gameDay} />
       <Personal
+        privacy={Boolean(summary?.privacy && !summary.enabled)}
         collection={collection}
         openSettings={activity.summary ? pulls.settingsFromHere : undefined}
       />
