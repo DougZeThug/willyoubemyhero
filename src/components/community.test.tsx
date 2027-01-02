@@ -5,10 +5,11 @@ import {
   createRouter,
   Outlet,
   RouterProvider,
+  type RouteComponent,
 } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ComponentType } from "react";
+
 import CommunityPage from "@/routes/community";
 import type { CommunityInput, Page, Story } from "@/lib/community";
 import { createQueryWrapper } from "@/test/query";
@@ -48,7 +49,7 @@ const page: Page = {
   head: "anchor",
 };
 
-function mount(component: ComponentType = CommunityPage) {
+function mount(component: RouteComponent = CommunityPage) {
   const root = createRootRoute({ component: Outlet });
   const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => root, path: "/community", component }),

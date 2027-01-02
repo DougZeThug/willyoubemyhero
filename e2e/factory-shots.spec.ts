@@ -638,7 +638,9 @@ function communityScene(): Scene {
   return {
     ...PACK,
     name: "community",
-    viewports: ["320x568", "landscape"],
+    async ready(page) {
+      await expect(sealedPack(page)).toBeVisible({ timeout: 90_000 });
+    },
     arrange(server) {
       server.set(
         "openPack",
@@ -652,19 +654,35 @@ function communityScene(): Scene {
     },
     async act(page) {
       // A walkthrough includes several different routes and drawers.
-      test.setTimeout(240000);
+      page.setDefaultTimeout(45000);
       const dir = path.join(OUT, LABEL, "journey");
       fs.mkdirSync(dir, { recursive: true });
       const snap = async (name: string) => {
         await page.evaluate(() => document.fonts.ready);
-        await page.waitForTimeout(400);
-        const size = page.viewportSize()!;
-        const width = await page.evaluate(() => document.documentElement.scrollWidth);
-        if (width > size.width) throw new Error(name + " overflows by " + (width - size.width));
-        await page.screenshot({
-          path: path.join(dir, `${name}-${size.width}.png`),
-          animations: "disabled",
-        });
+        const original = page.viewportSize()!;
+        // Exercise reflow on rotation and at large type without resetting the sheet.
+        const sizes =
+          original.width === 390
+            ? [
+                original,
+                { width: 320, height: 568 },
+                { width: 740, height: 360 },
+                { width: 1280, height: 800 },
+              ]
+            : [original];
+        for (const size of sizes) {
+          await page.setViewportSize(size);
+          if (name === "recap")
+            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await page.waitForTimeout(300);
+          const width = await page.evaluate(() => document.documentElement.scrollWidth);
+          if (width > size.width) throw new Error(name + " overflows by " + (width - size.width));
+          await page.screenshot({
+            path: path.join(dir, name + "-" + size.width + ".png"),
+            animations: "disabled",
+          });
+        }
+        await page.setViewportSize(original);
       };
       await toSummary(page);
       const post = page.getByRole("button", { name: /Post highlight.*Preview/ });
@@ -690,7 +708,10 @@ function communityScene(): Scene {
           .evaluate((el) => el.scrollIntoView({ block: "center" }));
       };
       await you();
-      if (LABEL === "before") return;
+      if (LABEL === "before") {
+        await snap("return");
+        return;
+      }
       const entry = page.getByText("2 reactions to your pull");
       await expect(entry).toBeVisible();
       await entry.scrollIntoViewIfNeeded();
@@ -1421,7 +1442,7 @@ test.describe("factory screenshots", () => {
       // prettier-ignore
       test(`${scene.name} @ ${vp.name}`, async ({ browser }) => {
         // A scene that cannot reach its state should fail fast.
-        test.setTimeout(60_000);
+        test.setTimeout(scene.name === "community" ? 360_000 : 60_000);
         const reducedMotion = scene.motion ? "no-preference" : "reduce";
         const context = await browser.newContext(
           vp.phone
