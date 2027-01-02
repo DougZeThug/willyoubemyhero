@@ -165,9 +165,15 @@ BEGIN
   SELECT ARRAY(SELECT id FROM slots WHERE kind='secret'),
          ARRAY(SELECT id FROM slots WHERE kind='roster') INTO _secrets,_roster
     WHERE NOT EXISTS(SELECT FROM slots WHERE (CASE kind
-      WHEN 'roster' THEN s ? 'edition' AND NOT (s ? 'adopted') AND s->>'edition' IN
+      WHEN 'roster' THEN s ?& ARRAY['edition','editionBefore','heldBefore']
+        AND jsonb_typeof(s->'heldBefore')='number' AND NOT (s ? 'adopted') AND s->>'edition' IN
         ('standard','bronze','silver','gold','platinum')
-      WHEN 'secret' THEN jsonb_typeof(s->'duplicate')='boolean' AND s->>'tier' IN
+      WHEN 'secret' THEN jsonb_typeof(s->'duplicate')='boolean'
+        AND jsonb_typeof(s->'tierBefore') IN ('null','string')
+        AND (s->'completedCollection'='null'::jsonb OR
+          (jsonb_typeof(s->'completedCollection')='object'
+           AND jsonb_typeof(s#>'{completedCollection,collection}')='string'))
+        AND s->>'tier' IN
         ('mythic','legendary','epic','rare','common') AND EXISTS (
           SELECT FROM public.secret_card_pulls sp WHERE sp.id=(s->>'pullId')::uuid
             AND sp.secret_card_id=slots.id AND sp.participant_id=NEW.participant_id
@@ -291,7 +297,7 @@ BEGIN
     OR NEW.audience<>OLD.audience OR (NEW.enabled AND NEW.since IS DISTINCT FROM OLD.since) THEN
     NEW.audience:=gen_random_uuid();
     UPDATE community.stories SET hidden='rollout' WHERE hidden IS NULL;
-    DELETE FROM community.preferences WHERE true;
+    DELETE FROM community.preferences WHERE audience<>NEW.audience;
   ELSIF OLD.trades AND NOT NEW.trades THEN
     UPDATE community.stories SET hidden='rollout' WHERE kind='trade' AND hidden IS NULL;
   END IF;
@@ -317,12 +323,17 @@ BEGIN
     IF OLD.active=NEW.active AND OLD.is_collector=NEW.is_collector THEN
       UPDATE community.stories SET hidden='source'
         WHERE hidden IS NULL AND published_at IS NOT NULL AND (actor=_id OR partner=_id);
+      UPDATE community.stories SET wording=NULL,preview=NULL
+        WHERE hidden IS NULL AND published_at IS NULL AND actor=_id;
       RETURN NULL;
     END IF;
   ELSE
     _id:=OLD.participant_id;
   END IF;
   IF _id IS NULL OR NOT EXISTS(SELECT FROM public.participants WHERE id=_id) THEN RETURN NULL; END IF;
+  -- The code/account row is not the participant row. Serialize this cutover
+  -- with a concurrent save without taking any gameplay locks in reverse order.
+  PERFORM pg_advisory_xact_lock(hashtextextended('community|'||_id::text,0));
   INSERT INTO community.retired VALUES(_id,clock_timestamp(),TG_TABLE_NAME='account_identities')
     ON CONFLICT(actor) DO UPDATE SET cutover=excluded.cutover,
       verify_account=community.retired.verify_account OR excluded.verify_account;
@@ -375,6 +386,8 @@ BEGIN
   ELSIF TG_TABLE_NAME='approvals' THEN
     UPDATE community.stories SET hidden='source' WHERE collection=OLD.collection AND kind IN ('hero','set')
       AND hidden IS NULL AND (published_at IS NOT NULL OR TG_OP='DELETE');
+    UPDATE community.stories SET wording=NULL,preview=NULL
+      WHERE collection=OLD.collection AND kind IN ('hero','set') AND hidden IS NULL AND published_at IS NULL;
   ELSIF TG_TABLE_NAME='collection_trophies' THEN
     UPDATE community.stories SET hidden='source' WHERE actor=OLD.participant_id AND collection=OLD.collection_id
       AND kind='set' AND hidden IS NULL;
@@ -494,8 +507,9 @@ BEGIN
   -- reaction. No second player lock. A conflicting writer rechecks after waiting.
   IF _action NOT IN ('list','summary','sharing') THEN
     PERFORM 1 FROM public.participants WHERE id=_me FOR NO KEY UPDATE;
-    PERFORM 1 FROM community.rollout WHERE singleton FOR SHARE;
   END IF;
+  PERFORM pg_advisory_xact_lock_shared(hashtextextended('community|'||_me::text,0));
+  PERFORM 1 FROM community.rollout WHERE singleton FOR SHARE;
   SELECT * INTO _member FROM community.members WHERE id=_me;
   IF NOT FOUND OR _issued<_member.cutover
     OR EXISTS(SELECT FROM public.member_codes c WHERE c.participant_id=_me
@@ -623,7 +637,9 @@ BEGIN
     -- version returns the canonical current choice and totals unchanged.
     UPDATE community.reactions SET choice=_choice,version=version+1,changed_at=clock_timestamp()
       WHERE story=_key AND actor=_me AND version=_version AND choice IS DISTINCT FROM _choice;
-    IF NOT FOUND AND _version=0 AND _choice IS NOT NULL THEN
+    -- If a removal beats an in-flight create at version zero, the tombstone
+    -- must win that race too.
+    IF NOT FOUND AND _version=0 THEN
       INSERT INTO community.reactions(story,actor,choice,version) VALUES(_key,_me,_choice,1) ON CONFLICT DO NOTHING;
     END IF;
   END IF;
