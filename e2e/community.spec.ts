@@ -194,6 +194,9 @@ test("a deliberate post, two responses and withdrawal across three member sessio
     await page.getByRole("button", { name: "Remove highlight" }).click();
     await expect(page.getByText("Quiet week")).toBeVisible();
     await annie.getByRole("button", { name: /Frame it/u }).click();
+    // The rejected save itself must drop the stale row, even before a reload.
+    await expect(annie.getByText("Quiet week")).toBeVisible();
+    await annie.reload();
     await expect(annie.getByText("Quiet week")).toBeVisible();
   } finally {
     await annie.close();

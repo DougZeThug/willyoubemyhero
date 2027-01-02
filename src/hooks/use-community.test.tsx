@@ -49,7 +49,7 @@ it("discards late reads on account lookup, member replacement and sign-out", asy
       client
         .getQueryCache()
         .getAll()
-        .map((q) => q.queryKey),
+        .map((q) => [q.queryKey, q.state.data]),
     ),
   ).not.toMatch(/alice|bob|signed|headline/u);
   act(() => clearMemberToken());

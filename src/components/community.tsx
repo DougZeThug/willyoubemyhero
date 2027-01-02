@@ -156,6 +156,7 @@ export function CommunityPreview({
     <>
       <LineButton
         ref={button}
+        disabled={pending}
         title="Post highlight"
         icon={<Newspaper />}
         detail="Preview what members will see"
@@ -261,7 +262,11 @@ export function ReactionPicker({
   settle: (value: Story | null) => void;
 }) {
   const reaction = story.reaction;
-  const [pose, setPose] = useState<Choice>(reaction?.choice ?? "cheer");
+  const [preview, show] = useState<{ choice: Choice; version: number }>();
+  const pose =
+    preview && preview.version === reaction?.version
+      ? preview.choice
+      : (reaction?.choice ?? "cheer");
   const [success, setSuccess] = useState(false);
   const { submit, pending, error, setError } = useCommunityAction();
   const reduced = usePrefersReducedMotion();
@@ -274,14 +279,14 @@ export function ReactionPicker({
   const saved = reaction.choice;
   function send(choice: Choice | null, version: number) {
     if (choice === saved || success || pending) return;
-    setPose(choice ?? "cheer");
+    show({ choice: choice ?? "cheer", version });
     submit(
       () => request({ action: "react", key: story.key, choice, version }),
       (result) => {
         settle(result);
         if (!result?.reaction) return;
         if (result.reaction.choice !== choice) {
-          setPose(result.reaction.choice ?? "cheer");
+          show(undefined);
           setError("Your reaction changed elsewhere. Check it and try again.");
         } else if (choice) setSuccess(true);
         else close();
@@ -305,7 +310,7 @@ export function ReactionPicker({
       </div>
       {choices.map(({ name, icon: Icon, value }) => {
         const preview = () => {
-          if (!busy) setPose(value);
+          if (!busy) show({ choice: value, version: reaction.version });
         };
         return (
           <button

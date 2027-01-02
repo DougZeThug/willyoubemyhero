@@ -742,6 +742,16 @@ describe("the last flip", () => {
     }
     rerender(summary({ communityDay: day, justFinished: false, revealed: [1, 2, 0] }));
     expect(screen.getByText(`Preview for ${day}`)).toBeVisible();
+    const connection = vi.spyOn(navigator, "onLine", "get");
+    try {
+      connection.mockReturnValue(false);
+      fireEvent(window, new Event("offline"));
+      expect(screen.queryByText(/Preview for/u)).toBeNull();
+    } finally {
+      connection.mockRestore();
+      fireEvent(window, new Event("online"));
+    }
+    expect(screen.getByText(`Preview for ${day}`)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Share pack" }));
     expect(screen.queryByText(/Preview for/)).toBeNull();
   });

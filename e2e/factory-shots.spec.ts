@@ -593,9 +593,11 @@ function communityScene(): Scene {
     detail: "2 reactions to your pull",
   };
   const older = (n: number) => new Date(Date.parse(day) - n * 86400000).toISOString().slice(0, 10);
+  const syntheticKey = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const cursors = new Map([12, 24].map((n) => [syntheticKey(1000 + n), n]));
   const week = Array.from({ length: 30 }, (_, i) => ({
     ...lead,
-    key: `story-${i}`,
+    key: syntheticKey(i + 1),
     mine: false,
     day: older(Math.floor(i / 5)),
     ...[
@@ -618,7 +620,8 @@ function communityScene(): Scene {
       Object.assign(week[0], { reaction: saved });
       return week[0];
     }
-    const first = Number(cursor ?? 0);
+    const first = cursor ? cursors.get(cursor) : 0;
+    if (first === undefined) throw new Error("Unknown fixture cursor");
     const stories =
       mode === "empty"
         ? []
@@ -631,7 +634,7 @@ function communityScene(): Scene {
       today: day,
       stories,
       head: key,
-      next: mode === "busy" && first + 12 < week.length ? String(first + 12) : null,
+      next: mode === "busy" && first + 12 < week.length ? syntheticKey(1000 + first + 12) : null,
       newer: false,
     };
   }

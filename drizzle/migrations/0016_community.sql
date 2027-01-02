@@ -420,7 +420,7 @@ CREATE OR REPLACE TRIGGER community_party AFTER INSERT OR UPDATE OF collection O
   FOR EACH ROW EXECUTE FUNCTION community.invalidate();
 CREATE OR REPLACE TRIGGER community_approval AFTER DELETE OR UPDATE ON community.approvals
   FOR EACH ROW EXECUTE FUNCTION community.invalidate();
-CREATE OR REPLACE TRIGGER community_trophy AFTER DELETE OR UPDATE OF participant_id,collection_id,completed_on ON public.collection_trophies
+CREATE OR REPLACE TRIGGER community_trophy AFTER DELETE OR UPDATE OF participant_id,collection_id,completed_on,via ON public.collection_trophies
   FOR EACH ROW EXECUTE FUNCTION community.invalidate();
 
 CREATE OR REPLACE VIEW community.eligible AS
@@ -556,8 +556,10 @@ BEGIN
       'trades',_member.live AND _member.trades,'reactions',_member.live AND _member.reactions,'detail',_detail);
   ELSIF _action='list' THEN
     IF _request ? 'head' THEN
-      SELECT * INTO _head FROM community.positions WHERE token=(_request->>'head')::uuid
-        AND is_head AND actor=_me AND scope=_scope AND expires_at>now();
+      -- A foreground reader can keep an anchor for longer than one hour.
+      UPDATE community.positions SET expires_at=now()+interval '1 hour'
+        WHERE token=(_request->>'head')::uuid AND is_head AND actor=_me AND scope=_scope
+          AND expires_at>now() RETURNING * INTO _head;
       IF NOT FOUND THEN RETURN NULL; END IF;
       _newer:=EXISTS(SELECT FROM community.eligible s WHERE (s.published_at,s.id)>(_head.stamp,_head.story));
     END IF;

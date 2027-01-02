@@ -260,6 +260,7 @@ describe("private deal evidence", () => {
     "UPDATE public.secret_collections SET active=false WHERE id='community-test'",
     "UPDATE public.secret_cards SET art_path=null",
     "UPDATE public.collection_trophies SET completed_on=completed_on-1",
+    "UPDATE public.collection_trophies SET via='trade'; UPDATE public.collection_trophies SET via='pull'",
   ])("rechecks the deal at publication and on every read after %s", async (mutation) => {
     await addCard("community-test");
     await sql(
@@ -656,11 +657,21 @@ describe("a finite week", () => {
     expect(page.stories.map((s) => s.key)).toEqual(keys.slice(0, 12));
     const position = { head: page.head, cursor: page.next };
     expect(await list(carol, position)).toBeNull();
+    await sql(
+      "UPDATE community.positions SET expires_at=now()+interval '1 minute' WHERE token=$1",
+      [page.head],
+    );
     await sql("DELETE FROM community.stories WHERE id=ANY($1)", [[keys[0], keys[11]]]);
     await sql("SELECT community.hide($1,'safety')", [keys[13]]);
     const newer = await publish();
     const earlier = await list(bob, position);
     expect(earlier.newer).toBe(true);
+    expect(
+      await one<boolean>(
+        "SELECT expires_at>now()+interval '59 minutes' AS r FROM community.positions WHERE token=$1",
+        [page.head],
+      ),
+    ).toBe(true);
     expect(earlier.stories).toHaveLength(12);
     const last = await list(bob, { head: page.head, cursor: earlier.next });
     expect(last.next).toBeNull();
