@@ -99,6 +99,20 @@
       "when": 1798831726623,
       "tag": "0013_recorded_card_adoption_and_restore_list",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798848672073,
+      "tag": "0014_pull_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798848686592,
+      "tag": "0015_pull_delivery",
+      "breakpoints": true
     }
   ]
 }
