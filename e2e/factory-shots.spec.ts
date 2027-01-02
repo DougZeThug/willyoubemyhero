@@ -575,7 +575,189 @@ function pullScene(kind: string): Scene {
   };
 }
 
+// The feed has no route on main. Pair the existing recap and pass, then
+// keep the new states beside those comparisons in the same neutered browser.
+function communityScene(): Scene {
+  const day = leagueDay();
+  const key = "00000000-0000-4000-8000-000000000123";
+  const headline = "Ryan Pham pulled a Mythic.";
+  const reaction = { cheer: 1, frame: 1, sign: 0, choice: null, version: 1 };
+  const lead = { key, kind: "mythic", headline, day, mine: true, reaction };
+  const summary = {
+    scope: key,
+    enabled: true,
+    reactions: true,
+    trades: true,
+    privacy: true,
+    key,
+    detail: "2 reactions to your pull",
+  };
+  const older = (n: number) => new Date(Date.parse(day) - n * 86400000).toISOString().slice(0, 10);
+  const week = Array.from({ length: 30 }, (_, i) => ({
+    ...lead,
+    key: `story-${i}`,
+    mine: false,
+    day: older(Math.floor(i / 5)),
+    ...[
+      { headline, kind: "mythic" },
+      { headline: "Sammi Baker found a Hero Art card.", kind: "hero" },
+      { headline: "Morgan O’Neil-Santos and Taylor Rivera-Weiss traded cards.", kind: "trade" },
+      { headline: "Alice Ace completed the Pets set.", kind: "set" },
+      { headline: "Annie Pham pulled a Legendary.", kind: "legendary" },
+    ][i % 5],
+  }));
+  let mode = "author";
+  function answer({ action, cursor }: { action: string; cursor?: string }) {
+    if (mode === "paused") return { ...summary, enabled: false, detail: null, key: null };
+    if (action === "summary") return summary;
+    if (action === "preview") return { ...lead, posted: null, token: key };
+    if (action === "sharing")
+      return { enabled: true, trades: true, optedIn: false, version: 0, stories: [lead] };
+    if (action === "react") {
+      const saved = { ...reaction, choice: "frame", frame: 2, version: 2 };
+      Object.assign(week[0], { reaction: saved });
+      return week[0];
+    }
+    const first = Number(cursor ?? 0);
+    const stories =
+      mode === "empty"
+        ? []
+        : mode === "quiet"
+          ? [{ ...lead, day: older(4), mine: false }]
+          : mode === "author"
+            ? [lead]
+            : week.slice(first, first + 12);
+    return {
+      today: day,
+      stories,
+      head: key,
+      next: mode === "busy" && first + 12 < week.length ? String(first + 12) : null,
+      newer: false,
+    };
+  }
+  return {
+    ...PACK,
+    name: "community",
+    viewports: ["320x568", "landscape"],
+    arrange(server) {
+      server.set(
+        "openPack",
+        packResponse([
+          rosterSlot("ep-alice"),
+          rosterSlot("ep-bob"),
+          secretSlot({ card: { ...SECRET_CARD, tier: "mythic" } }),
+        ]),
+      );
+      if (LABEL === "after") server.set("communityRequest", answer);
+    },
+    async act(page) {
+      // A walkthrough includes several different routes and drawers.
+      test.setTimeout(240000);
+      const dir = path.join(OUT, LABEL, "journey");
+      fs.mkdirSync(dir, { recursive: true });
+      const snap = async (name: string) => {
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(400);
+        const size = page.viewportSize()!;
+        const width = await page.evaluate(() => document.documentElement.scrollWidth);
+        if (width > size.width) throw new Error(name + " overflows by " + (width - size.width));
+        await page.screenshot({
+          path: path.join(dir, `${name}-${size.width}.png`),
+          animations: "disabled",
+        });
+      };
+      await toSummary(page);
+      const post = page.getByRole("button", { name: /Post highlight.*Preview/ });
+      if (LABEL === "after") await expect(post).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await snap("recap");
+      const dialog = page.getByRole("dialog");
+      const close = async () => {
+        await dialog.getByRole("button", { name: "Close", exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+      };
+      if (LABEL === "after") {
+        await post.click();
+        await expect(dialog).toBeVisible();
+        await snap("preview");
+        await close();
+      }
+      const you = async () => {
+        await page.goto("/you");
+        await expect(page.getByRole("heading", { name: /Alice Ace/i })).toBeVisible();
+        await page
+          .getByRole("heading", { name: "Personal" })
+          .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      };
+      await you();
+      if (LABEL === "before") return;
+      const entry = page.getByText("2 reactions to your pull");
+      await expect(entry).toBeVisible();
+      await entry.scrollIntoViewIfNeeded();
+      await snap("return");
+      await entry.click();
+      await expect(page.getByText(/1 Cheer.*1 Frame it/)).toBeVisible();
+      await snap("author");
+      await page.getByRole("button", { name: /^Remove —/ }).click();
+      await expect(dialog).toBeVisible();
+      await snap("remove");
+      await close();
+      await page.getByRole("button", { name: "Community sharing" }).click();
+      await expect(dialog.getByText("Share completed trades")).toBeVisible();
+      await snap("sharing");
+      await close();
+      const refresh = async (next: string) => {
+        mode = next;
+        await page.getByRole("button", { name: "Refresh", exact: true }).click();
+        await page.evaluate(() => window.scrollTo(0, 0));
+      };
+      await refresh("empty");
+      await expect(page.getByText("Quiet week")).toBeVisible();
+      await snap("empty");
+      await refresh("quiet");
+      await expect(page.getByRole("button", { name: /^React —/ })).toBeVisible();
+      await snap("quiet");
+      await refresh("busy");
+      await expect(page.getByText("Show earlier")).toBeVisible();
+      await snap("busy");
+      const start = Date.now();
+      await page
+        .getByRole("button", { name: /^React —/ })
+        .first()
+        .click();
+      await dialog.getByRole("button", { name: /Frame it/ }).click();
+      const selected = page.getByRole("button", { name: /^Frame it —/ }).first();
+      await expect(selected).toBeVisible();
+      console.log("Two automated taps to confirmation (ms)", Date.now() - start);
+      await selected.click();
+      await expect(dialog.getByRole("button", { name: /Frame it/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await snap("selected");
+      await close();
+      await page.addStyleTag({ content: "html{font-size:200% !important}" });
+      await snap("large");
+      await page.getByText("Show earlier").click();
+      await expect(page.getByRole("listitem")).toHaveCount(23);
+      week.splice(3, 1);
+      await refresh("busy");
+      await page.getByText("Show earlier").click();
+      await expect(page.getByText("That’s the week.")).toBeVisible();
+      mode = "paused";
+      await you();
+      await expect(page.getByText("Community sharing")).toBeVisible();
+      await snap("paused");
+      mode = "author";
+      await you();
+      await expect(entry).toBeVisible();
+      await entry.scrollIntoViewIfNeeded();
+    },
+  };
+}
+
 const SCENES: Scene[] = [
+  communityScene(),
   ...["row", "named", "anonymous", "empty", "large", "denied", "grouped", "card", "privacy"].map(
     pullScene,
   ),
