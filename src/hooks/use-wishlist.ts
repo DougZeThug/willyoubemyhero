@@ -101,7 +101,7 @@ export function useWishlist(poll = false) {
   );
   const query = useQuery({
     queryKey: ["wishlist", id, "state"],
-    enabled: !!active && !blocked,
+    enabled: Boolean(active) && !blocked,
     queryFn: async ({ signal }) => ({
       at: Date.now(),
       state: await request({ action: "read" }, signal),
@@ -119,7 +119,7 @@ export function useWishlist(poll = false) {
       qc.removeQueries({ queryKey: ["wishlist", id] });
     };
     const restore = (event: PageTransitionEvent) => {
-      if (event.persisted) void qc.invalidateQueries({ queryKey: ["wishlist", id] });
+      if (event.persisted) qc.invalidateQueries({ queryKey: ["wishlist", id] });
     };
     window.addEventListener("pagehide", clear);
     window.addEventListener("pageshow", restore);

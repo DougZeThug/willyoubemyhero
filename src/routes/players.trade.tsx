@@ -16,7 +16,7 @@ import {
 } from "@/lib/query-keys";
 import { memberIdentityOrNull } from "@/lib/identity";
 import { createFileRoute, useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -185,7 +185,19 @@ function TradePage() {
   const wishes = useWishlist(true);
   const [focus] = useState(takePrint);
   const [draft, seed] = useState<MatchSeed | null>();
-  const review = useBackStep("matchedReview", () => {});
+  const finishing = useRef(false);
+  const review = useBackStep("matchedReview", () => {
+    if (finishing.current) {
+      finishing.current = false;
+      void navigate({ to: ".", search: {}, replace: true });
+    }
+  });
+  function leaveSent() {
+    if (router.history.location.state.matchedReview) {
+      finishing.current = true;
+      review.back();
+    } else void navigate({ to: ".", search: {}, replace: true });
+  }
   const [owner, bindOwner] = useState(wishes.owner);
   const suspended = !!draft && owner === wishes.owner && wishes.suspended;
   const current = suspended
@@ -200,24 +212,25 @@ function TradePage() {
     if (!builderOpen) seed(undefined);
   }
   if (builderOpen && draft && !current) seed(null);
-  const [uncertain, setUncertain] = useState<MatchSeed>();
-  async function reconcile(d: MatchSeed) {
+  const [unresolved, setUncertain] = useState<Pick<MatchSeed, "scope" | "key">>();
+  const uncertain = unresolved && unresolved.scope === wishes.state?.scope ? unresolved : undefined;
+  async function reconcile(d: Pick<MatchSeed, "scope" | "key">) {
     try {
       const result = await wishes.request({ action: "outcome", scope: d.scope, key: d.key });
       if (!result) return;
       if (result.offerId) {
         setTab("sent");
         setHighlightId(result.offerId);
-        void navigate({ to: ".", search: {}, replace: true });
+        leaveSent();
         await refreshMine();
-      }
+      } else seed(null);
       setUncertain(undefined);
     } catch {
       // A failed status check never retries a write.
     }
   }
   function build(d: MatchSeed) {
-    if (!wishOpen || d.scope !== wishes.state?.scope) return;
+    if (uncertain || !wishOpen || d.scope !== wishes.state?.scope) return;
     bindOwner(wishes.owner);
     seed(d);
     void navigate({ to: ".", search: { make: 1 }, resetScroll: false, replace: true });
@@ -552,12 +565,12 @@ function TradePage() {
       setHighlightId(res.offerId);
       // Replace rather than history.back(): back out of a SENT offer must not be
       // able to reopen a builder holding cards that have already moved.
-      void navigate({ to: ".", search: {}, replace: true });
+      leaveSent();
       await refreshMine();
       return res.offerId;
     } catch (e) {
       if (offer.match) {
-        setUncertain(offer.match);
+        setUncertain({ scope: offer.match.scope, key: offer.match.key });
         await reconcile(offer.match);
       } else toast.error(errorMessage(e, "Could not send that offer"));
       return null;
@@ -626,7 +639,7 @@ function TradePage() {
         />
       )}
 
-      {wishOpen && (
+      {wishOpen && !uncertain && (
         <Wishlist
           key={wishes.id}
           w={wishes}
@@ -648,7 +661,7 @@ function TradePage() {
           </button>
         </div>
       )}
-      {builderOpen && uncertain && uncertain === current && !suspended && (
+      {uncertain && !suspended && (
         <div role="alert" className="fixed inset-0 z-50 bg-ink p-6">
           Couldn’t confirm whether your offer was sent.
           <button className="nf-btn" onClick={() => void reconcile(uncertain)}>
@@ -664,7 +677,7 @@ function TradePage() {
         </div>
       )}
       {builderOpen && (draft === undefined || current) && (
-        <Activity mode={suspended || (uncertain && uncertain === current) ? "hidden" : "visible"}>
+        <Activity mode={suspended || uncertain ? "hidden" : "visible"}>
           <TradeBuilder
             // It reads `intent` once, as it opens. One that was opened a moment too soon for the
             // card they came to ask for starts again with it.

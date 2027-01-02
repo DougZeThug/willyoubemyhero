@@ -975,6 +975,7 @@ function wishlistScene(): Scene {
         mode = next;
         await page.goto(`/players/trade${next === "off" || next === "new" ? "" : "?wishlist=1"}`);
         await page.locator("h1").filter({ hasText: "Trading Post" }).first().waitFor();
+        if (next === "off") await page.getByRole("button", { name: "Make an offer" }).waitFor();
         if (LABEL === "after" && next !== "off")
           await page
             .getByText(next === "new" ? "A card on your wishlist is available." : /My wishlist ·/)
@@ -986,7 +987,7 @@ function wishlistScene(): Scene {
         if (LABEL === "before" && next !== "off") continue;
         await trade(next);
         if (["mutual", "stale"].includes(next) && LABEL === "after") {
-          await page.getByRole("button", { name: /See match with/ }).click();
+          await page.getByRole("button", { name: /See match with/u }).click();
           await page
             .getByText(next === "stale" ? /This trade changed/ : /You’ll review/)
             .first()
@@ -1004,11 +1005,19 @@ function wishlistScene(): Scene {
         .getByText(/You have not found this card/)
         .first()
         .waitFor();
+      await page
+        .getByText(/You have not found this card/u)
+        .first()
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
       await snap("missing");
       await page.goto("/players/pack");
       await expect(sealedPack(page)).toBeVisible({ timeout: 90000 });
       await toSummary(page);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page
+        .getByText("Sammi Baker", { exact: true })
+        .last()
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
       await snap("recap");
       await trade("private");
       await page.setViewportSize({ width: 390, height: 844 });

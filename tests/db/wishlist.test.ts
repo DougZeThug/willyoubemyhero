@@ -398,3 +398,10 @@ it("lets the owner check another exact wish from the same holder", async () => {
   expect(filtered.leads[0].get).toBe("Second");
   expect(await action(bob, "matches", { wish })).toBeNull();
 });
+
+it("retires an unsent handle when status wins a race with a delayed Send", async () => {
+  const { terms } = await pair();
+  expect(await action(alice, "outcome", { key: terms.key })).toEqual({ offerId: null });
+  expect(await action(alice, "send", terms)).toBeNull();
+  expect(await one("select count(*)::int r from public.trade_offers")).toBe(0);
+});

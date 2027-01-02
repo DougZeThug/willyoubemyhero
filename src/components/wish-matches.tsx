@@ -45,14 +45,14 @@ export function Matches(props: Props & { select: (key: string) => void }) {
   if (!page)
     return (
       <p>
-        Couldn’t check for trades <button onClick={() => void query.refetch()}>Try again</button>
+        Couldn’t check for trades <button onClick={() => query.refetch()}>Try again</button>
       </p>
     );
 
   return (
     <section className="mb-5">
       <p role="status">
-        {message} {hidden && <button onClick={() => void dismiss(hidden, true)}>Undo</button>}
+        {message} {hidden && <button onClick={() => dismiss(hidden, true)}>Undo</button>}
       </p>
       {!page.leads.length && (
         <p>
@@ -77,7 +77,7 @@ export function Matches(props: Props & { select: (key: string) => void }) {
       {page.cursor && (
         <button onClick={() => setCursor(page.cursor ?? undefined)}>Show more</button>
       )}
-      {cursor && <button onClick={() => setCursor(undefined)}>First page</button>}
+      {cursor && <button onClick={() => setCursor(() => undefined)}>First page</button>}
     </section>
   );
 }
@@ -98,7 +98,7 @@ function MatchRow({
   const { name, give, get, key, notice } = lead;
   const request = w.request;
   useEffect(() => {
-    if (!notice || !ref.current || typeof IntersectionObserver === "undefined") return;
+    if (!notice || !ref.current || typeof IntersectionObserver === "undefined") return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
         if (
@@ -106,7 +106,7 @@ function MatchRow({
           !document.hidden
         ) {
           observer.disconnect();
-          void request({ action: "seen", scope, key: notice }).catch(() => undefined);
+          request({ action: "seen", scope, key: notice }).catch(() => undefined);
         }
       },
       { threshold: 0.5 },
@@ -140,7 +140,7 @@ function MatchRow({
         <button
           className="text-meta"
           aria-label={`Hide suggestion with ${name}`}
-          onClick={() => void dismiss(key)}
+          onClick={() => dismiss(key)}
         >
           Hide this suggestion
         </button>
@@ -188,7 +188,7 @@ function Deal({
   backUrl,
   build,
 }: OpportunityProps & { deal: WishOutput["prepare"] }) {
-  const { recipientId, name, give, want } = deal;
+  const { recipientId, give, want } = deal;
   const me = w.session?.participantId;
   const mine = useTradeSpares(me, me, 0);
   const theirs = useTradeSpares(recipientId, me, 0);
@@ -205,8 +205,8 @@ function Deal({
     return (
       <button
         onClick={() => {
-          void mine.refetch();
-          void theirs.refetch();
+          mine.refetch();
+          theirs.refetch();
         }}
       >
         Couldn’t check for trades · Try again
@@ -252,24 +252,7 @@ function Deal({
   }
   return (
     <section className="space-y-3">
-      <h3>Trade with {name}</h3>
-      <p>
-        {give && want
-          ? "You each have a spare the other wants."
-          : give
-            ? "Choose what you’d like in return."
-            : `Choose what to offer ${name}.`}
-      </p>
-      {give && (
-        <p>
-          You give {give.label} · {title(give.grade)}
-        </p>
-      )}
-      {want && (
-        <p>
-          You get {want.label} · {title(want.grade)} · Not yours yet
-        </p>
-      )}
+      <DealSummary {...deal} />
       <TradeTable
         compact
         give={seed.give.map((s) => s.item)}
@@ -294,12 +277,38 @@ function Deal({
         </>
       ) : (
         <>
-          <button className="nf-btn w-full" disabled={busy} onClick={() => void start()}>
+          <button className="nf-btn w-full" disabled={busy} onClick={() => start()}>
             {give && want ? "Build offer" : give ? "Offer this card" : "Start an offer"}
           </button>
           <p>You’ll review it before sending.</p>
         </>
       )}
     </section>
+  );
+}
+
+function DealSummary({ name, give, want }: WishOutput["prepare"]) {
+  return (
+    <>
+      {" "}
+      <h3>Trade with {name}</h3>
+      <p>
+        {give && want
+          ? "You each have a spare the other wants."
+          : give
+            ? "Choose what you’d like in return."
+            : `Choose what to offer ${name}.`}
+      </p>
+      {give && (
+        <p>
+          You give {give.label} · {title(give.grade)}
+        </p>
+      )}
+      {want && (
+        <p>
+          You get {want.label} · {title(want.grade)} · Not yours yet
+        </p>
+      )}
+    </>
   );
 }

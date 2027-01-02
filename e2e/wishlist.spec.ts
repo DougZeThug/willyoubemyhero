@@ -63,6 +63,7 @@ test("the exact reciprocal pair stays editable through Review and Back without s
     lastCopy: false,
     collection: null,
   };
+  const extra = { ...sammi, name: "Orbit", cardId: "orbit", pullId: "extra", lastCopy: true };
   const annie = {
     name: "Annie Pham",
     tier: "epic",
@@ -76,18 +77,16 @@ test("the exact reciprocal pair stays editable through Review and Back without s
     "getClaimRoster",
     PLAYERS.map((p) => ({ id: p.pid, name: p.name, reachable: true })),
   );
-  server.set("getTradeSpares", {
-    participantId: me.pid,
+  server.set("getTradeSpares", ({ participantId }: { participantId: string }) => ({
+    participantId,
     roster: [],
     blocked: [],
     ownedRoster: [],
-    secrets: [
-      sammi,
-      { ...sammi, tier: "legendary", pullId: "best" },
-      annie,
-      { ...annie, pullId: "second" },
-    ],
-  });
+    secrets:
+      participantId === me.pid
+        ? [sammi, { ...sammi, tier: "legendary", pullId: "best" }, extra]
+        : [annie, { ...annie, pullId: "second" }],
+  }));
   server.set("wishlistRequest", ({ action }: { action: string }) => {
     calls.push(action);
     if (action === "matches")
@@ -121,10 +120,17 @@ test("the exact reciprocal pair stays editable through Review and Back without s
   const builder = page.getByRole("dialog", { name: "Make an offer" });
   await expect(builder.getByRole("region", { name: "You give" })).toContainText(sammi.name);
   await expect(builder.getByRole("region", { name: "You get" })).toContainText(annie.name);
+  const tray = builder.getByRole("region", { name: "You give" });
+  await tray.getByRole("button", { name: /add your cards/iu }).click();
+  const picker = page.getByRole("dialog").last();
+  await picker.getByRole("button", { name: /Orbit/u }).first().click();
+  await picker.getByRole("button", { name: /^done$/iu }).click();
+  await expect(tray).toContainText("Orbit");
   await builder.getByRole("button", { name: "Review", exact: true }).click();
   await expect(builder.getByRole("button", { name: "Send offer" })).toBeVisible();
   await page.goBack();
   await expect(builder.getByRole("button", { name: "Review", exact: true })).toBeVisible();
+  await expect(tray).toContainText("Orbit");
   await page.goBack();
   await expect(page.getByRole("dialog", { name: "Wishlist" })).toBeVisible();
   expect(calls).not.toContain("send");

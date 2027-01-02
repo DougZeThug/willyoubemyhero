@@ -77,6 +77,7 @@ export async function dispatchWishlist(
   )
     return "unverified";
   if (!enabled() || !inWindow(job, clock()) || !(await adapter.consume(job))) return "cancelled";
+  if (!enabled() || !inWindow(job, clock()) || proof.until <= clock()) return "cancelled";
   try {
     await adapter.deliver(job.installation, update);
     return "sent";

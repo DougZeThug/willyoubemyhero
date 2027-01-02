@@ -30,8 +30,13 @@ function nextPackSentence(resetsAt: string | null | undefined): string {
   return `That's today's pack. ${nextPackLabel(packResetAt(resetsAt, now), now)}`;
 }
 
-function safeRecap(slots: StandSlot[], revealed: number[], ...blocked: boolean[]) {
-  return !blocked.some(Boolean) && slots.every((_, i) => revealed.includes(i));
+function safeRecap(
+  day: string | null | undefined,
+  slots: StandSlot[],
+  revealed: number[],
+  ...blocked: boolean[]
+) {
+  return !blocked.some(Boolean) && slots.every((_, i) => revealed.includes(i)) ? day : null;
 }
 
 const COUNTS = ["", "", "two", "three", "four", "five"];
@@ -205,7 +210,7 @@ export function PackSummary({
         onPlay={onPlay}
       />
       <PackReceipt
-        wishDay={safeRecap(slots, revealed, guest, sharing, claiming, offline) ? wishDay : null}
+        wishDay={safeRecap(wishDay, slots, revealed, guest, sharing, claiming, offline)}
         slots={slots}
         issue={issue}
         revealed={revealed}

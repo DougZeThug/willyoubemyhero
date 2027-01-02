@@ -40,7 +40,7 @@ it("isolates devices, accounts and pull consent, stops before ambiguous sends ca
   const run = (p: Proof, enabled = true) =>
     dispatchWishlist(
       job,
-      { consume, deliver, verify: async () => p },
+      { consume, deliver, verify: () => Promise.resolve(p) },
       () => enabled,
       () => now,
     );
@@ -63,4 +63,24 @@ it("isolates devices, accounts and pull consent, stops before ambiguous sends ca
   expect(await run(proof)).toBe("unknown");
   expect(await run(proof)).toBe("cancelled");
   expect(deliver).toHaveBeenCalledExactlyOnceWith("a", update);
+});
+it("honors the delivery switch changing during lease consumption", async () => {
+  let on = true;
+  const deliver = vi.fn();
+  expect(
+    await dispatchWishlist(
+      job,
+      {
+        deliver,
+        verify: () => Promise.resolve(proof),
+        consume: () => {
+          on = false;
+          return Promise.resolve(true);
+        },
+      },
+      () => on,
+      () => now,
+    ),
+  ).toBe("cancelled");
+  expect(deliver).not.toHaveBeenCalled();
 });

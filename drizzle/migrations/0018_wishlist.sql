@@ -819,7 +819,10 @@ begin
  if op<>'read' and (_request->>'scope')::uuid is distinct from scope_id then return null; end if;
  if op='outcome' then
    -- This takes the same participant lock as Send and can never create a trade.
-   return jsonb_build_object('offerId',(select offer from wishlist.sent where actor=_me and key=(_request->>'key')::uuid));
+   -- Retire an uncommitted key so a delayed Send cannot overtake this answer.
+   delete from wishlist.handles where actor=_me and scope=scope_id and purpose='deal' and id=(_request->>'key')::uuid;
+   return jsonb_build_object('offerId',(select offer from wishlist.sent where actor=_me and key=(_request->>'key')::uuid
+     and terms->>'scope'=scope_id::text));
  elsif op='remove' then
    delete from wishlist.wishes where actor=_me and id=(_request->>'key')::uuid and version=(_request->>'version')::uuid;
    if not found then return null; end if;

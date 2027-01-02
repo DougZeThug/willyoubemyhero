@@ -41,25 +41,86 @@ export function WishLine({ state, className }: { state: WishState; className?: s
   );
 }
 
-function useChange(w: Wishes) {
+function useChange(wishes: Wishes) {
   const [message, say] = useState("");
   const [busy, set] = useState(false);
   async function change(data: WishInput, success: string, done?: () => void) {
     if (busy) return;
     set(true);
     try {
-      const result = await w.request(data);
+      const result = await wishes.request(data);
       if (!result) throw new Error();
       say(success);
       done?.();
     } catch {
       say("Couldn’t update your wishlist. Check again.");
-      void w.retry();
+      wishes.retry();
     } finally {
       set(false);
     }
   }
   return { busy, change, message, say };
+}
+
+function RemoveWish({
+  item,
+  scope,
+  change,
+  busy,
+  shortcut = false,
+}: {
+  item: WishState["items"][number];
+  scope: string;
+  busy: boolean;
+  shortcut?: boolean;
+  change: ReturnType<typeof useChange>["change"];
+}) {
+  const [confirmed, confirmItem] = useState<string | null>(null);
+  if (confirmed === item.version)
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span>Remove {item.label}?</span>
+        <button
+          className="nf-btn nf-btn-outline"
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            change(
+              { action: "remove", scope, key: item.key, version: item.version },
+              "Wish removed.",
+            )
+          }
+        >
+          Confirm removal
+        </button>
+        <button
+          className="min-h-11 px-2"
+          type="button"
+          disabled={busy}
+          onClick={() => confirmItem(null)}
+        >
+          Keep
+        </button>
+      </div>
+    );
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      aria-label={shortcut ? undefined : `Remove ${item.label}`}
+      aria-pressed={shortcut ? true : undefined}
+      className={shortcut ? "nf-btn nf-btn-outline w-full text-mint" : undefined}
+      onClick={() => confirmItem(item.version)}
+    >
+      {shortcut && (
+        <>
+          <BookmarkCheck aria-hidden />
+          On wishlist ·{" "}
+        </>
+      )}
+      Remove
+    </button>
+  );
 }
 
 type Shortcut =
@@ -74,18 +135,18 @@ export function WishShortcut(props: Shortcut) {
   ) : null;
 }
 function MemberShortcut(props: Shortcut) {
-  const w = useWishlist();
-  const scope = w.state?.live && !w.state.pending ? w.state.scope : null;
-  const { change, busy, message } = useChange(w);
+  const wishes = useWishlist();
+  const scope = wishes.state?.live && !wishes.state.pending ? wishes.state.scope : null;
+  const { change, busy, message } = useChange(wishes);
   const result = useQuery({
-    queryKey: ["wishlist", w.id, scope, props],
-    enabled: !!scope,
+    queryKey: ["wishlist", wishes.id, scope, props],
+    enabled: Boolean(scope),
     gcTime: 0,
     retry: false,
     queryFn: async ({ signal }) => {
       if (!scope) return null;
-      if ("pull" in props) return w.request({ action: "source", scope, ...props }, signal);
-      const page = await w.request(
+      if ("pull" in props) return wishes.request({ action: "source", scope, ...props }, signal);
+      const page = await wishes.request(
         {
           action: "search",
           scope,
@@ -98,33 +159,19 @@ function MemberShortcut(props: Shortcut) {
       return page?.choices.length === 1 ? page.choices[0] : null;
     },
   });
-  if (!scope || !w.state) return null;
-  const saved = "roster" in props ? w.state.items.find((i) => i.roster === props.roster) : null;
+  if (!scope || !wishes.state) return null;
+  const saved =
+    "roster" in props ? wishes.state.items.find((i) => i.roster === props.roster) : null;
   const choice = result.data;
   if (!choice && !saved && !message) return null;
   return (
     <div className="mt-2 text-body">
-      {w.state.joined && choice && <p>{disclosure}</p>}
+      {wishes.state.joined && choice && <p>{disclosure}</p>}
       {saved ? (
-        <button
-          type="button"
-          className="nf-btn nf-btn-outline w-full text-mint"
-          aria-pressed="true"
-          disabled={busy}
-          onClick={() => {
-            if (window.confirm(`Remove ${saved.label} from your wishlist?`))
-              void change(
-                { action: "remove", scope, key: saved.key, version: saved.version },
-                "Wish removed.",
-              );
-          }}
-        >
-          <BookmarkCheck aria-hidden />
-          On wishlist · Remove
-        </button>
+        <RemoveWish item={saved} {...{ busy, scope, change }} shortcut />
       ) : (
         choice &&
-        (w.state.items.length === 8 ? (
+        (wishes.state.items.length === 8 ? (
           <p>{full}</p>
         ) : (
           <button
@@ -132,7 +179,7 @@ function MemberShortcut(props: Shortcut) {
             className="nf-btn nf-btn-outline w-full"
             disabled={busy}
             onClick={() =>
-              void change({ action: "add", scope, key: choice.key }, `${choice.label} saved.`)
+              change({ action: "add", scope, key: choice.key }, `${choice.label} saved.`)
             }
           >
             <Bookmark aria-hidden className="text-violet" />
@@ -145,7 +192,7 @@ function MemberShortcut(props: Shortcut) {
         ))
       )}
       <p role="status">{message}</p>
-      {!("partner" in props) && message.endsWith("saved.") && !w.state.joined && (
+      {!("partner" in props) && message.endsWith("saved.") && !wishes.state.joined && (
         <p>
           {privacy}{" "}
           <Link to="/players/trade" search={{ wishlist: 1 }} className="nf-btn nf-btn-outline">
@@ -158,15 +205,15 @@ function MemberShortcut(props: Shortcut) {
 }
 type Page = "home" | "add" | "card" | "set" | "settings";
 type Props = MatchProps & { w: Wishes; close: () => void; focus?: string };
-export function Wishlist({ w, close, ...match }: Props) {
+export function Wishlist({ w: wishes, close, ...match }: Props) {
   const [page, set] = useState<Page>("home");
-  const [selected, select] = useState<string>();
+  const [selected, select] = useState<string | null>(null);
   const inner = useBackStep("wishPicker", () => set("add"));
   const outer = useBackStep("wishPage", () => {
-    select(undefined);
+    select(null);
     set("home");
   });
-  const { message, change, busy, say } = useChange(w);
+  const { message, change, busy, say } = useChange(wishes);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     title.current?.focus();
@@ -184,11 +231,11 @@ export function Wishlist({ w, close, ...match }: Props) {
     else if (page === "home") outer.take();
     set(next);
   }
-  const state = w.state;
+  const state = wishes.state;
   const scope = state?.scope;
   function save(label: string, key?: string) {
     if (scope)
-      void change(
+      change(
         key ? { action: "add", scope, key } : { action: "surprise", scope },
         `${label} saved.`,
         () => {
@@ -234,23 +281,31 @@ export function Wishlist({ w, close, ...match }: Props) {
           <p role="status" className="text-mint">
             {message}
           </p>
-          {!w.online ? (
+          {!wishes.online ? (
             <p>Connect to check matches</p>
-          ) : w.failed ? (
+          ) : wishes.failed ? (
             <p>
-              {retry} <button onClick={() => void w.retry()}>Try again</button>
+              {retry} <button onClick={() => wishes.retry()}>Try again</button>
             </p>
           ) : !state ? (
-            <p role="status">{w.loading ? "Checking your wishlist…" : "Wishlist unavailable"}</p>
+            <p role="status">
+              {wishes.loading ? "Checking your wishlist…" : "Wishlist unavailable"}
+            </p>
           ) : selected ? (
-            <Opportunity w={w} scope={state.scope} {...match} token={selected} back={outer.back} />
+            <Opportunity
+              w={wishes}
+              scope={state.scope}
+              {...match}
+              token={selected}
+              back={outer.back}
+            />
           ) : state.pending && page !== "settings" ? (
             <p>Finish your pack to check your wishlist.</p>
           ) : page === "home" ? (
             <Home
               {...{
                 state,
-                w,
+                w: wishes,
                 busy,
                 change,
                 go,
@@ -264,7 +319,7 @@ export function Wishlist({ w, close, ...match }: Props) {
           ) : page === "settings" ? (
             <SettingsPage {...{ state, busy, change, back }} />
           ) : (
-            <AddPage {...{ page, state, busy, go, w, save, message }} />
+            <AddPage {...{ page, state, busy, go, w: wishes, save, message }} />
           )}
         </div>
       </DrawerContent>
@@ -276,7 +331,7 @@ function AddPage({
   state,
   busy,
   go,
-  w,
+  w: wishes,
   save,
   message,
 }: {
@@ -317,14 +372,14 @@ function AddPage({
           )}
         </>
       ) : (
-        <Picker mode={page} w={w} scope={state.scope} save={save} busy={busy} />
+        <Picker mode={page} w={wishes} scope={state.scope} save={save} busy={busy} />
       )}
     </>
   );
 }
 function Picker({
   mode,
-  w,
+  w: wishes,
   scope,
   save,
   busy,
@@ -338,12 +393,12 @@ function Picker({
   const [text, set] = useState("");
   const [cursor, next] = useState<string>();
   const result = useQuery({
-    queryKey: ["wishlist", w.id, scope, mode, text, cursor],
+    queryKey: ["wishlist", wishes.id, scope, mode, text, cursor],
     retry: false,
     gcTime: 0,
     queryFn: async ({ signal }) => {
       await new Promise((resolve) => setTimeout(resolve, 220));
-      return w.request({ action: "search", scope, mode, text, cursor }, signal);
+      return wishes.request({ action: "search", scope, mode, text, cursor }, signal);
     },
   });
   const page = result.data;
@@ -357,7 +412,7 @@ function Picker({
           className="my-3 w-full rounded-lg border p-3 text-base"
           value={text}
           onChange={(e) => {
-            next(undefined);
+            next(() => undefined);
             set(e.target.value);
           }}
         />
@@ -365,7 +420,7 @@ function Picker({
       {result.isPending ? (
         <p role="status">Searching…</p>
       ) : !page || result.isError ? (
-        <button onClick={() => void result.refetch()}>Try again</button>
+        <button onClick={() => result.refetch()}>Try again</button>
       ) : (
         <>
           {!page.choices.length && <p>Can’t find the print? Try a set.</p>}
@@ -399,7 +454,7 @@ function Picker({
 
 function Home({
   state,
-  w,
+  w: wishes,
   busy,
   change,
   go,
@@ -429,7 +484,7 @@ function Home({
           <Matches
             key={wish?.key}
             select={select}
-            w={w}
+            w={wishes}
             scope={state.scope}
             {...match}
             focus={wish ? undefined : match.focus}
@@ -477,24 +532,7 @@ function Home({
                 </button>
               )}
             </span>
-            <button
-              disabled={busy}
-              aria-label={`Remove ${i.label}`}
-              onClick={() => {
-                if (window.confirm(`Remove ${i.label}?`))
-                  void change(
-                    {
-                      action: "remove",
-                      scope: state.scope,
-                      key: i.key,
-                      version: i.version,
-                    },
-                    "Wish removed.",
-                  );
-              }}
-            >
-              Remove
-            </button>
+            <RemoveWish item={i} {...{ busy, change }} scope={state.scope} />
           </li>
         ))}
       </ul>
@@ -535,7 +573,7 @@ function SettingsPage({
           disabled={busy}
           className="nf-btn mt-4 w-full"
           onClick={() =>
-            void change(
+            change(
               { action: state.joined ? "private" : "join", scope: state.scope },
               state.joined ? "Matching off" : "Matching on",
               back,

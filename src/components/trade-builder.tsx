@@ -220,7 +220,10 @@ export function TradeBuilder({
 
   const back = useCallback(() => {
     revision.current++;
-    if (review?.up) return review.back();
+    if (review?.up) {
+      review.back();
+      return;
+    }
     const i = BUILDER_STEPS.indexOf(step);
     if (i <= 0) onClose();
     else setStep(nth(BUILDER_STEPS, i - 1));
@@ -290,7 +293,7 @@ export function TradeBuilder({
 
   function pickPartner(id: string) {
     revision.current++;
-    remember(undefined);
+    remember(() => undefined);
     warn("");
     setTheirId(id === theirId ? null : id);
     // Their spares are half of what is staged, so keeping the
@@ -388,7 +391,10 @@ export function TradeBuilder({
       }
     }
     warn("");
-    if (review && step === "trays") return review.take();
+    if (review && step === "trays") {
+      review.take();
+      return;
+    }
     setStep(nth(BUILDER_STEPS, BUILDER_STEPS.indexOf(step) + 1));
   }
   const sheetRead = sheetFor === "want" ? theirSpares : mySpares;
@@ -581,7 +587,7 @@ export function TradeBuilder({
               key="on"
               type="button"
               onClick={advance}
-              disabled={checking || !!blocker}
+              disabled={checking || Boolean(blocker)}
               className="nf-btn nf-btn-lg w-full"
             >
               {step === "who" ? "Next" : "Review"}

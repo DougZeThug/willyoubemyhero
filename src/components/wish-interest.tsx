@@ -17,7 +17,7 @@ export function WishInterest({
   const qc = useQueryClient();
   const result = useQuery({
     queryKey: ["wishlist", id, scope, "receipt", day],
-    enabled: !!scope,
+    enabled: Boolean(scope),
     staleTime: 30000,
     refetchInterval: 45000,
     gcTime: 0,
@@ -28,7 +28,7 @@ export function WishInterest({
       const ref = await request({ action: "receipt", scope, day }, signal);
       if (!ref) return null;
       const interest = await request({ action: "receipt", scope, day, key: ref.key }, signal);
-      if (interest) void qc.invalidateQueries({ queryKey: ["wishlist", id, "state"] });
+      if (interest) qc.invalidateQueries({ queryKey: ["wishlist", id, "state"] });
       return { interest, at };
     },
   });

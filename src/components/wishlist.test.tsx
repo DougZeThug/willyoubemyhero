@@ -19,12 +19,12 @@ function show(count: number) {
     kind: "exact",
     label: `Hero ${i}`,
   }));
-  const w = {
+  const wishes = {
     state: { scope: "scope", available: true, live: true, joined: false, items },
     online: true,
     request,
   } as unknown as Wishes;
-  render(<Wishlist w={w} close={vi.fn()} lookup={vi.fn()} backUrl={null} build={vi.fn()} />);
+  render(<Wishlist w={wishes} close={vi.fn()} lookup={vi.fn()} backUrl={null} build={vi.fn()} />);
   return request;
 }
 it("keeps an empty account private until the collector deliberately joins", () => {
