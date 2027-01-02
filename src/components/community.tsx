@@ -119,10 +119,17 @@ export function CommunityPreview({
   onPosted: (story: Story) => void;
 }) {
   const { scope, summary, request } = useCommunity();
-  const [opened, setOpened] = useState<Preview | null>(null);
+  const [token, setOpened] = useState<string | null>(null);
   const step = useBackStep("communitySheet", () => setOpened(null));
   const { submit, pending, error, setError } = useCommunityAction();
   const button = useRef<HTMLButtonElement>(null);
+  const { up, back } = step;
+  const opened = token && token === preview.token ? preview : null;
+  // A name or approval changed while the preview was up. Never substitute
+  // another sentence under a confirmation button.
+  useEffect(() => {
+    if (up && token && !opened) back();
+  }, [up, token, opened, back]);
   if (!scope || !summary?.enabled || !preview.token) return null;
   function post(token: string) {
     void submit(
@@ -145,7 +152,7 @@ export function CommunityPreview({
         detail="Preview what members will see"
         onClick={() => {
           setError("");
-          setOpened(preview);
+          setOpened(preview.token);
           step.take();
         }}
       />
@@ -217,6 +224,11 @@ export function RemoveHighlight({
         This removes {story ? "the post" : "all your posts"} and {story ? "its" : "their"} reactions
         for everyone. Pack, trophy and trade records stay as they are.
       </p>
+      {!story && (
+        <p className="mt-3">
+          This also turns off trade sharing and removes any unposted pack highlight.
+        </p>
+      )}
       <p role="status">{error}</p>
       <button className="nf-btn mt-5 w-full" type="button" disabled={pending} onClick={remove}>
         {pending ? "Removing…" : label}
@@ -325,6 +337,17 @@ export function ReactionPicker({
   );
 }
 
+function reactionCount({ reaction, mine }: Story) {
+  if (!reaction) return null;
+  const total = reaction.cheer + reaction.frame + reaction.sign;
+  if (!total) return mine ? "No reactions yet" : null;
+  if (!mine) return `${total} ${total === 1 ? "reaction" : "reactions"}`;
+  return choices
+    .filter((c) => reaction[c.value] > 0)
+    .map((c) => `${reaction[c.value]} ${c.name}`)
+    .join(" · ");
+}
+
 export function StoryActions({
   story,
   lead,
@@ -337,15 +360,7 @@ export function StoryActions({
   const { reaction, mine } = story;
   if (!reaction && !mine) return null;
   const selected = choices.find((c) => c.value === reaction?.choice);
-  const total = reaction ? reaction.cheer + reaction.frame + reaction.sign : 0;
   const label = mine ? "Remove" : (selected?.name ?? "React");
-  const counts =
-    mine && reaction
-      ? choices
-          .filter((c) => reaction[c.value] > 0)
-          .map((c) => `${reaction[c.value]} ${c.name}`)
-          .join(" · ")
-      : "";
   return (
     <div
       className={cn(
@@ -353,13 +368,7 @@ export function StoryActions({
         lead && "border-t border-dashed border-ink/30 pt-1",
       )}
     >
-      <span className={cn(!lead && "text-muted-foreground")}>
-        {total > 0
-          ? counts || `${total} ${total === 1 ? "reaction" : "reactions"}`
-          : mine && reaction
-            ? "No reactions yet"
-            : null}
-      </span>
+      <span className={cn(!lead && "text-muted-foreground")}>{reactionCount(story)}</span>
       <button
         type="button"
         onClick={select}

@@ -183,7 +183,11 @@ function Week({
   return (
     <>
       {page.newer && (
-        <button type="button" className="nf-btn nf-btn-alt mb-4 w-full" onClick={newest}>
+        <button
+          type="button"
+          className="nf-btn nf-btn-alt fixed top-[calc(env(safe-area-inset-top)+82px)] left-1/2 z-20 max-w-[90vw] -translate-x-1/2"
+          onClick={newest}
+        >
           New highlights
         </button>
       )}
