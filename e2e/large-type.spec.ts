@@ -332,20 +332,28 @@ test("the price of a bonus pull and its button can both be brought whole onto th
 });
 
 test("a ten-letter surname stays together beside the mascot on phones", async ({ page }) => {
-  await asMember(page, "Kit Westerdale");
+  const surname = "Westerdale";
+  const name = `Kit ${surname}`;
+  await asMember(page, name);
   await page.goto("/you");
   const pass = page.getByRole("region", { name: "Collector pass" });
-  const heading = pass.getByRole("heading", { name: "Kit Westerdale" });
+  const heading = pass.getByRole("heading", { name, exact: true });
   await expect(heading).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 360, 390, 430]) {
     await page.setViewportSize({ width, height: 800 });
-    const lines = await heading.evaluate((el) => {
+    const { lines, surnameLines } = await heading.evaluate((el, lastName) => {
+      const text = el.firstChild;
+      if (!(text instanceof Text) || !text.data.endsWith(lastName))
+        throw new Error("Expected the pass heading to end with the surname");
       const range = document.createRange();
-      range.selectNodeContents(el);
-      return Array.from(range.getClientRects(), (rect) => rect.right);
-    });
+      range.selectNodeContents(text);
+      const lines = Array.from(range.getClientRects(), (rect) => rect.right);
+      range.setStart(text, text.length - lastName.length);
+      return { lines, surnameLines: range.getClientRects().length };
+    }, surname);
     expect(lines, `Name at ${width}px`).toHaveLength(2);
+    expect(surnameLines, `Surname at ${width}px`).toBe(1);
     expect(Math.max(...lines)).toBeLessThanOrEqual((await box(pass.locator("img"))).x);
   }
 });
