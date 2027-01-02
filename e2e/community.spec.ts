@@ -116,7 +116,7 @@ test("a deliberate post, two responses and withdrawal across three member sessio
         openedToday: true,
         dealable: true,
         secretsOwned: 0,
-        resetsAt: LEAGUE_DAY + "T04:00:00Z",
+        resetsAt: `${LEAGUE_DAY}T04:00:00Z`,
       });
       mock.set("openPack", packResponse(cards, { fresh: false }));
     }

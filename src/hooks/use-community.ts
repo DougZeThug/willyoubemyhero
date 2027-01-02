@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuthUser } from "./use-account";
@@ -31,16 +31,22 @@ export function takeCommunityTarget() {
 }
 
 export function useFreshThrough(timestamp: number) {
-  const [expired, expire] = useState(0);
-  useEffect(() => {
-    if (!timestamp) return;
-    const timer = setTimeout(() => expire(timestamp), Math.max(0, timestamp + 60000 - Date.now()));
-    return () => clearTimeout(timer);
-  }, [timestamp]);
-  return timestamp > expired && Date.now() - timestamp < 60000;
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      if (!timestamp) return () => {};
+      const timer = setTimeout(notify, Math.max(0, timestamp + 60000 - Date.now()));
+      return () => clearTimeout(timer);
+    },
+    [timestamp],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => timestamp > 0 && Date.now() - timestamp < 60000,
+    () => false,
+  );
 }
 
-export function useCommunity() {
+function useCommunitySession() {
   const session = useMemberSession();
   const account = useAuthUser();
   const sync = useAccountSyncState();
@@ -53,8 +59,6 @@ export function useCommunity() {
       : sync.status !== "idle");
   const active = online && visible && !waiting ? session : null;
   const id = active ? generation(active) : null;
-  const call = useServerFn(communityRequest);
-  const qc = useQueryClient();
   const until = session?.expiresAt;
   useEffect(() => {
     if (!until) return;
@@ -67,6 +71,13 @@ export function useCommunity() {
     check(until);
     return () => clearTimeout(timer);
   }, [until]);
+  return { active, id, session, online, waiting };
+}
+
+export function useCommunity() {
+  const { active, id, session, online, waiting } = useCommunitySession();
+  const call = useServerFn(communityRequest);
+  const qc = useQueryClient();
   const request = useCallback(
     async <A extends CommunityInput>(data: A, signal?: AbortSignal) => {
       const current = () =>
@@ -112,7 +123,7 @@ export function useCommunity() {
   const summary = active && fresh && !query.isError ? (query.data?.value ?? null) : null;
   return {
     summary,
-    scope: summary ? id + "-" + summary.scope : null,
+    scope: summary ? `${id}-${summary.scope}` : null,
     pending: Boolean(
       session && (waiting || (active && (query.isPending || (!fresh && query.isFetching)))),
     ),

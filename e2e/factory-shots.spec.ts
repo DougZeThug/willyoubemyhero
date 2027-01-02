@@ -675,11 +675,17 @@ function communityScene(): Scene {
           await page.setViewportSize(size);
           if (name === "recap")
             await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          if (name === "return" || name === "paused")
+            await page
+              .getByRole("heading", { name: name === "return" ? "Clubhouse" : "Personal" })
+              .evaluate((el) => {
+                window.scrollBy(0, el.getBoundingClientRect().top - 92);
+              });
           await page.waitForTimeout(300);
           const width = await page.evaluate(() => document.documentElement.scrollWidth);
-          if (width > size.width) throw new Error(name + " overflows by " + (width - size.width));
+          if (width > size.width) throw new Error(`${name} overflows by ${width - size.width}`);
           await page.screenshot({
-            path: path.join(dir, name + "-" + size.width + ".png"),
+            path: path.join(dir, `${name}-${size.width}.png`),
             animations: "disabled",
           });
         }
@@ -776,7 +782,9 @@ function communityScene(): Scene {
       mode = "author";
       await you();
       await check(entry).toBeVisible();
-      await entry.scrollIntoViewIfNeeded();
+      await entry.evaluate((el) => {
+        window.scrollBy(0, el.getBoundingClientRect().top - 128);
+      });
     },
   };
 }

@@ -741,7 +741,7 @@ describe("the last flip", () => {
       expect(screen.queryByText(/Preview for/)).toBeNull();
     }
     rerender(summary({ communityDay: day, justFinished: false, revealed: [1, 2, 0] }));
-    expect(screen.getByText("Preview for " + day)).toBeVisible();
+    expect(screen.getByText(`Preview for ${day}`)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Share pack" }));
     expect(screen.queryByText(/Preview for/)).toBeNull();
   });
