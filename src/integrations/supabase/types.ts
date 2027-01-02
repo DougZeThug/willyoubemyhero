@@ -2474,6 +2474,15 @@ export type Database = {
         Args: { _guest_id: string; _participant_id: string }
         Returns: string[]
       }
+      community_request: {
+        Args: {
+          _account?: string
+          _issued: string
+          _me: string
+          _request: Json
+        }
+        Returns: Json
+      }
       create_manual_run: {
         Args: {
           _event_id: string

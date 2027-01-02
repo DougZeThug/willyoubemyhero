@@ -120,6 +120,13 @@
       "when": 1798853400000,
       "tag": "0016_community",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798860668007,
+      "tag": "0017_noop_apply_community",
+      "breakpoints": true
     }
   ]
 }
