@@ -36,7 +36,8 @@ const asMember = (page: Page, name = "Bartholomew Winterbottom") =>
 /** Where it is on the page and not on the glass: a tap can scroll what it is about to hit. */
 async function box(what: Locator) {
   await expect(what).toBeVisible();
-  const at = (await what.boundingBox())!;
+  const at = await what.boundingBox();
+  if (!at) throw new Error(`Could not measure ${what} after it became visible`);
   return { ...at, y: at.y + (await what.evaluate(() => window.scrollY)) };
 }
 
@@ -174,13 +175,14 @@ test("the vault's tools stay on the line of its title, with the layout's sign wh
 
 test("a station's time and its gap to the field are both on the page", async ({ page, server }) => {
   const [first, second] = BUNDLE.splits;
+  if (!first || !second) throw new Error("The station comparison needs two fixture splits");
   server.set("getEventBundle", {
     ...BUNDLE,
     stations: BUNDLE.stations.map((s) => ({ ...s, name: "Basketball", short_name: "Basketball" })),
     // A time with minutes in it is the widest there is, and one without stands above it.
     splits: [
-      { ...first!, segment_time_ms: 59_990 },
-      { ...second!, segment_time_ms: 101_320 },
+      { ...first, segment_time_ms: 59_990 },
+      { ...second, segment_time_ms: 101_320 },
     ],
   });
   await small(page);
@@ -254,6 +256,8 @@ test("a card on your stall keeps its name, beside whatever can be done about it"
   server,
 }) => {
   const name = "Bartholomew Winterbottom";
+  const [card] = BUNDLE.participants;
+  if (!card) throw new Error("The stall needs a roster card in the event fixture");
   server.set("getActiveEvent", { ...BUNDLE.event, dust_enabled: true });
   server.set("getEventBundle", {
     ...BUNDLE,
@@ -267,7 +271,7 @@ test("a card on your stall keeps its name, beside whatever can be done about it"
     sellerId: "p-alice",
     price: 420,
     createdAt: "2026-08-30T00:00:00Z",
-    item: { kind: "roster", eventParticipantId: BUNDLE.participants[0]!.id, edition: "gold" },
+    item: { kind: "roster", eventParticipantId: card.id, edition: "gold" },
     status,
     buyerId: null,
     resolvedAt: status === "active" ? null : "2026-08-31T00:00:00Z",
@@ -315,8 +319,11 @@ test("the price of a bonus pull and its button can both be brought whole onto th
   // Not a strip of it under a title that stands still.
   await expect(buy).toBeInViewport({ ratio: 0.99 });
   const whole = await buy.evaluate((e) => {
-    const [at, glass] = [e, e.closest(".overflow-y-auto")!].map((it) => it.getBoundingClientRect());
-    return at!.top >= glass!.top - 1 && at!.bottom <= glass!.bottom + 1;
+    const container = e.closest(".overflow-y-auto");
+    if (!container) throw new Error("The buy button needs a scrollable sheet");
+    const button = e.getBoundingClientRect();
+    const sheetBounds = container.getBoundingClientRect();
+    return button.top >= sheetBounds.top - 1 && button.bottom <= sheetBounds.bottom + 1;
   });
   expect(whole).toBe(true);
   await page.keyboard.press("Escape");
