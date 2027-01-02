@@ -295,6 +295,23 @@ describe("verified members and revocation", () => {
     ]);
   });
 
+  it("rejects a verified account paired with another player's signed pass", async () => {
+    const user = await one<string>(
+      "INSERT INTO public.account_identities(user_id,participant_id) VALUES(gen_random_uuid(),$1) RETURNING user_id AS r",
+      [alice],
+    );
+    await addCard();
+    const { key } = await publish();
+    const asAccount = (member: string, data: object) =>
+      one("SELECT public.community_request($1,now(),$2,$3) AS r", [member, data, user]);
+    expect(await asAccount(alice, { action: "list" })).toMatchObject({
+      stories: [{ key, mine: true }],
+    });
+    expect(await asAccount(bob, { action: "list" })).toBeNull();
+    expect(await asAccount(bob, { action: "react", key, choice: "sign", version: 0 })).toBeNull();
+    expect(await count("FROM community.reactions")).toBe(0);
+  });
+
   it("admits a standalone collector without cards and retires history on identity loss", async () => {
     expect(await list(outsider)).toBeNull();
     const collector = await one<string>(
@@ -438,6 +455,18 @@ describe("one current reaction", () => {
     expect(await count("FROM community.reactions WHERE choice IS NOT NULL")).toBe(0);
   });
 
+  it("keeps a removal that arrives before the first create on a slow connection", async () => {
+    await addCard();
+    const { key } = await publish();
+    const empty = await react(bob, key, null, 0);
+    expect(empty.reaction).toMatchObject({ choice: null, version: 1 });
+    expect(await react(bob, key, "frame", 0)).toEqual(empty);
+    expect(await react(bob, key, null, 0)).toEqual(empty);
+    expect(await react(bob, key, "sign", 1)).toMatchObject({
+      reaction: { choice: "sign", sign: 1, frame: 0, version: 2 },
+    });
+  });
+
   it("enforces the server write budget per member while leaving reads available", async () => {
     await addCard();
     const { key } = await publish();
@@ -547,6 +576,28 @@ describe("completed swaps", () => {
     await sql(mutation);
     expect((await list(carol)).stories).toEqual([]);
     expect(await react(carol, key, "frame")).toBeNull();
+  });
+
+  it("lets a real trade settle without posting during a concurrent rollout pause", async () => {
+    await save(alice, true);
+    await save(bob, true);
+    const id = await offer();
+    const operator = await newClient();
+    try {
+      await operator.query("BEGIN");
+      await operator.query("UPDATE community.rollout SET trades=false WHERE singleton");
+      // Bound a regression that waits for the operator instead of skipping capture.
+      await sql("SET statement_timeout='5s'");
+      expect(await rpc("accept_trade_offer", [id, bob])).toMatchObject({ ok: true });
+      expect(await storyCount()).toBe(0);
+      await operator.query("COMMIT");
+    } finally {
+      await sql("RESET statement_timeout");
+      await operator.end();
+    }
+    await sql("UPDATE community.rollout SET trades=true WHERE singleton");
+    expect((await list(carol)).stories).toEqual([]);
+    expect(await count("FROM public.trades")).toBe(1);
   });
 
   it("rolls the story back with the trade if the transaction aborts", async () => {
