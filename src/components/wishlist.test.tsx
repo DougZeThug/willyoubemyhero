@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { createQueryWrapper } from "@/test/query";
 import type { Wishes } from "@/hooks/use-wishlist";
 import { Wishlist } from "./wishlist";
 
@@ -39,7 +40,7 @@ it("keeps an empty account private until the collector deliberately joins", () =
 it("explains the cap and keeps removal available", () => {
   show(8);
   expect(screen.getByText(/Your wishlist is full/u)).toBeVisible();
-  expect(screen.getAllByRole("button", { name: /Remove Hero/ })).toHaveLength(8);
+  expect(screen.getAllByRole("button", { name: /Remove Hero/u })).toHaveLength(8);
   expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
 });
 it("keeps a versioned wish until removal is explicitly confirmed", async () => {
@@ -69,4 +70,41 @@ it("keeps keyboard focus inside the decision and restores Remove on Keep", () =>
   expect(keep).toHaveFocus();
   fireEvent.click(keep);
   expect(screen.getByRole("button", { name: "Remove Hero 0" })).toHaveFocus();
+});
+
+it("lets a collector reset a stale page or clear a pack filter after expiry", async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce({ leads: [], cursor: "page-two" })
+    .mockResolvedValue(null);
+  const clearFocus = vi.fn();
+  const w = {
+    state: { scope: "session", available: true, live: true, joined: true, items: [] },
+    online: true,
+    request,
+  } as unknown as Wishes;
+  render(
+    <Wishlist
+      w={w}
+      focus="receipt"
+      clearFocus={clearFocus}
+      close={vi.fn()}
+      lookup={vi.fn()}
+      backUrl={null}
+      build={vi.fn()}
+    />,
+    createQueryWrapper(),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+  fireEvent.click(await screen.findByRole("button", { name: "First page" }));
+  expect(request).toHaveBeenLastCalledWith(
+    expect.objectContaining({ cursor: undefined, focus: "receipt" }),
+    expect.anything(),
+  );
+  const leads = document.getElementById("wishlist-leads");
+  if (!leads) throw new Error("Missing leads region");
+  leads.scrollIntoView = vi.fn();
+  fireEvent.click(screen.getByRole("button", { name: /All matches/u }));
+  expect(leads.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+  expect(clearFocus).toHaveBeenCalledOnce();
 });

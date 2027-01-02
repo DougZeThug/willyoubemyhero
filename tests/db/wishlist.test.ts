@@ -182,7 +182,10 @@ it.each([
   expect(first.offerId).toBe(second.offerId);
   expect(first.retry).not.toBe(second.retry);
   expect(await action(alice, "outcome", { key: terms.key })).toEqual({ offerId: first.offerId });
-  expect(await action(bob, "outcome", { key: terms.key })).toEqual({ offerId: null });
+  expect(await action(bob, "outcome", { key: terms.key })).toEqual({
+    offerId: null,
+    unknown: true,
+  });
   expect((await page(alice)).leads).toHaveLength(0);
   await action(alice, "private");
   expect(
@@ -191,6 +194,58 @@ it.each([
   expect((await read(alice)).items).toHaveLength(0);
   expect((await read(bob)).items).toHaveLength(0);
 });
+it("reviews last copies by concealed print even with a same-name matched keeper", async () => {
+  const { terms } = await pair();
+  const twin = await print("Annie");
+  await give(bob, twin, false);
+  const pulls = await one<string[]>(
+    "select array_agg(id order by tier) r from public.secret_card_pulls where secret_card_id=$1",
+    [twin],
+  );
+  const want = [...terms.want, ...pulls.map((secretPullId) => ({ kind: "secret", secretPullId }))];
+  const edited = { key: terms.key, give: terms.give, want };
+  const flags = await action<{ last: string[] }>(alice, "review", edited);
+  expect(flags).toEqual({ last: [...pulls].sort() });
+  await sql(
+    "insert into public.market_listings(seller_id,kind,secret_pull_id,price) values($1,'secret',$2,1)",
+    [bob, pulls[0]],
+  );
+  expect(await action(alice, "review", edited)).toEqual(flags);
+  await sql("delete from public.market_listings where seller_id=$1", [bob]);
+  const [roster] = await cardIds();
+  const singleton = await one<string>(
+    "insert into public.card_copies(participant_id,event_participant_id,source,edition) values($1,$2,'backfill','gold') returning id r",
+    [bob, roster],
+  );
+  expect(
+    await action(alice, "review", { ...edited, want: [{ kind: "roster", cardCopyId: singleton }] }),
+  ).toBeNull();
+  expect(
+    await action(alice, "review", { ...edited, want: [{ kind: "secret", secretPullId: twin }] }),
+  ).toBeNull();
+  await expect(action(alice, "send", { ...terms, want })).rejects.toThrow();
+  const reviewed = [
+    ...terms.reviewed,
+    ...pulls.map(
+      (pull, index) => `recipient:secret:${pull}:${index === 0 ? "legendary" : "rare"}:last`,
+    ),
+  ].sort();
+  expect(await action(alice, "send", { ...terms, want, reviewed })).toMatchObject({
+    offerId: expect.any(String),
+  });
+});
+
+it("never treats a purged Send record as proof that no offer was sent", async () => {
+  const { terms } = await pair();
+  await action(alice, "send", terms);
+  await sql("delete from wishlist.sent");
+  await sql("delete from wishlist.handles");
+  expect(await action(alice, "outcome", { key: terms.key })).toEqual({
+    offerId: null,
+    unknown: true,
+  });
+});
+
 it("protects a promised keeper after consent withdrawal and on Undo", async () => {
   const { terms } = await pair();
   const { offerId } = await action<{ offerId: string }>(alice, "send", terms);
@@ -238,6 +293,16 @@ it("merges overlap and waits for a promoted daily copy before exposing demand", 
   const { key } = await action<Choice>(alice, "receipt", { day });
   expect(await action(alice, "receipt", { day, key })).toMatchObject({ count: 3, slot: 0 });
   expect((await page(alice)).leads[0].name).toBe("Bob");
+  await sql("delete from wishlist.reveals");
+  await sql("update wishlist.rollout set core=false");
+  expect(await read(alice)).toMatchObject({ live: false, pending: true, items: [] });
+  const paused = await action<Choice>(alice, "receipt", { day });
+  expect(await action(alice, "receipt", { day, key: paused.key })).toEqual({ key: paused.key });
+  const [item] = (await read(alice)).items;
+  expect(await action(alice, "remove", { key: item.key, version: item.version })).toMatchObject({
+    items: [],
+  });
+  await sql("update wishlist.rollout set core=true");
   await sql("update public.pack_opens set late_pull_ids=array[gen_random_uuid()]");
   expect(await action(alice, "receipt", { day, key })).toBeNull();
 });
@@ -274,7 +339,7 @@ it("serializes reverse sends and hides only for the requesting member", async ()
   await action(alice, "undo", { key: hidden.key });
   const propose = async (me: string): Promise<[string, unknown[]]> => {
     const key = (await page(me)).leads[0].key;
-    const d = await action<Prepared>(me, "prepare", { key });
+    const draft = await action<Prepared>(me, "prepare", { key });
     return [
       query,
       [
@@ -284,12 +349,12 @@ it("serializes reverse sends and hides only for the requesting member", async ()
           action: "send",
           key,
           reviewed: [
-            `proposer:secret:${d.give.copy}:${d.give.grade}`,
-            `recipient:secret:${d.want.copy}:${d.want.grade}`,
+            `proposer:secret:${draft.give.copy}:${draft.give.grade}`,
+            `recipient:secret:${draft.want.copy}:${draft.want.grade}`,
           ],
-          recipientId: d.recipientId,
-          give: [{ kind: "secret", secretPullId: d.give.copy }],
-          want: [{ kind: "secret", secretPullId: d.want.copy }],
+          recipientId: draft.recipientId,
+          give: [{ kind: "secret", secretPullId: draft.give.copy }],
+          want: [{ kind: "secret", secretPullId: draft.want.copy }],
         },
       ],
     ];
@@ -421,9 +486,30 @@ it("lets the owner check another exact wish from the same holder", async () => {
 
 it("retires an unsent handle when status wins a race with a delayed Send", async () => {
   const { terms } = await pair();
-  expect(await action(alice, "outcome", { key: terms.key })).toEqual({ offerId: null });
+  const status = await action<{ replacement: string }>(alice, "outcome", { key: terms.key });
+  expect(status).toEqual({ offerId: null, replacement: expect.any(String) });
+  expect(await action(alice, "outcome", { key: terms.key })).toEqual(status);
   expect(await action(alice, "send", terms)).toBeNull();
   expect(await one("select count(*)::int r from public.trade_offers")).toBe(0);
+  expect(await action(bob, "prepare", { key: status.replacement })).toBeNull();
+  expect(await action(alice, "prepare", { key: status.replacement })).toMatchObject({
+    recipientId: bob,
+  });
+  expect(await action(alice, "send", { ...terms, key: status.replacement })).toMatchObject({
+    offerId: expect.any(String),
+  });
+});
+
+it("keeps a replacement bound to the original consent even across an opt-out and rejoin", async () => {
+  const { terms } = await pair();
+  const { replacement } = await action<{ replacement: string }>(alice, "outcome", {
+    key: terms.key,
+  });
+  expect(replacement).toEqual(expect.any(String));
+  await action(bob, "private");
+  await action(bob, "join");
+  expect(await action(alice, "prepare", { key: replacement })).toBeNull();
+  expect(await action(alice, "send", { ...terms, key: replacement })).toBeNull();
 });
 
 it("serializes a concurrent status check against Send", async () => {
@@ -433,7 +519,9 @@ it("serializes a concurrent status check against Send", async () => {
     [query, [alice, { action: "outcome", scope, key: terms.key }]],
     [query, [alice, { action: "send", scope, ...terms }]],
   );
-  expect(outcome).toEqual({ offerId: send?.offerId ?? null });
+  expect(outcome).toEqual(
+    send ? { offerId: send.offerId } : { offerId: null, replacement: expect.any(String) },
+  );
   expect(await one("select count(*)::int r from public.trade_offers")).toBe(send ? 1 : 0);
 });
 
@@ -456,14 +544,17 @@ it("allows a non-attendee to acquire a released party print without joining the 
   await action(alice, "join");
   await action(bob, "join");
   const lead = (await page(alice)).leads[0];
-  const d = await action<Prepared>(alice, "prepare", { key: lead.key });
-  expect(JSON.stringify([lead, d])).not.toMatch(/TESTC0DE99|Private party label|rehearsal/u);
+  const draft = await action<Prepared>(alice, "prepare", { key: lead.key });
+  expect(JSON.stringify([lead, draft])).not.toMatch(/TESTC0DE99|Private party label|rehearsal/u);
   const sent = await action<{ offerId: string }>(alice, "send", {
     key: lead.key,
     recipientId: bob,
-    reviewed: [`proposer:secret:${d.give.copy}:rare`, `recipient:secret:${d.want.copy}:rare`],
-    give: [{ kind: "secret", secretPullId: d.give.copy }],
-    want: [{ kind: "secret", secretPullId: d.want.copy }],
+    reviewed: [
+      `proposer:secret:${draft.give.copy}:rare`,
+      `recipient:secret:${draft.want.copy}:rare`,
+    ],
+    give: [{ kind: "secret", secretPullId: draft.give.copy }],
+    want: [{ kind: "secret", secretPullId: draft.want.copy }],
   });
   expect(await one("select public.accept_trade_offer($1,$2) r", [sent.offerId, bob])).toMatchObject(
     { ok: true },
@@ -510,7 +601,7 @@ it("rearms only after a confirmed absence and cancels expired delivery leases", 
     "insert into wishlist.outbox(actor,consent,installation,session_id,project,episode,league_day,expires,lease,until_at,status) select i.actor,i.consent,i.installation,i.session_id,i.project,a.episode,(now() at time zone 'America/New_York')::date,now()+interval '1 hour',gen_random_uuid(),now()-interval '1 second','claimed' from wishlist.installations i join wishlist.availability a using(actor,consent)",
   );
   // Exercise the real lease checks independently of the switch and wall clock.
-  // Simulate local noon only inside this rolled-back, isolated test transaction.
+  // Simulate local noon in the disposable test database for both workers.
   // The adapter tests cover the New York quiet hours and DST boundaries.
   const worker = await newClient();
   try {
@@ -529,11 +620,16 @@ it("rearms only after a confirmed absence and cancels expired delivery leases", 
     };
     expect(await consume()).toBe(false);
     await worker.query("update wishlist.outbox set until_at=now()+interval '2 minutes'");
-    expect(await consume()).toBe(true);
+    await worker.query("commit");
+    const attempt = "select wishlist.consume(id,lease) r from wishlist.outbox";
+    const results = await together<boolean>([attempt, []], [attempt, []]);
+    expect(results.sort()).toEqual([false, true]);
+    expect(await one("select status r from wishlist.outbox")).toBe("unknown");
     expect(await consume()).toBe(false);
   } finally {
-    await worker.query("rollback");
     await worker.end();
+    await sql("update wishlist.rollout set delivery=false");
+    await sql("alter function wishlist.consume(uuid,uuid) set timezone='America/New_York'");
   }
   expect(await one("select delivery r from wishlist.rollout")).toBe(false);
   await action(alice, "private");

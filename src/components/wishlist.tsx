@@ -204,7 +204,7 @@ function MemberShortcut(props: Shortcut) {
   );
 }
 type Page = "home" | "add" | "card" | "set" | "settings";
-type Props = MatchProps & { w: Wishes; close: () => void; focus?: string };
+type Props = MatchProps & { w: Wishes; close: () => void; focus?: string; clearFocus?: () => void };
 export function Wishlist({ w: wishes, close, ...match }: Props) {
   const [page, set] = useState<Page>("home");
   const [selected, select] = useState<string | null>(null);
@@ -466,7 +466,7 @@ function Home({
   busy: boolean;
   change: ReturnType<typeof useChange>["change"];
   go: (page: Page) => void;
-  match: MatchProps & { focus?: string };
+  match: MatchProps & { focus?: string; clearFocus?: () => void };
   select: (key: string) => void;
 }) {
   const [filtered, filter] = useState<string>();
@@ -480,9 +480,18 @@ function Home({
       {!state.live && <p>Matching paused. You can still remove wishes or turn off matching.</p>}
       {state.available && state.joined && (
         <div id="wishlist-leads">
-          {wish && <button onClick={() => checkWish()}>All matches · Showing {wish.label}</button>}
+          {(wish || match.focus) && (
+            <button
+              onClick={() => {
+                match.clearFocus?.();
+                checkWish();
+              }}
+            >
+              All matches · Showing {wish?.label ?? "pack interest"}
+            </button>
+          )}
           <Matches
-            key={wish?.key}
+            key={wish?.key ?? match.focus}
             select={select}
             w={wishes}
             scope={state.scope}

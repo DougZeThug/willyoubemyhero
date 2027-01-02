@@ -119,7 +119,9 @@ async function press(name: "Accept" | "Decline", answer: object) {
 describe("answering a trade", () => {
   beforeEach(() => vi.clearAllMocks());
   // A message outlives the screen it was said on, so it would be in the next test as well.
-  afterEach(() => void toast.dismiss());
+  afterEach(() => {
+    toast.dismiss();
+  });
 
   it("says it went through, with the mascot on the message to nod at it", async () => {
     await press("Accept", { ok: true, completedCollections: [] });
@@ -185,7 +187,9 @@ it("counts the others an offer can reach, and pairs of copies as one spare each"
 
 describe("what it knows of the offers", () => {
   const state = { isError: false, isPending: false, isFetching: false, isPaused: false };
-  afterEach(() => void (offers.current = {}));
+  afterEach(() => {
+    offers.current = {};
+  });
 
   it.each([
     ["ready", {}],
@@ -207,7 +211,9 @@ describe("what counts as having seen an offer", () => {
   };
   const hide = (hidden: boolean) => {
     vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
-    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
   };
   const turnTo = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));

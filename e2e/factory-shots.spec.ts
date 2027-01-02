@@ -841,6 +841,7 @@ function wishlistScene(): Scene {
         ],
         cursor: null,
       };
+    if (action === "review") return { last: [] };
     if (action === "prepare")
       return mode === "stale"
         ? null
@@ -960,7 +961,8 @@ function wishlistScene(): Scene {
     },
     async act(page) {
       page.setDefaultTimeout(90000);
-      const dir = path.join(OUT, LABEL, "wishlist", String(page.viewportSize()?.width));
+      const initialViewport = page.viewportSize();
+      const dir = path.join(OUT, LABEL, "wishlist", String(initialViewport?.width));
       fs.mkdirSync(dir, { recursive: true });
       const snap = async (name: string) => {
         for (const [width, height, large] of [
@@ -1038,7 +1040,7 @@ function wishlistScene(): Scene {
         .evaluate((el) => el.scrollIntoView({ block: "center" }));
       await snap("neighbors");
       await trade("private");
-      await page.setViewportSize({ width: 390, height: 844 });
+      if (initialViewport) await page.setViewportSize(initialViewport);
     },
   };
 }

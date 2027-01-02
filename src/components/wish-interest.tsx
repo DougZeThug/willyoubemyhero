@@ -13,7 +13,7 @@ export function WishInterest({
   leave: () => void;
 }) {
   const { state, request, id } = useWishlist(true);
-  const scope = state?.live ? state.scope : null;
+  const scope = state?.live || state?.pending ? state.scope : null;
   const qc = useQueryClient();
   const result = useQuery({
     queryKey: ["wishlist", id, scope, "receipt", day],
@@ -34,7 +34,17 @@ export function WishInterest({
   });
   const fresh = useFreshThrough(result.data?.at ?? 0);
   const line = result.data?.interest;
-  if (!scope || !fresh || result.isError || line?.slot !== slot || !line.count || !line.focus)
+  if (
+    !state?.available ||
+    !state.joined ||
+    state.pending ||
+    !scope ||
+    !fresh ||
+    result.isError ||
+    line?.slot !== slot ||
+    !line.count ||
+    !line.focus
+  )
     return null;
   const focus = line.focus;
   return (

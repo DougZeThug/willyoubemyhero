@@ -621,14 +621,19 @@ $$;
 -- Commit 'unknown' before handing off, so a crash cannot repeat a send.
 create or replace function wishlist.consume(_id uuid,_lease uuid) returns boolean
 language plpgsql set search_path=pg_catalog set timezone='America/New_York' as $$
+declare checked_at timestamptz;
 begin
  perform 1 from wishlist.rollout where delivery and notices and core and matching for share;
- if not found or localtime<time '09:00' or localtime>=time '21:00' then return false; end if;
+ if not found then return false; end if;
+ perform 1 from wishlist.outbox where id=_id and lease=_lease and status='claimed' for update;
+ if not found then return false; end if;
+ checked_at:=clock_timestamp();
+ if checked_at::time<time '09:00' or checked_at::time>=time '21:00' then return false; end if;
  update wishlist.outbox o set status='unknown'
  from wishlist.installations i join wishlist.enrolled m on m.id=i.actor and m.consent=i.consent
  join wishlist.availability a on a.actor=m.id and a.consent=m.consent
- where o.id=_id and o.lease=_lease and o.status='claimed' and o.league_day=current_date and o.until_at>now()
- and (i.project,i.session_id)=(o.project,o.session_id) and i.enrolled<a.started and o.expires>now() and (i.installation,i.actor,i.consent)=(o.installation,o.actor,o.consent) and i.expires>now()
+ where o.id=_id and o.lease=_lease and o.status='claimed' and o.league_day=checked_at::date and o.until_at>checked_at
+ and (i.project,i.session_id)=(o.project,o.session_id) and i.enrolled<a.started and o.expires>checked_at and (i.installation,i.actor,i.consent)=(o.installation,o.actor,o.consent) and i.expires>checked_at
  and a.episode=o.episode and a.seen is null and exists(select from wishlist.edges(o.actor) where wish=a.wish);
  return found;
 end $$;
@@ -720,6 +725,33 @@ language sql stable security definer set search_path=pg_catalog as $$
  then wishlist.safe(_offer_id) else true end
 $$;
 
+-- Only report last-copy flags for the exact Trade rows on these two trays.
+-- In particular, no grouping key for same-named concealed prints leaves SQL.
+create or replace function wishlist.review_flags(_me uuid,_peer uuid,d jsonb,q jsonb)
+returns jsonb language sql stable set search_path=pg_catalog as $$
+ with requested as (
+  select _me holder,'give' side,v from jsonb_array_elements(q->'give') v
+  union all select _peer,'want',v from jsonb_array_elements(q->'want') v
+ ), selected as materialized (
+  select distinct i.owner,i.kind,i.print,i.copy,r.side
+  -- Manual rows must not signal somebody else's unrelated pending commitments.
+  -- The caller separately validates the suggested stake through wishlist.pairs.
+  from requested r join wishlist.inventory i on i.owner=r.holder and i.kind=r.v->>'kind'
+    and i.copy=coalesce(r.v->>'cardCopyId',r.v->>'secretPullId')::uuid and i.rank between 1 and 5
+  where (i.kind='secret' and exists(select from wishlist.specials() where id=i.print))
+     or (i.kind='roster' and exists(select from wishlist.roster where id=i.print)
+       and exists(select from public.card_copies c where c.participant_id=i.owner and c.event_participant_id=i.print and c.id<>i.copy))
+ ), last_copies as (
+  select s.copy from selected s where s.kind='secret'
+  and not exists(select from public.secret_card_pulls held where held.participant_id=s.owner
+    and held.secret_card_id=s.print and not exists(select from selected x where x.kind='secret' and x.copy=held.id))
+  and not exists(select from selected x where x.owner<>s.owner and x.kind='secret' and x.print=s.print)
+ )
+ select jsonb_build_object('last',coalesce((select jsonb_agg(copy order by copy) from last_copies),'[]'))
+ where (select count(*) from selected)=(select count(*) from requested)
+ and exists(select from selected s where s.kind=d->s.side->>'kind' and s.copy=(d->s.side->>'copy')::uuid)
+$$;
+
 create or replace function wishlist.deal(_me uuid,_scope uuid,q jsonb) returns jsonb
 language plpgsql set search_path=pg_catalog as $$
 declare d jsonb; peer uuid; k uuid:=(q->>'key')::uuid; result jsonb; oid uuid; op text:=q->>'action'; prior wishlist.sent;
@@ -735,7 +767,7 @@ begin
     return null;
   end if;
  end if;
- select detail into d from wishlist.handles where id=k and actor=_me and scope=_scope and purpose='deal' and expires>now();
+ select detail into d from wishlist.handles where id=k and actor=_me and scope=_scope and purpose='deal' and expires>clock_timestamp();
  if not found then return null; end if;
  peer:=(d->>'partner')::uuid;
  if op='send' and peer is distinct from (q->>'recipientId')::uuid then return null; end if;
@@ -753,6 +785,8 @@ begin
     where peer in(holder,seeker)),now()+interval '7 days')
    returning id into k;
   return jsonb_build_object('key',k);
+ elsif op='review' then
+  return wishlist.review_flags(_me,peer,d,q);
  elsif op='prepare' then
   return jsonb_build_object('recipientId',peer,'name',d->'name','give',wishlist.brief(d->'give',true),
     'want',wishlist.brief(d->'want',false));
@@ -801,6 +835,7 @@ begin
  if not exists(select from wishlist.handles where id=k and actor=_me and purpose='receipt' and scope=_scope
  and detail=rev and expires>now()) then return null; end if;
  insert into wishlist.reveals values(_me,t.day,t.revision) on conflict(actor,day) do update set revision=excluded.revision;
+ if not exists(select from wishlist.enrolled where id=_me) then return jsonb_build_object('key',k); end if;
  with slots as (
  select n-1 slot,s->>'kind' kind,(s->>'id')::uuid print from jsonb_array_elements(t.cards) with ordinality a(s,n)
  where case s->>'kind' when 'roster' then (s->>'heldBefore')::int>0
@@ -824,6 +859,7 @@ end $$;
 create or replace function public.wishlist_request(_me uuid,_issued timestamptz,_account uuid,_request jsonb)
 returns jsonb language plpgsql security definer set search_path=pg_catalog set timezone='America/New_York' set jit=off as $$
 declare op text:=_request->>'action'; m wishlist.members; scope_id uuid; items jsonb; extra jsonb:='{}';
+ old_key uuid; replacement uuid; sent_id uuid; original wishlist.handles;
 begin
  if _issued is null or _me is null or op is null then return null; end if;
  if op='read' and not exists(select from wishlist.rollout where core and _me=any(pilot))
@@ -849,14 +885,36 @@ begin
  if op='outcome' then
    -- This takes the same participant lock as Send and can never create a trade.
    -- Retire an uncommitted key so a delayed Send cannot overtake this answer.
-   delete from wishlist.handles where actor=_me and scope=scope_id and purpose='deal' and id=(_request->>'key')::uuid;
-   return jsonb_build_object('offerId',(select offer from wishlist.sent where actor=_me and key=(_request->>'key')::uuid
-     and terms->>'scope'=scope_id::text));
+   old_key:=(_request->>'key')::uuid;
+   select offer into sent_id from wishlist.sent where actor=_me and key=old_key and terms->>'scope'=scope_id::text;
+   if found then return jsonb_build_object('offerId',sent_id); end if;
+   delete from wishlist.handles where actor=_me and scope=scope_id and purpose='deal' and id=old_key
+     returning * into original;
+   -- Reissue only the same deal, never extend its lifetime. Keep the old key as
+   -- a status-only pointer in case this response is also lost. Prepare and Send
+   -- still check the entire deal (including both consent generations) live.
+   if found and original.expires>clock_timestamp() and m.live and m.matching and m.consent is not null
+     and wishlist.allowed(_me,'retry',30) then
+     insert into wishlist.handles(actor,scope,purpose,detail,expires)
+       values(_me,scope_id,'deal',original.detail,original.expires) returning id into replacement;
+     insert into wishlist.handles(id,actor,scope,purpose,detail,expires)
+       values(old_key,_me,scope_id,'retired',jsonb_build_object('replacement',replacement),original.expires);
+   end if;
+   select h.detail into items from wishlist.handles h join wishlist.handles fresh
+     on fresh.id=(h.detail->>'replacement')::uuid and fresh.purpose='deal' and fresh.actor=_me and fresh.scope=scope_id
+     where h.id=old_key and h.actor=_me and h.scope=scope_id and h.purpose='retired' and h.expires>clock_timestamp()
+       and m.live and m.matching and m.consent is not null;
+   -- Once a receipt has aged out, absence is no longer proof of failure.
+   return jsonb_build_object('offerId',null)||coalesce(items,jsonb_build_object('unknown',true));
  elsif op='remove' then
    delete from wishlist.wishes where actor=_me and id=(_request->>'key')::uuid and version=(_request->>'version')::uuid;
    if not found then return null; end if;
  elsif op='private' then
    update wishlist.accounts set consent=null,generation=gen_random_uuid(),changed=now() where actor=_me;
+ -- While paused, an existing owner can still clear the reveal barrier
+ -- and remove individual wishes. The receipt discloses no interest.
+ elsif op='receipt' and not m.live and exists(select from wishlist.waiting where actor=_me)
+   and wishlist.allowed(_me,'paused_receipt',120) then return wishlist.receipt(_me,scope_id,_request);
  elsif op<>'read' and not m.live then return null;
  elsif not wishlist.allowed(_me,'reads',900) then return null;
  elsif op='receipt' then return wishlist.receipt(_me,scope_id,_request);
@@ -870,8 +928,8 @@ begin
  elsif op='matches' and m.matching and m.consent is not null then
   perform wishlist.reconcile(_me);
   return wishlist.page(_me,scope_id,_request);
- elsif op in ('prepare','send','hide','undo') and m.matching and m.consent is not null then
-   if op='prepare' and not wishlist.allowed(_me,'prepare',60) then return null; end if;
+ elsif op in ('prepare','review','send','hide','undo') and m.matching and m.consent is not null then
+   if op in ('prepare','review') and not wishlist.allowed(_me,'prepare',60) then return null; end if;
    return wishlist.deal(_me,scope_id,_request);
  elsif op='shortcuts' then return wishlist.shortcuts(_me,scope_id,_request);
  elsif op in ('search','source') then return wishlist.picker(_me,scope_id,_request);

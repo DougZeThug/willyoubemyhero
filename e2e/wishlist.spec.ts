@@ -99,6 +99,7 @@ test("the exact reciprocal pair stays editable through Review and Back without s
         ],
         cursor: null,
       };
+    if (action === "review") return { last: [] };
     if (action === "prepare")
       return {
         recipientId: other.pid,
@@ -133,6 +134,7 @@ test("the exact reciprocal pair stays editable through Review and Back without s
   await expect(tray).toContainText("Orbit");
   await builder.getByRole("button", { name: "Review", exact: true }).click();
   await expect(builder.getByRole("button", { name: "Send offer" })).toBeVisible();
+  expect(calls).toContain("review");
   await page.goBack();
   await expect(builder.getByRole("button", { name: "Review", exact: true })).toBeVisible();
   await expect(tray).toContainText("Orbit");

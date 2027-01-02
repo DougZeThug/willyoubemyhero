@@ -25,5 +25,12 @@ export function useSendOutcome(session: MemberSession | null) {
     else pending.delete(session);
     for (const notify of listeners) notify();
   }
-  return [value, remember] as const;
+  // A second status response may arrive after a later Send has begun.
+  function resolve(receipt: Receipt) {
+    const current = session && pending.get(session);
+    if (!current || current.key !== receipt.key || current.scope !== receipt.scope) return false;
+    remember(null);
+    return true;
+  }
+  return [value, remember, resolve] as const;
 }

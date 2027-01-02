@@ -6,6 +6,12 @@ import { cn } from "@/lib/utils";
 
 type Ask = { go: () => void; canTrade: boolean };
 
+/** The pack's own button, while there is anything left in it. */
+const PACK_ACTION: Partial<Record<PackStep["kind"], string>> = {
+  open: "Open today's pack",
+  finish: "Finish your pack",
+};
+
 /**
  * What to say, and what there is to do, about a roster card nobody here has packed.
  *
@@ -81,12 +87,6 @@ export function MissingCard({
     </div>
   );
 }
-
-/** The pack's own button, while there is anything left in it. */
-const PACK_ACTION: Partial<Record<PackStep["kind"], string>> = {
-  open: "Open today's pack",
-  finish: "Finish your pack",
-};
 
 /**
  * A trade is the only one of the two that brings this very card. It leads for whoever can make

@@ -64,6 +64,7 @@ export const wishInput = z.discriminatedUnion("action", [
     focus: key.optional(),
     wish: key.optional(),
   }),
+  z.strictObject({ action: z.literal("review"), scope, key, give: side, want: side }),
   z.strictObject({ action: z.literal("prepare"), scope, key }),
   z.strictObject({ action: z.literal("outcome"), scope, key }),
   z.strictObject({ action: z.literal("hide"), scope, key }),
@@ -117,6 +118,7 @@ export const wishOutput = {
   source: choice,
   shortcuts: z.array(choice.extend({ saved: z.literal(true).optional() }).nullable()).max(24),
   matches: z.object({ leads: z.array(lead).max(3), cursor: key.nullable() }),
+  review: z.object({ last: z.array(key).max(8) }),
   prepare: z.object({
     recipientId: key,
     name: z.string(),
@@ -132,7 +134,11 @@ export const wishOutput = {
     count: z.number().int().positive().optional(),
     focus: key.optional(),
   }),
-  outcome: z.object({ offerId: key.nullable() }),
+  outcome: z.object({
+    offerId: key.nullable(),
+    replacement: key.optional(),
+    unknown: z.literal(true).optional(),
+  }),
   send: z.object({ offerId: key, retry: z.boolean() }).or(z.object({ open: z.literal(true) })),
 };
 export type WishInput = z.infer<typeof wishInput>;

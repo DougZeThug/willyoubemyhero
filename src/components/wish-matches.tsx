@@ -46,6 +46,7 @@ export function Matches(props: Props & { select: (key: string) => void }) {
     return (
       <p>
         Couldn’t check for trades <button onClick={() => query.refetch()}>Try again</button>
+        {cursor && <button onClick={() => setCursor(() => undefined)}>First page</button>}
       </p>
     );
 

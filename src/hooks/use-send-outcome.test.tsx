@@ -15,3 +15,19 @@ it("keeps an unanswered key on a Trade revisit but never across a replacement se
   act(() => revisit.result.current[1](null));
   expect(revisit.result.current[0]).toBeFalsy();
 });
+
+it("consumes status once without clearing a newer attempt", () => {
+  const session = { participantId: "synthetic", expiresAt: 1, token: "local", name: null };
+  const { result } = renderHook(() => useSendOutcome(session));
+  const [, remember, resolve] = result.current;
+  const original = { scope: "session", key: "first" };
+  const retry = { ...original, key: "retry" };
+  act(() => {
+    remember(original);
+    expect(resolve({ ...original, scope: "other" })).toBe(false);
+    expect(resolve(original)).toBe(true);
+    remember(retry);
+    expect(resolve(original)).toBe(false);
+  });
+  expect(result.current[0]).toEqual(retry);
+});
