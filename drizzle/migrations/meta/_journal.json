@@ -134,6 +134,13 @@
       "when": 1798860940963,
       "tag": "0018_wishlist",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798901159230,
+      "tag": "0019_noop_apply_wishlist",
+      "breakpoints": true
     }
   ]
 }

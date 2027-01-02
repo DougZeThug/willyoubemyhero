@@ -2814,6 +2814,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      wishlist_request: {
+        Args: { _account: string; _issued: string; _me: string; _request: Json }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
