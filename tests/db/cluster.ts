@@ -1,7 +1,7 @@
 // A throwaway Postgres, not `supabase start`: no Docker, seconds in CI. bootstrap.sql recreates the
 // roles, publication and storage schema; it proves the database, not the API.
 import { execFile } from "node:child_process";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -142,15 +142,23 @@ export async function startCluster(): Promise<Cluster> {
 
 type PgRunner = (name: string, args: string[]) => Promise<{ stdout: string; stderr: string }>;
 
-/** Every migration, in the order the Supabase CLI would apply them. */
+/** The original Supabase history followed by new migrations in Drizzle journal order. */
 export async function migrationFiles(): Promise<string[]> {
   const dir = path.resolve(import.meta.dirname, "../../supabase/migrations");
-  const names = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
+  // Keep the original Supabase history intact, but install the feed only from
+  // the journal below so a missing production migration fails the RPC tests.
+  const mirrored = new Set([
+    "20270101120000_pull_activity.sql",
+    "20270101120100_pull_delivery.sql",
+  ]);
+  const names = (await readdir(dir)).filter((f) => f.endsWith(".sql") && !mirrored.has(f)).sort();
   const laterDir = path.resolve(import.meta.dirname, "../../drizzle/migrations");
-  // Earlier Drizzle files duplicate the original history; newer changes exist only here.
-  const later = (await readdir(laterDir))
-    .filter((n) => n.endsWith(".sql") && Number(n.slice(0, 4)) >= 12)
-    .sort();
+  // Lovable applies the journal. Reading loose SQL files here could test a function
+  // that never ships. Entries through 0011 duplicate the original history.
+  const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
+    await readFile(path.join(laterDir, "meta/_journal.json"), "utf8"),
+  );
+  const later = journal.entries.filter(({ idx }) => idx >= 12).map(({ tag }) => `${tag}.sql`);
   return [...names.map((n) => path.join(dir, n)), ...later.map((n) => path.join(laterDir, n))];
 }
 

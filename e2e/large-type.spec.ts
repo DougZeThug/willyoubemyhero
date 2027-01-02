@@ -24,13 +24,13 @@ const large = (page: Page, size = "200%") =>
 
 const small = (page: Page) => page.setViewportSize({ width: 320, height: 568 });
 
-const asMember = (page: Page) =>
+const asMember = (page: Page, name = "Bartholomew Winterbottom") =>
   page.addInitScript(
-    (token) => {
+    ({ token, name }) => {
       localStorage.setItem("wwbh:member-token", token);
-      localStorage.setItem("wwbh:member-name", "Bartholomew Winterbottom");
+      localStorage.setItem("wwbh:member-name", name);
     },
-    `m.p-alice.${Date.now() + 60 * 60_000}.signature`,
+    { token: `m.p-alice.${Date.now() + 60 * 60_000}.signature`, name },
   );
 
 /** Where it is on the page and not on the glass: a tap can scroll what it is about to hit. */
@@ -322,6 +322,25 @@ test("the price of a bonus pull and its button can both be brought whole onto th
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   await expect(opener).toBeFocused();
+});
+
+test("a ten-letter surname stays together beside the mascot on phones", async ({ page }) => {
+  await asMember(page, "Kit Westerdale");
+  await page.goto("/you");
+  const pass = page.getByRole("region", { name: "Collector pass" });
+  const heading = pass.getByRole("heading", { name: "Kit Westerdale" });
+  await expect(heading).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width, height: 800 });
+    const lines = await heading.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return Array.from(range.getClientRects(), (rect) => rect.right);
+    });
+    expect(lines, `Name at ${width}px`).toHaveLength(2);
+    expect(Math.max(...lines)).toBeLessThanOrEqual((await box(pass.locator("img"))).x);
+  }
 });
 
 test("one card held up stands clear of the buttons, and the pass is whole", async ({
