@@ -14,10 +14,18 @@ declare module "@tanstack/react-router" {
     recapIntro?: true;
     pullSettings?: true;
     pullViewer?: true;
+    communitySheet?: true;
   }
 }
 
-type Step = "vaultCard" | "cardLooks" | "cardAlso" | "recapIntro" | "pullSettings" | "pullViewer";
+type Step =
+  | "vaultCard"
+  | "cardLooks"
+  | "cardAlso"
+  | "recapIntro"
+  | "pullSettings"
+  | "pullViewer"
+  | "communitySheet";
 
 /** How far back what lies under it is. */
 export const stepsBack = (step: Step | null, state: HistoryState) =>

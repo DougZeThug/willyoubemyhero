@@ -1,0 +1,72 @@
+.nf-community {
+  overflow-wrap: anywhere;
+}
+.nf-community .nf-page-head {
+  margin-bottom: 18px;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.nf-community .nf-page-head .nf-title {
+  --title-size: clamp(1.75rem, 8.8vw, 3rem);
+}
+.nf-community :focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: -3px;
+}
+.nf-community .nf-btn:not(.nf-btn-alt, .nf-btn-ghost):focus-visible,
+.nf-community-ticket :focus-visible {
+  outline-color: var(--ink);
+}
+.nf-community-ticket {
+  --title-ink: var(--ink);
+  --title-size: clamp(2rem, 9.8vw, 3.375rem);
+  color: var(--ink);
+  background: var(--paper);
+  padding: 17px 18px 10px;
+  clip-path: polygon(
+    0 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% 100%,
+    10px 100%,
+    0 calc(100% - 10px)
+  );
+}
+.nf-community-ticket .nf-mark {
+  color: var(--raised);
+}
+.nf-community-pose {
+  --title-size: 1.875rem;
+}
+.nf-community-pose .nf-title {
+  text-wrap: pretty;
+}
+@media (max-width: 22rem) {
+  .nf-community .nf-page-head {
+    flex-wrap: wrap;
+  }
+  .nf-community .nf-page-head > div {
+    flex: 1 0 min(100%, 190px);
+  }
+  .nf-community-pose {
+    flex-wrap: wrap-reverse;
+  }
+  .nf-community-pose > div {
+    flex-basis: 9rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nf-settle {
+    animation: nf-settle 190ms var(--ease-out);
+  }
+}
+@keyframes nf-settle {
+  from {
+    scale: 1.07;
+    rotate: -4deg;
+  }
+  to {
+    scale: 1;
+    rotate: 0deg;
+  }
+}
