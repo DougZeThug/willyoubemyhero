@@ -18,7 +18,7 @@ const privateRead = {
 function useExpired(start: number | undefined) {
   const [expired, setExpired] = useState<number>();
   useEffect(() => {
-    if (!start) return;
+    if (!start) return undefined;
     const timer = window.setTimeout(
       () => setExpired(start),
       Math.max(0, start + 60_000 - Date.now()),
@@ -58,7 +58,7 @@ export function useHighlights(scope: string, request: CommunityRequest) {
 
   function restart() {
     head.current = null;
-    void client.resetQueries({ queryKey: key, exact: true });
+    client.resetQueries({ queryKey: key, exact: true });
   }
 
   async function reconcile(id: string, replacement: Story | null) {
@@ -76,7 +76,7 @@ export function useHighlights(scope: string, request: CommunityRequest) {
           })),
         },
     );
-    void query.refetch();
+    query.refetch();
   }
   return {
     query,

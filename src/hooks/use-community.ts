@@ -33,7 +33,7 @@ export function takeCommunityTarget() {
 export function useFreshThrough(timestamp: number) {
   const subscribe = useCallback(
     (notify: () => void) => {
-      if (!timestamp) return () => {};
+      if (!timestamp) return () => undefined;
       const timer = setTimeout(notify, Math.max(0, timestamp + 60000 - Date.now()));
       return () => clearTimeout(timer);
     },
@@ -61,7 +61,7 @@ function useCommunitySession() {
   const id = active ? generation(active) : null;
   const until = session?.expiresAt;
   useEffect(() => {
-    if (!until) return;
+    if (!until) return undefined;
     let timer: ReturnType<typeof setTimeout>;
     function check(expiry: number) {
       const left = expiry - Date.now();
@@ -99,7 +99,7 @@ export function useCommunity() {
       });
       if (!current()) throw new Error("Session changed");
       if (!["list", "summary", "sharing", "preview"].includes(data.action))
-        void qc.invalidateQueries({ queryKey: communitySummaryKey(id) });
+        qc.invalidateQueries({ queryKey: communitySummaryKey(id) });
       // The server chooses and validates the output schema by this discriminant.
       return response as CommunityOutput[A["action"]] | null;
     },
@@ -130,7 +130,7 @@ export function useCommunity() {
     failed: Boolean(active && query.isError),
     offline: !online,
     retry: () => {
-      void query.refetch();
+      query.refetch();
     },
     request,
   };

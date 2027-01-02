@@ -39,7 +39,7 @@ it("discards late reads on account lookup, member replacement and sign-out", asy
   act(() => setAccountSyncState({ status: "syncing", userId: "b", message: null }));
   expect(result.current.scope).toBeNull();
   act(() => signIn("bob"));
-  await act(async () => finish(visible));
+  await act(() => finish(visible));
   expect(result.current.summary).toBeNull();
   act(() => setAccountSyncState({ status: "idle", userId: null, message: null }));
   await waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
@@ -51,7 +51,7 @@ it("discards late reads on account lookup, member replacement and sign-out", asy
         .getAll()
         .map((q) => q.queryKey),
     ),
-  ).not.toMatch(/alice|bob|signed|headline/);
+  ).not.toMatch(/alice|bob|signed|headline/u);
   act(() => clearMemberToken());
   expect(result.current.summary).toBeNull();
 });
@@ -62,7 +62,7 @@ it("will not send a pending tap with a new code for the same player", async () =
   const { result } = renderHook(() => useCommunity(), createQueryWrapper());
   await waitFor(() => expect(result.current.summary).toEqual(visible));
   const network = vi.spyOn(globalThis, "fetch");
-  rpc.mockImplementationOnce(async ({ fetch: send }) => {
+  rpc.mockImplementationOnce(({ fetch: send }) => {
     act(() => signIn("alice", "replacement"));
     return send("http://localhost/");
   });

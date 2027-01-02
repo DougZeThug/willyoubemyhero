@@ -660,7 +660,8 @@ function communityScene(): Scene {
       fs.mkdirSync(dir, { recursive: true });
       const snap = async (name: string) => {
         await page.evaluate(() => document.fonts.ready);
-        const original = page.viewportSize()!;
+        const original = page.viewportSize();
+        if (!original) throw new Error("The factory needs an explicit viewport");
         // Exercise reflow on rotation and at large type without resetting the sheet.
         const sizes =
           original.width === 390
@@ -692,7 +693,7 @@ function communityScene(): Scene {
         await page.setViewportSize(original);
       };
       await toSummary(page);
-      const post = page.getByRole("button", { name: /Post highlight.*Preview/ });
+      const post = page.getByRole("button", { name: /Post highlight.*Preview/u });
       if (LABEL === "after") await check(post).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await snap("recap");
@@ -709,7 +710,7 @@ function communityScene(): Scene {
       }
       const you = async () => {
         await page.goto("/you");
-        await check(page.getByRole("heading", { name: /Alice Ace/i })).toBeVisible();
+        await check(page.getByRole("heading", { name: /Alice Ace/iu })).toBeVisible();
         await page
           .getByRole("heading", { name: "Personal" })
           .evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -724,9 +725,9 @@ function communityScene(): Scene {
       await entry.scrollIntoViewIfNeeded();
       await snap("return");
       await entry.click();
-      await check(page.getByText(/1 Cheer.*1 Frame it/)).toBeVisible();
+      await check(page.getByText(/1 Cheer.*1 Frame it/u)).toBeVisible();
       await snap("author");
-      await page.getByRole("button", { name: /^Remove —/ }).click();
+      await page.getByRole("button", { name: /^Remove —/u }).click();
       await check(dialog).toBeVisible();
       await snap("remove");
       await close();
@@ -743,22 +744,22 @@ function communityScene(): Scene {
       await check(page.getByText("Quiet week")).toBeVisible();
       await snap("empty");
       await refresh("quiet");
-      await check(page.getByRole("button", { name: /^React —/ })).toBeVisible();
+      await check(page.getByRole("button", { name: /^React —/u })).toBeVisible();
       await snap("quiet");
       await refresh("busy");
       await check(page.getByText("Show earlier")).toBeVisible();
       await snap("busy");
       const start = Date.now();
       await page
-        .getByRole("button", { name: /^React —/ })
+        .getByRole("button", { name: /^React —/u })
         .first()
         .click();
-      await dialog.getByRole("button", { name: /Frame it/ }).click();
-      const selected = page.getByRole("button", { name: /^Frame it —/ }).first();
+      await dialog.getByRole("button", { name: /Frame it/u }).click();
+      const selected = page.getByRole("button", { name: /^Frame it —/u }).first();
       await check(selected).toBeVisible();
       console.log("Two automated taps to confirmation (ms)", Date.now() - start);
       await selected.click();
-      await check(dialog.getByRole("button", { name: /Frame it/ })).toHaveAttribute(
+      await check(dialog.getByRole("button", { name: /Frame it/u })).toHaveAttribute(
         "aria-pressed",
         "true",
       );

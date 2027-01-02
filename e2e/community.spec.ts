@@ -95,7 +95,8 @@ test("a deliberate post, two responses and withdrawal across three member sessio
     }
   };
   // Separate storage contexts, with the same intercepted service.
-  const browser = context.browser()!;
+  const browser = context.browser();
+  if (!browser) throw new Error("The journey needs separate browser contexts");
   const cards = [
     rosterSlot("ep-alice"),
     rosterSlot("ep-bob"),
@@ -140,9 +141,9 @@ test("a deliberate post, two responses and withdrawal across three member sessio
     await annie.goto("/community");
     await expect(annie.getByText("Quiet week")).toBeVisible();
     expect(previews).toBe(0);
-    await page.getByRole("button", { name: /reveal all/i }).click();
+    await page.getByRole("button", { name: /reveal all/iu }).click();
     await expect(packRecap(page)).toBeVisible();
-    const post = page.getByRole("button", { name: /Post highlight.*Preview/ });
+    const post = page.getByRole("button", { name: /Post highlight.*Preview/u });
     await post.click();
     await expect(page.getByRole("dialog").getByText(headline)).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
@@ -156,21 +157,21 @@ test("a deliberate post, two responses and withdrawal across three member sessio
     await post.click();
     server.delay("communityRequest", 350);
     await page.getByRole("dialog").getByRole("button", { name: "Post highlight" }).dblclick();
-    await expect(page.getByRole("link", { name: /View in What’s Happening/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /View in What’s Happening/u })).toBeVisible();
     expect(posts).toBe(1);
     const replay = await reader("ryan");
     try {
       await replay.goto("/players/pack");
       await tearPack(replay);
       await expect(replay.getByText("View in What’s Happening")).toHaveCount(0);
-      await replay.getByRole("button", { name: /reveal all/i }).click();
-      await expect(replay.getByRole("link", { name: /View in What’s Happening/ })).toBeVisible();
+      await replay.getByRole("button", { name: /reveal all/iu }).click();
+      await expect(replay.getByRole("link", { name: /View in What’s Happening/u })).toBeVisible();
       expect(posts).toBe(1);
     } finally {
       await replay.close();
     }
     const respond = async (phone: Page, label: string) => {
-      await phone.getByRole("button", { name: /^(React|Frame it|Sign it) —/ }).click();
+      await phone.getByRole("button", { name: /^(React|Frame it|Sign it) —/u }).click();
       await phone
         .getByRole("dialog")
         .getByRole("button", { name: new RegExp(label) })
@@ -183,16 +184,16 @@ test("a deliberate post, two responses and withdrawal across three member sessio
     await respond(third, "Cheer");
     await page.goto("/you");
     await page.getByText("2 reactions to your pull").click();
-    await expect(page.getByText(/1 Cheer.*1 Frame it/)).toBeVisible();
-    await expect(page.getByRole("button", { name: /^React —/ })).toHaveCount(0);
+    await expect(page.getByText(/1 Cheer.*1 Frame it/u)).toBeVisible();
+    await expect(page.getByRole("button", { name: /^React —/u })).toHaveCount(0);
     await respond(annie, "Sign it");
     await respond(annie, "Remove reaction");
     expect([...choices.values()]).toEqual(["cheer"]);
-    await annie.getByRole("button", { name: /^React —/ }).click();
-    await page.getByRole("button", { name: /^Remove —/ }).click();
+    await annie.getByRole("button", { name: /^React —/u }).click();
+    await page.getByRole("button", { name: /^Remove —/u }).click();
     await page.getByRole("button", { name: "Remove highlight" }).click();
     await expect(page.getByText("Quiet week")).toBeVisible();
-    await annie.getByRole("button", { name: /Frame it/ }).click();
+    await annie.getByRole("button", { name: /Frame it/u }).click();
     await expect(annie.getByText("Quiet week")).toBeVisible();
   } finally {
     await annie.close();

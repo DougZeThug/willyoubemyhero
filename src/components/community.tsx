@@ -36,6 +36,17 @@ const choices = [
   { value: "sign", name: "Sign it", icon: PenLine, pose: "sign" },
 ] as const;
 
+function CommunityDrawerHeader({ title, close }: { title: string; close: () => void }) {
+  return (
+    <div className="mb-4 flex items-center justify-between gap-2 border-b border-line py-2">
+      <DrawerTitle>{title}</DrawerTitle>
+      <button type="button" aria-label="Close" className="nf-round" onClick={close}>
+        <X aria-hidden size={20} />
+      </button>
+    </div>
+  );
+}
+
 function CommunityDrawer({
   title,
   description,
@@ -72,12 +83,7 @@ function CommunityDrawer({
         }}
       >
         <div className="overflow-y-auto overscroll-contain px-5 pb-5 text-body">
-          <div className="mb-4 flex items-center justify-between gap-2 border-b border-line py-2">
-            <DrawerTitle>{title}</DrawerTitle>
-            <button type="button" aria-label="Close" className="nf-round" onClick={close}>
-              <X aria-hidden size={20} />
-            </button>
-          </div>
+          <CommunityDrawerHeader title={title} close={close} />
           <DrawerDescription className="sr-only">{description}</DrawerDescription>
           {children}
         </div>
@@ -132,10 +138,13 @@ export function CommunityPreview({
   }, [up, token, opened, back]);
   if (!scope || !summary?.enabled || !preview.token) return null;
   function post(token: string) {
-    void submit(
+    submit(
       () => request({ action: "post", token }),
       (story) => {
-        if (!story) return setError("This preview has expired. Cancel and preview again.");
+        if (!story) {
+          setError("This preview has expired. Cancel and preview again.");
+          return;
+        }
         step.back();
         button.current?.focus({ preventScroll: true });
         onPosted(story);
@@ -205,7 +214,7 @@ export function RemoveHighlight({
 }) {
   const { submit, pending, error } = useCommunityAction();
   function remove() {
-    void submit(
+    submit(
       () => request(story ? { action: "remove", key: story.key } : { action: "withdraw" }),
       (result) => removed(Boolean(result)),
       "Couldn’t confirm removal. Try again.",
@@ -257,7 +266,7 @@ export function ReactionPicker({
   const { submit, pending, error, setError } = useCommunityAction();
   const reduced = usePrefersReducedMotion();
   useEffect(() => {
-    if (!success) return;
+    if (!success) return undefined;
     const id = window.setTimeout(close, reduced ? 0 : 200);
     return () => window.clearTimeout(id);
   }, [close, reduced, success]);
@@ -266,7 +275,7 @@ export function ReactionPicker({
   function send(choice: Choice | null, version: number) {
     if (choice === saved || success || pending) return;
     setPose(choice ?? "cheer");
-    void submit(
+    submit(
       () => request({ action: "react", key: story.key, choice, version }),
       (result) => {
         settle(result);
@@ -449,9 +458,9 @@ export function CommunitySharing({
   const [message, setMessage] = useState("");
   const { submit, pending, error } = useCommunityAction();
   const story = sharing?.stories.find((s) => s.key === removing);
-  const refresh = () => void query.refetch();
+  const refresh = () => query.refetch();
   function saved(value: boolean, version: number) {
-    void submit(
+    submit(
       () => request({ action: "save", value, version }),
       (result) => {
         setMessage(

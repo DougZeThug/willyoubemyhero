@@ -197,14 +197,14 @@ function Week({
           {query.isFetchNextPageError ? (
             <ReadFailed
               says="Couldn’t load earlier highlights."
-              onRetry={() => void query.fetchNextPage()}
+              onRetry={() => query.fetchNextPage()}
             />
           ) : query.hasNextPage ? (
             <button
               type="button"
               className="nf-btn nf-btn-alt mt-5 w-full"
               disabled={query.isFetching}
-              onClick={() => void query.fetchNextPage()}
+              onClick={() => query.fetchNextPage()}
             >
               {query.isFetchingNextPage ? "Loading…" : "Show earlier"}
             </button>
@@ -219,7 +219,7 @@ function Week({
         type="button"
         className="nf-btn nf-btn-ghost mx-auto mt-3 flex text-label"
         disabled={query.isFetching}
-        onClick={() => void query.refetch()}
+        onClick={() => query.refetch()}
       >
         <RefreshCw aria-hidden size={15} />
         Refresh
@@ -254,14 +254,14 @@ function Highlights({
     setSelection(item);
     step.take();
   }
-  const refresh = () => void feed.query.refetch();
+  const refresh = () => feed.query.refetch();
   function finish(message: string) {
     setMessage(message);
     back();
     document.querySelector<HTMLElement>("#main")?.focus({ preventScroll: true });
   }
   useEffect(() => {
-    if (!up || !missing) return;
+    if (!up || !missing) return undefined;
     const timer = window.setTimeout(() => {
       setMessage("This highlight is no longer available.");
       back();
@@ -273,7 +273,7 @@ function Highlights({
   function reconcile(current: Story, replacement: Story | null, removed = false) {
     if (!replacement)
       finish(removed ? "Highlight removed." : "This highlight is no longer available.");
-    void feed.reconcile(current.key, replacement);
+    feed.reconcile(current.key, replacement);
   }
   return (
     <>

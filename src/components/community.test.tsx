@@ -114,8 +114,8 @@ describe("the weekly feed", () => {
   it("sends one versioned choice, keeps a checked tap inert and removes explicitly", async () => {
     let current = first;
     const writes: CommunityInput[] = [];
-    session.request.mockImplementation(async (input: CommunityInput) => {
-      if (input.action !== "react") return { ...page, stories: [current] };
+    session.request.mockImplementation((input: CommunityInput) => {
+      if (input.action !== "react") return Promise.resolve({ ...page, stories: [current] });
       writes.push(input);
       current = {
         ...first,
@@ -127,25 +127,25 @@ describe("the weekly feed", () => {
           version: writes.length,
         },
       };
-      return current;
+      return Promise.resolve(current);
     });
     const { history } = mount();
-    fireEvent.click(await screen.findByRole("button", { name: /^React/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^React/u }));
     const picker = within(await dialog());
     expect(JSON.stringify(history.location)).not.toContain(first.key);
-    const frame = picker.getByRole("button", { name: /Frame it/ });
+    const frame = picker.getByRole("button", { name: /Frame it/u });
     fireEvent.pointerEnter(frame);
     expect(document.querySelector("img")).toHaveAttribute("src", "/brand/poses/camera.webp");
     fireEvent.click(frame);
     fireEvent.click(frame);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(writes).toEqual([{ action: "react", key: first.key, version: 0, choice: "frame" }]);
-    fireEvent.click(await screen.findByRole("button", { name: /^Frame it/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Frame it/u }));
     const saved = within(await dialog());
-    fireEvent.click(saved.getByRole("button", { name: /Frame it/, pressed: true }));
+    fireEvent.click(saved.getByRole("button", { name: /Frame it/u, pressed: true }));
     expect(writes).toHaveLength(1);
     fireEvent.click(saved.getByRole("button", { name: "Remove reaction" }));
-    await screen.findByRole("button", { name: /^React/ });
+    await screen.findByRole("button", { name: /^React/u });
     expect(writes[1]).toEqual({ action: "react", key: first.key, version: 1, choice: null });
   });
 
@@ -154,21 +154,21 @@ describe("the weekly feed", () => {
       .mockResolvedValueOnce(page)
       .mockRejectedValueOnce(new Error())
       .mockResolvedValueOnce(page)
-      .mockImplementation(async (input: CommunityInput) => {
+      .mockImplementation((input: CommunityInput) => {
         const changed = {
           ...first,
           reaction: { ...first.reaction, choice: "sign", sign: 1, version: 2 },
         };
-        return input.action === "list" ? { ...page, stories: [changed] } : changed;
+        return Promise.resolve(input.action === "list" ? { ...page, stories: [changed] } : changed);
       });
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: /^React/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^React/u }));
     const picker = within(await dialog());
-    fireEvent.click(picker.getByRole("button", { name: /^Cheer/ }));
-    await picker.findByText(/Couldn’t confirm your reaction/);
-    fireEvent.click(picker.getByRole("button", { name: /^Cheer/ }));
-    await picker.findByText(/changed elsewhere/);
-    await picker.findByRole("button", { name: /Sign it/, pressed: true });
+    fireEvent.click(picker.getByRole("button", { name: /^Cheer/u }));
+    await picker.findByText(/Couldn’t confirm your reaction/u);
+    fireEvent.click(picker.getByRole("button", { name: /^Cheer/u }));
+    await picker.findByText(/changed elsewhere/u);
+    await picker.findByRole("button", { name: /Sign it/u, pressed: true });
   });
 
   it("leaves reading and withdrawal available without reactions", async () => {
@@ -180,9 +180,9 @@ describe("the weekly feed", () => {
       ],
     });
     mount();
-    await screen.findByRole("button", { name: /^Remove/ });
-    expect(screen.queryByRole("button", { name: /^React/ })).toBeNull();
-    expect(screen.queryByText(/reactions/)).toBeNull();
+    await screen.findByRole("button", { name: /^Remove/u });
+    expect(screen.queryByRole("button", { name: /^React/u })).toBeNull();
+    expect(screen.queryByText(/reactions/u)).toBeNull();
   });
 
   it("drops a withdrawn story while its picker is open", async () => {
@@ -191,9 +191,9 @@ describe("the weekly feed", () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValue({ ...page, stories: [] });
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: /^React/ }));
-    fireEvent.click(within(await dialog()).getByRole("button", { name: /^Cheer/ }));
-    await screen.findByText(/no longer available/);
+    fireEvent.click(await screen.findByRole("button", { name: /^React/u }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: /^Cheer/u }));
+    await screen.findByText(/no longer available/u);
     await screen.findByText("Quiet week");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByText(first.headline)).toBeNull();
@@ -209,8 +209,8 @@ describe("the weekly feed", () => {
       .mockResolvedValue({ ...page, stories: [] });
     mount();
     await screen.findByText("1 Sign it");
-    expect(screen.queryByRole("button", { name: /^React/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Remove/ }));
+    expect(screen.queryByRole("button", { name: /^React/u })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Remove/u }));
     fireEvent.click(within(await dialog()).getByRole("button", { name: "Remove highlight" }));
     await screen.findByText("Quiet week");
     expect(session.request.mock.calls[1]?.[0]).toEqual({ action: "remove", key: first.key });
@@ -226,7 +226,7 @@ describe("deliberate publication", () => {
         onPosted={posted}
       />
     ));
-    const open = await screen.findByRole("button", { name: /Post highlight/ });
+    const open = await screen.findByRole("button", { name: /Post highlight/u });
     fireEvent.click(open);
     await dialog();
     act(() => history.back());
@@ -247,19 +247,19 @@ describe("deliberate publication", () => {
 
   it("requires Save for a trade and sends the original generation", async () => {
     const settings = { enabled: true, trades: true, optedIn: false, version: 3, stories: [] };
-    session.request.mockImplementation(async (input: CommunityInput) => {
-      if (input.action === "list") return page;
+    session.request.mockImplementation((input: CommunityInput) => {
+      if (input.action === "list") return Promise.resolve(page);
       if (input.action === "save") {
         settings.optedIn = input.value;
         settings.version += 1;
       }
-      return { ...settings };
+      return Promise.resolve({ ...settings });
     });
     mount();
     fireEvent.click(await screen.findByRole("button", { name: "Community sharing" }));
     const sheet = within(await dialog());
     fireEvent.click(
-      await sheet.findByRole("button", { name: /Share completed trades/, pressed: false }),
+      await sheet.findByRole("button", { name: /Share completed trades/u, pressed: false }),
     );
     expect(session.request).toHaveBeenCalledTimes(2);
     fireEvent.click(sheet.getByRole("button", { name: "Save" }));
