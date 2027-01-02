@@ -1,6 +1,7 @@
+import { useAdminMenu } from "@/hooks/use-admin-menu";
 import { useCommunity } from "@/hooks/use-community";
 import { Link } from "@tanstack/react-router";
-import { Award, ChevronRight, IdCard, Newspaper, type LucideIcon } from "lucide-react";
+import { Settings2, Award, ChevronRight, IdCard, Newspaper, type LucideIcon } from "lucide-react";
 import { DeviceSettings } from "@/components/device-settings";
 import {
   Drawer,
@@ -53,6 +54,7 @@ export function SiteMenu({
               onGo={close}
             />
             {open && <CommunityMenuLine close={close} />}
+            {open && <AdminMenuLine close={close} />}
             {events.map((row) => (
               <MenuLine
                 key={row.to}
@@ -118,6 +120,19 @@ function CommunityMenuLine({ close }: { close: () => void }) {
       icon={Newspaper}
       label="What’s Happening"
       hint={summary.trades ? "Pulls, sets and trades" : "Pulls and sets"}
+      onGo={close}
+    />
+  ) : null;
+}
+
+function AdminMenuLine({ close }: { close: () => void }) {
+  const allowed = useAdminMenu();
+  return allowed ? (
+    <MenuLine
+      to="/admin"
+      icon={Settings2}
+      label="Admin console"
+      hint="Timing, cards, people and features"
       onGo={close}
     />
   ) : null;

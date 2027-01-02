@@ -7,6 +7,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SiteMenu } from "./site-menu";
 import { eventTabs, navTabs } from "@/lib/nav";
 
+const access = vi.hoisted(() => vi.fn(() => false));
+vi.mock("@/hooks/use-admin-menu", () => ({ useAdminMenu: access }));
+
 const community = vi.hoisted(() => ({
   summary: null as null | { enabled: boolean; trades: boolean },
 }));
@@ -47,6 +50,17 @@ const places = () =>
     .map((a) => a.getAttribute("href"));
 
 describe("SiteMenu", () => {
+  it("gives admins a direct console link that closes the menu", async () => {
+    access.mockReturnValue(true);
+    try {
+      const close = open(["league", "board"]);
+      expect(places()).toEqual(["/you", "/admin"]);
+      await userEvent.click(screen.getByRole("link", { name: /Admin console/u }));
+      expect(close).toHaveBeenCalledExactlyOnceWith(false);
+    } finally {
+      access.mockReturnValue(false);
+    }
+  });
   it("keeps the community link below the pass even between seasons", () => {
     community.summary = { enabled: true, trades: false };
     try {

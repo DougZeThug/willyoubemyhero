@@ -210,6 +210,7 @@ export const packResponse = (
 
 export const DEFAULT_RESPONSES: Responses = {
   getActiveEvent: BUNDLE.event,
+  getAdminMenuAccess: false,
   getEventBundle: BUNDLE,
   getEventSocial: { reactions: [], comments: [] },
   getAwards: { awards: [], lockedAtRead: false },

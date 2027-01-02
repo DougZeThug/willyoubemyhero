@@ -804,8 +804,23 @@ test.describe("phone sweeps", () => {
       "wwbh:admin-token",
       `${EVENT_ID}.${Date.now() + 12 * 3600_000}.e2e-signature`,
     ] as const);
-    await page.goto("/admin");
-    await expect(page.getByRole("heading", { name: /timing console/i })).toBeVisible();
+    server.set("getAdminMenuAccess", true);
+    await page.goto("/players");
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    const menu = page.getByRole("dialog");
+    await menu.getByRole("link", { name: /^Admin console/iu }).click();
+    await expect(page).toHaveURL(/\/admin$/u);
+    await expect(menu).toBeHidden();
+    const tools = page.getByRole("navigation", { name: "Admin tools" });
+    await tools.getByRole("button", { name: "People" }).click();
+    for (const name of ["Member Codes", "Combine Roster", "Card Ownership Audit"]) {
+      await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    }
+    await tools.getByRole("button", { name: "Features" }).click();
+    await expect(page.getByText(/Sign in with your admin account/u)).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Private wishlists" })).toHaveCount(0);
+    await tools.getByRole("button", { name: "Timing" }).click();
+    await expect(page.getByRole("heading", { name: /timing console/iu })).toBeVisible();
 
     /**
      * Presses each corner of the 44px square and requires the control to answer.
@@ -858,6 +873,7 @@ test.describe("phone sweeps", () => {
       return dead;
     };
 
+    await page.getByRole("button", { name: "Event", exact: true }).click();
     // The nav-rows panel, one switch per row. Toggling is local draft state until
     // Save, so pressing it four times writes nothing.
     //
@@ -869,7 +885,10 @@ test.describe("phone sweeps", () => {
       .first()
       .click();
     expect(
-      await cornersRespond(page.locator('[role="switch"]:not([disabled])').first(), "switch"),
+      await cornersRespond(
+        page.locator('[role="switch"]:not([disabled]):visible').first(),
+        "switch",
+      ),
       "Part of the switch's 44px square is a dead zone. The ::before in " +
         "ui/switch.tsx is what provides it; check `relative` is still on the root.",
     ).toEqual([]);
@@ -920,7 +939,8 @@ test.describe("phone sweeps", () => {
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
 
-    // And the app's only Checkbox, two disclosures deep: the Card Prompt Studio
+    await page.getByRole("button", { name: "Cards", exact: true }).click();
+    // The batch Checkbox, two disclosures deep: the Card Prompt Studio
     // panel, then Batch Production inside it. Reaching it is the point — EXEMPT
     // exempts every role="checkbox" in the app, so without this a regression in
     // ui/checkbox.tsx would pass the whole suite. Selecting players only arms a
@@ -937,7 +957,10 @@ test.describe("phone sweeps", () => {
       .click();
     await page.getByText("Batch Production", { exact: true }).click();
     expect(
-      await cornersRespond(page.locator('[role="checkbox"]:not([disabled])').first(), "checkbox"),
+      await cornersRespond(
+        page.locator('[role="checkbox"]:not([disabled]):visible').first(),
+        "checkbox",
+      ),
       "Part of the checkbox's 44px square is a dead zone. Either the ::before in " +
         "ui/checkbox.tsx or the min-h-11 label around it should be answering.",
     ).toEqual([]);

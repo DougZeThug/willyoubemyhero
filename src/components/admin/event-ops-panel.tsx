@@ -1,3 +1,4 @@
+import type { Area } from "./console-nav";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -38,7 +39,15 @@ import { ParticipantAvatar } from "@/components/participant-avatar";
 import { QrCode, Camera, Archive, ExternalLink, IdCard, Trash2, Wand2 } from "lucide-react";
 import { errorMessage } from "@/lib/errors";
 
-export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventName: string }) {
+export function EventOpsPanel({
+  area,
+  eventId,
+  eventName,
+}: {
+  area: Area;
+  eventId: string;
+  eventName: string;
+}) {
   const { event, bundle } = useEventBundle();
   const awardsLocked = event?.awards_locked;
   const dustOn = dustLive(event);
@@ -192,192 +201,209 @@ export function EventOpsPanel({ eventId, eventName }: { eventId: string; eventNa
   }));
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <div className="md:col-span-2">
-        <CardLaunchPanel />
-      </div>
+    <>
+      {/* Preserve edits when switching tools, including uploads and the unsaved navigation draft. */}
+      <div hidden={area !== "Cards"}>
+        <h2 className="nf-heading mb-3">Cards & artwork</h2>
+        <div className="grid grid-cols-1 gap-4">
+          <div className="min-w-0">
+            <CardLaunchPanel />
+          </div>
 
-      {/* No box around nothing: without a party the grid would keep a gap for it. */}
-      <div className="empty:hidden md:col-span-2">
-        <PartyPanel />
-      </div>
+          {/* No box around nothing: without a party the grid would keep a gap for it. */}
+          <div className="empty:hidden min-w-0">
+            <PartyPanel />
+          </div>
 
-      <div className="md:col-span-2">
-        <SecretCardsPanel />
-      </div>
+          <div className="min-w-0">
+            <SecretCardsPanel />
+          </div>
 
-      <div className="md:col-span-2">
-        <CardBulkUpload eventId={eventId} targets={bulkTargets} />
-      </div>
+          <div className="min-w-0">
+            <CardBulkUpload eventId={eventId} targets={bulkTargets} />
+          </div>
 
-      <div className="md:col-span-2">
-        <UniversalCardBack eventId={eventId} />
-      </div>
+          <div className="min-w-0">
+            <UniversalCardBack eventId={eventId} />
+          </div>
 
-      <div className="md:col-span-2">
-        <CardPromptStudio
-          eventId={eventId}
-          eventName={eventName}
-          bundle={bundle}
-          photoUrls={photos.data}
-        />
-      </div>
-
-      <MemberCodesPanel eventId={eventId} />
-      <AwardsAdminPanel eventId={eventId} locked={Boolean(awardsLocked)} />
-      <CardGrantPanel eventId={eventId} />
-      <DustAdminPanel eventId={eventId} enabled={dustOn} />
-      {/* Beside the dust switch on purpose: the shop row's reason line points
-          straight back at it. */}
-      <NavRowsPanel eventId={eventId} hidden={navHiddenRows} dustOn={dustOn} />
-      <OwnershipAuditPanel eventId={eventId} />
-      <StationsPanel eventId={eventId} />
-      <ResultsAdminPanel eventId={eventId} />
-
-      <div className="md:col-span-2">
-        <RosterPanel eventId={eventId} />
-      </div>
-
-      <AdminSection
-        icon={<QrCode className="h-4 w-4 shrink-0" />}
-        title="Spectator Access"
-        defaultOpen
-      >
-        {qrDataUrl && (
-          <img
-            src={qrDataUrl}
-            alt="QR code to live spectator view"
-            className="mx-auto h-auto w-full max-w-[240px] rounded-lg border border-line"
-            width={240}
-            height={240}
-          />
-        )}
-        <div className="mt-3 space-y-1 text-center text-xs">
-          <a
-            href={liveUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-h-11 items-center gap-1 break-all text-primary hover:underline pointer-fine:min-h-0"
-          >
-            <ExternalLink className="h-3 w-3 shrink-0" /> {liveUrl}
-          </a>
-          <div>
-            <a
-              href={tvUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-11 items-center gap-1 break-all text-primary/80 hover:underline pointer-fine:min-h-0"
-            >
-              <ExternalLink className="h-3 w-3 shrink-0" /> TV big-screen: /tv
-            </a>
+          <div className="min-w-0">
+            <CardPromptStudio
+              eventId={eventId}
+              eventName={eventName}
+              bundle={bundle}
+              photoUrls={photos.data}
+            />
           </div>
         </div>
-      </AdminSection>
+      </div>
+      <div hidden={area !== "People"}>
+        <h2 className="nf-heading mb-3">People & collections</h2>
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <MemberCodesPanel eventId={eventId} />
+          <CardGrantPanel eventId={eventId} />
+          <div className="md:col-span-2">
+            <RosterPanel eventId={eventId} />
+          </div>
 
-      <AdminSection icon={<Camera className="h-4 w-4 shrink-0" />} title="Participant Photos">
-        <div className="mb-3">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={onArchive}
-            disabled={archive.busy}
-            className="min-h-11 w-full sm:min-h-0 sm:w-auto"
+          <AdminSection icon={<Camera className="h-4 w-4 shrink-0" />} title="Participant Photos">
+            <div className="mb-3">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={onRegenerateVariants}
+                disabled={regenState.running}
+                className="min-h-11 w-full sm:min-h-0 sm:w-auto"
+              >
+                <Wand2 className="mr-1.5 h-3.5 w-3.5" />
+                {regenState.running
+                  ? `Regenerating ${regenState.done}/${regenState.total}…`
+                  : "Regenerate image sizes"}
+              </Button>
+              {!regenState.running && regenState.total > 0 && (
+                <span className="text-meta text-muted-foreground">
+                  {regenState.done}/{regenState.total} done
+                  {regenState.failed > 0 ? ` · ${regenState.failed} failed` : ""}
+                </span>
+              )}
+            </div>
+            {/* Uncapped on phones — the section already collapses, so a nested
+            scroll box here would just trap touch scrolling. */}
+            <div className="space-y-1 overflow-visible pr-1 sm:max-h-72 sm:overflow-auto">
+              {(bundle?.participants ?? []).map((p) => (
+                <div
+                  key={p.id}
+                  className="flex flex-wrap items-center gap-2 rounded-md border border-white/5 bg-white/[0.02] px-2 py-1.5"
+                >
+                  <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto">
+                    <ParticipantAvatar
+                      name={p.participant.name}
+                      photoUrl={photos.data?.[p.id] ?? p.participant.profile_image_url ?? null}
+                      size={36}
+                    />
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold uppercase">
+                      {p.participant.name}
+                    </span>
+                  </div>
+
+                  {/* Upload controls take a full second line on phones. */}
+                  <div className="flex w-full items-center gap-1.5 sm:w-auto">
+                    <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded border border-border-strong px-3 text-label font-semibold text-primary/80 hover:border-primary/60 hover:text-primary sm:min-h-0 sm:flex-none sm:px-2 sm:py-1">
+                      <Camera className="mr-1 inline h-3 w-3 shrink-0" />
+                      {photoUpload.busyKey === p.id ? "…" : "Photo"}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) onPickPhoto(p.id, file);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {(["front", "back"] as const).map((side) => {
+                      const has = Boolean(cards.data?.[p.id]?.[side]);
+                      const busy = cardUpload.busyKey === `${p.id}:${side}`;
+                      return (
+                        <span key={side} className="flex flex-1 items-center sm:flex-none">
+                          <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded border border-border-strong bg-primary/10 px-3 text-label font-semibold text-primary hover:bg-primary/20 sm:min-h-0 sm:flex-none sm:px-2 sm:py-1">
+                            <IdCard className="mr-1 inline h-3 w-3 shrink-0" />
+                            {busy ? "…" : has ? `${side} ✓` : side}
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) onPickCard(p.id, side, file);
+                                e.target.value = "";
+                              }}
+                            />
+                          </label>
+                          {has && (
+                            <button
+                              onClick={() => onRemoveCard(p.id, side)}
+                              className="shrink-0 rounded p-2.5 text-muted-foreground hover:text-destructive sm:p-1"
+                              aria-label={`Remove ${side} card`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </AdminSection>
+
+          <OwnershipAuditPanel eventId={eventId} />
+        </div>
+      </div>
+      <div hidden={area !== "Event"}>
+        <h2 className="nf-heading mb-3">Event settings</h2>
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <DustAdminPanel eventId={eventId} enabled={dustOn} />
+          <NavRowsPanel eventId={eventId} hidden={navHiddenRows} dustOn={dustOn} />
+          <StationsPanel eventId={eventId} />
+          <ResultsAdminPanel eventId={eventId} />
+          <AwardsAdminPanel eventId={eventId} locked={Boolean(awardsLocked)} />
+          <AdminSection
+            icon={<QrCode className="h-4 w-4 shrink-0" />}
+            title="Spectator Access"
+            defaultOpen
           >
-            <Archive className="mr-1.5 h-3.5 w-3.5" />
-            {archive.busy ? "Archiving…" : "Archive event"}
-          </Button>
-          <div className="mt-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+            {qrDataUrl && (
+              <img
+                src={qrDataUrl}
+                alt="QR code to live spectator view"
+                className="mx-auto h-auto w-full max-w-[240px] rounded-lg border border-line"
+                width={240}
+                height={240}
+              />
+            )}
+            <div className="mt-3 space-y-1 text-center text-xs">
+              <a
+                href={liveUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center gap-1 break-all text-primary hover:underline pointer-fine:min-h-0"
+              >
+                <ExternalLink className="h-3 w-3 shrink-0" /> {liveUrl}
+              </a>
+              <div>
+                <a
+                  href={tvUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center gap-1 break-all text-primary/80 hover:underline pointer-fine:min-h-0"
+                >
+                  <ExternalLink className="h-3 w-3 shrink-0" /> TV big-screen: /tv
+                </a>
+              </div>
+            </div>
+          </AdminSection>
+
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn/30 p-4 md:col-span-2">
+            <div>
+              <h3 className="font-bold">Event archive</h3>
+              <p className="text-sm text-muted-foreground">Save a permanent recap of this event.</p>
+            </div>
             <Button
               size="sm"
               variant="secondary"
-              onClick={onRegenerateVariants}
-              disabled={regenState.running}
+              onClick={onArchive}
+              disabled={archive.busy}
               className="min-h-11 w-full sm:min-h-0 sm:w-auto"
             >
-              <Wand2 className="mr-1.5 h-3.5 w-3.5" />
-              {regenState.running
-                ? `Regenerating ${regenState.done}/${regenState.total}…`
-                : "Regenerate image sizes"}
+              <Archive className="mr-1.5 h-3.5 w-3.5" />
+              {archive.busy ? "Archiving…" : "Archive event"}
             </Button>
-            {!regenState.running && regenState.total > 0 && (
-              <span className="text-meta text-muted-foreground">
-                {regenState.done}/{regenState.total} done
-                {regenState.failed > 0 ? ` · ${regenState.failed} failed` : ""}
-              </span>
-            )}
-          </div>
+          </section>
         </div>
-        {/* Uncapped on phones — the section already collapses, so a nested
-            scroll box here would just trap touch scrolling. */}
-        <div className="space-y-1 overflow-visible pr-1 sm:max-h-72 sm:overflow-auto">
-          {(bundle?.participants ?? []).map((p) => (
-            <div
-              key={p.id}
-              className="flex flex-wrap items-center gap-2 rounded-md border border-white/5 bg-white/[0.02] px-2 py-1.5"
-            >
-              <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto">
-                <ParticipantAvatar
-                  name={p.participant.name}
-                  photoUrl={photos.data?.[p.id] ?? p.participant.profile_image_url ?? null}
-                  size={36}
-                />
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold uppercase">
-                  {p.participant.name}
-                </span>
-              </div>
-
-              {/* Upload controls take a full second line on phones. */}
-              <div className="flex w-full items-center gap-1.5 sm:w-auto">
-                <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded border border-border-strong px-3 text-label font-semibold text-primary/80 hover:border-primary/60 hover:text-primary sm:min-h-0 sm:flex-none sm:px-2 sm:py-1">
-                  <Camera className="mr-1 inline h-3 w-3 shrink-0" />
-                  {photoUpload.busyKey === p.id ? "…" : "Photo"}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) onPickPhoto(p.id, file);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                {(["front", "back"] as const).map((side) => {
-                  const has = Boolean(cards.data?.[p.id]?.[side]);
-                  const busy = cardUpload.busyKey === `${p.id}:${side}`;
-                  return (
-                    <span key={side} className="flex flex-1 items-center sm:flex-none">
-                      <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded border border-border-strong bg-primary/10 px-3 text-label font-semibold text-primary hover:bg-primary/20 sm:min-h-0 sm:flex-none sm:px-2 sm:py-1">
-                        <IdCard className="mr-1 inline h-3 w-3 shrink-0" />
-                        {busy ? "…" : has ? `${side} ✓` : side}
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          className="hidden"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) onPickCard(p.id, side, file);
-                            e.target.value = "";
-                          }}
-                        />
-                      </label>
-                      {has && (
-                        <button
-                          onClick={() => onRemoveCard(p.id, side)}
-                          className="shrink-0 rounded p-2.5 text-muted-foreground hover:text-destructive sm:p-1"
-                          aria-label={`Remove ${side} card`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      </AdminSection>
-    </div>
+      </div>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { parseAdminToken } from "@/lib/token-format";
 import { useAdminSession } from "@/lib/admin-token";
 import { useAuthUser } from "@/hooks/use-account";
 import { isHeldByAnotherAccount } from "@/hooks/use-event-admin";
@@ -49,7 +50,12 @@ function AdminPage() {
   }
 
   return isAdmin ? (
-    <TimingConsole />
+    <div className="card-bg min-h-[var(--page-min-h)]">
+      <TimingConsole
+        key={`${event.id}-${user?.id ?? "pin"}`}
+        named={Boolean(user && parseAdminToken(admin.token)?.userId === user.id)}
+      />
+    </div>
   ) : (
     <PinGate eventId={event.id} eventName={event.name ?? "Combine"} userId={user?.id ?? null} />
   );
