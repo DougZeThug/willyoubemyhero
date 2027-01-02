@@ -16,6 +16,7 @@ function show(count: number) {
   const request = vi.fn();
   const items = Array.from({ length: count }, (_, i) => ({
     key: String(i),
+    version: String(i),
     kind: "exact",
     label: `Hero ${i}`,
   }));
@@ -40,4 +41,21 @@ it("explains the cap and keeps removal available", () => {
   expect(screen.getByText(/Your wishlist is full/)).toBeVisible();
   expect(screen.getAllByRole("button", { name: /Remove Hero/ })).toHaveLength(8);
   expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+});
+it("keeps a versioned wish until removal is explicitly confirmed", async () => {
+  const request = show(1);
+  const remove = () => fireEvent.click(screen.getByRole("button", { name: "Remove Hero 0" }));
+  remove();
+  fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValue({ items: [] });
+  remove();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+  expect(await screen.findByText("Wish removed.")).toBeVisible();
+  expect(request).toHaveBeenCalledWith({
+    action: "remove",
+    key: "0",
+    version: "0",
+    scope: "scope",
+  });
 });

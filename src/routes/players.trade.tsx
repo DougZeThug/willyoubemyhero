@@ -1,3 +1,4 @@
+import { useSendOutcome } from "@/hooks/use-send-outcome";
 import { useBackStep } from "@/hooks/use-back-step";
 import { Activity } from "react";
 import { takePrint } from "@/lib/wish-focus";
@@ -212,7 +213,7 @@ function TradePage() {
     if (!builderOpen) seed(undefined);
   }
   if (builderOpen && draft && !current) seed(null);
-  const [unresolved, setUncertain] = useState<Pick<MatchSeed, "scope" | "key">>();
+  const [unresolved, setUncertain] = useSendOutcome(me);
   const uncertain = unresolved && unresolved.scope === wishes.state?.scope ? unresolved : undefined;
   async function reconcile(d: Pick<MatchSeed, "scope" | "key">) {
     try {
@@ -224,7 +225,7 @@ function TradePage() {
         leaveSent();
         await refreshMine();
       } else seed(null);
-      setUncertain(undefined);
+      setUncertain(null);
     } catch {
       // A failed status check never retries a write.
     }
@@ -236,7 +237,14 @@ function TradePage() {
     void navigate({ to: ".", search: { make: 1 }, resetScroll: false, replace: true });
   }
   const wishOpen = wishlist === 1 && !builderOpen && !intent && !waitingAsk;
-  const reading = !wishlist && !waitingAsk && visible && tab === "inbox" && !builderOpen && !intent;
+  const reading =
+    (!unresolved || Boolean(wishes.state && !uncertain)) &&
+    !wishlist &&
+    !waitingAsk &&
+    visible &&
+    tab === "inbox" &&
+    !builderOpen &&
+    !intent;
   useEffect(() => {
     if (!offers.data || !reading) return;
     markTradeOffersSeen(offers.data.inbox.map((o) => o.id));
