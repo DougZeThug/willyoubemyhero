@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TradeBuilder } from "./trade-builder";
+import { stagedRoster } from "@/lib/trade-staging";
 import { rarityStyle } from "@/lib/card-rarity";
 import type { RosterSpare, SecretSpare, TradeItemView, TradeSpares } from "@/lib/trades";
 import { bigCollection } from "@/test/big-collection";
@@ -1275,3 +1276,51 @@ async function sheetGone() {
   // closed sheet keeps the rest of the page aria-hidden.
   finishSheetExit();
 }
+
+describe("matches in the existing builder", () => {
+  function suggested() {
+    const seed = {
+      key: "opaque",
+      scope: "session",
+      recipientId: THEM,
+      give: [stagedRoster(SPARES.current[ME]!.roster[1])],
+      want: [stagedRoster(SPARES.current[THEM]!.roster[0])],
+    };
+    const checkMatch = vi.fn().mockResolvedValue(true);
+    return { seed, checkMatch, ...renderBuilder({ seed, checkMatch }) };
+  }
+  it("requires fresh terms and an explicit Send even with both trays filled", async () => {
+    const { seed, checkMatch, props } = suggested();
+    expect(screen.getByText("What is on the table?")).toBeVisible();
+    const review = screen.getByRole("button", { name: "Review" });
+    checkMatch.mockResolvedValueOnce(false);
+    fireEvent.click(review);
+    expect(await screen.findByRole("alert")).toHaveTextContent("This trade changed");
+    expect(screen.queryByRole("button", { name: "Send offer" })).toBeNull();
+    fireEvent.click(review);
+    const send = await screen.findByRole("button", { name: "Send offer" });
+    expect(props.onSend).not.toHaveBeenCalled();
+    await waitFor(() => expect(send).toBeEnabled(), { timeout: 3000 });
+    fireEvent.click(send);
+    expect(props.onSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        match: seed,
+        reviewed: ["proposer:roster:mine-std:standard", "recipient:roster:theirs-a:standard"],
+      }),
+    );
+  });
+  it("discards a late preflight after leaving the trays", async () => {
+    const { checkMatch, props } = suggested();
+    let finish!: (valid: boolean) => void;
+    const pending = new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+    checkMatch.mockReturnValue(pending);
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    finish(true);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeVisible());
+    expect(screen.queryByRole("button", { name: "Send offer" })).toBeNull();
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+});
